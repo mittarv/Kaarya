@@ -18,6 +18,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api } from "../lib/api";
+import { hasReimbursementOpsAccess, hasSalaryAccess } from "../lib/finance-access";
 import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
@@ -216,12 +217,6 @@ export default function OrgHomePage() {
   const needed = SECTION_PERMISSION[section];
 
   const canOpenCompany = can(permissions, "company.read") || can(permissions, "company.manage");
-  const canOpenReimbursement =
-    can(permissions, "reimbursement.categories.manage") ||
-    can(permissions, "reimbursement.claims.review") ||
-    can(permissions, "reimbursement.claims.finance_approve") ||
-    can(permissions, "reimbursement.disbursement.manage") ||
-    can(permissions, "reimbursement.reports.view");
   if (section === "tools") {
     return <Navigate to={navTo("access")} replace />;
   }
@@ -243,12 +238,7 @@ export default function OrgHomePage() {
   if (section === "knowledge" && !canOpenKnowledge) {
     return <Navigate to={navTo("")} replace />;
   }
-  const canOpenPayroll =
-    can(permissions, "compensation.view") ||
-    can(permissions, "compensation.assign") ||
-    can(permissions, "compensation.components.manage") ||
-    can(permissions, "compensation.templates.manage");
-  if (section === "payroll" && !canOpenPayroll) {
+  if (section === "payroll" && !hasSalaryAccess(permissions)) {
     return <Navigate to={navTo("")} replace />;
   }
   // Compliance module is disabled. Direct /compliance links leave the section.
@@ -258,7 +248,7 @@ export default function OrgHomePage() {
   if (section === "announcements" && !canOpenAnnouncements) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "reimbursement" && !canOpenReimbursement) {
+  if (section === "reimbursement" && !hasReimbursementOpsAccess(permissions)) {
     return <Navigate to={navTo("")} replace />;
   }
   const canOpenApprovals =
@@ -328,6 +318,7 @@ export default function OrgHomePage() {
           : workspace.access?.roleDetail?.name || workspace.role
       }
       permissions={permissions}
+      isEmployed={workspace.isEmployed !== false}
       reimbursementCategoriesCount={workspace.stats.reimbursementCategories ?? 0}
       orgBase={navTo("")}
       profilePath={
@@ -517,7 +508,10 @@ export default function OrgHomePage() {
             personId={personId}
             inviteId={inviteId}
             permissions={permissions}
-            onClose={() => navigate(navTo("people"))}
+            onClose={() => {
+              const directory = new URLSearchParams(location.search).get("view") === "directory";
+              navigate(directory ? `${navTo("people")}?view=directory` : navTo("people"));
+            }}
           />
         ) : (
           <Navigate to={navTo("people")} replace />
@@ -740,6 +734,7 @@ const parsePeopleRoster = (value: string | null): PeopleRoster => {
 function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
+  const employeeDirectory = searchParams.get("view") === "directory";
   const canInvite = permissions.includes("people.invite");
   const canManagePeople =
     canInvite ||
@@ -787,11 +782,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
   const [roster, setRoster] = useState<PeopleRoster>(() =>
-    canManagePeople ? parsePeopleRoster(searchParams.get("roster")) : "onboarded",
+    employeeDirectory || !canManagePeople
+      ? "onboarded"
+      : parsePeopleRoster(searchParams.get("roster")),
   );
   const canOpenExit = canViewExit || canCreateOffboard;
   const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() => {
-    if (!canOpenExit) return "employees";
+    if (employeeDirectory || !canOpenExit) return "employees";
     return searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard"
       ? "exit"
       : "employees";
@@ -831,11 +828,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   }, [search]);
 
   useEffect(() => {
-    if (!canManagePeople && roster !== "onboarded") {
+    if (employeeDirectory) {
+      setModuleTab("employees");
+      setOffboardAction(false);
+      setExitCaseId("");
+    }
+    if ((employeeDirectory || !canManagePeople) && roster !== "onboarded") {
       setRoster("onboarded");
       setPage(1);
     }
-  }, [canManagePeople, roster]);
+  }, [canManagePeople, employeeDirectory, roster]);
 
   useEffect(() => {
     if (roster === "offboarding" || roster === "offboarded") {
@@ -878,21 +880,24 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   };
 
   useEffect(() => {
-    if (!canOpenExit) return;
+    if (employeeDirectory || !canOpenExit) return;
     if (searchParams.get("tab") !== "exit" && searchParams.get("action") !== "offboard") return;
     setModuleTab("exit");
     setExitCaseId(searchParams.get("caseId") ?? "");
     setOffboardAction(searchParams.get("action") === "offboard");
     setOffboardMembershipId(searchParams.get("membershipId") ?? "");
-  }, [searchParams, canOpenExit]);
+  }, [searchParams, canOpenExit, employeeDirectory]);
 
   useEffect(() => {
+    const directoryView = searchParams.get("view") === "directory";
     const urlWantsExit =
-      searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard";
+      !directoryView &&
+      (searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard");
     if (urlWantsExit && moduleTab !== "exit") return;
 
     const next = new URLSearchParams();
-    if (moduleTab === "exit") {
+    if (directoryView) next.set("view", "directory");
+    if (moduleTab === "exit" && !directoryView) {
       next.set("tab", "exit");
       if (exitCaseId) next.set("caseId", exitCaseId);
       if (offboardAction) next.set("action", "offboard");
@@ -904,7 +909,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       if (debouncedSearch) next.set("search", debouncedSearch);
       if (sortBy !== "name") next.set("sortBy", sortBy);
       if (sortOrder !== "asc") next.set("sortOrder", sortOrder);
-      if (roster !== "onboarded") next.set("roster", roster);
+      if (!directoryView && roster !== "onboarded") next.set("roster", roster);
       if (page > 1) next.set("page", String(page));
     }
     if (next.toString() === searchParams.toString()) return;
@@ -1096,7 +1101,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const hasJobRoles = Boolean(options?.designations.length);
   const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
   const optionsReady = options !== null;
-  const setupIncomplete = Boolean(canInvite && optionsReady && (!hasDepartments || !hasJobRoles));
+  const setupIncomplete = Boolean(
+    !employeeDirectory && canInvite && optionsReady && (!hasDepartments || !hasJobRoles),
+  );
   const membersOnPage = people?.members.length ?? 0;
   const onboardedTotal = people?.onboardedTotal ?? people?.activeTotal ?? 0;
   const onboardingTotal = people?.onboardingTotal ?? people?.pendingInvites?.length ?? 0;
@@ -1157,7 +1164,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           <h1>People</h1>
           {isDataLoading ? (
             <p className="lede">Loading people…</p>
-          ) : setupIncomplete ? null : moduleTab === "exit" ? (
+          ) : setupIncomplete ? null : employeeDirectory ? (
+            <p className="lede">People in your organization.</p>
+          ) : moduleTab === "exit" ? (
             <p className="lede">Manage resignations, company offboarding, and exit cases</p>
           ) : (
             <p className="lede">Manage and view all employees across your organization.</p>
@@ -1165,7 +1174,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </div>
       </header>
 
-      {directoryScope && directoryScope !== "ORGANIZATION" ? (
+      {!employeeDirectory && directoryScope && directoryScope !== "ORGANIZATION" ? (
         <div className="directory-scope-banner" role="status">
           Showing{" "}
           {directoryScope === "TEAM"
@@ -1206,7 +1215,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </section>
       ) : (
         <>
-          {canInvite || canOpenExit ? (
+          {!employeeDirectory && (canInvite || canOpenExit) ? (
             <div className="people-tabs-bar" role="tablist" aria-label="Employee management">
               <button
                 type="button"
@@ -1295,7 +1304,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         }}
                       />
                     </label>
-                    {canInvite && (roster === "onboarded" || roster === "onboarding") ? (
+                    {!employeeDirectory &&
+                    canInvite &&
+                    (roster === "onboarded" || roster === "onboarding") ? (
                       <Button
                         type="button"
                         className="people-toolbar-action"
@@ -1330,11 +1341,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         ? "Offboarded employees appear here and are excluded from active headcount."
                         : roster === "offboarding"
                           ? "Voluntary exit and offboarding cases in progress appear here."
-                          : canInvite && canOpenInvite
+                          : !employeeDirectory && canInvite && canOpenInvite
                             ? "Use Onboard Employee to add your first team member."
-                            : "Complete setup, then add your first employee."}
+                            : employeeDirectory
+                              ? "No one is listed in the directory yet."
+                              : "Complete setup, then add your first employee."}
                     </p>
-                    {roster !== "offboarded" &&
+                    {!employeeDirectory &&
+                    roster !== "offboarded" &&
                     roster !== "offboarding" &&
                     canInvite &&
                     canOpenInvite ? (
@@ -1469,7 +1483,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 {sortHeader("department", "Department")}
                                 {sortHeader("designation", "Job title")}
                                 {roster === "offboarded" ? <th>Last Working Day</th> : null}
-                                {canManagePeople ? (
+                                {canManagePeople && !employeeDirectory ? (
                                   <th className="people-manager-col">Reporting manager</th>
                                 ) : null}
                                 {canViewEmployeeDetail ? <th>View</th> : null}
@@ -1541,7 +1555,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                         )}
                                       </td>
                                     ) : null}
-                                    {canManagePeople ? (
+                                    {canManagePeople && !employeeDirectory ? (
                                       <td
                                         className={`people-manager-cell${
                                           member.reportsTo?.name ? "" : " is-empty-cell"
@@ -1556,7 +1570,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                       <td>
                                         <Link
                                           className="text-btn"
-                                          to={`${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`}
+                                          to={`${orgPath(orgSlug, `people/${member.id}`)}${employeeDirectory ? "?view=directory" : `?roster=${roster}`}`}
                                         >
                                           View
                                         </Link>

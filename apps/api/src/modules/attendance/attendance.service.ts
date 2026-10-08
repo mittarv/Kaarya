@@ -25,7 +25,129 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
-const todayKey = () => dateKey(new Date());
+
+const orgTimeZone = async (organizationId: string) => {
+  const org = await prisma.organization.findFirst({
+    where: { id: organizationId },
+    select: { timezone: true },
+  });
+  return org?.timezone?.trim() || "Asia/Kolkata";
+};
+
+/** UTC instant for a wall-clock time on a work date in the organization timezone. */
+const wallTimeToUtc = (workDate: string, time: string, timeZone: string) => {
+  const [year, month, day] = workDate.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const utc = new Date(
+    Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1, hour ?? 0, minute ?? 0, 0),
+  );
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(utc);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value ?? "0");
+  const zonedAsUtc = Date.UTC(
+    read("year"),
+    read("month") - 1,
+    read("day"),
+    read("hour"),
+    read("minute"),
+    read("second"),
+  );
+  return new Date(utc.getTime() - (zonedAsUtc - utc.getTime()));
+};
+
+const missedCheckoutAt = (
+  workDate: string,
+  endTime: string | null | undefined,
+  timeZone: string,
+  checkIn: Date,
+) => {
+  const shiftEnd = /^\d{2}:\d{2}/.test(endTime ?? "") ? endTime!.slice(0, 5) : "23:59";
+  let checkOut = wallTimeToUtc(workDate, shiftEnd, timeZone);
+  if (checkOut.getTime() <= checkIn.getTime()) {
+    checkOut = wallTimeToUtc(workDate, "23:59", timeZone);
+  }
+  if (checkOut.getTime() <= checkIn.getTime()) {
+    checkOut = new Date(checkIn.getTime() + 60_000);
+  }
+  return checkOut;
+};
+
+/** Close open punches from earlier work dates so a missed checkout does not carry into today. */
+export const closeMissedCheckouts = async (args: {
+  organizationId: string;
+  membershipId: string;
+}) => {
+  const timeZone = await orgTimeZone(args.organizationId);
+  const today = todayInTimeZone(timeZone);
+  const openRecords = await prisma.attendanceRecord.findMany({
+    where: {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      workDate: { lt: toDate(today) },
+      OR: [{ checkOut: null, checkIn: { not: null } }, { segments: { some: { checkOut: null } } }],
+    },
+    include: {
+      segments: { orderBy: { checkIn: "asc" } },
+      shiftType: { select: { endTime: true } },
+    },
+  });
+
+  for (const record of openRecords) {
+    if (record.locked) continue;
+    const workDate = dateKey(record.workDate);
+    const openSegments = record.segments.filter((segment) => segment.checkOut === null);
+    if (!openSegments.length && record.checkOut) continue;
+    await prisma.$transaction(async (tx) => {
+      if (!openSegments.length && record.checkIn && !record.checkOut) {
+        await tx.attendanceSegment.create({
+          data: {
+            organizationId: args.organizationId,
+            attendanceRecordId: record.id,
+            checkIn: record.checkIn,
+            checkOut: missedCheckoutAt(
+              workDate,
+              record.shiftType?.endTime,
+              timeZone,
+              record.checkIn,
+            ),
+          },
+        });
+      }
+      for (const segment of openSegments) {
+        await tx.attendanceSegment.update({
+          where: { id: segment.id },
+          data: {
+            checkOut: missedCheckoutAt(
+              workDate,
+              record.shiftType?.endTime,
+              timeZone,
+              segment.checkIn,
+            ),
+          },
+        });
+      }
+      const segments = await tx.attendanceSegment.findMany({
+        where: { attendanceRecordId: record.id, organizationId: args.organizationId },
+        orderBy: { checkIn: "asc" },
+      });
+      await tx.attendanceRecord.update({
+        where: { id: record.id },
+        data: parentClocksFromSegments(segments),
+      });
+    });
+  }
+
+  return today;
+};
 
 const recordInclude = {
   segments: {
@@ -183,7 +305,10 @@ export const punchToday = async (args: {
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
-  const workDate = todayKey();
+  const workDate = await closeMissedCheckouts({
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+  });
   await assertPayrollUnlockedForDates(
     prisma,
     args.organizationId,

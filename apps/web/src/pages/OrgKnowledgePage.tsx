@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -201,6 +202,16 @@ const formatPolicyDate = (val?: string | null) => {
 type AckFlow =
   | { mode: "review"; policyId: string }
   | { mode: "complete"; policyId: string; acknowledgedAt: string };
+
+const POLICY_NAME_SUGGESTIONS = [
+  "Leave & Attendance Policy",
+  "Work From Home Policy",
+  "POSH and Gender Policy",
+  "Code of Conduct",
+  "Information Security Policy",
+  "Travel and Expense Policy",
+  "Health and Safety Policy",
+];
 
 export default function OrgKnowledgePage({
   permissions,
@@ -1882,28 +1893,10 @@ export default function OrgKnowledgePage({
                     </div>
 
                     <form className="ep-modal-body" onSubmit={createPolicy}>
-                      <div className="ep-form-field">
-                        <label className="ep-label">Policy Name *</label>
-                        <input
-                          type="text"
-                          list="ep-modal-policy-names"
-                          className="ep-input"
-                          placeholder="e.g. Leave & Attendance Policy"
-                          value={policyForm.title}
-                          onChange={(e) => setPolicyForm({ ...policyForm, title: e.target.value })}
-                          required
-                          maxLength={191}
-                        />
-                        <datalist id="ep-modal-policy-names">
-                          <option value="Leave & Attendance Policy" />
-                          <option value="Work From Home Policy" />
-                          <option value="POSH and Gender Policy" />
-                          <option value="Code of Conduct" />
-                          <option value="Information Security Policy" />
-                          <option value="Travel and Expense Policy" />
-                          <option value="Health and Safety Policy" />
-                        </datalist>
-                      </div>
+                      <PolicyNameField
+                        value={policyForm.title}
+                        onChange={(title) => setPolicyForm({ ...policyForm, title })}
+                      />
 
                       <div className="ep-form-row">
                         <div className="ep-form-field">
@@ -2712,6 +2705,72 @@ export default function OrgKnowledgePage({
         onClose={() => !deletingPolicy && setPendingDeletePolicy(null)}
         onConfirm={() => void deletePolicy()}
       />
+    </div>
+  );
+}
+
+function PolicyNameField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null);
+  const query = value.trim().toLowerCase();
+  const options = POLICY_NAME_SUGGESTIONS.filter((name) => name.toLowerCase().includes(query));
+  const showMenu = open && box !== null && options.length > 0;
+
+  const place = () => {
+    const rect = inputRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setBox({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+  };
+
+  return (
+    <div className="ep-form-field">
+      <label className="ep-label" htmlFor="ep-policy-name">
+        Policy Name *
+      </label>
+      <input
+        id="ep-policy-name"
+        ref={inputRef}
+        type="text"
+        className="ep-input"
+        placeholder="e.g. Leave & Attendance Policy"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onFocus={() => {
+          place();
+          setOpen(true);
+        }}
+        onBlur={() => {
+          window.setTimeout(() => setOpen(false), 150);
+        }}
+        required
+        maxLength={191}
+        autoComplete="off"
+      />
+      {box && showMenu
+        ? createPortal(
+            <ul
+              className="ep-policy-name-menu"
+              style={{ top: box.top, left: box.left, width: box.width }}
+            >
+              {options.map((name) => (
+                <li key={name}>
+                  <button
+                    type="button"
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      onChange(name);
+                      setOpen(false);
+                    }}
+                  >
+                    {name}
+                  </button>
+                </li>
+              ))}
+            </ul>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

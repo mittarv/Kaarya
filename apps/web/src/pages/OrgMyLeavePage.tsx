@@ -174,10 +174,16 @@ export default function OrgMyLeavePage({
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [reasonMissing, setReasonMissing] = useState(false);
+  const [leaveTypeMissing, setLeaveTypeMissing] = useState(false);
+  const [datesMissing, setDatesMissing] = useState(false);
   const [viewingRequest, setViewingRequest] = useState<LeaveRequestWithTimestamps | null>(null);
 
   useEffect(() => {
     if (initialApplyOpen) {
+      setForm(emptyForm());
+      setReasonMissing(false);
+      setLeaveTypeMissing(false);
+      setDatesMissing(false);
       setDrawerOpen(true);
       onClearInitialApply?.();
     }
@@ -342,14 +348,35 @@ export default function OrgMyLeavePage({
     ? `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, currentNoticeGap!)} days.`
     : null;
 
-  const openApply = () => {
+  const resetApplyForm = () => {
     setForm(emptyForm());
     setReasonMissing(false);
+    setLeaveTypeMissing(false);
+    setDatesMissing(false);
+  };
+
+  const closeApply = () => {
+    resetApplyForm();
+    setDrawerOpen(false);
+  };
+
+  const openApply = () => {
+    resetApplyForm();
     setDrawerOpen(true);
   };
 
   const submitRequest = async () => {
-    if (!form.leaveTypeId.trim() || !form.startDate || !form.endDate) {
+    const typeMissing = !form.leaveTypeId.trim();
+    const datesMissingNow = !form.startDate || !form.endDate;
+    const reasonMissingNow = !form.reason.trim();
+    setLeaveTypeMissing(typeMissing);
+    setDatesMissing(datesMissingNow);
+    setReasonMissing(reasonMissingNow);
+    if (typeMissing) {
+      showError("Need to select leave type");
+      return;
+    }
+    if (datesMissingNow) {
       showError("Leave type and dates are required.");
       return;
     }
@@ -357,8 +384,7 @@ export default function OrgMyLeavePage({
       showError("Leave can only be requested for today or a future date.");
       return;
     }
-    if (!form.reason.trim()) {
-      setReasonMissing(true);
+    if (reasonMissingNow) {
       showError("Reason is required.");
       return;
     }
@@ -383,7 +409,7 @@ export default function OrgMyLeavePage({
         }),
       });
       showSuccess("Leave request submitted.");
-      setDrawerOpen(false);
+      closeApply();
       await refresh();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit leave.");
@@ -799,7 +825,7 @@ export default function OrgMyLeavePage({
                 className="att-modal-close-btn"
                 aria-label="Close"
                 disabled={saving}
-                onClick={() => setDrawerOpen(false)}
+                onClick={closeApply}
               >
                 <X size={18} />
               </button>
@@ -818,12 +844,19 @@ export default function OrgMyLeavePage({
                       ? "Loading leave types…"
                       : "Select Leave Type"
                   }
-                  onChange={(val) => setForm((c) => ({ ...c, leaveTypeId: val }))}
+                  onChange={(val) => {
+                    setLeaveTypeMissing(false);
+                    setForm((c) => ({ ...c, leaveTypeId: val }));
+                  }}
                   options={leaveTypeOptions}
                   disabled={loading && leaveTypeOptions.length <= 1}
-                  required
                   zIndex={9999}
                 />
+                {leaveTypeMissing ? (
+                  <span className="la-field-error" role="alert">
+                    Need to select leave type
+                  </span>
+                ) : null}
                 <span className="att-form-help">
                   Choose the type of leave you want to apply for.
                 </span>
@@ -840,15 +873,15 @@ export default function OrgMyLeavePage({
                     className="att-text-input"
                     value={form.startDate}
                     min={localTodayIso()}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setDatesMissing(false);
                       setForm((c) => ({
                         ...c,
                         startDate: e.target.value,
                         endDate:
                           !c.endDate || c.endDate < e.target.value ? e.target.value : c.endDate,
-                      }))
-                    }
-                    required
+                      }));
+                    }}
                   />
                 </div>
 
@@ -862,17 +895,22 @@ export default function OrgMyLeavePage({
                     className="att-text-input"
                     value={form.endDate}
                     min={form.startDate || localTodayIso()}
-                    onChange={(e) => setForm((c) => ({ ...c, endDate: e.target.value }))}
-                    required
+                    onChange={(e) => {
+                      setDatesMissing(false);
+                      setForm((c) => ({ ...c, endDate: e.target.value }));
+                    }}
                   />
                 </div>
               </div>
+              {datesMissing ? (
+                <span className="la-field-error" role="alert">
+                  Start date and end date are required.
+                </span>
+              ) : null}
 
               {/* Duration: 3 radio cards (Figma Image 5) */}
               <div className="att-form-field">
-                <span className="att-form-label">
-                  Duration <span className="req">*</span>
-                </span>
+                <span className="att-form-label">Duration</span>
                 <div className="la-duration-radio-group">
                   <button
                     type="button"
@@ -955,14 +993,14 @@ export default function OrgMyLeavePage({
                 type="button"
                 className="att-modal-cancel"
                 disabled={saving}
-                onClick={() => setDrawerOpen(false)}
+                onClick={closeApply}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 className="att-modal-submit"
-                disabled={saving || isNoticeViolated || !form.leaveTypeId.trim()}
+                disabled={saving || isNoticeViolated}
               >
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>

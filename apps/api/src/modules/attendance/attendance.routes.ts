@@ -150,6 +150,10 @@ router.get(
       parsed.values.page,
       parsed.values.perPage,
     );
+    await attendanceService.closeMissedCheckouts({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId,
+    });
     const { total, rows } = await attendanceService.listRecords({
       organizationId: req.organizationId!,
       membershipIds: [req.membershipId],

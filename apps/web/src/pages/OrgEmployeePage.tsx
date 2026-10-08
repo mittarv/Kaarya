@@ -14,6 +14,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
+import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
@@ -102,6 +103,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [sameAsResidential, setSameAsResidential] = useState(false);
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -125,6 +127,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     const next = formFrom(personBody.data);
     setForm(next);
     setSnapshot(next);
+    setSameAsResidential(permanentMatchesResidential(next));
     setEditing(false);
     setRevealedFields(new Set());
     setOptions(optionsBody.data);
@@ -277,6 +280,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       const next = formFrom(nextPerson);
       setForm(next);
       setSnapshot(next);
+      setSameAsResidential(permanentMatchesResidential(next));
       setEditing(false);
       setRevealedFields(new Set());
       showSuccess(body.message);
@@ -285,8 +289,32 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     }
   }, showError);
 
+  useEffect(() => {
+    if (!sameAsResidential) return;
+    setForm((current) => {
+      const copied = copyResidentialToPermanent(current);
+      const unchanged =
+        copied.permanentAddressLine1 === current.permanentAddressLine1 &&
+        copied.permanentAddressLine2 === current.permanentAddressLine2 &&
+        copied.permanentCity === current.permanentCity &&
+        copied.permanentState === current.permanentState &&
+        copied.permanentPostalCode === current.permanentPostalCode &&
+        copied.permanentCountry === current.permanentCountry;
+      return unchanged ? current : copied;
+    });
+  }, [
+    sameAsResidential,
+    form.addressLine1,
+    form.addressLine2,
+    form.city,
+    form.state,
+    form.postalCode,
+    form.country,
+  ]);
+
   const onCancel = () => {
     setForm({ ...snapshot });
+    setSameAsResidential(permanentMatchesResidential(snapshot));
     setEditing(false);
     setRevealedFields(new Set());
     setConfirmClose(false);
@@ -371,7 +399,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     person.employmentStatus === "offboarded" || person.employmentStatus === "deactivated";
   const isActive = person.employmentStatus === "active";
 
-  const completionSections = employeeCompletionSections(person);
+  const completionSections = employeeCompletionSections(person).filter(
+    (section) => section.label !== "Bank Details",
+  );
   const completedSectionCount = completionSections.filter((section) => section.complete).length;
   const completionPercent = employeeCompletionPercent(person);
   const remainingCount = completionSections.length - completedSectionCount;
@@ -483,7 +513,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               )}
             </div>
             <div className="progress-count-sub">
-              <strong>{completedSectionCount}</strong> of {completionSections.length} required
+              <strong>{completedSectionCount}</strong> of {completionSections.length} sections
               completed
             </div>
             <div className="progress-stepper" aria-hidden>
@@ -1069,14 +1099,27 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                           />
                         )}
                       </SensitiveField>
-                      <label>
-                        Address line 2
-                        <input
-                          value={form.addressLine2}
-                          onChange={(e) => set("addressLine2", e.target.value)}
-                          disabled={locked}
-                        />
-                      </label>
+                      <SensitiveField
+                        fieldKey="profile.addressLine2"
+                        label="Address line 2"
+                        value={form.addressLine2}
+                        masked={fieldIsMasked(masked, "profile.addressLine2")}
+                        userId={person.id}
+                        canReveal={canReveal}
+                        disabled={locked}
+                        onRevealed={(value) => {
+                          markRevealed("profile.addressLine2");
+                          set("addressLine2", value);
+                        }}
+                      >
+                        {(current, editable) => (
+                          <input
+                            value={current}
+                            onChange={(e) => set("addressLine2", e.target.value)}
+                            disabled={!editable}
+                          />
+                        )}
+                      </SensitiveField>
                       <label>
                         City
                         <input
@@ -1093,14 +1136,27 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                           disabled={locked}
                         />
                       </label>
-                      <label>
-                        Postal code
-                        <input
-                          value={form.postalCode}
-                          onChange={(e) => set("postalCode", e.target.value)}
-                          disabled={locked}
-                        />
-                      </label>
+                      <SensitiveField
+                        fieldKey="profile.postalCode"
+                        label="Postal code"
+                        value={form.postalCode}
+                        masked={fieldIsMasked(masked, "profile.postalCode")}
+                        userId={person.id}
+                        canReveal={canReveal}
+                        disabled={locked}
+                        onRevealed={(value) => {
+                          markRevealed("profile.postalCode");
+                          set("postalCode", value);
+                        }}
+                      >
+                        {(current, editable) => (
+                          <input
+                            value={current}
+                            onChange={(e) => set("postalCode", e.target.value)}
+                            disabled={!editable}
+                          />
+                        )}
+                      </SensitiveField>
                       <label>
                         Country
                         <CountrySelect
@@ -1117,6 +1173,21 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     icon={<Building2 size={16} />}
                     openWhen={editing}
                     nested
+                    actions={
+                      <label className="address-same-as">
+                        <input
+                          type="checkbox"
+                          checked={sameAsResidential}
+                          disabled={locked}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setSameAsResidential(checked);
+                            if (checked) setForm((current) => copyResidentialToPermanent(current));
+                          }}
+                        />
+                        <span>Same as residential address</span>
+                      </label>
+                    }
                   >
                     <div className="employee-edit-grid">
                       <label>
@@ -1124,7 +1195,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         <input
                           value={form.permanentAddressLine1}
                           onChange={(e) => set("permanentAddressLine1", e.target.value)}
-                          disabled={locked}
+                          disabled={locked || sameAsResidential}
                         />
                       </label>
                       <label>
@@ -1132,7 +1203,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         <input
                           value={form.permanentAddressLine2}
                           onChange={(e) => set("permanentAddressLine2", e.target.value)}
-                          disabled={locked}
+                          disabled={locked || sameAsResidential}
                         />
                       </label>
                       <label>
@@ -1140,7 +1211,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         <input
                           value={form.permanentCity}
                           onChange={(e) => set("permanentCity", e.target.value)}
-                          disabled={locked}
+                          disabled={locked || sameAsResidential}
                         />
                       </label>
                       <label>
@@ -1148,7 +1219,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         <input
                           value={form.permanentState}
                           onChange={(e) => set("permanentState", e.target.value)}
-                          disabled={locked}
+                          disabled={locked || sameAsResidential}
                         />
                       </label>
                       <label>
@@ -1156,7 +1227,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         <input
                           value={form.permanentPostalCode}
                           onChange={(e) => set("permanentPostalCode", e.target.value)}
-                          disabled={locked}
+                          disabled={locked || sameAsResidential}
                         />
                       </label>
                       <label>
@@ -1164,7 +1235,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         <CountrySelect
                           value={form.permanentCountry}
                           onChange={(next) => set("permanentCountry", next)}
-                          disabled={locked}
+                          disabled={locked || sameAsResidential}
                         />
                       </label>
                     </div>
@@ -1316,10 +1387,40 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                           }}
                         />
                       </ReadField>
-                      <ReadField label="Address line 2" value={form.addressLine2} />
+                      <ReadField label="Address line 2">
+                        <SensitiveField
+                          fieldKey="profile.addressLine2"
+                          label="Address line 2"
+                          value={form.addressLine2}
+                          masked={fieldIsMasked(masked, "profile.addressLine2")}
+                          userId={person.id}
+                          canReveal={canReveal}
+                          disabled
+                          compact
+                          onRevealed={(value) => {
+                            markRevealed("profile.addressLine2");
+                            set("addressLine2", value);
+                          }}
+                        />
+                      </ReadField>
                       <ReadField label="City" value={form.city} />
                       <ReadField label="State" value={form.state} />
-                      <ReadField label="Postal code" value={form.postalCode} />
+                      <ReadField label="Postal code">
+                        <SensitiveField
+                          fieldKey="profile.postalCode"
+                          label="Postal code"
+                          value={form.postalCode}
+                          masked={fieldIsMasked(masked, "profile.postalCode")}
+                          userId={person.id}
+                          canReveal={canReveal}
+                          disabled
+                          compact
+                          onRevealed={(value) => {
+                            markRevealed("profile.postalCode");
+                            set("postalCode", value);
+                          }}
+                        />
+                      </ReadField>
                       <ReadField label="Country" value={form.country} />
                     </div>
                   </SettingsFold>
@@ -1954,6 +2055,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             const nextForm = formFrom(next);
             setForm(nextForm);
             setSnapshot(nextForm);
+            setSameAsResidential(permanentMatchesResidential(nextForm));
             setRevealedFields(new Set());
           }}
         />

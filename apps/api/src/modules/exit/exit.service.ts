@@ -384,6 +384,10 @@ const storeFieldValues = async (
       continue; // Locked system fields bound to ExitCase columns
     }
 
+    if (def.fieldType === "file") {
+      continue;
+    }
+
     const rawVal = values[def.key];
     if (rawVal === undefined || rawVal === null || rawVal === "") {
       continue;
@@ -401,8 +405,6 @@ const storeFieldValues = async (
       valueNumber = Number(rawVal);
     } else if (def.fieldType === "date") {
       valueDate = new Date(`${String(rawVal).trim()}T00:00:00.000Z`);
-    } else if (def.fieldType === "file") {
-      documentId = typeof rawVal === "string" ? rawVal.trim() : null;
     } else {
       valueText = String(rawVal).trim();
     }

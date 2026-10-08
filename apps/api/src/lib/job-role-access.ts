@@ -6,6 +6,7 @@ import {
 import type { Permission } from "./permissions.js";
 import {
   ALL_PERMISSIONS,
+  FINANCE_ACCESS_PERMISSIONS,
   HR_ADMIN_EXCLUDED_PERMISSIONS,
   isHrAdminTitle,
   MEMBER_ROLE_SLUG,
@@ -63,6 +64,15 @@ export const combineMemberPermissions = (input: {
     for (const permission of hr?.permissions ?? []) granted.add(permission);
   }
   for (const permission of input.designationPermissions) granted.add(permission);
+
+  // An employee keeps finance access only when the job title lists it. Role-row
+  // grants and own-pay permissions do not open Finance.
+  if (input.roleSlug === MEMBER_ROLE_SLUG) {
+    const titled = new Set(input.designationPermissions);
+    for (const permission of FINANCE_ACCESS_PERMISSIONS) {
+      if (!titled.has(permission)) granted.delete(permission);
+    }
+  }
 
   if (input.roleSlug === "hr" || isHrAdminTitle(input.designationName)) {
     for (const permission of HR_ADMIN_EXCLUDED_PERMISSIONS) granted.delete(permission);

@@ -30,7 +30,7 @@ export default function SensitiveField({
   masked,
   userId,
   canReveal,
-  revealRequiresReason = false,
+  revealRequiresReason: _revealRequiresReason = false,
   disabled = false,
   revealPath,
   emptyLabel = "",
@@ -110,12 +110,6 @@ export default function SensitiveField({
 
   const requestReveal = () => {
     if (!canReveal || busy) {
-      return;
-    }
-    if (revealRequiresReason) {
-      setReason("");
-      setReasonError("");
-      setReasonOpen(true);
       return;
     }
     void revealWithReason();
@@ -215,7 +209,7 @@ export default function SensitiveField({
       <>
         <label className="sensitive-field-wrap">
           <span className="sensitive-field-label">{label}</span>
-          <div className="sensitive-field-row">
+          <div className={`sensitive-field-row${actionButtons ? " has-reveal" : ""}`}>
             <div className="sensitive-field-input">{children(visibleValue, editable)}</div>
             {actionButtons}
           </div>
@@ -229,7 +223,7 @@ export default function SensitiveField({
     <>
       <label className="sensitive-field-wrap">
         <span className="sensitive-field-label">{label}</span>
-        <div className="sensitive-field-row">
+        <div className={`sensitive-field-row${actionButtons ? " has-reveal" : ""}`}>
           <input
             className="sensitive-field-input"
             value={visibleValue}

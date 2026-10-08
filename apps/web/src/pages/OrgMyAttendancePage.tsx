@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Calendar, LogIn, LogOut, ArrowUpRight, Laptop } from "lucide-react";
 import { api, ApiError } from "../lib/api";
-import { attendanceWorkedMinutes, openAttendanceSegment } from "../lib/attendance-time";
+import {
+  attendanceWorkedMinutes,
+  openAttendanceSegment,
+  todayInTimeZone,
+} from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { readUser } from "../lib/auth";
+import { activeMembership, readUser } from "../lib/auth";
 import { formatWorkDate } from "../lib/regularization";
 import type { AttendanceRecord, ShiftType } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
@@ -18,8 +22,8 @@ const ATTENDANCE_STATUSES = [
   "half_day",
 ] as const;
 
-/** Match API `dateKey` / punch `todayKey` (UTC calendar day). */
-const utcDateKey = (value: Date = new Date()) => value.toISOString().slice(0, 10);
+const orgTodayKey = (value: Date = new Date()) =>
+  todayInTimeZone(activeMembership(readUser())?.organization.timezone, value);
 
 const formatTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
@@ -58,7 +62,20 @@ type AssignedShift = {
   name: string;
   startTime: string;
   endTime: string;
+  workingDays?: number[];
 };
+
+type CatalogShift = ShiftType & { createdAt?: string };
+
+type HolidayCalendarRow = {
+  status: string;
+  holidays?: Array<{ date: string }>;
+};
+
+const workingDayNumbers = (value: unknown): number[] =>
+  Array.isArray(value)
+    ? value.filter((day): day is number => typeof day === "number" && day >= 0 && day <= 6)
+    : [];
 
 const greetingForHour = (hour: number) => {
   if (hour < 12) return "Good morning";
@@ -103,8 +120,9 @@ export default function OrgMyAttendancePage({
   const [calendarRecords, setCalendarRecords] = useState<AttendanceRecord[]>([]);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [historyRecords, setHistoryRecords] = useState<AttendanceRecord[]>([]);
-  const [shifts, setShifts] = useState<ShiftType[]>([]);
+  const [shifts, setShifts] = useState<CatalogShift[]>([]);
   const [assignedShift, setAssignedShift] = useState<AssignedShift | null>(null);
+  const [holidayDates, setHolidayDates] = useState<string[]>([]);
   const [punchBusy, setPunchBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [calMonth, setCalMonth] = useState(() => {
@@ -187,7 +205,7 @@ export default function OrgMyAttendancePage({
   }, [calMonth.month, calMonth.year]);
 
   const loadToday = useCallback(async () => {
-    const day = utcDateKey();
+    const day = orgTodayKey();
     const params = new URLSearchParams({ perPage: "5", from: day, to: day });
     const body = await api<{ success: true; data: AttendanceRecord[] }>(
       `/api/org/attendance/me?${params}`,
@@ -212,9 +230,12 @@ export default function OrgMyAttendancePage({
   );
 
   const loadShiftContext = useCallback(async () => {
-    const [shiftResult, profileResult] = await Promise.allSettled([
-      api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
+    const [shiftResult, profileResult, holidayResult] = await Promise.allSettled([
+      api<{ success: true; data: CatalogShift[] }>("/api/org/policies/shift-types"),
       api<{ success: true; data: { shift?: AssignedShift | null } }>("/api/org/me/profile"),
+      api<{ success: true; data: HolidayCalendarRow[] }>(
+        "/api/org/holiday-calendars?includeHolidays=true",
+      ),
     ]);
     if (shiftResult.status === "fulfilled") {
       setShifts(shiftResult.value.data.filter((row) => row.status === "active"));
@@ -222,7 +243,23 @@ export default function OrgMyAttendancePage({
     if (profileResult.status === "fulfilled") {
       setAssignedShift(profileResult.value.data.shift ?? null);
     }
-  }, []);
+    if (holidayResult.status === "fulfilled") {
+      const dates = new Set<string>();
+      for (const calendar of holidayResult.value.data) {
+        if (calendar.status && calendar.status !== "active") continue;
+        for (const holiday of calendar.holidays ?? []) {
+          if (holiday.date) dates.add(holiday.date.slice(0, 10));
+        }
+      }
+      setHolidayDates([...dates]);
+    } else {
+      showError(
+        holidayResult.reason instanceof Error
+          ? holidayResult.reason.message
+          : "Could not load holidays.",
+      );
+    }
+  }, [showError]);
 
   const markBoot = (key: "calendar" | "today" | "history" | "shift") => {
     if (bootedRef.current[key]) return;
@@ -303,7 +340,7 @@ export default function OrgMyAttendancePage({
     return () => window.clearInterval(id);
   }, []);
 
-  const todayKey = utcDateKey(now);
+  const todayKey = orgTodayKey(now);
   const checkedOut = Boolean(todayRecord?.checkOut);
   const inProgress = Boolean(openAttendanceSegment(todayRecord));
   const monthRecordsByDate = useMemo(() => {
@@ -311,11 +348,32 @@ export default function OrgMyAttendancePage({
     for (const row of calendarRecords) map.set(row.workDate, row);
     return map;
   }, [calendarRecords]);
-  const rosterShift = shifts.find((row) => row.id === assignedShift?.id) ?? null;
-  const workingDays = rosterShift?.workingDays ?? [];
+  const holidayDateSet = useMemo(() => new Set(holidayDates), [holidayDates]);
+  const rosterShift = useMemo(() => {
+    const assigned = assignedShift
+      ? (shifts.find((row) => row.id === assignedShift.id) ?? null)
+      : null;
+    if (assigned) return assigned;
+    if (assignedShift) {
+      return {
+        id: assignedShift.id,
+        name: assignedShift.name,
+        code: "",
+        startTime: assignedShift.startTime,
+        endTime: assignedShift.endTime,
+        workingDays: workingDayNumbers(assignedShift.workingDays),
+        breakMinutes: 0,
+        status: "active",
+      } satisfies CatalogShift;
+    }
+    return (
+      shifts.slice().toSorted((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""))[0] ??
+      null
+    );
+  }, [assignedShift, shifts]);
+  const workingDays = workingDayNumbers(rosterShift?.workingDays);
   const workDayLabels = workingDays
-    .slice()
-    .sort((a, b) => a - b)
+    .toSorted((a, b) => a - b)
     .map((day) => WEEKDAY_LABELS[day] ?? String(day));
   const weeklyOffLabels = workingDays.length
     ? WEEKDAY_LABELS.filter((_, index) => !workingDays.includes(index))
@@ -705,7 +763,6 @@ export default function OrgMyAttendancePage({
                   return (
                     <div key={`prev-${dayNum}`} className="att-cal-cell is-other-month">
                       <span>{dayNum}</span>
-                      <span className="att-cal-dot-spacer" />
                     </div>
                   );
                 })}
@@ -716,25 +773,27 @@ export default function OrgMyAttendancePage({
                   const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
                   const rec = monthRecordsByDate.get(iso);
                   const isToday = iso === todayKey;
-
+                  const weekday = new Date(calMonth.year, calMonth.month, day).getDay();
+                  const isWeeklyOff =
+                    workingDays.length > 0
+                      ? !workingDays.includes(weekday) || rec?.status === "weekly_off"
+                      : rec?.status === "weekly_off";
+                  const isHoliday = holidayDateSet.has(iso) || rec?.status === "holiday";
                   const isLeave = rec?.status === "on_leave" || rec?.status === "leave";
-                  let dotClass = "";
-                  if (rec && !isLeave) {
-                    if (rec.status === "holiday") dotClass = "dot-holiday";
-                    else if (rec.status === "weekly_off") dotClass = "dot-off";
-                  }
+                  const mark = isHoliday
+                    ? "is-holiday"
+                    : isWeeklyOff
+                      ? "is-weekly-off"
+                      : isLeave
+                        ? "is-leave"
+                        : "";
 
                   return (
                     <div
                       key={iso}
-                      className={`att-cal-cell${isLeave ? " is-leave" : isToday ? " is-today" : ""}`}
+                      className={`att-cal-cell${mark ? ` ${mark}` : ""}${isToday ? " is-today" : ""}`}
                     >
                       <span>{day}</span>
-                      {dotClass ? (
-                        <span className={`att-cal-dot ${dotClass}`} />
-                      ) : (
-                        <span className="att-cal-dot-spacer" />
-                      )}
                     </div>
                   );
                 })}
@@ -745,7 +804,6 @@ export default function OrgMyAttendancePage({
                 }).map((_, i) => (
                   <div key={`next-${i + 1}`} className="att-cal-cell is-other-month">
                     <span>{i + 1}</span>
-                    <span className="att-cal-dot-spacer" />
                   </div>
                 ))}
               </div>
@@ -755,10 +813,10 @@ export default function OrgMyAttendancePage({
                   <span className="att-cal-swatch is-leave" /> Leave
                 </span>
                 <span className="att-legend-item">
-                  <span className="att-cal-dot dot-holiday" /> Holiday
+                  <span className="att-cal-swatch is-holiday" /> Holiday
                 </span>
                 <span className="att-legend-item">
-                  <span className="att-cal-dot dot-off" /> Weekly Off
+                  <span className="att-cal-swatch is-off" /> Weekly Off
                 </span>
               </div>
             </div>
@@ -769,7 +827,7 @@ export default function OrgMyAttendancePage({
                 <h3>Shift & roster</h3>
               </div>
               <div className="att-roster-grid-layout">
-                {assignedShift ? (
+                {rosterShift ? (
                   <div className="att-roster-item">
                     <div className="att-roster-icon is-blue">
                       <Clock size={18} />
@@ -777,7 +835,7 @@ export default function OrgMyAttendancePage({
                     <div className="att-roster-content">
                       <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
                       <strong className="att-roster-val">
-                        {`${assignedShift.name} (${assignedShift.startTime} – ${assignedShift.endTime})`}
+                        {`${rosterShift.name} (${rosterShift.startTime} – ${rosterShift.endTime})`}
                       </strong>
                     </div>
                   </div>
@@ -879,7 +937,7 @@ export default function OrgMyAttendancePage({
 
             {historyRecords.length ? (
               <div className="att-table-container">
-                <table className="att-custom-table">
+                <table className="att-custom-table att-history-table">
                   <thead>
                     <tr>
                       <th>DATE</th>
