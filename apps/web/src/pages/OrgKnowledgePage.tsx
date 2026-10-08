@@ -448,6 +448,9 @@ export default function OrgKnowledgePage({
     "all" | "acknowledged" | "pending"
   >("all");
   useEffect(() => {
+    if (complianceSearch.trim()) {
+      setLoadingCompliance(true);
+    }
     const timer = setTimeout(() => {
       setDebouncedComplianceSearch(complianceSearch);
       setCompliancePage(1);
@@ -1201,6 +1204,7 @@ export default function OrgKnowledgePage({
   const openBreakdownModal = (policy: Policy) => {
     setBreakdownPolicy(policy);
     setCompliance(null);
+    setLoadingCompliance(true);
     setCompliancePage(1);
     setComplianceSearch("");
     setDebouncedComplianceSearch("");
@@ -2565,8 +2569,11 @@ export default function OrgKnowledgePage({
                           type="button"
                           className={`ep-pill-btn ${complianceStatusFilter === "all" ? "is-active" : ""}`}
                           onClick={() => {
-                            setComplianceStatusFilter("all");
-                            setCompliancePage(1);
+                            if (complianceStatusFilter !== "all") {
+                              setLoadingCompliance(true);
+                              setComplianceStatusFilter("all");
+                              setCompliancePage(1);
+                            }
                           }}
                         >
                           All ({compliance?.summary.applicable ?? 0})
@@ -2575,8 +2582,11 @@ export default function OrgKnowledgePage({
                           type="button"
                           className={`ep-pill-btn ${complianceStatusFilter === "acknowledged" ? "is-active" : ""}`}
                           onClick={() => {
-                            setComplianceStatusFilter("acknowledged");
-                            setCompliancePage(1);
+                            if (complianceStatusFilter !== "acknowledged") {
+                              setLoadingCompliance(true);
+                              setComplianceStatusFilter("acknowledged");
+                              setCompliancePage(1);
+                            }
                           }}
                         >
                           Acknowledged ({compliance?.summary.acknowledged ?? 0})
@@ -2585,8 +2595,11 @@ export default function OrgKnowledgePage({
                           type="button"
                           className={`ep-pill-btn ${complianceStatusFilter === "pending" ? "is-active" : ""}`}
                           onClick={() => {
-                            setComplianceStatusFilter("pending");
-                            setCompliancePage(1);
+                            if (complianceStatusFilter !== "pending") {
+                              setLoadingCompliance(true);
+                              setComplianceStatusFilter("pending");
+                              setCompliancePage(1);
+                            }
                           }}
                         >
                           Pending ({compliance?.summary.pending ?? 0})
@@ -2605,11 +2618,11 @@ export default function OrgKnowledgePage({
                     </div>
 
                     <div className="ep-compliance-table-container">
-                      {loadingCompliance && !compliance ? (
+                      {loadingCompliance ? (
                         <div className="ep-compliance-loading-box">
                           <Loader2
                             className="ep-spin"
-                            size={32}
+                            size={28}
                             style={{ color: "var(--primary)" }}
                           />
                           <span>Loading employee compliance data…</span>
@@ -2652,19 +2665,28 @@ export default function OrgKnowledgePage({
 
                     <div className="ep-pagination ep-compliance-pagination">
                       <span className="ep-pagination-text">
-                        {compliance?.pagination && compliance.pagination.total > 0
-                          ? `Showing ${(compliance.pagination.page - 1) * compliance.pagination.pageSize + 1}-${Math.min(
-                              compliance.pagination.page * compliance.pagination.pageSize,
-                              compliance.pagination.total,
-                            )} of ${compliance.pagination.total} employees`
-                          : "0 employees"}
+                        {loadingCompliance
+                          ? "Loading employees…"
+                          : compliance?.pagination && compliance.pagination.total > 0
+                            ? `Showing ${(compliance.pagination.page - 1) * compliance.pagination.pageSize + 1}-${Math.min(
+                                compliance.pagination.page * compliance.pagination.pageSize,
+                                compliance.pagination.total,
+                              )} of ${compliance.pagination.total} employees`
+                            : "0 employees"}
                       </span>
                       <div className="ep-pagination-controls">
                         <button
                           type="button"
                           className="ep-page-btn"
-                          disabled={!compliance?.pagination || compliance.pagination.page <= 1}
-                          onClick={() => setCompliancePage((p) => Math.max(1, p - 1))}
+                          disabled={
+                            loadingCompliance ||
+                            !compliance?.pagination ||
+                            compliance.pagination.page <= 1
+                          }
+                          onClick={() => {
+                            setLoadingCompliance(true);
+                            setCompliancePage((p) => Math.max(1, p - 1));
+                          }}
                           aria-label="Previous page"
                         >
                           <ChevronLeft size={16} />
@@ -2677,10 +2699,14 @@ export default function OrgKnowledgePage({
                             <button
                               key={pNum}
                               type="button"
+                              disabled={loadingCompliance}
                               className={`ep-page-btn ${
                                 pNum === compliance?.pagination?.page ? "is-active" : ""
                               }`}
-                              onClick={() => setCompliancePage(pNum)}
+                              onClick={() => {
+                                setLoadingCompliance(true);
+                                setCompliancePage(pNum);
+                              }}
                             >
                               {pNum}
                             </button>
@@ -2694,14 +2720,16 @@ export default function OrgKnowledgePage({
                           type="button"
                           className="ep-page-btn"
                           disabled={
+                            loadingCompliance ||
                             !compliance?.pagination ||
                             compliance.pagination.page >= compliance.pagination.totalPages
                           }
-                          onClick={() =>
+                          onClick={() => {
+                            setLoadingCompliance(true);
                             setCompliancePage((p) =>
                               Math.min(compliance!.pagination!.totalPages, p + 1),
-                            )
-                          }
+                            );
+                          }}
                           aria-label="Next page"
                         >
                           <ChevronRight size={16} />
