@@ -38,6 +38,7 @@ import {
 } from "../ui/PolicyAckViews";
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "../ui/PolicyDocumentModal";
 import Select from "../ui/Select";
+import { useBodyScrollLock } from "../lib/useBodyScrollLock";
 
 type TabId = "policies" | "announcements" | "acknowledgements";
 
@@ -151,12 +152,11 @@ const mapError = (err: unknown, fallback: string) =>
       ? err.message || fallback
       : fallback;
 
-const escapeCsvVal = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
-
 const has = (permissions: string[], permission: string) => permissions.includes(permission);
 
 const toAckItem = (policy: Policy): PolicyAckItem | null => {
-  const version = policy.currentVersion;
+  const version =
+    policy.currentVersion ?? policy.versions?.find((v) => v.id === policy.currentVersionId) ?? null;
   if (!version || !policy.currentVersionId) return null;
   return {
     id: policy.id,
@@ -398,6 +398,8 @@ export default function OrgKnowledgePage({
   const [acks, setAcks] = useState<Acknowledgement[]>([]);
   const [openingDocVersionId, setOpeningDocVersionId] = useState<string | null>(null);
   const isInitialMounted = useRef(false);
+  const latestPolicyIdRef = useRef<string | null>(null);
+  const loadRequestIdRef = useRef(0);
   const [selectedPolicy, setSelectedPolicy] = useState<Policy | null>(null);
   const [pendingDeletePolicy, setPendingDeletePolicy] = useState<Policy | null>(null);
   const [deletingPolicy, setDeletingPolicy] = useState(false);
@@ -459,6 +461,8 @@ export default function OrgKnowledgePage({
   }, [complianceSearch]);
   const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
   const [ackFlow, setAckFlow] = useState<AckFlow | null>(null);
+  const [fetchedFlowPolicy, setFetchedFlowPolicy] = useState<Policy | null>(null);
+  const [fetchingAckPolicy, setFetchingAckPolicy] = useState(false);
   const [ackBusy, setAckBusy] = useState(false);
   const [ackAgreed, setAckAgreed] = useState(false);
   const optionsRef = useRef<PeopleOptions | null>(null);
@@ -508,6 +512,7 @@ export default function OrgKnowledgePage({
   }, []);
 
   const closeDetail = useCallback(() => {
+    latestPolicyIdRef.current = null;
     resetVersionForm();
     setSelectedPolicy(null);
     setCompliance(null);
@@ -567,6 +572,7 @@ export default function OrgKnowledgePage({
   const loadPolicies = useCallback(
     async (all = false, showTableLoading = false) => {
       if (!canViewPolicies) return;
+      const requestId = !all ? ++loadRequestIdRef.current : 0;
       if (showTableLoading) {
         setTableLoading(true);
       }
@@ -599,16 +605,17 @@ export default function OrgKnowledgePage({
         if (all) {
           setAllPolicies(list.data);
         } else {
+          if (requestId !== loadRequestIdRef.current) return;
           setPolicies(list.data);
-        }
-        if (list.pagination) {
-          setBackendPagination(list.pagination);
-          if (list.pagination.totalPages < page && list.pagination.totalPages >= 1) {
-            setPage(list.pagination.totalPages);
+          if (list.pagination) {
+            setBackendPagination(list.pagination);
+            if (list.pagination.totalPages < page && list.pagination.totalPages >= 1) {
+              setPage(list.pagination.totalPages);
+            }
           }
-        }
-        if (list.summary) {
-          setPolicySummary(list.summary);
+          if (list.summary) {
+            setPolicySummary(list.summary);
+          }
         }
         setAcks(mine.data);
         setSelectedPolicy((curr) => {
@@ -702,10 +709,12 @@ export default function OrgKnowledgePage({
     }
   }, [page, debouncedSearch, statusFilter, categoryFilter, tab, loading, loadPolicies]);
 
+  useBodyScrollLock(Boolean(selectedPolicy));
+  useBodyScrollLock(showCreatePolicy);
+  useBodyScrollLock(showComplianceModal);
+
   useEffect(() => {
     if (!selectedPolicy) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         closeDetail();
@@ -713,15 +722,12 @@ export default function OrgKnowledgePage({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [selectedPolicy, closeDetail]);
 
   useEffect(() => {
     if (!showCreatePolicy) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         closeCreatePolicyModal();
@@ -729,15 +735,12 @@ export default function OrgKnowledgePage({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [showCreatePolicy, closeCreatePolicyModal]);
 
   useEffect(() => {
     if (!showComplianceModal) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowComplianceModal(false);
@@ -746,7 +749,6 @@ export default function OrgKnowledgePage({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [showComplianceModal]);
@@ -860,6 +862,7 @@ export default function OrgKnowledgePage({
   const openPolicy = async (policy: Policy) => {
     resetVersionForm();
     setAckAgreed(false);
+    latestPolicyIdRef.current = policy.id;
     setSelectedPolicy(policy);
     setCompliance(null);
     try {
@@ -874,11 +877,13 @@ export default function OrgKnowledgePage({
           : Promise.resolve(null);
 
       const [body, report] = await Promise.all([fetchPolicy, fetchCompliance]);
-      if (body?.data) {
-        setSelectedPolicy((curr) => (curr?.id === policy.id ? { ...curr, ...body.data } : curr));
-      }
-      if (report && "data" in report && report.data) {
-        setCompliance(report.data);
+      if (latestPolicyIdRef.current === policy.id) {
+        if (body?.data) {
+          setSelectedPolicy((curr) => (curr?.id === policy.id ? { ...curr, ...body.data } : curr));
+        }
+        if (report && "data" in report && report.data) {
+          setCompliance(report.data);
+        }
       }
     } catch {
       // Enrichment failed silently
@@ -1052,6 +1057,7 @@ export default function OrgKnowledgePage({
   }, showError);
 
   const startPolicyReview = (policyId: string) => {
+    latestPolicyIdRef.current = null;
     setAckFlow({ mode: "review", policyId });
     setSelectedPolicy(null);
     setCompliance(null);
@@ -1076,6 +1082,16 @@ export default function OrgKnowledgePage({
           p.id === policy.id ? { ...p, acknowledged: true, canAcknowledge: false } : p,
         ),
       );
+      setFetchedFlowPolicy((prev) =>
+        prev && prev.id === policy.id
+          ? { ...prev, acknowledged: true, canAcknowledge: false }
+          : prev,
+      );
+      setPolicySummary((prev) => ({
+        ...prev,
+        pending: Math.max(0, prev.pending - 1),
+        acknowledged: prev.acknowledged + 1,
+      }));
       void loadPolicies(false, false);
       void loadPolicies(true, false);
     } catch (err) {
@@ -1140,49 +1156,29 @@ export default function OrgKnowledgePage({
       if (token) headers.set("Authorization", `Bearer ${token}`);
       if (organizationId) headers.set("x-organization-id", organizationId);
 
-      let blob: Blob | null = null;
+      const res = await fetch(`/api/org/company-policies/versions/${versionId}/export`, {
+        headers,
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        let errorMsg = "Could not export compliance report.";
+        try {
+          const errData = (await res.json()) as { message?: string };
+          if (errData?.message) errorMsg = errData.message;
+        } catch {
+          // fallback to default error message
+        }
+        showError(errorMsg);
+        return;
+      }
+
+      const blob = await res.blob();
       let downloadName = `policy-compliance-${versionId}.csv`;
-
-      try {
-        const res = await fetch(`/api/org/company-policies/versions/${versionId}/export`, {
-          headers,
-          credentials: "include",
-          cache: "no-store",
-        });
-        if (res.ok) {
-          blob = await res.blob();
-          const disp = res.headers.get("content-disposition");
-          const m = /filename="([^"]+)"/.exec(disp || "");
-          if (m?.[1]) downloadName = m[1];
-        }
-      } catch {
-        // Fall back to active data if endpoint fails
-      }
-
-      // If backend export returned non-ok or failed, build CSV directly from active compliance rows
-      if (!blob && compliance?.rows && compliance.rows.length > 0) {
-        const header = ["Name", "Email", "Department", "Designation", "Status", "Acknowledged at"];
-        const lines = [header.map(escapeCsvVal).join(",")];
-        for (const row of compliance.rows) {
-          lines.push(
-            [
-              row.name,
-              row.email,
-              row.department ?? "",
-              row.designation ?? "",
-              row.status,
-              row.acknowledgedAt ?? "",
-            ]
-              .map(escapeCsvVal)
-              .join(","),
-          );
-        }
-        blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      }
-
-      if (!blob) {
-        throw new Error("Could not export compliance report.");
-      }
+      const disp = res.headers.get("content-disposition");
+      const m = /filename="([^"]+)"/.exec(disp || "");
+      if (m?.[1]) downloadName = m[1];
 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -1449,10 +1445,53 @@ export default function OrgKnowledgePage({
     ).toSorted((a, b) => a.localeCompare(b));
   }, [policySummary.categories, ackSourcePolicies]);
 
+  useEffect(() => {
+    if (!ackFlow) {
+      setFetchedFlowPolicy(null);
+      setFetchingAckPolicy(false);
+      return;
+    }
+    const exists =
+      policies.some((p) => p.id === ackFlow.policyId) ||
+      allPolicies.some((p) => p.id === ackFlow.policyId) ||
+      pendingAcks.some((p) => p.id === ackFlow.policyId);
+    if (!exists && (!fetchedFlowPolicy || fetchedFlowPolicy.id !== ackFlow.policyId)) {
+      setFetchingAckPolicy(true);
+      void api<{ success: true; data: Policy }>(`/api/org/company-policies/${ackFlow.policyId}`)
+        .then((res) => {
+          if (res?.data) setFetchedFlowPolicy(res.data);
+        })
+        .catch(() => {
+          showError("Could not load policy for review.");
+        })
+        .finally(() => {
+          setFetchingAckPolicy(false);
+        });
+    }
+  }, [ackFlow, policies, allPolicies, pendingAcks, fetchedFlowPolicy, showError]);
+
   const paginatedPolicies = policies;
 
   if (ackFlow && !loading) {
-    const flowPolicy = policies.find((policy) => policy.id === ackFlow.policyId);
+    const flowPolicy =
+      policies.find((policy) => policy.id === ackFlow.policyId) ??
+      allPolicies.find((policy) => policy.id === ackFlow.policyId) ??
+      pendingAcks.find((policy) => policy.id === ackFlow.policyId) ??
+      (fetchedFlowPolicy?.id === ackFlow.policyId ? fetchedFlowPolicy : null);
+
+    if (!flowPolicy && fetchingAckPolicy) {
+      return (
+        <div className="org-stack knowledge-page ep-container">
+          <div className="ep-loading-box" style={{ padding: "4rem 0", textAlign: "center" }}>
+            <Loader2 className="ep-spinner" size={28} />
+            <p className="ep-loading-text" style={{ marginTop: "0.75rem" }}>
+              Loading policy details...
+            </p>
+          </div>
+        </div>
+      );
+    }
+
     const flowItem = flowPolicy ? toAckItem(flowPolicy) : null;
     if (flowItem && ackFlow.mode === "review") {
       const queueItems = pendingAcks
@@ -1469,7 +1508,10 @@ export default function OrgKnowledgePage({
             reviewedCount={reviewedAckCount}
             totalCount={requiredAckPolicies.length || queue.length}
             acknowledging={ackBusy}
-            onBack={() => setAckFlow(null)}
+            onBack={() => {
+              setAckFlow(null);
+              setFetchedFlowPolicy(null);
+            }}
             onAcknowledge={() => void acknowledgeFromReview(flowItem)}
             onPreviewDownload={() =>
               void openVersionDocument(flowItem.versionId, {
@@ -1505,9 +1547,31 @@ export default function OrgKnowledgePage({
             acknowledgedAt={ackFlow.acknowledgedAt}
             remaining={remaining}
             actor={resolvedActor}
-            onBack={() => setAckFlow(null)}
+            onBack={() => {
+              setAckFlow(null);
+              setFetchedFlowPolicy(null);
+            }}
             onReviewNext={(policyId) => startPolicyReview(policyId)}
           />
+        </div>
+      );
+    }
+    if (!flowItem && !fetchingAckPolicy) {
+      return (
+        <div className="org-stack knowledge-page ep-container">
+          <div className="ep-card" style={{ padding: "3rem", textAlign: "center" }}>
+            <p style={{ marginBottom: "1rem" }}>Policy could not be found for acknowledgement.</p>
+            <button
+              type="button"
+              className="ep-btn-secondary"
+              onClick={() => {
+                setAckFlow(null);
+                setFetchedFlowPolicy(null);
+              }}
+            >
+              Back to Policies
+            </button>
+          </div>
         </div>
       );
     }

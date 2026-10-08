@@ -12,6 +12,7 @@ import {
 } from "../../middleware/parse-policy-upload.js";
 import { audienceApplies, isTargetType, type AudienceTarget } from "./applicability.js";
 import {
+  isEmployeeVisibleVersion,
   nextVersionLabel,
   promoteDuePolicyVersions,
   publishPolicyVersion,
@@ -284,8 +285,8 @@ router.get(
         })
         .map((policy) => {
           const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-          const publishedVersions = policy.versions.filter(
-            (v) => v.status === "published" || v.status === "archived",
+          const publishedVersions = policy.versions.filter((v) =>
+            isEmployeeVisibleVersion(v.status),
           );
           return {
             ...serializePolicy({ ...policy, versions: publishedVersions }),
@@ -419,9 +420,7 @@ router.get(
             },
           })
         : null;
-      const publishedVersions = policy.versions.filter(
-        (v) => v.status === "published" || v.status === "archived",
-      );
+      const publishedVersions = policy.versions.filter((v) => isEmployeeVisibleVersion(v.status));
       res.json({
         success: true,
         data: {
@@ -955,6 +954,10 @@ router.get(
       return;
     }
     if (!canManage(req)) {
+      if (!isEmployeeVisibleVersion(version.status)) {
+        res.status(404).json({ success: false, message: "Version not found." });
+        return;
+      }
       const subject = await loadSubject(req.organizationId!, req.membershipId);
       const targets = version.policy.targets.map((row) => ({
         targetType: row.targetType,
