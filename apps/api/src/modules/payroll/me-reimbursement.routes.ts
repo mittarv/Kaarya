@@ -33,7 +33,7 @@ const paramId = (value: string | string[] | undefined) => String(value ?? "");
 const claimBodySchema = z.object({
   categoryId: z.string().uuid(),
   expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  description: z.string().trim().max(1000),
+  description: z.string().trim().max(500),
   amountClaimed: z.number().positive(),
   currency: z.string().trim().length(3).optional(),
   resubmittedFromId: z.string().uuid().optional().nullable(),
@@ -476,10 +476,11 @@ router.delete("/:id/receipt", ...submit, async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Claim not found." });
     return;
   }
-  if (!["draft", "submitted"].includes(claim.status)) {
+  if (claim.status !== "draft") {
     res.status(409).json({
       success: false,
-      message: "Receipt can only be removed from draft or submitted claims.",
+      message:
+        "Receipt can only be removed from a draft. Withdraw the claim before changing its receipt.",
     });
     return;
   }

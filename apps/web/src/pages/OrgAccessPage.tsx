@@ -855,6 +855,7 @@ export default function OrgAccessPage({
         (feature) =>
           !feature.locked &&
           feature.id !== "cost_revenue_centers" &&
+          // UI-only: announcements permissions still exist on the API until that feature ships.
           feature.id !== "announcements",
       ),
     );
