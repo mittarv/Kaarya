@@ -1,20 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Activity,
-  ArrowUpDown,
-  Calendar,
-  CalendarOff,
-  FileText,
-  Info,
-  Layers,
-  Palmtree,
-  Plus,
-  RefreshCw,
-  Search,
-  Star,
-  X,
-  Zap,
-} from "lucide-react";
+import { ArrowUpDown, CalendarOff, Palmtree, Plus, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
@@ -26,8 +11,10 @@ import {
   resolveSelectedLeaveType,
   withdrawDialogCopy,
 } from "../lib/leave";
-import type { LeaveBalance, LeaveRequest, LeaveType } from "../lib/types";
+import type { LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from "../lib/types";
+import CompOffSummaryCard from "../ui/CompOffSummaryCard";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import LeaveApplySummary from "../ui/LeaveApplySummary";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
@@ -170,13 +157,9 @@ export default function OrgMyLeavePage({
   const [_totalUnfilteredCount, setTotalUnfilteredCount] = useState(0);
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
 
-  const currentYearNum = new Date().getFullYear();
-  const [selectedYear, setSelectedYear] = useState(() => String(currentYearNum));
   const [filters, setFilters] = useState({
     status: "",
     leaveTypeId: "",
-    from: `${currentYearNum}-01-01`,
-    to: `${currentYearNum}-12-31`,
   });
 
   const [sortField, setSortField] = useState<
@@ -212,8 +195,6 @@ export default function OrgMyLeavePage({
     const historyParams = new URLSearchParams({ mine: "true" });
     if (filters.status) historyParams.set("status", filters.status);
     if (filters.leaveTypeId) historyParams.set("leaveTypeId", filters.leaveTypeId);
-    if (filters.from) historyParams.set("from", filters.from);
-    if (filters.to) historyParams.set("to", filters.to);
 
     const [balBody, typesBody, reqBody, profBody, allReqBody] = await Promise.all([
       api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
@@ -363,6 +344,60 @@ export default function OrgMyLeavePage({
     ? `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, currentNoticeGap!)} days.`
     : null;
 
+  const [preview, setPreview] = useState<LeavePreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewReady = Boolean(
+    drawerOpen &&
+    form.leaveTypeId &&
+    form.startDate &&
+    form.endDate &&
+    form.endDate >= form.startDate,
+  );
+
+  useEffect(() => {
+    if (!previewReady) {
+      setPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    const sameDay = form.startDate === form.endDate;
+    const half = sameDay && form.halfDay ? form.halfDay : null;
+    const timer = window.setTimeout(() => {
+      void api<{ success: true; data: LeavePreview }>("/api/org/leave/requests/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          leaveTypeId: form.leaveTypeId,
+          startDate: form.startDate,
+          endDate: form.endDate,
+          startHalfDay: half,
+          endHalfDay: half,
+        }),
+      })
+        .then((body) => {
+          if (!cancelled) setPreview(body.data);
+        })
+        .catch(() => {
+          if (!cancelled) setPreview(null);
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [previewReady, form.leaveTypeId, form.startDate, form.endDate, form.halfDay]);
+
+  const previewIssues = preview?.issues ?? [];
+  const blockingIssues = previewIssues.length
+    ? previewIssues
+    : noticeViolationMessage
+      ? [noticeViolationMessage]
+      : [];
+  const cannotSubmit = blockingIssues.length > 0 || (previewReady && previewLoading && !preview);
+
   const openApply = () => {
     setForm(emptyForm());
     setReasonMissing(false);
@@ -383,10 +418,8 @@ export default function OrgMyLeavePage({
       showError("Reason is required.");
       return;
     }
-    if (isNoticeViolated) {
-      showError(
-        noticeViolationMessage || "You do not meet the minimum advance notice requirement.",
-      );
+    if (blockingIssues.length) {
+      showError(blockingIssues[0]!);
       return;
     }
     setSaving(true);
@@ -483,20 +516,23 @@ export default function OrgMyLeavePage({
                 </button>
               </div>
             ) : null}
-            {canCreate && showRequests ? (
-              <button type="button" className="la-btn-primary" onClick={openApply}>
-                <Plus size={16} strokeWidth={2.4} aria-hidden />
-                <span>Apply for a leave</span>
-              </button>
-            ) : null}
           </div>
         </header>
       )}
 
-      {/* Row of 4 Leave Balance Cards (Figma Image 4) */}
+      {canCreate && showRequests ? (
+        <div className="la-apply-row">
+          <button type="button" className="la-btn-primary" onClick={openApply}>
+            <Plus size={16} strokeWidth={2.4} aria-hidden />
+            <span>Apply for a leave</span>
+          </button>
+        </div>
+      ) : null}
+
+      {/* Row of leave balance cards */}
       {showBalances ? (
         <section className="la-balance-four-grid">
-          {balances.slice(0, 3).map((row, index) => {
+          {balances.map((row, index) => {
             const totalAllotted = Number.parseFloat(
               row.entitlement ??
                 (row.annualAllowance !== null && row.annualAllowance !== undefined
@@ -505,24 +541,14 @@ export default function OrgMyLeavePage({
             );
             const pct = ringPercent(row.used || "0", totalAllotted);
             const adjusted = adjustmentLabel(row);
-
-            const stripeClass =
-              index === 0
-                ? "stripe-blue"
-                : index === 1
-                  ? "stripe-orange"
-                  : index === 2
-                    ? "stripe-purple"
-                    : "stripe-green";
-
-            const IconComp =
-              index === 0 ? Calendar : index === 1 ? Activity : index === 2 ? Star : Zap;
+            const stripeClass = ["stripe-blue", "stripe-orange", "stripe-purple", "stripe-green"][
+              index % 4
+            ];
 
             return (
               <article key={row.leaveTypeId} className={`la-card-stripe ${stripeClass}`}>
                 <div className="la-stripe-top">
                   <div className="la-stripe-title-row">
-                    <IconComp size={16} />
                     <span className="la-stripe-title">{row.leaveTypeName}</span>
                     {adjusted ? <span className="la-adjusted-tag">({adjusted})</span> : null}
                   </div>
@@ -561,26 +587,6 @@ export default function OrgMyLeavePage({
               <div className="att-filters-group">
                 <select
                   className="att-filter-dropdown"
-                  value={selectedYear}
-                  onChange={(e) => {
-                    const y = e.target.value;
-                    setSelectedYear(y);
-                    setFilters((c) => ({
-                      ...c,
-                      from: `${y}-01-01`,
-                      to: `${y}-12-31`,
-                    }));
-                    setPage(1);
-                  }}
-                  aria-label="Year"
-                >
-                  <option value={String(currentYearNum)}>{currentYearNum}</option>
-                  <option value={String(currentYearNum - 1)}>{currentYearNum - 1}</option>
-                  <option value={String(currentYearNum + 1)}>{currentYearNum + 1}</option>
-                </select>
-
-                <select
-                  className="att-filter-dropdown"
                   value={filters.leaveTypeId}
                   onChange={(e) => {
                     setFilters((c) => ({ ...c, leaveTypeId: e.target.value }));
@@ -611,20 +617,6 @@ export default function OrgMyLeavePage({
                   <option value="rejected">Rejected</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
-
-                <span
-                  style={{
-                    fontSize: "0.78rem",
-                    color: "#64748b",
-                    padding: "0.35rem 0.65rem",
-                    background: "#f8fafc",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "0.45rem",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {`01-01-${selectedYear} to 31-12-${selectedYear}`}
-                </span>
               </div>
             </div>
 
@@ -709,7 +701,7 @@ export default function OrgMyLeavePage({
               <div className="la-empty-panel">
                 <CalendarOff size={32} style={{ color: "#94a3b8" }} />
                 <h3>No leave requests found</h3>
-                <p>No leave requests match the selected filters for this year.</p>
+                <p>No leave requests match the selected filters.</p>
               </div>
             )}
 
@@ -750,54 +742,6 @@ export default function OrgMyLeavePage({
                 </div>
               </div>
             ) : null}
-          </div>
-
-          {/* Right: Leave Policy Card (Figma Image 4) */}
-          <div className="la-policy-card">
-            <div className="la-policy-head">
-              <div className="la-policy-icon-square">
-                <FileText size={18} />
-              </div>
-              <div className="la-policy-head-text">
-                <h3>Leave policy</h3>
-                <p>View active leave types and rules</p>
-              </div>
-            </div>
-
-            <div className="la-policy-list">
-              <div className="la-policy-row">
-                <div className="la-policy-item-left">
-                  <div className="la-policy-item-icon is-green">
-                    <Layers size={16} />
-                  </div>
-                  <div className="la-policy-item-info">
-                    <span className="la-policy-item-title">Leave types</span>
-                    <span className="la-policy-item-desc">Number of active leave types</span>
-                  </div>
-                </div>
-                <span className="la-policy-badge is-green">{leaveTypes.length} active</span>
-              </div>
-
-              <div className="la-policy-row">
-                <div className="la-policy-item-left">
-                  <div className="la-policy-item-icon is-orange">
-                    <RefreshCw size={16} />
-                  </div>
-                  <div className="la-policy-item-info">
-                    <span className="la-policy-item-title">Carry forward</span>
-                    <span className="la-policy-item-desc">Balance carry-forward</span>
-                  </div>
-                </div>
-                <span className="la-policy-badge is-orange">
-                  {leaveTypes.some((t) => t.carryForward) ? "Enabled" : "Not enabled"}
-                </span>
-              </div>
-            </div>
-
-            <div className="la-policy-notice">
-              <Info size={15} />
-              <span>Balances and rules come from your entity leave types.</span>
-            </div>
           </div>
         </section>
       ) : null}
@@ -863,27 +807,7 @@ export default function OrgMyLeavePage({
             )}
           </div>
 
-          {/* Right: Comp-Off (dev) */}
-          <div className="att-card-box">
-            <div style={{ margin: "0 0 0.85rem" }}>
-              <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "#0f172a" }}>
-                Comp-Off
-              </h3>
-            </div>
-            <p
-              style={{
-                margin: "0 0 0.5rem",
-                fontSize: "0.95rem",
-                color: "#1e293b",
-                fontWeight: 500,
-              }}
-            >
-              Credits appear after HR verifies holiday work or overtime.
-            </p>
-            <p style={{ margin: 0, fontSize: "0.85rem", color: "#64748b", lineHeight: 1.5 }}>
-              Use Apply Leave with a Comp-Off leave type when your entity has one configured.
-            </p>
-          </div>
+          <CompOffSummaryCard canRequest={canCreate} />
         </section>
       ) : null}
 
@@ -1049,14 +973,13 @@ export default function OrgMyLeavePage({
                 ) : null}
               </div>
 
-              {isNoticeViolated ? (
-                <div
-                  className="att-info-notice-box"
-                  style={{ borderColor: "#fca5a5", background: "#fef2f2" }}
-                >
-                  <Info size={16} style={{ color: "#dc2626" }} />
-                  <p style={{ color: "#b91c1c" }}>{noticeViolationMessage}</p>
-                </div>
+              {previewReady ? (
+                <LeaveApplySummary
+                  preview={preview}
+                  loading={previewLoading}
+                  fallbackTypeName={selectedType?.name ?? selectedBalance?.leaveTypeName ?? "Leave"}
+                  issues={blockingIssues}
+                />
               ) : null}
             </div>
 
@@ -1072,7 +995,7 @@ export default function OrgMyLeavePage({
               <button
                 type="submit"
                 className="att-modal-submit"
-                disabled={saving || isNoticeViolated || !form.leaveTypeId.trim()}
+                disabled={saving || cannotSubmit || !form.leaveTypeId.trim()}
               >
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>

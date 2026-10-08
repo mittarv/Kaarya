@@ -68,6 +68,69 @@ enum CompOffCreditStatus {
   expired
 }
 
+enum CompOffRequestStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+/// An employee's claim for a comp-off day for a day they worked. Approval creates
+/// the CompOffCredit that actually carries the balance.
+model CompOffRequest {
+  id                     String               @id @default(uuid())
+  organizationId         String
+  membershipId           String
+  leaveTypeId            String
+  workDate               DateTime             @db.Date
+  /// "full" (1 day) or "half" (0.5 day).
+  dayPortion             String               @db.VarChar(8)
+  amount                 String               @db.VarChar(16)
+  reason                 String               @db.VarChar(500)
+  status                 CompOffRequestStatus @default(pending)
+  /// Uniqueness scope: the work date while pending/approved, `void:<id>` once
+  /// rejected or cancelled, so the same day can be claimed again (MySQL has no
+  /// partial unique indexes).
+  liveKey                String               @db.VarChar(64)
+  reviewedByMembershipId String?
+  reviewedAt             DateTime?
+  decisionNote           String?              @db.VarChar(500)
+  cancelledAt            DateTime?
+  compOffCreditId        String?              @unique
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership     @relation("CompOffRequester", fields: [membershipId], references: [id], onDelete: Cascade)
+  leaveType    LeaveType      @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  reviewedBy   Membership?    @relation("CompOffReviewer", fields: [reviewedByMembershipId], references: [id], onDelete: SetNull)
+  credit       CompOffCredit? @relation(fields: [compOffCreditId], references: [id], onDelete: SetNull)
+
+  @@unique([membershipId, liveKey])
+  @@index([organizationId, status])
+  @@index([organizationId, membershipId, workDate])
+  @@map("hrms_ce_comp_off_requests")
+}
+
+/// How much of a comp-off credit an approved leave used, so cancelling the leave
+/// gives back exactly those days.
+model CompOffUsage {
+  id              String   @id @default(uuid())
+  organizationId  String
+  compOffCreditId String
+  leaveRequestId  String
+  amount          String   @db.VarChar(16)
+  createdAt       DateTime @default(now())
+
+  credit       CompOffCredit @relation(fields: [compOffCreditId], references: [id], onDelete: Cascade)
+  leaveRequest LeaveRequest  @relation(fields: [leaveRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([compOffCreditId, leaveRequestId])
+  @@index([leaveRequestId])
+  @@index([organizationId])
+  @@map("hrms_ce_comp_off_usages")
+}
+
 model SetupState {
   id          Int       @id @default(1)
   completed   Boolean   @default(false)
@@ -254,6 +317,7 @@ model Organization {
   attendanceCorrections         AttendanceCorrectionHistory[]
   payrollPeriodLocks             PayrollPeriodLock[]
   compOffCredits                 CompOffCredit[]
+  compOffRequests                CompOffRequest[]
   holidayCalendars               OrganizationHolidayCalendar[]
   handbookPolicies               OrganizationHandbookPolicy[]
   exitNoticePolicy               ExitNoticePolicy?
@@ -357,6 +421,8 @@ model Membership {
   attendanceRegularizations  AttendanceRegularizationRequest[]
   attendanceCorrections      AttendanceCorrectionHistory[]
   compOffCredits             CompOffCredit[]
+  compOffRequests            CompOffRequest[]                  @relation("CompOffRequester")
+  reviewedCompOffRequests    CompOffRequest[]                  @relation("CompOffReviewer")
   approvedLeaves             LeaveRequest[]                    @relation("LeaveApprover")
   cancelledLeaves            LeaveRequest[]                    @relation("LeaveCanceller")
   approvedRegularizations    AttendanceRegularizationRequest[] @relation("RegApprover")
@@ -1126,6 +1192,10 @@ model LeaveType {
   maxCarryForward        Int?
   negativeBalanceAllowed Boolean  @default(false)
   halfDayAllowed         Boolean  @default(true)
+  /// Balance comes only from approved comp-off requests; no yearly grant.
+  compOff                Boolean  @default(false)
+  /// Days an approved comp off stays usable, counted from the day worked.
+  compOffValidityDays    Int      @default(90)
   accrualFrequency       String?
   effectiveOn            DateTime? @db.Date
   status                 String   @default("active")
@@ -1136,6 +1206,7 @@ model LeaveType {
   leaveRequests     LeaveRequest[]
   balanceLedgerRows LeaveBalanceLedger[]
   compOffCredits    CompOffCredit[]
+  compOffRequests   CompOffRequest[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, nameKey])
@@ -1316,6 +1387,7 @@ model LeaveRequest {
   approvedBy              Membership?          @relation("LeaveApprover", fields: [approvedByMembershipId], references: [id], onDelete: SetNull)
   cancelledBy             Membership?          @relation("LeaveCanceller", fields: [cancelledByMembershipId], references: [id], onDelete: SetNull)
   attendanceRecords  AttendanceRecord[]
+  compOffUsages      CompOffUsage[]
 
   @@index([organizationId, membershipId, startDate])
   @@index([organizationId, status])
@@ -1486,6 +1558,8 @@ model CompOffCredit {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  request      CompOffRequest?
+  usages       CompOffUsage[]
 
   @@unique([membershipId, sourceWorkDate])
   @@index([organizationId, membershipId, status])

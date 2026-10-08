@@ -22,6 +22,8 @@ export const LEAVE_MESSAGES = {
   overlap: "This leave overlaps an existing request.",
   payrollLocked: "These dates fall in a locked payroll period.",
   insufficientBalance: "Insufficient leave balance for this request.",
+  insufficientCompOff:
+    "Not enough comp-off balance. Request comp off for a day you worked and wait for approval first.",
   requestNotFound: "Leave request not found.",
   notPending: "Only pending requests can be approved or rejected.",
   notCancellable: "This request cannot be cancelled.",

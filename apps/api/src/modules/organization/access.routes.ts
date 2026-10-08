@@ -217,6 +217,16 @@ export const currentAccess = async (req: AuthedRequest) => {
 
   if (req.platformEntityAccessActive) {
     const permissions = [...new Set(["space.view", ...(req.permissions || [])])];
+    const employed = req.membershipId
+      ? Boolean(
+          (
+            await prisma.membership.findUnique({
+              where: { id: req.membershipId },
+              select: { isEmployed: true },
+            })
+          )?.isEmployed,
+        )
+      : false;
     return serializeMeAccess({
       role: {
         id: "organization_superadmin",
@@ -225,7 +235,7 @@ export const currentAccess = async (req: AuthedRequest) => {
       },
       grants: permissions.map((permission) => ({ permission, scope: "ORGANIZATION" })),
       enabledProductModuleIds: enabled,
-      navigation: filterEmployeeFacingNavigation(buildNavigation(permissions, enabled), false),
+      navigation: filterEmployeeFacingNavigation(buildNavigation(permissions, enabled), employed),
     });
   }
 
