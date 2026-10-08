@@ -1841,20 +1841,22 @@ employeesRouter.patch(
       parsed.data.employmentType === undefined
         ? membership.employmentType
         : parsed.data.employmentType;
+    const nextEmploymentStatus =
+      parsed.data.employmentStatus === undefined
+        ? membership.employmentStatus
+        : parsed.data.employmentStatus;
     const nextIsEmployed = resolveIsEmployed({
       roleSlug: nextRole,
       existingIsEmployed: membership.isEmployed,
       designationId: structure.designationId,
+      departmentId: structure.departmentId,
       employeeNumber,
       joinedOn: nextJoinedOn,
       employmentType: nextEmploymentType,
+      employmentStatus: nextEmploymentStatus,
     });
-    if (nextIsEmployed) {
-      if (!employeeNumber) {
-        employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
-      }
-    } else {
-      employeeNumber = null;
+    if (nextIsEmployed && !employeeNumber) {
+      employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
     }
 
     const nextReportsToMembershipId =

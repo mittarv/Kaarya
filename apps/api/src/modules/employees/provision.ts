@@ -138,16 +138,21 @@ export const provisionMembership = async (
 
   // Org admins operate the entity; they join the employee roster only when onboarded
   // (or when promoting someone who was already employed).
+  let employeeNumber = draft.employeeNumber?.trim() || existing?.employeeNumber || null;
+  const joinedOn = draft.joinedOn ? toDate(draft.joinedOn) : (existing?.joinedOn ?? null);
+  const employmentType = draft.employmentType ?? existing?.employmentType ?? null;
+  const employmentStatus = draft.employmentStatus || existing?.employmentStatus || "active";
   const isEmployed = resolveIsEmployed({
     roleSlug: input.roleSlug,
     existingIsEmployed: existing?.isEmployed,
     designationId,
-    employeeNumber: draft.employeeNumber ?? existing?.employeeNumber,
-    joinedOn: draft.joinedOn ?? existing?.joinedOn,
-    employmentType: draft.employmentType ?? existing?.employmentType,
+    departmentId,
+    employeeNumber,
+    joinedOn,
+    employmentType,
+    employmentStatus,
   });
 
-  let employeeNumber = draft.employeeNumber?.trim() || existing?.employeeNumber || null;
   if (isEmployed) {
     if (employeeNumber) {
       const clash = await db.membership.findFirst({
@@ -162,15 +167,9 @@ export const provisionMembership = async (
     if (!employeeNumber) {
       employeeNumber = await nextEmployeeNumber(db, input.organizationId);
     }
-  } else {
-    employeeNumber = null;
   }
 
-  const joinedOn = isEmployed
-    ? draft.joinedOn
-      ? toDate(draft.joinedOn)
-      : existing?.joinedOn || new Date()
-    : null;
+  const joinedOnToSave = joinedOn ?? (isEmployed ? new Date() : null);
 
   const membership = existing
     ? await db.membership.update({
@@ -182,12 +181,12 @@ export const provisionMembership = async (
           departmentId,
           designationId,
           salaryGradeId,
-          employmentType: draft.employmentType ?? existing.employmentType,
-          employmentStatus: draft.employmentStatus || existing.employmentStatus || "active",
+          employmentType,
+          employmentStatus,
           shiftTypeId:
             draft.shiftTypeId !== undefined ? draft.shiftTypeId || null : existing.shiftTypeId,
-          joinedOn,
           workLocation: draft.workLocation ?? existing.workLocation,
+          joinedOn: joinedOnToSave,
           ...(draft.reportsToMembershipId !== undefined
             ? { reportsToMembershipId: draft.reportsToMembershipId || null }
             : {}),
@@ -205,9 +204,9 @@ export const provisionMembership = async (
           salaryGradeId,
           shiftTypeId: draft.shiftTypeId || null,
           reportsToMembershipId: draft.reportsToMembershipId || null,
-          employmentType: draft.employmentType || null,
-          employmentStatus: draft.employmentStatus || "active",
-          joinedOn,
+          employmentType,
+          employmentStatus,
+          joinedOn: joinedOnToSave,
           workLocation: draft.workLocation || null,
         },
       });

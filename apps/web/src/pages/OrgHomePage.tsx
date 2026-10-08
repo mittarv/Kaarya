@@ -323,7 +323,6 @@ export default function OrgHomePage() {
       }
       permissions={permissions}
       isEmployed={workspace.isEmployed !== false}
-      reimbursementCategoriesCount={workspace.stats.reimbursementCategories ?? 0}
       orgBase={navTo("")}
       profilePath={
         membership?.accessMode === "organization_superadmin" ? undefined : navTo("profile")

@@ -208,9 +208,11 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       roleSlug: membership.roleSlug,
       existingIsEmployed: false,
       designationId: membership.designationId,
+      departmentId: membership.departmentId,
       employeeNumber: membership.employeeNumber,
       joinedOn: membership.joinedOn,
       employmentType: membership.employmentType,
+      employmentStatus: membership.employmentStatus,
     })
   ) {
     await prisma.membership.update({
