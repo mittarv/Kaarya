@@ -28,6 +28,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { shortDisplayName } from "../lib/display-name";
+import {
+  hasFinanceAccess,
+  hasReimbursementOpsAccess,
+  hasSalaryAccess,
+} from "../lib/finance-access";
 import { logout, readUser } from "../lib/auth";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
@@ -43,6 +48,8 @@ type Props = {
   userName?: string;
   userRole?: string;
   permissions?: string[];
+  /** False for an admin who has not onboarded as an employee. */
+  isEmployed?: boolean;
   reimbursementCategoriesCount?: number;
   orgBase?: string;
   profilePath?: string;
@@ -136,6 +143,7 @@ const buildSidebar = (
   orgBase: string,
   permissions: string[],
   reimbursementCategoriesCount = 0,
+  isEmployed = true,
 ): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
@@ -145,7 +153,7 @@ const buildSidebar = (
     link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`),
   ];
   const time = group("time", "Time & Attendance", timeChildren);
-  if (time) mySpace.push(time);
+  if (isEmployed && time) mySpace.push(time);
 
   const canManagePeople = allows(
     permissions,
@@ -156,39 +164,34 @@ const buildSidebar = (
   );
 
   const entityChildren: NavItem[] = [];
-  if (!canManagePeople && allows(permissions, "people.read")) {
-    entityChildren.push(link("people", "People", path("people")));
+  if (
+    isEmployed &&
+    allows(permissions, "people.read", "people.invite", "people.edit", "people.reveal_sensitive")
+  ) {
+    entityChildren.push(link("people", "People", `${path("people")}?view=directory`));
   }
-  if (allows(permissions, "knowledge.view", "knowledge.upload", "announcements.create")) {
+  if (isEmployed && allows(permissions, "knowledge.view")) {
     entityChildren.push(link("policies", "Policies", path("knowledge")));
   }
   const entityGroup = group("entity_policies_self", "Entity & Policies", entityChildren);
-  if (entityGroup) mySpace.push(entityGroup);
+  if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
   if (allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
-  const canManageReimbursement = allows(
-    permissions,
-    "reimbursement.categories.manage",
-    "reimbursement.claims.review",
-    "reimbursement.claims.finance_approve",
-    "reimbursement.disbursement.manage",
-    "reimbursement.reports.view",
-  );
   if (
     allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
-    (canManageReimbursement || reimbursementCategoriesCount > 0)
+    (hasReimbursementOpsAccess(permissions) || reimbursementCategoriesCount > 0)
   ) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
-  if (payGroup) mySpace.push(payGroup);
+  if (isEmployed && payGroup) mySpace.push(payGroup);
 
   const requestChildren: NavItem[] = [];
   const requests = group("requests", "My Requests & Helpdesk", requestChildren);
-  if (requests) mySpace.push(requests);
+  if (isEmployed && requests) mySpace.push(requests);
 
   const management: NavItem[] = [];
   if (allows(permissions, "dashboard.view")) {
@@ -202,11 +205,9 @@ const buildSidebar = (
   if (
     allows(
       permissions,
-      "leave.view",
       "leave.approve",
       "leave.edit",
       "leave.adjust",
-      "attendance.view",
       "attendance.approve",
       "attendance.correct",
       "attendance.configure",
@@ -225,6 +226,7 @@ const buildSidebar = (
       "knowledge.configure",
       "knowledge.archive",
       "knowledge.compliance",
+      "announcements.create",
     )
   ) {
     workforceChildren.push(
@@ -235,31 +237,14 @@ const buildSidebar = (
   if (workforce) management.push(workforce);
 
   const financeChildren: NavItem[] = [];
-  if (
-    allows(
-      permissions,
-      "compensation.view",
-      "compensation.assign",
-      "compensation.components.manage",
-      "compensation.templates.manage",
-    )
-  ) {
+  if (hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));
   }
-  if (
-    allows(
-      permissions,
-      "reimbursement.categories.manage",
-      "reimbursement.claims.review",
-      "reimbursement.claims.finance_approve",
-      "reimbursement.disbursement.manage",
-      "reimbursement.reports.view",
-    )
-  ) {
+  if (hasReimbursementOpsAccess(permissions)) {
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
   }
   const finance = group("finance", "Finance", financeChildren);
-  if (finance) management.push(finance);
+  if (hasFinanceAccess(permissions) && finance) management.push(finance);
 
   const adminChildren: NavItem[] = [];
   if (allows(permissions, "company.read", "company.manage")) {
@@ -277,8 +262,36 @@ const buildSidebar = (
   const admin = group("admin", "Admin", adminChildren);
   if (admin) management.push(admin);
 
-  const blocks: NavBlock[] = [{ id: "employee", items: mySpace }];
-  if (management.length) blocks.push({ id: "admin", items: management });
+  const blocks: NavBlock[] = [];
+  if (isEmployed) blocks.push({ id: "employee", items: mySpace });
+  const canSeeAdminNav =
+    hasFinanceAccess(permissions) ||
+    allows(
+      permissions,
+      "dashboard.view",
+      "people.invite",
+      "people.edit",
+      "exit.view",
+      "exit.create_offboarding",
+      "leave.approve",
+      "leave.edit",
+      "leave.adjust",
+      "attendance.approve",
+      "attendance.correct",
+      "attendance.configure",
+      "policies.configure",
+      "knowledge.upload",
+      "knowledge.configure",
+      "knowledge.archive",
+      "knowledge.compliance",
+      "announcements.create",
+      "company.read",
+      "company.manage",
+      "roles.manage",
+      "audit.view",
+      "settings.manage",
+    );
+  if (canSeeAdminNav && management.length) blocks.push({ id: "admin", items: management });
   return blocks;
 };
 
@@ -295,6 +308,9 @@ const isItemActive = (to: string, pathname: string, search: string, end?: boolea
     if (path.endsWith("/time-leave")) {
       const pane = new URLSearchParams(search).get("pane");
       return pane !== "holidays";
+    }
+    if (path.endsWith("/people")) {
+      return new URLSearchParams(search).get("view") !== "directory";
     }
     if (path.endsWith("/knowledge")) {
       const view = new URLSearchParams(search).get("view");
@@ -320,6 +336,7 @@ export default function OrgShell({
   userName,
   userRole,
   permissions = [],
+  isEmployed = true,
   reimbursementCategoriesCount = 0,
   orgBase = "",
   profilePath,
@@ -343,8 +360,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, reimbursementCategoriesCount),
-    [orgBase, permissions, reimbursementCategoriesCount],
+    () => buildSidebar(orgBase, permissions, reimbursementCategoriesCount, isEmployed),
+    [orgBase, permissions, reimbursementCategoriesCount, isEmployed],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);
@@ -396,7 +413,7 @@ export default function OrgShell({
     });
   };
 
-  const renderLink = (item: NavLinkItem, groupId: string | null) => {
+  const renderLink = (item: NavLinkItem, groupId: string | null, blockId: NavBlock["id"]) => {
     const Icon = iconFor(item.id);
     const pathMatch = isItemActive(item.to, location.pathname, location.search, item.end);
     const active = pathMatch && !duplicateOwnedByFocus(item, groupId);
@@ -409,6 +426,16 @@ export default function OrgShell({
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
           if (groupId) setNavFocus(groupId);
+          setOpenGroups((current) => {
+            const next = { ...current };
+            for (const block of navBlocks) {
+              if (block.id === blockId) continue;
+              for (const entry of block.items) {
+                if (entry.kind === "group") next[entry.id] = false;
+              }
+            }
+            return next;
+          });
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
           }
@@ -447,15 +474,54 @@ export default function OrgShell({
     );
   };
 
+  const groupSide = (groupId: string) =>
+    navBlocks.find((block) =>
+      block.items.some((item) => item.kind === "group" && item.id === groupId),
+    )?.id ?? null;
+
+  const withOppositeClosed = (groupId: string, current: Record<string, boolean>) => {
+    const side = groupSide(groupId);
+    const next = { ...current, [groupId]: true };
+    if (!side) return next;
+    for (const block of navBlocks) {
+      if (block.id === side) continue;
+      for (const item of block.items) {
+        if (item.kind === "group") next[item.id] = false;
+      }
+    }
+    return next;
+  };
+
   useEffect(() => {
     if (!focusedGroupId) return;
-    setOpenGroups((current) =>
-      current[focusedGroupId] ? current : { ...current, [focusedGroupId]: true },
-    );
-  }, [focusedGroupId, location.pathname, location.search]);
+    const side =
+      navBlocks.find((block) =>
+        block.items.some((item) => item.kind === "group" && item.id === focusedGroupId),
+      )?.id ?? null;
+    setOpenGroups((current) => {
+      const next = { ...current, [focusedGroupId]: true };
+      if (side) {
+        for (const block of navBlocks) {
+          if (block.id === side) continue;
+          for (const item of block.items) {
+            if (item.kind === "group") next[item.id] = false;
+          }
+        }
+      }
+      const keys = new Set([...Object.keys(current), ...Object.keys(next)]);
+      for (const key of keys) {
+        if (Boolean(current[key]) !== Boolean(next[key])) return next;
+      }
+      return current;
+    });
+  }, [focusedGroupId, location.pathname, location.search, navBlocks]);
 
-  const renderItem = (item: NavItem, groupId: string | null = null): ReactNode => {
-    if (item.kind === "link") return renderLink(item, groupId);
+  const renderItem = (
+    item: NavItem,
+    groupId: string | null = null,
+    blockId: NavBlock["id"] = "employee",
+  ): ReactNode => {
+    if (item.kind === "link") return renderLink(item, groupId, blockId);
     const open = Boolean(openGroups[item.id]);
     const Icon = iconFor(item.id);
     return (
@@ -466,7 +532,11 @@ export default function OrgShell({
           aria-expanded={open}
           title={item.label}
           onClick={() => {
-            setOpenGroups((current) => ({ ...current, [item.id]: !current[item.id] }));
+            setOpenGroups((current) =>
+              current[item.id]
+                ? { ...current, [item.id]: false }
+                : withOppositeClosed(item.id, current),
+            );
           }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />
@@ -475,7 +545,7 @@ export default function OrgShell({
         </button>
         {open && item.children.length ? (
           <div className="workspace-nav-children">
-            {item.children.map((child) => renderItem(child, item.id))}
+            {item.children.map((child) => renderItem(child, item.id, blockId))}
           </div>
         ) : null}
       </div>
@@ -526,23 +596,23 @@ export default function OrgShell({
           >
             <X size={16} strokeWidth={2.2} />
           </button>
+          <button
+            type="button"
+            className="workspace-collapse-btn"
+            aria-pressed={sidebarCollapsed}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={toggleSidebar}
+          >
+            <CollapseGlyph size={16} strokeWidth={2.3} />
+          </button>
         </div>
-        <button
-          type="button"
-          className="workspace-collapse-btn"
-          aria-pressed={sidebarCollapsed}
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={toggleSidebar}
-        >
-          <CollapseGlyph size={16} strokeWidth={2.3} />
-        </button>
 
         <nav className="workspace-nav">
           {navBlocks.map((block, index) => (
             <div key={block.id} className="workspace-nav-group">
               {index > 0 ? <div className="workspace-nav-divider" role="separator" /> : null}
-              {block.items.map((item) => renderItem(item))}
+              {block.items.map((item) => renderItem(item, null, block.id))}
             </div>
           ))}
         </nav>

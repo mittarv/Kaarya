@@ -1,7 +1,6 @@
 import {
-  ArrowDown,
-  ArrowUp,
   Check,
+  GripVertical,
   CheckCircle2,
   Clock,
   Edit2,
@@ -681,13 +680,15 @@ export default function OrgExitManagementPage({
     }
   };
 
-  // Reorder Fields
-  const handleMoveField = async (index: number, direction: "up" | "down") => {
-    const newIdx = direction === "up" ? index - 1 : index + 1;
-    if (newIdx < 0 || newIdx >= fieldDefs.length) return;
+  const fieldDragIndex = useRef<number | null>(null);
+  const [fieldDropIndex, setFieldDropIndex] = useState<number | null>(null);
+
+  const reorderFields = async (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || to >= fieldDefs.length) return;
     const reordered = [...fieldDefs];
-    const [moved] = reordered.splice(index, 1);
-    reordered.splice(newIdx, 0, moved);
+    const [moved] = reordered.splice(from, 1);
+    if (!moved) return;
+    reordered.splice(to, 0, moved);
     setFieldDefs(reordered);
     try {
       await api<{ success: true; message: string }>("/api/org/exit/field-definitions/reorder", {
@@ -1996,7 +1997,7 @@ export default function OrgExitManagementPage({
                   <th>Applies To</th>
                   <th>Visibility</th>
                   <th>Status</th>
-                  <th>Order &amp; Actions</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -2031,7 +2032,22 @@ export default function OrgExitManagementPage({
                   </tr>
                 ) : (
                   fieldDefs.map((field, idx) => (
-                    <tr key={field.id}>
+                    <tr
+                      key={field.id}
+                      className={fieldDropIndex === idx ? "is-drop-target" : undefined}
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        if (fieldDropIndex !== idx) setFieldDropIndex(idx);
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        const from = fieldDragIndex.current;
+                        fieldDragIndex.current = null;
+                        setFieldDropIndex(null);
+                        if (from === null) return;
+                        void reorderFields(from, idx);
+                      }}
+                    >
                       <td>
                         <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
                           <strong style={{ fontSize: "0.92rem", color: "var(--text)" }}>
@@ -2130,26 +2146,26 @@ export default function OrgExitManagementPage({
                       </td>
                       <td className="row-actions exit-fields-row-actions">
                         <div className="exit-row-actions-wrap">
-                          <div className="field-reorder-group">
-                            <button
-                              type="button"
-                              className="field-reorder-btn"
-                              title="Move Up"
-                              disabled={idx === 0}
-                              onClick={() => void handleMoveField(idx, "up")}
-                            >
-                              <ArrowUp size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="field-reorder-btn"
-                              title="Move Down"
-                              disabled={idx === fieldDefs.length - 1}
-                              onClick={() => void handleMoveField(idx, "down")}
-                            >
-                              <ArrowDown size={13} />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            className="field-drag-handle"
+                            draggable
+                            aria-label={`Drag to reorder ${field.label}`}
+                            title="Drag to reorder"
+                            onDragStart={(event) => {
+                              fieldDragIndex.current = idx;
+                              event.dataTransfer.effectAllowed = "move";
+                              event.dataTransfer.setData("text/plain", field.id);
+                              const row = event.currentTarget.closest("tr");
+                              if (row) event.dataTransfer.setDragImage(row, 24, 16);
+                            }}
+                            onDragEnd={() => {
+                              fieldDragIndex.current = null;
+                              setFieldDropIndex(null);
+                            }}
+                          >
+                            <GripVertical size={16} />
+                          </button>
                           {!field.isLocked && (
                             <>
                               <Button
@@ -2566,36 +2582,32 @@ export default function OrgExitManagementPage({
                   </div>
 
                   <div className="clearance-item-fields">
-                    <label className="clearance-item-heading">
-                      <span>Heading</span>
-                      <input
-                        type="text"
-                        className="clearance-item-title-input"
-                        value={item.title}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTemplateItems((prev) =>
-                            prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
-                          );
-                        }}
-                        placeholder="Hardware & Assets Return"
-                      />
-                    </label>
-                    <label className="clearance-item-description">
-                      <span>Description</span>
-                      <input
-                        type="text"
-                        className="clearance-item-desc-input"
-                        value={item.description || ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTemplateItems((prev) =>
-                            prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
-                          );
-                        }}
-                        placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
-                      />
-                    </label>
+                    <input
+                      type="text"
+                      className="clearance-item-title-input"
+                      aria-label="Task title"
+                      value={item.title}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTemplateItems((prev) =>
+                          prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
+                        );
+                      }}
+                      placeholder="Hardware & Assets Return"
+                    />
+                    <input
+                      type="text"
+                      className="clearance-item-desc-input"
+                      aria-label="Task details"
+                      value={item.description || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTemplateItems((prev) =>
+                          prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
+                        );
+                      }}
+                      placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
+                    />
                   </div>
 
                   <div className="clearance-item-aside">

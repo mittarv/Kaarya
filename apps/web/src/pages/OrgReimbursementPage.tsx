@@ -289,9 +289,15 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   });
 
   const [reviewClaim, setReviewClaim] = useState<Claim | null>(null);
-  const [reviewMode, setReviewMode] = useState<"approve" | "reject">("approve");
+  const [reviewMode, setReviewMode] = useState<"approve" | "partial" | "reject">("approve");
   const [reviewAmount, setReviewAmount] = useState("");
+  const [partialError, setPartialError] = useState("");
   const [reviewComment, setReviewComment] = useState("");
+  const [receiptPreview, setReceiptPreview] = useState<{
+    url: string;
+    name: string;
+    mime: string;
+  } | null>(null);
   const reviewCommentRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [viewClaim, setViewClaim] = useState<Claim | null>(null);
@@ -686,48 +692,59 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     }
   };
 
+  const fetchReceipt = async (claim: Claim) => {
+    const headers = new Headers();
+    headers.set("Cache-Control", "no-cache");
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const organizationId = readStoredOrganizationId();
+    if (organizationId) headers.set("x-organization-id", organizationId);
+    const path = `/api/org/payroll/reimbursement-claims/${claim.id}/receipt`;
+    let res = await fetch(path, { headers, cache: "no-store" });
+    if (res.status === 304) {
+      res = await fetch(path, { headers, cache: "reload" });
+    }
+    if (!res.ok) {
+      let message = "Could not load receipt.";
+      try {
+        const body = (await res.json()) as { message?: string };
+        if (body.message) message = body.message;
+      } catch {
+        /* response was not JSON */
+      }
+      throw new Error(message);
+    }
+    const blob = await res.blob();
+    return { blob, mime: blob.type || claim.receiptMimeType || "application/octet-stream" };
+  };
+
+  const closeReceiptPreview = () => {
+    setReceiptPreview((current) => {
+      if (current) URL.revokeObjectURL(current.url);
+      return null;
+    });
+  };
+
   const openReceipt = async (claim: Claim) => {
     try {
-      const token = getToken();
-      const organizationId = readStoredOrganizationId();
-      const res = await fetch(`/api/org/payroll/reimbursement-claims/${claim.id}/receipt`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(organizationId ? { "x-organization-id": organizationId } : {}),
-        },
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        throw new Error("Could not load receipt.");
-      }
-      const blob = await res.blob();
+      const { blob, mime } = await fetchReceipt(claim);
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setReceiptPreview((current) => {
+        if (current) URL.revokeObjectURL(current.url);
+        return { url, name: claim.receiptFileName || "Receipt", mime };
+      });
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not open receipt.");
+      showError(err instanceof Error ? err.message : "Could not load receipt.");
     }
   };
 
   const downloadReceipt = async (claim: Claim) => {
     try {
-      const token = getToken();
-      const organizationId = readStoredOrganizationId();
-      const res = await fetch(`/api/org/payroll/reimbursement-claims/${claim.id}/receipt`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(organizationId ? { "x-organization-id": organizationId } : {}),
-        },
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        throw new Error("Could not download receipt.");
-      }
-      const blob = await res.blob();
+      const { blob } = await fetchReceipt(claim);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = claim.receiptFileName || `receipt-${claim.id}.pdf`;
+      a.download = claim.receiptFileName || `receipt-${claim.id}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -790,7 +807,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const openReview = async (row: Claim, mode: "approve" | "reject" = "approve") => {
     setReviewMode(mode);
     setReviewClaim(row);
-    setReviewAmount(mode === "reject" ? "0" : row.amountClaimed);
+    setReviewAmount("");
+    setPartialError("");
     setReviewComment("");
     if (mode === "reject") {
       setTimeout(() => reviewCommentRef.current?.focus(), 50);
@@ -800,9 +818,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
         `/api/org/payroll/reimbursement-claims/${row.id}`,
       );
       setReviewClaim(body.data);
-      if (mode !== "reject") {
-        setReviewAmount(body.data.amountClaimed);
-      }
     } catch {
       // Keep list snapshot if detail fetch fails.
     }
@@ -811,13 +826,20 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const runReview = async (action: "approve" | "partial" | "reject") => {
     if (!reviewClaim) return;
     if (action === "partial") {
+      if (reviewMode !== "partial") {
+        setReviewMode("partial");
+        setReviewAmount("");
+        setPartialError("");
+        return;
+      }
       const amount = Number(reviewAmount);
       const claimed = Number(reviewClaim.amountClaimed);
       if (!Number.isFinite(amount) || amount <= 0 || amount >= claimed) {
-        showError("Enter a partial amount greater than 0 and less than claimed.");
+        setPartialError("Enter a partial amount greater than 0 and less than claimed.");
         return;
       }
     }
+    setPartialError("");
     try {
       await api(`/api/org/payroll/reimbursement-claims/${reviewClaim.id}/review`, {
         method: "POST",
@@ -1932,21 +1954,32 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 )}
               </div>
 
-              {reviewMode !== "reject" && (
+              {reviewMode === "partial" ? (
                 <div className="reim-form-group">
                   <label className="reim-form-label">
-                    <span>Approved amount</span>
+                    <span>Partial amount</span>
                     <span className="reim-req">*</span>
                   </label>
                   <input
                     className="reim-form-input"
                     value={reviewAmount}
-                    onChange={(e) => setReviewAmount(e.target.value)}
-                    placeholder="Enter amount"
+                    onChange={(e) => {
+                      setReviewAmount(e.target.value);
+                      setPartialError("");
+                    }}
+                    placeholder="Less than the claimed amount"
                     inputMode="decimal"
                   />
+                  {partialError ? (
+                    <p className="field-error">{partialError}</p>
+                  ) : (
+                    <p className="muted" style={{ margin: "0.35rem 0 0", fontSize: "0.8rem" }}>
+                      Claimed {money(reviewClaim.amountClaimed, reviewClaim.currency)}. Enter a
+                      smaller amount.
+                    </p>
+                  )}
                 </div>
-              )}
+              ) : null}
 
               <div className="reim-form-group">
                 <label className="reim-form-label">
@@ -1989,7 +2022,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     Reject
                   </Button>
                   <Button type="button" variant="ghost" onClick={() => void runReview("partial")}>
-                    Partial approve
+                    {reviewMode === "partial" ? "Confirm partial" : "Partial approve"}
                   </Button>
                   <Button type="button" onClick={() => void runReview("approve")}>
                     Approve full
@@ -2375,6 +2408,40 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
           </div>
         </div>
       ) : null}
+
+      {receiptPreview
+        ? createPortal(
+            <div
+              className="reim-proof-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Receipt preview"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) closeReceiptPreview();
+              }}
+            >
+              <div className="reim-proof-card">
+                <header className="reim-proof-head">
+                  <h2>{receiptPreview.name}</h2>
+                  <button type="button" className="icon-btn" onClick={closeReceiptPreview}>
+                    <X size={18} />
+                  </button>
+                </header>
+                <div className="reim-proof-body">
+                  {receiptPreview.mime.startsWith("image/") ? (
+                    <img src={receiptPreview.url} alt={receiptPreview.name} />
+                  ) : receiptPreview.mime.includes("pdf") ||
+                    receiptPreview.name.toLowerCase().endsWith(".pdf") ? (
+                    <iframe title={receiptPreview.name} src={receiptPreview.url} />
+                  ) : (
+                    <p>This file cannot be previewed here. Use Download to open it.</p>
+                  )}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

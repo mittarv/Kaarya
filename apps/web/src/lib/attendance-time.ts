@@ -22,6 +22,21 @@ export const attendanceSegments = (
 export const openAttendanceSegment = (record: AttendanceClockSource | null | undefined) =>
   attendanceSegments(record).find((segment) => !segment.checkOut) ?? null;
 
+/** YYYY-MM-DD for now in an IANA timezone, or the viewer's local zone when none is set. */
+export const todayInTimeZone = (timeZone?: string | null, now: Date = new Date()) => {
+  const zone = timeZone?.trim();
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone || undefined,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+  } catch {
+    return now.toLocaleDateString("en-CA");
+  }
+};
+
 /** Minutes on the clock, excluding gaps between sessions. An open session runs until `nowMs`. */
 export const attendanceWorkedMinutes = (
   record: AttendanceClockSource | null | undefined,
