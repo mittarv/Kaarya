@@ -43,7 +43,7 @@ import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
-import OrgLeaveAttendanceOverviewPage from "./OrgLeaveAttendanceOverviewPage";
+import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
@@ -607,8 +607,9 @@ function LeaveSection({
         ]),
       ]
     : permissions;
-  const canTeamLeave =
-    effectivePermissions.includes("leave.view") || effectivePermissions.includes("leave.approve");
+  // The tracker lists team requests, which the API only serves with leave.view.
+  // Approvers without it decide from the Approvals page.
+  const canTeamLeave = effectivePermissions.includes("leave.view");
   const canTeamAttendance =
     effectivePermissions.includes("attendance.view") ||
     effectivePermissions.includes("attendance.approve") ||
@@ -696,10 +697,10 @@ function LeaveSection({
         ))}
       </div>
       {tab === "leave-tracker" && canTeamLeave ? (
-        <OrgLeaveAttendanceOverviewPage
+        <OrgLeaveTrackerPage
           key={refreshKey}
-          permissions={effectivePermissions}
-          variant="tracker"
+          canApprove={effectivePermissions.includes("leave.approve")}
+          canExport={effectivePermissions.includes("leave.export")}
         />
       ) : null}
       {tab === "attendance-tracker" && canTeamAttendance ? (

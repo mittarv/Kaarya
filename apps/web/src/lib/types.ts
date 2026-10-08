@@ -480,7 +480,32 @@ export type LeaveRequest = {
   decisionNote: string | null;
   createdAt: string;
   leaveType?: { id: string; name: string; code: string };
-  membership?: { id: string; employeeNumber: string | null; name: string | null };
+  membership?: {
+    id: string;
+    employeeNumber: string | null;
+    name: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+    avatarUrl?: string | null;
+    departmentId?: string | null;
+    departmentName?: string | null;
+    designationName?: string | null;
+  };
+  approvedAt?: string | null;
+  approvedByName?: string | null;
+  cancelledAt?: string | null;
+  cancelledByName?: string | null;
+  cancelReason?: string | null;
+  /** Only on GET /api/org/leave/requests/:id. */
+  days?: LeaveDayBreakdown[];
+};
+
+export type LeaveDayBreakdown = {
+  date: string;
+  kind: "leave" | "holiday" | "week_off";
+  units: string;
+  half: "am" | "pm" | null;
+  holidayName: string | null;
 };
 
 export type LeaveBalance = {
