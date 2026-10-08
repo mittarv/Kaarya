@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
+  addDays,
   formatDateTime,
   formatDay,
   formatDays,
@@ -14,19 +15,19 @@ import {
   halfLabel,
   halfNote,
   isOngoing,
+  monthRange,
   personName,
   personSub,
+  shiftMonth,
   statusClass,
   statusLabel,
 } from "../lib/leave-tracker";
-import type { LeaveBalance, LeaveDayBreakdown, LeaveRequest } from "../lib/types";
+import type { LeaveBalance, LeaveRequest } from "../lib/types";
 import Button from "./Button";
 import { PersonAvatar } from "./PersonAvatar";
 
 const HISTORY_LIMIT = 100;
 const OVERLAP_PREVIEW = 8;
-
-type HistoryTab = "all" | "upcoming" | "past" | "pending";
 
 type Props = {
   request: LeaveRequest;
@@ -39,24 +40,199 @@ type Props = {
   onClose: () => void;
 };
 
-const dayLabel = (day: LeaveDayBreakdown) => {
-  if (day.kind === "holiday") return day.holidayName ?? "Holiday";
-  if (day.kind === "week_off") return "Week off";
-  return day.half ? `Half day, ${halfLabel(day.half)}` : "Full day";
-};
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const STATUS_RANK: Record<string, number> = { approved: 0, pending: 1, rejected: 2, cancelled: 3 };
 
-const dayKindLabel = (day: LeaveDayBreakdown) =>
-  day.kind === "holiday" ? "Holiday" : day.kind === "week_off" ? "Not counted" : "Leave";
+function EmployeeLeaveCalendar({
+  requests,
+  current,
+  today,
+  colorFor,
+  onSelect,
+}: {
+  requests: LeaveRequest[];
+  current: LeaveRequest;
+  today: string;
+  colorFor: (leaveTypeId: string) => string;
+  onSelect: (row: LeaveRequest) => void;
+}) {
+  const [month, setMonth] = useState(current.startDate.slice(0, 7));
+  const [picked, setPicked] = useState(current.startDate);
 
-const daysBetween = (fromDate: string, toDate: string) =>
-  Math.round((fromIso(toDate).getTime() - fromIso(fromDate).getTime()) / 86_400_000);
+  useEffect(() => {
+    setMonth(current.startDate.slice(0, 7));
+    setPicked(current.startDate);
+  }, [current.id, current.startDate]);
 
-const noticeText = (row: LeaveRequest) => {
-  const gap = daysBetween(row.createdAt.slice(0, 10), row.startDate);
-  if (gap > 0) return `${gap} ${gap === 1 ? "day" : "days"} ahead`;
-  if (gap === 0) return "Same day";
-  return `${-gap} ${gap === -1 ? "day" : "days"} after it started`;
-};
+  const { from, to } = monthRange(month);
+  const byDate = useMemo(() => {
+    const map = new Map<string, LeaveRequest[]>();
+    for (const item of requests) {
+      if (item.endDate < from || item.startDate > to) continue;
+      const start = item.startDate > from ? item.startDate : from;
+      const end = item.endDate < to ? item.endDate : to;
+      for (let d = start; d <= end; d = addDays(d, 1)) {
+        map.set(d, [...(map.get(d) ?? []), item]);
+      }
+    }
+    for (const [key, list] of map) {
+      map.set(
+        key,
+        list.toSorted((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9)),
+      );
+    }
+    return map;
+  }, [requests, from, to]);
+
+  const cells = useMemo(() => {
+    const lead = (fromIso(from).getDay() + 6) % 7;
+    const list: Array<string | null> = Array.from({ length: lead }, () => null);
+    for (let d = from; d <= to; d = addDays(d, 1)) list.push(d);
+    while (list.length % 7) list.push(null);
+    return list;
+  }, [from, to]);
+
+  const leaveDays = useMemo(() => {
+    let total = 0;
+    for (const list of byDate.values()) {
+      if (list.some((r) => r.status === "approved")) total += 1;
+    }
+    return total;
+  }, [byDate]);
+
+  const pickedItems = byDate.get(picked) ?? [];
+  const monthLabel = fromIso(`${month}-01`).toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+  });
+
+  return (
+    <div className="lt-ecal">
+      <div className="lt-ecal-nav">
+        <button
+          type="button"
+          aria-label="Previous month"
+          onClick={() => setMonth((m) => shiftMonth(m, -1))}
+        >
+          <ChevronLeft size={16} aria-hidden />
+        </button>
+        <span>
+          <strong>{monthLabel}</strong>
+          <small>
+            {leaveDays} {leaveDays === 1 ? "day" : "days"} on leave
+          </small>
+        </span>
+        <button
+          type="button"
+          aria-label="Next month"
+          onClick={() => setMonth((m) => shiftMonth(m, 1))}
+        >
+          <ChevronRight size={16} aria-hidden />
+        </button>
+      </div>
+
+      <div className="lt-ecal-grid" role="grid" aria-label={`Leave in ${monthLabel}`}>
+        {WEEKDAYS.map((day) => (
+          <span key={day} className="lt-ecal-head" role="columnheader">
+            {day.slice(0, 2)}
+          </span>
+        ))}
+        {cells.map((day, index) => {
+          if (!day) return <span key={`blank-${index}`} className="lt-ecal-blank" />;
+          const items = byDate.get(day) ?? [];
+          const top = items[0];
+          const active = top && (top.status === "approved" || top.status === "pending");
+          const dow = fromIso(day).getDay();
+          const half =
+            top &&
+            ((day === top.startDate && top.startHalfDay) ||
+              (day === top.endDate && top.endHalfDay));
+          const classes = [
+            "lt-ecal-day",
+            dow === 0 || dow === 6 ? "is-weekend" : "",
+            day === today ? "is-today" : "",
+            day === picked ? "is-picked" : "",
+            top ? (active ? `has-leave is-${top.status}` : "has-closed") : "",
+            half && active ? "is-half" : "",
+            items.some((r) => r.id === current.id) ? "is-current" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          return (
+            <button
+              key={day}
+              type="button"
+              role="gridcell"
+              className={classes}
+              style={top ? { ["--lt-type" as string]: colorFor(top.leaveTypeId) } : undefined}
+              aria-pressed={day === picked}
+              aria-label={`${formatDay(day)}${top ? `, ${top.leaveType?.name ?? "leave"} ${top.status}` : ""}`}
+              onClick={() => setPicked(day)}
+            >
+              {Number(day.slice(8))}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="lt-ecal-legend">
+        <span>
+          <i className="is-approved" /> Approved
+        </span>
+        <span>
+          <i className="is-pending" /> Pending
+        </span>
+        <span>
+          <i className="is-closed" /> Rejected or cancelled
+        </span>
+      </div>
+
+      <div className="lt-ecal-detail">
+        <h4>{formatWeekday(picked, true)}</h4>
+        {pickedItems.length ? (
+          <ul>
+            {pickedItems.map((item) => {
+              const isCurrent = item.id === current.id;
+              const half =
+                picked === item.startDate && item.startHalfDay
+                  ? halfLabel(item.startHalfDay)
+                  : picked === item.endDate && item.endHalfDay
+                    ? halfLabel(item.endHalfDay)
+                    : null;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className={isCurrent ? "is-current" : ""}
+                    aria-current={isCurrent ? "true" : undefined}
+                    onClick={() => !isCurrent && onSelect(item)}
+                  >
+                    <span className="lt-history-main">
+                      <span className="lt-type">
+                        <i style={{ background: colorFor(item.leaveTypeId) }} aria-hidden />
+                        {item.leaveType?.name ?? "Leave"}
+                        {half ? <span className="muted"> · {half}</span> : null}
+                      </span>
+                      <small>
+                        {formatRange(item.startDate, item.endDate)} · {formatDays(item.dayCount)}
+                        {isCurrent ? " · viewing" : ""}
+                      </small>
+                    </span>
+                    <span className={`la-status ${statusClass(item.status)}`}>
+                      {statusLabel(item.status)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="muted">No leave on this day.</p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function LeaveRequestModal({
   request,
@@ -73,7 +249,6 @@ export default function LeaveRequestModal({
   const [history, setHistory] = useState<LeaveRequest[] | null>(null);
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
   const [overlap, setOverlap] = useState<LeaveRequest[] | null>(null);
-  const [historyTab, setHistoryTab] = useState<HistoryTab>("all");
   const [showAllOverlap, setShowAllOverlap] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
@@ -83,7 +258,6 @@ export default function LeaveRequestModal({
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const row = detail && detail.id === request.id ? detail : request;
-  const loaded = row === detail;
   const membershipId = request.membershipId;
 
   useEffect(() => {
@@ -179,18 +353,6 @@ export default function LeaveRequestModal({
     };
   }, [history, year, today]);
 
-  const historyGroups = useMemo(() => {
-    const sorted = (history ?? []).toSorted((a, b) => b.startDate.localeCompare(a.startDate));
-    return {
-      all: sorted,
-      upcoming: sorted
-        .filter((r) => r.startDate > today && r.status !== "rejected" && r.status !== "cancelled")
-        .toReversed(),
-      past: sorted.filter((r) => r.endDate < today),
-      pending: sorted.filter((r) => r.status === "pending"),
-    };
-  }, [history, today]);
-
   const overlapping = useMemo(() => {
     const department = row.membership?.departmentId;
     return (overlap ?? [])
@@ -240,7 +402,6 @@ export default function LeaveRequestModal({
   const firstName = row.membership?.firstName || personName(row);
   const department = row.membership?.departmentName;
   const visibleOverlap = showAllOverlap ? overlapping : overlapping.slice(0, OVERLAP_PREVIEW);
-  const historyList = historyGroups[historyTab];
 
   return createPortal(
     <div
@@ -329,13 +490,6 @@ export default function LeaveRequestModal({
                   </dd>
                 </div>
                 <div>
-                  <dt>Applied on</dt>
-                  <dd>
-                    {formatDay(row.createdAt.slice(0, 10))}
-                    <small>{noticeText(row)}</small>
-                  </dd>
-                </div>
-                <div>
                   <dt>Balance when applied</dt>
                   <dd>
                     {formatDays(row.balanceAtSubmit)}
@@ -345,21 +499,6 @@ export default function LeaveRequestModal({
                       )}{" "}
                       left after this
                     </small>
-                  </dd>
-                </div>
-                <div>
-                  <dt>{row.status === "cancelled" ? "Cancelled by" : "Decided by"}</dt>
-                  <dd>
-                    {row.status === "cancelled"
-                      ? (row.cancelledByName ?? "—")
-                      : decided
-                        ? (row.approvedByName ?? "—")
-                        : "Not decided yet"}
-                    {row.status === "cancelled" && row.cancelledAt ? (
-                      <small>{formatDateTime(row.cancelledAt)}</small>
-                    ) : decided && row.approvedAt ? (
-                      <small>{formatDateTime(row.approvedAt)}</small>
-                    ) : null}
                   </dd>
                 </div>
               </dl>
@@ -381,43 +520,6 @@ export default function LeaveRequestModal({
                   <strong>Cancellation reason:</strong> {row.cancelReason}
                 </p>
               ) : null}
-            </section>
-
-            <section className="lt-card">
-              <h3 className="lt-card-title">
-                Day by day
-                {days.length ? (
-                  <span className="lt-count">
-                    {days.length} {days.length === 1 ? "day" : "days"}
-                  </span>
-                ) : null}
-              </h3>
-              {!loaded ? (
-                <p className="muted">Loading…</p>
-              ) : (
-                <ul className="lt-day-grid">
-                  {days.map((day) => (
-                    <li key={day.date} className={`is-${day.kind}`}>
-                      <span className="lt-day-date">
-                        <strong>{Number(day.date.slice(8))}</strong>
-                        <span>
-                          {fromIso(day.date).toLocaleDateString("en-GB", {
-                            weekday: "short",
-                            month: "short",
-                          })}
-                        </span>
-                      </span>
-                      <span className="lt-day-copy">
-                        <strong>{dayLabel(day)}</strong>
-                        <span>
-                          {dayKindLabel(day)}
-                          {day.kind === "leave" ? ` · ${formatDays(day.units)}` : ""}
-                        </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </section>
 
             <section className="lt-card">
@@ -545,6 +647,7 @@ export default function LeaveRequestModal({
                     const used = Math.max(0, Number(balance.used ?? 0));
                     const pending = Math.max(0, Number(balance.pending ?? 0));
                     const available = Math.max(0, Number(balance.available ?? balance.balance));
+                    const adjusted = Number(balance.adjusted ?? 0);
                     const total = used + pending + available || 1;
                     return (
                       <li
@@ -572,8 +675,17 @@ export default function LeaveRequestModal({
                         <div className="lt-balance-meta">
                           <span>{formatNumber(used)} used</span>
                           {pending ? <span>{formatNumber(pending)} pending</span> : null}
-                          {balance.entitlement ? (
-                            <span>{formatNumber(balance.entitlement)} a year</span>
+                          {typeof balance.annualAllowance === "number" ? (
+                            <span>{formatNumber(balance.annualAllowance)} a year</span>
+                          ) : null}
+                          {adjusted > 0 ? (
+                            <span className="lt-adjusted is-added">
+                              +{formatNumber(adjusted)} added
+                            </span>
+                          ) : adjusted < 0 ? (
+                            <span className="lt-adjusted is-removed">
+                              {formatNumber(-adjusted)} removed
+                            </span>
                           ) : null}
                         </div>
                       </li>
@@ -585,54 +697,18 @@ export default function LeaveRequestModal({
               )}
             </section>
 
-            <section className="lt-card lt-history-card">
-              <h3 className="lt-card-title">All leave</h3>
-              <div className="lt-tabs" role="tablist" aria-label="Leave history">
-                {(["all", "upcoming", "past", "pending"] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    role="tab"
-                    aria-selected={historyTab === tab}
-                    className={historyTab === tab ? "is-active" : ""}
-                    onClick={() => setHistoryTab(tab)}
-                  >
-                    {tab.charAt(0).toUpperCase() + tab.slice(1)}
-                    {history ? <span>{historyGroups[tab].length}</span> : null}
-                  </button>
-                ))}
-              </div>
+            <section className="lt-card">
+              <h3 className="lt-card-title">Leave calendar</h3>
               {!history ? (
                 <p className="muted">Loading…</p>
-              ) : historyList.length ? (
-                <ul className="lt-history">
-                  {historyList.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className={item.id === row.id ? "is-current" : ""}
-                        aria-current={item.id === row.id ? "true" : undefined}
-                        onClick={() => item.id !== row.id && onSelect(item)}
-                      >
-                        <span className="lt-history-main">
-                          <span className="lt-type">
-                            <i style={{ background: colorFor(item.leaveTypeId) }} aria-hidden />
-                            {item.leaveType?.name ?? "Leave"}
-                          </span>
-                          <small>
-                            {formatRange(item.startDate, item.endDate)} ·{" "}
-                            {formatDays(item.dayCount)}
-                          </small>
-                        </span>
-                        <span className={`la-status ${statusClass(item.status)}`}>
-                          {statusLabel(item.status)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
               ) : (
-                <p className="muted">Nothing here.</p>
+                <EmployeeLeaveCalendar
+                  requests={history}
+                  current={row}
+                  today={today}
+                  colorFor={colorFor}
+                  onSelect={onSelect}
+                />
               )}
               {history && history.length >= HISTORY_LIMIT ? (
                 <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
