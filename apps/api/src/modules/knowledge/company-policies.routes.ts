@@ -302,6 +302,7 @@ router.get(
     const statusParam =
       typeof req.query.status === "string" ? req.query.status.trim().toLowerCase() : "all";
     const categoryParam = typeof req.query.category === "string" ? req.query.category.trim() : "";
+    const viewParam = typeof req.query.view === "string" ? req.query.view.trim().toLowerCase() : "";
 
     const filtered = rawList.filter((item) => {
       if (searchQuery) {
@@ -312,10 +313,13 @@ router.get(
       if (categoryParam && item.category !== categoryParam) {
         return false;
       }
-      if (statusParam === "pending") {
-        if (item.acknowledged || item.canAcknowledge === false) return false;
-      } else if (statusParam === "acknowledged") {
-        if (!item.acknowledged && item.canAcknowledge) return false;
+      // Status filtering by employee acknowledgement applies ONLY to employee view, NEVER to admin management view
+      if (viewParam !== "admin") {
+        if (statusParam === "pending") {
+          if (item.acknowledged || item.canAcknowledge === false) return false;
+        } else if (statusParam === "acknowledged") {
+          if (!item.acknowledged && item.canAcknowledge) return false;
+        }
       }
       return true;
     });
