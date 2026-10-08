@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpDown, CalendarOff, Info, Palmtree, Plus, Search, X } from "lucide-react";
+import { ArrowUpDown, CalendarOff, Palmtree, Plus, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
@@ -11,8 +11,10 @@ import {
   resolveSelectedLeaveType,
   withdrawDialogCopy,
 } from "../lib/leave";
-import type { LeaveBalance, LeaveRequest, LeaveType } from "../lib/types";
+import type { LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from "../lib/types";
+import CompOffSummaryCard from "../ui/CompOffSummaryCard";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import LeaveApplySummary from "../ui/LeaveApplySummary";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
@@ -342,6 +344,60 @@ export default function OrgMyLeavePage({
     ? `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, currentNoticeGap!)} days.`
     : null;
 
+  const [preview, setPreview] = useState<LeavePreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewReady = Boolean(
+    drawerOpen &&
+    form.leaveTypeId &&
+    form.startDate &&
+    form.endDate &&
+    form.endDate >= form.startDate,
+  );
+
+  useEffect(() => {
+    if (!previewReady) {
+      setPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    const sameDay = form.startDate === form.endDate;
+    const half = sameDay && form.halfDay ? form.halfDay : null;
+    const timer = window.setTimeout(() => {
+      void api<{ success: true; data: LeavePreview }>("/api/org/leave/requests/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          leaveTypeId: form.leaveTypeId,
+          startDate: form.startDate,
+          endDate: form.endDate,
+          startHalfDay: half,
+          endHalfDay: half,
+        }),
+      })
+        .then((body) => {
+          if (!cancelled) setPreview(body.data);
+        })
+        .catch(() => {
+          if (!cancelled) setPreview(null);
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [previewReady, form.leaveTypeId, form.startDate, form.endDate, form.halfDay]);
+
+  const previewIssues = preview?.issues ?? [];
+  const blockingIssues = previewIssues.length
+    ? previewIssues
+    : noticeViolationMessage
+      ? [noticeViolationMessage]
+      : [];
+  const cannotSubmit = blockingIssues.length > 0 || (previewReady && previewLoading && !preview);
+
   const openApply = () => {
     setForm(emptyForm());
     setReasonMissing(false);
@@ -362,10 +418,8 @@ export default function OrgMyLeavePage({
       showError("Reason is required.");
       return;
     }
-    if (isNoticeViolated) {
-      showError(
-        noticeViolationMessage || "You do not meet the minimum advance notice requirement.",
-      );
+    if (blockingIssues.length) {
+      showError(blockingIssues[0]!);
       return;
     }
     setSaving(true);
@@ -753,27 +807,7 @@ export default function OrgMyLeavePage({
             )}
           </div>
 
-          {/* Right: Comp-Off (dev) */}
-          <div className="att-card-box">
-            <div style={{ margin: "0 0 0.85rem" }}>
-              <h3 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 700, color: "#0f172a" }}>
-                Comp-Off
-              </h3>
-            </div>
-            <p
-              style={{
-                margin: "0 0 0.5rem",
-                fontSize: "0.95rem",
-                color: "#1e293b",
-                fontWeight: 500,
-              }}
-            >
-              Credits appear after HR verifies holiday work or overtime.
-            </p>
-            <p style={{ margin: 0, fontSize: "0.85rem", color: "#64748b", lineHeight: 1.5 }}>
-              Use Apply Leave with a Comp-Off leave type when your entity has one configured.
-            </p>
-          </div>
+          <CompOffSummaryCard canRequest={canCreate} />
         </section>
       ) : null}
 
@@ -939,14 +973,13 @@ export default function OrgMyLeavePage({
                 ) : null}
               </div>
 
-              {isNoticeViolated ? (
-                <div
-                  className="att-info-notice-box"
-                  style={{ borderColor: "#fca5a5", background: "#fef2f2" }}
-                >
-                  <Info size={16} style={{ color: "#dc2626" }} />
-                  <p style={{ color: "#b91c1c" }}>{noticeViolationMessage}</p>
-                </div>
+              {previewReady ? (
+                <LeaveApplySummary
+                  preview={preview}
+                  loading={previewLoading}
+                  fallbackTypeName={selectedType?.name ?? selectedBalance?.leaveTypeName ?? "Leave"}
+                  issues={blockingIssues}
+                />
               ) : null}
             </div>
 
@@ -962,7 +995,7 @@ export default function OrgMyLeavePage({
               <button
                 type="submit"
                 className="att-modal-submit"
-                disabled={saving || isNoticeViolated || !form.leaveTypeId.trim()}
+                disabled={saving || cannotSubmit || !form.leaveTypeId.trim()}
               >
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>
