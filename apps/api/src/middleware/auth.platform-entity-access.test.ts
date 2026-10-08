@@ -151,15 +151,62 @@ describe("requireOrgMember platform entity access", () => {
     const res = mockRes();
     const next = vi.fn();
 
+    membershipFindUnique.mockResolvedValue(null);
+
     await requireOrgMember(req, res, next);
 
     expect(next).toHaveBeenCalledOnce();
-    expect(membershipFindUnique).not.toHaveBeenCalled();
+    expect(membershipFindUnique).toHaveBeenCalled();
     expect(req.membershipRole).toBe("org_admin");
     expect(req.membershipId).toBeUndefined();
     expect(req.platformEntityAccessActive).toBe(true);
     expect(req.permissions).toEqual([...ALL_PERMISSIONS]);
     expect(req.user?.auditAsOrganizationSuperadmin).toBe(true);
+  });
+
+  it("attaches an existing membership and keeps full admin permissions", async () => {
+    organizationFindUnique.mockResolvedValue({
+      id: "org-1",
+      name: "Acme",
+      slug: "acme",
+      subdomain: "acme",
+      status: "ACTIVE",
+      logoUrl: null,
+    } as never);
+    membershipFindUnique.mockResolvedValue({
+      id: "mem-1",
+      roleSlug: "org_admin",
+      isEmployed: true,
+      employmentStatus: "active",
+      profileComplete: false,
+      organizationId: "org-1",
+    } as never);
+
+    const req = {
+      header: (name: string) => (name === "x-organization-id" ? "org-1" : undefined),
+      params: {},
+      platformEntityAccess: { organizationId: "org-1" },
+      user: {
+        id: "owner-1",
+        email: "owner@example.com",
+        firstName: "Org",
+        lastName: "Owner",
+        isPlatformSuperadmin: true,
+        isInstanceOwner: true,
+        instancePanels: [],
+        colorScheme: null,
+      },
+    } as AuthedRequest;
+    const res = mockRes();
+    const next = vi.fn();
+
+    await requireOrgMember(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(req.membershipId).toBe("mem-1");
+    expect(req.membershipRole).toBe("org_admin");
+    expect(req.platformEntityAccessActive).toBe(true);
+    expect(req.permissions).toEqual([...ALL_PERMISSIONS]);
   });
 
   it("grants full access to staff holding Access & Permissions", async () => {

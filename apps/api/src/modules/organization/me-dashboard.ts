@@ -1,7 +1,6 @@
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { audienceApplies } from "../knowledge/applicability.js";
-import { ensureDefaultEmployeeTypes } from "./employee-type.provision.js";
 
 const isDisallowedEmploymentType = (name?: string | null) => {
   if (!name) return true;
@@ -121,8 +120,6 @@ export const buildMeDashboard = async (
     }
     return viewer.departmentId ? { departmentId: viewer.departmentId } : { userId };
   })();
-
-  await ensureDefaultEmployeeTypes(organizationId);
 
   const [notifications, announcements, people, types, leaveRows, birthdayRows, anniversaryRows] =
     await Promise.all([

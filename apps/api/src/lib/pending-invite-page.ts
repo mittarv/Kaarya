@@ -14,7 +14,11 @@ export type PendingInvitePageInput = {
 
 const likeTerm = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 
-/** Same predicates as `pendingInviteWhere`, executed with LIMIT/OFFSET. */
+/**
+ * Live onboarding search. Each token must match email, name, employee number,
+ * department, or job title. `pendingInviteWhere` is only the Prisma helper
+ * used by tests and does not join department or job title.
+ */
 const inviteFilters = (input: PendingInvitePageInput) => {
   const filters: Prisma.Sql[] = [
     Prisma.sql`i.organizationId = ${input.organizationId}`,
@@ -31,14 +35,16 @@ const inviteFilters = (input: PendingInvitePageInput) => {
       Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.designationId')) = ${input.designationId}`,
     );
   }
-  const search = input.search?.trim();
-  if (search) {
-    const term = likeTerm(search);
+  const tokens = (input.search ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  for (const token of tokens) {
+    const term = likeTerm(token);
     filters.push(Prisma.sql`(
       i.email LIKE ${term} ESCAPE '\\\\'
       OR JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.firstName')) LIKE ${term} ESCAPE '\\\\'
       OR JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.lastName')) LIKE ${term} ESCAPE '\\\\'
       OR JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.employeeNumber')) LIKE ${term} ESCAPE '\\\\'
+      OR d.name LIKE ${term} ESCAPE '\\\\'
+      OR jt.name LIKE ${term} ESCAPE '\\\\'
     )`);
   }
   return Prisma.join(filters, " AND ");
@@ -89,6 +95,13 @@ export const loadPendingInvitePage = async (input: PendingInvitePageInput) => {
     prisma.$queryRaw<{ total: bigint | number }[]>`
       SELECT COUNT(*) AS total
       FROM hrms_ce_invites i
+      LEFT JOIN hrms_ce_departments d
+        ON d.id = JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.departmentId'))
+       AND d.organizationId = i.organizationId
+      LEFT JOIN hrms_ce_designations jt
+        ON jt.id = JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.designationId'))
+       AND jt.organizationId = i.organizationId
+       AND jt.deletedAt IS NULL
       WHERE ${whereSql}
     `,
     prisma.$queryRaw<{ id: string }[]>`

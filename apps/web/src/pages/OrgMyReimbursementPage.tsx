@@ -6,8 +6,9 @@ import {
   FileText,
   Info,
   Paperclip,
+  Pencil,
   Plus,
-  Search,
+  Trash2,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -45,6 +46,8 @@ type Claim = {
   hasReceipt: boolean;
   receiptFileName: string | null;
   reviewerComment: string | null;
+  submittedAt?: string | null;
+  createdAt?: string;
   /** categoryId is included in list serialization so resubmit can prefill it. */
   categoryId?: string | null;
   category?: { id?: string; name: string; receiptRequired: boolean };
@@ -101,7 +104,7 @@ const parseAmount = (raw: string): number | null => {
 
 const STATUS_LABELS: Record<string, string> = {
   draft: "Draft",
-  submitted: "Submitted",
+  submitted: "Pending",
   under_review: "Under review",
   partially_approved: "Partially approved",
   approved: "Approved",
@@ -111,6 +114,23 @@ const STATUS_LABELS: Record<string, string> = {
   queued_for_payroll: "Queued for payroll",
   paid: "Paid",
   payment_failed: "Payment failed",
+};
+
+const formatDMY = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const clean = iso.includes("T") ? iso.slice(0, 10) : iso;
+  const [year, month, day] = clean.split("-");
+  if (!year || !month || !day) return iso;
+  return `${day}/${month}/${year}`;
+};
+
+const reimbursementCode = (id: string) => `R-${id.replace(/-/g, "").slice(-7).toUpperCase()}`;
+
+const amountPlain = (value: string | number | null | undefined) => {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return String(value);
+  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status.replace(/_/g, " ");
@@ -167,14 +187,21 @@ export default function OrgMyReimbursementPage() {
   const [detail, setDetail] = useState<Claim | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  // Search & Filter state
-  const [search, setSearch] = useState("");
+  const [pendingWithdrawId, setPendingWithdrawId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [statusDraft, setStatusDraft] = useState("all");
+  const [typeDraft, setTypeDraft] = useState("all");
+  const [fromDraft, setFromDraft] = useState("");
+  const [toDraft, setToDraft] = useState("");
   const [page, setPage] = useState(1);
 
   const today = localDateString();
 
   const user = readUser();
+  const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || "you";
   const orgCurrency =
     activeMembership(user)?.organization?.currency ||
     claims.find((c) => c.currency)?.currency ||
@@ -187,6 +214,8 @@ export default function OrgMyReimbursementPage() {
     description: "",
     amountClaimed: "",
     resubmittedFromId: "" as string | "",
+    editingId: "" as string,
+    keepSubmitted: false,
   });
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -205,7 +234,7 @@ export default function OrgMyReimbursementPage() {
       setClaims(claimRes.data);
       setCategories(catRes.data);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not load claims.");
+      showError(err instanceof Error ? err.message : "Could not load reimbursements.");
     } finally {
       setLoading(false);
     }
@@ -217,18 +246,7 @@ export default function OrgMyReimbursementPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter]);
-
-  const openDetail = async (id: string) => {
-    try {
-      const res = await api<{ success: true; data: Claim }>(
-        `/api/org/me/reimbursement-claims/${id}`,
-      );
-      setDetail(res.data);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not load claim.");
-    }
-  };
+  }, [statusFilter, typeFilter, fromDate, toDate]);
 
   const submitClaim = async () => {
     // --- Client-side validation before touching the server ---
@@ -274,6 +292,52 @@ export default function OrgMyReimbursementPage() {
 
     setSaving(true);
     try {
+      const payload = {
+        categoryId: form.categoryId,
+        expenseDate: form.expenseDate,
+        description: form.description.trim(),
+        amountClaimed: amount,
+        currency: orgCurrency,
+        resubmittedFromId: form.resubmittedFromId || null,
+        submit: false as const,
+      };
+
+      if (form.editingId) {
+        await api(`/api/org/me/reimbursement-claims/${form.editingId}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        if (receiptFile) {
+          const body = new FormData();
+          body.append("receipt", receiptFile);
+          await api(`/api/org/me/reimbursement-claims/${form.editingId}/receipt`, {
+            method: "POST",
+            body,
+          });
+        }
+        if (!form.keepSubmitted) {
+          await api(`/api/org/me/reimbursement-claims/${form.editingId}/submit`, {
+            method: "POST",
+            body: JSON.stringify({}),
+          });
+        }
+        pendingDraftId.current = null;
+        showSuccess(form.keepSubmitted ? "Reimbursement updated." : "Reimbursement submitted.");
+        setShowForm(false);
+        setForm({
+          categoryId: "",
+          expenseDate: today,
+          description: "",
+          amountClaimed: "",
+          resubmittedFromId: "",
+          editingId: "",
+          keepSubmitted: false,
+        });
+        setReceiptFile(null);
+        await load();
+        return;
+      }
+
       // Reuse an existing draft ID on retry; create a new one otherwise.
       let draftId = pendingDraftId.current;
       if (!draftId) {
@@ -325,7 +389,7 @@ export default function OrgMyReimbursementPage() {
 
       // Success — clear pending draft reference and reset form
       pendingDraftId.current = null;
-      showSuccess("Claim submitted.");
+      showSuccess("Reimbursement submitted.");
       setShowForm(false);
       setForm({
         categoryId: "",
@@ -333,12 +397,14 @@ export default function OrgMyReimbursementPage() {
         description: "",
         amountClaimed: "",
         resubmittedFromId: "",
+        editingId: "",
+        keepSubmitted: false,
       });
       setReceiptFile(null);
       await load();
     } catch (err) {
       // pendingDraftId.current is kept so the user can retry without creating another draft
-      showError(err instanceof Error ? err.message : "Could not submit claim.");
+      showError(err instanceof Error ? err.message : "Could not submit reimbursement.");
     } finally {
       setSaving(false);
     }
@@ -350,7 +416,7 @@ export default function OrgMyReimbursementPage() {
         method: "POST",
         body: JSON.stringify({}),
       });
-      showSuccess("Claim withdrawn.");
+      showSuccess("Reimbursement withdrawn.");
       setDetail(null);
       await load();
     } catch (err) {
@@ -373,18 +439,17 @@ export default function OrgMyReimbursementPage() {
     if (statusFilter !== "all") {
       list = list.filter((c) => c.status === statusFilter);
     }
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter(
-        (c) =>
-          c.description.toLowerCase().includes(q) ||
-          (c.category?.name && c.category.name.toLowerCase().includes(q)) ||
-          c.expenseDate.includes(q) ||
-          c.amountClaimed.includes(q),
-      );
+    if (typeFilter !== "all") {
+      list = list.filter((c) => (c.categoryId ?? c.category?.id) === typeFilter);
+    }
+    if (fromDate) {
+      list = list.filter((c) => c.expenseDate >= fromDate);
+    }
+    if (toDate) {
+      list = list.filter((c) => c.expenseDate <= toDate);
     }
     return list;
-  }, [claims, statusFilter, search]);
+  }, [claims, statusFilter, typeFilter, fromDate, toDate]);
 
   const totalPages = Math.max(1, Math.ceil(filteredClaims.length / ITEMS_PER_PAGE));
 
@@ -408,6 +473,39 @@ export default function OrgMyReimbursementPage() {
     form.description.trim().length <= 500 &&
     amountValid;
 
+  const blankForm = () => ({
+    categoryId: "",
+    expenseDate: today,
+    description: "",
+    amountClaimed: "",
+    resubmittedFromId: "",
+    editingId: "",
+    keepSubmitted: false,
+  });
+
+  const openNew = () => {
+    pendingDraftId.current = null;
+    setForm(blankForm());
+    setReceiptFile(null);
+    setShowForm(true);
+  };
+
+  const openEdit = (row: Claim) => {
+    const editable = row.status === "draft" || row.status === "submitted";
+    pendingDraftId.current = editable ? row.id : null;
+    setForm({
+      categoryId: row.categoryId ?? row.category?.id ?? "",
+      expenseDate: row.expenseDate,
+      description: row.description,
+      amountClaimed: row.amountClaimed,
+      resubmittedFromId: row.status === "rejected" ? row.id : "",
+      editingId: editable ? row.id : "",
+      keepSubmitted: row.status === "submitted",
+    });
+    setReceiptFile(null);
+    setShowForm(true);
+  };
+
   if (loading) {
     return <LoadingMark label="Loading reimbursement" />;
   }
@@ -416,97 +514,87 @@ export default function OrgMyReimbursementPage() {
     <div className="myreim-page">
       <header className="myreim-header">
         <div className="myreim-header-copy">
-          <h1 className="myreim-title">My Reimbursements</h1>
-          <p className="myreim-subtitle">View and manage your expense reimbursements</p>
+          <h1 className="myreim-title">Reimbursements for {displayName}</h1>
         </div>
-        {categories.length > 0 && (
-          <button
-            type="button"
-            className="myreim-btn-primary"
-            onClick={() => {
-              pendingDraftId.current = null;
-              setForm({
-                categoryId: "",
-                expenseDate: today,
-                description: "",
-                amountClaimed: "",
-                resubmittedFromId: "",
-              });
-              setReceiptFile(null);
-              setShowForm(true);
-            }}
-          >
-            <Plus size={16} aria-hidden /> New Claim
+        {categories.length > 0 ? (
+          <button type="button" className="myreim-btn-primary" onClick={openNew}>
+            <Plus size={16} aria-hidden /> New reimbursement
           </button>
-        )}
+        ) : null}
       </header>
 
-      {claims.length === 0 ? (
+      {categories.length === 0 ? (
         <section className="myreim-card">
           <div className="myreim-empty-box">
             <div className="myreim-empty-icon-wrap">
               <FileText size={32} className="myreim-empty-icon" aria-hidden />
-              {categories.length > 0 && (
-                <span className="myreim-empty-badge" aria-hidden>
-                  <Plus size={12} strokeWidth={3} />
-                </span>
-              )}
             </div>
-            {categories.length === 0 ? (
-              <>
-                <h3 className="myreim-empty-title">Reimbursement Not Configured</h3>
-                <p className="myreim-empty-sub">
-                  Reimbursement is not configured for your organization yet.
-                </p>
-              </>
-            ) : (
-              <>
-                <h3 className="myreim-empty-title">No reimbursements found</h3>
-                <p className="myreim-empty-sub">No reimbursements match your current filters.</p>
-                <button
-                  type="button"
-                  className="myreim-btn-primary"
-                  onClick={() => {
-                    pendingDraftId.current = null;
-                    setForm({
-                      categoryId: "",
-                      expenseDate: today,
-                      description: "",
-                      amountClaimed: "",
-                      resubmittedFromId: "",
-                    });
-                    setReceiptFile(null);
-                    setShowForm(true);
-                  }}
-                >
-                  <Plus size={16} aria-hidden /> Submit a Claim
-                </button>
-              </>
-            )}
+            <h3 className="myreim-empty-title">Reimbursement not configured</h3>
+            <p className="myreim-empty-sub">
+              Reimbursement is not configured for your organization yet.
+            </p>
           </div>
         </section>
       ) : (
         <section className="myreim-card">
-          {/* Toolbar */}
-          <div className="myreim-toolbar">
-            <div className="myreim-search-box">
-              <Search className="myreim-search-icon" size={16} aria-hidden />
-              <input
-                className="myreim-search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search claims..."
-              />
-            </div>
-
-            <div className="myreim-filter-unit">
+          <div className="myreim-apply-filters">
+            <div className="myreim-filter-field">
+              <label htmlFor="myreim-status-filter">Select Filter</label>
               <Select
+                id="myreim-status-filter"
                 matchTrigger
-                value={statusFilter}
-                onChange={setStatusFilter}
+                value={statusDraft}
+                onChange={setStatusDraft}
                 options={STATUS_OPTIONS}
               />
             </div>
+            <div className="myreim-filter-field">
+              <label htmlFor="myreim-type-filter">Select Type</label>
+              <Select
+                id="myreim-type-filter"
+                matchTrigger
+                value={typeDraft}
+                onChange={setTypeDraft}
+                placeholder="Select Type"
+                options={[
+                  { value: "all", label: "Select Type" },
+                  ...categories.map((category) => ({ value: category.id, label: category.name })),
+                ]}
+              />
+            </div>
+            <div className="myreim-filter-field">
+              <label htmlFor="myreim-from-date">From Date</label>
+              <input
+                id="myreim-from-date"
+                type="date"
+                className="myreim-date-input"
+                value={fromDraft}
+                onChange={(event) => setFromDraft(event.target.value)}
+              />
+            </div>
+            <div className="myreim-filter-field">
+              <label htmlFor="myreim-to-date">To Date</label>
+              <input
+                id="myreim-to-date"
+                type="date"
+                className="myreim-date-input"
+                value={toDraft}
+                onChange={(event) => setToDraft(event.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="myreim-btn-primary myreim-apply-btn"
+              onClick={() => {
+                setStatusFilter(statusDraft);
+                setTypeFilter(typeDraft);
+                setFromDate(fromDraft);
+                setToDate(toDraft);
+                setPage(1);
+              }}
+            >
+              Apply Filter
+            </button>
           </div>
 
           {filteredClaims.length === 0 ? (
@@ -520,57 +608,70 @@ export default function OrgMyReimbursementPage() {
                 <table className="myreim-table">
                   <thead>
                     <tr>
+                      <th>ID</th>
                       <th>Date</th>
-                      <th>Category</th>
+                      <th>Requested On</th>
+                      <th>Type</th>
+                      <th>Reason</th>
                       <th>Amount</th>
+                      <th>Attachment(s)</th>
                       <th>Status</th>
-                      <th>Actions</th>
+                      <th>Edit</th>
+                      <th>Delete</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedClaims.map((row) => (
-                      <tr key={row.id}>
-                        <td>{row.expenseDate}</td>
-                        <td className="myreim-cell-bold">{row.category?.name ?? "—"}</td>
-                        <td>{money(row.amountClaimed, row.currency || orgCurrency)}</td>
-                        <td>
-                          <span className={`myreim-badge ${badgeClass(row.status)}`}>
-                            {statusLabel(row.status)}
-                          </span>
-                        </td>
-                        <td>
-                          <div className="myreim-actions-row">
-                            <button
-                              type="button"
-                              className="myreim-link-action"
-                              onClick={() => void openDetail(row.id)}
-                            >
-                              View
-                            </button>
-                            {row.status === "rejected" && (
+                    {paginatedClaims.map((row) => {
+                      const canEdit =
+                        row.status === "draft" ||
+                        row.status === "submitted" ||
+                        row.status === "rejected";
+                      const canDelete = row.status === "submitted";
+                      return (
+                        <tr key={row.id}>
+                          <td>{reimbursementCode(row.id)}</td>
+                          <td>{formatDMY(row.expenseDate)}</td>
+                          <td>{formatDMY(row.submittedAt || row.createdAt || row.expenseDate)}</td>
+                          <td>{row.category?.name ?? "—"}</td>
+                          <td className="myreim-reason">{row.description}</td>
+                          <td>{amountPlain(row.amountClaimed)}</td>
+                          <td>{row.hasReceipt ? row.receiptFileName || "Attached" : "—"}</td>
+                          <td>
+                            <span className={`myreim-badge ${badgeClass(row.status)}`}>
+                              {statusLabel(row.status)}
+                            </span>
+                          </td>
+                          <td>
+                            {canEdit ? (
                               <button
                                 type="button"
-                                className="myreim-link-action"
-                                onClick={() => {
-                                  pendingDraftId.current = null;
-                                  setForm({
-                                    categoryId: row.categoryId ?? row.category?.id ?? "",
-                                    expenseDate: row.expenseDate,
-                                    description: row.description,
-                                    amountClaimed: row.amountClaimed,
-                                    resubmittedFromId: row.id,
-                                  });
-                                  setReceiptFile(null);
-                                  setShowForm(true);
-                                }}
+                                className="myreim-icon-btn"
+                                aria-label="Edit reimbursement"
+                                onClick={() => openEdit(row)}
                               >
-                                Resubmit
+                                <Pencil size={16} />
                               </button>
+                            ) : (
+                              "—"
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td>
+                            {canDelete ? (
+                              <button
+                                type="button"
+                                className="myreim-icon-btn"
+                                aria-label="Delete reimbursement"
+                                onClick={() => setPendingWithdrawId(row.id)}
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -581,7 +682,7 @@ export default function OrgMyReimbursementPage() {
                   Showing {filteredClaims.length === 0 ? 0 : (page - 1) * ITEMS_PER_PAGE + 1}
                   {" – "}
                   {Math.min(page * ITEMS_PER_PAGE, filteredClaims.length)} of{" "}
-                  {filteredClaims.length} claims
+                  {filteredClaims.length} reimbursements
                 </span>
                 <div className="myreim-pagination-nav">
                   <button
@@ -619,7 +720,42 @@ export default function OrgMyReimbursementPage() {
         </section>
       )}
 
-      {/* Modal: New claim / Resubmit claim */}
+      {pendingWithdrawId ? (
+        <div className="myreim-modal-overlay" role="presentation">
+          <div className="myreim-modal-card" role="dialog" aria-modal="true">
+            <div className="myreim-modal-head">
+              <h2 className="myreim-modal-title">Delete reimbursement</h2>
+            </div>
+            <div className="myreim-modal-body">
+              <p className="myreim-modal-sub">
+                This withdraws the reimbursement so it is no longer pending review.
+              </p>
+            </div>
+            <div className="myreim-modal-actions">
+              <button
+                type="button"
+                className="myreim-btn-cancel"
+                onClick={() => setPendingWithdrawId(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="myreim-btn-save"
+                onClick={() => {
+                  const id = pendingWithdrawId;
+                  setPendingWithdrawId(null);
+                  void withdraw(id);
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modal: Claim a reimbursement */}
       {showForm && (
         <div className="myreim-modal-overlay" role="presentation">
           <div
@@ -631,7 +767,11 @@ export default function OrgMyReimbursementPage() {
             <div className="myreim-modal-head">
               <div>
                 <h2 id="myreim-form-title" className="myreim-modal-title">
-                  {form.resubmittedFromId ? "Resubmit claim" : "New claim"}
+                  {form.editingId
+                    ? "Edit reimbursement"
+                    : form.resubmittedFromId
+                      ? "Resubmit reimbursement"
+                      : "Claim a reimbursement"}
                 </h2>
                 <p className="myreim-modal-sub">Submit your expense details.</p>
               </div>
@@ -803,7 +943,7 @@ export default function OrgMyReimbursementPage() {
             <div className="myreim-modal-head">
               <div>
                 <h2 id="myreim-detail-title" className="myreim-modal-title">
-                  Claim Detail
+                  Reimbursement detail
                 </h2>
                 <p className="myreim-modal-sub">
                   {detail.category?.name ?? "General"} · {statusLabel(detail.status)}
@@ -823,7 +963,7 @@ export default function OrgMyReimbursementPage() {
               <div className="myreim-detail-box">
                 <div className="myreim-detail-grid">
                   <div className="myreim-detail-row">
-                    <span className="myreim-detail-label">Claimed</span>
+                    <span className="myreim-detail-label">Amount</span>
                     <span className="myreim-detail-val">
                       {money(detail.amountClaimed, detail.currency || orgCurrency)}
                     </span>
@@ -870,16 +1010,7 @@ export default function OrgMyReimbursementPage() {
                   onClick={() => {
                     const d = detail;
                     setDetail(null);
-                    pendingDraftId.current = null;
-                    setForm({
-                      categoryId: d.categoryId ?? d.category?.id ?? "",
-                      expenseDate: d.expenseDate,
-                      description: d.description,
-                      amountClaimed: d.amountClaimed,
-                      resubmittedFromId: d.id,
-                    });
-                    setReceiptFile(null);
-                    setShowForm(true);
+                    openEdit(d);
                   }}
                 >
                   Resubmit
