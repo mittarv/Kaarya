@@ -1,6 +1,12 @@
 import { writeAuditLog } from "../../lib/audit.js";
 import { HttpError } from "../../lib/http.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import {
+  documentStorageKeyFor,
+  type SingleDocumentUpload,
+} from "../../lib/single-document-upload.js";
+import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { compOffProofObjectKey } from "../../lib/storage/document-keys.js";
 import { COMP_OFF_SOURCE } from "../attendance/attendance.constants.js";
 import { notifyCompOffDecision, notifyCompOffRequested } from "../notifications/events/comp-off.js";
 import {
@@ -490,6 +496,92 @@ export const cancelCompOffRequest = async (args: {
       include: compOffRequestInclude,
     });
   });
+
+/** Stores proof for the employee's own pending request, replacing any earlier file. */
+export const attachCompOffProof = async (args: {
+  organizationId: string;
+  requestId: string;
+  membershipId: string;
+  actorUserId: string;
+  actorName: string | null;
+  upload: SingleDocumentUpload;
+}) => {
+  const row = await prisma.compOffRequest.findFirst({
+    where: { id: args.requestId, organizationId: args.organizationId },
+  });
+  if (!row || row.membershipId !== args.membershipId) {
+    throw new HttpError(404, COMP_OFF_MESSAGES.notFound);
+  }
+  if (row.status !== "pending") throw new HttpError(409, COMP_OFF_MESSAGES.proofNotAttachable);
+
+  const storageKey = documentStorageKeyFor(args.upload.fileName);
+  const storage = getBlobStorage();
+  await storage.putObject(
+    compOffProofObjectKey(args.organizationId, row.id, storageKey),
+    args.upload.buffer,
+    args.upload.mime,
+  );
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.compOffRequest.update({
+      where: { id: row.id },
+      data: {
+        proofStorageKey: storageKey,
+        proofFileName: args.upload.fileName.slice(0, 255),
+        proofMimeType: args.upload.mime,
+        proofFileSize: args.upload.buffer.length,
+      },
+    });
+    await writeAuditLog(tx, {
+      organizationId: args.organizationId,
+      actorUserId: args.actorUserId,
+      actorName: args.actorName,
+      action: "UPDATE",
+      entityType: "comp_off_request",
+      entityId: row.id,
+      feature: "leave",
+      description: `Attached proof to comp-off request for ${dateKey(row.workDate)}.`,
+    });
+    return tx.compOffRequest.findFirstOrThrow({
+      where: { id: row.id },
+      include: compOffRequestInclude,
+    });
+  });
+
+  if (row.proofStorageKey) {
+    try {
+      await storage.deleteObject(
+        compOffProofObjectKey(args.organizationId, row.id, row.proofStorageKey),
+      );
+    } catch {
+      /* ignore missing prior */
+    }
+  }
+  return updated;
+};
+
+/** Reads the proof file. Callers check access to the request first. */
+export const readCompOffProof = async (row: {
+  id: string;
+  organizationId: string;
+  proofStorageKey: string | null;
+  proofFileName: string | null;
+  proofMimeType: string | null;
+}) => {
+  if (!row.proofStorageKey) throw new HttpError(404, COMP_OFF_MESSAGES.proofNotFound);
+  try {
+    const body = await getBlobStorage().getObject(
+      compOffProofObjectKey(row.organizationId, row.id, row.proofStorageKey),
+    );
+    return {
+      body,
+      mime: row.proofMimeType || "application/octet-stream",
+      fileName: row.proofFileName || "proof",
+    };
+  } catch {
+    throw new HttpError(404, COMP_OFF_MESSAGES.proofNotFound);
+  }
+};
 
 export const getCompOffRequest = (organizationId: string, requestId: string) =>
   prisma.compOffRequest.findFirst({
