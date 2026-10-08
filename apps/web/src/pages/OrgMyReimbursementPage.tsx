@@ -803,8 +803,8 @@ export default function OrgMyReimbursementPage() {
                 <span>
                   Showing {filteredClaims.length === 0 ? 0 : (page - 1) * itemsPerPage + 1}
                   {" – "}
-                  {Math.min(page * itemsPerPage, filteredClaims.length)} of{" "}
-                  {filteredClaims.length} claims
+                  {Math.min(page * itemsPerPage, filteredClaims.length)} of {filteredClaims.length}{" "}
+                  claims
                 </span>
                 {filteredClaims.length > itemsPerPage && (
                   <div className="myreim-pagination-nav">
@@ -817,11 +817,7 @@ export default function OrgMyReimbursementPage() {
                     >
                       <ChevronLeft size={16} />
                     </button>
-                    <button
-                      type="button"
-                      className="myreim-page-btn is-active"
-                      aria-current="page"
-                    >
+                    <button type="button" className="myreim-page-btn is-active" aria-current="page">
                       {page}
                     </button>
                     <button
