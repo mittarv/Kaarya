@@ -21797,16 +21797,6 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   transform: scale(0.985);
 }
 
-.la-btn-primary:disabled,
-.att-btn-primary:disabled,
-.att-modal-submit:disabled,
-.la-btn-submit:disabled {
-  background: #033348;
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none;
-}
-
 .att-btn-secondary,
 .att-modal-cancel,
 .la-btn-cancel {
@@ -22802,90 +22792,6 @@ span.req {
   font-size: 0.78rem;
   line-height: 1.45;
   color: #0369a1;
-}
-
-.la-apply-summary {
-  background: #e0f2fe;
-  border: 1px solid #bae6fd;
-  border-radius: 0.55rem;
-  padding: 0.8rem 0.95rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-
-.la-apply-summary p {
-  margin: 0;
-  font-size: 0.8rem;
-  line-height: 1.45;
-}
-
-.la-apply-summary-title {
-  font-size: 0.88rem;
-  color: #0f172a;
-}
-
-.la-apply-summary-balance {
-  color: #475569;
-}
-
-.la-apply-summary-paid {
-  color: #0369a1;
-  font-weight: 500;
-}
-
-.la-apply-summary-unpaid {
-  color: #b45309;
-  font-weight: 500;
-}
-
-.la-apply-summary-issue {
-  color: #dc2626;
-  font-weight: 500;
-}
-
-.la-comp-off-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin: 0 0 0.85rem;
-}
-
-.la-comp-off-card-head h3 {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.la-comp-off-card-value {
-  margin: 0 0 0.5rem;
-  font-size: 0.95rem;
-  color: #1e293b;
-}
-
-.la-comp-off-card-value strong {
-  font-size: 1.35rem;
-  font-weight: 700;
-}
-
-.la-comp-off-card-note {
-  margin: 0;
-  font-size: 0.85rem;
-  color: #64748b;
-  line-height: 1.5;
-}
-
-.la-comp-off-attendance {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  font-size: 0.8rem;
-}
-
-.la-comp-off-attendance span:last-child {
-  color: #64748b;
 }
 
 .att-modal-actions {
@@ -25660,72 +25566,6 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 .la-status-badge.is-rejected {
   background: #feecec;
   color: #dc2626;
-}
-
-.la-status-badge.is-cancelled,
-.la-status-badge.is-used {
-  background: #f1f5f9;
-  color: #475569;
-}
-
-.la-status-badge.is-active {
-  background: #e0f2fe;
-  color: #0369a1;
-}
-
-.la-status-badge.is-expired {
-  background: #fdf2f8;
-  color: #be185d;
-}
-
-.la-comp-off-queue {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.la-comp-off-bulk {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-left: auto;
-  font-size: 0.82rem;
-  color: #475569;
-}
-
-.la-comp-off-panel {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* Wide history tables must scroll inside the panel instead of widening the page grid. */
-.la-comp-off-team {
-  min-width: 0;
-  contain: inline-size;
-}
-
-.la-comp-off-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.la-comp-off-stat {
-  border: 1px solid #e2e8f0;
-  border-radius: 0.6rem;
-  padding: 0.7rem 0.9rem;
-  background: #fff;
-}
-
-.la-comp-off-stat span {
-  display: block;
-  font-size: 0.75rem;
-  color: #64748b;
-}
-
-.la-comp-off-stat strong {
-  font-size: 1.15rem;
-  color: #0f172a;
 }
 
 .la-action-buttons {
