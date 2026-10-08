@@ -1530,14 +1530,14 @@ export default function OrgKnowledgePage({
                       <tr>
                         <th className="ep-th-name">Policy Name</th>
                         <th className="ep-th-date">Last Updated</th>
-                        <th className="ep-th-status">Acknowledgement Status</th>
+                        {!isAdminView && <th className="ep-th-status">Acknowledgement Status</th>}
                         <th className="ep-th-action">Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {!backendPagination.total ? (
                         <tr>
-                          <td colSpan={4} className="ep-td-empty">
+                          <td colSpan={isAdminView ? 3 : 4} className="ep-td-empty">
                             <div className="ep-empty-state">
                               <h3>No policies yet</h3>
                               <p>
@@ -1550,7 +1550,7 @@ export default function OrgKnowledgePage({
                         </tr>
                       ) : !policies.length ? (
                         <tr>
-                          <td colSpan={4} className="ep-td-empty">
+                          <td colSpan={isAdminView ? 3 : 4} className="ep-td-empty">
                             <div className="ep-empty-state">
                               <h3>No matching policies</h3>
                               <p>Try adjusting your search or filters.</p>
@@ -1600,29 +1600,45 @@ export default function OrgKnowledgePage({
                               <td className="ep-td-date">
                                 <span className="ep-date-text">{formatNiceDate(updatedDate)}</span>
                               </td>
-                              <td className="ep-td-status">
-                                {needsAck ? (
-                                  <div className="ep-ack-status-pill is-pending">
-                                    <Clock size={16} className="ep-ack-status-icon" />
-                                    <div className="ep-ack-status-text">
-                                      <span className="ep-ack-status-title">Action Required</span>
-                                      <span className="ep-ack-status-sub">Acknowledgement due</span>
+                              {!isAdminView && (
+                                <td className="ep-td-status">
+                                  {needsAck ? (
+                                    <div className="ep-ack-status-pill is-pending">
+                                      <Clock size={16} className="ep-ack-status-icon" />
+                                      <div className="ep-ack-status-text">
+                                        <span className="ep-ack-status-title">Action Required</span>
+                                        <span className="ep-ack-status-sub">
+                                          Acknowledgement due
+                                        </span>
+                                      </div>
                                     </div>
-                                  </div>
-                                ) : (
-                                  <div className="ep-ack-status-pill is-acknowledged">
-                                    <CheckCircle2 size={16} className="ep-ack-status-icon" />
-                                    <div className="ep-ack-status-text">
-                                      <span className="ep-ack-status-title">Acknowledged</span>
-                                      <span className="ep-ack-status-sub">
-                                        {ackFormatted || `on ${formatNiceDate(updatedDate)}`}
-                                      </span>
+                                  ) : (
+                                    <div className="ep-ack-status-pill is-acknowledged">
+                                      <CheckCircle2 size={16} className="ep-ack-status-icon" />
+                                      <div className="ep-ack-status-text">
+                                        <span className="ep-ack-status-title">Acknowledged</span>
+                                        <span className="ep-ack-status-sub">
+                                          {ackFormatted || `on ${formatNiceDate(updatedDate)}`}
+                                        </span>
+                                      </div>
                                     </div>
-                                  </div>
-                                )}
-                              </td>
+                                  )}
+                                </td>
+                              )}
                               <td className="ep-td-action">
-                                {needsAck ? (
+                                {isAdminView ? (
+                                  <button
+                                    type="button"
+                                    className="ep-btn-table-view"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setAckAgreed(false);
+                                      void openPolicy(policy);
+                                    }}
+                                  >
+                                    Manage
+                                  </button>
+                                ) : needsAck ? (
                                   <button
                                     type="button"
                                     className="ep-btn-table-ack"
@@ -1644,7 +1660,7 @@ export default function OrgKnowledgePage({
                                       void openPolicy(policy);
                                     }}
                                   >
-                                    {isAdminView ? "Manage" : "View"}
+                                    View
                                   </button>
                                 )}
                               </td>
@@ -1796,81 +1812,85 @@ export default function OrgKnowledgePage({
                         </div>
                       </div>
 
-                      {/* Acknowledgement Section */}
-                      {policyNeedsAck(selectedPolicy, acks, isEmployed) ? (
-                        <>
-                          <div className="ep-ack-required-card">
-                            <div className="ep-ack-required-head">
-                              <div className="ep-ack-required-icon-box">
-                                <AlertTriangle size={20} />
+                      {/* Acknowledgement Section (Employee only) */}
+                      {!isAdminView ? (
+                        policyNeedsAck(selectedPolicy, acks, isEmployed) ? (
+                          <>
+                            <div className="ep-ack-required-card">
+                              <div className="ep-ack-required-head">
+                                <div className="ep-ack-required-icon-box">
+                                  <AlertTriangle size={20} />
+                                </div>
+                                <div>
+                                  <h3 className="ep-ack-required-title">
+                                    Acknowledgement Required
+                                  </h3>
+                                  <p className="ep-ack-required-desc">
+                                    You have not acknowledged this policy yet.
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="ep-ack-form-section">
+                              <p className="ep-ack-form-instruction">
+                                Please read the policy document and acknowledge that you have
+                                understood and accepted the policy.
+                              </p>
+                              <label className="ep-ack-agree-label">
+                                <input
+                                  type="checkbox"
+                                  className="ep-ack-agree-checkbox"
+                                  checked={ackAgreed}
+                                  onChange={(e) => setAckAgreed(e.target.checked)}
+                                />
+                                <span>I have read and understood the {selectedPolicy.title}.</span>
+                              </label>
+                              <button
+                                type="button"
+                                className={`ep-btn-ack-submit${ackAgreed ? " is-active" : ""}`}
+                                disabled={!ackAgreed || ackBusy}
+                                onClick={acknowledgeFromDrawer}
+                              >
+                                {ackBusy ? "Recording…" : "Acknowledge Policy"}
+                              </button>
+                            </div>
+                          </>
+                        ) : selectedPolicy.acknowledged ||
+                          acks.some(
+                            (ack) =>
+                              ack.policyId === selectedPolicy.id && ack.status === "acknowledged",
+                          ) ? (
+                          <div className="ep-ack-done-card">
+                            <div className="ep-ack-done-head">
+                              <div className="ep-ack-done-icon-box">
+                                <User size={20} />
                               </div>
                               <div>
-                                <h3 className="ep-ack-required-title">Acknowledgement Required</h3>
-                                <p className="ep-ack-required-desc">
-                                  You have not acknowledged this policy yet.
+                                <h3 className="ep-ack-done-title">Acknowledgement</h3>
+                                <p className="ep-ack-done-desc">
+                                  You have already acknowledged this policy.
                                 </p>
                               </div>
                             </div>
                           </div>
-                          <div className="ep-ack-form-section">
-                            <p className="ep-ack-form-instruction">
-                              Please read the policy document and acknowledge that you have
-                              understood and accepted the policy.
-                            </p>
-                            <label className="ep-ack-agree-label">
-                              <input
-                                type="checkbox"
-                                className="ep-ack-agree-checkbox"
-                                checked={ackAgreed}
-                                onChange={(e) => setAckAgreed(e.target.checked)}
-                              />
-                              <span>I have read and understood the {selectedPolicy.title}.</span>
-                            </label>
-                            <button
-                              type="button"
-                              className={`ep-btn-ack-submit${ackAgreed ? " is-active" : ""}`}
-                              disabled={!ackAgreed || ackBusy}
-                              onClick={acknowledgeFromDrawer}
-                            >
-                              {ackBusy ? "Recording…" : "Acknowledge Policy"}
-                            </button>
-                          </div>
-                        </>
-                      ) : selectedPolicy.acknowledged ||
-                        acks.some(
-                          (ack) =>
-                            ack.policyId === selectedPolicy.id && ack.status === "acknowledged",
-                        ) ? (
-                        <div className="ep-ack-done-card">
-                          <div className="ep-ack-done-head">
-                            <div className="ep-ack-done-icon-box">
-                              <User size={20} />
-                            </div>
-                            <div>
-                              <h3 className="ep-ack-done-title">Acknowledgement</h3>
-                              <p className="ep-ack-done-desc">
-                                You have already acknowledged this policy.
-                              </p>
+                        ) : (
+                          <div className="ep-detail-card">
+                            <div className="ep-detail-card-head">
+                              <div className="ep-icon-box is-slate">
+                                <Info size={20} />
+                              </div>
+                              <div>
+                                <h3 className="ep-detail-card-title">Acknowledgement</h3>
+                                <p className="ep-detail-card-desc">
+                                  {!isEmployed
+                                    ? "Acknowledgement is for employed members. Your admin account is operator-only, so this action does not apply to you."
+                                    : "Acknowledgement is not required for this policy."}
+                                </p>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="ep-detail-card">
-                          <div className="ep-detail-card-head">
-                            <div className="ep-icon-box is-slate">
-                              <Info size={20} />
-                            </div>
-                            <div>
-                              <h3 className="ep-detail-card-title">Acknowledgement</h3>
-                              <p className="ep-detail-card-desc">
-                                {!isEmployed
-                                  ? "Acknowledgement is for employed members. Your admin account is operator-only, so this action does not apply to you."
-                                  : "Acknowledgement is not required for this policy."}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                        )
+                      ) : null}
 
                       {/* Version History (Employee view) */}
                       {!isAdminView &&
