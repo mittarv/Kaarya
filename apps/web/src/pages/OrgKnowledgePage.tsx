@@ -11,20 +11,18 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Download,
   ExternalLink,
   Eye,
   FileText,
-  History,
   Info,
   Loader2,
   Paperclip,
   Plus,
   Search,
   Shield,
+  SlidersHorizontal,
   Trash2,
   User,
-  Users,
   X,
 } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
@@ -438,9 +436,9 @@ export default function OrgKnowledgePage({
   const [modalFileKey, setModalFileKey] = useState(0);
   const [modalError, setModalError] = useState<string | null>(null);
   const [showComplianceModal, setShowComplianceModal] = useState(false);
+  const [breakdownPolicy, setBreakdownPolicy] = useState<Policy | null>(null);
   const [loadingCompliance, setLoadingCompliance] = useState(false);
   const [remindingPolicyId, setRemindingPolicyId] = useState<string | null>(null);
-  const [exportingPolicyId, setExportingPolicyId] = useState<string | null>(null);
   const [complianceSearch, setComplianceSearch] = useState("");
   const [complianceStatusFilter, setComplianceStatusFilter] = useState<
     "all" | "acknowledged" | "pending"
@@ -500,9 +498,15 @@ export default function OrgKnowledgePage({
     setSelectedPolicy(null);
     setCompliance(null);
     setShowComplianceModal(false);
+    setBreakdownPolicy(null);
     setAckAgreed(false);
     clearSnackbar();
   }, [resetVersionForm, clearSnackbar]);
+
+  const closeBreakdownModal = () => {
+    setShowComplianceModal(false);
+    setBreakdownPolicy(null);
+  };
 
   const closeCreatePolicyModal = useCallback(() => {
     setShowCreatePolicy(false);
@@ -689,6 +693,7 @@ export default function OrgKnowledgePage({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowComplianceModal(false);
+        setBreakdownPolicy(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -1146,7 +1151,7 @@ export default function OrgKnowledgePage({
   };
 
   const openBreakdownModal = async (policy: Policy) => {
-    setSelectedPolicy(policy);
+    setBreakdownPolicy(policy);
     setCompliance(null);
     setShowComplianceModal(true);
     if (!policy.currentVersionId) return;
@@ -1172,16 +1177,6 @@ export default function OrgKnowledgePage({
       await remindPending(policy.currentVersionId);
     } finally {
       setRemindingPolicyId(null);
-    }
-  };
-
-  const exportComplianceForRow = async (policy: Policy) => {
-    if (!policy.currentVersionId) return;
-    setExportingPolicyId(policy.id);
-    try {
-      await exportCompliance(policy.currentVersionId);
-    } finally {
-      setExportingPolicyId(null);
     }
   };
 
@@ -1698,19 +1693,20 @@ export default function OrgKnowledgePage({
                                   <div className="ep-table-admin-actions">
                                     <button
                                       type="button"
-                                      className="ep-btn-table-view"
+                                      className="ep-btn-table-manage"
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         setAckAgreed(false);
                                         void openPolicy(policy);
                                       }}
                                     >
-                                      Manage
+                                      <SlidersHorizontal size={13} />
+                                      <span>Manage</span>
                                     </button>
                                     {canRemind ? (
                                       <button
                                         type="button"
-                                        className="ep-btn-table-subtle"
+                                        className="ep-btn-table-remind"
                                         title="Remind pending employees"
                                         disabled={remindingPolicyId === policy.id}
                                         onClick={(e) => {
@@ -1721,25 +1717,6 @@ export default function OrgKnowledgePage({
                                         <Bell size={13} />
                                         <span>
                                           {remindingPolicyId === policy.id ? "Sending…" : "Remind"}
-                                        </span>
-                                      </button>
-                                    ) : null}
-                                    {canExport ? (
-                                      <button
-                                        type="button"
-                                        className="ep-btn-table-subtle"
-                                        title="Export compliance CSV"
-                                        disabled={exportingPolicyId === policy.id}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          void exportComplianceForRow(policy);
-                                        }}
-                                      >
-                                        <Download size={13} />
-                                        <span>
-                                          {exportingPolicyId === policy.id
-                                            ? "Exporting…"
-                                            : "Export"}
                                         </span>
                                       </button>
                                     ) : null}
@@ -2310,75 +2287,6 @@ export default function OrgKnowledgePage({
                         </div>
                       ) : null}
                     </div>
-
-                    {/* Footer: Compliance (Admins only) */}
-                    {isAdminView && (canCompliance || canConfigure || canUpload) && compliance ? (
-                      <div className="ep-detail-footer">
-                        <div className="ep-footer-col">
-                          <div className="ep-footer-title-row">
-                            <History size={16} className="ep-footer-icon" />
-                            <strong>Version history</strong>
-                          </div>
-                          <span className="ep-footer-sub">
-                            v{selectedPolicy.currentVersion?.versionLabel || "1.0"} •{" "}
-                            {selectedPolicy.currentVersion?.status || "published"} •{" "}
-                            {formatPolicyDate(
-                              selectedPolicy.currentVersion?.publishedAt ||
-                                selectedPolicy.currentVersion?.effectiveOn,
-                            )}
-                          </span>
-                        </div>
-                        <div className="ep-footer-col">
-                          <div className="ep-footer-title-row">
-                            <CheckCircle2 size={16} className="ep-footer-icon is-green" />
-                            <strong>
-                              Compliance • v{compliance.version.versionLabel || "1.0"}
-                            </strong>
-                          </div>
-                          <span className="ep-footer-sub">
-                            Applicable: {compliance.summary.applicable} | Acknowledged:{" "}
-                            {compliance.summary.acknowledged} | Pending:{" "}
-                            {compliance.summary.pending} | Compliance: {compliance.summary.percent}%
-                          </span>
-                          <div className="ep-detail-card-actions" style={{ marginTop: "0.4rem" }}>
-                            {compliance.rows && compliance.rows.length > 0 ? (
-                              <button
-                                type="button"
-                                className="ep-btn-secondary"
-                                onClick={() => setShowComplianceModal(true)}
-                              >
-                                <Users size={14} />
-                                <span>View breakdown</span>
-                              </button>
-                            ) : null}
-                            {canRemind &&
-                            compliance.summary.pending > 0 &&
-                            compliance.version.status === "published" &&
-                            compliance.version.requiresAcknowledgement ? (
-                              <button
-                                type="button"
-                                className="ep-btn-secondary"
-                                disabled={reminding}
-                                onClick={() => void remindPending(compliance.version.id)}
-                              >
-                                {reminding
-                                  ? "Sending…"
-                                  : `Remind ${compliance.summary.pending} pending`}
-                              </button>
-                            ) : null}
-                            {canExport ? (
-                              <button
-                                type="button"
-                                className="ep-btn-secondary"
-                                onClick={() => void exportCompliance(compliance.version.id)}
-                              >
-                                Export
-                              </button>
-                            ) : null}
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
                   </aside>
                 </>
               ) : null}
@@ -2616,8 +2524,8 @@ export default function OrgKnowledgePage({
               ) : null}
 
               {/* Employee Compliance Breakdown Modal */}
-              {isAdminView && showComplianceModal && selectedPolicy ? (
-                <div className="ep-modal-backdrop" onClick={() => setShowComplianceModal(false)}>
+              {isAdminView && showComplianceModal && breakdownPolicy ? (
+                <div className="ep-modal-backdrop" onClick={closeBreakdownModal}>
                   <div
                     className="ep-modal-card ep-compliance-modal-card"
                     onClick={(e) => e.stopPropagation()}
@@ -2631,7 +2539,7 @@ export default function OrgKnowledgePage({
                           Employee Compliance Breakdown
                         </h2>
                         <p className="ep-modal-subtitle">
-                          {selectedPolicy.title}
+                          {breakdownPolicy.title}
                           {compliance
                             ? ` • v${compliance.version.versionLabel} • ${compliance.summary.percent}% compliance (${compliance.summary.acknowledged} of ${compliance.summary.applicable})`
                             : " • Loading report…"}
@@ -2640,7 +2548,7 @@ export default function OrgKnowledgePage({
                       <button
                         type="button"
                         className="ep-modal-close"
-                        onClick={() => setShowComplianceModal(false)}
+                        onClick={closeBreakdownModal}
                         aria-label="Close"
                       >
                         <X size={18} />
@@ -2805,7 +2713,7 @@ export default function OrgKnowledgePage({
                           <button
                             type="button"
                             className="ep-btn-primary"
-                            onClick={() => setShowComplianceModal(false)}
+                            onClick={closeBreakdownModal}
                           >
                             Done
                           </button>
