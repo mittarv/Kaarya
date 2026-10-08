@@ -465,6 +465,15 @@ export default function OrgKnowledgePage({
   const [fetchingAckPolicy, setFetchingAckPolicy] = useState(false);
   const [ackBusy, setAckBusy] = useState(false);
   const [ackAgreed, setAckAgreed] = useState(false);
+  const complianceRequestRef = useRef(0);
+  const ackFetchRef = useRef<string | null>(null);
+  const prevFiltersRef = useRef({
+    page,
+    debouncedSearch,
+    statusFilter,
+    categoryFilter,
+    tab,
+  });
   const optionsRef = useRef<PeopleOptions | null>(null);
   const resolvedActor: PolicyAckActor = actor ?? {
     name: "You",
@@ -513,6 +522,7 @@ export default function OrgKnowledgePage({
 
   const closeDetail = useCallback(() => {
     latestPolicyIdRef.current = null;
+    complianceRequestRef.current += 1;
     resetVersionForm();
     setSelectedPolicy(null);
     setCompliance(null);
@@ -523,8 +533,10 @@ export default function OrgKnowledgePage({
   }, [resetVersionForm, clearSnackbar]);
 
   const closeBreakdownModal = () => {
+    complianceRequestRef.current += 1;
     setShowComplianceModal(false);
     setBreakdownPolicy(null);
+    setCompliance(null);
   };
 
   const closeCreatePolicyModal = useCallback(() => {
@@ -687,6 +699,13 @@ export default function OrgKnowledgePage({
       setSearchQuery("");
       setDebouncedSearch("");
       setPage(1);
+      prevFiltersRef.current = {
+        page: 1,
+        debouncedSearch: "",
+        statusFilter: "all",
+        categoryFilter: "",
+        tab,
+      };
       closeDetail();
       try {
         if (canViewPolicies) {
@@ -698,12 +717,22 @@ export default function OrgKnowledgePage({
         setLoading(false);
       }
     })();
-  }, [viewParam, canViewPolicies, loadPolicies, closeDetail, showError]);
+  }, [viewParam, canViewPolicies, loadPolicies, closeDetail, showError, tab]);
 
   // When pagination or filters change within the same view, refresh the policies table smoothly
   useEffect(() => {
     if (!isInitialMounted.current) return;
-    if (loading) return;
+    const prev = prevFiltersRef.current;
+    const hasChanged =
+      prev.page !== page ||
+      prev.debouncedSearch !== debouncedSearch ||
+      prev.statusFilter !== statusFilter ||
+      prev.categoryFilter !== categoryFilter ||
+      prev.tab !== tab;
+
+    prevFiltersRef.current = { page, debouncedSearch, statusFilter, categoryFilter, tab };
+
+    if (!hasChanged || loading) return;
     if (tab === "policies") {
       void loadPolicies(false, true);
     }
@@ -864,26 +893,12 @@ export default function OrgKnowledgePage({
     setAckAgreed(false);
     latestPolicyIdRef.current = policy.id;
     setSelectedPolicy(policy);
-    setCompliance(null);
     try {
-      const fetchPolicy = api<{ success: true; data: Policy }>(
+      const body = await api<{ success: true; data: Policy }>(
         `/api/org/company-policies/${policy.id}`,
       );
-      const fetchCompliance =
-        canCompliance && policy.currentVersionId
-          ? api<{ success: true; data: Compliance }>(
-              `/api/org/company-policies/versions/${policy.currentVersionId}/compliance`,
-            ).catch(() => null)
-          : Promise.resolve(null);
-
-      const [body, report] = await Promise.all([fetchPolicy, fetchCompliance]);
-      if (latestPolicyIdRef.current === policy.id) {
-        if (body?.data) {
-          setSelectedPolicy((curr) => (curr?.id === policy.id ? { ...curr, ...body.data } : curr));
-        }
-        if (report && "data" in report && report.data) {
-          setCompliance(report.data);
-        }
+      if (latestPolicyIdRef.current === policy.id && body?.data) {
+        setSelectedPolicy((curr) => (curr?.id === policy.id ? { ...curr, ...body.data } : curr));
       }
     } catch {
       // Enrichment failed silently
@@ -1196,19 +1211,24 @@ export default function OrgKnowledgePage({
 
   const loadComplianceReport = useCallback(
     async (versionId: string, pageNum: number, search: string, status: string) => {
+      const requestId = ++complianceRequestRef.current;
       setLoadingCompliance(true);
       try {
         const q = encodeURIComponent(search.trim());
         const res = await api<{ success: true; data: Compliance }>(
           `/api/org/company-policies/versions/${versionId}/compliance?page=${pageNum}&pageSize=10&search=${q}&status=${status}`,
         );
-        if (res?.data) {
+        if (requestId === complianceRequestRef.current && res?.data) {
           setCompliance(res.data);
         }
       } catch (err) {
-        showError(mapError(err, "Could not load compliance report."));
+        if (requestId === complianceRequestRef.current) {
+          showError(mapError(err, "Could not load compliance report."));
+        }
       } finally {
-        setLoadingCompliance(false);
+        if (requestId === complianceRequestRef.current) {
+          setLoadingCompliance(false);
+        }
       }
     },
     [showError],
@@ -1232,6 +1252,7 @@ export default function OrgKnowledgePage({
   ]);
 
   const openBreakdownModal = (policy: Policy) => {
+    complianceRequestRef.current += 1;
     setBreakdownPolicy(policy);
     setCompliance(null);
     setLoadingCompliance(true);
@@ -1373,15 +1394,20 @@ export default function OrgKnowledgePage({
 
   const ackSourcePolicies = allPolicies.length > 0 ? allPolicies : policies;
 
-  const pendingAcks = ackSourcePolicies.filter((policy) =>
-    policyNeedsAck(policy, acks, isEmployed),
+  const pendingAcks = useMemo(
+    () => ackSourcePolicies.filter((policy) => policyNeedsAck(policy, acks, isEmployed)),
+    [ackSourcePolicies, acks, isEmployed],
   );
-  const requiredAckPolicies = ackSourcePolicies.filter(
-    (policy) =>
-      isEmployed &&
-      (policy.canAcknowledge ?? true) &&
-      policy.currentVersion?.requiresAcknowledgement &&
-      policy.currentVersion.status === "published",
+  const requiredAckPolicies = useMemo(
+    () =>
+      ackSourcePolicies.filter(
+        (policy) =>
+          isEmployed &&
+          (policy.canAcknowledge ?? true) &&
+          policy.currentVersion?.requiresAcknowledgement &&
+          policy.currentVersion.status === "published",
+      ),
+    [ackSourcePolicies, isEmployed],
   );
   const reviewedAckCount = requiredAckPolicies.filter(
     (policy) =>
@@ -1446,29 +1472,31 @@ export default function OrgKnowledgePage({
   }, [policySummary.categories, ackSourcePolicies]);
 
   useEffect(() => {
-    if (!ackFlow) {
+    const id = ackFlow?.policyId;
+    if (!id) {
+      ackFetchRef.current = null;
       setFetchedFlowPolicy(null);
       setFetchingAckPolicy(false);
       return;
     }
-    const exists =
-      policies.some((p) => p.id === ackFlow.policyId) ||
-      allPolicies.some((p) => p.id === ackFlow.policyId) ||
-      pendingAcks.some((p) => p.id === ackFlow.policyId);
-    if (!exists && (!fetchedFlowPolicy || fetchedFlowPolicy.id !== ackFlow.policyId)) {
-      setFetchingAckPolicy(true);
-      void api<{ success: true; data: Policy }>(`/api/org/company-policies/${ackFlow.policyId}`)
-        .then((res) => {
-          if (res?.data) setFetchedFlowPolicy(res.data);
-        })
-        .catch(() => {
-          showError("Could not load policy for review.");
-        })
-        .finally(() => {
-          setFetchingAckPolicy(false);
-        });
+    if (ackFetchRef.current === id) return;
+    if (policies.some((p) => p.id === id) || allPolicies.some((p) => p.id === id)) {
+      ackFetchRef.current = id;
+      return;
     }
-  }, [ackFlow, policies, allPolicies, pendingAcks, fetchedFlowPolicy, showError]);
+    ackFetchRef.current = id;
+    setFetchingAckPolicy(true);
+    void api<{ success: true; data: Policy }>(`/api/org/company-policies/${id}`)
+      .then((res) => {
+        if (res?.data) setFetchedFlowPolicy(res.data);
+      })
+      .catch(() => {
+        showError("Could not load policy for review.");
+      })
+      .finally(() => {
+        setFetchingAckPolicy(false);
+      });
+  }, [ackFlow?.policyId, policies, allPolicies, showError]);
 
   const paginatedPolicies = policies;
 
@@ -1479,7 +1507,7 @@ export default function OrgKnowledgePage({
       pendingAcks.find((policy) => policy.id === ackFlow.policyId) ??
       (fetchedFlowPolicy?.id === ackFlow.policyId ? fetchedFlowPolicy : null);
 
-    if (!flowPolicy && fetchingAckPolicy) {
+    if (!flowPolicy && (fetchingAckPolicy || ackFetchRef.current !== ackFlow.policyId)) {
       return (
         <div className="org-stack knowledge-page ep-container">
           <div className="ep-loading-box" style={{ padding: "4rem 0", textAlign: "center" }}>
@@ -1509,6 +1537,7 @@ export default function OrgKnowledgePage({
             totalCount={requiredAckPolicies.length || queue.length}
             acknowledging={ackBusy}
             onBack={() => {
+              ackFetchRef.current = null;
               setAckFlow(null);
               setFetchedFlowPolicy(null);
             }}
@@ -1548,6 +1577,7 @@ export default function OrgKnowledgePage({
             remaining={remaining}
             actor={resolvedActor}
             onBack={() => {
+              ackFetchRef.current = null;
               setAckFlow(null);
               setFetchedFlowPolicy(null);
             }}
@@ -1565,6 +1595,7 @@ export default function OrgKnowledgePage({
               type="button"
               className="ep-btn-secondary"
               onClick={() => {
+                ackFetchRef.current = null;
                 setAckFlow(null);
                 setFetchedFlowPolicy(null);
               }}
