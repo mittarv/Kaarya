@@ -14161,11 +14161,34 @@ html[data-theme="dark"] .overview-page-subtitle {
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }
 
+.overview-setup .setup-checklist-steps {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
 .overview-setup .setup-checklist-step {
   grid-template-columns: 1fr;
+  height: 100%;
+  min-height: 10.5rem;
   background: var(--surface);
   border-color: var(--line);
   box-shadow: none;
+}
+
+.overview-setup .setup-checklist-step-copy {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.overview-setup .setup-checklist-step-actions {
+  margin-top: auto;
+}
+
+@media (max-width: 720px) {
+  .overview-setup .setup-checklist-steps {
+    grid-template-columns: 1fr;
+  }
 }
 
 .overview-setup .setup-checklist-step-mark {
@@ -19711,10 +19734,20 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   border-bottom: 0;
 }
 
+.myspace-alerts {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.myspace-alerts .dash-profile-banner,
+.myspace-alerts .myspace-knowledge-alerts {
+  margin: 0;
+}
+
 .myspace-knowledge-alerts {
   display: grid;
-  gap: 0.75rem;
-  margin: 0 0 1rem;
+  gap: 0.5rem;
+  margin: 0;
 }
 
 .myspace-knowledge-alerts .dash-profile-banner {
@@ -34532,6 +34565,32 @@ html[data-theme="dark"] .myreim-choose-btn:hover,
   max-width: 170px;
 }
 
+.myreim-file-chosen {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.myreim-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.myreim-link-btn.is-danger {
+  color: var(--danger, #b91c1c);
+}
+
 .myreim-upload-right {
   display: inline-flex;
   align-items: center;
@@ -37420,6 +37479,36 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
   cursor: grabbing;
 }
 
+.field-move-buttons {
+  display: inline-flex;
+  flex-direction: column;
+  margin-right: 0.15rem;
+}
+
+.field-move-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 0.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.field-move-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+
+.field-move-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .exit-fields-table tbody tr.is-drop-target td {
   box-shadow: inset 0 2px 0 var(--primary);
 }
@@ -37457,6 +37546,24 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   background: var(--surface);
+}
+
+.exit-field-item.is-drop-target {
+  box-shadow: inset 0 2px 0 var(--primary);
+}
+
+.exit-field-row {
+  display: flex;
+  align-items: center;
+}
+
+.exit-field-row .field-drag-handle {
+  margin: 0 0 0 0.65rem;
+}
+
+.exit-field-row .exit-field-toggle {
+  flex: 1;
+  min-width: 0;
 }
 
 .exit-field-toggle {
@@ -39379,7 +39486,7 @@ html[data-theme="dark"] .people-btn-submit {
 .reim-proof-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: 2400;
   display: flex;
   align-items: center;
   justify-content: center;

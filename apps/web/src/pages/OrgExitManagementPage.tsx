@@ -1,9 +1,9 @@
 import {
-  ArrowDown,
-  ArrowUp,
   Check,
+  GripVertical,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   Clock,
   Edit2,
   Info,
@@ -715,17 +715,28 @@ export default function OrgExitManagementPage({
     }
   };
 
-  const reorderFields = async (from: number, to: number) => {
-    if (from === to || from < 0 || to < 0 || to >= fieldDefs.length) return;
-    const reordered = [...fieldDefs];
-    const [moved] = reordered.splice(from, 1);
+  const fieldDragId = useRef<string | null>(null);
+  const [fieldDropId, setFieldDropId] = useState<string | null>(null);
+
+  const reorderUnlocked = async (fromId: string, toId: string) => {
+    const fromField = fieldDefs.find((field) => field.id === fromId);
+    const toField = fieldDefs.find((field) => field.id === toId);
+    if (!fromField || !toField || fromField.isLocked || toField.isLocked || fromId === toId) return;
+    const unlocked = fieldDefs.filter((field) => !field.isLocked);
+    const from = unlocked.findIndex((field) => field.id === fromId);
+    const to = unlocked.findIndex((field) => field.id === toId);
+    if (from < 0 || to < 0) return;
+    const nextUnlocked = [...unlocked];
+    const [moved] = nextUnlocked.splice(from, 1);
     if (!moved) return;
-    reordered.splice(to, 0, moved);
+    nextUnlocked.splice(to, 0, moved);
+    let cursor = 0;
+    const reordered = fieldDefs.map((field) => (field.isLocked ? field : nextUnlocked[cursor++]!));
     setFieldDefs(reordered);
     try {
       await api<{ success: true; message: string }>("/api/org/exit/field-definitions/reorder", {
         method: "PUT",
-        body: JSON.stringify({ orderedIds: reordered.map((f) => f.id) }),
+        body: JSON.stringify({ orderedIds: reordered.map((field) => field.id) }),
       });
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to update field order.");
@@ -857,7 +868,7 @@ export default function OrgExitManagementPage({
         <>
           <div className="people-directory-toolbar exit-cases-toolbar">
             <label className="people-search-field">
-              <Search size={16} strokeWidth={2} aria-hidden />
+              <Search size={12} strokeWidth={2} aria-hidden />
               <input
                 className="people-filter-control"
                 type="search"
@@ -1855,7 +1866,7 @@ export default function OrgExitManagementPage({
         <>
           <div className="people-directory-toolbar exit-cases-toolbar">
             <label className="people-search-field">
-              <Search size={16} strokeWidth={2} aria-hidden />
+              <Search size={12} strokeWidth={2} aria-hidden />
               <input
                 className="people-filter-control"
                 type="search"
@@ -2035,8 +2046,10 @@ export default function OrgExitManagementPage({
             </div>
           ) : (
             <ul className="exit-field-list">
-              {fieldDefs.map((field, idx) => {
+              {fieldDefs.map((field) => {
                 const open = openFieldId === field.id;
+                const unlockedIds = fieldDefs.filter((row) => !row.isLocked).map((row) => row.id);
+                const unlockedIndex = unlockedIds.indexOf(field.id);
                 const applies =
                   field.appliesTo === "both"
                     ? "Voluntary and offboarding"
@@ -2050,37 +2063,112 @@ export default function OrgExitManagementPage({
                       ? "Employee only"
                       : "HR and operations";
                 return (
-                  <li key={field.id} className={`exit-field-item${open ? " is-open" : ""}`}>
-                    <button
-                      type="button"
-                      className="exit-field-toggle"
-                      aria-expanded={open}
-                      onClick={() =>
-                        setOpenFieldId((current) => (current === field.id ? null : field.id))
-                      }
-                    >
-                      <ChevronDown size={16} className="exit-field-chevron" aria-hidden />
-                      <span className="exit-field-toggle-copy">
-                        <strong>{field.label}</strong>
-                        <span>
-                          {field.fieldType.replaceAll("_", " ")}
-                          {field.required ? " · Required" : ""}
+                  <li
+                    key={field.id}
+                    className={`exit-field-item${open ? " is-open" : ""}${fieldDropId === field.id ? " is-drop-target" : ""}`}
+                    onDragOver={
+                      field.isLocked
+                        ? undefined
+                        : (event) => {
+                            event.preventDefault();
+                            if (fieldDropId !== field.id) setFieldDropId(field.id);
+                          }
+                    }
+                    onDrop={
+                      field.isLocked
+                        ? undefined
+                        : (event) => {
+                            event.preventDefault();
+                            const fromId = fieldDragId.current;
+                            fieldDragId.current = null;
+                            setFieldDropId(null);
+                            if (!fromId || fromId === field.id) return;
+                            void reorderUnlocked(fromId, field.id);
+                          }
+                    }
+                  >
+                    <div className="exit-field-row">
+                      {field.isLocked ? null : (
+                        <button
+                          type="button"
+                          className="field-drag-handle"
+                          draggable
+                          aria-label={`Drag to reorder ${field.label}`}
+                          title="Drag to reorder"
+                          onDragStart={(event) => {
+                            fieldDragId.current = field.id;
+                            event.dataTransfer.effectAllowed = "move";
+                            event.dataTransfer.setData("text/plain", field.id);
+                          }}
+                          onDragEnd={() => {
+                            fieldDragId.current = null;
+                            setFieldDropId(null);
+                          }}
+                        >
+                          <GripVertical size={16} />
+                        </button>
+                      )}
+                      {field.isLocked ? null : (
+                        <span className="field-move-buttons">
+                          <button
+                            type="button"
+                            className="field-move-btn"
+                            aria-label={`Move ${field.label} up`}
+                            title="Move up"
+                            disabled={unlockedIndex <= 0}
+                            onClick={() => {
+                              const previous = unlockedIds[unlockedIndex - 1];
+                              if (previous) void reorderUnlocked(field.id, previous);
+                            }}
+                          >
+                            <ChevronUp size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="field-move-btn"
+                            aria-label={`Move ${field.label} down`}
+                            title="Move down"
+                            disabled={unlockedIndex < 0 || unlockedIndex >= unlockedIds.length - 1}
+                            onClick={() => {
+                              const next = unlockedIds[unlockedIndex + 1];
+                              if (next) void reorderUnlocked(field.id, next);
+                            }}
+                          >
+                            <ChevronDown size={14} />
+                          </button>
                         </span>
-                      </span>
-                      <span
-                        className={`status-pill ${field.isLocked || !field.isActive ? "is-neutral" : "is-success"}`}
+                      )}
+                      <button
+                        type="button"
+                        className="exit-field-toggle"
+                        aria-expanded={open}
+                        onClick={() =>
+                          setOpenFieldId((current) => (current === field.id ? null : field.id))
+                        }
                       >
-                        {field.isLocked ? (
-                          <>
-                            <Lock size={11} aria-hidden /> System
-                          </>
-                        ) : field.isActive ? (
-                          "Active"
-                        ) : (
-                          "Inactive"
-                        )}
-                      </span>
-                    </button>
+                        <ChevronDown size={16} className="exit-field-chevron" aria-hidden />
+                        <span className="exit-field-toggle-copy">
+                          <strong>{field.label}</strong>
+                          <span>
+                            {field.fieldType.replaceAll("_", " ")}
+                            {field.required ? " · Required" : ""}
+                          </span>
+                        </span>
+                        <span
+                          className={`status-pill ${field.isLocked || !field.isActive ? "is-neutral" : "is-success"}`}
+                        >
+                          {field.isLocked ? (
+                            <>
+                              <Lock size={11} aria-hidden /> System
+                            </>
+                          ) : field.isActive ? (
+                            "Active"
+                          ) : (
+                            "Inactive"
+                          )}
+                        </span>
+                      </button>
+                    </div>
                     {open ? (
                       <div className="exit-field-panel">
                         {field.options && field.options.length > 0 ? (
@@ -2092,12 +2180,6 @@ export default function OrgExitManagementPage({
                         ) : null}
                         <dl className="exit-field-meta">
                           <div>
-                            <dt>Key</dt>
-                            <dd>
-                              <code>{field.key}</code>
-                            </dd>
-                          </div>
-                          <div>
                             <dt>Applies to</dt>
                             <dd>{applies}</dd>
                           </div>
@@ -2108,26 +2190,6 @@ export default function OrgExitManagementPage({
                         </dl>
                         {field.isLocked ? null : (
                           <div className="exit-field-actions">
-                            <div className="field-reorder-group">
-                              <button
-                                type="button"
-                                className="field-reorder-btn"
-                                title="Move up"
-                                disabled={idx === 0}
-                                onClick={() => void reorderFields(idx, idx - 1)}
-                              >
-                                <ArrowUp size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className="field-reorder-btn"
-                                title="Move down"
-                                disabled={idx === fieldDefs.length - 1}
-                                onClick={() => void reorderFields(idx, idx + 1)}
-                              >
-                                <ArrowDown size={13} />
-                              </button>
-                            </div>
                             <Button
                               type="button"
                               variant="ghost"

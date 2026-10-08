@@ -297,7 +297,18 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     url: string;
     name: string;
     mime: string;
+    loading?: boolean;
   } | null>(null);
+  const receiptCache = useRef(new Map<string, { url: string; name: string; mime: string }>());
+  const previewTicket = useRef(0);
+
+  useEffect(() => {
+    const cache = receiptCache.current;
+    return () => {
+      for (const entry of cache.values()) URL.revokeObjectURL(entry.url);
+      cache.clear();
+    };
+  }, []);
   const reviewCommentRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [viewClaim, setViewClaim] = useState<Claim | null>(null);
@@ -694,16 +705,12 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
   const fetchReceipt = async (claim: Claim) => {
     const headers = new Headers();
-    headers.set("Cache-Control", "no-cache");
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
     const organizationId = readStoredOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
     const path = `/api/org/payroll/reimbursement-claims/${claim.id}/receipt`;
-    let res = await fetch(path, { headers, cache: "no-store" });
-    if (res.status === 304) {
-      res = await fetch(path, { headers, cache: "reload" });
-    }
+    const res = await fetch(path, { headers });
     if (!res.ok) {
       let message = "Could not load receipt.";
       try {
@@ -719,21 +726,38 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   };
 
   const closeReceiptPreview = () => {
-    setReceiptPreview((current) => {
-      if (current) URL.revokeObjectURL(current.url);
-      return null;
-    });
+    previewTicket.current += 1;
+    setReceiptPreview(null);
   };
 
   const openReceipt = async (claim: Claim) => {
+    const cached = receiptCache.current.get(claim.id);
+    if (cached) {
+      setReceiptPreview(cached);
+      return;
+    }
+    const ticket = ++previewTicket.current;
+    const name = claim.receiptFileName || "Receipt";
+    setReceiptPreview({ url: "", name, mime: "", loading: true });
     try {
       const { blob, mime } = await fetchReceipt(claim);
       const url = URL.createObjectURL(blob);
-      setReceiptPreview((current) => {
-        if (current) URL.revokeObjectURL(current.url);
-        return { url, name: claim.receiptFileName || "Receipt", mime };
-      });
+      const next = { url, name, mime };
+      const cache = receiptCache.current;
+      cache.delete(claim.id);
+      cache.set(claim.id, next);
+      while (cache.size > 8) {
+        const oldest = cache.keys().next().value;
+        if (!oldest) break;
+        const entry = cache.get(oldest);
+        if (entry) URL.revokeObjectURL(entry.url);
+        cache.delete(oldest);
+      }
+      if (ticket !== previewTicket.current) return;
+      setReceiptPreview(next);
     } catch (err) {
+      if (ticket !== previewTicket.current) return;
+      setReceiptPreview(null);
       showError(err instanceof Error ? err.message : "Could not load receipt.");
     }
   };
@@ -1305,7 +1329,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                             className="reim-link-action"
                             onClick={() => void openReceipt(row)}
                           >
-                            {row.receiptFileName || "View"}
+                            View
                           </button>
                         ) : (
                           "—"
@@ -1947,7 +1971,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     className="reim-link-action is-primary"
                     onClick={() => void openReceipt(reviewClaim)}
                   >
-                    View {reviewClaim.receiptFileName || "attachment"}
+                    Preview
                   </button>
                 ) : (
                   <span className="muted">None attached</span>
@@ -2206,7 +2230,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                       className="reim-btn-receipt-view"
                       onClick={() => void openReceipt(viewClaim)}
                     >
-                      <Eye size={15} /> View
+                      <Eye size={15} /> Preview
                     </button>
                     <button
                       type="button"
@@ -2428,7 +2452,9 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   </button>
                 </header>
                 <div className="reim-proof-body">
-                  {receiptPreview.mime.startsWith("image/") ? (
+                  {receiptPreview.loading || !receiptPreview.url ? (
+                    <p>Opening receipt…</p>
+                  ) : receiptPreview.mime.startsWith("image/") ? (
                     <img src={receiptPreview.url} alt={receiptPreview.name} />
                   ) : receiptPreview.mime.includes("pdf") ||
                     receiptPreview.name.toLowerCase().endsWith(".pdf") ? (
