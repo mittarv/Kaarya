@@ -39,7 +39,7 @@ import {
 import type { LeaveRequest } from "../lib/types";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
-import LeaveRequestDrawer from "../ui/LeaveRequestDrawer";
+import LeaveRequestModal from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 
@@ -74,6 +74,12 @@ const TILE_LABELS: Record<Tile, string> = {
   soon: "Starting in the next 7 days",
   pending: "Waiting for approval",
   month: "People away this month",
+};
+
+const awayUntil = (row: LeaveRequest, today: string) => {
+  if (row.startDate === today && row.endDate === today) return halfNote(row) ?? "Today only";
+  if (row.endDate === today) return "Last day today";
+  return `Until ${formatWeekday(row.endDate)}`;
 };
 
 const csvCell = (value: string | number | null | undefined) => {
@@ -574,17 +580,25 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
           <ul className="lt-away-list">
             {awayPreview.map((row) => (
               <li key={row.id}>
-                <button type="button" onClick={() => openRow(row)}>
-                  <Person row={row} compact />
-                  <span className="lt-away-meta">
-                    <span className="lt-type">
-                      <i style={{ background: colorFor(row.leaveTypeId) }} aria-hidden />
-                      {row.leaveType?.name ?? "Leave"}
-                    </span>
-                    <span className="muted">
-                      {row.endDate === today
-                        ? (halfNote(row) ?? "Back next working day")
-                        : `Back after ${formatDay(row.endDate, false)}`}
+                <button
+                  type="button"
+                  className="lt-away-card"
+                  style={{ ["--lt-type" as string]: colorFor(row.leaveTypeId) }}
+                  onClick={() => openRow(row)}
+                >
+                  <PersonAvatar
+                    firstName={row.membership?.firstName ?? personName(row)}
+                    lastName={row.membership?.lastName ?? undefined}
+                    avatarUrl={row.membership?.avatarUrl}
+                    size="md"
+                  />
+                  <span className="lt-away-copy">
+                    <strong>{personName(row)}</strong>
+                    <span className="lt-away-sub">
+                      <i aria-hidden />
+                      <span>{row.leaveType?.name ?? "Leave"}</span>
+                      <span aria-hidden>·</span>
+                      <span>{awayUntil(row, today)}</span>
                     </span>
                   </span>
                 </button>
@@ -592,9 +606,13 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
             ))}
             {awayHidden > 0 ? (
               <li>
-                <button type="button" className="lt-away-more" onClick={() => applyTile("today")}>
+                <button
+                  type="button"
+                  className="lt-away-card lt-away-more"
+                  onClick={() => applyTile("today")}
+                >
                   <strong>+{awayHidden} more</strong>
-                  <span className="muted">See everyone away today</span>
+                  <span>See everyone away today</span>
                 </button>
               </li>
             ) : null}
@@ -966,7 +984,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
       </section>
 
       {selected ? (
-        <LeaveRequestDrawer
+        <LeaveRequestModal
           request={selected.row}
           today={today}
           canApprove={canApprove}
