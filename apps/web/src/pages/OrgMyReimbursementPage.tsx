@@ -156,7 +156,7 @@ const STATUS_OPTIONS = [
   { value: "withdrawn", label: "Withdrawn" },
 ];
 
-const ITEMS_PER_PAGE = 10;
+const ITEMS_PER_PAGE = 5;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB — matches server
 
 export default function OrgMyReimbursementPage() {
@@ -583,36 +583,38 @@ export default function OrgMyReimbursementPage() {
                   {Math.min(page * ITEMS_PER_PAGE, filteredClaims.length)} of{" "}
                   {filteredClaims.length} claims
                 </span>
-                <div className="myreim-pagination-nav">
-                  <button
-                    type="button"
-                    className="myreim-page-btn"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    aria-label="Previous page"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                {filteredClaims.length > ITEMS_PER_PAGE && (
+                  <div className="myreim-pagination-nav">
                     <button
-                      key={p}
                       type="button"
-                      className={`myreim-page-btn${page === p ? " is-active" : ""}`}
-                      onClick={() => setPage(p)}
+                      className="myreim-page-btn"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
                     >
-                      {p}
+                      <ChevronLeft size={16} />
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="myreim-page-btn"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    aria-label="Next page"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        className={`myreim-page-btn${page === p ? " is-active" : ""}`}
+                        onClick={() => setPage(p)}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="myreim-page-btn"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}
