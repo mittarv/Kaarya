@@ -202,11 +202,13 @@ router.get(
   requirePermission("knowledge.view"),
   async (req: AuthedRequest, res) => {
     await promoteDuePolicyVersions(req.organizationId!);
-    const manager = canManage(req);
+    const isExplicitAdminView = req.query.view === "admin" && canManage(req);
 
     let rawList: any[] = [];
 
-    if (manager) {
+    if (isExplicitAdminView) {
+      // ADMIN MANAGEMENT VIEW (Under Overview / Management -> Policies)
+      // Admins manage all policies across the organization (draft, scheduled, published, archived)
       const policies = await prisma.companyPolicy.findMany({
         where: { organizationId: req.organizationId!, deletedAt: null },
         include: versionInclude,
@@ -247,8 +249,12 @@ router.get(
         };
       });
     } else {
-      // Employees see policies that apply to them and have a published current version.
-      const subject = await loadSubject(req.organizationId!, req.membershipId);
+      // EMPLOYEE VIEW (Top sidebar section: Dashboard, Entity & Policies -> Policies)
+      // Employees see ONLY published active policies targeted to them.
+      const subject = req.membershipId
+        ? await loadSubject(req.organizationId!, req.membershipId)
+        : null;
+      const canSelfAck = Boolean(subject?.isEmployed) && subject?.employmentStatus !== "exited";
       const policies = await prisma.companyPolicy.findMany({
         where: { organizationId: req.organizationId!, deletedAt: null, status: "active" },
         include: versionInclude,
@@ -284,7 +290,7 @@ router.get(
           return {
             ...serializePolicy({ ...policy, versions: publishedVersions }),
             canAcknowledge: Boolean(
-              current?.status === "published" && current.requiresAcknowledgement,
+              canSelfAck && current?.status === "published" && current.requiresAcknowledgement,
             ),
             acknowledged: current ? ackByVersion.get(current.id) === "acknowledged" : false,
           };
