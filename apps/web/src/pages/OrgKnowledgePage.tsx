@@ -1488,22 +1488,24 @@ export default function OrgKnowledgePage({
                     />
                   </div>
                   <div className="ep-toolbar-filters">
-                    <div className="ep-status-filter-wrap">
-                      <span className="ep-filter-label">Status</span>
-                      <Select
-                        className="ep-status-select"
-                        value={statusFilter}
-                        onChange={(val) => {
-                          setStatusFilter(val as "all" | "pending" | "acknowledged");
-                          setPage(1);
-                        }}
-                        options={[
-                          { value: "all", label: "All" },
-                          { value: "pending", label: "Action Required" },
-                          { value: "acknowledged", label: "Acknowledged" },
-                        ]}
-                      />
-                    </div>
+                    {!isAdminView ? (
+                      <div className="ep-status-filter-wrap">
+                        <span className="ep-filter-label">Status</span>
+                        <Select
+                          className="ep-status-select"
+                          value={statusFilter}
+                          onChange={(val) => {
+                            setStatusFilter(val as "all" | "pending" | "acknowledged");
+                            setPage(1);
+                          }}
+                          options={[
+                            { value: "all", label: "All" },
+                            { value: "pending", label: "Action Required" },
+                            { value: "acknowledged", label: "Acknowledged" },
+                          ]}
+                        />
+                      </div>
+                    ) : null}
                     {isAdminView && categories.length > 0 ? (
                       <div className="ep-status-filter-wrap">
                         <span className="ep-filter-label">Category</span>
