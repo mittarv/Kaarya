@@ -30,7 +30,7 @@ describe("membership employment", () => {
         existingIsEmployed: false,
         designationId: "role-1",
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       resolveIsEmployed({
         roleSlug: "org_admin",
@@ -39,6 +39,24 @@ describe("membership employment", () => {
         employmentType: "Full-time",
       }),
     ).toBe(true);
+    expect(
+      resolveIsEmployed({
+        roleSlug: "org_admin",
+        existingIsEmployed: false,
+        employeeNumber: "E-12",
+        joinedOn: "2026-01-01",
+        employmentType: "Full-time",
+        departmentId: "dept-1",
+      }),
+    ).toBe(false);
+    expect(
+      resolveIsEmployed({
+        roleSlug: "org_admin",
+        existingIsEmployed: true,
+        designationId: "role-1",
+        employmentStatus: "exited",
+      }),
+    ).toBe(false);
     expect(
       resolveIsEmployed({
         roleSlug: "org_admin",

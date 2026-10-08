@@ -14115,6 +14115,40 @@ html[data-theme="dark"] .overview-page-subtitle {
   transform: rotate(180deg);
 }
 
+.overview-setup .setup-checklist-steps {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.overview-setup .setup-checklist-step {
+  grid-template-columns: 1fr;
+  height: 100%;
+  min-height: 10.5rem;
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.overview-setup .setup-checklist-step-copy {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.overview-setup .setup-checklist-step-actions {
+  margin-top: auto;
+}
+
+@media (max-width: 720px) {
+  .overview-setup .setup-checklist-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+.overview-setup .setup-checklist-step-mark {
+  display: none;
+}
+
 .overview-setup-bar {
   width: 100%;
   height: 0.375rem;
@@ -19654,10 +19688,20 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   border-bottom: 0;
 }
 
+.myspace-alerts {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.myspace-alerts .dash-profile-banner,
+.myspace-alerts .myspace-knowledge-alerts {
+  margin: 0;
+}
+
 .myspace-knowledge-alerts {
   display: grid;
-  gap: 0.75rem;
-  margin: 0 0 1rem;
+  gap: 0.5rem;
+  margin: 0;
 }
 
 .myspace-knowledge-alerts .dash-profile-banner {
@@ -34407,6 +34451,32 @@ html[data-theme="dark"] .myreim-choose-btn:hover,
   max-width: 170px;
 }
 
+.myreim-file-chosen {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.myreim-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.myreim-link-btn.is-danger {
+  color: var(--danger, #b91c1c);
+}
+
 .myreim-upload-right {
   display: inline-flex;
   align-items: center;
@@ -37278,6 +37348,203 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
   cursor: not-allowed;
 }
 
+.field-drag-handle:active {
+  cursor: grabbing;
+}
+
+.field-move-buttons {
+  display: inline-flex;
+  flex-direction: column;
+  margin-right: 0.15rem;
+}
+
+.field-move-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 0.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.field-move-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+
+.field-move-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.exit-fields-table tbody tr.is-drop-target td {
+  box-shadow: inset 0 2px 0 var(--primary);
+}
+
+.exit-field-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.exit-field-empty strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.exit-field-empty span {
+  max-width: 28rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.exit-field-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.exit-field-item {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.exit-field-item.is-drop-target {
+  box-shadow: inset 0 2px 0 var(--primary);
+}
+
+.exit-field-row {
+  display: flex;
+  align-items: center;
+}
+
+.exit-field-row .field-drag-handle {
+  margin: 0 0 0 0.65rem;
+}
+
+.exit-field-row .exit-field-toggle {
+  flex: 1;
+  min-width: 0;
+}
+
+.exit-field-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exit-field-chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+
+.exit-field-item.is-open .exit-field-chevron {
+  transform: rotate(180deg);
+}
+
+.exit-field-toggle-copy {
+  display: grid;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.exit-field-toggle-copy strong {
+  font-size: 0.95rem;
+}
+
+.exit-field-toggle-copy span {
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.exit-field-toggle .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.exit-field-panel {
+  display: grid;
+  gap: 0.85rem;
+  padding: 0 1rem 1rem 2.6rem;
+}
+
+.exit-field-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.exit-field-options li {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  font-size: 0.84rem;
+}
+
+.exit-field-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.exit-field-meta div {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.exit-field-meta dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.exit-field-meta dd {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.exit-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+button.clearance-required-toggle {
+  font: inherit;
+}
+
 /* Dark mode enhancements for exit fields */
 html[data-theme="dark"] .exit-fields-table thead th {
   background: color-mix(in srgb, var(--surface) 88%, var(--bg));
@@ -39105,6 +39372,60 @@ html[data-theme="dark"] .people-btn-submit {
 }
 
 /* Reimbursement Modal Backdrop & Centering */
+.reim-proof-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.reim-proof-card {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, 100%);
+  max-height: min(88vh, 52rem);
+  background: var(--surface);
+  border-radius: 0.85rem;
+  overflow: hidden;
+}
+
+.reim-proof-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.reim-proof-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.reim-proof-body {
+  min-height: 16rem;
+  overflow: auto;
+  padding: 1rem;
+}
+
+.reim-proof-body img,
+.reim-proof-body iframe {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  border: 0;
+  object-fit: contain;
+}
+
+.reim-proof-body iframe {
+  height: 70vh;
+}
+
 .reim-modal-overlay {
   position: fixed;
   inset: 0;
