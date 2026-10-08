@@ -34488,11 +34488,12 @@ html[data-theme="dark"] .ep-pill-tab.is-active {
 }
 
 .ep-table-toolbar .ep-search-wrap {
-  flex: 1;
-  min-width: 240px;
+  flex: 0 1 320px;
+  width: 100%;
+  max-width: 320px;
+  min-width: 200px;
   position: relative;
   margin-bottom: 0;
-  max-width: none;
 }
 
 .ep-search-icon {
