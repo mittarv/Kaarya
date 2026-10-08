@@ -22,6 +22,7 @@ import {
   addUnits,
   compareUnits,
   computeDayCount,
+  describeLeaveDays,
   formatUnits,
   parseUnits,
   rangesOverlap,
@@ -67,6 +68,51 @@ export const holidayDatesInRange = async (
     }
   }
   return out;
+};
+
+/** Day-by-day split of a request against the entity's current holidays and working days. */
+export const requestDayBreakdown = async (
+  organizationId: string,
+  request: {
+    startDate: Date;
+    endDate: Date;
+    startHalfDay: string | null;
+    endHalfDay: string | null;
+  },
+) => {
+  const startDate = dateKey(request.startDate);
+  const endDate = dateKey(request.endDate);
+  const [calendars, workingDays] = await Promise.all([
+    prisma.organizationHolidayCalendar.findMany({
+      where: { organizationId },
+      select: {
+        calendar: {
+          select: {
+            holidays: {
+              where: { date: { gte: toDate(startDate), lte: toDate(endDate) } },
+              select: { date: true, name: true },
+            },
+          },
+        },
+      },
+    }),
+    workingDaysForOrg(prisma, organizationId),
+  ]);
+  const holidays = new Map<string, string>();
+  for (const row of calendars) {
+    for (const holiday of row.calendar.holidays) {
+      holidays.set(dateKey(holiday.date), holiday.name);
+    }
+  }
+  return describeLeaveDays(
+    {
+      startDate,
+      endDate,
+      startHalfDay: request.startHalfDay as "am" | "pm" | null,
+      endHalfDay: request.endHalfDay as "am" | "pm" | null,
+    },
+    { holidays, workingDays },
+  );
 };
 
 /** Prefer an active shift's workingDays; fall back to Mon–Fri. */

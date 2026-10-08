@@ -90,13 +90,20 @@ router.get(
     const { membershipIds } = hasTeamView
       ? await membershipIdsForScope(req, "leave.view")
       : { membershipIds: [] as string[] };
-    const scopedIds = mine
+    const memberFilter =
+      typeof req.query.membershipId === "string" ? req.query.membershipId.trim() : "";
+    const baseIds = mine
       ? req.membershipId
         ? [req.membershipId]
         : []
       : membershipIds === null
         ? undefined
         : membershipIds;
+    const scopedIds = memberFilter
+      ? !baseIds || baseIds.includes(memberFilter)
+        ? [memberFilter]
+        : []
+      : baseIds;
 
     const rows = await leaveService.listRequests({
       organizationId: req.organizationId!,
@@ -278,7 +285,8 @@ router.get(
         return;
       }
     }
-    res.json({ success: true, data: serializeLeaveRequest(row) });
+    const days = await leaveService.requestDayBreakdown(req.organizationId!, row);
+    res.json({ success: true, data: { ...serializeLeaveRequest(row), days } });
   }),
 );
 

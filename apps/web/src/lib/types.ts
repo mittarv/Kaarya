@@ -496,6 +496,16 @@ export type LeaveRequest = {
   cancelledAt?: string | null;
   cancelledByName?: string | null;
   cancelReason?: string | null;
+  /** Only on GET /api/org/leave/requests/:id. */
+  days?: LeaveDayBreakdown[];
+};
+
+export type LeaveDayBreakdown = {
+  date: string;
+  kind: "leave" | "holiday" | "week_off";
+  units: string;
+  half: "am" | "pm" | null;
+  holidayName: string | null;
 };
 
 export type LeaveBalance = {
