@@ -659,70 +659,76 @@ export default function OrgMyReimbursementPage() {
           ref={cardRef}
           style={{ minHeight: cardMinHeight ? `${cardMinHeight}px` : undefined }}
         >
-          <div className="myreim-apply-filters">
-            <div className="myreim-filter-field">
-              <label htmlFor="myreim-status-filter">Select Filter</label>
-              <Select
-                id="myreim-status-filter"
-                matchTrigger
-                value={statusDraft}
-                onChange={setStatusDraft}
-                options={STATUS_OPTIONS}
-              />
+          {claims.length > 0 ? (
+            <div className="myreim-apply-filters">
+              <div className="myreim-filter-field">
+                <label htmlFor="myreim-status-filter">Select Filter</label>
+                <Select
+                  id="myreim-status-filter"
+                  matchTrigger
+                  value={statusDraft}
+                  onChange={setStatusDraft}
+                  options={STATUS_OPTIONS}
+                />
+              </div>
+              <div className="myreim-filter-field">
+                <label htmlFor="myreim-type-filter">Select Type</label>
+                <Select
+                  id="myreim-type-filter"
+                  matchTrigger
+                  value={typeDraft}
+                  onChange={setTypeDraft}
+                  placeholder="Select Type"
+                  options={[
+                    { value: "all", label: "Select Type" },
+                    ...categories.map((category) => ({ value: category.id, label: category.name })),
+                  ]}
+                />
+              </div>
+              <div className="myreim-filter-field">
+                <label htmlFor="myreim-from-date">From Date</label>
+                <input
+                  id="myreim-from-date"
+                  type="date"
+                  className="myreim-date-input"
+                  value={fromDraft}
+                  onChange={(event) => setFromDraft(event.target.value)}
+                />
+              </div>
+              <div className="myreim-filter-field">
+                <label htmlFor="myreim-to-date">To Date</label>
+                <input
+                  id="myreim-to-date"
+                  type="date"
+                  className="myreim-date-input"
+                  value={toDraft}
+                  onChange={(event) => setToDraft(event.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="myreim-btn-primary myreim-apply-btn"
+                onClick={() => {
+                  setStatusFilter(statusDraft);
+                  setTypeFilter(typeDraft);
+                  setFromDate(fromDraft);
+                  setToDate(toDraft);
+                  setPage(1);
+                }}
+              >
+                Apply Filter
+              </button>
             </div>
-            <div className="myreim-filter-field">
-              <label htmlFor="myreim-type-filter">Select Type</label>
-              <Select
-                id="myreim-type-filter"
-                matchTrigger
-                value={typeDraft}
-                onChange={setTypeDraft}
-                placeholder="Select Type"
-                options={[
-                  { value: "all", label: "Select Type" },
-                  ...categories.map((category) => ({ value: category.id, label: category.name })),
-                ]}
-              />
-            </div>
-            <div className="myreim-filter-field">
-              <label htmlFor="myreim-from-date">From Date</label>
-              <input
-                id="myreim-from-date"
-                type="date"
-                className="myreim-date-input"
-                value={fromDraft}
-                onChange={(event) => setFromDraft(event.target.value)}
-              />
-            </div>
-            <div className="myreim-filter-field">
-              <label htmlFor="myreim-to-date">To Date</label>
-              <input
-                id="myreim-to-date"
-                type="date"
-                className="myreim-date-input"
-                value={toDraft}
-                onChange={(event) => setToDraft(event.target.value)}
-              />
-            </div>
-            <button
-              type="button"
-              className="myreim-btn-primary myreim-apply-btn"
-              onClick={() => {
-                setStatusFilter(statusDraft);
-                setTypeFilter(typeDraft);
-                setFromDate(fromDraft);
-                setToDate(toDraft);
-                setPage(1);
-              }}
-            >
-              Apply Filter
-            </button>
-          </div>
+          ) : null}
 
           {filteredClaims.length === 0 ? (
             <div className="myreim-empty-box myreim-empty-box-filter">
               <h3 className="myreim-empty-title">No reimbursements found</h3>
-              <p className="myreim-empty-sub">No reimbursements match your current filters.</p>
+              <p className="myreim-empty-sub">
+                {claims.length > 0
+                  ? "No reimbursements match your current filters."
+                  : "You have not submitted any reimbursements yet."}
+              </p>
             </div>
           ) : (
             <>

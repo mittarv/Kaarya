@@ -27,8 +27,8 @@ export const isOperatorOnlyAdmin = (membership: { roleSlug: string; isEmployed: 
 
 /**
  * Shared employment resolution for provision + people edit.
- * Non-admins are employees. Org admins stay operators until already employed
- * or explicitly onboarded with a job title plus an employment field.
+ * Non-admins are employees. Org admins stay operators until they already are
+ * employed or they have a job title, which is what puts them on the roster.
  */
 export const resolveIsEmployed = (input: {
   roleSlug: string;
@@ -40,9 +40,7 @@ export const resolveIsEmployed = (input: {
 }): boolean => {
   if (input.roleSlug !== "org_admin") return true;
   if (input.existingIsEmployed) return true;
-  return Boolean(
-    input.designationId && (input.employeeNumber || input.joinedOn || input.employmentType),
-  );
+  return Boolean(input.designationId);
 };
 
 /** Employee-facing Dashboard features that require an employed membership. */

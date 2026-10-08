@@ -14105,22 +14105,40 @@ html[data-theme="dark"] .overview-page-subtitle {
   gap: 1rem;
 }
 
-.overview-setup-copy {
+.overview-setup-toggle {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  width: 100%;
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.overview-setup-copy svg {
+.overview-setup-toggle svg {
   flex-shrink: 0;
   color: var(--primary);
 }
 
-.overview-setup-copy h2 {
+.overview-setup-toggle h2 {
   margin: 0;
+  flex: 1;
   font-size: 1rem;
   font-weight: 650;
+}
+
+.overview-setup-toggle .overview-setup-chevron {
+  color: var(--muted);
+  transition: transform 180ms ease;
+}
+
+.overview-setup.is-open .overview-setup-chevron {
+  transform: rotate(180deg);
 }
 
 .overview-icon-btn {
@@ -14143,8 +14161,15 @@ html[data-theme="dark"] .overview-page-subtitle {
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }
 
-.overview-setup.is-open .overview-icon-btn {
-  transform: rotate(180deg);
+.overview-setup .setup-checklist-step {
+  grid-template-columns: 1fr;
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.overview-setup .setup-checklist-step-mark {
+  display: none;
 }
 
 .overview-setup-bar {
@@ -22560,7 +22585,8 @@ select.att-filter-dropdown,
   color: #64748b;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: none;
 }
 
 .att-custom-table td {
@@ -37407,6 +37433,147 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
 
 .exit-fields-table tbody tr.is-drop-target td {
   box-shadow: inset 0 2px 0 var(--primary);
+}
+
+.exit-field-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.exit-field-empty strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.exit-field-empty span {
+  max-width: 28rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.exit-field-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.exit-field-item {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.exit-field-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.exit-field-chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+
+.exit-field-item.is-open .exit-field-chevron {
+  transform: rotate(180deg);
+}
+
+.exit-field-toggle-copy {
+  display: grid;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.exit-field-toggle-copy strong {
+  font-size: 0.95rem;
+}
+
+.exit-field-toggle-copy span {
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.exit-field-toggle .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.exit-field-panel {
+  display: grid;
+  gap: 0.85rem;
+  padding: 0 1rem 1rem 2.6rem;
+}
+
+.exit-field-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.exit-field-options li {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  font-size: 0.84rem;
+}
+
+.exit-field-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.exit-field-meta div {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.exit-field-meta dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.exit-field-meta dd {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.exit-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+button.clearance-required-toggle {
+  font: inherit;
 }
 
 /* Dark mode enhancements for exit fields */
