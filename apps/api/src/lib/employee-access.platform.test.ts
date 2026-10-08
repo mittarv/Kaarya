@@ -71,6 +71,33 @@ describe("loadDirectoryViewer platform entity access", () => {
     expect(membershipFindUnique).not.toHaveBeenCalled();
   });
 
+  it("stays organization-wide when platform access already has a membership", async () => {
+    const req = {
+      organizationId: "org-1",
+      platformEntityAccessActive: true,
+      membershipId: "mem-limited",
+      user: {
+        id: "owner-1",
+        email: "owner@example.com",
+        firstName: "Org",
+        lastName: "Owner",
+        isPlatformSuperadmin: true,
+        isInstanceOwner: true,
+        instancePanels: [],
+        colorScheme: null,
+      },
+    } as AuthedRequest;
+
+    await expect(loadDirectoryViewer(req)).resolves.toEqual({
+      membershipId: "mem-limited",
+      userId: "owner-1",
+      departmentId: null,
+      roleSlug: "org_admin",
+      designationId: null,
+    });
+    expect(membershipFindUnique).not.toHaveBeenCalled();
+  });
+
   it("lets requireOrgMember grant people access for matching claim", async () => {
     organizationFindUnique.mockResolvedValue({
       id: "org-1",

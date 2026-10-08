@@ -20,10 +20,10 @@ export const loadDirectoryViewer = async (req: AuthedRequest): Promise<Directory
     return null;
   }
 
-  // Organization Superadmin enters without a People membership row.
+  // A platform entity session is organization-wide even when a narrower membership exists.
   if (req.platformEntityAccessActive) {
     return {
-      membershipId: "",
+      membershipId: req.membershipId || "",
       userId: req.user.id,
       departmentId: null,
       roleSlug: "org_admin",

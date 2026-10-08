@@ -95,7 +95,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
   const canEdit = permissions.includes("people.edit");
-  const canAssignCenters = permissions.includes("centers.assign");
   const canAssignLegalEntity =
     permissions.includes("legal_entity.manage") || permissions.includes("people.edit");
   const [person, setPerson] = useState<PersonRecord | null>(null);
@@ -123,12 +122,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       api<{ success: true; data: PeopleOptions }>("/api/org/employees/options"),
     ]);
     setPerson(personBody.data);
-    setOptions(optionsBody.data);
     const next = formFrom(personBody.data);
     setForm(next);
     setSnapshot(next);
     setEditing(false);
     setRevealedFields(new Set());
+    setOptions(optionsBody.data);
   };
 
   useEffect(() => {
@@ -258,23 +257,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         }),
       });
       let nextPerson = body.data;
-      if (
-        canAssignCenters &&
-        !pending &&
-        person?.membershipId &&
-        (form.costCenterId !== snapshot.costCenterId ||
-          form.revenueCenterId !== snapshot.revenueCenterId)
-      ) {
-        await api(`/api/org/employees/${person.membershipId}/centers`, {
-          method: "PUT",
-          body: JSON.stringify({
-            costCenterId: form.costCenterId || null,
-            revenueCenterId: form.revenueCenterId || null,
-          }),
-        });
-        const refreshed = await api<{ success: true; data: PersonRecord }>(path);
-        nextPerson = refreshed.data;
-      }
       if (
         canAssignLegalEntity &&
         !pending &&
@@ -744,42 +726,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       ]}
                     />
                   </label>
-                  {canAssignCenters && !pending ? (
-                    <>
-                      <label>
-                        Cost center
-                        <Select
-                          value={form.costCenterId}
-                          onChange={(next) => set("costCenterId", next)}
-                          disabled={locked}
-                          placeholder="Not assigned"
-                          options={[
-                            { value: "", label: "Not assigned" },
-                            ...(options?.costCenters || []).map((row) => ({
-                              value: row.id,
-                              label: row.code ? `${row.name} (${row.code})` : row.name,
-                            })),
-                          ]}
-                        />
-                      </label>
-                      <label>
-                        Revenue center
-                        <Select
-                          value={form.revenueCenterId}
-                          onChange={(next) => set("revenueCenterId", next)}
-                          disabled={locked}
-                          placeholder="Not assigned"
-                          options={[
-                            { value: "", label: "Not assigned" },
-                            ...(options?.revenueCenters || []).map((row) => ({
-                              value: row.id,
-                              label: row.code ? `${row.name} (${row.code})` : row.name,
-                            })),
-                          ]}
-                        />
-                      </label>
-                    </>
-                  ) : null}
                   {canAssignLegalEntity && !pending ? (
                     <label>
                       Legal entity
@@ -815,12 +761,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                           .map((t) => ({
                             value: t.name,
                             label: t.name,
-                          })) ?? [
-                          { value: "Full-time", label: "Full time" },
-                          { value: "Part-time", label: "Part time" },
-                          { value: "Intern", label: "Intern" },
-                          { value: "Contract", label: "Contract" },
-                        ]),
+                          })) ?? []),
                       ]}
                     />
                   </label>
@@ -956,24 +897,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       : "Standard / Default shift"
                 }
               />
-              {canAssignCenters ? (
-                <>
-                  <ReadField
-                    label="Cost center"
-                    value={
-                      person.currentCostCenter?.center.name ||
-                      options?.costCenters?.find((c) => c.id === form.costCenterId)?.name
-                    }
-                  />
-                  <ReadField
-                    label="Revenue center"
-                    value={
-                      person.currentRevenueCenter?.center.name ||
-                      options?.revenueCenters?.find((r) => r.id === form.revenueCenterId)?.name
-                    }
-                  />
-                </>
-              ) : null}
               {canAssignLegalEntity ? (
                 <ReadField
                   label="Legal entity"
@@ -2092,8 +2015,6 @@ function formFrom(person: PersonRecord): Record<string, string> {
     designationId: blank(person.designationId),
     salaryGradeId: blank(person.salaryGradeId),
     shiftTypeId: blank(person.shiftTypeId),
-    costCenterId: blank(person.currentCostCenter?.center.id),
-    revenueCenterId: blank(person.currentRevenueCenter?.center.id),
     legalEntityId: blank(person.currentLegalEntity?.legalEntityId),
     reportsToMembershipId: blank(person.reportsToMembershipId),
     employmentType: blank(person.employmentType),
