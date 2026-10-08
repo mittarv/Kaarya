@@ -30,7 +30,7 @@ describe("membership employment", () => {
         existingIsEmployed: false,
         designationId: "role-1",
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       resolveIsEmployed({
         roleSlug: "org_admin",

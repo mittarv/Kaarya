@@ -52,7 +52,9 @@ import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import {
   employedMembershipFilter,
   markMembershipEmployed,
+  resolveIsEmployed,
 } from "../../lib/membership-employment.js";
+import { permissionsForRole } from "../employees/provision.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import {
   memberInclude,
@@ -199,6 +201,32 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     return;
   }
 
+  if (
+    membership &&
+    !membership.isEmployed &&
+    resolveIsEmployed({
+      roleSlug: membership.roleSlug,
+      existingIsEmployed: false,
+      designationId: membership.designationId,
+      employeeNumber: membership.employeeNumber,
+      joinedOn: membership.joinedOn,
+      employmentType: membership.employmentType,
+    })
+  ) {
+    await prisma.membership.update({
+      where: { id: membership.id },
+      data: { isEmployed: true },
+    });
+    membership.isEmployed = true;
+  }
+
+  const permissions = req.platformEntityAccessActive
+    ? [...(req.permissions || [])]
+    : await permissionsForRole(organizationId, {
+        roleSlug: membership?.roleSlug || req.membershipRole || "member",
+        designationId: membership?.designationId ?? null,
+      });
+
   const catalog = withCatalog(modules);
   const access = await currentAccess(req);
   const isEmployed = membership
@@ -236,7 +264,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     data: {
       role: req.membershipRole,
       isEmployed,
-      permissions: req.permissions || [],
+      permissions,
       organization: {
         ...safeOrg,
         colorScheme,

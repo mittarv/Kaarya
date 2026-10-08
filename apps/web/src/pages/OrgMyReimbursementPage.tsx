@@ -537,6 +537,7 @@ export default function OrgMyReimbursementPage() {
         </section>
       ) : (
         <section className="myreim-card">
+          {claims.length > 0 ? (
           <div className="myreim-apply-filters">
             <div className="myreim-filter-field">
               <label htmlFor="myreim-status-filter">Select Filter</label>
@@ -596,11 +597,16 @@ export default function OrgMyReimbursementPage() {
               Apply Filter
             </button>
           </div>
+          ) : null}
 
           {filteredClaims.length === 0 ? (
             <div className="myreim-empty-box myreim-empty-box-filter">
               <h3 className="myreim-empty-title">No reimbursements found</h3>
-              <p className="myreim-empty-sub">No reimbursements match your current filters.</p>
+              <p className="myreim-empty-sub">
+                {claims.length > 0
+                  ? "No reimbursements match your current filters."
+                  : "You have not submitted any reimbursements yet."}
+              </p>
             </div>
           ) : (
             <>

@@ -43,6 +43,7 @@ type Props = {
   userName?: string;
   userRole?: string;
   permissions?: string[];
+  isEmployed?: boolean;
   reimbursementCategoriesCount?: number;
   orgBase?: string;
   profilePath?: string;
@@ -135,6 +136,7 @@ const buildSidebar = (
   orgBase: string,
   permissions: string[],
   reimbursementCategoriesCount = 0,
+  isEmployed = true,
 ): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
@@ -178,7 +180,7 @@ const buildSidebar = (
   );
   if (
     allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
-    (canManageReimbursement || reimbursementCategoriesCount > 0)
+    (isEmployed || canManageReimbursement || reimbursementCategoriesCount > 0)
   ) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
@@ -311,6 +313,7 @@ export default function OrgShell({
   userName,
   userRole,
   permissions = [],
+  isEmployed = true,
   reimbursementCategoriesCount = 0,
   orgBase = "",
   profilePath,
@@ -334,8 +337,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, reimbursementCategoriesCount),
-    [orgBase, permissions, reimbursementCategoriesCount],
+    () => buildSidebar(orgBase, permissions, reimbursementCategoriesCount, isEmployed),
+    [orgBase, permissions, reimbursementCategoriesCount, isEmployed],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);
