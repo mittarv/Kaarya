@@ -443,8 +443,6 @@ export default function OrgKnowledgePage({
   const [ackFlow, setAckFlow] = useState<AckFlow | null>(null);
   const [ackBusy, setAckBusy] = useState(false);
   const [ackAgreed, setAckAgreed] = useState(false);
-  const [ackModalPolicy, setAckModalPolicy] = useState<Policy | null>(null);
-  const [ackModalAgreed, setAckModalAgreed] = useState(false);
   const optionsRef = useRef<PeopleOptions | null>(null);
   const resolvedActor: PolicyAckActor = actor ?? {
     name: "You",
@@ -862,46 +860,6 @@ export default function OrgKnowledgePage({
       setAllPolicies((prev) =>
         prev.map((p) =>
           p.id === selectedPolicy.id ? { ...p, acknowledged: true, canAcknowledge: false } : p,
-        ),
-      );
-      void loadPolicies(false, false);
-      void loadPolicies(true, false);
-    } catch (err) {
-      showError(mapError(err, "Could not record acknowledgement."));
-    } finally {
-      setAckBusy(false);
-    }
-  };
-
-  const acknowledgeFromModal = async (targetPolicy: Policy) => {
-    const versionId = targetPolicy.currentVersionId;
-    if (!versionId) return;
-    setAckBusy(true);
-    try {
-      await api(`/api/org/company-policies/versions/${versionId}/acknowledge`, { method: "POST" });
-      showSuccess(`Acknowledgement recorded for ${targetPolicy.title}.`);
-      setAckModalPolicy(null);
-      setAckModalAgreed(false);
-      setAcks((prev) => [
-        ...prev.filter((a) => a.policyId !== targetPolicy.id),
-        {
-          id: `ack-${targetPolicy.id}`,
-          policyId: targetPolicy.id,
-          policyVersionId: versionId,
-          organizationId: "",
-          membershipId: "",
-          acknowledgedAt: new Date().toISOString(),
-          status: "acknowledged",
-        },
-      ]);
-      setPolicies((prev) =>
-        prev.map((p) =>
-          p.id === targetPolicy.id ? { ...p, acknowledged: true, canAcknowledge: false } : p,
-        ),
-      );
-      setAllPolicies((prev) =>
-        prev.map((p) =>
-          p.id === targetPolicy.id ? { ...p, acknowledged: true, canAcknowledge: false } : p,
         ),
       );
       void loadPolicies(false, false);
@@ -1497,21 +1455,23 @@ export default function OrgKnowledgePage({
 
           {!loading && tab === "policies" ? (
             <div className="ep-container">
-              {/* Metric Cards Row */}
-              <div className="ep-stats-grid">
-                <div className="ep-stat-card">
-                  <span className="ep-stat-label">Total Policies</span>
-                  <span className="ep-stat-val">{policySummary.total}</span>
+              {/* Metric Cards Row (Employee only) */}
+              {!isAdminView ? (
+                <div className="ep-stats-grid">
+                  <div className="ep-stat-card">
+                    <span className="ep-stat-label">Total Policies</span>
+                    <span className="ep-stat-val">{policySummary.total}</span>
+                  </div>
+                  <div className="ep-stat-card">
+                    <span className="ep-stat-label">Pending Acknowledgement</span>
+                    <span className="ep-stat-val">{policySummary.pending}</span>
+                  </div>
+                  <div className="ep-stat-card">
+                    <span className="ep-stat-label">Acknowledged</span>
+                    <span className="ep-stat-val">{policySummary.acknowledged}</span>
+                  </div>
                 </div>
-                <div className="ep-stat-card">
-                  <span className="ep-stat-label">Pending Acknowledgement</span>
-                  <span className="ep-stat-val">{policySummary.pending}</span>
-                </div>
-                <div className="ep-stat-card">
-                  <span className="ep-stat-label">Acknowledged</span>
-                  <span className="ep-stat-val">{policySummary.acknowledged}</span>
-                </div>
-              </div>
+              ) : null}
 
               {/* Main Policies Table Card */}
               <div className="ep-table-card">
@@ -1688,8 +1648,8 @@ export default function OrgKnowledgePage({
                                     className="ep-btn-table-ack"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      setAckModalPolicy(policy);
-                                      setAckModalAgreed(false);
+                                      setAckAgreed(false);
+                                      void openPolicy(policy);
                                     }}
                                   >
                                     Acknowledge
@@ -3218,156 +3178,6 @@ export default function OrgKnowledgePage({
           onClose={closeDocumentPreview}
           onDownload={downloadPreviewFile}
         />
-      ) : null}
-
-      {/* Employee Acknowledge Policy Middle Popup Modal */}
-      {!isAdminView && ackModalPolicy ? (
-        <div
-          className="ep-modal-backdrop"
-          onClick={() => {
-            if (!ackBusy) {
-              setAckModalPolicy(null);
-              setAckModalAgreed(false);
-            }
-          }}
-        >
-          <div
-            className="ep-modal-card ep-ack-modal-card"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="ep-ack-modal-title"
-          >
-            <div className="ep-modal-head">
-              <div>
-                <h2 id="ep-ack-modal-title" className="ep-modal-title">
-                  Acknowledge Policy
-                </h2>
-                <p className="ep-modal-subtitle">
-                  {ackModalPolicy.title} • {getVersionLabel(ackModalPolicy)}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="ep-btn-close-modal"
-                disabled={ackBusy}
-                onClick={() => {
-                  setAckModalPolicy(null);
-                  setAckModalAgreed(false);
-                }}
-                aria-label="Close"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="ep-ack-modal-body">
-              <div className="ep-ack-modal-doc-card">
-                <div className="ep-ack-modal-doc-info">
-                  <div className="ep-icon-box is-blue">
-                    <FileText size={20} />
-                  </div>
-                  <div className="ep-ack-modal-doc-meta">
-                    <strong className="ep-ack-modal-doc-title">
-                      {ackModalPolicy.currentVersion?.fileName ||
-                        `${ackModalPolicy.title} Document`}
-                    </strong>
-                    <span className="ep-ack-modal-doc-sub">
-                      Effective from{" "}
-                      {formatNiceDate(
-                        ackModalPolicy.currentVersion?.effectiveOn ||
-                          ackModalPolicy.currentVersion?.publishedAt,
-                      )}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="ep-ack-modal-doc-actions">
-                  {ackModalPolicy.currentVersion?.hasFile ? (
-                    <button
-                      type="button"
-                      className="ep-btn-table-view"
-                      disabled={openingDocVersionId === ackModalPolicy.currentVersionId}
-                      onClick={() =>
-                        void openVersionDocument(ackModalPolicy.currentVersionId!, {
-                          title: ackModalPolicy.title,
-                          fileName: ackModalPolicy.currentVersion?.fileName,
-                          mimeType: ackModalPolicy.currentVersion?.mimeType,
-                        })
-                      }
-                    >
-                      <Eye size={14} style={{ marginRight: "0.35rem" }} />
-                      View Document
-                    </button>
-                  ) : null}
-
-                  {ackModalPolicy.currentVersion?.externalUrl ? (
-                    <a
-                      href={ackModalPolicy.currentVersion.externalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ep-btn-table-view"
-                      style={{
-                        textDecoration: "none",
-                        display: "inline-flex",
-                        alignItems: "center",
-                      }}
-                    >
-                      <span>Open Link</span>
-                      <ArrowRight size={14} style={{ marginLeft: "0.35rem" }} />
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="ep-ack-modal-notice">
-                <AlertTriangle size={18} className="ep-ack-modal-notice-icon" />
-                <p>
-                  Please review the policy document thoroughly before acknowledging. By checking the
-                  box below, you confirm that you understand and agree to comply with all terms
-                  stated in this policy.
-                </p>
-              </div>
-
-              <label className="ep-ack-agree-label" style={{ marginTop: "0.5rem" }}>
-                <input
-                  type="checkbox"
-                  className="ep-ack-agree-checkbox"
-                  checked={ackModalAgreed}
-                  disabled={ackBusy}
-                  onChange={(e) => setAckModalAgreed(e.target.checked)}
-                />
-                <span>
-                  I have read, understood, and accept the terms of the{" "}
-                  <strong>{ackModalPolicy.title}</strong>.
-                </span>
-              </label>
-            </div>
-
-            <div className="ep-modal-actions" style={{ marginTop: "1.5rem" }}>
-              <button
-                type="button"
-                className="ep-btn-modal-cancel"
-                disabled={ackBusy}
-                onClick={() => {
-                  setAckModalPolicy(null);
-                  setAckModalAgreed(false);
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={`ep-btn-ack-submit${ackModalAgreed ? " is-active" : ""}`}
-                disabled={!ackModalAgreed || ackBusy}
-                style={{ width: "auto", minWidth: "160px" }}
-                onClick={() => void acknowledgeFromModal(ackModalPolicy)}
-              >
-                {ackBusy ? "Recording…" : "Acknowledge Policy"}
-              </button>
-            </div>
-          </div>
-        </div>
       ) : null}
 
       {isAdminView ? (
