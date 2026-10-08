@@ -146,3 +146,10 @@ export const personSub = (row: LeaveRequest) =>
 
 export const isOngoing = (row: LeaveRequest, today: string) =>
   row.status === "approved" && row.startDate <= today && row.endDate >= today;
+
+/** Spreadsheets run cells starting with = + - @ (or a tab/CR) as formulas, so those are prefixed with '. */
+export const csvCell = (value: string | number | null | undefined) => {
+  let text = value === null || value === undefined ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};

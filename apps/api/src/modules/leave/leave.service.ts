@@ -39,6 +39,25 @@ const todayKey = () => dateKey(new Date());
 
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5] as const;
 
+const actorSelect = {
+  select: { id: true, user: { select: { firstName: true, lastName: true, email: true } } },
+} as const;
+
+const requestInclude = {
+  leaveType: { select: { id: true, name: true, code: true } },
+  membership: {
+    select: {
+      id: true,
+      employeeNumber: true,
+      user: { select: { firstName: true, lastName: true, email: true, avatarUrl: true } },
+      department: { select: { id: true, name: true } },
+      designation: { select: { name: true } },
+    },
+  },
+  approvedBy: actorSelect,
+  cancelledBy: actorSelect,
+} as const;
+
 /** Holidays attached to this entity within [startDate, endDate]. */
 export const holidayDatesInRange = async (
   db: Db,
@@ -590,16 +609,7 @@ export const createRequest = async (args: {
       balanceAtSubmit: balance,
       reason: args.reason,
     },
-    include: {
-      leaveType: { select: { id: true, name: true, code: true } },
-      membership: {
-        select: {
-          id: true,
-          employeeNumber: true,
-          user: { select: { firstName: true, lastName: true, email: true } },
-        },
-      },
-    },
+    include: requestInclude,
   });
 
   await writeAuditLog(prisma, {
@@ -750,16 +760,7 @@ export const approveRequest = async (args: {
 
       const approved = await tx.leaveRequest.findFirstOrThrow({
         where: { id: pending.id },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
 
       return approved;
@@ -914,16 +915,7 @@ export const rejectRequest = async (args: {
 
       return tx.leaveRequest.findFirstOrThrow({
         where: { id: args.requestId },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
     })
     .then(async (rejected) => {
@@ -998,16 +990,7 @@ export const cancelRequest = async (args: {
           cancelledByMembershipId: args.actorMembershipId,
           cancelReason: args.cancelReason ?? null,
         },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
 
       await writeAuditLog(tx, {
@@ -1204,25 +1187,6 @@ export const listBalances = async (organizationId: string, membershipId: string)
   );
   return balances;
 };
-
-const actorSelect = {
-  select: { id: true, user: { select: { firstName: true, lastName: true, email: true } } },
-} as const;
-
-const requestInclude = {
-  leaveType: { select: { id: true, name: true, code: true } },
-  membership: {
-    select: {
-      id: true,
-      employeeNumber: true,
-      user: { select: { firstName: true, lastName: true, email: true, avatarUrl: true } },
-      department: { select: { id: true, name: true } },
-      designation: { select: { name: true } },
-    },
-  },
-  approvedBy: actorSelect,
-  cancelledBy: actorSelect,
-} as const;
 
 export const getRequest = (organizationId: string, requestId: string) =>
   prisma.leaveRequest.findFirst({

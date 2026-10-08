@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   addDays,
+  csvCell,
   formatDays,
   halfNote,
   monthRange,
@@ -72,5 +73,26 @@ describe("formatDays", () => {
     assert.equal(formatDays("1.00"), "1 day");
     assert.equal(formatDays("1.50"), "1.5 days");
     assert.equal(formatDays("0.25"), "0.25 days");
+  });
+});
+
+describe("csvCell", () => {
+  it("neutralises cells a spreadsheet would run as formulas", () => {
+    assert.equal(csvCell('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
+    assert.equal(csvCell("+1"), "'+1");
+    assert.equal(csvCell("-2"), "'-2");
+    assert.equal(csvCell("@SUM(A1)"), "'@SUM(A1)");
+  });
+
+  it("quotes commas, quotes and line breaks", () => {
+    assert.equal(csvCell("a,b"), '"a,b"');
+    assert.equal(csvCell('say "hi"'), '"say ""hi"""');
+    assert.equal(csvCell("line\r\nbreak"), '"line\r\nbreak"');
+  });
+
+  it("leaves plain values and numbers alone", () => {
+    assert.equal(csvCell("Annual leave"), "Annual leave");
+    assert.equal(csvCell(1.5), "1.5");
+    assert.equal(csvCell(null), "");
   });
 });

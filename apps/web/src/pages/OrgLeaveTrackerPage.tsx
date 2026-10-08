@@ -18,6 +18,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   LEAVE_TYPE_COLORS,
   addDays,
+  csvCell,
   formatDay,
   formatDays,
   formatRange,
@@ -73,10 +74,7 @@ const TILE_LABELS: Record<Tile, string> = {
   month: "People away this month",
 };
 
-const csvCell = (value: string | number | null | undefined) => {
-  const text = value === null || value === undefined ? "" : String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
+const appliedOn = (row: LeaveRequest) => toIso(new Date(row.createdAt));
 
 function Person({ row, compact = false }: { row: LeaveRequest; compact?: boolean }) {
   const sub = personSub(row);
@@ -225,7 +223,13 @@ function LeaveCalendar({
   );
 }
 
-export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolean }) {
+export default function OrgLeaveTrackerPage({
+  canApprove,
+  canExport,
+}: {
+  canApprove: boolean;
+  canExport: boolean;
+}) {
   const { showError, showSuccess } = useAppSnackbar();
   const today = useMemo(() => toIso(new Date()), []);
   const thisMonth = today.slice(0, 7);
@@ -254,6 +258,19 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
   );
   const [approving, setApproving] = useState<LeaveRequest | null>(null);
   const [approvingBusy, setApprovingBusy] = useState(false);
+  const [typeNames, setTypeNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+
+  /** The list is fetched by leave type, so remember every type seen to keep the filter options stable. */
+  const rememberTypes = useCallback((list: LeaveRequest[]) => {
+    setTypeNames((current) => {
+      if (list.every((row) => current.has(row.leaveTypeId))) return current;
+      const next = new Map(current);
+      for (const row of list) {
+        if (!next.has(row.leaveTypeId)) next.set(row.leaveTypeId, row.leaveType?.name ?? "Leave");
+      }
+      return next;
+    });
+  }, []);
 
   const closeDrawer = useCallback(() => setSelected(null), []);
   const openRow = useCallback((row: LeaveRequest) => setSelected({ row, focusReject: false }), []);
@@ -278,7 +295,9 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
       ),
     ])
       .then(([approved, pending]) => {
-        if (!cancelled) setSummary({ approved: approved.data, pending: pending.data });
+        if (cancelled) return;
+        setSummary({ approved: approved.data, pending: pending.data });
+        rememberTypes([...approved.data, ...pending.data]);
       })
       .catch((err) => {
         if (!cancelled) showError(err instanceof Error ? err.message : "Could not load leave.");
@@ -286,7 +305,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
     return () => {
       cancelled = true;
     };
-  }, [today, thisMonth, reloadKey, showError]);
+  }, [today, thisMonth, reloadKey, showError, rememberTypes]);
 
   useEffect(() => {
     if (!rangeValid) return;
@@ -295,9 +314,13 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
     const params = new URLSearchParams({ limit: String(LIST_LIMIT) });
     if (rangeFrom) params.set("from", rangeFrom);
     if (rangeTo) params.set("to", rangeTo);
+    if (status !== "all") params.set("status", status);
+    if (leaveTypeId) params.set("leaveTypeId", leaveTypeId);
     void api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${params}`)
       .then((body) => {
-        if (!cancelled) setRows(body.data);
+        if (cancelled) return;
+        setRows(body.data);
+        rememberTypes(body.data);
       })
       .catch((err) => {
         if (!cancelled) showError(err instanceof Error ? err.message : "Could not load leave.");
@@ -308,7 +331,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
     return () => {
       cancelled = true;
     };
-  }, [rangeFrom, rangeTo, rangeValid, reloadKey, showError]);
+  }, [rangeFrom, rangeTo, rangeValid, status, leaveTypeId, reloadKey, showError, rememberTypes]);
 
   useEffect(() => {
     setPage(1);
@@ -333,17 +356,10 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
     };
   }, [summary, today, thisMonth]);
 
-  const typeOrder = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const row of [
-      ...(summary?.approved ?? []),
-      ...(summary?.pending ?? []),
-      ...(rows ?? []),
-    ]) {
-      if (!map.has(row.leaveTypeId)) map.set(row.leaveTypeId, row.leaveType?.name ?? "Leave");
-    }
-    return [...map.entries()].toSorted((a, b) => a[1].localeCompare(b[1]));
-  }, [summary, rows]);
+  const typeOrder = useMemo(
+    () => [...typeNames.entries()].toSorted((a, b) => a[1].localeCompare(b[1])),
+    [typeNames],
+  );
 
   const colorFor = useMemo(() => {
     const index = new Map(typeOrder.map(([id], i) => [id, i]));
@@ -485,7 +501,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
         halfNote(row),
         row.dayCount,
         row.status,
-        row.createdAt.slice(0, 10),
+        appliedOn(row),
         row.approvedByName ?? row.cancelledByName,
         row.reason,
       ]
@@ -572,7 +588,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
                 <CalendarDays size={14} aria-hidden /> Calendar
               </button>
             </div>
-            {view === "list" ? (
+            {view === "list" && canExport ? (
               <Button type="button" variant="ghost" onClick={exportCsv} disabled={!filtered.length}>
                 <Download size={15} aria-hidden /> Export CSV
               </Button>
@@ -675,7 +691,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
             >
               {STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.value === "all"
+                  {option.value === "all" || (status !== "all" && option.value !== status)
                     ? option.label
                     : `${option.label} (${statusCounts[option.value] ?? 0})`}
                 </option>
@@ -812,7 +828,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
                           {statusLabel(row.status)}
                         </span>
                       </td>
-                      <td className="muted lt-nowrap">{formatDay(row.createdAt.slice(0, 10))}</td>
+                      <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
                       {canApprove ? (
                         <td className="lt-actions-col">
                           {row.status === "pending" ? (

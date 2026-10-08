@@ -28,6 +28,31 @@ import { PersonAvatar } from "./PersonAvatar";
 
 const HISTORY_LIMIT = 100;
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const keepFocusInside = (event: KeyboardEvent, container: HTMLElement | null) => {
+  if (!container) return;
+  const items = [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.getClientRects().length > 0,
+  );
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (!first || !last) {
+    event.preventDefault();
+    return;
+  }
+  const active = document.activeElement;
+  const outside = !container.contains(active);
+  if (event.shiftKey && (active === first || outside)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || outside)) {
+    event.preventDefault();
+    first.focus();
+  }
+};
+
 type Props = {
   request: LeaveRequest;
   today: string;
@@ -274,13 +299,24 @@ export default function LeaveRequestModal({
   const [reloadKey, setReloadKey] = useState(0);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   const row = detail && detail.id === request.id ? detail : request;
   const membershipId = request.membershipId;
 
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeRef.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !deciding) onClose();
+      if (event.key === "Tab") keepFocusInside(event, dialogRef.current);
     };
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -396,6 +432,7 @@ export default function LeaveRequestModal({
       }}
     >
       <div
+        ref={dialogRef}
         className="guide-modal lt-modal"
         role="dialog"
         aria-modal="true"
@@ -412,7 +449,13 @@ export default function LeaveRequestModal({
             <h2 id="lt-modal-title">{personName(row)}</h2>
             <p>{[personSub(row), department].filter(Boolean).join(" · ") || "Employee"}</p>
           </div>
-          <button type="button" className="guide-modal-close" aria-label="Close" onClick={onClose}>
+          <button
+            ref={closeRef}
+            type="button"
+            className="guide-modal-close"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </header>
