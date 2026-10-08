@@ -57,11 +57,11 @@ function EmployeeLeaveCalendar({
   onSelect: (row: LeaveRequest) => void;
 }) {
   const [month, setMonth] = useState(current.startDate.slice(0, 7));
-  const [picked, setPicked] = useState(current.startDate);
+  const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
     setMonth(current.startDate.slice(0, 7));
-    setPicked(current.startDate);
+    setPicked(null);
   }, [current.id, current.startDate]);
 
   const { from, to } = monthRange(month);
@@ -100,7 +100,14 @@ function EmployeeLeaveCalendar({
     return total;
   }, [byDate]);
 
-  const pickedItems = byDate.get(picked) ?? [];
+  const monthItems = useMemo(
+    () =>
+      requests
+        .filter((item) => item.startDate <= to && item.endDate >= from)
+        .toSorted((a, b) => a.startDate.localeCompare(b.startDate)),
+    [requests, from, to],
+  );
+  const pickedIds = new Set((picked ? byDate.get(picked) : undefined)?.map((r) => r.id));
   const monthLabel = fromIso(`${month}-01`).toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
@@ -167,7 +174,7 @@ function EmployeeLeaveCalendar({
               style={top ? { ["--lt-type" as string]: colorFor(top.leaveTypeId) } : undefined}
               aria-pressed={day === picked}
               aria-label={`${formatDay(day)}${top ? `, ${top.leaveType?.name ?? "leave"} ${top.status}` : ""}`}
-              onClick={() => setPicked(day)}
+              onClick={() => setPicked((p) => (p === day ? null : day))}
             >
               {Number(day.slice(8))}
             </button>
@@ -188,22 +195,36 @@ function EmployeeLeaveCalendar({
       </div>
 
       <div className="lt-ecal-detail">
-        <h4>{formatWeekday(picked, true)}</h4>
-        {pickedItems.length ? (
+        <div className="lt-ecal-detail-head">
+          <h4>
+            Leave in {fromIso(`${month}-01`).toLocaleDateString("en-GB", { month: "long" })}
+            <span className="lt-count">{monthItems.length}</span>
+          </h4>
+          {picked ? (
+            <button type="button" className="text-btn" onClick={() => setPicked(null)}>
+              Clear date
+            </button>
+          ) : null}
+        </div>
+        {picked && !pickedIds.size ? (
+          <p className="muted lt-ecal-hint">No leave on {formatWeekday(picked)}.</p>
+        ) : null}
+        {monthItems.length ? (
           <ul>
-            {pickedItems.map((item) => {
+            {monthItems.map((item) => {
               const isCurrent = item.id === current.id;
-              const half =
-                picked === item.startDate && item.startHalfDay
-                  ? halfLabel(item.startHalfDay)
-                  : picked === item.endDate && item.endHalfDay
-                    ? halfLabel(item.endHalfDay)
-                    : null;
+              const classes = [
+                isCurrent ? "is-current" : "",
+                pickedIds.has(item.id) ? "is-picked" : "",
+                picked && !pickedIds.has(item.id) ? "is-dimmed" : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
               return (
                 <li key={item.id}>
                   <button
                     type="button"
-                    className={isCurrent ? "is-current" : ""}
+                    className={classes}
                     aria-current={isCurrent ? "true" : undefined}
                     onClick={() => !isCurrent && onSelect(item)}
                   >
@@ -211,11 +232,11 @@ function EmployeeLeaveCalendar({
                       <span className="lt-type">
                         <i style={{ background: colorFor(item.leaveTypeId) }} aria-hidden />
                         {item.leaveType?.name ?? "Leave"}
-                        {half ? <span className="muted"> · {half}</span> : null}
+                        {isCurrent ? <span className="lt-viewing">Viewing</span> : null}
                       </span>
                       <small>
                         {formatRange(item.startDate, item.endDate)} · {formatDays(item.dayCount)}
-                        {isCurrent ? " · viewing" : ""}
+                        {halfNote(item) ? ` · ${halfNote(item)}` : ""}
                       </small>
                     </span>
                     <span className={`la-status ${statusClass(item.status)}`}>
@@ -227,7 +248,7 @@ function EmployeeLeaveCalendar({
             })}
           </ul>
         ) : (
-          <p className="muted">No leave on this day.</p>
+          <p className="muted lt-ecal-hint">No leave this month.</p>
         )}
       </div>
     </div>
@@ -504,58 +525,64 @@ export default function LeaveRequestModal({
               </dl>
             </section>
 
-            <section className="lt-card">
-              <h3 className="lt-card-title">Reason</h3>
-              <p className={`lt-reason${row.reason ? "" : " muted"}`}>
-                {row.reason || "No reason given."}
-              </p>
-              {row.decisionNote ? (
-                <p className="lt-decision-note">
-                  <strong>{row.status === "rejected" ? "Rejection note" : "Approver note"}:</strong>{" "}
-                  {row.decisionNote}
+            <div className="lt-card-row">
+              <section className="lt-card">
+                <h3 className="lt-card-title">Reason</h3>
+                <p className={`lt-reason${row.reason ? "" : " muted"}`}>
+                  {row.reason || "No reason given."}
                 </p>
-              ) : null}
-              {row.cancelReason ? (
-                <p className="lt-decision-note">
-                  <strong>Cancellation reason:</strong> {row.cancelReason}
-                </p>
-              ) : null}
-            </section>
+                {row.decisionNote ? (
+                  <p className="lt-decision-note">
+                    <strong>
+                      {row.status === "rejected" ? "Rejection note" : "Approver note"}:
+                    </strong>{" "}
+                    {row.decisionNote}
+                  </p>
+                ) : null}
+                {row.cancelReason ? (
+                  <p className="lt-decision-note">
+                    <strong>Cancellation reason:</strong> {row.cancelReason}
+                  </p>
+                ) : null}
+              </section>
 
-            <section className="lt-card">
-              <h3 className="lt-card-title">Timeline</h3>
-              <ol className="lt-timeline">
-                <li>
-                  <strong>Applied for {formatDays(row.dayCount)}</strong>
-                  <span>{formatDateTime(row.createdAt)}</span>
-                </li>
-                {decided ? (
-                  <li className={row.status === "rejected" ? "is-rejected" : "is-approved"}>
-                    <strong>
-                      {row.status === "approved" ? "Approved" : "Rejected"}
-                      {row.approvedByName ? ` by ${row.approvedByName}` : ""}
-                    </strong>
-                    {row.approvedAt ? <span>{formatDateTime(row.approvedAt)}</span> : null}
-                    {row.decisionNote ? <em>“{row.decisionNote}”</em> : null}
+              <section className="lt-card">
+                <h3 className="lt-card-title">Timeline</h3>
+                <ol className="lt-timeline">
+                  <li>
+                    <strong>Applied for {formatDays(row.dayCount)}</strong>
+                    <span>{formatDateTime(row.createdAt)}</span>
                   </li>
-                ) : null}
-                {row.status === "pending" ? (
-                  <li className="is-pending">
-                    <strong>Waiting for approval</strong>
-                    <span>{pendingForMe ? "Approve or reject it below." : "Not decided yet."}</span>
-                  </li>
-                ) : null}
-                {row.status === "cancelled" ? (
-                  <li className="is-muted">
-                    <strong>
-                      Cancelled{row.cancelledByName ? ` by ${row.cancelledByName}` : ""}
-                    </strong>
-                    {row.cancelledAt ? <span>{formatDateTime(row.cancelledAt)}</span> : null}
-                    {row.cancelReason ? <em>“{row.cancelReason}”</em> : null}
-                  </li>
-                ) : null}
-              </ol>
-            </section>
+                  {decided ? (
+                    <li className={row.status === "rejected" ? "is-rejected" : "is-approved"}>
+                      <strong>
+                        {row.status === "approved" ? "Approved" : "Rejected"}
+                        {row.approvedByName ? ` by ${row.approvedByName}` : ""}
+                      </strong>
+                      {row.approvedAt ? <span>{formatDateTime(row.approvedAt)}</span> : null}
+                      {row.decisionNote ? <em>“{row.decisionNote}”</em> : null}
+                    </li>
+                  ) : null}
+                  {row.status === "pending" ? (
+                    <li className="is-pending">
+                      <strong>Waiting for approval</strong>
+                      <span>
+                        {pendingForMe ? "Approve or reject it below." : "Not decided yet."}
+                      </span>
+                    </li>
+                  ) : null}
+                  {row.status === "cancelled" ? (
+                    <li className="is-muted">
+                      <strong>
+                        Cancelled{row.cancelledByName ? ` by ${row.cancelledByName}` : ""}
+                      </strong>
+                      {row.cancelledAt ? <span>{formatDateTime(row.cancelledAt)}</span> : null}
+                      {row.cancelReason ? <em>“{row.cancelReason}”</em> : null}
+                    </li>
+                  ) : null}
+                </ol>
+              </section>
+            </div>
 
             <section className="lt-card">
               <h3 className="lt-card-title">
@@ -638,6 +665,24 @@ export default function LeaveRequestModal({
             </section>
 
             <section className="lt-card">
+              <h3 className="lt-card-title">Leave calendar</h3>
+              {!history ? (
+                <p className="muted">Loading…</p>
+              ) : (
+                <EmployeeLeaveCalendar
+                  requests={history}
+                  current={row}
+                  today={today}
+                  colorFor={colorFor}
+                  onSelect={onSelect}
+                />
+              )}
+              {history && history.length >= HISTORY_LIMIT ? (
+                <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
+              ) : null}
+            </section>
+
+            <section className="lt-card">
               <h3 className="lt-card-title">Leave balance</h3>
               {!balances ? (
                 <p className="muted">Loading…</p>
@@ -695,24 +740,6 @@ export default function LeaveRequestModal({
               ) : (
                 <p className="muted">No leave balances set up for this employee.</p>
               )}
-            </section>
-
-            <section className="lt-card">
-              <h3 className="lt-card-title">Leave calendar</h3>
-              {!history ? (
-                <p className="muted">Loading…</p>
-              ) : (
-                <EmployeeLeaveCalendar
-                  requests={history}
-                  current={row}
-                  today={today}
-                  colorFor={colorFor}
-                  onSelect={onSelect}
-                />
-              )}
-              {history && history.length >= HISTORY_LIMIT ? (
-                <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
-              ) : null}
             </section>
           </aside>
         </div>

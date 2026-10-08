@@ -42053,6 +42053,12 @@ button.lt-cal-cell:focus-visible {
   font-weight: 500;
 }
 
+.lt-card-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
 .lt-reason {
   margin: 0;
   color: var(--text);
@@ -42188,34 +42194,34 @@ button.lt-cal-cell:focus-visible {
 
 .lt-mini-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
   margin: 0;
 }
 
 .lt-mini-stats > div {
-  padding: 0.65rem 0.75rem;
+  padding: 0.5rem 0.55rem;
   border-radius: 10px;
   background: color-mix(in srgb, var(--primary) 5%, var(--surface));
 }
 
 .lt-mini-stats dt {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   font-weight: 600;
 }
 
 .lt-mini-stats dd {
-  margin: 0.15rem 0 0;
+  margin: 0.1rem 0 0;
   color: var(--text);
-  font-size: 1.3rem;
+  font-size: 1.1rem;
   font-weight: 700;
 }
 
 .lt-balance-list {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
+  gap: 0.65rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -42369,7 +42375,7 @@ button.lt-cal-cell:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.4rem;
 }
 
 .lt-ecal-nav > span {
@@ -42392,8 +42398,8 @@ button.lt-cal-cell:focus-visible {
 .lt-ecal-nav button {
   display: inline-grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -42409,13 +42415,13 @@ button.lt-cal-cell:focus-visible {
 .lt-ecal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.25rem;
+  gap: 3px;
 }
 
 .lt-ecal-head {
-  padding-bottom: 0.2rem;
+  padding-bottom: 0.15rem;
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   font-weight: 600;
   text-align: center;
   text-transform: uppercase;
@@ -42423,14 +42429,14 @@ button.lt-cal-cell:focus-visible {
 
 .lt-ecal-day {
   position: relative;
-  aspect-ratio: 1;
+  height: 2rem;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -42474,7 +42480,9 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-ecal-day.is-current {
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--surface) 80%, transparent);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3px var(--lt-type, var(--primary));
 }
 
 .lt-ecal-day.is-picked {
@@ -42486,7 +42494,7 @@ button.lt-cal-cell:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-  margin: 0.65rem 0 0;
+  margin: 0.5rem 0 0;
   color: var(--muted);
   font-size: 0.72rem;
 }
@@ -42516,23 +42524,69 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-ecal-detail {
-  margin-top: 0.85rem;
-  padding-top: 0.75rem;
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
   border-top: 1px solid var(--line);
 }
 
+.lt-ecal-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.lt-ecal-detail-head .text-btn {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
 .lt-ecal-detail h4 {
-  margin: 0 0 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
   color: var(--text);
   font-size: 0.84rem;
+}
+
+.lt-ecal-detail h4 .lt-count {
+  margin-left: 0;
+}
+
+.lt-ecal-hint {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+}
+
+.lt-ecal-detail button.is-picked {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.lt-ecal-detail button.is-dimmed {
+  opacity: 0.5;
+}
+
+.lt-viewing {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font-size: 0.66rem;
+  font-weight: 700;
 }
 
 .lt-ecal-detail ul {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+  max-height: 15rem;
   margin: 0;
-  padding: 0;
+  padding: 0 0.1rem 0.1rem 0;
+  overflow-y: auto;
   list-style: none;
 }
 
@@ -42560,6 +42614,10 @@ button.lt-cal-cell:focus-visible {
   .lt-modal-body {
     grid-template-columns: minmax(0, 1fr);
     padding: 1rem;
+  }
+
+  .lt-card-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .lt-facts,
