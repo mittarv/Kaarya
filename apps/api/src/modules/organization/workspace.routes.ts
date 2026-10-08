@@ -200,6 +200,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     return;
   }
 
+  // Only a job title promotes an operator. Leftover department, number, or dates do not.
   if (
     membership &&
     !membership.isEmployed &&

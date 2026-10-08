@@ -166,6 +166,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   if (allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
+  // Own reimbursement is employed self-service. Claim administration stays under Finance.
   if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
