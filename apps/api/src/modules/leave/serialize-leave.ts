@@ -3,6 +3,11 @@ const isoDate = (value: Date | null | undefined) =>
 
 const isoDateTime = (value: Date | null | undefined) => (value ? value.toISOString() : null);
 
+type PersonUser = { firstName: string; lastName: string; email: string } | null | undefined;
+
+const personName = (user: PersonUser) =>
+  user ? [user.firstName, user.lastName].filter(Boolean).join(" ") || null : null;
+
 export const serializeLeaveRequest = (row: {
   id: string;
   organizationId: string;
@@ -28,8 +33,17 @@ export const serializeLeaveRequest = (row: {
   membership?: {
     id: string;
     employeeNumber: string | null;
-    user?: { firstName: string; lastName: string; email: string } | null;
+    user?: {
+      firstName: string;
+      lastName: string;
+      email: string;
+      avatarUrl?: string | null;
+    } | null;
+    department?: { id: string; name: string } | null;
+    designation?: { name: string } | null;
   } | null;
+  approvedBy?: { id: string; user?: PersonUser } | null;
+  cancelledBy?: { id: string; user?: PersonUser } | null;
 }) => ({
   id: row.id,
   organizationId: row.organizationId,
@@ -58,13 +72,17 @@ export const serializeLeaveRequest = (row: {
     ? {
         id: row.membership.id,
         employeeNumber: row.membership.employeeNumber,
-        name: row.membership.user
-          ? [row.membership.user.firstName, row.membership.user.lastName]
-              .filter(Boolean)
-              .join(" ") || row.membership.user.email
-          : null,
+        name: personName(row.membership.user),
+        firstName: row.membership.user?.firstName ?? null,
+        lastName: row.membership.user?.lastName ?? null,
+        avatarUrl: row.membership.user?.avatarUrl ?? null,
+        departmentId: row.membership.department?.id ?? null,
+        departmentName: row.membership.department?.name ?? null,
+        designationName: row.membership.designation?.name ?? null,
       }
     : undefined,
+  approvedByName: row.approvedBy ? personName(row.approvedBy.user) : null,
+  cancelledByName: row.cancelledBy ? personName(row.cancelledBy.user) : null,
 });
 
 export const serializeBalance = (row: {

@@ -10,6 +10,7 @@ import {
   Banknote,
   ClipboardList,
   Clock3,
+  Timer,
   Fingerprint,
   Gauge,
   LayoutDashboard,
@@ -42,7 +43,6 @@ type Props = {
   userName?: string;
   userRole?: string;
   permissions?: string[];
-  isEmployed?: boolean;
   reimbursementCategoriesCount?: number;
   orgBase?: string;
   profilePath?: string;
@@ -77,7 +77,7 @@ type NavBlock = {
 const ICON_BY_ID: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
   time: Clock3,
-  time_leave: Clock3,
+  time_leave: Timer,
   attendance: Clock3,
   entity_policies_self: BookOpen,
   leave_requests: CalendarDays,
@@ -96,7 +96,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   finance: Wallet,
   admin: Shield,
   people_ops: Users,
-  leave_ops: CalendarDays,
+  leave_ops: Timer,
   approvals: ClipboardList,
   entity_policies: BookOpen,
   management_policies: BookOpen,
@@ -135,20 +135,17 @@ const group = (
 const buildSidebar = (
   orgBase: string,
   permissions: string[],
-  isEmployed: boolean,
   reimbursementCategoriesCount = 0,
 ): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
-  if (isEmployed) {
-    const timeChildren: NavItem[] = [
-      link("time_leave", "Attendance & Leave", path("time-leave")),
-      link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`),
-    ];
-    const time = group("time", "Time & Attendance", timeChildren);
-    if (time) mySpace.push(time);
-  }
+  const timeChildren: NavItem[] = [
+    link("time_leave", "Attendance & Leave", path("time-leave")),
+    link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`),
+  ];
+  const time = group("time", "Time & Attendance", timeChildren);
+  if (time) mySpace.push(time);
 
   const canManagePeople = allows(
     permissions,
@@ -169,7 +166,7 @@ const buildSidebar = (
   if (entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
-  if (isEmployed && allows(permissions, "compensation.self.view")) {
+  if (allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   const canManageReimbursement = allows(
@@ -181,7 +178,6 @@ const buildSidebar = (
     "reimbursement.reports.view",
   );
   if (
-    isEmployed &&
     allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
     (canManageReimbursement || reimbursementCategoriesCount > 0)
   ) {
@@ -324,7 +320,6 @@ export default function OrgShell({
   userName,
   userRole,
   permissions = [],
-  isEmployed = true,
   reimbursementCategoriesCount = 0,
   orgBase = "",
   profilePath,
@@ -348,8 +343,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, isEmployed, reimbursementCategoriesCount),
-    [orgBase, permissions, isEmployed, reimbursementCategoriesCount],
+    () => buildSidebar(orgBase, permissions, reimbursementCategoriesCount),
+    [orgBase, permissions, reimbursementCategoriesCount],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);

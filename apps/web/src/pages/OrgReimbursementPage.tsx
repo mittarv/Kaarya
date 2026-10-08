@@ -168,10 +168,7 @@ const getCategoryIcon = (categoryName?: string) => {
   return <Receipt size={14} />;
 };
 
-const getClaimCode = (claim: Claim) => {
-  if (claim.id.startsWith("REIM-")) return claim.id;
-  return `REIM-${claim.id.slice(0, 8).toUpperCase()}`;
-};
+const getClaimCode = (claim: Claim) => `R-${claim.id.replace(/-/g, "").slice(-7).toUpperCase()}`;
 
 const getApprovedDate = (claim: Claim) => {
   const approveEvent = claim.events?.find(
@@ -618,18 +615,23 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
   const toggleCategory = async (row: Category) => {
     const nextStatus = row.status === "active" ? "inactive" : "active";
+    setCategories((current) =>
+      current.map((category) =>
+        category.id === row.id ? { ...category, status: nextStatus } : category,
+      ),
+    );
     try {
       await api(`/api/org/payroll/reimbursement-categories/${row.id}`, {
         method: "PUT",
         body: JSON.stringify({ status: nextStatus }),
       });
-      setCategories((current) =>
-        current.map((category) =>
-          category.id === row.id ? { ...category, status: nextStatus } : category,
-        ),
-      );
       showSuccess(nextStatus === "active" ? "Category activated." : "Category deactivated.");
     } catch (err) {
+      setCategories((current) =>
+        current.map((category) =>
+          category.id === row.id ? { ...category, status: row.status } : category,
+        ),
+      );
       showError(err instanceof Error ? err.message : "Could not update category.");
     }
   };
@@ -1155,9 +1157,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
         <section className="reim-card">
           <div className="reim-card-head">
             <h2 className="reim-card-title">Pending review</h2>
-            <p className="reim-card-subtitle">
-              Review and approve reimbursement claims from your team.
-            </p>
+            <p className="reim-card-subtitle">Review and approve reimbursements from your team.</p>
           </div>
 
           {/* Search & Filters - only when claims are present */}
@@ -1238,26 +1238,29 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
             <div className="reim-empty-state">
               <Receipt size={32} />
               <h3>Nothing to review</h3>
-              <p>Submitted claims from your team will appear here.</p>
+              <p>Submitted reimbursements from your team will appear here.</p>
             </div>
           ) : (
             <div className="reim-table-wrap">
               <table className="reim-table">
                 <thead>
                   <tr>
+                    <th>ID</th>
                     <th>Employee</th>
-                    <th>Category</th>
-                    <th>Expense date</th>
-                    <th>Amount claimed</th>
-                    <th>Policy limit</th>
+                    <th>Date</th>
+                    <th>Requested On</th>
+                    <th>Type</th>
+                    <th>Reason</th>
+                    <th>Amount</th>
+                    <th>Attachment(s)</th>
                     <th>Status</th>
-                    <th>Submitted on</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedReviewClaims.map((row) => (
                     <tr key={row.id}>
+                      <td>{getClaimCode(row)}</td>
                       <td>
                         <div className="reim-cell-employee">
                           <span className="reim-employee-name">
@@ -1265,40 +1268,41 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                           </span>
                           <span className="reim-employee-meta">
                             {row.membership?.employeeNumber || row.membership?.email || ""}
-                            {row.membership?.department ? ` • ${row.membership.department}` : ""}
                           </span>
                         </div>
                       </td>
-                      <td>{row.category?.name || "—"}</td>
                       <td>{formatDate(row.expenseDate)}</td>
+                      <td>{formatDate(row.submittedAt || row.createdAt || row.expenseDate)}</td>
+                      <td>{row.category?.name || "—"}</td>
+                      <td>{row.description}</td>
                       <td className="reim-cell-bold">{money(row.amountClaimed, row.currency)}</td>
                       <td>
-                        <div className="reim-limit-cell">
-                          <span className="reim-limit-val">
-                            {row.category?.policyLimit
-                              ? money(row.category.policyLimit, row.currency)
-                              : "No limit"}
-                          </span>
-                          <span className="reim-limit-sub">
-                            {row.category?.limitType === "per_month" ? "Per Month" : "Per Claim"}
-                          </span>
-                        </div>
+                        {row.hasReceipt ? (
+                          <button
+                            type="button"
+                            className="reim-link-action"
+                            onClick={() => void openReceipt(row)}
+                          >
+                            {row.receiptFileName || "View"}
+                          </button>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td>
                         <span
                           className={`reim-pill ${row.status === "under_review" ? "is-queued" : "is-pending"}`}
                         >
-                          {row.status === "under_review" ? "Under Review" : "Submitted"}
+                          {row.status === "under_review" ? "Under Review" : "Pending"}
                         </span>
                       </td>
-                      <td>{formatDate(row.submittedAt || row.createdAt || row.expenseDate)}</td>
                       <td>
                         {canReview ? (
                           <div className="reim-actions-row">
                             <button
                               type="button"
                               className="reim-icon-btn is-check"
-                              title="Review & Approve"
+                              title="Review and approve"
                               onClick={() => void openReview(row)}
                             >
                               <Check size={16} />
@@ -1306,7 +1310,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                             <button
                               type="button"
                               className="reim-icon-btn is-cross"
-                              title="Review & Reject"
+                              title="Review and reject"
                               onClick={() => void openReview(row, "reject")}
                             >
                               <X size={16} />
@@ -1329,7 +1333,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               <span>
                 Showing {(reviewPage - 1) * PAGE_SIZE + 1}–
                 {Math.min(reviewPage * PAGE_SIZE, filteredReviewClaims.length)} of{" "}
-                {filteredReviewClaims.length} claims
+                {filteredReviewClaims.length} reimbursements
               </span>
               <div className="reim-pagination-nav">
                 <button
@@ -1368,7 +1372,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
               <div className="reim-card-head" style={{ marginBottom: "1rem" }}>
                 <h3 className="reim-card-title">Awaiting finance approval</h3>
                 <p className="reim-card-subtitle">
-                  Claims requiring second-level finance sign-off before payout.
+                  Reimbursements requiring second-level finance sign-off before payout.
                 </p>
               </div>
               <div className="reim-table-wrap">

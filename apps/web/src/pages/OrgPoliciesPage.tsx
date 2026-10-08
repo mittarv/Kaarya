@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Ban,
   BriefcaseBusiness,
-  Building2,
   Calendar,
   CalendarClock,
   CalendarDays,
@@ -10,7 +9,6 @@ import {
   CircleCheck,
   ClipboardList,
   Clock3,
-  Globe,
   Pencil,
   Plus,
   Search,
@@ -623,16 +621,12 @@ export default function OrgPoliciesPage({
           className={`card policies-card${employeeHolidaysOnly ? " la-holiday-employee-card" : ""}`}
         >
           <div className="policies-card-head">
-            <div className="policies-card-title">
-              {employeeHolidaysOnly ? (
-                <h2>Upcoming holidays</h2>
-              ) : (
-                <>
-                  <h2>Holiday calendars</h2>
-                  <span>{configuredLabel(holidayCalendars.length)}</span>
-                </>
-              )}
-            </div>
+            {employeeHolidaysOnly ? null : (
+              <div className="policies-card-title">
+                <h2>Holiday calendars</h2>
+                <span>{configuredLabel(holidayCalendars.length)}</span>
+              </div>
+            )}
 
             {employeeHolidaysOnly && flatEmployeeHolidaysAll.length > 0 ? (
               <div className="la-holiday-filters">
@@ -723,11 +717,6 @@ export default function OrgPoliciesPage({
                             <span
                               className={`la-holiday-type-pill ${isPublic ? "is-public" : "is-company"}`}
                             >
-                              {isPublic ? (
-                                <Globe size={13} className="la-holiday-pill-icon" aria-hidden />
-                              ) : (
-                                <Building2 size={13} className="la-holiday-pill-icon" aria-hidden />
-                              )}
                               <span>{typeLabel}</span>
                             </span>
                           </td>

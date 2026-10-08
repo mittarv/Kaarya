@@ -131,6 +131,49 @@ export const computeDayCount = (input: LeaveDateRange, options?: DayCountOptions
   return formatUnits(minor);
 };
 
+export type LeaveDayBreakdown = {
+  date: string;
+  kind: "leave" | "holiday" | "week_off";
+  units: string;
+  half: "am" | "pm" | null;
+  holidayName: string | null;
+};
+
+/** Per-date view of a range using the same rules as `computeDayCount`. */
+export const describeLeaveDays = (
+  input: LeaveDateRange,
+  options: { holidays?: ReadonlyMap<string, string>; workingDays?: readonly number[] } = {},
+): LeaveDayBreakdown[] => {
+  const { startDate, endDate } = input;
+  const startHalf = input.startHalfDay ?? null;
+  const endHalf = input.endHalfDay ?? null;
+  const excludeDates = new Set(options.holidays?.keys() ?? []);
+  return eachDateKey(startDate, endDate).map((date) => {
+    const holidayName = options.holidays?.get(date) ?? null;
+    if (holidayName !== null) {
+      return { date, kind: "holiday", units: formatUnits(0), half: null, holidayName };
+    }
+    if (!isCountableDay(date, { excludeDates, workingDays: options.workingDays })) {
+      return { date, kind: "week_off", units: formatUnits(0), half: null, holidayName: null };
+    }
+    let half: "am" | "pm" | null = null;
+    if (date === startDate && date === endDate) {
+      half = startHalf && endHalf && startHalf !== endHalf ? null : startHalf || endHalf;
+    } else if (date === startDate) {
+      half = startHalf;
+    } else if (date === endDate) {
+      half = endHalf;
+    }
+    return {
+      date,
+      kind: "leave",
+      units: formatUnits(half ? SCALE_FACTOR / 2 : SCALE_FACTOR),
+      half,
+      holidayName: null,
+    };
+  });
+};
+
 /**
  * Half-day intervals on the same calendar day: AM and PM do not overlap.
  * Full-day ranges overlap any half or full day on shared dates.
