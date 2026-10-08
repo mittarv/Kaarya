@@ -1073,11 +1073,7 @@ export default function OrgMyLeavePage({
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="att-modal-submit"
-                disabled={saving || cannotSubmit}
-              >
+              <button type="submit" className="att-modal-submit" disabled={saving || cannotSubmit}>
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>
             </div>
