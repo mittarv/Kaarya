@@ -736,16 +736,16 @@ export default function OrgMyReimbursementPage() {
                 <table className="myreim-table">
                   <thead>
                     <tr>
-                      <th>ID</th>
+                      <th className="myreim-th-id">ID</th>
                       <th>Date</th>
                       <th>Requested On</th>
                       <th>Type</th>
                       <th>Reason</th>
                       <th>Amount</th>
                       <th>Attachment(s)</th>
-                      <th>Status</th>
-                      <th>Edit</th>
-                      <th>Delete</th>
+                      <th className="myreim-th-status">Status</th>
+                      <th className="myreim-th-action">Edit</th>
+                      <th className="myreim-th-action">Delete</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -757,19 +757,28 @@ export default function OrgMyReimbursementPage() {
                       const canDelete = row.status === "submitted";
                       return (
                         <tr key={row.id}>
-                          <td>{reimbursementCode(row.id)}</td>
-                          <td>{formatDMY(row.expenseDate)}</td>
-                          <td>{formatDMY(row.submittedAt || row.createdAt || row.expenseDate)}</td>
-                          <td>{row.category?.name ?? "—"}</td>
-                          <td className="myreim-reason">{row.description}</td>
-                          <td>{amountPlain(row.amountClaimed)}</td>
-                          <td>{row.hasReceipt ? row.receiptFileName || "Attached" : "—"}</td>
-                          <td>
+                          <td className="myreim-cell-id">{reimbursementCode(row.id)}</td>
+                          <td className="myreim-cell-nowrap">{formatDMY(row.expenseDate)}</td>
+                          <td className="myreim-cell-nowrap">
+                            {formatDMY(row.submittedAt || row.createdAt || row.expenseDate)}
+                          </td>
+                          <td className="myreim-cell-nowrap">{row.category?.name ?? "—"}</td>
+                          <td className="myreim-reason" title={row.description}>
+                            {row.description}
+                          </td>
+                          <td className="myreim-cell-nowrap">{amountPlain(row.amountClaimed)}</td>
+                          <td
+                            className="myreim-cell-attachment"
+                            title={row.hasReceipt ? row.receiptFileName || "Attached" : ""}
+                          >
+                            {row.hasReceipt ? row.receiptFileName || "Attached" : "—"}
+                          </td>
+                          <td className="myreim-cell-status">
                             <span className={`myreim-badge ${badgeClass(row.status)}`}>
                               {statusLabel(row.status)}
                             </span>
                           </td>
-                          <td>
+                          <td className="myreim-cell-action">
                             {canEdit ? (
                               <button
                                 type="button"
@@ -783,7 +792,7 @@ export default function OrgMyReimbursementPage() {
                               "—"
                             )}
                           </td>
-                          <td>
+                          <td className="myreim-cell-action">
                             {canDelete ? (
                               <button
                                 type="button"
