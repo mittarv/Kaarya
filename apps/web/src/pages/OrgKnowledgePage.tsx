@@ -576,8 +576,13 @@ export default function OrgKnowledgePage({
           params.set("page", String(page));
           params.set("pageSize", "10");
           if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-          if (statusFilter !== "all") params.set("status", statusFilter);
-          if (categoryFilter.trim()) params.set("category", categoryFilter.trim());
+          if (isAdminView) {
+            params.set("view", "admin");
+            if (categoryFilter.trim()) params.set("category", categoryFilter.trim());
+          } else {
+            params.set("view", "employee");
+            if (statusFilter !== "all") params.set("status", statusFilter);
+          }
         }
         const queryStr = params.toString() ? `?${params.toString()}` : "";
         const [list, mine] = await Promise.all([
@@ -616,7 +621,7 @@ export default function OrgKnowledgePage({
         }
       }
     },
-    [canViewPolicies, page, debouncedSearch, statusFilter, categoryFilter],
+    [canViewPolicies, page, debouncedSearch, statusFilter, categoryFilter, isAdminView],
   );
 
   loadPoliciesRef.current = loadPolicies;
@@ -660,13 +665,23 @@ export default function OrgKnowledgePage({
     })();
   }, []);
 
+  // Isolate Employee View and Admin View: reset view-specific filters on switch
+  useEffect(() => {
+    if (!isInitialMounted.current) return;
+    setStatusFilter("all");
+    setCategoryFilter("");
+    setSearchQuery("");
+    setDebouncedSearch("");
+    setPage(1);
+  }, [isAdminView]);
+
   // When pagination or filters change, refresh the policies table smoothly
   useEffect(() => {
     if (!isInitialMounted.current) return;
     if (tab === "policies") {
       void loadPolicies(false, true);
     }
-  }, [page, debouncedSearch, statusFilter, categoryFilter, tab, loadPolicies]);
+  }, [page, debouncedSearch, statusFilter, categoryFilter, isAdminView, tab, loadPolicies]);
 
   useEffect(() => {
     if (!selectedPolicy) return;
