@@ -292,6 +292,14 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const [reviewMode, setReviewMode] = useState<"approve" | "reject">("approve");
   const [reviewAmount, setReviewAmount] = useState("");
   const [reviewComment, setReviewComment] = useState("");
+  const [receiptPreview, setReceiptPreview] = useState<{
+    url: string;
+    name: string;
+    mime: string;
+    loading?: boolean;
+  } | null>(null);
+  const receiptCache = useRef(new Map<string, { url: string; name: string; mime: string }>());
+  const previewTicket = useRef(0);
   const reviewCommentRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [viewClaim, setViewClaim] = useState<Claim | null>(null);
@@ -686,26 +694,53 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
     }
   };
 
-  const openReceipt = async (claim: Claim) => {
-    try {
-      const token = getToken();
-      const organizationId = readStoredOrganizationId();
-      const res = await fetch(`/api/org/payroll/reimbursement-claims/${claim.id}/receipt`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(organizationId ? { "x-organization-id": organizationId } : {}),
-        },
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        throw new Error("Could not load receipt.");
+  const fetchReceipt = async (claim: Claim) => {
+    const headers = new Headers();
+    const token = getToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const organizationId = readStoredOrganizationId();
+    if (organizationId) headers.set("x-organization-id", organizationId);
+    const path = `/api/org/payroll/reimbursement-claims/${claim.id}/receipt`;
+    const res = await fetch(path, { headers });
+    if (!res.ok) {
+      let message = "Could not load receipt.";
+      try {
+        const body = (await res.json()) as { message?: string };
+        if (body.message) message = body.message;
+      } catch {
+        /* response was not JSON */
       }
-      const blob = await res.blob();
+      throw new Error(message);
+    }
+    const blob = await res.blob();
+    return { blob, mime: blob.type || claim.receiptMimeType || "application/octet-stream" };
+  };
+
+  const closeReceiptPreview = () => {
+    previewTicket.current += 1;
+    setReceiptPreview(null);
+  };
+
+  const openReceipt = async (claim: Claim) => {
+    const cached = receiptCache.current.get(claim.id);
+    if (cached) {
+      setReceiptPreview(cached);
+      return;
+    }
+    const ticket = ++previewTicket.current;
+    const name = claim.receiptFileName || "Receipt";
+    setReceiptPreview({ url: "", name, mime: "", loading: true });
+    try {
+      const { blob, mime } = await fetchReceipt(claim);
       const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      const next = { url, name, mime };
+      receiptCache.current.set(claim.id, next);
+      if (ticket !== previewTicket.current) return;
+      setReceiptPreview(next);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not open receipt.");
+      if (ticket !== previewTicket.current) return;
+      setReceiptPreview(null);
+      showError(err instanceof Error ? err.message : "Could not load receipt.");
     }
   };
 
@@ -1283,7 +1318,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                             className="reim-link-action"
                             onClick={() => void openReceipt(row)}
                           >
-                            {row.receiptFileName || "View"}
+                            View
                           </button>
                         ) : (
                           "—"
@@ -1925,7 +1960,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     className="reim-link-action is-primary"
                     onClick={() => void openReceipt(reviewClaim)}
                   >
-                    View {reviewClaim.receiptFileName || "attachment"}
+                    Preview
                   </button>
                 ) : (
                   <span className="muted">None attached</span>
@@ -2173,7 +2208,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                       className="reim-btn-receipt-view"
                       onClick={() => void openReceipt(viewClaim)}
                     >
-                      <Eye size={15} /> View
+                      <Eye size={15} /> Preview
                     </button>
                     <button
                       type="button"
@@ -2375,6 +2410,42 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
           </div>
         </div>
       ) : null}
+
+      {receiptPreview
+        ? createPortal(
+            <div
+              className="reim-proof-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Receipt preview"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) closeReceiptPreview();
+              }}
+            >
+              <div className="reim-proof-card">
+                <header className="reim-proof-head">
+                  <h2>{receiptPreview.name}</h2>
+                  <button type="button" className="icon-btn" onClick={closeReceiptPreview}>
+                    <X size={18} />
+                  </button>
+                </header>
+                <div className="reim-proof-body">
+                  {receiptPreview.loading || !receiptPreview.url ? (
+                    <p>Opening receipt…</p>
+                  ) : receiptPreview.mime.startsWith("image/") ? (
+                    <img src={receiptPreview.url} alt={receiptPreview.name} />
+                  ) : receiptPreview.mime.includes("pdf") ||
+                    receiptPreview.name.toLowerCase().endsWith(".pdf") ? (
+                    <iframe title={receiptPreview.name} src={receiptPreview.url} />
+                  ) : (
+                    <p>This file cannot be previewed here. Use Download to open it.</p>
+                  )}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

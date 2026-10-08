@@ -33,7 +33,7 @@ const paramId = (value: string | string[] | undefined) => String(value ?? "");
 const claimBodySchema = z.object({
   categoryId: z.string().uuid(),
   expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  description: z.string().trim().min(1).max(1000),
+  description: z.string().trim().max(1000),
   amountClaimed: z.number().positive(),
   currency: z.string().trim().length(3).optional(),
   resubmittedFromId: z.string().uuid().optional().nullable(),
@@ -460,5 +460,59 @@ router.post(
     res.json({ success: true, data: serializeReimbursementClaim(updated) });
   },
 );
+
+router.delete("/:id/receipt", ...submit, async (req: AuthedRequest, res) => {
+  const membershipId = requireMembership(req, res);
+  if (!membershipId) return;
+
+  const claim = await prisma.reimbursementClaim.findFirst({
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      membershipId,
+    },
+  });
+  if (!claim) {
+    res.status(404).json({ success: false, message: "Claim not found." });
+    return;
+  }
+  if (!["draft", "submitted"].includes(claim.status)) {
+    res.status(409).json({
+      success: false,
+      message: "Receipt can only be removed from draft or submitted claims.",
+    });
+    return;
+  }
+  if (claim.receiptStorageKey) {
+    try {
+      await getBlobStorage().deleteObject(
+        reimbursementReceiptObjectKey(req.organizationId!, claim.id, claim.receiptStorageKey),
+      );
+    } catch {
+      /* ignore missing file */
+    }
+  }
+
+  const updated = await prisma.reimbursementClaim.update({
+    where: { id: claim.id },
+    data: {
+      receiptStorageKey: null,
+      receiptFileName: null,
+      receiptMimeType: null,
+      receiptFileSize: null,
+    },
+    include: claimInclude,
+  });
+
+  await appendEvent(prisma, {
+    claimId: claim.id,
+    actorUserId: req.user!.id,
+    action: "receipt_removed",
+    fromStatus: claim.status,
+    toStatus: claim.status,
+  });
+
+  res.json({ success: true, data: serializeReimbursementClaim(updated) });
+});
 
 export default router;
