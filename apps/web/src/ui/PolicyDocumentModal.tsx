@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import Button from "./Button";
+import { useBodyScrollLock } from "../lib/useBodyScrollLock";
 
 export type PolicyDocumentPreview = {
   title: string;
@@ -28,15 +29,14 @@ const canInlinePreview = (mimeType: string | null, fileName: string | null) => {
 };
 
 export default function PolicyDocumentModal({ document, onClose, onDownload }: Props) {
+  useBodyScrollLock(Boolean(document));
+
   useEffect(() => {
-    const prevOverflow = window.document.body.style.overflow;
-    window.document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      window.document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
     };
   }, [onClose]);
