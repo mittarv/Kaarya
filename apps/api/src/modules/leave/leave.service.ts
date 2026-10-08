@@ -22,6 +22,7 @@ import {
   addUnits,
   compareUnits,
   computeDayCount,
+  describeLeaveDays,
   formatUnits,
   parseUnits,
   rangesOverlap,
@@ -37,6 +38,25 @@ const dateKey = (value: Date) => value.toISOString().slice(0, 10);
 const todayKey = () => dateKey(new Date());
 
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5] as const;
+
+const actorSelect = {
+  select: { id: true, user: { select: { firstName: true, lastName: true, email: true } } },
+} as const;
+
+const requestInclude = {
+  leaveType: { select: { id: true, name: true, code: true } },
+  membership: {
+    select: {
+      id: true,
+      employeeNumber: true,
+      user: { select: { firstName: true, lastName: true, email: true, avatarUrl: true } },
+      department: { select: { id: true, name: true } },
+      designation: { select: { name: true } },
+    },
+  },
+  approvedBy: actorSelect,
+  cancelledBy: actorSelect,
+} as const;
 
 /** Holidays attached to this entity within [startDate, endDate]. */
 export const holidayDatesInRange = async (
@@ -67,6 +87,51 @@ export const holidayDatesInRange = async (
     }
   }
   return out;
+};
+
+/** Day-by-day split of a request against the entity's current holidays and working days. */
+export const requestDayBreakdown = async (
+  organizationId: string,
+  request: {
+    startDate: Date;
+    endDate: Date;
+    startHalfDay: string | null;
+    endHalfDay: string | null;
+  },
+) => {
+  const startDate = dateKey(request.startDate);
+  const endDate = dateKey(request.endDate);
+  const [calendars, workingDays] = await Promise.all([
+    prisma.organizationHolidayCalendar.findMany({
+      where: { organizationId },
+      select: {
+        calendar: {
+          select: {
+            holidays: {
+              where: { date: { gte: toDate(startDate), lte: toDate(endDate) } },
+              select: { date: true, name: true },
+            },
+          },
+        },
+      },
+    }),
+    workingDaysForOrg(prisma, organizationId),
+  ]);
+  const holidays = new Map<string, string>();
+  for (const row of calendars) {
+    for (const holiday of row.calendar.holidays) {
+      holidays.set(dateKey(holiday.date), holiday.name);
+    }
+  }
+  return describeLeaveDays(
+    {
+      startDate,
+      endDate,
+      startHalfDay: request.startHalfDay as "am" | "pm" | null,
+      endHalfDay: request.endHalfDay as "am" | "pm" | null,
+    },
+    { holidays, workingDays },
+  );
 };
 
 /** Prefer an active shift's workingDays; fall back to Mon–Fri. */
@@ -544,16 +609,7 @@ export const createRequest = async (args: {
       balanceAtSubmit: balance,
       reason: args.reason,
     },
-    include: {
-      leaveType: { select: { id: true, name: true, code: true } },
-      membership: {
-        select: {
-          id: true,
-          employeeNumber: true,
-          user: { select: { firstName: true, lastName: true, email: true } },
-        },
-      },
-    },
+    include: requestInclude,
   });
 
   await writeAuditLog(prisma, {
@@ -704,16 +760,7 @@ export const approveRequest = async (args: {
 
       const approved = await tx.leaveRequest.findFirstOrThrow({
         where: { id: pending.id },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
 
       return approved;
@@ -868,16 +915,7 @@ export const rejectRequest = async (args: {
 
       return tx.leaveRequest.findFirstOrThrow({
         where: { id: args.requestId },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
     })
     .then(async (rejected) => {
@@ -952,16 +990,7 @@ export const cancelRequest = async (args: {
           cancelledByMembershipId: args.actorMembershipId,
           cancelReason: args.cancelReason ?? null,
         },
-        include: {
-          leaveType: { select: { id: true, name: true, code: true } },
-          membership: {
-            select: {
-              id: true,
-              employeeNumber: true,
-              user: { select: { firstName: true, lastName: true, email: true } },
-            },
-          },
-        },
+        include: requestInclude,
       });
 
       await writeAuditLog(tx, {
@@ -1159,17 +1188,6 @@ export const listBalances = async (organizationId: string, membershipId: string)
   return balances;
 };
 
-const requestInclude = {
-  leaveType: { select: { id: true, name: true, code: true } },
-  membership: {
-    select: {
-      id: true,
-      employeeNumber: true,
-      user: { select: { firstName: true, lastName: true, email: true } },
-    },
-  },
-} as const;
-
 export const getRequest = (organizationId: string, requestId: string) =>
   prisma.leaveRequest.findFirst({
     where: { id: requestId, organizationId },
@@ -1183,6 +1201,7 @@ export const listRequests = (args: {
   leaveTypeId?: string;
   from?: string;
   to?: string;
+  limit?: number;
 }) =>
   prisma.leaveRequest.findMany({
     where: {
@@ -1203,7 +1222,7 @@ export const listRequests = (args: {
     },
     include: requestInclude,
     orderBy: [{ createdAt: "desc" }],
-    take: 200,
+    take: args.limit ?? 200,
   });
 
 export const listPendingApprovals = (args: {
