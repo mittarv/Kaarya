@@ -21,10 +21,8 @@ import {
   formatDay,
   formatDays,
   formatRange,
-  formatWeekday,
   fromIso,
   halfNote,
-  isOngoing,
   monthRange,
   periodRange,
   personName,
@@ -45,7 +43,6 @@ import { PersonAvatar } from "../ui/PersonAvatar";
 
 const LIST_LIMIT = 1000;
 const PAGE_SIZE = 12;
-const AWAY_PREVIEW = 8;
 
 type StatusFilter = "all" | "approved" | "pending" | "rejected" | "cancelled";
 type Tile = "today" | "soon" | "pending" | "month";
@@ -74,12 +71,6 @@ const TILE_LABELS: Record<Tile, string> = {
   soon: "Starting in the next 7 days",
   pending: "Waiting for approval",
   month: "People away this month",
-};
-
-const awayUntil = (row: LeaveRequest, today: string) => {
-  if (row.startDate === today && row.endDate === today) return halfNote(row) ?? "Today only";
-  if (row.endDate === today) return "Last day today";
-  return `Until ${formatWeekday(row.endDate)}`;
 };
 
 const csvCell = (value: string | number | null | undefined) => {
@@ -517,11 +508,6 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
     year: "numeric",
   });
 
-  const awayToday = stats?.today ?? [];
-  const awayPreview =
-    awayToday.length > AWAY_PREVIEW ? awayToday.slice(0, AWAY_PREVIEW - 1) : awayToday;
-  const awayHidden = awayToday.length - awayPreview.length;
-
   return (
     <div className="lt-page">
       <div className="la-stat-grid lt-stat-grid">
@@ -558,69 +544,6 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
           onClick={() => toggleTile("month")}
         />
       </div>
-
-      <section className="la-panel lt-away">
-        <div className="la-panel-toolbar">
-          <h2>
-            Away today
-            {awayToday.length ? <span className="lt-count">{awayToday.length}</span> : null}
-          </h2>
-          <div className="lt-toolbar-actions">
-            <span className="muted lt-away-date">{formatWeekday(today, true)}</span>
-            {awayToday.length ? (
-              <button type="button" className="text-btn" onClick={() => applyTile("today")}>
-                View in list
-              </button>
-            ) : null}
-          </div>
-        </div>
-        {!stats ? (
-          <p className="muted la-empty">Loading…</p>
-        ) : awayToday.length ? (
-          <ul className="lt-away-list">
-            {awayPreview.map((row) => (
-              <li key={row.id}>
-                <button
-                  type="button"
-                  className="lt-away-card"
-                  style={{ ["--lt-type" as string]: colorFor(row.leaveTypeId) }}
-                  onClick={() => openRow(row)}
-                >
-                  <PersonAvatar
-                    firstName={row.membership?.firstName ?? personName(row)}
-                    lastName={row.membership?.lastName ?? undefined}
-                    avatarUrl={row.membership?.avatarUrl}
-                    size="md"
-                  />
-                  <span className="lt-away-copy">
-                    <strong>{personName(row)}</strong>
-                    <span className="lt-away-sub">
-                      <i aria-hidden />
-                      <span>{row.leaveType?.name ?? "Leave"}</span>
-                      <span aria-hidden>·</span>
-                      <span>{awayUntil(row, today)}</span>
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-            {awayHidden > 0 ? (
-              <li>
-                <button
-                  type="button"
-                  className="lt-away-card lt-away-more"
-                  onClick={() => applyTile("today")}
-                >
-                  <strong>+{awayHidden} more</strong>
-                  <span>See everyone away today</span>
-                </button>
-              </li>
-            ) : null}
-          </ul>
-        ) : (
-          <p className="muted la-empty">Everyone in your scope is working today.</p>
-        )}
-      </section>
 
       <section className="la-panel">
         <div className="la-panel-toolbar">
@@ -849,11 +772,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
                     <th className="lt-num">Days</th>
                     <th>Status</th>
                     <th>Applied</th>
-                    {canApprove ? (
-                      <th className="lt-actions-col">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    ) : null}
+                    {canApprove ? <th className="lt-actions-col">Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -883,12 +802,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
                       </td>
                       <td>
                         <span className="lt-dates">
-                          <span>
-                            {formatRange(row.startDate, row.endDate)}
-                            {isOngoing(row, today) ? (
-                              <span className="lt-ongoing">Today</span>
-                            ) : null}
-                          </span>
+                          <span>{formatRange(row.startDate, row.endDate)}</span>
                           {halfNote(row) ? <small>{halfNote(row)}</small> : null}
                         </span>
                       </td>
@@ -898,7 +812,7 @@ export default function OrgLeaveTrackerPage({ canApprove }: { canApprove: boolea
                           {statusLabel(row.status)}
                         </span>
                       </td>
-                      <td className="muted">{formatDay(row.createdAt.slice(0, 10))}</td>
+                      <td className="muted lt-nowrap">{formatDay(row.createdAt.slice(0, 10))}</td>
                       {canApprove ? (
                         <td className="lt-actions-col">
                           {row.status === "pending" ? (
