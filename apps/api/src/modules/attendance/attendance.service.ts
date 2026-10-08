@@ -8,6 +8,7 @@ import {
   notifyRegularizationDecision,
   notifyRegularizationSubmitted,
 } from "../notifications/events/attendance.js";
+import { consumeCompOffCredits } from "../leave/comp-off.service.js";
 import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
 import { recomputeAttendanceRange, todayInTimeZone } from "./attendance-day-engine.js";
@@ -25,7 +26,185 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
-const todayKey = () => dateKey(new Date());
+
+const orgTimeZone = async (organizationId: string) => {
+  const org = await prisma.organization.findFirst({
+    where: { id: organizationId },
+    select: { timezone: true },
+  });
+  return org?.timezone?.trim() || "Asia/Kolkata";
+};
+
+/** UTC instant for a wall-clock time on a work date in the organization timezone. */
+const wallTimeToUtc = (workDate: string, time: string, timeZone: string) => {
+  const [year, month, day] = workDate.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const utc = new Date(
+    Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1, hour ?? 0, minute ?? 0, 0),
+  );
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(utc);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value ?? "0");
+  const zonedAsUtc = Date.UTC(
+    read("year"),
+    read("month") - 1,
+    read("day"),
+    read("hour"),
+    read("minute"),
+    read("second"),
+  );
+  return new Date(utc.getTime() - (zonedAsUtc - utc.getTime()));
+};
+
+const missedCheckoutAt = (
+  workDate: string,
+  endTime: string | null | undefined,
+  timeZone: string,
+  checkIn: Date,
+) => {
+  const shiftEnd = /^\d{2}:\d{2}/.test(endTime ?? "") ? endTime!.slice(0, 5) : "23:59";
+  let checkOut = wallTimeToUtc(workDate, shiftEnd, timeZone);
+  if (checkOut.getTime() <= checkIn.getTime()) {
+    checkOut = wallTimeToUtc(workDate, "23:59", timeZone);
+  }
+  if (checkOut.getTime() <= checkIn.getTime()) {
+    checkOut = new Date(checkIn.getTime() + 60_000);
+  }
+  return checkOut;
+};
+
+/** Close open punches from earlier work dates so a missed checkout does not carry into today. */
+export const closeMissedCheckouts = async (args: {
+  organizationId: string;
+  membershipId: string;
+}) => {
+  const timeZone = await orgTimeZone(args.organizationId);
+  const today = todayInTimeZone(timeZone);
+  const openRecords = await prisma.attendanceRecord.findMany({
+    where: {
+      organizationId: args.organizationId,
+      membershipId: args.membershipId,
+      workDate: { lt: toDate(today) },
+      OR: [{ checkOut: null, checkIn: { not: null } }, { segments: { some: { checkOut: null } } }],
+    },
+    include: {
+      segments: { orderBy: { checkIn: "asc" } },
+      shiftType: { select: { endTime: true } },
+    },
+  });
+
+  for (const candidate of openRecords) {
+    if (candidate.locked) continue;
+    const workDate = dateKey(candidate.workDate);
+    try {
+      await assertPayrollUnlockedForDates(prisma, args.organizationId, workDate, workDate, {
+        feature: "attendance",
+      });
+    } catch (err) {
+      if (err instanceof HttpError) continue;
+      throw err;
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM hrms_ce_attendance_records
+        WHERE id = ${candidate.id} AND organizationId = ${args.organizationId}
+        FOR UPDATE
+      `;
+      const record = await tx.attendanceRecord.findFirst({
+        where: {
+          id: candidate.id,
+          organizationId: args.organizationId,
+          locked: false,
+        },
+        include: {
+          segments: { orderBy: { checkIn: "asc" } },
+          shiftType: { select: { endTime: true } },
+        },
+      });
+      if (!record) return;
+      const openSegments = record.segments.filter((segment) => segment.checkOut === null);
+      if (!openSegments.length && (record.checkOut || !record.checkIn)) return;
+
+      let closed = false;
+      if (!openSegments.length && record.checkIn) {
+        const existing = await tx.attendanceSegment.findFirst({
+          where: {
+            organizationId: args.organizationId,
+            attendanceRecordId: record.id,
+            checkIn: record.checkIn,
+          },
+          select: { id: true },
+        });
+        if (!existing) {
+          await tx.attendanceSegment.create({
+            data: {
+              organizationId: args.organizationId,
+              attendanceRecordId: record.id,
+              checkIn: record.checkIn,
+              checkOut: missedCheckoutAt(
+                workDate,
+                record.shiftType?.endTime,
+                timeZone,
+                record.checkIn,
+              ),
+            },
+          });
+          closed = true;
+        }
+      }
+      for (const segment of openSegments) {
+        const updated = await tx.attendanceSegment.updateMany({
+          where: {
+            id: segment.id,
+            organizationId: args.organizationId,
+            checkOut: null,
+          },
+          data: {
+            checkOut: missedCheckoutAt(
+              workDate,
+              record.shiftType?.endTime,
+              timeZone,
+              segment.checkIn,
+            ),
+          },
+        });
+        if (updated.count > 0) closed = true;
+      }
+      if (!closed) return;
+      const segments = await tx.attendanceSegment.findMany({
+        where: { attendanceRecordId: record.id, organizationId: args.organizationId },
+        orderBy: { checkIn: "asc" },
+      });
+      await tx.attendanceRecord.update({
+        where: { id: record.id },
+        data: parentClocksFromSegments(segments),
+      });
+      await writeAuditLog(tx, {
+        organizationId: args.organizationId,
+        actorUserId: null,
+        actorName: "System",
+        actorType: "SYSTEM",
+        action: "UPDATE",
+        entityType: "attendance_record",
+        entityId: record.id,
+        feature: "attendance",
+        description: `Automatically closed a missed checkout for ${workDate}.`,
+        metadata: { membershipId: args.membershipId, workDate },
+      });
+    });
+  }
+
+  return today;
+};
 
 const recordInclude = {
   segments: {
@@ -183,7 +362,10 @@ export const punchToday = async (args: {
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
-  const workDate = todayKey();
+  const workDate = await closeMissedCheckouts({
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+  });
   await assertPayrollUnlockedForDates(
     prisma,
     args.organizationId,
@@ -896,7 +1078,18 @@ export const consumeCompOffForLeave = async (args: {
       throw new HttpError(409, "Comp-off can only be consumed for approved leave.");
     }
 
-    const neededMinor = parseUnits(request.dayCount);
+    // Approval already spends credits; only leave approved before that existed has none.
+    const existing = await tx.compOffUsage.findMany({
+      where: { organizationId: args.organizationId, leaveRequestId: request.id },
+      select: { compOffCreditId: true },
+    });
+    if (existing.length) {
+      return {
+        consumedCreditIds: existing.map((usage) => usage.compOffCreditId),
+        leaveRequestId: request.id,
+      };
+    }
+
     const credits = await tx.compOffCredit.findMany({
       where: {
         organizationId: args.organizationId,
@@ -905,38 +1098,32 @@ export const consumeCompOffForLeave = async (args: {
         status: "available",
         ...(args.compOffCreditIds?.length ? { id: { in: args.compOffCreditIds } } : {}),
       },
-      orderBy: [{ sourceWorkDate: "asc" }],
+      select: { amount: true, consumedAmount: true },
     });
-
     const totalAvailable = credits.reduce((sum, credit) => {
       const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
       return sum + Math.max(0, available);
     }, 0);
-    if (totalAvailable < neededMinor) {
+    if (totalAvailable < parseUnits(request.dayCount)) {
       throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
     }
 
-    let remaining = neededMinor;
-    const consumedIds: string[] = [];
-    for (const credit of credits) {
-      if (remaining <= 0) break;
-      const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
-      if (available <= 0) continue;
-      const take = Math.min(available, remaining);
-      const newConsumed = formatUnits(parseUnits(credit.consumedAmount) + take);
-      const fullyConsumed = parseUnits(newConsumed) >= parseUnits(credit.amount);
-      await tx.compOffCredit.update({
-        where: { id: credit.id },
-        data: {
-          consumedAmount: newConsumed,
-          status: fullyConsumed ? "consumed" : "available",
-        },
-      });
-      consumedIds.push(credit.id);
-      remaining -= take;
-    }
-
-    return { consumedCreditIds: consumedIds, leaveRequestId: request.id };
+    await consumeCompOffCredits(tx, {
+      organizationId: args.organizationId,
+      membershipId: request.membershipId,
+      leaveTypeId: request.leaveTypeId,
+      leaveRequestId: request.id,
+      dayCount: request.dayCount,
+      creditIds: args.compOffCreditIds,
+    });
+    const usages = await tx.compOffUsage.findMany({
+      where: { organizationId: args.organizationId, leaveRequestId: request.id },
+      select: { compOffCreditId: true },
+    });
+    return {
+      consumedCreditIds: usages.map((usage) => usage.compOffCreditId),
+      leaveRequestId: request.id,
+    };
   });
 };
 

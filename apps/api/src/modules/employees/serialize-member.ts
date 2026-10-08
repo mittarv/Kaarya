@@ -242,6 +242,7 @@ export const serializeMember = (
       code: string;
       startTime: string;
       endTime: string;
+      workingDays?: unknown;
     } | null;
     profile: EmployeeProfileRow | null;
     moduleAccess: Array<{ moduleId: string; allowed: boolean }>;
@@ -273,6 +274,21 @@ export const serializeMember = (
         email: membership.reportsTo.user.email,
       }
     : null;
+  const workingDays = Array.isArray(membership.shiftType?.workingDays)
+    ? membership.shiftType.workingDays.filter(
+        (day): day is number => typeof day === "number" && day >= 0 && day <= 6,
+      )
+    : [];
+  const shift = membership.shiftType
+    ? {
+        id: membership.shiftType.id,
+        name: membership.shiftType.name,
+        code: membership.shiftType.code,
+        startTime: membership.shiftType.startTime,
+        endTime: membership.shiftType.endTime,
+        workingDays,
+      }
+    : null;
   const result = {
     id: membership.user.id,
     membershipId: membership.id,
@@ -293,24 +309,8 @@ export const serializeMember = (
     designationId: membership.designationId,
     salaryGradeId: membership.salaryGradeId,
     shiftTypeId: membership.shiftTypeId ?? null,
-    shift: membership.shiftType
-      ? {
-          id: membership.shiftType.id,
-          name: membership.shiftType.name,
-          code: membership.shiftType.code,
-          startTime: membership.shiftType.startTime,
-          endTime: membership.shiftType.endTime,
-        }
-      : null,
-    shiftType: membership.shiftType
-      ? {
-          id: membership.shiftType.id,
-          name: membership.shiftType.name,
-          code: membership.shiftType.code,
-          startTime: membership.shiftType.startTime,
-          endTime: membership.shiftType.endTime,
-        }
-      : null,
+    shift,
+    shiftType: shift,
     reportsToMembershipId: membership.reportsToMembershipId ?? null,
     reportsTo: manager,
     department: membership.department
@@ -337,14 +337,10 @@ export const serializeMember = (
   };
   if (sensitivity?.policies.length) {
     const maskedFields = applyFieldMasking(result as Record<string, unknown>, sensitivity.policies);
-    const revealRequiresReasonFields = sensitivity.policies
-      .filter((policy) => policy.sensitive && policy.revealRequiresReason)
-      .map((policy) => policy.key);
     return {
       ...result,
       updatedAt: membership.updatedAt?.toISOString() ?? null,
       maskedFields,
-      revealRequiresReasonFields,
     };
   }
   return { ...result, updatedAt: membership.updatedAt?.toISOString() ?? null };

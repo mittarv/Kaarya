@@ -59,6 +59,30 @@ describe("combineMemberPermissions", () => {
     }
   });
 
+  it("does not give a member finance access unless the job title grants it", () => {
+    const granted = combineMemberPermissions({
+      roleSlug: "member",
+      rolePermissions: ["compensation.view", "reimbursement.claims.finance_approve"],
+      designationName: "Engineer",
+      designationPermissions: ["people.read"],
+    });
+    expect(granted).not.toContain("compensation.view");
+    expect(granted).not.toContain("reimbursement.claims.finance_approve");
+    expect(granted).toContain("compensation.self.view");
+  });
+
+  it("keeps finance access when the job title grants it", () => {
+    const granted = combineMemberPermissions({
+      roleSlug: "member",
+      rolePermissions: [],
+      designationName: "Accountant",
+      designationPermissions: ["compensation.view", "reimbursement.disbursement.manage"],
+    });
+    expect(granted).toContain("compensation.view");
+    expect(granted).toContain("reimbursement.disbursement.manage");
+    expect(granted).not.toContain("reimbursement.claims.review");
+  });
+
   it("keeps a member on job-title grants alone", () => {
     const granted = combineMemberPermissions({
       roleSlug: "member",

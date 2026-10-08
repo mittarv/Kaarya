@@ -715,13 +715,12 @@ export default function OrgExitManagementPage({
     }
   };
 
-  // Reorder Fields
-  const handleMoveField = async (index: number, direction: "up" | "down") => {
-    const newIdx = direction === "up" ? index - 1 : index + 1;
-    if (newIdx < 0 || newIdx >= fieldDefs.length) return;
+  const reorderFields = async (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || to >= fieldDefs.length) return;
     const reordered = [...fieldDefs];
-    const [moved] = reordered.splice(index, 1);
-    reordered.splice(newIdx, 0, moved);
+    const [moved] = reordered.splice(from, 1);
+    if (!moved) return;
+    reordered.splice(to, 0, moved);
     setFieldDefs(reordered);
     try {
       await api<{ success: true; message: string }>("/api/org/exit/field-definitions/reorder", {
@@ -2030,8 +2029,8 @@ export default function OrgExitManagementPage({
               <SlidersHorizontal size={32} strokeWidth={1.5} aria-hidden />
               <strong>No custom exit fields</strong>
               <span>
-                Custom fields let you capture handover data, reasons, or survey feedback during
-                exit processing.
+                Custom fields let you capture handover data, reasons, or survey feedback during exit
+                processing.
               </span>
             </div>
           ) : (
@@ -2056,7 +2055,9 @@ export default function OrgExitManagementPage({
                       type="button"
                       className="exit-field-toggle"
                       aria-expanded={open}
-                      onClick={() => setOpenFieldId((current) => (current === field.id ? null : field.id))}
+                      onClick={() =>
+                        setOpenFieldId((current) => (current === field.id ? null : field.id))
+                      }
                     >
                       <ChevronDown size={16} className="exit-field-chevron" aria-hidden />
                       <span className="exit-field-toggle-copy">
@@ -2113,7 +2114,7 @@ export default function OrgExitManagementPage({
                                 className="field-reorder-btn"
                                 title="Move up"
                                 disabled={idx === 0}
-                                onClick={() => void handleMoveField(idx, "up")}
+                                onClick={() => void reorderFields(idx, idx - 1)}
                               >
                                 <ArrowUp size={13} />
                               </button>
@@ -2122,7 +2123,7 @@ export default function OrgExitManagementPage({
                                 className="field-reorder-btn"
                                 title="Move down"
                                 disabled={idx === fieldDefs.length - 1}
-                                onClick={() => void handleMoveField(idx, "down")}
+                                onClick={() => void reorderFields(idx, idx + 1)}
                               >
                                 <ArrowDown size={13} />
                               </button>
@@ -2326,7 +2327,9 @@ export default function OrgExitManagementPage({
               <div className="exit-notice-panel-head">
                 <div>
                   <h3>Notice period</h3>
-                  <p>Separation notice used when an employee type does not have its own duration.</p>
+                  <p>
+                    Separation notice used when an employee type does not have its own duration.
+                  </p>
                 </div>
               </div>
 
@@ -2517,36 +2520,32 @@ export default function OrgExitManagementPage({
                   </div>
 
                   <div className="clearance-item-fields">
-                    <label className="clearance-item-heading">
-                      <span>Heading</span>
-                      <input
-                        type="text"
-                        className="clearance-item-title-input"
-                        value={item.title}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTemplateItems((prev) =>
-                            prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
-                          );
-                        }}
-                        placeholder="Hardware & Assets Return"
-                      />
-                    </label>
-                    <label className="clearance-item-description">
-                      <span>Description</span>
-                      <input
-                        type="text"
-                        className="clearance-item-desc-input"
-                        value={item.description || ""}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setTemplateItems((prev) =>
-                            prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
-                          );
-                        }}
-                        placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
-                      />
-                    </label>
+                    <input
+                      type="text"
+                      className="clearance-item-title-input"
+                      aria-label="Task title"
+                      value={item.title}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTemplateItems((prev) =>
+                          prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
+                        );
+                      }}
+                      placeholder="Hardware & Assets Return"
+                    />
+                    <input
+                      type="text"
+                      className="clearance-item-desc-input"
+                      aria-label="Task details"
+                      value={item.description || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setTemplateItems((prev) =>
+                          prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
+                        );
+                      }}
+                      placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
+                    />
                   </div>
 
                   <div className="clearance-item-aside">

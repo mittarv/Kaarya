@@ -61,7 +61,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     sensitivityLevel: "sensitive",
     maskPattern: "full",
     maskFirstN: "2",
-    revealRequiresReason: false,
   });
   const [pendingDeleteFieldId, setPendingDeleteFieldId] = useState<string | null>(null);
   const [deletingField, setDeletingField] = useState(false);
@@ -106,7 +105,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               sensitivityLevel: row.sensitivityLevel,
               maskPattern: row.maskPattern,
               maskFirstN: firstN,
-              revealRequiresReason: row.revealRequiresReason,
             };
           }),
         }),
@@ -139,7 +137,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
             customForm.maskPattern === "firstN"
               ? Number.parseInt(customForm.maskFirstN, 10) || 2
               : null,
-          revealRequiresReason: customForm.revealRequiresReason,
         }),
       });
       await load();
@@ -151,7 +148,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         sensitivityLevel: "sensitive",
         maskPattern: "full",
         maskFirstN: "2",
-        revealRequiresReason: false,
       });
       showSuccess("Custom field created.");
     } catch (err) {
@@ -243,7 +239,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                 <th className="col-pattern">Mask pattern</th>
                 <th className="col-firstn text-center">First N</th>
                 <th className="col-preview">Preview</th>
-                <th className="col-reason text-center">Reason on...</th>
               </tr>
             </thead>
             <tbody>
@@ -328,18 +323,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                     <span className="settings-preview-pill">
                       {row.sensitive ? previewMask(row.maskPattern, row.maskFirstN) : "unmasked"}
                     </span>
-                  </td>
-                  <td className="col-reason text-center">
-                    <input
-                      type="checkbox"
-                      className="settings-checkbox"
-                      checked={row.revealRequiresReason}
-                      disabled={!canManage || !row.sensitive}
-                      onChange={(event) =>
-                        setRow(row.key, { revealRequiresReason: event.target.checked })
-                      }
-                      aria-label={`${row.label} reason on reveal`}
-                    />
                   </td>
                 </tr>
               ))}

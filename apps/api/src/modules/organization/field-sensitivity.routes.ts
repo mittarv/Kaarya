@@ -41,7 +41,6 @@ const updateSchema = z.object({
       sensitivityLevel: sensitivityLevelSchema,
       maskPattern: maskPatternSchema,
       maskFirstN: z.coerce.number().int().min(1).max(32).optional().nullable(),
-      revealRequiresReason: z.boolean(),
     }),
   ),
 });
@@ -99,14 +98,12 @@ router.put(
             sensitivityLevel: row.sensitivityLevel,
             maskPattern: row.maskPattern,
             maskFirstN: row.maskFirstN ?? null,
-            revealRequiresReason: row.revealRequiresReason,
           },
           update: {
             sensitive: row.sensitive,
             sensitivityLevel: row.sensitivityLevel,
             maskPattern: row.maskPattern,
             maskFirstN: row.maskFirstN ?? null,
-            revealRequiresReason: row.revealRequiresReason,
           },
         }),
       ),
@@ -119,7 +116,6 @@ router.put(
         sensitivityLevel: row.sensitivityLevel,
         maskPattern: row.maskPattern,
         maskFirstN: row.maskFirstN ?? null,
-        revealRequiresReason: row.revealRequiresReason,
       };
       const diff = snapshotDiff(
         before
@@ -128,7 +124,6 @@ router.put(
               sensitivityLevel: before.sensitivityLevel,
               maskPattern: before.maskPattern,
               maskFirstN: before.maskFirstN,
-              revealRequiresReason: before.revealRequiresReason,
             }
           : {},
         after,
@@ -169,7 +164,6 @@ const customFieldSchema = z.object({
   sensitivityLevel: sensitivityLevelSchema.optional(),
   maskPattern: maskPatternSchema.optional(),
   maskFirstN: z.number().int().min(1).max(32).optional().nullable(),
-  revealRequiresReason: z.boolean().optional(),
 });
 
 router.post(
@@ -204,7 +198,6 @@ router.post(
         sensitivityLevel: parsed.data.sensitivityLevel ?? "sensitive",
         maskPattern: parsed.data.maskPattern ?? "full",
         maskFirstN: parsed.data.maskFirstN ?? null,
-        revealRequiresReason: parsed.data.revealRequiresReason ?? false,
       },
     });
     await writeAuditLog(prisma, {
@@ -252,9 +245,6 @@ router.patch(
         ...(parsed.data.sensitivityLevel ? { sensitivityLevel: parsed.data.sensitivityLevel } : {}),
         ...(parsed.data.maskPattern ? { maskPattern: parsed.data.maskPattern } : {}),
         ...(parsed.data.maskFirstN !== undefined ? { maskFirstN: parsed.data.maskFirstN } : {}),
-        ...(parsed.data.revealRequiresReason !== undefined
-          ? { revealRequiresReason: parsed.data.revealRequiresReason }
-          : {}),
       },
     });
     await writeAuditLog(prisma, {
