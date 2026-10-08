@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { previewCompensation, roundMoney } from "./salary-structure-preview";
+import { fixedTemplateCtc, previewCompensation, roundMoney } from "./salary-structure-preview";
 
 describe("salary-structure-preview", () => {
   it("rounds half-up to 2dp", () => {
@@ -159,5 +159,58 @@ describe("salary-structure-preview", () => {
     assert.equal(result.ok, false);
     if (result.ok) return;
     assert.equal(result.code, "invalid_ctc");
+  });
+
+  it("works out the CTC of a template made only of fixed amounts", () => {
+    const fixedLines = [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning" as const,
+        calculationMethod: "fixed" as const,
+        amount: 400_000,
+        sortOrder: 1,
+      },
+      {
+        componentId: "hra",
+        componentName: "HRA",
+        componentType: "earning" as const,
+        calculationMethod: "percent_of_component" as const,
+        percent: 50,
+        referenceComponentId: "basic",
+        sortOrder: 2,
+      },
+      {
+        componentId: "epf",
+        componentName: "Employer PF",
+        componentType: "employer_contribution" as const,
+        calculationMethod: "fixed" as const,
+        amount: 21_600,
+        sortOrder: 3,
+      },
+      {
+        componentId: "pt",
+        componentName: "Professional tax",
+        componentType: "deduction" as const,
+        calculationMethod: "fixed" as const,
+        amount: 2_400,
+        sortOrder: 4,
+      },
+    ];
+    assert.equal(fixedTemplateCtc(fixedLines), 621_600);
+    assert.equal(
+      fixedTemplateCtc([
+        ...fixedLines,
+        {
+          componentId: "special",
+          componentName: "Special allowance",
+          componentType: "earning",
+          calculationMethod: "remaining_of_ctc",
+          sortOrder: 5,
+        },
+      ]),
+      null,
+    );
+    assert.equal(fixedTemplateCtc([]), null);
   });
 });

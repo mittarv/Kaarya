@@ -1,0 +1,456 @@
+import type { PreviewLineInput } from "./salary-structure-preview";
+
+export type ComponentType = "earning" | "deduction" | "employer_contribution";
+export type CalcMethod = "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
+export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly";
+
+export type SalaryComponent = {
+  id: string;
+  name: string;
+  code: string | null;
+  componentType: ComponentType;
+  calculationMethod: CalcMethod;
+  defaultPercent: string | null;
+  defaultAmount: string | null;
+  taxable: boolean;
+  payFrequency: PayFrequency;
+  status: string;
+  sortOrder: number;
+  description: string | null;
+};
+
+export type TemplateLine = {
+  id?: string;
+  componentId: string;
+  calculationMethod: CalcMethod;
+  percent: string | null;
+  amount: string | null;
+  referenceComponentId: string | null;
+  sortOrder: number;
+  component?: {
+    id: string;
+    name: string;
+    componentType: string;
+    status: string;
+    payFrequency?: string;
+  };
+};
+
+export type SalaryTemplate = {
+  id: string;
+  name: string;
+  description: string | null;
+  status: string;
+  currency: string;
+  version: number;
+  lineCount: number;
+  lines?: TemplateLine[];
+};
+
+export type CompensationLine = {
+  componentName: string;
+  componentType: string;
+  annualAmount: string | number;
+  taxable: boolean;
+  payFrequency?: string;
+};
+
+export type Compensation = {
+  id: string;
+  membershipId: string;
+  templateId: string;
+  templateName: string;
+  templateVersion?: number | null;
+  annualCtc: string;
+  currency: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: string;
+  changeReason: string | null;
+  employee?: { name: string | null; email: string | null; employeeNumber: string | null };
+  lines?: CompensationLine[];
+};
+
+export type EmployeeOption = {
+  membershipId: string;
+  firstName: string | null;
+  lastName: string | null;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  employeeNumber: string | null;
+  designation: string | null;
+  department: string | null;
+};
+
+export type FormTemplateLine = {
+  componentId: string;
+  calculationMethod: CalcMethod;
+  percent: string;
+  amount: string;
+  referenceComponentId: string;
+  componentName?: string;
+  componentType?: ComponentType;
+  componentStatus?: string;
+  payFrequency?: PayFrequency;
+};
+
+/** Display order: what makes up CTC first, then what is taken out of pay. */
+export const COMPONENT_TYPE_ORDER: ComponentType[] = [
+  "earning",
+  "employer_contribution",
+  "deduction",
+];
+
+export const COMPONENT_TYPE_INFO: Record<
+  ComponentType,
+  { label: string; plural: string; hint: string; examples: string }
+> = {
+  earning: {
+    label: "Earning",
+    plural: "Earnings",
+    hint: "Paid to the employee. Counts towards CTC.",
+    examples: "Basic, HRA, Special allowance",
+  },
+  employer_contribution: {
+    label: "Employer contribution",
+    plural: "Employer contributions",
+    hint: "Paid by the company on the employee's behalf. Counts towards CTC but is not paid out.",
+    examples: "Employer PF, Gratuity, Health insurance",
+  },
+  deduction: {
+    label: "Deduction",
+    plural: "Deductions",
+    hint: "Taken out of the employee's pay. Does not change CTC.",
+    examples: "Employee PF, Professional tax",
+  },
+};
+
+const titleCase = (value: string) =>
+  value
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join(" ");
+
+/** Type details for display; types the UI does not know yet get a readable name. */
+export const componentTypeInfo = (type: string) =>
+  COMPONENT_TYPE_INFO[type as ComponentType] ?? {
+    label: titleCase(type),
+    plural: titleCase(type),
+    hint: "",
+    examples: "",
+  };
+
+export const METHOD_INFO: Record<CalcMethod, { label: string; hint: string }> = {
+  percent_of_ctc: {
+    label: "Percentage of CTC",
+    hint: "e.g. Basic is 50% of CTC",
+  },
+  percent_of_component: {
+    label: "Percentage of another component",
+    hint: "e.g. HRA is 40% of Basic",
+  },
+  fixed: {
+    label: "Fixed amount per year",
+    hint: "e.g. Professional tax is 2,400 a year",
+  },
+  remaining_of_ctc: {
+    label: "Balance of CTC",
+    hint: "e.g. Special allowance gets whatever is left",
+  },
+};
+
+export const PAY_FREQUENCY_INFO: Record<
+  PayFrequency,
+  { label: string; per: string; perYear: number }
+> = {
+  monthly: { label: "Every month", per: "a month", perYear: 12 },
+  quarterly: { label: "Every quarter", per: "a quarter", perYear: 4 },
+  half_yearly: { label: "Every 6 months", per: "every 6 months", perYear: 2 },
+  yearly: { label: "Once a year", per: "a year", perYear: 1 },
+};
+
+export const PAY_FREQUENCY_ORDER: PayFrequency[] = [
+  "monthly",
+  "quarterly",
+  "half_yearly",
+  "yearly",
+];
+
+export const asPayFrequency = (value: string | null | undefined): PayFrequency =>
+  value === "quarterly" || value === "half_yearly" || value === "yearly" ? value : "monthly";
+
+export const METHOD_ORDER: CalcMethod[] = [
+  "percent_of_ctc",
+  "percent_of_component",
+  "fixed",
+  "remaining_of_ctc",
+];
+
+export const asComponentType = (value: string | undefined): ComponentType | undefined =>
+  value === "earning" || value === "deduction" || value === "employer_contribution"
+    ? value
+    : undefined;
+
+const localeFor = (currency: string) => (currency.toUpperCase() === "INR" ? "en-IN" : undefined);
+
+const toNumber = (value: string | number | null | undefined): number | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Currency amount for display. Values the API masked (non-numeric strings) are
+ * shown as they came.
+ */
+export const formatAmount = (
+  value: string | number | null | undefined,
+  currency: string,
+  { whole = false }: { whole?: boolean } = {},
+): string => {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = toNumber(value);
+  if (n === null) return String(value);
+  const fractionDigits = whole || Number.isInteger(n) ? 0 : 2;
+  try {
+    return new Intl.NumberFormat(localeFor(currency), {
+      style: "currency",
+      currency: currency.toUpperCase() || "INR",
+      currencyDisplay: "narrowSymbol",
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    }).format(whole ? Math.round(n) : n);
+  } catch {
+    return `${currency} ${n.toLocaleString(undefined, { maximumFractionDigits: fractionDigits })}`;
+  }
+};
+
+/** What one payout comes to, e.g. "₹20,000 a month" or "₹1,00,000 a year". */
+export const formatPayout = (
+  annual: string | number | null | undefined,
+  frequency: string | null | undefined,
+  currency: string,
+) => {
+  const n = toNumber(annual);
+  if (n === null) return annual === null || annual === undefined ? "—" : String(annual);
+  const info = PAY_FREQUENCY_INFO[asPayFrequency(frequency)];
+  return `${formatAmount(n / info.perYear, currency, { whole: true })} ${info.per}`;
+};
+
+export const formatMonthly = (annual: string | number | null | undefined, currency: string) => {
+  const n = toNumber(annual);
+  if (n === null) return annual === null || annual === undefined ? "—" : String(annual);
+  return formatAmount(n / 12, currency, { whole: true });
+};
+
+/** Plain number with local digit grouping (8,00,000 for INR). */
+export const formatPlainNumber = (value: number, currency: string) =>
+  value.toLocaleString(localeFor(currency), { maximumFractionDigits: 2 });
+
+export const currencySymbol = (currency: string) => {
+  try {
+    return (
+      new Intl.NumberFormat(localeFor(currency), {
+        style: "currency",
+        currency: currency.toUpperCase() || "INR",
+        currencyDisplay: "narrowSymbol",
+      })
+        .formatToParts(0)
+        .find((part) => part.type === "currency")?.value ?? currency
+    );
+  } catch {
+    return currency;
+  }
+};
+
+const trimDecimals = (value: number) => String(Number(value.toFixed(2)));
+
+/** "8 lakh", "1.2 crore", "75 thousand" — helps people check they typed the right number of zeros. */
+export const amountInWords = (value: number, currency: string): string => {
+  if (!Number.isFinite(value) || value < 1000) return "";
+  if (currency.toUpperCase() === "INR") {
+    if (value >= 10_000_000) return `${trimDecimals(value / 10_000_000)} crore`;
+    if (value >= 100_000) return `${trimDecimals(value / 100_000)} lakh`;
+    return `${trimDecimals(value / 1000)} thousand`;
+  }
+  if (value >= 1_000_000) return `${trimDecimals(value / 1_000_000)} million`;
+  return `${trimDecimals(value / 1000)} thousand`;
+};
+
+export const compactAmount = (value: number, currency: string) => {
+  try {
+    return new Intl.NumberFormat(localeFor(currency), {
+      style: "currency",
+      currency: currency.toUpperCase() || "INR",
+      currencyDisplay: "narrowSymbol",
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(value);
+  } catch {
+    return formatAmount(value, currency);
+  }
+};
+
+/** Quick sample CTC values offered as one-click chips. */
+export const sampleCtcSuggestions = (currency: string): number[] =>
+  currency.toUpperCase() === "INR"
+    ? [300_000, 600_000, 1_200_000, 2_400_000]
+    : [30_000, 60_000, 120_000, 240_000];
+
+export const describeRule = (
+  line: {
+    calculationMethod: CalcMethod;
+    percent?: string | null;
+    amount?: string | null;
+    referenceComponentId?: string | null;
+  },
+  currency: string,
+  nameOf: (componentId: string) => string | undefined,
+): string => {
+  switch (line.calculationMethod) {
+    case "percent_of_ctc":
+      return line.percent ? `${line.percent}% of CTC` : "A percentage of CTC";
+    case "percent_of_component": {
+      const base = line.referenceComponentId ? nameOf(line.referenceComponentId) : undefined;
+      if (!line.percent)
+        return base ? `A percentage of ${base}` : "A percentage of another component";
+      return `${line.percent}% of ${base ?? "another component"}`;
+    }
+    case "fixed":
+      return line.amount
+        ? `${formatAmount(line.amount, currency)} a year`
+        : "A fixed yearly amount";
+    case "remaining_of_ctc":
+      return "Balance of CTC";
+    default:
+      return line.calculationMethod;
+  }
+};
+
+export const formatDisplayDate = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const date = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export const localIsoDate = (date: Date) =>
+  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+export const firstOfNextMonthIso = (from: Date = new Date()) =>
+  localIsoDate(new Date(from.getFullYear(), from.getMonth() + 1, 1));
+
+export const mapTemplateLinesToForm = (lines: TemplateLine[] | undefined): FormTemplateLine[] =>
+  (lines ?? []).map((line) => ({
+    componentId: line.componentId,
+    calculationMethod: line.calculationMethod,
+    percent: line.percent ?? "",
+    amount: line.amount ?? "",
+    referenceComponentId: line.referenceComponentId ?? "",
+    componentName: line.component?.name,
+    componentType: asComponentType(line.component?.componentType),
+    componentStatus: line.component?.status,
+    payFrequency: asPayFrequency(line.component?.payFrequency),
+  }));
+
+export const linesToPreviewInputs = (
+  lines: FormTemplateLine[],
+  catalog: SalaryComponent[],
+): PreviewLineInput[] => {
+  const byId = new Map(catalog.map((c) => [c.id, c]));
+  return lines
+    .filter((line) => line.componentId)
+    .map((line, index) => {
+      const component = byId.get(line.componentId);
+      const componentType = component?.componentType ?? line.componentType ?? "earning";
+      const status = component?.status ?? line.componentStatus;
+      const baseName = component?.name ?? line.componentName ?? "Component";
+      return {
+        componentId: line.componentId,
+        componentName: status === "inactive" ? `${baseName} (inactive)` : baseName,
+        componentType,
+        calculationMethod: line.calculationMethod,
+        percent: line.percent ? Number(line.percent) : null,
+        amount: line.amount ? Number(line.amount) : null,
+        referenceComponentId: line.referenceComponentId || null,
+        payFrequency: component?.payFrequency ?? line.payFrequency ?? "monthly",
+        sortOrder: index,
+      };
+    });
+};
+
+export type PeriodicPayout = {
+  componentName: string;
+  componentType: string;
+  annualAmount: number;
+  payFrequency: PayFrequency;
+};
+
+export type BreakupTotals = {
+  earnings: number;
+  employer: number;
+  deductions: number;
+  ctc: number;
+  takeHome: number;
+  /** Paid every month: the yearly amounts of monthly components divided by 12. */
+  monthly: { earnings: number; employer: number; deductions: number; takeHome: number };
+  /** Components paid less often than monthly, such as a yearly bonus. */
+  periodic: PeriodicPayout[];
+};
+
+export const breakupTotals = (
+  lines: Array<{
+    componentType: string;
+    annualAmount: string | number;
+    componentName?: string;
+    payFrequency?: string | null;
+  }>,
+): BreakupTotals | null => {
+  let earnings = 0;
+  let employer = 0;
+  let deductions = 0;
+  const monthly = { earnings: 0, employer: 0, deductions: 0, takeHome: 0 };
+  const periodic: PeriodicPayout[] = [];
+  for (const line of lines) {
+    const amount = toNumber(line.annualAmount);
+    if (amount === null) return null;
+    const frequency = asPayFrequency(line.payFrequency);
+    const key =
+      line.componentType === "earning"
+        ? "earnings"
+        : line.componentType === "employer_contribution"
+          ? "employer"
+          : "deductions";
+    if (key === "earnings") earnings += amount;
+    else if (key === "employer") employer += amount;
+    else deductions += amount;
+    if (frequency === "monthly") monthly[key] += amount / 12;
+    else if (amount > 0) {
+      periodic.push({
+        componentName: line.componentName ?? "Component",
+        componentType: line.componentType,
+        annualAmount: amount,
+        payFrequency: frequency,
+      });
+    }
+  }
+  monthly.takeHome = monthly.earnings - monthly.deductions;
+  return {
+    earnings,
+    employer,
+    deductions,
+    ctc: earnings + employer,
+    takeHome: earnings - deductions,
+    monthly,
+    periodic,
+  };
+};
