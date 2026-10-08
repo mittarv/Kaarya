@@ -563,6 +563,7 @@ export type CompOffRequest = {
   decisionNote: string | null;
   cancelledAt: string | null;
   createdAt: string;
+  proof: { fileName: string; mimeType: string | null; fileSize: number | null } | null;
   membership?: {
     id: string;
     employeeNumber: string | null;

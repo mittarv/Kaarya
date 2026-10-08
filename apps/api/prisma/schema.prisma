@@ -97,6 +97,11 @@ model CompOffRequest {
   decisionNote           String?              @db.VarChar(500)
   cancelledAt            DateTime?
   compOffCreditId        String?              @unique
+  /// Optional proof of the work (PDF/JPG/PNG) kept in blob storage.
+  proofStorageKey        String?              @db.VarChar(64)
+  proofFileName          String?              @db.VarChar(255)
+  proofMimeType          String?              @db.VarChar(100)
+  proofFileSize          Int?
   createdAt              DateTime             @default(now())
   updatedAt              DateTime             @updatedAt
 

@@ -4,6 +4,10 @@ import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import {
+  singleDocumentUpload,
+  type SingleDocumentUpload,
+} from "../../lib/single-document-upload.js";
+import {
   requireAnyPermission,
   requireAuth,
   requirePermission,
@@ -19,6 +23,16 @@ import {
 import { serializeCompOffRequest, serializeCompOffSummary } from "./serialize-comp-off.js";
 
 const router = Router();
+
+type CompOffProofRequest = AuthedRequest & { compOffProof?: SingleDocumentUpload };
+
+const parseCompOffProofUpload = singleDocumentUpload<CompOffProofRequest>({
+  fieldNames: ["proof", "document"],
+  noun: "proof",
+  attach: (req, upload) => {
+    req.compOffProof = upload;
+  },
+});
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
@@ -152,6 +166,61 @@ router.post(
       ...parsed.values,
     });
     res.status(201).json({ success: true, data: serializeCompOffRequest(row) });
+  }),
+);
+
+/** POST /api/org/leave/comp-off/requests/:id/proof — attach proof to your own pending request. */
+router.post(
+  "/requests/:id/proof",
+  requireAuth,
+  requireAnyPermission("leave.create", "space.view"),
+  parseCompOffProofUpload,
+  runAsync(async (req: CompOffProofRequest, res) => {
+    if (!req.membershipId || !req.compOffProof) {
+      res.status(404).json({ success: false, message: COMP_OFF_MESSAGES.notFound });
+      return;
+    }
+    const row = await compOffService.attachCompOffProof({
+      organizationId: req.organizationId!,
+      requestId: paramId(req.params.id),
+      membershipId: req.membershipId,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      upload: req.compOffProof,
+    });
+    res.json({ success: true, data: serializeCompOffRequest(row) });
+  }),
+);
+
+/**
+ * GET /api/org/leave/comp-off/requests/:id/proof
+ * Readable by the requester and by anyone whose leave.view or leave.approve scope covers them.
+ */
+router.get(
+  "/requests/:id/proof",
+  requireAuth,
+  requireAnyPermission("leave.view", "leave.approve", "leave.create", "space.view"),
+  runAsync(async (req, res) => {
+    const row = await compOffService.getCompOffRequest(req.organizationId!, paramId(req.params.id));
+    if (!row) {
+      res.status(404).json({ success: false, message: COMP_OFF_MESSAGES.notFound });
+      return;
+    }
+    let allowed = Boolean(req.membershipId) && row.membershipId === req.membershipId;
+    for (const permission of ["leave.view", "leave.approve"] as const) {
+      if (allowed || !req.permissions?.includes(permission)) continue;
+      const scoped = await membershipIdsForScope(req, permission);
+      allowed = !scoped || scoped.includes(row.membershipId);
+    }
+    if (!allowed) {
+      res.status(404).json({ success: false, message: COMP_OFF_MESSAGES.notFound });
+      return;
+    }
+    const file = await compOffService.readCompOffProof(row);
+    res.setHeader("Content-Type", file.mime);
+    res.setHeader("Content-Disposition", `inline; filename="${file.fileName.replace(/"/g, "")}"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.send(file.body);
   }),
 );
 

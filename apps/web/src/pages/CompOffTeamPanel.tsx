@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Search, X } from "lucide-react";
+import { Check, Paperclip, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { openCompOffProof } from "../lib/comp-off-proof";
 import {
   COMP_OFF_STATE_LABELS,
   COMP_OFF_STATUS_LABELS,
@@ -201,7 +202,7 @@ export default function CompOffTeamPanel({
           <input
             type="text"
             value={filters.query}
-            placeholder="Search by employee, ID, department or reason..."
+            placeholder="Search by employee, ID, department or remarks..."
             aria-label="Search comp-off requests"
             onChange={(event) => setFilters((c) => ({ ...c, query: event.target.value }))}
           />
@@ -309,7 +310,8 @@ export default function CompOffTeamPanel({
                 <th>Worked on</th>
                 <th>Duration</th>
                 <th>Attendance that day</th>
-                <th>Reason</th>
+                <th>Remarks</th>
+                <th>Proof</th>
                 <th>Requested on</th>
                 {showReview ? (
                   <>
@@ -369,6 +371,27 @@ export default function CompOffTeamPanel({
                     </td>
                     <td className="la-reason-cell" title={row.reason}>
                       {row.reason}
+                    </td>
+                    <td>
+                      {row.proof ? (
+                        <button
+                          type="button"
+                          className="la-link-btn"
+                          title={row.proof.fileName}
+                          onClick={() => {
+                            openCompOffProof(row.id).catch((err: unknown) =>
+                              showError(
+                                err instanceof Error ? err.message : "Could not open the proof.",
+                              ),
+                            );
+                          }}
+                        >
+                          <Paperclip size={14} aria-hidden />
+                          View
+                        </button>
+                      ) : (
+                        <span className="la-date-sub">—</span>
+                      )}
                     </td>
                     <td>{formatDay(row.createdAt)}</td>
                     {showReview ? (
