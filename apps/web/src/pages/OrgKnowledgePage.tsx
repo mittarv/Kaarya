@@ -3514,12 +3514,3 @@ function PolicyNameField({ value, onChange }: { value: string; onChange: (next: 
     </div>
   );
 }
-
-function CalloutBanner({ title, body }: { title: string; body: string }) {
-  return (
-    <div className="callout" role="status">
-      <strong>{title}</strong>
-      <p>{body}</p>
-    </div>
-  );
-}
