@@ -248,17 +248,6 @@ export default function OrgMyReimbursementPage() {
     setPage(1);
   }, [statusFilter, typeFilter, fromDate, toDate]);
 
-  const openDetail = async (id: string) => {
-    try {
-      const res = await api<{ success: true; data: Claim }>(
-        `/api/org/me/reimbursement-claims/${id}`,
-      );
-      setDetail(res.data);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not load reimbursement.");
-    }
-  };
-
   const submitClaim = async () => {
     // --- Client-side validation before touching the server ---
     const category = categories.find((c) => c.id === form.categoryId);

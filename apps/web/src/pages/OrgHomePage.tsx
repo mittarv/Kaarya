@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
-  UserMinus,
   UserPlus,
   X,
 } from "lucide-react";
