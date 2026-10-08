@@ -37,7 +37,6 @@ const FEATURE_LABELS: Record<string, string> = {
   team_attendance: "Attendance Tracking",
   approvals: "Approvals",
   knowledge_base: "Entity Policies",
-  announcements: "Announcements",
   exit_management: "Exit & Resignation",
   salary_structure: "Salary Structure",
   reimbursement: "Reimbursement",
@@ -57,7 +56,6 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   team_attendance: "Monitor daily employee punch logs, shift rules, and regularization requests.",
   approvals: "Review pending employee leave requests and attendance regularizations.",
   knowledge_base: "Publish policy documents, handbook guidelines, and track compliance.",
-  announcements: "Post entity-wide broadcast messages, team news, and updates.",
   exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
   salary_structure: "Configure salary grade templates, allowances, and CTC components.",
   reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
@@ -82,7 +80,6 @@ const SIDEBAR_SECTIONS = [
       "team_attendance",
       "approvals",
       "knowledge_base",
-      "announcements",
       "exit_management",
     ],
   },
@@ -237,36 +234,6 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   "knowledge.export": {
     label: "Export Compliance Logs",
     description: "Download audit-ready policy acknowledgement records",
-  },
-
-  // Announcements
-  "announcements.view": {
-    label: "View Announcements",
-    description: "Read company broadcasts, notices, and entity announcements",
-  },
-  "announcements.create": {
-    label: "Create Announcements",
-    description: "Draft and post new broadcasts to the entity",
-  },
-  "announcements.target": {
-    label: "Target Audience",
-    description: "Filter announcements by department, location, or team",
-  },
-  "announcements.schedule": {
-    label: "Schedule Posts",
-    description: "Schedule broadcasts to automatically publish at future dates",
-  },
-  "announcements.edit": {
-    label: "Edit Announcements",
-    description: "Modify content of active or draft broadcasts",
-  },
-  "announcements.delete": {
-    label: "Recall / Delete",
-    description: "Remove or take down published announcements",
-  },
-  "announcements.stats": {
-    label: "View Reach Analytics",
-    description: "See views, read receipts, and engagement statistics",
   },
 
   // Attendance
@@ -885,7 +852,10 @@ export default function OrgAccessPage({
     }
     const configurableFeatures = uniqueById(
       catalog.features.filter(
-        (feature) => !feature.locked && feature.id !== "cost_revenue_centers",
+        (feature) =>
+          !feature.locked &&
+          feature.id !== "cost_revenue_centers" &&
+          feature.id !== "announcements",
       ),
     );
     const featureMap = new Map(configurableFeatures.map((f) => [f.id, f]));

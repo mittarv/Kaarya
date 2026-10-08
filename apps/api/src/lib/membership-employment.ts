@@ -1,3 +1,4 @@
+import { DEACTIVATED_EMPLOYMENT_STATUS } from "./employee-offboard.js";
 import { badRequest } from "./errors.js";
 import { isEmployeeProfileComplete } from "./profile-completion.js";
 import { Prisma, prisma } from "./prisma.js";
@@ -27,21 +28,27 @@ export const isOperatorOnlyAdmin = (membership: { roleSlug: string; isEmployed: 
 
 /**
  * Shared employment resolution for provision + people edit.
- * Non-admins are employees. Org admins stay operators until already employed
- * or explicitly onboarded with a job title plus an employment field.
+ * Non-admins are employees. Org admins stay operators until they already are
+ * employed or they have a job title, department, employee number, join date,
+ * or employment type. An ended membership stays off the employee menu.
  */
 export const resolveIsEmployed = (input: {
   roleSlug: string;
   existingIsEmployed?: boolean | null;
   designationId?: string | null;
+  departmentId?: string | null;
   employeeNumber?: string | null;
   joinedOn?: string | Date | null;
   employmentType?: string | null;
+  employmentStatus?: string | null;
 }): boolean => {
   if (input.roleSlug !== "org_admin") return true;
+  if (input.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS) return false;
   if (input.existingIsEmployed) return true;
+  const employeeNumber = input.employeeNumber?.trim();
+  const employmentType = input.employmentType?.trim();
   return Boolean(
-    input.designationId && (input.employeeNumber || input.joinedOn || input.employmentType),
+    input.designationId || input.departmentId || employeeNumber || input.joinedOn || employmentType,
   );
 };
 

@@ -52,6 +52,7 @@ import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import {
   employedMembershipFilter,
   markMembershipEmployed,
+  resolveIsEmployed,
 } from "../../lib/membership-employment.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import {
@@ -197,6 +198,27 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
   if (!organization) {
     res.status(404).json({ success: false, message: "Entity not found." });
     return;
+  }
+
+  if (
+    membership &&
+    !membership.isEmployed &&
+    resolveIsEmployed({
+      roleSlug: membership.roleSlug,
+      existingIsEmployed: false,
+      designationId: membership.designationId,
+      departmentId: membership.departmentId,
+      employeeNumber: membership.employeeNumber,
+      joinedOn: membership.joinedOn,
+      employmentType: membership.employmentType,
+      employmentStatus: membership.employmentStatus,
+    })
+  ) {
+    await prisma.membership.update({
+      where: { id: membership.id },
+      data: { isEmployed: true },
+    });
+    membership.isEmployed = true;
   }
 
   const catalog = withCatalog(modules);
