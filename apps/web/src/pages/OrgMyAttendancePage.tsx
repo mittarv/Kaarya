@@ -7,7 +7,6 @@ import { readUser } from "../lib/auth";
 import { formatWorkDate } from "../lib/regularization";
 import type { AttendanceRecord, ShiftType } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
-import MyCompOffPanel from "./MyCompOffPanel";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 
 const ATTENDANCE_STATUSES = [
@@ -84,7 +83,7 @@ export default function OrgMyAttendancePage({
   permissions: string[];
   onOpenLeave?: () => void;
   isEmployed?: boolean;
-  initialPane?: "attendance" | "requests" | "comp-off";
+  initialPane?: "attendance" | "requests";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   // Attendance regularization is not in use yet.
@@ -96,13 +95,8 @@ export default function OrgMyAttendancePage({
     permissions.includes("leave.approve");
   const user = readUser();
   const firstName = user?.firstName?.trim() || "there";
-  const canCompOff = Boolean(isEmployed);
-  const [pane, setPane] = useState<"attendance" | "requests" | "comp-off">(
-    initialPane === "requests" && canLeave
-      ? "requests"
-      : initialPane === "comp-off" && canCompOff
-        ? "comp-off"
-        : "attendance",
+  const [pane, setPane] = useState<"attendance" | "requests">(
+    initialPane === "requests" && canLeave ? "requests" : "attendance",
   );
   const [loading, setLoading] = useState(true);
   const [calBusy, setCalBusy] = useState(false);
@@ -422,13 +416,11 @@ export default function OrgMyAttendancePage({
     <div className="la-page att-page">
       <header className="la-page-head">
         <div>
-          <h1>{pane === "requests" ? "Leave" : pane === "comp-off" ? "Comp Off" : "Attendance"}</h1>
+          <h1>{pane === "requests" ? "Leave" : "Attendance"}</h1>
           <p className="lede">
             {pane === "requests"
               ? "Plan time off and keep track of your balance."
-              : pane === "comp-off"
-                ? "Claim time off for weekends and holidays you worked."
-                : "Review your workday and attendance records."}
+              : "Review your workday and attendance records."}
           </p>
         </div>
         <div className="la-page-head-actions">
@@ -456,17 +448,6 @@ export default function OrgMyAttendancePage({
                 Leave
               </button>
             ) : null}
-            {canCompOff ? (
-              <button
-                type="button"
-                className={`la-segment-btn${pane === "comp-off" ? " is-active" : ""}`}
-                role="tab"
-                aria-selected={pane === "comp-off"}
-                onClick={() => setPane("comp-off")}
-              >
-                Comp Off
-              </button>
-            ) : null}
           </div>
         </div>
       </header>
@@ -479,8 +460,6 @@ export default function OrgMyAttendancePage({
           onOpenAttendance={() => setPane("attendance")}
         />
       ) : null}
-
-      {pane === "comp-off" && canCompOff ? <MyCompOffPanel /> : null}
 
       {pane === "attendance" ? (
         <>

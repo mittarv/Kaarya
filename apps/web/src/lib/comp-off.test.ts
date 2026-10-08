@@ -23,6 +23,7 @@ const row = (overrides: Partial<CompOffRequest>): CompOffRequest => ({
   decisionNote: null,
   cancelledAt: null,
   createdAt: "2026-10-05T10:00:00.000Z",
+  proof: null,
   membership: {
     id: "m1",
     employeeNumber: "EMP-7",

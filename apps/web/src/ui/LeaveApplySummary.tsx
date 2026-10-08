@@ -39,14 +39,16 @@ export default function LeaveApplySummary({
             Total: {days(preview.balance.total)} | Used: {days(preview.balance.used)} | Pending:{" "}
             {days(preview.balance.pending)} | Available: {days(preview.balance.available)}
           </p>
-          {paid > 0 ? (
-            <p className="la-apply-summary-paid">{days(paid)} will be paid leave.</p>
+          {paid > 0 && unpaid === 0 ? (
+            <p className="la-apply-summary-paid">{days(paid)} will be as paid leave.</p>
           ) : null}
           {unpaid > 0 ? (
             <p className="la-apply-summary-unpaid">
-              {preview.leaveType.paid
-                ? `${days(unpaid)} beyond your available balance.`
-                : `${days(unpaid)} will be unpaid leave.`}
+              {!preview.leaveType.paid
+                ? `${days(unpaid)} will be as unpaid leave.`
+                : paid > 0
+                  ? `${days(paid)} as paid leave, ${days(unpaid)} more than your available balance.`
+                  : `${days(unpaid)} more than your available balance.`}
             </p>
           ) : null}
         </>

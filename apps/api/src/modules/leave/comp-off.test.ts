@@ -6,7 +6,7 @@ import {
 } from "./comp-off.service.js";
 import { parseCompOffReject, parseCreateCompOffRequest } from "./comp-off.validation.js";
 import { sumBalance } from "./leave.service.js";
-import { compOffCreditState } from "./serialize-comp-off.js";
+import { compOffCreditState, serializeCompOffRequest } from "./serialize-comp-off.js";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -262,5 +262,42 @@ describe("comp-off validation", () => {
       ok: true,
       values: { decisionNote: "No attendance that day" },
     });
+  });
+});
+
+describe("comp-off proof serialization", () => {
+  const base = {
+    id: "req-1",
+    membershipId: "m-1",
+    leaveTypeId: "lt-1",
+    workDate: day("2026-10-04"),
+    dayPortion: "full",
+    amount: "1",
+    reason: "Release",
+    status: "pending",
+    reviewedAt: null,
+    decisionNote: null,
+    cancelledAt: null,
+    createdAt: day("2026-10-05"),
+  };
+
+  it("exposes proof details but never the storage key", () => {
+    const out = serializeCompOffRequest({
+      ...base,
+      proofStorageKey: "abc.pdf",
+      proofFileName: "ticket.pdf",
+      proofMimeType: "application/pdf",
+      proofFileSize: 2048,
+    });
+    expect(out.proof).toEqual({
+      fileName: "ticket.pdf",
+      mimeType: "application/pdf",
+      fileSize: 2048,
+    });
+    expect(JSON.stringify(out)).not.toContain("abc.pdf");
+  });
+
+  it("reports no proof when none was attached", () => {
+    expect(serializeCompOffRequest(base).proof).toBeNull();
   });
 });

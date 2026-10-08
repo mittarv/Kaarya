@@ -411,7 +411,7 @@ export default function OrgHomePage() {
               key={timePane === "comp-off" ? "comp-off" : "attendance"}
               permissions={permissions}
               isEmployed
-              initialPane={timePane === "comp-off" ? "comp-off" : "attendance"}
+              initialPane={timePane === "comp-off" ? "requests" : "attendance"}
             />
           )
         ) : (

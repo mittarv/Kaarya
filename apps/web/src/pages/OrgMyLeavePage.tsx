@@ -46,6 +46,8 @@ type SelfProfileLite = {
   reportsTo?: { name: string } | null;
 };
 
+const TEAM_PAGE_SIZE = 4;
+
 const emptyForm = (): RequestForm => ({
   leaveTypeId: "",
   startDate: "",
@@ -190,6 +192,7 @@ export default function OrgMyLeavePage({
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [teamQuery, setTeamQuery] = useState("");
+  const [teamPage, setTeamPage] = useState(1);
 
   const loadCore = useCallback(async () => {
     const historyParams = new URLSearchParams({ mine: "true" });
@@ -308,11 +311,15 @@ export default function OrgMyLeavePage({
 
   const filteredTeam = useMemo(() => {
     const q = teamQuery.trim().toLowerCase();
-    if (!q) return teamRequests.slice(0, 10);
-    return teamRequests
-      .filter((row) => (row.membership?.name || "").toLowerCase().includes(q))
-      .slice(0, 10);
+    if (!q) return teamRequests;
+    return teamRequests.filter((row) => (row.membership?.name || "").toLowerCase().includes(q));
   }, [teamQuery, teamRequests]);
+  const teamTotalPages = Math.max(1, Math.ceil(filteredTeam.length / TEAM_PAGE_SIZE));
+  const teamPageSafe = Math.min(teamPage, teamTotalPages);
+  const pagedTeam = filteredTeam.slice(
+    (teamPageSafe - 1) * TEAM_PAGE_SIZE,
+    teamPageSafe * TEAM_PAGE_SIZE,
+  );
 
   const leaveTypeOptions = useMemo(
     () => buildLeaveTypeOptions(leaveTypes, balances),
@@ -344,8 +351,6 @@ export default function OrgMyLeavePage({
     ? `You must apply at least ${minNoticeDays} days before the leave start date. Current gap: ${Math.max(0, currentNoticeGap!)} days.`
     : null;
 
-  const [preview, setPreview] = useState<LeavePreview | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
   const previewReady = Boolean(
     drawerOpen &&
     form.leaveTypeId &&
@@ -353,42 +358,47 @@ export default function OrgMyLeavePage({
     form.endDate &&
     form.endDate >= form.startDate,
   );
+  const previewHalf = form.startDate === form.endDate && form.halfDay ? form.halfDay : null;
+  const previewKey = previewReady
+    ? [form.leaveTypeId, form.startDate, form.endDate, previewHalf ?? ""].join("|")
+    : "";
+  // Results are stored with the inputs they answer, so a slow reply for the
+  // previous leave type or dates is never shown against the current selection.
+  const [previewResult, setPreviewResult] = useState<{
+    key: string;
+    data: LeavePreview | null;
+  } | null>(null);
+  const preview = previewResult?.key === previewKey ? previewResult.data : null;
+  const previewLoading = previewReady && previewResult?.key !== previewKey;
 
   useEffect(() => {
-    if (!previewReady) {
-      setPreview(null);
-      return;
-    }
+    if (!previewKey) return;
     let cancelled = false;
-    setPreviewLoading(true);
-    const sameDay = form.startDate === form.endDate;
-    const half = sameDay && form.halfDay ? form.halfDay : null;
+    const [leaveTypeId, startDate, endDate] = previewKey.split("|");
+    const half = previewHalf;
     const timer = window.setTimeout(() => {
       void api<{ success: true; data: LeavePreview }>("/api/org/leave/requests/preview", {
         method: "POST",
         body: JSON.stringify({
-          leaveTypeId: form.leaveTypeId,
-          startDate: form.startDate,
-          endDate: form.endDate,
+          leaveTypeId,
+          startDate,
+          endDate,
           startHalfDay: half,
           endHalfDay: half,
         }),
       })
         .then((body) => {
-          if (!cancelled) setPreview(body.data);
+          if (!cancelled) setPreviewResult({ key: previewKey, data: body.data });
         })
         .catch(() => {
-          if (!cancelled) setPreview(null);
-        })
-        .finally(() => {
-          if (!cancelled) setPreviewLoading(false);
+          if (!cancelled) setPreviewResult({ key: previewKey, data: null });
         });
     }, 250);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [previewReady, form.leaveTypeId, form.startDate, form.endDate, form.halfDay]);
+  }, [previewKey, previewHalf]);
 
   const previewIssues = preview?.issues ?? [];
   const blockingIssues = previewIssues.length
@@ -396,7 +406,7 @@ export default function OrgMyLeavePage({
     : noticeViolationMessage
       ? [noticeViolationMessage]
       : [];
-  const cannotSubmit = blockingIssues.length > 0 || (previewReady && previewLoading && !preview);
+  const cannotSubmit = blockingIssues.length > 0 || previewLoading;
 
   const openApply = () => {
     setForm(emptyForm());
@@ -762,7 +772,10 @@ export default function OrgMyLeavePage({
               <input
                 className="la-team-search-input"
                 value={teamQuery}
-                onChange={(e) => setTeamQuery(e.target.value)}
+                onChange={(e) => {
+                  setTeamQuery(e.target.value);
+                  setTeamPage(1);
+                }}
                 placeholder="Search team members…"
                 aria-label="Search team members"
               />
@@ -770,7 +783,7 @@ export default function OrgMyLeavePage({
 
             {filteredTeam.length ? (
               <div className="la-team-members-list">
-                {filteredTeam.map((row) => {
+                {pagedTeam.map((row) => {
                   const today = localTodayIso();
                   const isOngoing =
                     row.startDate <= today && (!row.endDate || row.endDate >= today);
@@ -805,6 +818,36 @@ export default function OrgMyLeavePage({
                 No approved team leave this month in your scope.
               </p>
             )}
+
+            {teamTotalPages > 1 ? (
+              <div className="la-team-pager">
+                <span>
+                  Showing {(teamPageSafe - 1) * TEAM_PAGE_SIZE + 1}–
+                  {Math.min(teamPageSafe * TEAM_PAGE_SIZE, filteredTeam.length)} of{" "}
+                  {filteredTeam.length}
+                </span>
+                <div className="la-team-pager-btns">
+                  <button
+                    type="button"
+                    className="att-cal-nav-btn"
+                    aria-label="Previous team leave page"
+                    disabled={teamPageSafe <= 1}
+                    onClick={() => setTeamPage(Math.max(1, teamPageSafe - 1))}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    className="att-cal-nav-btn"
+                    aria-label="Next team leave page"
+                    disabled={teamPageSafe >= teamTotalPages}
+                    onClick={() => setTeamPage(Math.min(teamTotalPages, teamPageSafe + 1))}
+                  >
+                    ›
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           <CompOffSummaryCard canRequest={canCreate} />
