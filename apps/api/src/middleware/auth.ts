@@ -150,12 +150,27 @@ const attachPlatformEntityAccess = async (
     return null;
   }
 
+  const existing = await prisma.membership.findUnique({
+    where: {
+      userId_organizationId: {
+        userId: req.user.id,
+        organizationId,
+      },
+    },
+  });
+  const usable =
+    existing && existing.employmentStatus !== DEACTIVATED_EMPLOYMENT_STATUS ? existing : null;
+
   req.organizationId = organizationId;
-  req.membershipId = undefined;
+  req.membershipId = usable?.id;
   req.membershipRole = "org_admin";
   req.permissions = [...ALL_PERMISSIONS];
   req.platformEntityAccessActive = true;
   req.user = { ...req.user, auditAsOrganizationSuperadmin: true };
+
+  if (usable) {
+    return { ...usable, organization };
+  }
 
   return {
     id: "",

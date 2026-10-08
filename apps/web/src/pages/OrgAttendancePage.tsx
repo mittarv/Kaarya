@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -168,24 +168,25 @@ export default function OrgAttendancePage({
     setShifts(shiftBody.data.filter((row) => row.status === "active"));
   }, []);
 
-  const loadTeam = useCallback(
-    async (page = 1) => {
-      const params = new URLSearchParams({ page: String(page), perPage: "20" });
-      if (filters.from) params.set("from", filters.from);
-      if (filters.to) params.set("to", filters.to);
-      if (filters.status) params.set("status", filters.status);
-      if (filters.departmentId) params.set("departmentId", filters.departmentId);
-      if (filters.shiftTypeId) params.set("shiftTypeId", filters.shiftTypeId);
-      const body = await api<{
-        success: true;
-        data: AttendanceRecord[];
-        pagination: Pagination;
-      }>(`/api/org/attendance?${params}`);
-      setRecords(body.data);
-      setPagination(body.pagination);
-    },
-    [filters],
-  );
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+
+  const loadTeam = useCallback(async (page = 1) => {
+    const current = filtersRef.current;
+    const params = new URLSearchParams({ page: String(page), perPage: "20" });
+    if (current.from) params.set("from", current.from);
+    if (current.to) params.set("to", current.to);
+    if (current.status) params.set("status", current.status);
+    if (current.departmentId) params.set("departmentId", current.departmentId);
+    if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
+    const body = await api<{
+      success: true;
+      data: AttendanceRecord[];
+      pagination: Pagination;
+    }>(`/api/org/attendance?${params}`);
+    setRecords(body.data);
+    setPagination(body.pagination);
+  }, []);
 
   const loadPending = useCallback(async () => {
     if (!canApprove) {
@@ -214,12 +215,41 @@ export default function OrgAttendancePage({
   }, [canView, loadTeam, loadPending, loadLocks]);
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     void loadMeta()
       .then(() => load())
-      .catch((err) => showError(err instanceof Error ? err.message : "Could not load attendance."))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (!cancelled) {
+          showError(err instanceof Error ? err.message : "Could not load attendance.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [load, loadMeta, showError]);
+
+  const filterKey = `${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}`;
+  const filtersReady = useRef(false);
+  useEffect(() => {
+    if (!filtersReady.current) {
+      filtersReady.current = true;
+      return;
+    }
+    if (!canView) return;
+    let cancelled = false;
+    void loadTeam(1).catch((err) => {
+      if (!cancelled) {
+        showError(err instanceof Error ? err.message : "Could not load attendance.");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [filterKey, canView, loadTeam, showError]);
 
   const createLock = async () => {
     if (!lockForm.periodName.trim() || !lockForm.startDate || !lockForm.endDate) {
@@ -417,12 +447,8 @@ export default function OrgAttendancePage({
 
   return (
     <div className="org-stack org-stack-compact">
-      <header className="la-page-head">
-        <div>
-          <h1>Team / Organization Attendance</h1>
-          <p className="lede">View attendance records across your team or organization.</p>
-        </div>
-        {onOpenLeave ? (
+      {onOpenLeave ? (
+        <header className="la-page-head">
           <div className="la-page-head-actions">
             <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
               <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
@@ -438,8 +464,8 @@ export default function OrgAttendancePage({
               </button>
             </div>
           </div>
-        ) : null}
-      </header>
+        </header>
+      ) : null}
 
       {visibleTabs.length > 1 ? (
         <div className="la-subnav" role="tablist" aria-label="Attendance sections">
@@ -548,11 +574,8 @@ export default function OrgAttendancePage({
                   ))}
                 </select>
               </label>
-              <Button type="button" variant="ghost" onClick={() => void loadTeam(1)}>
-                Apply filters
-              </Button>
               {canExport ? (
-                <Button type="button" variant="ghost" onClick={() => void exportCsv()}>
+                <Button type="button" className="la-export-btn" onClick={() => void exportCsv()}>
                   Export CSV
                 </Button>
               ) : null}

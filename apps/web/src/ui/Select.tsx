@@ -10,6 +10,8 @@ import {
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 
+const SELECT_OPEN_EVENT = "hrms-select-open";
+
 export type SelectOption = { value: string; label: string };
 
 type Props = {
@@ -80,6 +82,19 @@ export default function Select({
       setMenuStyle((prev) => ({ ...prev, visibility: "hidden" }));
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    window.dispatchEvent(new CustomEvent(SELECT_OPEN_EVENT, { detail: fieldId }));
+  }, [open, fieldId]);
+
+  useEffect(() => {
+    const onOtherOpen = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== fieldId) setOpen(false);
+    };
+    window.addEventListener(SELECT_OPEN_EVENT, onOtherOpen);
+    return () => window.removeEventListener(SELECT_OPEN_EVENT, onOtherOpen);
+  }, [fieldId]);
 
   useLayoutEffect(() => {
     if (!open) return;

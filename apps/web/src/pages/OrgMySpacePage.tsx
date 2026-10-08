@@ -19,10 +19,10 @@ import { api } from "../lib/api";
 import { openAttendanceSegment } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
+import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import type { AttendanceRecord, OrgSetupProgress, Workspace } from "../lib/types";
-import Callout from "../ui/Callout";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
@@ -135,6 +135,48 @@ const axisTicks = (max: number) => {
   return ticks;
 };
 
+const localToday = () => {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
+const leaveDayForWeek = (days: Array<{ name: string; date: string }>, current: string) => {
+  if (current && days.some((day) => day.date === current)) return current;
+  const today = localToday();
+  const byDate = days.find((day) => day.date === today);
+  if (byDate) return byDate.date;
+  const weekday = new Date().toLocaleDateString("en-US", { weekday: "long" });
+  return days.find((day) => day.name === weekday)?.date || days[0]?.date || "";
+};
+
+function DashAlert({
+  title,
+  text,
+  action,
+  label,
+}: {
+  title: string;
+  text: string;
+  action?: { label: string; to: string };
+  label: string;
+}) {
+  return (
+    <section className="dash-profile-banner" role="region" aria-label={label}>
+      <div className="dash-profile-banner-body">
+        <h3 className="dash-profile-banner-title">{title}</h3>
+        <p className="dash-profile-banner-text">{text}</p>
+      </div>
+      {action ? (
+        <Link to={action.to} className="dash-profile-banner-btn">
+          {action.label}
+        </Link>
+      ) : null}
+    </section>
+  );
+}
+
 const MONTHS = [
   "January",
   "February",
@@ -150,12 +192,7 @@ const MONTHS = [
   "December",
 ];
 
-export default function OrgMySpacePage({
-  workspace,
-}: {
-  workspace: Workspace;
-  onEmploymentChange?: () => void;
-}) {
+export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
   const location = useLocation();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
   const permissions = workspace.permissions || [];
@@ -164,7 +201,6 @@ export default function OrgMySpacePage({
   const seesSetup = false;
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
-  const [notices, setNotices] = useState<Array<{ id: string; title: string; body: string }>>([]);
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -184,21 +220,6 @@ export default function OrgMySpacePage({
   useEffect(() => {
     void loadSetup();
   }, [loadSetup, location.pathname]);
-
-  useEffect(() => {
-    void api<{ success: true; data: Array<{ id: string; title: string; body: string }> }>(
-      "/api/org/me/notifications",
-    )
-      .then((body) => {
-        const filtered = body.data.filter(
-          (item) =>
-            !item.body.toLowerCase().includes("added to the employee roster") &&
-            !item.body.toLowerCase().includes("complete your profile"),
-        );
-        setNotices(filtered.slice(0, 5));
-      })
-      .catch(() => setNotices([]));
-  }, []);
 
   useEffect(() => {
     const refresh = () => void loadSetup();
@@ -224,53 +245,25 @@ export default function OrgMySpacePage({
       )}
 
       {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
-        <section
-          className="dash-profile-banner"
-          role="region"
-          aria-label="Profile completion prompt"
-        >
-          <div className="dash-profile-banner-body">
-            <h3 className="dash-profile-banner-title">Please complete your profile details</h3>
-            <p className="dash-profile-banner-text">
-              Complete your personal and employment details to ensure your employee records,
-              identification, and payroll information remain up to date.
-            </p>
-          </div>
-          <Link to={rewriteNavRoute(slug, "/app/profile")} className="dash-profile-banner-btn">
-            Complete Profile
-          </Link>
-        </section>
-      ) : null}
-
-      {notices.length ? (
-        <section className="panel" aria-label="Notifications">
-          <h2>Notifications</h2>
-          <ul className="entity-policy-version-list">
-            {notices.map((notice) => (
-              <li key={notice.id}>
-                <strong>{notice.title}</strong>
-                <p className="hint">{notice.body}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <DashAlert
+          label="Profile completion prompt"
+          title="Please complete your profile details"
+          text="Complete your personal and employment details to ensure your employee records, identification, and payroll information remain up to date."
+          action={{
+            label: "Complete Profile",
+            to: rewriteNavRoute(slug, "/app/profile"),
+          }}
+        />
       ) : null}
 
       {isEmployed ? <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} /> : null}
-      <EmployeeDashboard slug={slug} showProfile={isEmployed} />
+      <EmployeeDashboard
+        slug={slug}
+        showProfile={isEmployed}
+        roleLabel={workspace.access?.roleDetail?.name || "Admin"}
+      />
 
       {/* Exit / resignation entry points are temporarily hidden from My Space. */}
-      {/* {isEmployed && !permissions.includes("exit.view") ? (
-        <Callout
-          title="Resignation & Exit"
-          action={{
-            label: "Open",
-            to: rewriteNavRoute(slug, "/app/exit"),
-          }}
-        >
-          Submit or track your resignation and exit status.
-        </Callout>
-      ) : null} */}
 
       {setup && seesSetup ? (
         <OrgSetupChecklist
@@ -346,41 +339,48 @@ function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissio
   if (!pendingAcks && !unread) return null;
 
   return (
-    <section className="myspace-knowledge-alerts" aria-label="Company updates">
+    <div className="myspace-knowledge-alerts" aria-label="Company updates">
       {pendingAcks > 0 ? (
-        <Callout
+        <DashAlert
+          label="Policy acknowledgements"
           title={`${pendingAcks} policy acknowledgement${pendingAcks === 1 ? "" : "s"} pending`}
+          text="Read each required policy and confirm you understand it."
           action={{
             label: "Review policies",
             to: rewriteNavRoute(slug, "/app/knowledge?tab=policies"),
           }}
-        >
-          Read each required policy and confirm you understand it.
-        </Callout>
+        />
       ) : null}
       {unread > 0 ? (
-        <Callout
+        <DashAlert
+          label="Unread announcements"
           title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
+          text="Stay up to date with company notices targeted to you."
           action={{
             label: "Open announcements",
             to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
           }}
-        >
-          Stay up to date with company notices targeted to you.
-        </Callout>
+        />
       ) : null}
-    </section>
+    </div>
   );
 }
 
-function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: boolean }) {
+function EmployeeDashboard({
+  slug,
+  showProfile,
+  roleLabel,
+}: {
+  slug: string;
+  showProfile: boolean;
+  roleLabel: string;
+}) {
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(showProfile);
   const [home, setHome] = useState<DashHome | null>(null);
   const [loadingHome, setLoadingHome] = useState(true);
   const [homeError, setHomeError] = useState("");
-  const [updateTab, setUpdateTab] = useState<"mine" | "org">("mine");
-  const [leaveDay, setLeaveDay] = useState("");
+  const [leaveDay, setLeaveDay] = useState(localToday);
   const [anniversaryMonth, setAnniversaryMonth] = useState(new Date().getMonth() + 1);
 
   useEffect(() => {
@@ -412,7 +412,7 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
         if (cancelled) return;
         setHomeError("");
         setHome(body.data);
-        setLeaveDay((current) => current || body.data.week.days[0]?.date || "");
+        setLeaveDay((current) => leaveDayForWeek(body.data.week.days, current));
       })
       .catch(() => {
         if (!cancelled) {
@@ -429,6 +429,14 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
   }, [anniversaryMonth]);
 
   const user = readUser();
+  const orgName = user?.memberships?.find((item) => item.organization.slug === slug)?.organization
+    .name;
+  const welcomeName = personDisplayName(
+    profile?.firstName || user?.firstName,
+    profile?.lastName || user?.lastName,
+    orgName,
+    "there",
+  );
   const leaveNames = (home?.onLeave ?? [])
     .filter((row) => row.date === leaveDay)
     .map((row) => row.name);
@@ -444,17 +452,18 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
   const ticks = useMemo(() => axisTicks(chartMax), [chartMax]);
   const axisTop = ticks[0] ?? 1;
 
-  const updates =
-    updateTab === "mine" ? (home?.myUpdates ?? []) : (home?.organizationalUpdates ?? []);
+  const updates = home?.myUpdates ?? [];
 
   return (
     <div className="dash-home">
       <header className="dash-top">
         <div>
-          <h1 className="dash-title">Dashboard</h1>
-          <p className="dash-subtitle">Here's what's happening with your attendance and leave.</p>
+          <h1 className="dash-title">Welcome, {welcomeName}!</h1>
+          <p className="dash-subtitle">
+            Here you can view key insights and stay updated on important details.
+          </p>
         </div>
-        <DashboardPunchCard />
+        {showProfile ? <DashboardPunchCard /> : null}
       </header>
 
       {homeError ? (
@@ -466,25 +475,8 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
       <div className="dash-board">
         {/* Column 1 - Card 1: Updates */}
         <section className="dash-card dash-updates">
-          <div className="dash-tabs" role="tablist" aria-label="Updates">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={updateTab === "mine"}
-              className={`dash-tab${updateTab === "mine" ? " is-active" : ""}`}
-              onClick={() => setUpdateTab("mine")}
-            >
-              My Updates
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={updateTab === "org"}
-              className={`dash-tab${updateTab === "org" ? " is-active" : ""}`}
-              onClick={() => setUpdateTab("org")}
-            >
-              Organizational Updates
-            </button>
+          <div className="dash-card-head">
+            <h2>My Updates</h2>
           </div>
           {loadingHome ? (
             <div className="dash-card-loading">
@@ -589,12 +581,23 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
                 <strong className="dash-profile-name">
                   {[profile?.firstName || user?.firstName, profile?.lastName || user?.lastName]
                     .filter(Boolean)
-                    .join(" ") || "Employee"}
+                    .join(" ") || "Admin"}
                 </strong>
-                <span className="dash-profile-role">{profile?.designation?.name || "swe"}</span>
-                <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
-                  View Profile
-                </Link>
+                {showProfile && profile?.designation?.name ? (
+                  <span className="dash-profile-role">{profile.designation.name}</span>
+                ) : null}
+                {showProfile ? (
+                  <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
+                    View Profile
+                  </Link>
+                ) : (
+                  <>
+                    <span className="dash-profile-role">{roleLabel}</span>
+                    <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/people")}>
+                      Onboard as an employee
+                    </Link>
+                  </>
+                )}
               </div>
               <dl className="dash-profile-meta">
                 <div className="dash-profile-meta-row">
@@ -604,34 +607,38 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
                     <dd>{profile?.email || user?.email || "—"}</dd>
                   </div>
                 </div>
-                <div className="dash-profile-meta-row">
-                  <Briefcase size={16} className="dash-meta-icon" />
-                  <div>
-                    <dt>LEVEL</dt>
-                    <dd>{profile?.salaryGrade?.name || "N/A"}</dd>
-                  </div>
-                </div>
-                <div className="dash-profile-meta-row">
-                  <Users size={16} className="dash-meta-icon" />
-                  <div>
-                    <dt>REPORTING MANAGER</dt>
-                    <dd>{profile?.reportsTo?.name || "—"}</dd>
-                  </div>
-                </div>
-                <div className="dash-profile-meta-row">
-                  <FileText size={16} className="dash-meta-icon" />
-                  <div>
-                    <dt>EMPLOYEE ID</dt>
-                    <dd>{profile?.employeeNumber || "—"}</dd>
-                  </div>
-                </div>
-                <div className="dash-profile-meta-row">
-                  <Calendar size={16} className="dash-meta-icon" />
-                  <div>
-                    <dt>HIRE DATE</dt>
-                    <dd>{formatHire(profile?.joinedOn)}</dd>
-                  </div>
-                </div>
+                {showProfile ? (
+                  <>
+                    <div className="dash-profile-meta-row">
+                      <Briefcase size={16} className="dash-meta-icon" />
+                      <div>
+                        <dt>LEVEL</dt>
+                        <dd>{profile?.salaryGrade?.name || "N/A"}</dd>
+                      </div>
+                    </div>
+                    <div className="dash-profile-meta-row">
+                      <Users size={16} className="dash-meta-icon" />
+                      <div>
+                        <dt>REPORTING MANAGER</dt>
+                        <dd>{profile?.reportsTo?.name || "—"}</dd>
+                      </div>
+                    </div>
+                    <div className="dash-profile-meta-row">
+                      <FileText size={16} className="dash-meta-icon" />
+                      <div>
+                        <dt>EMPLOYEE ID</dt>
+                        <dd>{profile?.employeeNumber || "—"}</dd>
+                      </div>
+                    </div>
+                    <div className="dash-profile-meta-row">
+                      <Calendar size={16} className="dash-meta-icon" />
+                      <div>
+                        <dt>HIRE DATE</dt>
+                        <dd>{formatHire(profile?.joinedOn)}</dd>
+                      </div>
+                    </div>
+                  </>
+                ) : null}
               </dl>
             </>
           )}
@@ -672,7 +679,7 @@ function EmployeeDashboard({ slug, showProfile }: { slug: string; showProfile: b
         {/* Column 2 - Card 2: Employees by Employment Type */}
         <section className="dash-card dash-chart">
           <div className="dash-card-head">
-            <h2>Employees by Employment Type</h2>
+            <h2>Employees</h2>
             <div className="dash-chart-pill">
               <span>Employees</span>
               <span className="dash-chart-sep" aria-hidden>

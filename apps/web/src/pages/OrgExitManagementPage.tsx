@@ -89,7 +89,7 @@ const exitOwnerName = (c: ExitCase) => {
 };
 
 export default function OrgExitManagementPage({
-  permissions: _permissions,
+  permissions,
   embedded = false,
   initialCaseId = null,
   openOffboard = false,
@@ -110,6 +110,7 @@ export default function OrgExitManagementPage({
   onCaseClosed?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const canCreateOffboard = permissions.includes("exit.create_offboarding");
   const [tab, setTab] = useState<Tab>(() => initialPeopleRoster ?? "cases");
   const [loading, setLoading] = useState(true);
 
@@ -778,22 +779,12 @@ export default function OrgExitManagementPage({
                 checklists, and final settlements.
               </p>
             </div>
-            <div className="people-page-actions">
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => void handleOpenOffboardModal()}
-              >
-                <UserMinus size={16} />
-                Initiate Offboarding
-              </Button>
-            </div>
           </div>
         </header>
       )}
 
       {/* Tabs */}
-      <div className="people-roster-tabs exit-subtabs" role="tablist" aria-label="Exit sections">
+      <div className="people-tabs-bar exit-subtabs" role="tablist" aria-label="Exit sections">
         {(
           [
             { id: "cases", label: "Exit Cases" },
@@ -815,7 +806,7 @@ export default function OrgExitManagementPage({
             type="button"
             role="tab"
             aria-selected={tab === t.id}
-            className={`people-chip-tab${tab === t.id ? " is-active" : ""}`}
+            className={`people-tab-pill${tab === t.id ? " is-active" : ""}`}
             onClick={() => selectExitTab(t.id)}
           >
             {t.label}
@@ -863,6 +854,16 @@ export default function OrgExitManagementPage({
                 { value: "offboarding", label: "Offboarding" },
               ]}
             />
+            {canCreateOffboard ? (
+              <Button
+                type="button"
+                className="people-toolbar-action"
+                onClick={() => void handleOpenOffboardModal()}
+              >
+                <UserMinus size={16} />
+                Initiate Offboarding
+              </Button>
+            ) : null}
           </div>
 
           {filteredCases.length === 0 ? (
@@ -1825,6 +1826,16 @@ export default function OrgExitManagementPage({
                 onChange={(e) => setRosterSearch(e.target.value)}
               />
             </label>
+            {canCreateOffboard ? (
+              <Button
+                type="button"
+                className="people-toolbar-action"
+                onClick={() => void handleOpenOffboardModal()}
+              >
+                <UserMinus size={16} />
+                Initiate Offboarding
+              </Button>
+            ) : null}
           </div>
           {rosterLoading ? (
             <LoadingMark
@@ -2555,30 +2566,36 @@ export default function OrgExitManagementPage({
                   </div>
 
                   <div className="clearance-item-fields">
-                    <input
-                      type="text"
-                      className="clearance-item-title-input"
-                      value={item.title}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setTemplateItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
-                        );
-                      }}
-                      placeholder="Task Title (e.g. Return Company Laptop, Charger & Access Card)"
-                    />
-                    <input
-                      type="text"
-                      className="clearance-item-desc-input"
-                      value={item.description || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setTemplateItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
-                        );
-                      }}
-                      placeholder="Handover instructions, department owner, or clearance notes..."
-                    />
+                    <label className="clearance-item-heading">
+                      <span>Heading</span>
+                      <input
+                        type="text"
+                        className="clearance-item-title-input"
+                        value={item.title}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTemplateItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
+                          );
+                        }}
+                        placeholder="Hardware & Assets Return"
+                      />
+                    </label>
+                    <label className="clearance-item-description">
+                      <span>Description</span>
+                      <input
+                        type="text"
+                        className="clearance-item-desc-input"
+                        value={item.description || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTemplateItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
+                          );
+                        }}
+                        placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
+                      />
+                    </label>
                   </div>
 
                   <div className="clearance-item-aside">
