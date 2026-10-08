@@ -74,11 +74,7 @@ export const membershipSearchFilter = (
   search: string,
   options?: { includePhone?: boolean },
 ): Prisma.MembershipWhereInput | null => {
-  const tokens = search
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 6);
+  const tokens = search.trim().split(/\s+/).filter(Boolean).slice(0, 6);
   if (!tokens.length) return null;
   const tokenFilter = (token: string): Prisma.MembershipWhereInput => {
     const fields: Prisma.MembershipWhereInput[] = [
@@ -116,11 +112,7 @@ export const pendingInviteWhere = (input: {
   if (input.designationId) {
     and.push({ draft: { path: "$.designationId", equals: input.designationId } });
   }
-  const tokens = (input.search ?? "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 6);
+  const tokens = (input.search ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 6);
   for (const token of tokens) {
     and.push({
       OR: [

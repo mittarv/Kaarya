@@ -1157,9 +1157,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
         <section className="reim-card">
           <div className="reim-card-head">
             <h2 className="reim-card-title">Pending review</h2>
-            <p className="reim-card-subtitle">
-              Review and approve reimbursements from your team.
-            </p>
+            <p className="reim-card-subtitle">Review and approve reimbursements from your team.</p>
           </div>
 
           {/* Search & Filters - only when claims are present */}

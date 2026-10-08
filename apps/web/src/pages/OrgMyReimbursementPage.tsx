@@ -201,8 +201,7 @@ export default function OrgMyReimbursementPage() {
   const today = localDateString();
 
   const user = readUser();
-  const displayName =
-    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || "you";
+  const displayName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || "you";
   const orgCurrency =
     activeMembership(user)?.organization?.currency ||
     claims.find((c) => c.currency)?.currency ||
@@ -334,9 +333,7 @@ export default function OrgMyReimbursementPage() {
           });
         }
         pendingDraftId.current = null;
-        showSuccess(
-          form.keepSubmitted ? "Reimbursement updated." : "Reimbursement submitted.",
-        );
+        showSuccess(form.keepSubmitted ? "Reimbursement updated." : "Reimbursement submitted.");
         setShowForm(false);
         setForm({
           categoryId: "",

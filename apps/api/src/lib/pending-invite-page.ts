@@ -31,11 +31,7 @@ const inviteFilters = (input: PendingInvitePageInput) => {
       Prisma.sql`JSON_UNQUOTE(JSON_EXTRACT(i.draft, '$.designationId')) = ${input.designationId}`,
     );
   }
-  const tokens = (input.search ?? "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 6);
+  const tokens = (input.search ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 6);
   for (const token of tokens) {
     const term = likeTerm(token);
     filters.push(Prisma.sql`(
