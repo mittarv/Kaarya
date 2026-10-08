@@ -737,12 +737,12 @@ export default function OrgMyReimbursementPage() {
                   <thead>
                     <tr>
                       <th className="myreim-th-id">ID</th>
-                      <th>Date</th>
-                      <th>Requested On</th>
-                      <th>Type</th>
-                      <th>Reason</th>
-                      <th>Amount</th>
-                      <th>Attachment(s)</th>
+                      <th className="myreim-th-date">Date</th>
+                      <th className="myreim-th-req">Requested On</th>
+                      <th className="myreim-th-type">Type</th>
+                      <th className="myreim-th-reason">Reason</th>
+                      <th className="myreim-th-amount">Amount</th>
+                      <th className="myreim-th-attachment">Attachment(s)</th>
                       <th className="myreim-th-status">Status</th>
                       <th className="myreim-th-action">Edit</th>
                       <th className="myreim-th-action">Delete</th>
@@ -758,15 +758,17 @@ export default function OrgMyReimbursementPage() {
                       return (
                         <tr key={row.id}>
                           <td className="myreim-cell-id">{reimbursementCode(row.id)}</td>
-                          <td className="myreim-cell-nowrap">{formatDMY(row.expenseDate)}</td>
-                          <td className="myreim-cell-nowrap">
+                          <td className="myreim-cell-date">{formatDMY(row.expenseDate)}</td>
+                          <td className="myreim-cell-req">
                             {formatDMY(row.submittedAt || row.createdAt || row.expenseDate)}
                           </td>
-                          <td className="myreim-cell-nowrap">{row.category?.name ?? "—"}</td>
-                          <td className="myreim-reason" title={row.description}>
-                            {row.description}
+                          <td className="myreim-cell-type" title={row.category?.name ?? "—"}>
+                            {row.category?.name ?? "—"}
                           </td>
-                          <td className="myreim-cell-nowrap">{amountPlain(row.amountClaimed)}</td>
+                          <td className="myreim-cell-reason" title={row.description}>
+                            <div className="myreim-reason-text">{row.description}</div>
+                          </td>
+                          <td className="myreim-cell-amount">{amountPlain(row.amountClaimed)}</td>
                           <td
                             className="myreim-cell-attachment"
                             title={row.hasReceipt ? row.receiptFileName || "Attached" : ""}
