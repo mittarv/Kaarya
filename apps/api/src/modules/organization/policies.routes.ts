@@ -52,6 +52,8 @@ const leaveTypeSchema = z.object({
   maxCarryForward: z.number().int().min(0).max(366).optional().nullable(),
   negativeBalanceAllowed: z.boolean().optional(),
   halfDayAllowed: z.boolean().optional(),
+  compOff: z.boolean().optional(),
+  compOffValidityDays: z.number().int().min(1).max(366).optional(),
   accrualFrequency: z.enum(["monthly", "quarterly", "annually", "none"]).optional().nullable(),
   effectiveOn: z
     .string()
@@ -86,6 +88,8 @@ const serializeLeaveType = (row: {
   maxCarryForward: number | null;
   negativeBalanceAllowed: boolean;
   halfDayAllowed: boolean;
+  compOff: boolean;
+  compOffValidityDays: number;
   accrualFrequency: string | null;
   effectiveOn: Date | null;
   status: string;
@@ -103,6 +107,8 @@ const serializeLeaveType = (row: {
   maxCarryForward: row.maxCarryForward,
   negativeBalanceAllowed: row.negativeBalanceAllowed,
   halfDayAllowed: row.halfDayAllowed,
+  compOff: row.compOff,
+  compOffValidityDays: row.compOffValidityDays,
   accrualFrequency: row.accrualFrequency,
   effectiveOn: row.effectiveOn ? row.effectiveOn.toISOString().slice(0, 10) : null,
   status: row.status,
@@ -150,6 +156,27 @@ const carryForwardExceedsAllowance = (input: {
   input.maxCarryForward !== undefined &&
   input.maxCarryForward > input.annualAllowance;
 
+const COMP_OFF_TYPE_MESSAGES = {
+  onlyOne: "Another active leave type already handles comp off. Turn it off there first.",
+  hasYearlyBalance:
+    "This leave type has already granted yearly balances, so it can't switch to comp off. Create a new leave type for comp off.",
+  inUse: "Comp off has been requested against this leave type, so it can't be turned off.",
+} as const;
+
+/** Comp-off balance comes only from approved requests, never a yearly grant. */
+const compOffAllowance = { annualAllowance: 0, carryForward: false, maxCarryForward: null };
+
+const otherActiveCompOffType = (organizationId: string, excludeId?: string) =>
+  prisma.leaveType.findFirst({
+    where: {
+      organizationId,
+      compOff: true,
+      status: "active",
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: { id: true },
+  });
+
 router.get("/leave-types", ...readPolicies, async (req: AuthedRequest, res) => {
   const rows = await prisma.leaveType.findMany({
     where: { organizationId: req.organizationId },
@@ -176,6 +203,15 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
     res.status(400).json({ success: false, message: LEAVE_MESSAGES.carryForwardExceedsAllowance });
     return;
   }
+  const compOff = parsed.data.compOff ?? false;
+  if (
+    compOff &&
+    (parsed.data.status ?? "active") === "active" &&
+    (await otherActiveCompOffType(req.organizationId!))
+  ) {
+    res.status(409).json({ success: false, message: COMP_OFF_TYPE_MESSAGES.onlyOne });
+    return;
+  }
   const nameKey = normalizeNameKey(parsed.data.name);
   const row = await prisma.leaveType.create({
     data: {
@@ -191,9 +227,12 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
       maxCarryForward: parsed.data.maxCarryForward ?? null,
       negativeBalanceAllowed: parsed.data.negativeBalanceAllowed ?? false,
       halfDayAllowed: parsed.data.halfDayAllowed ?? true,
+      compOff,
+      compOffValidityDays: parsed.data.compOffValidityDays ?? 90,
       accrualFrequency: parsed.data.accrualFrequency ?? null,
       effectiveOn: parsed.data.effectiveOn ? new Date(parsed.data.effectiveOn) : null,
       status: parsed.data.status ?? "active",
+      ...(compOff ? compOffAllowance : {}),
     },
   });
   await writeAuditLog(prisma, {
@@ -219,10 +258,50 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
   }
   const existing = await prisma.leaveType.findFirst({
     where: { id: paramId(req.params.id), organizationId: req.organizationId },
-    include: { _count: { select: { leaveRequests: true, balanceLedgerRows: true } } },
+    include: {
+      _count: {
+        select: {
+          leaveRequests: true,
+          balanceLedgerRows: true,
+          compOffRequests: true,
+          compOffCredits: true,
+        },
+      },
+    },
   });
   if (!existing) {
     res.status(404).json({ success: false, message: "Leave type not found." });
+    return;
+  }
+  const nextCompOff = parsed.data.compOff ?? existing.compOff;
+  const nextStatus = parsed.data.status ?? existing.status;
+  if (
+    nextCompOff &&
+    nextStatus === "active" &&
+    (await otherActiveCompOffType(req.organizationId!, existing.id))
+  ) {
+    res.status(409).json({ success: false, message: COMP_OFF_TYPE_MESSAGES.onlyOne });
+    return;
+  }
+  if (nextCompOff && !existing.compOff) {
+    const yearlyRows = await prisma.leaveBalanceLedger.count({
+      where: {
+        organizationId: req.organizationId!,
+        leaveTypeId: existing.id,
+        entryType: { in: ["opening", "carry_forward"] },
+      },
+    });
+    if (yearlyRows > 0) {
+      res.status(409).json({ success: false, message: COMP_OFF_TYPE_MESSAGES.hasYearlyBalance });
+      return;
+    }
+  }
+  if (
+    !nextCompOff &&
+    existing.compOff &&
+    existing._count.compOffRequests + existing._count.compOffCredits > 0
+  ) {
+    res.status(409).json({ success: false, message: COMP_OFF_TYPE_MESSAGES.inUse });
     return;
   }
   const nextAnnualAllowance = parsed.data.annualAllowance ?? existing.annualAllowance;
@@ -274,6 +353,11 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
     data.effectiveOn = parsed.data.effectiveOn ? new Date(parsed.data.effectiveOn) : null;
   }
   if (parsed.data.status) data.status = parsed.data.status;
+  if (parsed.data.compOff !== undefined) data.compOff = parsed.data.compOff;
+  if (parsed.data.compOffValidityDays !== undefined) {
+    data.compOffValidityDays = parsed.data.compOffValidityDays;
+  }
+  if (nextCompOff) Object.assign(data, compOffAllowance);
 
   const row = await prisma.leaveType.update({ where: { id: existing.id }, data });
   const diff = snapshotDiff(serializeLeaveType(existing), serializeLeaveType(row));
@@ -296,13 +380,26 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
 router.delete("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) => {
   const existing = await prisma.leaveType.findFirst({
     where: { id: paramId(req.params.id), organizationId: req.organizationId },
-    include: { _count: { select: { leaveRequests: true, balanceLedgerRows: true } } },
+    include: {
+      _count: {
+        select: {
+          leaveRequests: true,
+          balanceLedgerRows: true,
+          compOffRequests: true,
+          compOffCredits: true,
+        },
+      },
+    },
   });
   if (!existing) {
     res.status(404).json({ success: false, message: "Leave type not found." });
     return;
   }
-  const isReferenced = existing._count.leaveRequests > 0 || existing._count.balanceLedgerRows > 0;
+  const isReferenced =
+    existing._count.leaveRequests > 0 ||
+    existing._count.balanceLedgerRows > 0 ||
+    existing._count.compOffRequests > 0 ||
+    existing._count.compOffCredits > 0;
   if (isReferenced) {
     if (existing.status === "inactive") {
       res.json({ success: true, message: "Leave type is already inactive." });

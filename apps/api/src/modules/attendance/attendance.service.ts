@@ -8,6 +8,7 @@ import {
   notifyRegularizationDecision,
   notifyRegularizationSubmitted,
 } from "../notifications/events/attendance.js";
+import { consumeCompOffCredits } from "../leave/comp-off.service.js";
 import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.service.js";
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
 import { recomputeAttendanceRange, todayInTimeZone } from "./attendance-day-engine.js";
@@ -896,7 +897,18 @@ export const consumeCompOffForLeave = async (args: {
       throw new HttpError(409, "Comp-off can only be consumed for approved leave.");
     }
 
-    const neededMinor = parseUnits(request.dayCount);
+    // Approval already spends credits; only leave approved before that existed has none.
+    const existing = await tx.compOffUsage.findMany({
+      where: { organizationId: args.organizationId, leaveRequestId: request.id },
+      select: { compOffCreditId: true },
+    });
+    if (existing.length) {
+      return {
+        consumedCreditIds: existing.map((usage) => usage.compOffCreditId),
+        leaveRequestId: request.id,
+      };
+    }
+
     const credits = await tx.compOffCredit.findMany({
       where: {
         organizationId: args.organizationId,
@@ -905,38 +917,32 @@ export const consumeCompOffForLeave = async (args: {
         status: "available",
         ...(args.compOffCreditIds?.length ? { id: { in: args.compOffCreditIds } } : {}),
       },
-      orderBy: [{ sourceWorkDate: "asc" }],
+      select: { amount: true, consumedAmount: true },
     });
-
     const totalAvailable = credits.reduce((sum, credit) => {
       const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
       return sum + Math.max(0, available);
     }, 0);
-    if (totalAvailable < neededMinor) {
+    if (totalAvailable < parseUnits(request.dayCount)) {
       throw new HttpError(409, "Insufficient comp-off credit for this leave request.");
     }
 
-    let remaining = neededMinor;
-    const consumedIds: string[] = [];
-    for (const credit of credits) {
-      if (remaining <= 0) break;
-      const available = parseUnits(credit.amount) - parseUnits(credit.consumedAmount);
-      if (available <= 0) continue;
-      const take = Math.min(available, remaining);
-      const newConsumed = formatUnits(parseUnits(credit.consumedAmount) + take);
-      const fullyConsumed = parseUnits(newConsumed) >= parseUnits(credit.amount);
-      await tx.compOffCredit.update({
-        where: { id: credit.id },
-        data: {
-          consumedAmount: newConsumed,
-          status: fullyConsumed ? "consumed" : "available",
-        },
-      });
-      consumedIds.push(credit.id);
-      remaining -= take;
-    }
-
-    return { consumedCreditIds: consumedIds, leaveRequestId: request.id };
+    await consumeCompOffCredits(tx, {
+      organizationId: args.organizationId,
+      membershipId: request.membershipId,
+      leaveTypeId: request.leaveTypeId,
+      leaveRequestId: request.id,
+      dayCount: request.dayCount,
+      creditIds: args.compOffCreditIds,
+    });
+    const usages = await tx.compOffUsage.findMany({
+      where: { organizationId: args.organizationId, leaveRequestId: request.id },
+      select: { compOffCreditId: true },
+    });
+    return {
+      consumedCreditIds: usages.map((usage) => usage.compOffCreditId),
+      leaveRequestId: request.id,
+    };
   });
 };
 

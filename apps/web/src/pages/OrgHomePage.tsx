@@ -41,6 +41,7 @@ import OrgMySpacePage from "./OrgMySpacePage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
+import CompOffTeamPanel from "./CompOffTeamPanel";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
@@ -406,7 +407,12 @@ export default function OrgHomePage() {
               onOpenAttendance={() => navigate(navTo("time-leave"))}
             />
           ) : (
-            <OrgMyAttendancePage permissions={permissions} isEmployed initialPane="attendance" />
+            <OrgMyAttendancePage
+              key={timePane === "comp-off" ? "comp-off" : "attendance"}
+              permissions={permissions}
+              isEmployed
+              initialPane={timePane === "comp-off" ? "requests" : "attendance"}
+            />
           )
         ) : (
           <OnboardAsEmployee
@@ -625,10 +631,11 @@ function LeaveSection({
   const [recordOpen, setRecordOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  type OpsTab = "leave-tracker" | "attendance-tracker" | "adjust" | "configuration";
+  type OpsTab = "leave-tracker" | "attendance-tracker" | "comp-off" | "adjust" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     { id: "attendance-tracker", label: "Attendance Tracker", show: canTeamAttendance },
+    { id: "comp-off", label: "Comp Off", show: canTeamLeave },
     { id: "adjust", label: "Adjust Leave Balance", show: canAdjust },
     { id: "configuration", label: "Configuration", show: canConfigure },
   ];
@@ -710,6 +717,13 @@ function LeaveSection({
           isEmployed={isEmployed}
           initialTab="team"
           opsOnly
+        />
+      ) : null}
+      {tab === "comp-off" && canTeamLeave ? (
+        <CompOffTeamPanel
+          key={refreshKey}
+          mode="tracker"
+          canApprove={effectivePermissions.includes("leave.approve")}
         />
       ) : null}
       {tab === "adjust" && canAdjust ? (
