@@ -29,6 +29,9 @@ describe("purgeOrganization", () => {
       leaveBalanceLedger: {
         deleteMany: vi.fn(track("leaveBalanceLedger.deleteMany")),
       },
+      compOffRequest: {
+        deleteMany: vi.fn(track("compOffRequest.deleteMany")),
+      },
       compOffCredit: {
         deleteMany: vi.fn(track("compOffCredit.deleteMany")),
       },
@@ -83,6 +86,9 @@ describe("purgeOrganization", () => {
     expect(exitAt).toBeGreaterThan(membershipClearAt);
     expect(designationAt).toBeGreaterThan(leaveAt);
     expect(orgDeleteAt).toBeGreaterThan(designationAt);
+    // Comp-off requests restrict their leave type, so they must go before the org cascade.
+    expect(callOrder.indexOf("compOffRequest.deleteMany")).toBeGreaterThanOrEqual(0);
+    expect(callOrder.indexOf("compOffRequest.deleteMany")).toBeLessThan(orgDeleteAt);
   });
 
   it("still deletes the organization when there are no job titles", async () => {
@@ -92,6 +98,7 @@ describe("purgeOrganization", () => {
       exitCase: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       leaveRequest: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       leaveBalanceLedger: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      compOffRequest: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       compOffCredit: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       designation: {
         findMany: vi.fn().mockResolvedValue([]),

@@ -24,6 +24,7 @@ export const purgeOrganization = async (tx: Prisma.TransactionClient, organizati
   await tx.exitCase.deleteMany({ where: { organizationId } });
   await tx.leaveRequest.deleteMany({ where: { organizationId } });
   await tx.leaveBalanceLedger.deleteMany({ where: { organizationId } });
+  await tx.compOffRequest.deleteMany({ where: { organizationId } });
   await tx.compOffCredit.deleteMany({ where: { organizationId } });
 
   const designationIds = (
