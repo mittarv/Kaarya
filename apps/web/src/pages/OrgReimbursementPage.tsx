@@ -301,6 +301,14 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   } | null>(null);
   const receiptCache = useRef(new Map<string, { url: string; name: string; mime: string }>());
   const previewTicket = useRef(0);
+
+  useEffect(() => {
+    const cache = receiptCache.current;
+    return () => {
+      for (const entry of cache.values()) URL.revokeObjectURL(entry.url);
+      cache.clear();
+    };
+  }, []);
   const reviewCommentRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [viewClaim, setViewClaim] = useState<Claim | null>(null);
@@ -735,7 +743,16 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
       const { blob, mime } = await fetchReceipt(claim);
       const url = URL.createObjectURL(blob);
       const next = { url, name, mime };
-      receiptCache.current.set(claim.id, next);
+      const cache = receiptCache.current;
+      cache.delete(claim.id);
+      cache.set(claim.id, next);
+      while (cache.size > 8) {
+        const oldest = cache.keys().next().value;
+        if (!oldest) break;
+        const entry = cache.get(oldest);
+        if (entry) URL.revokeObjectURL(entry.url);
+        cache.delete(oldest);
+      }
       if (ticket !== previewTicket.current) return;
       setReceiptPreview(next);
     } catch (err) {

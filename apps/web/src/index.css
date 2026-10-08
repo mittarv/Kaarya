@@ -37479,6 +37479,36 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
   cursor: grabbing;
 }
 
+.field-move-buttons {
+  display: inline-flex;
+  flex-direction: column;
+  margin-right: 0.15rem;
+}
+
+.field-move-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 0.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.field-move-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+
+.field-move-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .exit-fields-table tbody tr.is-drop-target td {
   box-shadow: inset 0 2px 0 var(--primary);
 }

@@ -3,6 +3,7 @@ import {
   GripVertical,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   Clock,
   Edit2,
   Info,
@@ -2047,6 +2048,8 @@ export default function OrgExitManagementPage({
             <ul className="exit-field-list">
               {fieldDefs.map((field) => {
                 const open = openFieldId === field.id;
+                const unlockedIds = fieldDefs.filter((row) => !row.isLocked).map((row) => row.id);
+                const unlockedIndex = unlockedIds.indexOf(field.id);
                 const applies =
                   field.appliesTo === "both"
                     ? "Voluntary and offboarding"
@@ -2104,6 +2107,36 @@ export default function OrgExitManagementPage({
                         >
                           <GripVertical size={16} />
                         </button>
+                      )}
+                      {field.isLocked ? null : (
+                        <span className="field-move-buttons">
+                          <button
+                            type="button"
+                            className="field-move-btn"
+                            aria-label={`Move ${field.label} up`}
+                            title="Move up"
+                            disabled={unlockedIndex <= 0}
+                            onClick={() => {
+                              const previous = unlockedIds[unlockedIndex - 1];
+                              if (previous) void reorderUnlocked(field.id, previous);
+                            }}
+                          >
+                            <ChevronUp size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="field-move-btn"
+                            aria-label={`Move ${field.label} down`}
+                            title="Move down"
+                            disabled={unlockedIndex < 0 || unlockedIndex >= unlockedIds.length - 1}
+                            onClick={() => {
+                              const next = unlockedIds[unlockedIndex + 1];
+                              if (next) void reorderUnlocked(field.id, next);
+                            }}
+                          >
+                            <ChevronDown size={14} />
+                          </button>
+                        </span>
                       )}
                       <button
                         type="button"

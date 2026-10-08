@@ -1855,8 +1855,12 @@ employeesRouter.patch(
       employmentType: nextEmploymentType,
       employmentStatus: nextEmploymentStatus,
     });
-    if (nextIsEmployed && !employeeNumber) {
-      employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
+    if (nextIsEmployed) {
+      if (!employeeNumber) {
+        employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
+      }
+    } else {
+      employeeNumber = null;
     }
 
     const nextReportsToMembershipId =
@@ -1954,12 +1958,11 @@ employeesRouter.patch(
             employmentType:
               parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
             employmentStatus: parsed.data.employmentStatus ?? undefined,
-            joinedOn:
-              parsed.data.joinedOn === undefined
-                ? nextIsEmployed && !membership.joinedOn
-                  ? new Date()
-                  : undefined
-                : toDate(parsed.data.joinedOn),
+            joinedOn: nextIsEmployed
+              ? parsed.data.joinedOn === undefined
+                ? (membership.joinedOn ?? new Date())
+                : toDate(parsed.data.joinedOn)
+              : null,
             confirmedOn:
               parsed.data.confirmedOn === undefined ? undefined : toDate(parsed.data.confirmedOn),
             workLocation:

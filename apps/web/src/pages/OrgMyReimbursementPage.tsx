@@ -232,6 +232,14 @@ export default function OrgMyReimbursementPage() {
   } | null>(null);
   const receiptCache = useRef(new Map<string, { url: string; name: string; mime: string }>());
   const previewTicket = useRef(0);
+
+  useEffect(() => {
+    const cache = receiptCache.current;
+    return () => {
+      for (const entry of cache.values()) URL.revokeObjectURL(entry.url);
+      cache.clear();
+    };
+  }, []);
   const [saving, setSaving] = useState(false);
   /** Track the draft ID created during a failed submit so we can reuse it on retry. */
   const pendingDraftId = useRef<string | null>(null);
@@ -547,7 +555,16 @@ export default function OrgMyReimbursementPage() {
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const next = { url, name: fileName, mime: blob.type || "application/octet-stream" };
-      receiptCache.current.set(claimId, next);
+      const cache = receiptCache.current;
+      cache.delete(claimId);
+      cache.set(claimId, next);
+      while (cache.size > 8) {
+        const oldest = cache.keys().next().value;
+        if (!oldest) break;
+        const entry = cache.get(oldest);
+        if (entry) URL.revokeObjectURL(entry.url);
+        cache.delete(oldest);
+      }
       if (ticket !== previewTicket.current) return;
       setReceiptPreview(next);
     } catch (err) {
@@ -1034,13 +1051,15 @@ export default function OrgMyReimbursementPage() {
                       >
                         <Eye size={14} aria-hidden /> Preview
                       </button>
-                      <button
-                        type="button"
-                        className="myreim-link-btn is-danger"
-                        onClick={() => void removeReceipt()}
-                      >
-                        <Trash2 size={14} aria-hidden /> Delete
-                      </button>
+                      {receiptFile || !form.keepSubmitted ? (
+                        <button
+                          type="button"
+                          className="myreim-link-btn is-danger"
+                          onClick={() => void removeReceipt()}
+                        >
+                          <Trash2 size={14} aria-hidden /> Delete
+                        </button>
+                      ) : null}
                     </div>
                   ) : (
                     <label className="myreim-choose-btn" htmlFor="myreim-receipt-file">
