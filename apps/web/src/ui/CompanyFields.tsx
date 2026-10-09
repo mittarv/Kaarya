@@ -139,8 +139,9 @@ export default function CompanyFields({
   const countrySelectValue = selectedCountry?.code ?? (value.country.trim() ? value.country : "");
   const orphanCountry = value.country.trim() && !selectedCountry ? value.country.trim() : null;
 
-  const isEditingDetails = !onStartEdit || editingSection === "details";
-  const isEditingLocation = !onStartEdit || editingSection === "location";
+  const isEditingDetails = !readOnly && (!onStartEdit || editingSection === "details");
+  const isEditingLocation = !readOnly && (!onStartEdit || editingSection === "location");
+  const detailsReadOnly = readOnly || !isEditingDetails;
   const locationReadOnly = readOnly || !isEditingLocation;
 
   return (
@@ -150,7 +151,7 @@ export default function CompanyFields({
         subtitle="Basic information about your organization."
         icon={<Building2 size={20} />}
         actions={
-          !isEditingDetails && onStartEdit ? (
+          !readOnly && !isEditingDetails && onStartEdit ? (
             <button
               type="button"
               className="company-section-edit-btn"
@@ -169,7 +170,7 @@ export default function CompanyFields({
         nested
       >
         {
-          <fieldset className="company-block company-block-with-logo" disabled={!isEditingDetails}>
+          <fieldset className="company-block company-block-with-logo" disabled={detailsReadOnly}>
             <legend className="sr-only">Company details</legend>
             <div className="company-fields-col">
               <div className="grid-2">
@@ -239,7 +240,7 @@ export default function CompanyFields({
               <LogoControl
                 previewUrl={preview}
                 alt="Entity logo"
-                readOnly={!isEditingDetails}
+                readOnly={detailsReadOnly}
                 caption={requireLogo ? "Entity logo *" : "Entity logo"}
                 emptyLabel="Add logo"
                 hint="PNG/JPG • Max 2MB"
@@ -254,7 +255,7 @@ export default function CompanyFields({
             </aside>
           </fieldset>
         }
-        {isEditingDetails && onSave && onCancelEdit ? (
+        {!readOnly && isEditingDetails && onSave && onCancelEdit ? (
           <div className="company-fold-actions">
             <button
               type="button"
@@ -307,7 +308,7 @@ export default function CompanyFields({
         icon={<Globe size={20} />}
         defaultOpen
         actions={
-          !isEditingLocation && onStartEdit ? (
+          !readOnly && !isEditingLocation && onStartEdit ? (
             <button
               type="button"
               className="company-section-edit-btn"
@@ -437,7 +438,7 @@ export default function CompanyFields({
             </div>
           </fieldset>
         }
-        {isEditingLocation && onSave && onCancelEdit ? (
+        {!readOnly && isEditingLocation && onSave && onCancelEdit ? (
           <div className="company-fold-actions">
             <button
               type="button"

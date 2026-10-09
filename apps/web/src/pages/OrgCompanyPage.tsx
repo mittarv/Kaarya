@@ -12,6 +12,7 @@ import {
   applyRegisteredOfficeMirrors,
   copyAddress,
   emptyAddress,
+  shouldMirrorRegisteredOffice,
   type AddressForm,
 } from "../lib/company-address";
 import type {
@@ -166,39 +167,6 @@ const validateClient = (
 const focusableSelector =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/**
- * Each address checkbox keeps its own saved state. They are stored per company so
- * that ticking one checkbox never changes another after load, save, or cancel.
- */
-type AddressMirrorFlags = { headquarters: boolean; corporate: boolean; useForBoth: boolean };
-
-const mirrorFlagsKey = (companyId: string) => `hrms.company.addressMirrors.${companyId}`;
-
-function readMirrorFlags(companyId: string): AddressMirrorFlags {
-  try {
-    const raw = window.localStorage.getItem(mirrorFlagsKey(companyId));
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<AddressMirrorFlags>;
-      return {
-        headquarters: parsed.headquarters === true,
-        corporate: parsed.corporate === true,
-        useForBoth: parsed.useForBoth === true,
-      };
-    }
-  } catch {
-    // Ignore unreadable storage and fall back to unchecked.
-  }
-  return { headquarters: false, corporate: false, useForBoth: false };
-}
-
-function writeMirrorFlags(companyId: string, flags: AddressMirrorFlags) {
-  try {
-    window.localStorage.setItem(mirrorFlagsKey(companyId), JSON.stringify(flags));
-  } catch {
-    // Storage may be unavailable (private mode); checkbox state stays in memory.
-  }
-}
-
 export default function OrgCompanyPage({
   permissions,
   organization,
@@ -212,7 +180,7 @@ export default function OrgCompanyPage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
-  const canEdit = permissions.includes("company.manage") || permissions.length === 0;
+  const canEdit = permissions.includes("company.manage");
   const [companies, setCompanies] = useState<CompanyEntity[] | null>(null);
   const [countries, setCountries] = useState<CountryOption[]>(catalogFallback);
   const [entitySetupGap, setEntitySetupGap] = useState<string[] | null>(null);
@@ -235,12 +203,13 @@ export default function OrgCompanyPage({
     headquarters: false,
     corporate: false,
   });
-  const [useRegisteredForBoth, setUseRegisteredForBoth] = useState(false);
+  const useRegisteredForBoth = sameAsRegistered.headquarters && sameAsRegistered.corporate;
   const [editingSection, setEditingSection] = useState<"details" | "location" | "addresses" | null>(
     null,
   );
 
   const confirmRef = useRef<HTMLDivElement>(null);
+  const addressesRef = useRef<HTMLDivElement>(null);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const setupAutoOpenRef = useRef(false);
@@ -310,21 +279,17 @@ export default function OrgCompanyPage({
         `/api/org/companies/${company.id}`,
       );
       const next = formFromCompany(body.data);
-      const flags = readMirrorFlags(body.data.id);
-      const sameAs = { headquarters: flags.headquarters, corporate: flags.corporate };
-      const mirrored = applyRegisteredOfficeMirrors(
-        next.registeredOffice,
-        next,
-        sameAs,
-        flags.useForBoth,
-      );
+      const sameAs = {
+        headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
+        corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
+      };
+      const mirrored = applyRegisteredOfficeMirrors(next.registeredOffice, next, sameAs);
       const nextWithMirrors = { ...next, ...mirrored };
       setEditing(body.data);
       setForm(nextWithMirrors);
       setSameAsRegistered(sameAs);
-      setUseRegisteredForBoth(flags.useForBoth);
-      setReadOnly(!canEdit);
-      setEditingSection(initialSection ?? null);
+      setReadOnly(mode === "view" || !canEdit);
+      setEditingSection(mode === "edit" ? initialSection : null);
       const nextOrg = companyFormFromOrg(organization);
       setOrgForm(nextOrg);
       setOrgBaseline(JSON.stringify(companyPayload(nextOrg)));
@@ -375,8 +340,7 @@ export default function OrgCompanyPage({
   useEffect(() => {
     if (editingSection === "addresses") {
       const timer = setTimeout(() => {
-        const addressEl = document.querySelector(".company-fields .settings-fold:nth-of-type(3)");
-        addressEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+        addressesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 100);
       return () => clearTimeout(timer);
     }
@@ -414,6 +378,9 @@ export default function OrgCompanyPage({
   }, [confirmClose]);
 
   const startSectionEdit = (section: "details" | "location" | "addresses") => {
+    if (!canEdit) {
+      return;
+    }
     setEditingSection(section);
     setReadOnly(false);
   };
@@ -422,26 +389,31 @@ export default function OrgCompanyPage({
     if (!editing) {
       return;
     }
+    if (dirty) {
+      setPendingCompanyId(null);
+      setConfirmClose(true);
+      return;
+    }
     setEditingSection(null);
     setReadOnly(!canEdit);
     if (organization) {
       setOrgForm(companyFormFromOrg(organization));
     }
     const savedForm = formFromCompany(editing);
-    const flags = readMirrorFlags(editing.id);
     const savedSameAs = {
-      headquarters: flags.headquarters,
-      corporate: flags.corporate,
+      headquarters: shouldMirrorRegisteredOffice(
+        savedForm.registeredOffice,
+        savedForm.headquarters,
+      ),
+      corporate: shouldMirrorRegisteredOffice(savedForm.registeredOffice, savedForm.corporate),
     };
     const mirrored = applyRegisteredOfficeMirrors(
       savedForm.registeredOffice,
       savedForm,
       savedSameAs,
-      flags.useForBoth,
     );
     setForm({ ...savedForm, ...mirrored });
     setSameAsRegistered(savedSameAs);
-    setUseRegisteredForBoth(flags.useForBoth);
     setFields({});
     setConfirmClose(false);
     setPendingCompanyId(null);
@@ -455,20 +427,20 @@ export default function OrgCompanyPage({
     setReadOnly(true);
     if (editing) {
       const savedForm = formFromCompany(editing);
-      const flags = readMirrorFlags(editing.id);
       const savedSameAs = {
-        headquarters: flags.headquarters,
-        corporate: flags.corporate,
+        headquarters: shouldMirrorRegisteredOffice(
+          savedForm.registeredOffice,
+          savedForm.headquarters,
+        ),
+        corporate: shouldMirrorRegisteredOffice(savedForm.registeredOffice, savedForm.corporate),
       };
       const mirrored = applyRegisteredOfficeMirrors(
         savedForm.registeredOffice,
         savedForm,
         savedSameAs,
-        flags.useForBoth,
       );
       setForm({ ...savedForm, ...mirrored });
       setSameAsRegistered(savedSameAs);
-      setUseRegisteredForBoth(flags.useForBoth);
       setFields({});
       if (organization) {
         setOrgForm(companyFormFromOrg(organization));
@@ -487,7 +459,7 @@ export default function OrgCompanyPage({
   };
 
   const onSave = async () => {
-    if (!editing || !form || saving || readOnly) {
+    if (!editing || !form || saving || readOnly || !canEdit) {
       return;
     }
     if ((!editingSection || editingSection === "details") && !orgForm.legalName.trim()) {
@@ -556,10 +528,14 @@ export default function OrgCompanyPage({
           ...body.data,
           name: nextOrgForm.legalName.trim() || body.data.name,
         });
+        const sameAs = {
+          headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
+          corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
+        };
         setEditing(body.data);
         setForm(next);
         setBaseline(snapshot(next, countries));
-        writeMirrorFlags(body.data.id, { ...sameAsRegistered, useForBoth: useRegisteredForBoth });
+        setSameAsRegistered(sameAs);
         setFields({});
         notifyOrgDataChanged();
         await load();
@@ -589,24 +565,21 @@ export default function OrgCompanyPage({
         ...body.data,
         name: nextOrgForm.legalName.trim() || body.data.name,
       });
-      // Keep the checkbox states the user chose; do not re-derive them from address data.
-      const sameAs = { ...sameAsRegistered };
-      writeMirrorFlags(body.data.id, { ...sameAs, useForBoth: useRegisteredForBoth });
-      const mirrored = applyRegisteredOfficeMirrors(
-        next.registeredOffice,
-        next,
-        sameAs,
-        useRegisteredForBoth,
-      );
+      const sameAs = {
+        headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
+        corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
+      };
+      const mirrored = applyRegisteredOfficeMirrors(next.registeredOffice, next, sameAs);
       const nextWithMirrors = { ...next, ...mirrored };
       setEditing(body.data);
       setForm(nextWithMirrors);
       setBaseline(snapshot(nextWithMirrors, countries));
       setOrgForm({ ...nextOrgForm, logoFile: null });
       setOrgBaseline(JSON.stringify(companyPayload({ ...nextOrgForm, logoFile: null })));
+      setSameAsRegistered(sameAs);
       setFields({});
       setEditingSection(null);
-      setReadOnly(!canEdit);
+      setReadOnly(true);
       notifyOrgDataChanged();
       await load();
     } catch (err) {
@@ -650,12 +623,7 @@ export default function OrgCompanyPage({
     setForm({
       ...form,
       registeredOffice,
-      ...applyRegisteredOfficeMirrors(
-        registeredOffice,
-        form,
-        sameAsRegistered,
-        useRegisteredForBoth,
-      ),
+      ...applyRegisteredOfficeMirrors(registeredOffice, form, sameAsRegistered),
     });
   };
 
@@ -667,6 +635,24 @@ export default function OrgCompanyPage({
     if (enabled) {
       setForm((current) =>
         current ? { ...current, [key]: copyAddress(current.registeredOffice) } : current,
+      );
+    }
+  };
+
+  const setAllAddressMirrors = (enabled: boolean) => {
+    if (!form) {
+      return;
+    }
+    setSameAsRegistered({ headquarters: enabled, corporate: enabled });
+    if (enabled) {
+      setForm((current) =>
+        current
+          ? {
+              ...current,
+              headquarters: copyAddress(current.registeredOffice),
+              corporate: copyAddress(current.registeredOffice),
+            }
+          : current,
       );
     }
   };
@@ -765,7 +751,7 @@ export default function OrgCompanyPage({
               value={orgForm}
               readOnly={!canEdit}
               editingSection={editingSection}
-              onStartEdit={startSectionEdit}
+              onStartEdit={canEdit ? startSectionEdit : undefined}
               onCancelEdit={cancelEdit}
               onSave={() => void onSave()}
               saving={saving}
@@ -781,14 +767,14 @@ export default function OrgCompanyPage({
                 setForm({ ...form, parentCompanyName: val });
               }}
             />
-            <div className="company-fields" id="entity-addresses-fold">
+            <div ref={addressesRef} className="company-fields" id="entity-addresses-fold">
               <SettingsFold
                 title="Addresses"
                 subtitle="Managed office, headquarters, and corporate address for this company."
                 icon={<Home size={20} />}
                 defaultOpen
                 actions={
-                  editingSection !== "addresses" ? (
+                  canEdit && editingSection !== "addresses" ? (
                     <button
                       type="button"
                       className="company-section-edit-btn"
@@ -828,18 +814,7 @@ export default function OrgCompanyPage({
                           if (editingSection !== "addresses") {
                             startSectionEdit("addresses");
                           }
-                          setUseRegisteredForBoth(enabled);
-                          if (enabled) {
-                            setForm((current) =>
-                              current
-                                ? {
-                                    ...current,
-                                    headquarters: copyAddress(current.registeredOffice),
-                                    corporate: copyAddress(current.registeredOffice),
-                                  }
-                                : current,
-                            );
-                          }
+                          setAllAddressMirrors(enabled);
                         }}
                         disabled={!canEdit}
                       />
@@ -854,7 +829,7 @@ export default function OrgCompanyPage({
                   countries={countries}
                   fields={fields}
                   readOnly={!canEdit}
-                  isMirrored={useRegisteredForBoth || sameAsRegistered.headquarters}
+                  isMirrored={sameAsRegistered.headquarters}
                   sameAsRegistered={sameAsRegistered.headquarters}
                   isEditing={editingSection === "addresses"}
                   onSameAsRegisteredChange={(enabled) => {
@@ -875,7 +850,7 @@ export default function OrgCompanyPage({
                   countries={countries}
                   fields={fields}
                   readOnly={!canEdit}
-                  isMirrored={useRegisteredForBoth || sameAsRegistered.corporate}
+                  isMirrored={sameAsRegistered.corporate}
                   sameAsRegistered={sameAsRegistered.corporate}
                   isEditing={editingSection === "addresses"}
                   onSameAsRegisteredChange={(enabled) => {
