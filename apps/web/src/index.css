@@ -33947,8 +33947,8 @@ html[data-theme="dark"] .myreim-empty-badge,
 }
 
 .myreim-reason {
-  max-width: 16rem;
   white-space: normal;
+  vertical-align: middle;
 }
 
 .myreim-search-box {
@@ -33999,8 +33999,9 @@ html[data-theme="dark"] .myreim-search-input,
 .myreim-table-wrap {
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  overflow-x: auto;
+  overflow: hidden;
   background: var(--surface);
+  width: 100%;
 }
 
 html[data-theme="dark"] .myreim-table-wrap,
@@ -34011,34 +34012,49 @@ html[data-theme="dark"] .myreim-table-wrap,
 
 .myreim-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   text-align: left;
 }
 
 .myreim-table th {
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
   color: var(--text);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.8125rem;
-  padding: 0.85rem 1.15rem;
+  padding: 0.75rem 0.5rem;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
+  vertical-align: middle;
+}
+
+.myreim-table th:first-child,
+.myreim-table td:first-child {
+  padding-left: 0.85rem;
+}
+
+.myreim-table th:last-child,
+.myreim-table td:last-child {
+  padding-right: 0.85rem;
 }
 
 html[data-theme="dark"] .myreim-table th,
 [data-theme="dark"] .myreim-table th {
   background: color-mix(in srgb, var(--surface) 60%, var(--bg)) !important;
   color: var(--text, #f8fafc) !important;
-  font-weight: 700;
+  font-weight: 600;
   border-bottom: 1px solid var(--line, #475569) !important;
 }
 
 .myreim-table td {
-  padding: 1rem 1.15rem;
+  padding: 0.75rem 0.5rem;
   border-bottom: 1px solid var(--line);
   color: var(--text);
   vertical-align: middle;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 html[data-theme="dark"] .myreim-table td,
@@ -34060,6 +34076,119 @@ html[data-theme="dark"] .myreim-table tbody tr:hover td,
   background: rgba(255, 255, 255, 0.05);
 }
 
+/* Column Widths (proportions totaling 100% on table-layout: fixed) */
+.myreim-th-id {
+  width: 11%;
+  white-space: nowrap;
+}
+
+.myreim-th-date {
+  width: 9.5%;
+  white-space: nowrap;
+}
+
+.myreim-th-req {
+  width: 10%;
+  white-space: nowrap;
+}
+
+.myreim-th-type {
+  width: 7.5%;
+  white-space: nowrap;
+}
+
+.myreim-th-reason {
+  width: 18%;
+  white-space: nowrap;
+}
+
+.myreim-th-amount {
+  width: 8.5%;
+  white-space: nowrap;
+}
+
+.myreim-th-attachment {
+  width: 11%;
+  white-space: nowrap;
+}
+
+.myreim-th-status {
+  width: 13.5%;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.myreim-th-action {
+  white-space: nowrap;
+  text-align: center;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+th.myreim-th-action:nth-last-child(2) {
+  width: 5%;
+}
+
+th.myreim-th-action:last-child {
+  width: 6%;
+}
+
+/* Cells Typography & Ellipsis */
+.myreim-cell-id {
+  white-space: nowrap;
+  font-weight: inherit;
+  color: var(--text);
+  letter-spacing: normal;
+}
+
+.myreim-cell-nowrap,
+.myreim-cell-date,
+.myreim-cell-req,
+.myreim-cell-amount {
+  white-space: nowrap;
+}
+
+.myreim-cell-type {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.myreim-cell-reason {
+  white-space: normal;
+  vertical-align: middle;
+}
+
+.myreim-reason-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  line-height: 1.35;
+  max-height: 2.7em;
+  white-space: normal;
+}
+
+.myreim-cell-attachment {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.myreim-cell-status {
+  white-space: nowrap;
+}
+
+.myreim-cell-action {
+  text-align: center;
+  white-space: nowrap;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
 .myreim-cell-bold {
   font-weight: 600;
   color: var(--text);
@@ -34069,11 +34198,16 @@ html[data-theme="dark"] .myreim-table tbody tr:hover td,
 .myreim-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.25rem 0.75rem;
+  justify-content: center;
+  padding: 0.25rem 0.6rem;
   border-radius: 9999px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-align: center;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .myreim-badge.is-pending {
@@ -34091,6 +34225,7 @@ html[data-theme="dark"] .myreim-badge.is-pending,
 .myreim-badge.is-queued {
   background: color-mix(in srgb, #6366f1 12%, transparent);
   color: #4338ca;
+  white-space: nowrap;
 }
 
 html[data-theme="dark"] .myreim-badge.is-queued,
@@ -34215,6 +34350,7 @@ html[data-theme="dark"] .myreim-link-action:hover,
   color: var(--muted);
   flex-wrap: wrap;
   padding-top: 0.5rem;
+  margin-top: auto;
 }
 
 .myreim-pagination-nav {
@@ -34243,6 +34379,7 @@ html[data-theme="dark"] .myreim-link-action:hover,
 
 .myreim-page-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--text);
 }
 
 html[data-theme="dark"] .myreim-page-btn,
@@ -34255,6 +34392,7 @@ html[data-theme="dark"] .myreim-page-btn,
 html[data-theme="dark"] .myreim-page-btn:hover:not(:disabled),
 [data-theme="dark"] .myreim-page-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
 }
 
 .myreim-page-btn:disabled {
@@ -34262,15 +34400,23 @@ html[data-theme="dark"] .myreim-page-btn:hover:not(:disabled),
   cursor: not-allowed;
 }
 
-.myreim-page-btn.is-active {
+.myreim-page-btn.is-active,
+.myreim-page-btn.is-active:hover,
+.myreim-page-btn.is-active:focus {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
   font-weight: 600;
 }
 
+.myreim-page-btn.is-active:hover {
+  opacity: 0.92;
+}
+
 html[data-theme="dark"] .myreim-page-btn.is-active,
-[data-theme="dark"] .myreim-page-btn.is-active {
+html[data-theme="dark"] .myreim-page-btn.is-active:hover,
+[data-theme="dark"] .myreim-page-btn.is-active,
+[data-theme="dark"] .myreim-page-btn.is-active:hover {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary);
@@ -39454,6 +39600,7 @@ html[data-theme="dark"] .people-btn-submit {
 .reim-page-btn:hover:not(:disabled) {
   border-color: var(--line);
   background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  color: var(--text);
 }
 
 .reim-page-btn:disabled {
@@ -39461,11 +39608,17 @@ html[data-theme="dark"] .people-btn-submit {
   cursor: not-allowed;
 }
 
-.reim-page-btn.is-active {
+.reim-page-btn.is-active,
+.reim-page-btn.is-active:hover,
+.reim-page-btn.is-active:focus {
   background: var(--primary);
   border-color: var(--primary);
   color: var(--on-primary, #ffffff);
   font-weight: 600;
+}
+
+.reim-page-btn.is-active:hover {
+  opacity: 0.92;
 }
 
 /* Mandatory Star */
