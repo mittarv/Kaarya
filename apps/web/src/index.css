@@ -33026,6 +33026,7 @@ html[data-theme="dark"] .dash-punch-btn.is-checkout {
   grid-template-areas:
     "leave holidays profile"
     "birthdays anniversaries profile";
+  grid-template-rows: repeat(2, 228px);
   gap: 16px;
   align-items: stretch;
   padding-bottom: 1.5rem;
@@ -33058,10 +33059,29 @@ html[data-theme="dark"] .dash-punch-btn.is-checkout {
   border-radius: 14px;
   padding: 18px 20px;
   min-width: 0;
-  min-height: 220px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   position: relative;
+  overflow: hidden;
+}
+
+.dash-leave-list,
+.dash-birthday-list,
+.dash-anniversary-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-right: -8px;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent;
+}
+
+.dash-profile-card {
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .dash-card h2 {
@@ -33094,6 +33114,7 @@ html[data-theme="dark"] .dash-punch-btn.is-checkout {
   flex: 1;
   display: grid;
   place-items: center;
+  min-height: 96px;
 }
 
 html[data-theme="dark"] .salary-modal-dialog select option,
@@ -33141,10 +33162,10 @@ html[data-theme="dark"] .salary-guide-dialog select option,
 /* On Leave */
 .dash-leave-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .dash-leave-title {
@@ -33156,7 +33177,7 @@ html[data-theme="dark"] .salary-guide-dialog select option,
 
 .dash-leave-range {
   display: block;
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: 12.5px;
   font-weight: 400;
   color: var(--muted);
@@ -33207,19 +33228,19 @@ html[data-theme="dark"] .dash-leave-empty-icon-box {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .dash-leave-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 0;
+  gap: 10px;
+  padding: 3px 0;
 }
 
 .dash-leave-avatar-placeholder {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--navy) 14%, var(--surface));
@@ -33231,14 +33252,32 @@ html[data-theme="dark"] .dash-leave-empty-icon-box {
 }
 
 .dash-leave-name {
-  font-size: 14px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-leave-days {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.dash-leave-days.is-today {
+  color: var(--primary);
+  font-weight: 600;
 }
 
 /* My Profile */
 .dash-profile-card-title {
-  margin: 0 0 14px;
+  margin: 0 0 10px;
   font-size: 15px;
   font-weight: 700;
   color: var(--text);
@@ -33251,19 +33290,20 @@ html[data-theme="dark"] .dash-leave-empty-icon-box {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding-bottom: 14px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
 
 .dash-profile-card .person-avatar.is-lg {
-  width: 72px;
-  height: 72px;
-  font-size: 1.35rem;
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  font-size: 1.15rem;
   background: var(--navy);
   color: #ffffff;
   font-weight: 700;
   border-radius: 50%;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 html[data-theme="dark"] .dash-profile-card .person-avatar.is-lg {
@@ -33282,7 +33322,7 @@ html[data-theme="dark"] .dash-profile-card .person-avatar.is-lg {
   font-size: 13px;
   font-weight: 500;
   color: var(--muted);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .dash-profile-btn {
@@ -33371,7 +33411,7 @@ html[data-theme="dark"] .dash-profile-card .person-avatar.is-lg {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 9px 0;
+  padding: 7px 0;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
 }
 
@@ -33569,6 +33609,7 @@ html[data-theme="dark"] .dash-anniversary-icon-box.is-green {
       "leave holidays"
       "birthdays anniversaries"
       "profile profile";
+    grid-template-rows: 228px 228px auto;
   }
 }
 
@@ -33581,6 +33622,7 @@ html[data-theme="dark"] .dash-anniversary-icon-box.is-green {
       "birthdays"
       "anniversaries"
       "profile";
+    grid-template-rows: repeat(4, 228px) auto;
   }
 }
 

@@ -60,7 +60,7 @@ type HolidayCalendarRow = {
 
 type UpcomingHoliday = { id: string; name: string; date: string };
 
-const UPCOMING_HOLIDAY_LIMIT = 4;
+const UPCOMING_HOLIDAY_LIMIT = 10;
 
 const upcomingHolidays = (calendars: HolidayCalendarRow[], today: string): UpcomingHoliday[] => {
   const byKey = new Map<string, UpcomingHoliday>();
@@ -92,13 +92,40 @@ const localToday = () => {
   return `${now.getFullYear()}-${month}-${day}`;
 };
 
-const leaveDayForWeek = (days: Array<{ name: string; date: string }>, current: string) => {
-  if (current && days.some((day) => day.date === current)) return current;
-  const today = localToday();
-  const byDate = days.find((day) => day.date === today);
-  if (byDate) return byDate.date;
-  const weekday = new Date().toLocaleDateString("en-US", { weekday: "long" });
-  return days.find((day) => day.name === weekday)?.date || days[0]?.date || "";
+const shortWeekday = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" });
+
+const isNextDay = (previous: string, next: string) =>
+  new Date(`${next}T00:00:00`).getTime() - new Date(`${previous}T00:00:00`).getTime() ===
+  86_400_000;
+
+/** One row per person for the week, with consecutive days collapsed into ranges like "Mon – Wed". */
+const weekLeaveRows = (onLeave: Array<{ date: string; name: string }>, today: string) => {
+  const datesByName = new Map<string, Set<string>>();
+  for (const row of onLeave) {
+    const dates = datesByName.get(row.name) ?? new Set<string>();
+    dates.add(row.date);
+    datesByName.set(row.name, dates);
+  }
+  return [...datesByName.entries()]
+    .map(([name, set]) => {
+      const dates = [...set].toSorted();
+      const runs: string[][] = [];
+      for (const date of dates) {
+        const run = runs.at(-1);
+        if (run && isNextDay(run.at(-1)!, date)) run.push(date);
+        else runs.push([date]);
+      }
+      const days = runs
+        .map((run) =>
+          run.length === 1
+            ? shortWeekday(run[0]!)
+            : `${shortWeekday(run[0]!)} – ${shortWeekday(run.at(-1)!)}`,
+        )
+        .join(", ");
+      return { name, days, first: dates[0]!, onLeaveToday: set.has(today) };
+    })
+    .toSorted((a, b) => a.first.localeCompare(b.first) || a.name.localeCompare(b.name));
 };
 
 function DashAlert({
@@ -336,7 +363,6 @@ function EmployeeDashboard({
   const [home, setHome] = useState<DashHome | null>(null);
   const [loadingHome, setLoadingHome] = useState(true);
   const [homeError, setHomeError] = useState("");
-  const [leaveDay, setLeaveDay] = useState(localToday);
   const [anniversaryMonth, setAnniversaryMonth] = useState(new Date().getMonth() + 1);
   const [holidays, setHolidays] = useState<UpcomingHoliday[]>([]);
   const [loadingHolidays, setLoadingHolidays] = useState(true);
@@ -389,7 +415,6 @@ function EmployeeDashboard({
         if (cancelled) return;
         setHomeError("");
         setHome(body.data);
-        setLeaveDay((current) => leaveDayForWeek(body.data.week.days, current));
       })
       .catch(() => {
         if (!cancelled) {
@@ -414,10 +439,7 @@ function EmployeeDashboard({
     orgName,
     "there",
   );
-  const leaveNames = (home?.onLeave ?? [])
-    .filter((row) => row.date === leaveDay)
-    .map((row) => row.name);
-  const leaveDayName = home?.week.days.find((day) => day.date === leaveDay)?.name ?? "this day";
+  const weekLeave = weekLeaveRows(home?.onLeave ?? [], localToday());
   const anniversaryRows = (home?.anniversaries ?? []).filter(
     (row) => row.month === anniversaryMonth,
   );
@@ -442,48 +464,37 @@ function EmployeeDashboard({
         <section className="dash-card dash-leave">
           <div className="dash-leave-head">
             <div>
-              <h2 className="dash-leave-title">On Leave – {home?.week.title ?? "This week"}</h2>
+              <h2 className="dash-leave-title">On Leave</h2>
               <span className="dash-leave-range">
-                {home?.week.range ? `(${home.week.range})` : ""}
+                {[home?.week.title ?? "This week", home?.week.range].filter(Boolean).join(" · ")}
               </span>
             </div>
-            <Select
-              compact
-              className="dash-select"
-              aria-label="Day of the week"
-              value={leaveDay}
-              placeholder="Select a day"
-              onChange={setLeaveDay}
-              options={(home?.week.days ?? []).map((day) => ({
-                value: day.date,
-                label: day.name,
-              }))}
-            />
           </div>
           {loadingHome ? (
             <div className="dash-card-loading">
               <LoadingMark label="Loading leave status…" />
             </div>
-          ) : leaveNames.length ? (
+          ) : weekLeave.length ? (
             <ul className="dash-leave-list">
-              {leaveNames.map((name, index) => (
-                <li key={`${leaveDay}-${name}-${index}`} className="dash-leave-item">
+              {weekLeave.map((row) => (
+                <li key={row.name} className="dash-leave-item">
                   <div className="dash-leave-avatar-placeholder">
-                    {name.slice(0, 2).toUpperCase()}
+                    {row.name.slice(0, 2).toUpperCase()}
                   </div>
-                  <span className="dash-leave-name">{name}</span>
+                  <span className="dash-leave-name">{row.name}</span>
+                  <span className={`dash-leave-days${row.onLeaveToday ? " is-today" : ""}`}>
+                    {row.onLeaveToday ? `Today · ${row.days}` : row.days}
+                  </span>
                 </li>
               ))}
             </ul>
           ) : (
             <div className="dash-leave-empty-wrap">
               <div className="dash-leave-empty-icon-box">
-                <Calendar size={32} />
+                <Calendar size={22} />
               </div>
-              <strong className="dash-leave-empty-title">
-                No employees on leave for {leaveDayName}.
-              </strong>
-              <span className="dash-leave-empty-sub">Enjoy a productive day!</span>
+              <strong className="dash-leave-empty-title">No one is on leave this week.</strong>
+              <span className="dash-leave-empty-sub">Enjoy a productive week!</span>
             </div>
           )}
         </section>
@@ -501,7 +512,7 @@ function EmployeeDashboard({
                   firstName={profile?.firstName || user?.firstName}
                   lastName={profile?.lastName || user?.lastName}
                   email={profile?.email || user?.email}
-                  avatarUrl={profile?.avatarUrl}
+                  avatarUrl={profile?.avatarUrl || user?.avatarUrl}
                   size="lg"
                 />
                 <strong className="dash-profile-name">
