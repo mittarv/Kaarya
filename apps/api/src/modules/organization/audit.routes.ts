@@ -91,7 +91,7 @@ auditRouter.get("/", ...viewer, async (req: AuthedRequest, res) => {
     prisma.auditLog.count({ where }),
     prisma.auditLog.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
       take: parsed.data.pageSize,
     }),
@@ -241,7 +241,7 @@ auditRouter.get("/export", ...exporter, async (req: AuthedRequest, res) => {
   });
   const rows = await prisma.auditLog.findMany({
     where,
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 5000,
     select: {
       id: true,

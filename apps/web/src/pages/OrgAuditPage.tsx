@@ -4,6 +4,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Download,
   Search,
   X,
@@ -150,9 +152,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     updatedAt: string;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const activeRequestIdRef = useRef(0);
 
-  const query = () => {
-    const params = new URLSearchParams({ page: String(page), pageSize: "10" });
+  const query = (targetPage = page) => {
+    const params = new URLSearchParams({ page: String(targetPage), pageSize: "10" });
     if (search.trim()) params.set("search", search.trim());
     if (module) params.set("module", module);
     if (feature) params.set("feature", feature);
@@ -161,21 +164,32 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     return params.toString();
   };
 
-  const load = async () => {
+  useEffect(() => {
+    if (!canView) return;
+    void api<{ success: true; data: AuditOptions }>("/api/org/audit-logs/options")
+      .then((opts) => setOptions(opts.data))
+      .catch(() => {});
+  }, [canView]);
+
+  const load = async (targetPage = page) => {
     if (!canView) {
       return;
     }
+    const requestId = ++activeRequestIdRef.current;
     setLoading(true);
     try {
-      const [opts, body] = await Promise.all([
-        api<{ success: true; data: AuditOptions }>("/api/org/audit-logs/options"),
-        api<{ success: true; data: AuditListResponse }>(`/api/org/audit-logs?${query()}`),
-      ]);
-      setOptions(opts.data);
+      const body = await api<{ success: true; data: AuditListResponse }>(
+        `/api/org/audit-logs?${query(targetPage)}`,
+      );
+      if (activeRequestIdRef.current !== requestId) {
+        return;
+      }
       setList(body.data);
       setRetentionYears(body.data.retentionYears);
     } finally {
-      setLoading(false);
+      if (activeRequestIdRef.current === requestId) {
+        setLoading(false);
+      }
     }
   };
 
@@ -190,7 +204,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   const onSearch = async () => {
     setPage(1);
     try {
-      await load();
+      await load(1);
     } catch (err) {
       showError(mapError(err, "Could not search audit trail."));
     }
@@ -354,7 +368,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           <AuditDropdownFilter
             label="MODULE"
             value={module}
-            onChange={setModule}
+            onChange={(val) => {
+              setPage(1);
+              setModule(val);
+            }}
             allLabel="All Module"
             options={(options?.modules || []).map((row) => ({
               value: row,
@@ -365,7 +382,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           <AuditDropdownFilter
             label="FEATURE"
             value={feature}
-            onChange={setFeature}
+            onChange={(val) => {
+              setPage(1);
+              setFeature(val);
+            }}
             allLabel="All Feature"
             options={(options?.features || []).map((row) => ({
               value: row,
@@ -376,7 +396,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           <AuditDropdownFilter
             label="ACTION"
             value={action}
-            onChange={setAction}
+            onChange={(val) => {
+              setPage(1);
+              setAction(val);
+            }}
             allLabel="All Actions"
             options={(options?.actions || []).map((row) => ({
               value: row,
@@ -387,7 +410,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           <AuditDropdownFilter
             label="STATUS"
             value={status}
-            onChange={setStatus}
+            onChange={(val) => {
+              setPage(1);
+              setStatus(val);
+            }}
             allLabel="All"
             options={(options?.statuses || []).map((row) => ({
               value: row,
@@ -402,7 +428,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         ) : null}
 
         {list?.items.length ? (
-          <div className="audit-table-wrap">
+          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`}>
             <table className="audit-table">
               <thead>
                 <tr>
@@ -481,8 +507,19 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 type="button"
                 className="audit-page-btn audit-page-arrow"
                 disabled={page <= 1}
+                onClick={() => setPage(1)}
+                aria-label="First page"
+                title="First page"
+              >
+                <ChevronsLeft size={14} />
+              </button>
+              <button
+                type="button"
+                className="audit-page-btn audit-page-arrow"
+                disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 aria-label="Previous page"
+                title="Previous page"
               >
                 <ChevronLeft size={14} />
               </button>
@@ -499,11 +536,22 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               <button
                 type="button"
                 className="audit-page-btn audit-page-arrow"
-                disabled={page * list.pageSize >= list.total}
-                onClick={() => setPage((p) => p + 1)}
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 aria-label="Next page"
+                title="Next page"
               >
                 <ChevronRight size={14} />
+              </button>
+              <button
+                type="button"
+                className="audit-page-btn audit-page-arrow"
+                disabled={page >= totalPages}
+                onClick={() => setPage(totalPages)}
+                aria-label="Last page"
+                title="Last page"
+              >
+                <ChevronsRight size={14} />
               </button>
             </div>
           </div>
