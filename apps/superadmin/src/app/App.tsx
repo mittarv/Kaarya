@@ -66,7 +66,7 @@ export default function App() {
       </div>
     );
   }
-
+  // test comment
   const sessionUser = readUser();
   const isSuperadmin = Boolean(sessionUser?.isPlatformSuperadmin);
 

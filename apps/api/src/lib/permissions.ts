@@ -28,6 +28,22 @@ export const isHrAdminTitle = (name: string | null | undefined) =>
   Boolean(name && /hr\s*admin/i.test(name));
 
 /**
+ * Opens the Finance menu (salary structure and reimbursement administration).
+ * Own-pay permissions such as `compensation.self.view` are not in this list.
+ */
+export const FINANCE_ACCESS_PERMISSIONS = [
+  "compensation.view",
+  "compensation.assign",
+  "compensation.components.manage",
+  "compensation.templates.manage",
+  "reimbursement.categories.manage",
+  "reimbursement.claims.review",
+  "reimbursement.claims.finance_approve",
+  "reimbursement.disbursement.manage",
+  "reimbursement.reports.view",
+] as const satisfies readonly Permission[];
+
+/**
  * Admin-only grants removed from the HR Admin template and from any member
  * whose role is `hr` or whose job title matches {@link isHrAdminTitle}.
  * Seed deletes these from the org HR role so older rows cannot keep them.

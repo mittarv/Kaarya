@@ -54,6 +54,7 @@ import {
   markMembershipEmployed,
   resolveIsEmployed,
 } from "../../lib/membership-employment.js";
+import { permissionsForRole } from "../employees/provision.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import {
   memberInclude,
@@ -222,6 +223,13 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     membership.isEmployed = true;
   }
 
+  const permissions = req.platformEntityAccessActive
+    ? [...(req.permissions || [])]
+    : await permissionsForRole(organizationId, {
+        roleSlug: membership?.roleSlug || req.membershipRole || "member",
+        designationId: membership?.designationId ?? null,
+      });
+
   const catalog = withCatalog(modules);
   const access = await currentAccess(req);
   const isEmployed = membership
@@ -259,7 +267,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     data: {
       role: req.membershipRole,
       isEmployed,
-      permissions: req.permissions || [],
+      permissions,
       organization: {
         ...safeOrg,
         colorScheme,

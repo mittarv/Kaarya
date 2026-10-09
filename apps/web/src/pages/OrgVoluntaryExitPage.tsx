@@ -90,11 +90,14 @@ export default function OrgVoluntaryExitPage() {
     for (const field of fields) {
       const val = formValues[field.key];
       if (field.required && !field.isLocked) {
+        const missingFile = field.fieldType === "file" && !fileValues[field.key];
         if (
-          val === undefined ||
-          val === null ||
-          val === "" ||
-          (typeof val === "string" && !val.trim())
+          missingFile ||
+          (field.fieldType !== "file" &&
+            (val === undefined ||
+              val === null ||
+              val === "" ||
+              (typeof val === "string" && !val.trim())))
         ) {
           showError(`Please fill in required field: ${field.label}`);
           return;
@@ -129,7 +132,11 @@ export default function OrgVoluntaryExitPage() {
           method: "POST",
           body: JSON.stringify({
             lastWorkingDay,
-            values: formValues,
+            values: Object.fromEntries(
+              Object.entries(formValues).filter(
+                ([key]) => fields.find((field) => field.key === key)?.fieldType !== "file",
+              ),
+            ),
           }),
         },
       );
@@ -584,7 +591,6 @@ export default function OrgVoluntaryExitPage() {
                   file={fileValues[field.key] || null}
                   onChange={(file) => {
                     setFileValues((prev) => ({ ...prev, [field.key]: file }));
-                    setFormValues((prev) => ({ ...prev, [field.key]: file ? file.name : "" }));
                   }}
                   label={`Upload ${field.label}`}
                   hint="PDF, DOCX, JPG or PNG (max 10MB)"

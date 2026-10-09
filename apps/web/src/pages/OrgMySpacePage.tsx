@@ -16,9 +16,9 @@ import {
   Volume2,
 } from "lucide-react";
 import { api } from "../lib/api";
-import { openAttendanceSegment } from "../lib/attendance-time";
+import { openAttendanceSegment, todayInTimeZone } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { orgSlugFromUser, readUser } from "../lib/auth";
+import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
@@ -460,7 +460,9 @@ function EmployeeDashboard({
             Here you can view key insights and stay updated on important details.
           </p>
         </div>
-        {showProfile ? <DashboardPunchCard /> : null}
+        {showProfile ? (
+          <DashboardPunchCard timeZone={activeMembership(readUser())?.organization.timezone} />
+        ) : null}
       </header>
 
       {homeError ? (
@@ -795,14 +797,14 @@ function EmployeeDashboard({
   );
 }
 
-function DashboardPunchCard() {
+function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [busy, setBusy] = useState(false);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
 
   const loadToday = useCallback(async () => {
     try {
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = todayInTimeZone(timeZone);
       const params = new URLSearchParams({
         perPage: "1",
         from: todayIso,
@@ -811,11 +813,11 @@ function DashboardPunchCard() {
       const body = await api<{ success: true; data: AttendanceRecord[] }>(
         `/api/org/attendance/me?${params}`,
       );
-      setTodayRecord(body.data[0] ?? null);
+      setTodayRecord(body.data.find((row) => row.workDate.slice(0, 10) === todayIso) ?? null);
     } catch {
       /* best effort */
     }
-  }, []);
+  }, [timeZone]);
 
   useEffect(() => {
     void loadToday();
@@ -840,7 +842,10 @@ function DashboardPunchCard() {
     }
   };
 
-  const open = openAttendanceSegment(todayRecord);
+  const open =
+    todayRecord?.workDate?.slice(0, 10) === todayInTimeZone(timeZone)
+      ? openAttendanceSegment(todayRecord)
+      : null;
   const openSession = Boolean(open);
   const checkedIn = openSession;
   const checkedOut = !openSession && Boolean(todayRecord?.checkOut);

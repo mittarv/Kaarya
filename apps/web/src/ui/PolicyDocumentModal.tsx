@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import Button from "./Button";
 import { useBodyScrollLock } from "../lib/useBodyScrollLock";
@@ -47,7 +48,7 @@ export default function PolicyDocumentModal({ document, onClose, onDownload }: P
     (document.mimeType || "").startsWith("image/") ||
     /\.(png|jpe?g|gif|webp)$/i.test(document.fileName || "");
 
-  return (
+  return createPortal(
     <div className="guide-overlay is-preview-modal" role="presentation" onClick={onClose}>
       <div
         className="guide-modal policy-document-modal"
@@ -127,6 +128,7 @@ export default function PolicyDocumentModal({ document, onClose, onDownload }: P
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    globalThis.document.body,
   );
 }
