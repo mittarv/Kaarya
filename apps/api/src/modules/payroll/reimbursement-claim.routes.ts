@@ -1,10 +1,11 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
   directoryScopeFilter,
   ensureMemberAccessible,
   loadDirectoryViewer,
+  memberInDirectoryScope,
   resolvePermissionScope,
 } from "../../lib/employee-access.js";
 import { prisma } from "../../lib/prisma.js";
@@ -58,6 +59,46 @@ const anyOpsRead = [
 ] as const;
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const OPS_SCOPE_PERMISSIONS = [
+  "reimbursement.claims.review",
+  "reimbursement.claims.finance_approve",
+  "reimbursement.disbursement.manage",
+  "reimbursement.reports.view",
+] as const;
+
+/** Receipt reads succeed when any ops permission the caller holds covers the employee. */
+const ensureOpsClaimAccessible = async (
+  req: AuthedRequest,
+  res: Response,
+  membership: {
+    id: string;
+    userId: string;
+    departmentId: string | null;
+    reportsToMembershipId: string | null;
+  },
+) => {
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) {
+    res.status(403).json({ success: false, message: "You do not have access to this entity." });
+    return false;
+  }
+  const held = OPS_SCOPE_PERMISSIONS.filter((permission) => req.permissions?.includes(permission));
+  const member = {
+    membershipId: membership.id,
+    userId: membership.userId,
+    departmentId: membership.departmentId,
+    reportsToMembershipId: membership.reportsToMembershipId,
+  };
+  for (const permission of held) {
+    const scope = await resolvePermissionScope(req.organizationId!, viewer, permission);
+    if (await memberInDirectoryScope(req.organizationId!, scope, viewer, member)) {
+      return true;
+    }
+  }
+  res.status(403).json({ success: false, message: "You do not have access to this person." });
+  return false;
+};
 
 const financeThresholdFor = async (entityId: string) => {
   const settings = await prisma.reimbursementSettings.findUnique({ where: { entityId } });
@@ -219,7 +260,7 @@ router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Receipt not found." });
     return;
   }
-  if (!(await ensureMemberAccessible(req, res, row.membership, "reimbursement.claims.review"))) {
+  if (!(await ensureOpsClaimAccessible(req, res, row.membership))) {
     return;
   }
   const objectKey = reimbursementReceiptObjectKey(

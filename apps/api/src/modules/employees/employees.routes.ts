@@ -44,7 +44,6 @@ import {
   loadCustomFieldValues,
   loadFieldPolicies,
   readFieldValue,
-  revealReasonMissing,
 } from "../../lib/field-sensitivity.js";
 import {
   activeEmploymentFilter,
@@ -559,10 +558,7 @@ employeesRouter.get(
             }),
           };
           const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
-          const revealRequiresReasonFields = policies
-            .filter((policy) => policy.sensitive && policy.revealRequiresReason)
-            .map((policy) => policy.key);
-          return { ...row, maskedFields, revealRequiresReasonFields };
+          return { ...row, maskedFields };
         }),
         pendingInvites,
         pagination: {
@@ -1631,29 +1627,6 @@ employeesRouter.post(
       return;
     }
 
-    if (revealReasonMissing(policy.revealRequiresReason, parsed.data.reason)) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "REVEAL_DENIED",
-        entityType: "employee_field",
-        entityId: `${membership.id}:${parsed.data.fieldKey}`,
-        feature: "employee_records",
-        description: `Reveal denied for ${parsed.data.fieldKey} (reason required).`,
-        metadata: {
-          membershipId: membership.id,
-          fieldKey: parsed.data.fieldKey,
-          reason: null,
-        },
-      });
-      res.status(400).json({
-        success: false,
-        message: "A reason is required to reveal this field.",
-        code: "reveal_reason_required",
-      });
-      return;
-    }
     const [modules, departmentTools, customFields] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),
