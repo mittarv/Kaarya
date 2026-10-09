@@ -582,7 +582,7 @@ export default function OrgProfilePage({
   const rawEmploymentType = displayValue(meta.employmentType);
   const employmentType =
     !rawEmploymentType || ["user", "employee"].includes(rawEmploymentType.toLowerCase())
-      ? "Full-time"
+      ? EMPTY_VALUE
       : rawEmploymentType;
   const workLocation = meta.workLocation?.trim();
   const address = [

@@ -156,7 +156,7 @@ export default function OrgMyLeavePage({
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [requests, setRequests] = useState<LeaveRequestWithTimestamps[]>([]);
   const [teamRequests, setTeamRequests] = useState<LeaveRequest[]>([]);
-  const [_totalUnfilteredCount, setTotalUnfilteredCount] = useState(0);
+  const [totalUnfilteredCount, setTotalUnfilteredCount] = useState(0);
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
 
   const [filters, setFilters] = useState({
@@ -178,10 +178,16 @@ export default function OrgMyLeavePage({
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [reasonMissing, setReasonMissing] = useState(false);
+  const [leaveTypeMissing, setLeaveTypeMissing] = useState(false);
+  const [datesMissing, setDatesMissing] = useState(false);
   const [viewingRequest, setViewingRequest] = useState<LeaveRequestWithTimestamps | null>(null);
 
   useEffect(() => {
     if (initialApplyOpen) {
+      setForm(emptyForm());
+      setReasonMissing(false);
+      setLeaveTypeMissing(false);
+      setDatesMissing(false);
       setDrawerOpen(true);
       onClearInitialApply?.();
     }
@@ -408,23 +414,43 @@ export default function OrgMyLeavePage({
       : [];
   const cannotSubmit = blockingIssues.length > 0 || previewLoading;
 
-  const openApply = () => {
+  const resetApplyForm = () => {
     setForm(emptyForm());
     setReasonMissing(false);
+    setLeaveTypeMissing(false);
+    setDatesMissing(false);
+  };
+
+  const closeApply = () => {
+    resetApplyForm();
+    setDrawerOpen(false);
+  };
+
+  const openApply = () => {
+    resetApplyForm();
     setDrawerOpen(true);
   };
 
   const submitRequest = async () => {
-    if (!form.leaveTypeId.trim() || !form.startDate || !form.endDate) {
-      showError("Leave type and dates are required.");
+    const typeMissing = !form.leaveTypeId.trim();
+    const datesMissingNow = !form.startDate || !form.endDate;
+    const reasonMissingNow = !form.reason.trim();
+    setLeaveTypeMissing(typeMissing);
+    setDatesMissing(datesMissingNow);
+    setReasonMissing(reasonMissingNow);
+    if (typeMissing) {
+      showError("Need to select leave type");
+      return;
+    }
+    if (datesMissingNow) {
+      showError("Start date and end date are required.");
       return;
     }
     if (form.startDate < localTodayIso()) {
       showError("Leave can only be requested for today or a future date.");
       return;
     }
-    if (!form.reason.trim()) {
-      setReasonMissing(true);
+    if (reasonMissingNow) {
       showError("Reason is required.");
       return;
     }
@@ -447,7 +473,7 @@ export default function OrgMyLeavePage({
         }),
       });
       showSuccess("Leave request submitted.");
-      setDrawerOpen(false);
+      closeApply();
       await refresh();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit leave.");
@@ -594,40 +620,42 @@ export default function OrgMyLeavePage({
           <div className="att-history-card">
             <div className="att-history-header-row">
               <h3>Leave history</h3>
-              <div className="att-filters-group">
-                <select
-                  className="att-filter-dropdown"
-                  value={filters.leaveTypeId}
-                  onChange={(e) => {
-                    setFilters((c) => ({ ...c, leaveTypeId: e.target.value }));
-                    setPage(1);
-                  }}
-                  aria-label="Leave Type"
-                >
-                  <option value="">All leave types</option>
-                  {leaveTypes.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+              {totalUnfilteredCount > 0 ? (
+                <div className="att-filters-group">
+                  <select
+                    className="att-filter-dropdown"
+                    value={filters.leaveTypeId}
+                    onChange={(e) => {
+                      setFilters((c) => ({ ...c, leaveTypeId: e.target.value }));
+                      setPage(1);
+                    }}
+                    aria-label="Leave Type"
+                  >
+                    <option value="">All leave types</option>
+                    {leaveTypes.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
 
-                <select
-                  className="att-filter-dropdown"
-                  value={filters.status}
-                  onChange={(e) => {
-                    setFilters((c) => ({ ...c, status: e.target.value }));
-                    setPage(1);
-                  }}
-                  aria-label="Status"
-                >
-                  <option value="">All statuses</option>
-                  <option value="approved">Approved</option>
-                  <option value="pending">Pending</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </div>
+                  <select
+                    className="att-filter-dropdown"
+                    value={filters.status}
+                    onChange={(e) => {
+                      setFilters((c) => ({ ...c, status: e.target.value }));
+                      setPage(1);
+                    }}
+                    aria-label="Status"
+                  >
+                    <option value="">All statuses</option>
+                    <option value="approved">Approved</option>
+                    <option value="pending">Pending</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
+                </div>
+              ) : null}
             </div>
 
             {totalRequestsCount > 0 ? (
@@ -711,7 +739,11 @@ export default function OrgMyLeavePage({
               <div className="la-empty-panel">
                 <CalendarOff size={32} style={{ color: "#94a3b8" }} />
                 <h3>No leave requests found</h3>
-                <p>No leave requests match the selected filters.</p>
+                <p>
+                  {totalUnfilteredCount > 0
+                    ? "No leave requests match the selected filters."
+                    : "You have not submitted any leave requests yet."}
+                </p>
               </div>
             )}
 
@@ -876,7 +908,7 @@ export default function OrgMyLeavePage({
                 className="att-modal-close-btn"
                 aria-label="Close"
                 disabled={saving}
-                onClick={() => setDrawerOpen(false)}
+                onClick={closeApply}
               >
                 <X size={18} />
               </button>
@@ -895,12 +927,19 @@ export default function OrgMyLeavePage({
                       ? "Loading leave types…"
                       : "Select Leave Type"
                   }
-                  onChange={(val) => setForm((c) => ({ ...c, leaveTypeId: val }))}
+                  onChange={(val) => {
+                    setLeaveTypeMissing(false);
+                    setForm((c) => ({ ...c, leaveTypeId: val }));
+                  }}
                   options={leaveTypeOptions}
                   disabled={loading && leaveTypeOptions.length <= 1}
-                  required
                   zIndex={9999}
                 />
+                {leaveTypeMissing ? (
+                  <span className="la-field-error" role="alert">
+                    Need to select leave type
+                  </span>
+                ) : null}
                 <span className="att-form-help">
                   Choose the type of leave you want to apply for.
                 </span>
@@ -917,15 +956,15 @@ export default function OrgMyLeavePage({
                     className="att-text-input"
                     value={form.startDate}
                     min={localTodayIso()}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setDatesMissing(false);
                       setForm((c) => ({
                         ...c,
                         startDate: e.target.value,
                         endDate:
                           !c.endDate || c.endDate < e.target.value ? e.target.value : c.endDate,
-                      }))
-                    }
-                    required
+                      }));
+                    }}
                   />
                 </div>
 
@@ -939,17 +978,22 @@ export default function OrgMyLeavePage({
                     className="att-text-input"
                     value={form.endDate}
                     min={form.startDate || localTodayIso()}
-                    onChange={(e) => setForm((c) => ({ ...c, endDate: e.target.value }))}
-                    required
+                    onChange={(e) => {
+                      setDatesMissing(false);
+                      setForm((c) => ({ ...c, endDate: e.target.value }));
+                    }}
                   />
                 </div>
               </div>
+              {datesMissing ? (
+                <span className="la-field-error" role="alert">
+                  Start date and end date are required.
+                </span>
+              ) : null}
 
               {/* Duration: 3 radio cards (Figma Image 5) */}
               <div className="att-form-field">
-                <span className="att-form-label">
-                  Duration <span className="req">*</span>
-                </span>
+                <span className="att-form-label">Duration</span>
                 <div className="la-duration-radio-group">
                   <button
                     type="button"
@@ -1031,15 +1075,11 @@ export default function OrgMyLeavePage({
                 type="button"
                 className="att-modal-cancel"
                 disabled={saving}
-                onClick={() => setDrawerOpen(false)}
+                onClick={closeApply}
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="att-modal-submit"
-                disabled={saving || cannotSubmit || !form.leaveTypeId.trim()}
-              >
+              <button type="submit" className="att-modal-submit" disabled={saving || cannotSubmit}>
                 {saving ? "Submitting…" : "Submit for Approval"}
               </button>
             </div>

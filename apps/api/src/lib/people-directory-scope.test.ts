@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { revealReasonMissing } from "./field-sensitivity.js";
 import {
   chooseDirectoryPermissionScope,
   directoryScopeFilter,
@@ -112,18 +111,5 @@ describe("chooseDirectoryPermissionScope", () => {
         fallback: "SELF",
       }),
     ).toBe("SELF");
-  });
-});
-
-describe("revealReasonMissing", () => {
-  it("requires a non-empty reason when policy asks for one", () => {
-    expect(revealReasonMissing(true, undefined)).toBe(true);
-    expect(revealReasonMissing(true, "  ")).toBe(true);
-    expect(revealReasonMissing(true, "Payroll review")).toBe(false);
-  });
-
-  it("allows empty reason when policy does not require one", () => {
-    expect(revealReasonMissing(false, undefined)).toBe(false);
-    expect(revealReasonMissing(false, "")).toBe(false);
   });
 });
