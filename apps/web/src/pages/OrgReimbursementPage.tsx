@@ -289,8 +289,9 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   });
 
   const [reviewClaim, setReviewClaim] = useState<Claim | null>(null);
-  const [reviewMode, setReviewMode] = useState<"approve" | "reject">("approve");
+  const [reviewMode, setReviewMode] = useState<"approve" | "partial" | "reject">("approve");
   const [reviewAmount, setReviewAmount] = useState("");
+  const [partialError, setPartialError] = useState("");
   const [reviewComment, setReviewComment] = useState("");
   const [receiptPreview, setReceiptPreview] = useState<{
     url: string;
@@ -763,23 +764,11 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
 
   const downloadReceipt = async (claim: Claim) => {
     try {
-      const token = getToken();
-      const organizationId = readStoredOrganizationId();
-      const res = await fetch(`/api/org/payroll/reimbursement-claims/${claim.id}/receipt`, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(organizationId ? { "x-organization-id": organizationId } : {}),
-        },
-        cache: "no-store",
-      });
-      if (!res.ok) {
-        throw new Error("Could not download receipt.");
-      }
-      const blob = await res.blob();
+      const { blob } = await fetchReceipt(claim);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = claim.receiptFileName || `receipt-${claim.id}.pdf`;
+      a.download = claim.receiptFileName || `receipt-${claim.id}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -842,7 +831,8 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const openReview = async (row: Claim, mode: "approve" | "reject" = "approve") => {
     setReviewMode(mode);
     setReviewClaim(row);
-    setReviewAmount(mode === "reject" ? "0" : row.amountClaimed);
+    setReviewAmount("");
+    setPartialError("");
     setReviewComment("");
     if (mode === "reject") {
       setTimeout(() => reviewCommentRef.current?.focus(), 50);
@@ -852,9 +842,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
         `/api/org/payroll/reimbursement-claims/${row.id}`,
       );
       setReviewClaim(body.data);
-      if (mode !== "reject") {
-        setReviewAmount(body.data.amountClaimed);
-      }
     } catch {
       // Keep list snapshot if detail fetch fails.
     }
@@ -863,13 +850,20 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   const runReview = async (action: "approve" | "partial" | "reject") => {
     if (!reviewClaim) return;
     if (action === "partial") {
+      if (reviewMode !== "partial") {
+        setReviewMode("partial");
+        setReviewAmount("");
+        setPartialError("");
+        return;
+      }
       const amount = Number(reviewAmount);
       const claimed = Number(reviewClaim.amountClaimed);
       if (!Number.isFinite(amount) || amount <= 0 || amount >= claimed) {
-        showError("Enter a partial amount greater than 0 and less than claimed.");
+        setPartialError("Enter a partial amount greater than 0 and less than claimed.");
         return;
       }
     }
+    setPartialError("");
     try {
       await api(`/api/org/payroll/reimbursement-claims/${reviewClaim.id}/review`, {
         method: "POST",
@@ -1984,21 +1978,32 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                 )}
               </div>
 
-              {reviewMode !== "reject" && (
+              {reviewMode === "partial" ? (
                 <div className="reim-form-group">
                   <label className="reim-form-label">
-                    <span>Approved amount</span>
+                    <span>Partial amount</span>
                     <span className="reim-req">*</span>
                   </label>
                   <input
                     className="reim-form-input"
                     value={reviewAmount}
-                    onChange={(e) => setReviewAmount(e.target.value)}
-                    placeholder="Enter amount"
+                    onChange={(e) => {
+                      setReviewAmount(e.target.value);
+                      setPartialError("");
+                    }}
+                    placeholder="Less than the claimed amount"
                     inputMode="decimal"
                   />
+                  {partialError ? (
+                    <p className="field-error">{partialError}</p>
+                  ) : (
+                    <p className="muted" style={{ margin: "0.35rem 0 0", fontSize: "0.8rem" }}>
+                      Claimed {money(reviewClaim.amountClaimed, reviewClaim.currency)}. Enter a
+                      smaller amount.
+                    </p>
+                  )}
                 </div>
-              )}
+              ) : null}
 
               <div className="reim-form-group">
                 <label className="reim-form-label">
@@ -2041,7 +2046,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                     Reject
                   </Button>
                   <Button type="button" variant="ghost" onClick={() => void runReview("partial")}>
-                    Partial approve
+                    {reviewMode === "partial" ? "Confirm partial" : "Partial approve"}
                   </Button>
                   <Button type="button" onClick={() => void runReview("approve")}>
                     Approve full
