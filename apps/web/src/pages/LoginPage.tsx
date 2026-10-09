@@ -144,12 +144,18 @@ export default function LoginPage() {
   }, []);
 
   const onBack = useCallback(() => {
+    if (otpMeta && Boolean(methods?.google)) {
+      setOtpMeta(null);
+      setCode("");
+      setAuthError("");
+      return;
+    }
     setOtpMeta(null);
     setMethods(null);
     setSelectedOrganizationId(null);
     setCode("");
     setAuthError("");
-  }, []);
+  }, [methods, otpMeta]);
 
   const onLookup = submitHandler(async () => {
     const trimmed = email.trim();
