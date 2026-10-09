@@ -10,7 +10,8 @@ type Props = {
   busy?: boolean;
   submitLabel?: string;
   className?: string;
-  icon?: React.ReactNode;
+  /** Extra control rendered beside the title, such as a hint. */
+  titleAside?: React.ReactNode;
   /** Slide in from the right, matching the apply-leave panel. */
   drawer?: boolean;
   /** Stay fixed in the viewport with no inner scrollbar. */
@@ -28,6 +29,7 @@ export default function FormModal({
   submitLabel = "Save",
   className,
   icon,
+  titleAside,
   drawer = false,
   pinned = false,
   onClose,
@@ -81,7 +83,10 @@ export default function FormModal({
           <div style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", minWidth: 0 }}>
             {icon ? <div className="guide-modal-icon-badge">{icon}</div> : null}
             <div style={{ minWidth: 0 }}>
-              <h2 id="form-modal-title">{title}</h2>
+              <h2 id="form-modal-title">
+                {title}
+                {titleAside}
+              </h2>
               {description ? <p className="hint">{description}</p> : null}
             </div>
           </div>

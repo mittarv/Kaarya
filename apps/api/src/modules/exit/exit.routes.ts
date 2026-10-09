@@ -80,6 +80,17 @@ const isOpsUser = (req: AuthedRequest) => {
   );
 };
 
+/** People managers see exit cases beside Onboarded and Onboarding. */
+const canReviewExit = (req: AuthedRequest) => {
+  const permissions = req.permissions || [];
+  return (
+    permissions.includes("exit.view") ||
+    permissions.includes("people.invite") ||
+    permissions.includes("people.edit") ||
+    Boolean(req.user?.isPlatformSuperadmin)
+  );
+};
+
 const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (req: AuthedRequest) => {
@@ -108,7 +119,13 @@ const membershipIdsForScope = async (req: AuthedRequest) => {
 exitRouter.get(
   "/field-definitions",
   requireAuth,
-  requireAnyPermission("exit.view", "exit.create_voluntary", "exit.configure_fields"),
+  requireAnyPermission(
+    "exit.view",
+    "exit.create_voluntary",
+    "exit.configure_fields",
+    "people.invite",
+    "people.edit",
+  ),
   runAsync(async (req, res) => {
     const exitType =
       typeof req.query.exitType === "string" &&
@@ -305,7 +322,7 @@ exitRouter.patch(
 exitRouter.get(
   "/notice-policy",
   requireAuth,
-  requireAnyPermission("exit.view", "exit.configure_fields"),
+  requireAnyPermission("exit.view", "exit.configure_fields", "people.invite", "people.edit"),
   runAsync(async (req, res) => {
     const policy = await getOrSeedNoticePolicy(req.organizationId!);
     res.json({ success: true, data: serializeNoticePolicy(policy) });
@@ -434,7 +451,7 @@ exitRouter.get(
 exitRouter.get(
   "/clearance/templates",
   requireAuth,
-  requireAnyPermission("exit.configure_fields", "exit.view"),
+  requireAnyPermission("exit.configure_fields", "exit.view", "people.invite", "people.edit"),
   runAsync(async (req, res) => {
     const template = await getOrSeedClearanceTemplate(req.organizationId!);
     res.json({ success: true, data: serializeClearanceTemplate(template) });
@@ -644,7 +661,7 @@ exitRouter.put(
 exitRouter.get(
   "/cases",
   requireAuth,
-  requireAnyPermission("exit.view", "exit.create_voluntary"),
+  requireAnyPermission("exit.view", "exit.create_voluntary", "people.invite", "people.edit"),
   runAsync(async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
     const exitType = typeof req.query.exitType === "string" ? req.query.exitType.trim() : undefined;
@@ -657,9 +674,7 @@ exitRouter.get(
             .filter(Boolean)
         : undefined;
 
-    const permissions = req.permissions || [];
-    const hasExitView =
-      permissions.includes("exit.view") || Boolean(req.user?.isPlatformSuperadmin);
+    const hasExitView = canReviewExit(req);
     const callerIsOps = isOpsUser(req);
 
     // Employees with only create_voluntary may list their own cases (mine=true implied).
@@ -849,7 +864,7 @@ exitRouter.post(
 exitRouter.get(
   "/cases/:id",
   requireAuth,
-  requireAnyPermission("exit.view", "exit.create_voluntary"),
+  requireAnyPermission("exit.view", "exit.create_voluntary", "people.invite", "people.edit"),
   runAsync(async (req, res) => {
     const exitCase = await getExitCaseById(req.organizationId!, String(req.params.id));
     if (!exitCase) {
@@ -858,9 +873,7 @@ exitRouter.get(
     }
 
     const callerIsOps = isOpsUser(req);
-    const permissions = req.permissions || [];
-    const hasExitView =
-      permissions.includes("exit.view") || Boolean(req.user?.isPlatformSuperadmin);
+    const hasExitView = canReviewExit(req);
     if (!hasExitView && exitCase.membershipId !== req.membershipId) {
       res.status(403).json({ success: false, message: "Access denied." });
       return;

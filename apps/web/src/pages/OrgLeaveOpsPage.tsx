@@ -10,9 +10,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
 import { readStoredOrganizationId } from "../lib/org-routes";
+import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   adjustmentLabel,
@@ -29,6 +30,7 @@ import type {
   PeopleDirectory,
 } from "../lib/types";
 import Button from "../ui/Button";
+import CsvExportDialog from "../ui/CsvExportDialog";
 import CompOffTeamPanel from "./CompOffTeamPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
@@ -182,7 +184,10 @@ export default function OrgLeaveOpsPage({
   onOpenAttendance?: () => void;
   isEmployed?: boolean;
 }) {
+  const { orgSlug = "" } = useParams();
   const { showError, showSuccess } = useAppSnackbar();
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvBusy, setCsvBusy] = useState(false);
 
   const canCreate = isEmployed && permissions.includes("leave.create");
   const canApproveLeave = permissions.includes("leave.approve");
@@ -231,10 +236,42 @@ export default function OrgLeaveOpsPage({
   // const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">(
   //   permissions.includes("leave.approve") ? "leave" : "regularization",
   // );
-  const [approvalPane, setApprovalPane] = useState<"leave" | "regularization" | "comp-off">(() =>
-    searchParams.get("pane") === "comp-off" && canApproveLeave ? "comp-off" : "leave",
-  );
+  const canReviewExit = permissions.includes("exit.view");
+  const [voluntaryExits, setVoluntaryExits] = useState<
+    Array<{
+      id: string;
+      status: string;
+      lastWorkingDay: string | null;
+      employee: { name: string; department: string | null } | null;
+    }>
+  >([]);
+  const [approvalPane, setApprovalPane] = useState<
+    "leave" | "regularization" | "comp-off" | "exit"
+  >(() => (searchParams.get("pane") === "comp-off" && canApproveLeave ? "comp-off" : "leave"));
   const [pendingCompOffCount, setPendingCompOffCount] = useState(0);
+
+  useEffect(() => {
+    if (!showApprovals || !canReviewExit) return;
+    let cancelled = false;
+    void api<{
+      success: true;
+      data: Array<{
+        id: string;
+        status: string;
+        lastWorkingDay: string | null;
+        employee: { name: string; department: string | null } | null;
+      }>;
+    }>("/api/org/exit/cases?exitType=voluntary&status=draft")
+      .then((body) => {
+        if (!cancelled) setVoluntaryExits(body.data);
+      })
+      .catch(() => {
+        if (!cancelled) setVoluntaryExits([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showApprovals, canReviewExit]);
   const [approvalQuery, setApprovalQuery] = useState("");
   const [approvalTypeId, setApprovalTypeId] = useState("");
   const [approvalStatus, setApprovalStatus] = useState("all");
@@ -542,7 +579,8 @@ export default function OrgLeaveOpsPage({
     }
   };
 
-  const exportCsv = async () => {
+  const exportCsv = async (fileName: string) => {
+    setCsvBusy(true);
     // Export matches the visible team calendar month (not My-requests filters).
     const [year, month] = teamMonth.split("-").map(Number);
     const monthStart = `${teamMonth}-01`;
@@ -565,12 +603,15 @@ export default function OrgLeaveOpsPage({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `leave-export-${teamMonth}.csv`;
+      anchor.download = fileName;
       anchor.click();
       URL.revokeObjectURL(url);
       showSuccess("Leave export downloaded.");
+      setCsvOpen(false);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Export failed.");
+    } finally {
+      setCsvBusy(false);
     }
   };
 
@@ -897,9 +938,15 @@ export default function OrgLeaveOpsPage({
                   />
                 </label>
               </div>
-              <Button type="button" disabled={adjustSaving} onClick={() => void submitAdjust()}>
-                {adjustSaving ? "Saving…" : "Apply adjustment"}
-              </Button>
+              <div className="la-adjust-foot">
+                <Button
+                  type="button"
+                  disabled={adjustSaving}
+                  onClick={() => void submitAdjust()}
+                >
+                  {adjustSaving ? "Saving…" : "Apply adjustment"}
+                </Button>
+              </div>
             </section>
           ) : null}
         </>
@@ -920,6 +967,17 @@ export default function OrgLeaveOpsPage({
                 }}
               >
                 Leave Requests({allLeaveList.length})
+              </button>
+            ) : null}
+            {canReviewExit ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={approvalPane === "exit"}
+                className={`la-switch-btn${approvalPane === "exit" ? " is-active" : ""}`}
+                onClick={() => setApprovalPane("exit")}
+              >
+                Voluntary exit ({voluntaryExits.length})
               </button>
             ) : null}
             {canApproveLeave ? (
@@ -951,7 +1009,42 @@ export default function OrgLeaveOpsPage({
             */}
           </div>
 
-          {approvalPane === "comp-off" ? (
+          {approvalPane === "exit" ? (
+            voluntaryExits.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table la-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Department</th>
+                      <th>Proposed last day</th>
+                      <th>Status</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {voluntaryExits.map((row) => (
+                      <tr key={row.id}>
+                        <td className="is-strong">{row.employee?.name ?? "Employee"}</td>
+                        <td>{row.employee?.department ?? "—"}</td>
+                        <td>{row.lastWorkingDay ?? "—"}</td>
+                        <td>Awaiting review</td>
+                        <td>
+                          <Link to={`${orgPath(orgSlug, "people")}?tab=exit&caseId=${row.id}`}>
+                            Review
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="la-empty-state">
+                <p className="la-empty-message">No voluntary exit requests waiting for review.</p>
+              </div>
+            )
+          ) : approvalPane === "comp-off" ? (
             <CompOffTeamPanel mode="approvals" canApprove onChanged={() => void load()} />
           ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
             <>
@@ -2041,7 +2134,7 @@ export default function OrgLeaveOpsPage({
               <p className="lede">View and manage team or organization leave schedules.</p>
             </div>
             {canExport ? (
-              <Button type="button" variant="ghost" onClick={() => void exportCsv()}>
+              <Button type="button" variant="ghost" onClick={() => setCsvOpen(true)}>
                 Export CSV
               </Button>
             ) : null}
@@ -2120,9 +2213,15 @@ export default function OrgLeaveOpsPage({
                   />
                 </label>
               </div>
-              <Button type="button" disabled={adjustSaving} onClick={() => void submitAdjust()}>
-                {adjustSaving ? "Saving…" : "Apply adjustment"}
-              </Button>
+              <div className="la-adjust-foot">
+                <Button
+                  type="button"
+                  disabled={adjustSaving}
+                  onClick={() => void submitAdjust()}
+                >
+                  {adjustSaving ? "Saving…" : "Apply adjustment"}
+                </Button>
+              </div>
             </section>
           ) : (
             <div className="la-cal-layout">
@@ -2422,6 +2521,13 @@ export default function OrgLeaveOpsPage({
         busy={cancelling}
         onClose={() => !cancelling && setPendingCancelId(null)}
         onConfirm={() => void cancel()}
+      />
+      <CsvExportDialog
+        open={csvOpen}
+        defaultName={`leave-export-${teamMonth}.csv`}
+        busy={csvBusy}
+        onClose={() => setCsvOpen(false)}
+        onDownload={(fileName) => void exportCsv(fileName)}
       />
     </div>
   );

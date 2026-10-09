@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MapPin, SquarePen, X } from "lucide-react";
+import { Home, SquarePen, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
@@ -749,7 +749,7 @@ export default function OrgCompanyPage({
                 title="Addresses"
                 subtitle="Managed office, headquarters, and corporate address for this company."
                 hint="Registered office, headquarters, and corporate address for this company."
-                icon={<MapPin size={20} />}
+                icon={<Home size={20} />}
                 actions={
                   canEdit && !editingSection ? (
                     <button

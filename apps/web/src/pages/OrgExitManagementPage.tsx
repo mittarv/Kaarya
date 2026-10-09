@@ -3,7 +3,6 @@ import {
   GripVertical,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Clock,
   Edit2,
   Info,
@@ -69,6 +68,25 @@ const stageIndex = (status: ExitCaseStatus) => STAGES.findIndex((s) => s.key ===
 
 const stageLabel = (status: string) =>
   STAGES.find((s) => s.key === status)?.label || status.replace(/_/g, " ");
+
+const amountFieldValue = (raw: string) => {
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  if (!cleaned) return "";
+  const dot = cleaned.indexOf(".");
+  const whole = (dot === -1 ? cleaned : cleaned.slice(0, dot)).replace(/^0+(?=\d)/, "");
+  const fraction = dot === -1 ? "" : cleaned.slice(dot + 1).replace(/\./g, "");
+  if (dot === -1) return whole;
+  return `${whole || "0"}.${fraction}`;
+};
+
+const blockerItems = (message: string) => {
+  const detail = message.includes(":") ? message.slice(message.indexOf(":") + 1) : message;
+  const items = detail
+    .split(";")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return items.length ? items : [message];
+};
 
 const exitEmployeeName = (c: ExitCase) => {
   if (c.employee?.name) return c.employee.name;
@@ -152,6 +170,7 @@ export default function OrgExitManagementPage({
   const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
   const [offboardingTotal, setOffboardingTotal] = useState(0);
   const [offboardedTotal, setOffboardedTotal] = useState(0);
+  const [rosterCountsLoaded, setRosterCountsLoaded] = useState(false);
 
   // Advance stage modal & notes
   const [advanceModal, setAdvanceModal] = useState<{
@@ -161,6 +180,7 @@ export default function OrgExitManagementPage({
   } | null>(null);
   const [advanceNote, setAdvanceNote] = useState("");
   const [advancing, setAdvancing] = useState(false);
+  const [blockerAlert, setBlockerAlert] = useState<string[] | null>(null);
 
   // Initiate Offboarding Modal State
   const [offboardModalOpen, setOffboardModalOpen] = useState(false);
@@ -331,6 +351,7 @@ export default function OrgExitManagementPage({
     } catch {
       /* counts are best-effort */
     }
+    setRosterCountsLoaded(true);
     setLoading(false);
   }, [loadCases, loadFieldDefs, loadNoticePolicy, loadClearanceTemplates]);
 
@@ -343,6 +364,17 @@ export default function OrgExitManagementPage({
       setTab(initialPeopleRoster);
     }
   }, [initialPeopleRoster]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Hide an empty roster section: once counts are known, fall back to Exit Cases
+  // if the active offboarding/offboarded tab has nobody in it.
+  useEffect(() => {
+    if (!rosterCountsLoaded) return;
+    if (tab === "offboarding" && offboardingTotal === 0) {
+      setTab("cases");
+    } else if (tab === "offboarded" && offboardedTotal === 0) {
+      setTab("cases");
+    }
+  }, [rosterCountsLoaded, tab, offboardingTotal, offboardedTotal]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedRosterSearch(rosterSearch.trim()), 300);
@@ -533,7 +565,12 @@ export default function OrgExitManagementPage({
       await loadCases();
       void loadCaseDetail(selectedCase.id);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Failed to advance stage.");
+      const message = err instanceof Error ? err.message : "Failed to advance stage.";
+      if (/blocker/i.test(message)) {
+        setBlockerAlert(blockerItems(message));
+      } else {
+        showError(message);
+      }
     } finally {
       setAdvancing(false);
     }
@@ -837,14 +874,17 @@ export default function OrgExitManagementPage({
         {(
           [
             { id: "cases", label: "Exit Cases" },
-            {
-              id: "offboarding",
-              label: `Offboarding in progress${offboardingTotal ? ` (${offboardingTotal})` : ""}`,
-            },
-            {
-              id: "offboarded",
-              label: `Offboarded${offboardedTotal ? ` (${offboardedTotal})` : ""}`,
-            },
+            ...(offboardingTotal > 0
+              ? [
+                  {
+                    id: "offboarding" as Tab,
+                    label: `Offboarding in progress (${offboardingTotal})`,
+                  },
+                ]
+              : []),
+            ...(offboardedTotal > 0
+              ? [{ id: "offboarded" as Tab, label: `Offboarded (${offboardedTotal})` }]
+              : []),
             { id: "fields", label: "Field Configuration" },
             { id: "notice", label: "Notice Policy" },
             { id: "clearance", label: "Clearance Checklist" },
@@ -1148,7 +1188,7 @@ export default function OrgExitManagementPage({
                   <div>
                     <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>Stage Management:</span>{" "}
                     <span style={{ fontSize: "0.85rem", color: "var(--text-muted, #6b7280)" }}>
-                      Current stage is <strong>{selectedCase.status}</strong>.
+                      Current stage is <strong>{stageLabel(selectedCase.status)}</strong>.
                     </span>
                   </div>
                   <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -1371,7 +1411,9 @@ export default function OrgExitManagementPage({
                           <div>
                             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                               <strong>{item.title}</strong>
-                              {item.required && <span className="badge is-danger">Required</span>}
+                              {item.required && item.status !== "done" ? (
+                                <span className="badge is-danger">Required</span>
+                              ) : null}
                               <span
                                 className={`badge ${
                                   item.status === "done"
@@ -1421,7 +1463,7 @@ export default function OrgExitManagementPage({
                                 <Check size={14} /> Done
                               </Button>
                             )}
-                            {item.status !== "waived" && (
+                            {item.status !== "done" && item.status !== "waived" ? (
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -1431,7 +1473,7 @@ export default function OrgExitManagementPage({
                               >
                                 Waive
                               </Button>
-                            )}
+                            ) : null}
                             {item.status !== "pending" && (
                               <Button
                                 type="button"
@@ -1483,41 +1525,63 @@ export default function OrgExitManagementPage({
                       <label>
                         <FieldLabel>Severance</FieldLabel>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
                           value={settlementSeverance}
-                          onChange={(e) => setSettlementSeverance(e.target.value)}
+                          onFocus={(e) => {
+                            if (e.target.value === "0") e.target.select();
+                          }}
+                          onChange={(e) => setSettlementSeverance(amountFieldValue(e.target.value))}
                         />
                       </label>
                       <label>
                         <FieldLabel>Gratuity</FieldLabel>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
                           value={settlementGratuity}
-                          onChange={(e) => setSettlementGratuity(e.target.value)}
+                          onFocus={(e) => {
+                            if (e.target.value === "0") e.target.select();
+                          }}
+                          onChange={(e) => setSettlementGratuity(amountFieldValue(e.target.value))}
                         />
                       </label>
                       <label>
                         <FieldLabel>Pending Salary</FieldLabel>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
                           value={settlementSalary}
-                          onChange={(e) => setSettlementSalary(e.target.value)}
+                          onFocus={(e) => {
+                            if (e.target.value === "0") e.target.select();
+                          }}
+                          onChange={(e) => setSettlementSalary(amountFieldValue(e.target.value))}
                         />
                       </label>
                       <label>
                         <FieldLabel>Leave Encashment</FieldLabel>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
                           value={settlementEncashment}
-                          onChange={(e) => setSettlementEncashment(e.target.value)}
+                          onFocus={(e) => {
+                            if (e.target.value === "0") e.target.select();
+                          }}
+                          onChange={(e) =>
+                            setSettlementEncashment(amountFieldValue(e.target.value))
+                          }
                         />
                       </label>
                       <label>
                         <FieldLabel>Deductions</FieldLabel>
                         <input
-                          type="number"
+                          type="text"
+                          inputMode="decimal"
                           value={settlementDeductions}
-                          onChange={(e) => setSettlementDeductions(e.target.value)}
+                          onFocus={(e) => {
+                            if (e.target.value === "0") e.target.select();
+                          }}
+                          onChange={(e) => setSettlementDeductions(amountFieldValue(e.target.value))}
                         />
                       </label>
                       <label>
@@ -1553,6 +1617,17 @@ export default function OrgExitManagementPage({
                       </div>
                     </div>
 
+                    <label className="exit-settlement-complete">
+                      <input
+                        type="checkbox"
+                        checked={settlementStatus === "completed"}
+                        onChange={(e) =>
+                          setSettlementStatus(e.target.checked ? "completed" : "open")
+                        }
+                      />
+                      <span>Mark settlement as completed</span>
+                    </label>
+
                     <label style={{ display: "block", marginBottom: "1rem" }}>
                       <FieldLabel>Settlement Notes</FieldLabel>
                       <textarea
@@ -1563,23 +1638,7 @@ export default function OrgExitManagementPage({
                       />
                     </label>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                      }}
-                    >
-                      <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                        <input
-                          type="checkbox"
-                          checked={settlementStatus === "completed"}
-                          onChange={(e) =>
-                            setSettlementStatus(e.target.checked ? "completed" : "open")
-                          }
-                        />
-                        <span>Mark Settlement as Completed</span>
-                      </label>
+                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
                       <Button
                         type="button"
                         variant="primary"
@@ -1597,40 +1656,32 @@ export default function OrgExitManagementPage({
 
           {/* Advance Stage Modal */}
           {advanceModal && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              style={{
-                position: "fixed",
-                inset: 0,
-                backgroundColor: "rgba(0,0,0,0.5)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 1100,
-              }}
-            >
-              <div className="card" style={{ maxWidth: "480px", width: "100%", margin: "1rem" }}>
-                <h3 style={{ marginTop: 0 }}>{advanceModal.title}</h3>
-                <p style={{ fontSize: "0.875rem", color: "var(--text-muted, #6b7280)" }}>
-                  {advanceModal.description}
-                </p>
-                <label style={{ display: "block", margin: "1rem 0" }}>
-                  <FieldLabel>Stage Note / Handover Remark (Optional)</FieldLabel>
+            <div className="exit-stage-overlay" role="presentation">
+              <div
+                className="exit-stage-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="exit-stage-title"
+              >
+                <h2 id="exit-stage-title">{advanceModal.title}</h2>
+                <p>{advanceModal.description}</p>
+                <label>
+                  Stage note / handover remark (optional)
                   <textarea
-                    rows={2}
+                    rows={3}
                     value={advanceNote}
                     onChange={(e) => setAdvanceNote(e.target.value)}
                     placeholder="Enter audit note or reason..."
                   />
                 </label>
-                <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+                <div className="exit-stage-actions">
                   <Button type="button" variant="ghost" onClick={() => setAdvanceModal(null)}>
                     Cancel
                   </Button>
                   <Button
                     type="button"
                     variant="primary"
+                    className="btn-sm"
                     disabled={advancing}
                     onClick={() => void handleAdvance()}
                   >
@@ -1640,6 +1691,30 @@ export default function OrgExitManagementPage({
               </div>
             </div>
           )}
+
+          {blockerAlert ? (
+            <div className="exit-blocker-overlay" role="presentation">
+              <div
+                className="exit-blocker-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="exit-blocker-title"
+              >
+                <h2 id="exit-blocker-title">This exit cannot move forward yet</h2>
+                <p>Resolve each item below, then try again.</p>
+                <ul>
+                  {blockerAlert.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+                <div className="exit-blocker-actions">
+                  <Button type="button" variant="primary" onClick={() => setBlockerAlert(null)}>
+                    Close
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {/* Waive Clearance Item Modal */}
           {waiveItemModal && (
@@ -2048,8 +2123,6 @@ export default function OrgExitManagementPage({
             <ul className="exit-field-list">
               {fieldDefs.map((field) => {
                 const open = openFieldId === field.id;
-                const unlockedIds = fieldDefs.filter((row) => !row.isLocked).map((row) => row.id);
-                const unlockedIndex = unlockedIds.indexOf(field.id);
                 const applies =
                   field.appliesTo === "both"
                     ? "Voluntary and offboarding"
@@ -2107,36 +2180,6 @@ export default function OrgExitManagementPage({
                         >
                           <GripVertical size={16} />
                         </button>
-                      )}
-                      {field.isLocked ? null : (
-                        <span className="field-move-buttons">
-                          <button
-                            type="button"
-                            className="field-move-btn"
-                            aria-label={`Move ${field.label} up`}
-                            title="Move up"
-                            disabled={unlockedIndex <= 0}
-                            onClick={() => {
-                              const previous = unlockedIds[unlockedIndex - 1];
-                              if (previous) void reorderUnlocked(field.id, previous);
-                            }}
-                          >
-                            <ChevronUp size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            className="field-move-btn"
-                            aria-label={`Move ${field.label} down`}
-                            title="Move down"
-                            disabled={unlockedIndex < 0 || unlockedIndex >= unlockedIds.length - 1}
-                            onClick={() => {
-                              const next = unlockedIds[unlockedIndex + 1];
-                              if (next) void reorderUnlocked(field.id, next);
-                            }}
-                          >
-                            <ChevronDown size={14} />
-                          </button>
-                        </span>
                       )}
                       <button
                         type="button"
