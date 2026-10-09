@@ -10,6 +10,8 @@ type Props = {
   busy?: boolean;
   submitLabel?: string;
   className?: string;
+  /** Badge shown to the left of the title. */
+  icon?: React.ReactNode;
   /** Extra control rendered beside the title, such as a hint. */
   titleAside?: React.ReactNode;
   /** Slide in from the right, matching the apply-leave panel. */
