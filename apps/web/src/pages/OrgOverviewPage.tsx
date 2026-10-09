@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
   Home,
   Search,
   Shield,
@@ -216,15 +215,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   }
 
   const users = cards?.totalUsers.available ? cards.totalUsers : null;
-  const pending = cards?.pendingActions.available ? cards.pendingActions : null;
   const activityCard = cards?.activityLogs.available ? cards.activityLogs : null;
 
   const canSeeUsers = permissions.includes("people.read");
-  const canSeePending =
-    seesSetup ||
-    permissions.includes("company.manage") ||
-    permissions.includes("roles.manage") ||
-    permissions.includes("settings.manage");
   const canSeeActivity =
     permissions.includes("audit.view") ||
     permissions.includes("company.manage") ||
@@ -233,47 +226,10 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     permissions.includes("structure.view") ||
     permissions.includes("people.edit");
 
-  const pendingSectionHref = useMemo(() => {
-    // 1. Check setup progress from /api/org/setup-progress
-    const firstIncomplete = setup?.steps.find((step) => !step.complete);
-    if (firstIncomplete) {
-      if (firstIncomplete.id === "entity_registered_office") {
-        const isDetailsMissing = firstIncomplete.missingFields?.some((f) =>
-          f.toLowerCase().includes("name"),
-        );
-        const section = isDetailsMissing ? "details" : "addresses";
-        return orgPath(slug, `company?setup=entity&section=${section}`);
-      }
-      return orgRoute(firstIncomplete.href) || orgPath(slug, "overview");
-    }
-
-    // 2. Check dashboard cards pendingActions breakdown
-    if (pending?.breakdown && pending.breakdown.length > 0) {
-      const first = pending.breakdown[0]!;
-      if (first.label?.toLowerCase().includes("entity") || first.href?.includes("company")) {
-        return orgPath(slug, "company?setup=entity&section=addresses");
-      }
-      return orgRoute(first.href) || orgPath(slug, "overview");
-    }
-
-    // 3. Fallback if setup in progress
-    if (setupInProgress) {
-      return orgPath(slug, "company?setup=entity&section=addresses");
-    }
-
-    return orgPath(slug, "overview");
-  }, [setup, pending, setupInProgress, slug]);
-
-  const pendingCount = pending?.count ?? (setup ? incompleteSteps.length : 0);
-  const pendingSupport =
-    pendingCount === 0
-      ? "You're all caught up"
-      : (incompleteSteps[0]?.title ?? pending?.breakdown?.[0]?.label ?? "Complete entity details");
-
   const usersTotal = users?.total ?? 0;
   const usersSupport =
     !users || users.total === 0
-      ? "No people added yet"
+      ? "No employees added yet"
       : [
           `${users.active.toLocaleString()} active`,
           users.inactive ? `${users.inactive.toLocaleString()} on leave` : null,
@@ -385,12 +341,12 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       <section className="overview-metrics" aria-busy={loading}>
         {canSeeUsers || users ? (
           <MetricCard
-            title="Total Users"
+            title="Total Employees"
             value={usersTotal}
             loading={loading}
             href={users?.href ? orgRoute(users.href) : orgPath(slug, "people")}
             tone="blue"
-            badgeIcon={<Users size={15} />}
+            badgeIcon={<Users size={16} />}
             watermark={
               <svg
                 className="overview-card-watermark tone-blue"
@@ -404,27 +360,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           />
         ) : null}
 
-        {canSeePending || pending ? (
-          <MetricCard
-            title="Pending actions"
-            value={pendingCount}
-            loading={loading}
-            href={pendingSectionHref}
-            tone="amber"
-            badgeIcon={<Clock size={15} />}
-            watermark={
-              <svg
-                className="overview-card-watermark tone-amber"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
-              </svg>
-            }
-            support={pendingSupport}
-          />
-        ) : null}
-
         {canSeeActivity || activityCard ? (
           <MetricCard
             title="Activity today"
@@ -432,7 +367,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             loading={loading}
             href={canViewAudit ? orgPath(slug, "audit") : undefined}
             tone="green"
-            badgeIcon={<TrendingUp size={15} />}
+            badgeIcon={<TrendingUp size={16} />}
             watermark={
               <svg
                 className="overview-card-watermark tone-green"

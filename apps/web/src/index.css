@@ -14278,8 +14278,8 @@ html[data-theme="dark"] .overview-page-subtitle {
 
 .overview-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
 }
 
 .overview-metric-card,
@@ -14438,9 +14438,9 @@ html[data-theme="dark"] .overview-metric-badge-icon {
 
 .overview-metric {
   margin: 0;
-  font-size: 2.25rem;
+  font-size: 2.375rem;
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.035em;
   line-height: 1.1;
   color: #0f172a;
 }
@@ -14452,8 +14452,8 @@ html[data-theme="dark"] .overview-metric {
 .overview-support {
   margin: 0;
   color: #64748b;
-  font-size: 0.8125rem;
-  font-weight: 450;
+  font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.4;
 }
 
@@ -14486,15 +14486,15 @@ html[data-theme="dark"] .overview-support {
 
 .overview-watermark-wrap {
   position: absolute;
-  right: 0;
+  right: 0.25rem;
   bottom: -0.25rem;
   pointer-events: none;
   user-select: none;
 }
 
 .overview-card-watermark {
-  width: 3.25rem;
-  height: 3.25rem;
+  width: 3.5rem;
+  height: 3.5rem;
   display: block;
 }
 
@@ -14922,12 +14922,6 @@ html[data-theme="dark"] .overview-action-desc {
 @media (max-width: 1200px) {
   .overview-lower {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 960px) {
-  .overview-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
