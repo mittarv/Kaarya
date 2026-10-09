@@ -101,16 +101,7 @@ type DashHome = {
 
 const TYPE_TONES = ["navy", "teal", "magenta", "amber", "violet"] as const;
 
-const toneFor = (name: string, index: number) => {
-  const known: Record<string, (typeof TYPE_TONES)[number]> = {
-    User: "navy",
-    Contract: "teal",
-    "Full-time": "magenta",
-    Intern: "amber",
-    "Part-time": "violet",
-  };
-  return known[name] ?? TYPE_TONES[index % TYPE_TONES.length]!;
-};
+const toneFor = (index: number) => TYPE_TONES[index % TYPE_TONES.length]!;
 
 /** Integer ticks from the top of the scale down to zero, with no repeated labels. */
 const axisTicks = (max: number) => {
@@ -245,18 +236,21 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
       )}
 
       {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
-        <DashAlert
-          label="Profile completion prompt"
-          title="Please complete your profile details"
-          text="Complete your personal and employment details to ensure your employee records, identification, and payroll information remain up to date."
-          action={{
-            label: "Complete Profile",
-            to: rewriteNavRoute(slug, "/app/profile"),
-          }}
-        />
+        <div className="myspace-alerts">
+          <DashAlert
+            label="Profile completion prompt"
+            title="Please complete your profile details"
+            text="Complete your personal and employment details to ensure your employee records, identification, and payroll information remain up to date."
+            action={{
+              label: "Complete Profile",
+              to: rewriteNavRoute(slug, "/app/profile"),
+            }}
+          />
+          {isEmployed ? <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} /> : null}
+        </div>
+      ) : isEmployed ? (
+        <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} />
       ) : null}
-
-      {isEmployed ? <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} /> : null}
       <EmployeeDashboard
         slug={slug}
         showProfile={isEmployed}
@@ -717,7 +711,7 @@ function EmployeeDashboard({
                           {item.count}
                         </span>
                         <span
-                          className={`dash-bar-fill is-${toneFor(item.name, index)}`}
+                          className={`dash-bar-fill is-${toneFor(index)}`}
                           style={{ height: `${axisTop ? (item.count / axisTop) * 100 : 0}%` }}
                           tabIndex={0}
                           role="img"
@@ -739,7 +733,7 @@ function EmployeeDashboard({
               <ul className="dash-chart-legend">
                 {series.map((item, index) => (
                   <li key={item.name}>
-                    <span className={`is-${toneFor(item.name, index)}`} />
+                    <span className={`is-${toneFor(index)}`} />
                     {item.name}
                   </li>
                 ))}

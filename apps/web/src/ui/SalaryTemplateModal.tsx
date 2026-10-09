@@ -525,7 +525,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                     className="salary-form-input"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Full-time – Standard"
+                    placeholder="e.g. Standard structure"
                     aria-invalid={triedSave && !name.trim()}
                   />
                 </label>

@@ -201,6 +201,7 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
     return;
   }
 
+  // Only a job title promotes an operator. Leftover department, number, or dates do not.
   if (
     membership &&
     !membership.isEmployed &&
@@ -208,9 +209,11 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
       roleSlug: membership.roleSlug,
       existingIsEmployed: false,
       designationId: membership.designationId,
+      departmentId: membership.departmentId,
       employeeNumber: membership.employeeNumber,
       joinedOn: membership.joinedOn,
       employmentType: membership.employmentType,
+      employmentStatus: membership.employmentStatus,
     })
   ) {
     await prisma.membership.update({
