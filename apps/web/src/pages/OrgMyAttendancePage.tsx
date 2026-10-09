@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Calendar, LogIn, LogOut, ArrowUpRight, Laptop } from "lucide-react";
+import { Clock, Calendar, LogIn, LogOut, ArrowUpRight } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
   attendanceWorkedMinutes,
@@ -475,11 +475,6 @@ export default function OrgMyAttendancePage({
       <header className="la-page-head">
         <div>
           <h1>{pane === "requests" ? "Leave" : "Attendance"}</h1>
-          <p className="lede">
-            {pane === "requests"
-              ? "Plan time off and keep track of your balance."
-              : "Review your workday and attendance records."}
-          </p>
         </div>
         <div className="la-page-head-actions">
           <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
@@ -631,23 +626,6 @@ export default function OrgMyAttendancePage({
                       ? "Late"
                       : todayRecord?.checkIn
                         ? "On time"
-                        : "--"}
-                  </strong>
-                </div>
-              </article>
-
-              <article className="att-glance-card">
-                <div className="att-glance-icon-box is-teal">
-                  <Laptop size={18} />
-                </div>
-                <div className="att-glance-copy">
-                  <span className="att-glance-label">Source</span>
-                  <strong className="att-glance-value">
-                    {todayRecord?.statusSource
-                      ? todayRecord.statusSource.charAt(0).toUpperCase() +
-                        todayRecord.statusSource.slice(1)
-                      : todayRecord?.checkIn
-                        ? "Biometric"
                         : "--"}
                   </strong>
                 </div>
@@ -810,13 +788,13 @@ export default function OrgMyAttendancePage({
 
               <div className="att-cal-legend-row">
                 <span className="att-legend-item">
-                  <span className="att-cal-swatch is-leave" /> Leave
+                  <span className="att-legend-mark is-leave" /> Leave
                 </span>
                 <span className="att-legend-item">
-                  <span className="att-cal-swatch is-holiday" /> Holiday
+                  <span className="att-legend-mark is-holiday" /> Holiday
                 </span>
                 <span className="att-legend-item">
-                  <span className="att-cal-swatch is-off" /> Weekly Off
+                  <span className="att-legend-mark is-off" /> Weekly Off
                 </span>
               </div>
             </div>
@@ -946,7 +924,6 @@ export default function OrgMyAttendancePage({
                       <th>TOTAL HOURS</th>
                       <th>STATUS</th>
                       <th>SHIFT</th>
-                      <th>SOURCE</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -980,16 +957,6 @@ export default function OrgMyAttendancePage({
                             )}
                           </td>
                           <td>{row.shiftType?.name || row.shiftType?.code || "—"}</td>
-                          <td>
-                            {row.statusSource
-                              ? row.statusSource === "punch"
-                                ? "Biometric"
-                                : row.statusSource.charAt(0).toUpperCase() +
-                                  row.statusSource.slice(1)
-                              : row.checkIn
-                                ? "Biometric"
-                                : "—"}
-                          </td>
                         </tr>
                       );
                     })}

@@ -6,9 +6,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Eye,
   Hourglass,
   List,
   Search,
+  SlidersHorizontal,
   UserRound,
   Users,
   X,
@@ -37,6 +39,7 @@ import {
 } from "../lib/leave-tracker";
 import type { LeaveRequest } from "../lib/types";
 import Button from "../ui/Button";
+import CsvExportDialog from "../ui/CsvExportDialog";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveRequestModal from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -71,7 +74,7 @@ const TILE_LABELS: Record<Tile, string> = {
   today: "On leave today",
   soon: "Starting in the next 7 days",
   pending: "Waiting for approval",
-  month: "People away this month",
+  month: "People on leave this month",
 };
 
 const appliedOn = (row: LeaveRequest) => toIso(new Date(row.createdAt));
@@ -131,13 +134,11 @@ function LeaveCalendar({
   month,
   rows,
   today,
-  colorFor,
   onSelect,
 }: {
   month: string;
   rows: LeaveRequest[];
   today: string;
-  colorFor: (leaveTypeId: string) => string;
   onSelect: (row: LeaveRequest) => void;
 }) {
   const { from, to } = monthRange(month);
@@ -163,7 +164,10 @@ function LeaveCalendar({
     );
   }, [rows, from, to]);
 
-  if (!people.length) {
+  const [selectedId, setSelectedId] = useState("");
+  const selected = people.find((person) => person.first.membershipId === selectedId) ?? people[0];
+
+  if (!people.length || !selected) {
     return <p className="muted la-empty">Nobody matching these filters is on leave this month.</p>;
   }
 
@@ -172,53 +176,66 @@ function LeaveCalendar({
     return `${dow === 0 || dow === 6 ? "is-weekend" : ""}${day === today ? " is-today" : ""}`;
   };
 
+  const monthStart = fromIso(from);
+  const lead = monthStart.getDay();
+  const cells: Array<string | null> = [...Array.from({ length: lead }, () => null), ...days];
+
   return (
-    <div className="lt-cal-wrap">
-      <table className="lt-cal">
-        <thead>
-          <tr>
-            <th className="lt-cal-name" scope="col">
-              Employee
-            </th>
-            {days.map((day) => (
-              <th key={day} scope="col" className={dayClass(day)}>
-                <span>{fromIso(day).toLocaleDateString("en-GB", { weekday: "narrow" })}</span>
-                <strong>{Number(day.slice(8))}</strong>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {people.map(({ first, cells }) => (
-            <tr key={first.membershipId}>
-              <th className="lt-cal-name" scope="row">
-                <Person row={first} compact />
-              </th>
-              {days.map((day) => {
-                const row = cells.get(day);
-                const half =
-                  row &&
-                  ((day === row.startDate && row.startHalfDay) ||
-                    (day === row.endDate && row.endHalfDay));
-                return (
-                  <td key={day} className={dayClass(day)}>
-                    {row ? (
-                      <button
-                        type="button"
-                        className={`lt-cal-cell is-${row.status}${half ? " is-half" : ""}`}
-                        style={{ ["--lt-type" as string]: colorFor(row.leaveTypeId) }}
-                        title={`${personName(row)} · ${row.leaveType?.name ?? "Leave"} · ${formatRange(row.startDate, row.endDate)} · ${statusLabel(row.status)}`}
-                        aria-label={`${personName(row)}, ${row.leaveType?.name ?? "leave"} on ${formatDay(day)}, ${row.status}`}
-                        onClick={() => onSelect(row)}
-                      />
-                    ) : null}
-                  </td>
-                );
-              })}
-            </tr>
+    <div className="lt-cal-layout">
+      <div className="lt-cal-people" role="listbox" aria-label="Employees">
+        {people.map(({ first }) => {
+          const active = first.membershipId === selected.first.membershipId;
+          return (
+            <button
+              key={first.membershipId}
+              type="button"
+              role="option"
+              aria-selected={active}
+              className={`lt-cal-person${active ? " is-active" : ""}`}
+              onClick={() => setSelectedId(first.membershipId)}
+            >
+              <Person row={first} compact />
+            </button>
+          );
+        })}
+      </div>
+      <div className="lt-cal-one">
+        <p className="lt-cal-one-name">{personName(selected.first)}</p>
+        <div
+          className="lt-cal-month"
+          role="grid"
+          aria-label={`${personName(selected.first)} leave calendar`}
+        >
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label) => (
+            <span key={label} className="lt-cal-dow">
+              {label}
+            </span>
           ))}
-        </tbody>
-      </table>
+          {cells.map((day, index) => {
+            if (!day) return <span key={`pad-${index}`} className="lt-cal-day is-empty" />;
+            const row = selected.cells.get(day);
+            const half =
+              row &&
+              ((day === row.startDate && row.startHalfDay) ||
+                (day === row.endDate && row.endHalfDay));
+            return row ? (
+              <button
+                key={day}
+                type="button"
+                className={`lt-cal-day is-${row.status}${half ? " is-half" : ""} ${dayClass(day)}`}
+                title={`${row.leaveType?.name ?? "Leave"} · ${formatRange(row.startDate, row.endDate)} · ${statusLabel(row.status)}`}
+                onClick={() => onSelect(row)}
+              >
+                {Number(day.slice(8))}
+              </button>
+            ) : (
+              <span key={day} className={`lt-cal-day ${dayClass(day)}`}>
+                {Number(day.slice(8))}
+              </span>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -226,11 +243,14 @@ function LeaveCalendar({
 export default function OrgLeaveTrackerPage({
   canApprove,
   canExport,
+  onAdjustBalance,
 }: {
   canApprove: boolean;
   canExport: boolean;
+  onAdjustBalance?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const [csvOpen, setCsvOpen] = useState(false);
   const today = useMemo(() => toIso(new Date()), []);
   const thisMonth = today.slice(0, 7);
   const defaultCustom = useMemo(() => ({ from: today, to: addDays(today, 30) }), [today]);
@@ -473,7 +493,7 @@ export default function OrgLeaveTrackerPage({
     }
   };
 
-  const exportCsv = () => {
+  const exportCsv = (fileName: string) => {
     const head = [
       "Employee",
       "Employee ID",
@@ -514,9 +534,10 @@ export default function OrgLeaveTrackerPage({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv";
+    link.download = fileName;
     link.click();
     URL.revokeObjectURL(url);
+    setCsvOpen(false);
   };
 
   const monthLabel = fromIso(`${month}-01`).toLocaleDateString("en-GB", {
@@ -589,8 +610,18 @@ export default function OrgLeaveTrackerPage({
               </button>
             </div>
             {view === "list" && canExport ? (
-              <Button type="button" variant="ghost" onClick={exportCsv} disabled={!filtered.length}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setCsvOpen(true)}
+                disabled={!filtered.length}
+              >
                 <Download size={15} aria-hidden /> Export CSV
+              </Button>
+            ) : null}
+            {onAdjustBalance ? (
+              <Button type="button" onClick={onAdjustBalance}>
+                <SlidersHorizontal size={15} aria-hidden /> Adjust balance
               </Button>
             ) : null}
           </div>
@@ -747,24 +778,17 @@ export default function OrgLeaveTrackerPage({
           <LoadingMark label="Loading leave" />
         ) : view === "calendar" ? (
           <>
-            <LeaveCalendar
-              month={month}
-              rows={filtered}
-              today={today}
-              colorFor={colorFor}
-              onSelect={openRow}
-            />
+            <LeaveCalendar month={month} rows={filtered} today={today} onSelect={openRow} />
             <div className="lt-legend" aria-label="Legend">
               <span>
-                <i className="lt-cal-cell is-approved" aria-hidden /> Approved
+                <i className="lt-legend-mark is-approved" aria-hidden /> Approved
               </span>
               <span>
-                <i className="lt-cal-cell is-pending" aria-hidden /> Pending
+                <i className="lt-legend-mark is-pending" aria-hidden /> Pending
               </span>
               <span>
-                <i className="lt-cal-cell is-approved is-half" aria-hidden /> Half day
+                <i className="lt-legend-mark is-half" aria-hidden /> Half day
               </span>
-              <span className="muted">Colour shows the leave type. Select a day for details.</span>
             </div>
           </>
         ) : filtered.length ? (
@@ -831,34 +855,49 @@ export default function OrgLeaveTrackerPage({
                       <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
                       {canApprove ? (
                         <td className="lt-actions-col">
-                          {row.status === "pending" ? (
-                            <span className="lt-row-actions">
+                          <span className="lt-row-actions">
+                            {row.status === "pending" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="lt-icon-btn is-approve"
+                                  aria-label={`Approve leave for ${personName(row)}`}
+                                  title="Approve"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    setApproving(row);
+                                  }}
+                                >
+                                  <Check size={15} aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="lt-icon-btn is-reject"
+                                  aria-label={`Reject leave for ${personName(row)}`}
+                                  title="Reject"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    setSelected({ row, focusReject: true });
+                                  }}
+                                >
+                                  <X size={15} aria-hidden />
+                                </button>
+                              </>
+                            ) : (
                               <button
                                 type="button"
-                                className="lt-icon-btn is-approve"
-                                aria-label={`Approve leave for ${personName(row)}`}
-                                title="Approve"
+                                className="lt-icon-btn"
+                                aria-label={`View leave for ${personName(row)}`}
+                                title="View"
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  setApproving(row);
+                                  openRow(row);
                                 }}
                               >
-                                <Check size={15} aria-hidden />
+                                <Eye size={15} aria-hidden />
                               </button>
-                              <button
-                                type="button"
-                                className="lt-icon-btn is-reject"
-                                aria-label={`Reject leave for ${personName(row)}`}
-                                title="Reject"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setSelected({ row, focusReject: true });
-                                }}
-                              >
-                                <X size={15} aria-hidden />
-                              </button>
-                            </span>
-                          ) : null}
+                            )}
+                          </span>
                         </td>
                       ) : null}
                     </tr>
@@ -938,6 +977,12 @@ export default function OrgLeaveTrackerPage({
         busy={approvingBusy}
         onClose={() => !approvingBusy && setApproving(null)}
         onConfirm={() => void confirmApprove()}
+      />
+      <CsvExportDialog
+        open={csvOpen}
+        defaultName={range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv"}
+        onClose={() => setCsvOpen(false)}
+        onDownload={exportCsv}
       />
     </div>
   );

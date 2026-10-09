@@ -602,7 +602,20 @@ export default function OrgShell({
         <nav className="workspace-nav">
           {navBlocks.map((block, index) => (
             <div key={block.id} className="workspace-nav-group">
-              {index > 0 ? <div className="workspace-nav-divider" role="separator" /> : null}
+              {index > 0 ? (
+                block.id === "admin" ? (
+                  <div
+                    className="workspace-nav-section-sep"
+                    role="separator"
+                    aria-label="Admin"
+                    title="Admin"
+                  >
+                    <span className="workspace-nav-section-sep-label">Admin</span>
+                  </div>
+                ) : (
+                  <div className="workspace-nav-divider" role="separator" />
+                )
+              ) : null}
               {block.items.map((item) => renderItem(item, null, block.id))}
             </div>
           ))}

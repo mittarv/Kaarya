@@ -186,10 +186,6 @@ export default function OrgVoluntaryExitPage() {
             <span className="badge is-info">Voluntary Exit</span>
           </div>
           <h1>Voluntary Exit Status</h1>
-          <p className="lede">
-            Track your exit process stages from acknowledgment and notice period through clearance
-            and final settlement.
-          </p>
         </header>
 
         {/* Pipeline Stepper */}
@@ -463,10 +459,6 @@ export default function OrgVoluntaryExitPage() {
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
         <h1>Submit Voluntary Exit</h1>
-        <p className="lede">
-          Initiate your voluntary exit process. Once submitted, your manager and HR will review and
-          acknowledge your resignation.
-        </p>
       </header>
 
       {noticePreview && (
