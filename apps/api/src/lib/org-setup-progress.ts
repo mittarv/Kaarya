@@ -172,6 +172,12 @@ export const buildOrgSetupProgress = (signals: {
   accessReviewed: boolean;
   nonAdminOnboarded: boolean;
 }): OrgSetupProgress => {
+  const entityPendingSection = signals.entityMissingFields.some((f) =>
+    f.toLowerCase().includes("name"),
+  )
+    ? "details"
+    : "addresses";
+
   const rawSteps: Omit<SetupProgressStep, "locked">[] = [
     {
       id: "entity_registered_office",
@@ -180,7 +186,7 @@ export const buildOrgSetupProgress = (signals: {
       description:
         "Confirm the parent entity name and registered office (country and address). Payroll and contracts attach here.",
       complete: signals.entityComplete,
-      href: "/app/company",
+      href: `/app/company?setup=entity&section=${entityPendingSection}`,
       missingFields: signals.entityComplete ? undefined : signals.entityMissingFields,
     },
     {
