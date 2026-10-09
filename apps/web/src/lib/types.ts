@@ -924,6 +924,13 @@ export type AdminOverview = {
       latest: { title: string; publishedAt: string } | null;
       href: string;
     };
+    pendingApprovals?:
+      | { available: false }
+      | {
+          available: true;
+          count: number;
+          href: string;
+        };
     pendingActions:
       | { available: false }
       | {

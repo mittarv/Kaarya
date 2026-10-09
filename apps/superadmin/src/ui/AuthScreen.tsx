@@ -26,7 +26,7 @@ export default function AuthScreen({
     <div className="auth-screen">
       <header className="auth-screen-header">
         <div className="brand-lockup">
-          <BrandMark size="sm" />
+          <BrandMark size="lg" />
           <span className="brand-product">{productLabel}</span>
         </div>
         {headerHint && headerHref && headerLabel ? (

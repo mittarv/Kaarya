@@ -179,7 +179,6 @@ const STATUS_OPTIONS = [
   { value: "withdrawn", label: "Withdrawn" },
 ];
 
-const ITEMS_PER_PAGE = 10;
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB — matches server
 
 export default function OrgMyReimbursementPage() {
@@ -200,6 +199,125 @@ export default function OrgMyReimbursementPage() {
   const [fromDraft, setFromDraft] = useState("");
   const [toDraft, setToDraft] = useState("");
   const [page, setPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+
+  const cardRef = useRef<HTMLElement>(null);
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  const paginationRef = useRef<HTMLDivElement>(null);
+  const [cardMinHeight, setCardMinHeight] = useState<number | undefined>(undefined);
+
+  const calculateItemsPerPage = useCallback(() => {
+    const vh = window.innerHeight;
+    let availableHeightForRows: number;
+    let rowHeight = 50;
+
+    // Maintain consistent responsive card height so pagination stays bottom-aligned on all pages
+    if (cardRef.current) {
+      const cardRect = cardRef.current.getBoundingClientRect();
+      const scrollParent = cardRef.current.closest(".workspace-content");
+      let availableCardHeight: number;
+      if (scrollParent) {
+        const parentRect = scrollParent.getBoundingClientRect();
+        const topInsideParent = cardRect.top - parentRect.top + scrollParent.scrollTop;
+        availableCardHeight = scrollParent.clientHeight - topInsideParent - 24;
+      } else {
+        availableCardHeight = vh - cardRect.top - 36;
+      }
+
+      if (availableCardHeight > 250) {
+        setCardMinHeight((prev) =>
+          prev === undefined || Math.abs(prev - availableCardHeight) > 2
+            ? availableCardHeight
+            : prev,
+        );
+      }
+    }
+
+    if (tableWrapRef.current) {
+      const wrapRect = tableWrapRef.current.getBoundingClientRect();
+      const thead = tableWrapRef.current.querySelector("thead");
+      const theadHeight = thead ? thead.getBoundingClientRect().height : 42;
+
+      const paginationEl = paginationRef.current;
+      const paginationHeight = paginationEl ? paginationEl.getBoundingClientRect().height : 40;
+
+      // Bottom clearance: pagination bar + card bottom padding/gap (48px) + container margin/buffer (24px)
+      const bottomBuffer = paginationHeight + 72;
+
+      // Check if container has a scroll parent (.workspace-content)
+      const scrollParent = tableWrapRef.current.closest(".workspace-content");
+      if (scrollParent) {
+        const parentRect = scrollParent.getBoundingClientRect();
+        const topInsideParent = wrapRect.top - parentRect.top + scrollParent.scrollTop;
+        const availableInsideParent =
+          scrollParent.clientHeight - topInsideParent - theadHeight - bottomBuffer;
+        availableHeightForRows =
+          availableInsideParent > 0
+            ? availableInsideParent
+            : vh - wrapRect.top - theadHeight - bottomBuffer;
+      } else {
+        availableHeightForRows = vh - wrapRect.top - theadHeight - bottomBuffer;
+      }
+
+      const sampleRow = tableWrapRef.current.querySelector("tbody tr");
+      if (sampleRow) {
+        const h = sampleRow.getBoundingClientRect().height;
+        if (h > 30 && h < 120) {
+          rowHeight = h;
+        }
+      }
+    } else {
+      // Dynamic fallback before DOM table is mounted:
+      availableHeightForRows = vh - 360;
+    }
+
+    const count = Math.floor(availableHeightForRows / rowHeight);
+    // Dynamic row count with a minimum of 3, with no artificial upper limit on larger screens
+    const calculated = Math.max(3, count);
+    setItemsPerPage((prev) => (prev !== calculated ? calculated : prev));
+  }, []);
+
+  useEffect(() => {
+    calculateItemsPerPage();
+
+    const handleResize = () => {
+      calculateItemsPerPage();
+    };
+
+    window.addEventListener("resize", handleResize);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => {
+        calculateItemsPerPage();
+      });
+      if (cardRef.current?.parentElement) {
+        observer.observe(cardRef.current.parentElement);
+      } else {
+        observer.observe(document.body);
+      }
+    }
+
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      if (observer) {
+        observer.disconnect();
+      }
+    };
+  }, [calculateItemsPerPage]);
+
+  useEffect(() => {
+    if (!loading) {
+      const id = requestAnimationFrame(() => {
+        calculateItemsPerPage();
+      });
+      return () => cancelAnimationFrame(id);
+    }
+  }, [loading, calculateItemsPerPage]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, typeFilter, fromDate, toDate]);
 
   const today = localDateString();
 
@@ -481,7 +599,7 @@ export default function OrgMyReimbursementPage() {
     return list;
   }, [claims, statusFilter, typeFilter, fromDate, toDate]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredClaims.length / ITEMS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(filteredClaims.length / itemsPerPage));
 
   // Clamp page when the list shrinks (e.g. after a withdraw)
   useEffect(() => {
@@ -489,9 +607,9 @@ export default function OrgMyReimbursementPage() {
   }, [totalPages]);
 
   const paginatedClaims = useMemo(() => {
-    const start = (page - 1) * ITEMS_PER_PAGE;
-    return filteredClaims.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredClaims, page]);
+    const start = (page - 1) * itemsPerPage;
+    return filteredClaims.slice(start, start + itemsPerPage);
+  }, [filteredClaims, page, itemsPerPage]);
 
   const amountValid = parseAmount(form.amountClaimed) !== null;
   const canSubmit =
@@ -665,7 +783,11 @@ export default function OrgMyReimbursementPage() {
           </div>
         </section>
       ) : (
-        <section className="myreim-card">
+        <section
+          className="myreim-card"
+          ref={cardRef}
+          style={{ minHeight: cardMinHeight ? `${cardMinHeight}px` : undefined }}
+        >
           {claims.length > 0 ? (
             <div className="myreim-apply-filters">
               <div className="myreim-filter-field">
@@ -739,20 +861,20 @@ export default function OrgMyReimbursementPage() {
             </div>
           ) : (
             <>
-              <div className="myreim-table-wrap">
+              <div className="myreim-table-wrap" ref={tableWrapRef}>
                 <table className="myreim-table">
                   <thead>
                     <tr>
-                      <th>ID</th>
-                      <th>Date</th>
-                      <th>Requested On</th>
-                      <th>Type</th>
-                      <th>Reason</th>
-                      <th>Amount</th>
-                      <th>Attachment(s)</th>
-                      <th>Status</th>
-                      <th>Edit</th>
-                      <th>Delete</th>
+                      <th className="myreim-th-id">ID</th>
+                      <th className="myreim-th-date">Date</th>
+                      <th className="myreim-th-req">Requested On</th>
+                      <th className="myreim-th-type">Type</th>
+                      <th className="myreim-th-reason">Reason</th>
+                      <th className="myreim-th-amount">Amount</th>
+                      <th className="myreim-th-attachment">Attachment(s)</th>
+                      <th className="myreim-th-status">Status</th>
+                      <th className="myreim-th-action">Edit</th>
+                      <th className="myreim-th-action">Delete</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -764,13 +886,19 @@ export default function OrgMyReimbursementPage() {
                       const canDelete = row.status === "submitted";
                       return (
                         <tr key={row.id}>
-                          <td>{reimbursementCode(row.id)}</td>
-                          <td>{formatDMY(row.expenseDate)}</td>
-                          <td>{formatDMY(row.submittedAt || row.createdAt || row.expenseDate)}</td>
-                          <td>{row.category?.name ?? "—"}</td>
-                          <td className="myreim-reason">{row.description}</td>
-                          <td>{amountPlain(row.amountClaimed)}</td>
-                          <td>
+                          <td className="myreim-cell-id">{reimbursementCode(row.id)}</td>
+                          <td className="myreim-cell-date">{formatDMY(row.expenseDate)}</td>
+                          <td className="myreim-cell-req">
+                            {formatDMY(row.submittedAt || row.createdAt || row.expenseDate)}
+                          </td>
+                          <td className="myreim-cell-type" title={row.category?.name ?? "—"}>
+                            {row.category?.name ?? "—"}
+                          </td>
+                          <td className="myreim-cell-reason" title={row.description}>
+                            <div className="myreim-reason-text">{row.description}</div>
+                          </td>
+                          <td className="myreim-cell-amount">{amountPlain(row.amountClaimed)}</td>
+                          <td className="myreim-cell-attachment">
                             {row.hasReceipt ? (
                               <button
                                 type="button"
@@ -785,12 +913,12 @@ export default function OrgMyReimbursementPage() {
                               "—"
                             )}
                           </td>
-                          <td>
+                          <td className="myreim-cell-status">
                             <span className={`myreim-badge ${badgeClass(row.status)}`}>
                               {statusLabel(row.status)}
                             </span>
                           </td>
-                          <td>
+                          <td className="myreim-cell-action">
                             {canEdit ? (
                               <button
                                 type="button"
@@ -804,7 +932,7 @@ export default function OrgMyReimbursementPage() {
                               "—"
                             )}
                           </td>
-                          <td>
+                          <td className="myreim-cell-action">
                             {canDelete ? (
                               <button
                                 type="button"
@@ -826,43 +954,38 @@ export default function OrgMyReimbursementPage() {
               </div>
 
               {/* Pagination Bar */}
-              <div className="myreim-pagination-bar">
+              <div className="myreim-pagination-bar" ref={paginationRef}>
                 <span>
-                  Showing {filteredClaims.length === 0 ? 0 : (page - 1) * ITEMS_PER_PAGE + 1}
+                  Showing {filteredClaims.length === 0 ? 0 : (page - 1) * itemsPerPage + 1}
                   {" – "}
-                  {Math.min(page * ITEMS_PER_PAGE, filteredClaims.length)} of{" "}
-                  {filteredClaims.length} reimbursements
+                  {Math.min(page * itemsPerPage, filteredClaims.length)} of {filteredClaims.length}{" "}
+                  claims
                 </span>
-                <div className="myreim-pagination-nav">
-                  <button
-                    type="button"
-                    className="myreim-page-btn"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    aria-label="Previous page"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                {filteredClaims.length > itemsPerPage && (
+                  <div className="myreim-pagination-nav">
                     <button
-                      key={p}
                       type="button"
-                      className={`myreim-page-btn${page === p ? " is-active" : ""}`}
-                      onClick={() => setPage(p)}
+                      className="myreim-page-btn"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
                     >
-                      {p}
+                      <ChevronLeft size={16} />
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="myreim-page-btn"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    aria-label="Next page"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
+                    <button type="button" className="myreim-page-btn is-active" aria-current="page">
+                      {page}
+                    </button>
+                    <button
+                      type="button"
+                      className="myreim-page-btn"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}

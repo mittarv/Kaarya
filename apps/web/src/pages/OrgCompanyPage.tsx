@@ -304,22 +304,47 @@ export default function OrgCompanyPage({
   };
 
   useEffect(() => {
-    if (setupAutoOpenRef.current || !companies?.length) {
+    const isSetupEntity = searchParams.get("setup") === "entity";
+    const sectionParam = searchParams.get("section") as "details" | "location" | "addresses" | null;
+
+    if (!companies?.length) {
       return;
     }
-    setupAutoOpenRef.current = true;
-    const isSetupEntity = searchParams.get("setup") === "entity";
-    if (isSetupEntity) {
+
+    if (isSetupEntity || sectionParam) {
+      const comp = companies[0]!;
+      const hasName = Boolean(comp.name?.trim() || organization.legalName?.trim());
+
+      const targetSection: "details" | "location" | "addresses" =
+        sectionParam ||
+        (entitySetupGap?.some((f) => f.toLowerCase().includes("name")) || !hasName
+          ? "details"
+          : "addresses");
+
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("setup");
+      nextParams.delete("section");
       setSearchParams(nextParams, { replace: true });
+
+      void openModal(comp, canEdit ? "edit" : "view", canEdit ? targetSection : null);
+      return;
     }
-    void openModal(
-      companies[0]!,
-      isSetupEntity && canEdit ? "edit" : "view",
-      isSetupEntity && canEdit ? "addresses" : null,
-    );
-  }, [canEdit, companies, searchParams, setSearchParams]);
+
+    if (!setupAutoOpenRef.current) {
+      setupAutoOpenRef.current = true;
+      void openModal(companies[0]!, "view", null);
+    }
+  }, [canEdit, companies, entitySetupGap, organization.legalName, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (editingSection === "addresses") {
+      const timer = setTimeout(() => {
+        const addressEl = document.getElementById("entity-addresses-fold");
+        addressEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [editingSection]);
 
   const orgDirty =
     JSON.stringify(companyPayload(orgForm)) !== orgBaseline || Boolean(orgForm.logoFile);
@@ -744,7 +769,7 @@ export default function OrgCompanyPage({
                 </label>
               }
             />
-            <div className="company-fields">
+            <div className="company-fields" id="entity-addresses-fold">
               <SettingsFold
                 title="Addresses"
                 subtitle="Managed office, headquarters, and corporate address for this company."
