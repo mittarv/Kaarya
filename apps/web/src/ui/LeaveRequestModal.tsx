@@ -184,7 +184,7 @@ function EmployeeLeaveCalendar({
             day === today ? "is-today" : "",
             day === picked ? "is-picked" : "",
             top ? (active ? `has-leave is-${top.status}` : "has-closed") : "",
-            half && active ? "is-half" : "",
+            half ? "is-half" : "",
             items.some((r) => r.id === current.id) ? "is-current" : "",
           ]
             .filter(Boolean)
@@ -694,8 +694,8 @@ export default function LeaveRequestModal({
           </div>
         </div>
 
-        <footer className="lt-modal-foot">
-          {pendingForMe ? (
+        {pendingForMe ? (
+          <footer className="lt-modal-foot">
             <div className="lt-decide">
               <label className="lt-decide-note">
                 <span>
@@ -716,14 +716,6 @@ export default function LeaveRequestModal({
                 {noteError ? <span className="field-error">{noteError}</span> : null}
               </label>
               <div className="lt-decide-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={Boolean(deciding)}
-                  onClick={onClose}
-                >
-                  Close
-                </Button>
                 <button
                   type="button"
                   className="btn-danger-outline"
@@ -743,12 +735,8 @@ export default function LeaveRequestModal({
                 </Button>
               </div>
             </div>
-          ) : (
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Close
-            </Button>
-          )}
-        </footer>
+          </footer>
+        ) : null}
       </div>
     </div>,
     document.body,

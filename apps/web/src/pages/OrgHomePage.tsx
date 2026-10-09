@@ -32,6 +32,7 @@ import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OnboardAsEmployee from "../ui/OnboardAsEmployee";
 import OrgShell from "../ui/OrgShell";
+import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
 import RecordLeaveModal from "../ui/RecordLeaveModal";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
@@ -612,10 +613,6 @@ function LeaveSection({
   // The tracker lists team requests, which the API only serves with leave.view.
   // Approvers without it decide from the Approvals page.
   const canTeamLeave = effectivePermissions.includes("leave.view");
-  const canTeamAttendance =
-    effectivePermissions.includes("attendance.view") ||
-    effectivePermissions.includes("attendance.approve") ||
-    effectivePermissions.includes("attendance.correct");
   const canAdjust = effectivePermissions.includes("leave.adjust");
   const canConfigure =
     effectivePermissions.includes("leave.edit") ||
@@ -625,14 +622,14 @@ function LeaveSection({
   const canRecordLeave =
     permissions.includes("leave.edit") && permissions.includes("leave.approve");
   const [recordOpen, setRecordOpen] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  type OpsTab = "leave-tracker" | "attendance-tracker" | "comp-off" | "adjust" | "configuration";
+  type OpsTab = "leave-tracker" | "attendance-tracker" | "comp-off" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
-    { id: "attendance-tracker", label: "Attendance Tracker", show: canTeamAttendance },
+    { id: "attendance-tracker", label: "Attendance Tracker", show: true },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
-    { id: "adjust", label: "Adjust Leave Balance", show: canAdjust },
     { id: "configuration", label: "Configuration", show: canConfigure },
   ];
   const visible = tabs.filter((item) => item.show);
@@ -685,6 +682,11 @@ function LeaveSection({
         onClose={() => setRecordOpen(false)}
         onRecorded={() => setRefreshKey((current) => current + 1)}
       />
+      <AdjustLeaveBalanceModal
+        open={adjustOpen}
+        onClose={() => setAdjustOpen(false)}
+        onAdjusted={() => setRefreshKey((current) => current + 1)}
+      />
       <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
         {visible.map((item) => (
           <button
@@ -704,9 +706,10 @@ function LeaveSection({
           key={refreshKey}
           canApprove={effectivePermissions.includes("leave.approve")}
           canExport={effectivePermissions.includes("leave.export")}
+          onAdjustBalance={canAdjust ? () => setAdjustOpen(true) : undefined}
         />
       ) : null}
-      {tab === "attendance-tracker" && canTeamAttendance ? (
+      {tab === "attendance-tracker" ? (
         <OrgAttendancePage
           key={refreshKey}
           permissions={effectivePermissions}
@@ -720,14 +723,6 @@ function LeaveSection({
           key={refreshKey}
           mode="tracker"
           canApprove={effectivePermissions.includes("leave.approve")}
-        />
-      ) : null}
-      {tab === "adjust" && canAdjust ? (
-        <OrgLeaveOpsPage
-          key={refreshKey}
-          permissions={effectivePermissions}
-          mode="adjust"
-          isEmployed={isEmployed}
         />
       ) : null}
       {tab === "configuration" && canConfigure ? (
@@ -760,6 +755,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const canViewEmployeeDetail = permissions.includes("people.read");
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
+  const canManageRoster = canInvite || permissions.includes("people.edit");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState<{
@@ -803,7 +799,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       ? "onboarded"
       : parsePeopleRoster(searchParams.get("roster")),
   );
-  const canOpenExit = canViewExit || canCreateOffboard;
+  const canOpenExit = canViewExit || canCreateOffboard || canManageRoster;
   const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() => {
     if (employeeDirectory || !canOpenExit) return "employees";
     return searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard"
@@ -866,6 +862,18 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setPage(1);
     }
   }, [roster, canViewExit]);
+
+  // Once the directory has loaded, leave the onboarding roster if nobody is in it;
+  // the tab is hidden in that case, so stay on the onboarded list.
+  const onboardingCount = people
+    ? (people.onboardingTotal ?? people.pendingInvites?.length ?? 0)
+    : null;
+  useEffect(() => {
+    if (onboardingCount !== null && roster === "onboarding" && onboardingCount === 0) {
+      setRoster("onboarded");
+      setPage(1);
+    }
+  }, [onboardingCount, roster]);
 
   const toggleDirectorySort = (column: string) => {
     setPage(1);
@@ -1179,11 +1187,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       <header className="people-page-head">
         <div>
           <h1>People</h1>
-          {isDataLoading ? (
+          {isDataLoading && !employeeDirectory ? (
             <p className="lede">Loading people…</p>
-          ) : setupIncomplete ? null : employeeDirectory ? (
-            <p className="lede">People in your organization.</p>
-          ) : moduleTab === "exit" ? (
+          ) : setupIncomplete || employeeDirectory ? null : moduleTab === "exit" ? (
             <p className="lede">Manage resignations, company offboarding, and exit cases</p>
           ) : (
             <p className="lede">Manage and view all employees across your organization.</p>
@@ -1249,7 +1255,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               >
                 Onboarded ({onboardedTotal})
               </button>
-              {canInvite ? (
+              {canInvite && onboardingTotal > 0 ? (
                 <button
                   type="button"
                   role="tab"
@@ -1284,7 +1290,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             className={`card people-module-panel${loading ? " is-refreshing" : ""}`}
             aria-busy={loading}
           >
-            {moduleTab === "exit" && canViewExit ? (
+            {moduleTab === "exit" && canOpenExit ? (
               <div className="people-module-body">
                 <Suspense fallback={<LoadingMark label="Loading exit management" />}>
                   <OrgExitManagementPage
@@ -1503,7 +1509,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 {canManagePeople && !employeeDirectory ? (
                                   <th className="people-manager-col">Reporting manager</th>
                                 ) : null}
-                                {canViewEmployeeDetail ? <th>View</th> : null}
+                                {canViewEmployeeDetail && !employeeDirectory ? <th>View</th> : null}
                               </tr>
                             </thead>
                             <tbody>
@@ -1583,11 +1589,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                         )}
                                       </td>
                                     ) : null}
-                                    {canViewEmployeeDetail ? (
+                                    {canViewEmployeeDetail && !employeeDirectory ? (
                                       <td>
                                         <Link
                                           className="text-btn"
-                                          to={`${orgPath(orgSlug, `people/${member.id}`)}${employeeDirectory ? "?view=directory" : `?roster=${roster}`}`}
+                                          to={`${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`}
                                         >
                                           View
                                         </Link>

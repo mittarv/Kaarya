@@ -30,6 +30,7 @@ import {
   REGULARIZATION_WINDOW_DAYS,
 } from "../lib/regularization";
 import Button from "../ui/Button";
+import CsvExportDialog from "../ui/CsvExportDialog";
 import FormModal from "../ui/FormModal";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -95,6 +96,8 @@ export default function OrgAttendancePage({
   opsOnly?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvBusy, setCsvBusy] = useState(false);
   const canView = permissions.includes("attendance.view");
   const canApprove = permissions.includes("attendance.approve");
   const canExport = permissions.includes("attendance.export");
@@ -368,7 +371,8 @@ export default function OrgAttendancePage({
     }
   };
 
-  const exportCsv = async () => {
+  const exportCsv = async (fileName: string) => {
+    setCsvBusy(true);
     const params = new URLSearchParams();
     if (filters.from) params.set("from", filters.from);
     if (filters.to) params.set("to", filters.to);
@@ -384,11 +388,14 @@ export default function OrgAttendancePage({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "attendance-export.csv";
+      anchor.download = fileName;
       anchor.click();
       URL.revokeObjectURL(url);
+      setCsvOpen(false);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Export failed.");
+    } finally {
+      setCsvBusy(false);
     }
   };
 
@@ -484,6 +491,10 @@ export default function OrgAttendancePage({
         </div>
       ) : null}
 
+      {tab === "team" && !canView ? (
+        <p className="muted">You do not have access to team attendance.</p>
+      ) : null}
+
       {tab === "team" && canView ? (
         <>
           <div className="la-stat-grid">
@@ -575,7 +586,7 @@ export default function OrgAttendancePage({
                 </select>
               </label>
               {canExport ? (
-                <Button type="button" className="la-export-btn" onClick={() => void exportCsv()}>
+                <Button type="button" className="la-export-btn" onClick={() => setCsvOpen(true)}>
                   Export CSV
                 </Button>
               ) : null}
@@ -777,8 +788,8 @@ export default function OrgAttendancePage({
               </p>
             </div>
           </div>
-          <div className="grid-2" style={{ marginBottom: "1rem" }}>
-            <label>
+          <div className="att-lock-form">
+            <label className="att-lock-name">
               Period name
               <input
                 value={lockForm.periodName}
@@ -803,7 +814,12 @@ export default function OrgAttendancePage({
               />
             </label>
           </div>
-          <Button type="button" disabled={lockSaving} onClick={() => void createLock()}>
+          <Button
+            type="button"
+            className="btn-sm"
+            disabled={lockSaving}
+            onClick={() => void createLock()}
+          >
             {lockSaving ? "Locking…" : "Lock period"}
           </Button>
           {locks.length ? (
@@ -1166,6 +1182,13 @@ export default function OrgAttendancePage({
           </div>
         </div>
       </FormModal>
+      <CsvExportDialog
+        open={csvOpen}
+        defaultName="attendance-export.csv"
+        busy={csvBusy}
+        onClose={() => setCsvOpen(false)}
+        onDownload={(fileName) => void exportCsv(fileName)}
+      />
     </div>
   );
 }
