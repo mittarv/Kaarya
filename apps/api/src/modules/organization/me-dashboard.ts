@@ -19,9 +19,18 @@ const shortLabel = (date: Date) => {
 const weekOf = (today: Date) => {
   const weekday = today.getUTCDay();
   const monday = addUtcDays(today, weekday === 0 ? -6 : 1 - weekday);
+  const monthStart = utcDate(monday.getUTCFullYear(), monday.getUTCMonth(), 1);
+  const weekIndex = Math.ceil((monday.getUTCDate() + ((monthStart.getUTCDay() + 6) % 7)) / 7);
+  const monthName = monday.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const sunday = addUtcDays(monday, 6);
+  const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   return {
-    range: `${shortLabel(monday)} – ${shortLabel(sunday)}`,
+    title: `Week ${weekIndex} of ${monthName}`,
+    range: `${shortLabel(monday)} - ${shortLabel(sunday)}`,
+    days: dayNames.map((name, index) => {
+      const date = addUtcDays(monday, index);
+      return { name, date: isoDate(date) };
+    }),
     monday,
     sunday,
   };
@@ -58,34 +67,22 @@ type DatedPerson = {
   lastName: string;
   month: number;
   day: number;
-  year?: number;
 };
-
-const datedPerson = (person: DatedPerson, years?: number) => {
-  const day = Number(person.day);
-  return {
-    membershipId: person.id,
-    name: personName(person),
-    label: dayLabel(Number(person.month), day),
-    day,
-    ...(years === undefined ? {} : { years }),
-  };
-};
-
-const byDay = (a: { day: number; name: string }, b: { day: number; name: string }) =>
-  a.day - b.day || a.name.localeCompare(b.name);
 
 export const buildMeDashboard = async (
   organizationId: string,
   userId: string,
-  options?: { permissions?: readonly string[] },
+  options?: { anniversaryMonth?: number; permissions?: readonly string[] },
 ) => {
   const today = new Date();
   const todayUtc = utcDate(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
   const week = weekOf(todayUtc);
   const monthName = todayUtc.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-  const currentMonth = todayUtc.getUTCMonth() + 1;
-  const currentYear = todayUtc.getUTCFullYear();
+  const birthdayMonth = todayUtc.getUTCMonth() + 1;
+  const anniversaryMonth =
+    options?.anniversaryMonth && options.anniversaryMonth >= 1 && options.anniversaryMonth <= 12
+      ? options.anniversaryMonth
+      : birthdayMonth;
 
   const viewer = await prisma.membership.findFirst({
     where: { organizationId, userId },
@@ -94,7 +91,6 @@ export const buildMeDashboard = async (
       roleSlug: true,
       departmentId: true,
       designationId: true,
-      workLocation: true,
     },
   });
 
@@ -142,19 +138,19 @@ export const buildMeDashboard = async (
         AND m.isEmployed = 1
         AND m.employmentStatus <> 'exited'
         AND p.dateOfBirth IS NOT NULL
-        AND MONTH(p.dateOfBirth) = ${currentMonth}
+        AND MONTH(p.dateOfBirth) = ${birthdayMonth}
     `,
     prisma.$queryRaw<DatedPerson[]>`
       SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName,
-             MONTH(m.joinedOn) AS month, DAY(m.joinedOn) AS day, YEAR(m.joinedOn) AS year
+             MONTH(m.joinedOn) AS month, DAY(m.joinedOn) AS day
       FROM hrms_ce_memberships m
       INNER JOIN hrms_ce_users u ON u.id = m.userId
       WHERE m.organizationId = ${organizationId}
         AND m.isEmployed = 1
         AND m.employmentStatus <> 'exited'
         AND m.joinedOn IS NOT NULL
-        AND YEAR(m.joinedOn) < ${currentYear}
-        AND MONTH(m.joinedOn) = ${currentMonth}
+        AND YEAR(m.joinedOn) < ${todayUtc.getUTCFullYear()}
+        AND MONTH(m.joinedOn) = ${anniversaryMonth}
     `,
   ]);
 
@@ -168,12 +164,38 @@ export const buildMeDashboard = async (
   }
 
   return {
-    monthName,
-    birthdays: birthdayRows.map((person) => datedPerson(person)).toSorted(byDay),
+    birthdaysTitle: `Birthdays - ${monthName} ${todayUtc.getUTCFullYear()}`,
+    birthdays: birthdayRows
+      .map((person) => {
+        const day = Number(person.day);
+        return {
+          membershipId: person.id,
+          name: personName(person),
+          label: dayLabel(Number(person.month), day),
+          day,
+        };
+      })
+      .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name))
+      .map(({ membershipId, name, label }) => ({ membershipId, name, label })),
     anniversaries: anniversaryRows
-      .map((person) => datedPerson(person, currentYear - Number(person.year)))
-      .toSorted(byDay),
-    week: { range: week.range },
+      .map((person) => {
+        const month = Number(person.month);
+        const day = Number(person.day);
+        return {
+          membershipId: person.id,
+          name: personName(person),
+          label: dayLabel(month, day),
+          month,
+          day,
+        };
+      })
+      .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name))
+      .map(({ membershipId, name, label, month }) => ({ membershipId, name, label, month })),
+    week: {
+      title: week.title,
+      range: week.range,
+      days: week.days,
+    },
     onLeave,
   };
 };

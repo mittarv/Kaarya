@@ -25531,6 +25531,11 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   margin: 0 0 8px;
 }
 
+.dash-anniversaries .dash-select {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
 .dash-select .custom-select-trigger {
   width: 100%;
   min-height: 2.25rem;
@@ -33014,8 +33019,86 @@ html[data-theme="dark"] .dash-punch-btn.is-checkout {
   border-color: var(--line);
 }
 
+/* Dashboard grid: two rows of cards beside the profile column */
+.dash-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 300px;
+  grid-template-areas:
+    "leave holidays profile"
+    "birthdays anniversaries profile";
+  gap: 16px;
+  align-items: stretch;
+  padding-bottom: 1.5rem;
+}
+
+.dash-leave {
+  grid-area: leave;
+}
+
+.dash-holidays {
+  grid-area: holidays;
+}
+
+.dash-profile-card {
+  grid-area: profile;
+}
+
+.dash-birthdays {
+  grid-area: birthdays;
+}
+
+.dash-anniversaries {
+  grid-area: anniversaries;
+}
+
+/* Shared Card */
+.dash-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 20px;
+  min-width: 0;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.dash-card h2 {
+  margin: 0;
+  padding: 0;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.dash-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 2.25rem;
+  margin-bottom: 12px;
+}
+
+.dash-card .dash-select {
+  width: 9.5rem;
+  margin: 0;
+  flex: none;
+}
+
+.dash-card-loading {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+
 html[data-theme="dark"] .salary-modal-dialog select option,
-html[data-theme="dark"] .salary-guide-dialog select option {
+html[data-theme="dark"] .salary-guide-dialog select option,
+.dash-empty {
   font-size: 13.5px;
   color: var(--muted);
   padding: 12px 0;
@@ -33053,6 +33136,173 @@ html[data-theme="dark"] .salary-guide-dialog select option {
 .dash-select .custom-select-menu {
   min-width: 100%;
   z-index: 40;
+}
+
+/* On Leave */
+.dash-leave-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dash-leave-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.dash-leave-range {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.dash-leave-empty-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px 12px;
+}
+
+.dash-leave-empty-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--teal) 16%, var(--surface));
+  color: var(--teal-deep);
+  display: grid;
+  place-items: center;
+  margin-bottom: 10px;
+}
+
+html[data-theme="dark"] .dash-leave-empty-icon-box {
+  background: color-mix(in srgb, var(--teal) 22%, var(--surface));
+  color: var(--teal);
+}
+
+.dash-leave-empty-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.dash-leave-empty-sub {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.dash-leave-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dash-leave-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.dash-leave-avatar-placeholder {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--navy) 14%, var(--surface));
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.dash-leave-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* My Profile */
+.dash-profile-card-title {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+  width: 100%;
+}
+
+.dash-profile-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dash-profile-card .person-avatar.is-lg {
+  width: 72px;
+  height: 72px;
+  font-size: 1.35rem;
+  background: var(--navy);
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: 50%;
+  margin-bottom: 10px;
+}
+
+html[data-theme="dark"] .dash-profile-card .person-avatar.is-lg {
+  background: var(--navy-deep);
+  color: var(--on-surface);
+}
+
+.dash-profile-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.dash-profile-role {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.dash-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 20px;
+  border-radius: var(--btn-radius);
+  background: color-mix(in srgb, var(--primary) 15%, var(--surface));
+  color: var(--navy);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+
+.dash-profile-btn:hover {
+  opacity: 0.85;
 }
 
 .dash-profile-banner {
@@ -33110,208 +33360,227 @@ html[data-theme="dark"] .salary-guide-dialog select option {
   opacity: 0.9;
 }
 
-.dash-subtitle {
+.dash-profile-meta {
+  width: 100%;
   margin: 4px 0 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.dash-board {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  align-items: stretch;
-  padding-bottom: 1.5rem;
-}
-
-.dash-card {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  min-height: 340px;
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
 }
 
-.dash-card-head {
+.dash-profile-meta-row {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
 }
 
-.dash-card h2 {
-  margin: 0;
-  padding: 0;
-  font-family: var(--sans);
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: 0;
-  line-height: 1.3;
-  color: var(--text);
+.dash-profile-meta-row:last-child {
+  border-bottom: 0;
 }
 
-.dash-card-sub {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  line-height: 1.4;
+.dash-meta-icon {
   color: var(--muted);
-}
-
-.dash-count {
-  flex: none;
-  min-width: 24px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
-  color: var(--primary);
-  font-size: 12px;
-  font-weight: 650;
-  text-align: center;
-}
-
-.dash-card-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-
-.dash-card-body.is-centered {
-  align-items: center;
-  justify-content: center;
-}
-
-.dash-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.dash-list li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 0;
-}
-
-.dash-list li + li {
-  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
-}
-
-.dash-badge {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.dash-badge.is-person,
-.dash-badge.is-date {
-  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
-  color: var(--primary);
-}
-
-.dash-badge.is-date strong {
-  font-size: 14px;
-}
-
-.dash-badge.is-date span {
+  flex-shrink: 0;
   margin-top: 2px;
-  font-size: 9.5px;
-  font-weight: 600;
-  text-transform: uppercase;
 }
 
-.dash-badge.is-birthday {
-  background: color-mix(in srgb, #f97316 14%, var(--surface));
-  color: #c2410c;
-}
-
-.dash-badge.is-anniversary {
-  background: color-mix(in srgb, #16a34a 14%, var(--surface));
-  color: #15803d;
-}
-
-html[data-theme="dark"] .dash-badge.is-birthday {
-  color: #fdba74;
-}
-
-html[data-theme="dark"] .dash-badge.is-anniversary {
-  color: #86efac;
-}
-
-.dash-row-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.dash-profile-meta-row > div {
   min-width: 0;
 }
 
-.dash-row-title {
-  overflow: hidden;
+.dash-profile-meta-row dt {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 1px;
+}
+
+.dash-profile-meta-row dd {
+  margin: 0;
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.dash-row-meta {
-  overflow: hidden;
-  font-size: 12.5px;
+/* Birthdays, holidays and anniversaries */
+.dash-card-btn-view-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  border-radius: var(--btn-radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.dash-card-btn-view-all:hover {
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+}
+
+.dash-birthday-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dash-birthday-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dash-birthday-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.dash-birthday-icon-box.is-peach {
+  background: color-mix(in srgb, #ef4444 14%, var(--surface));
+  color: #ef4444;
+}
+
+.dash-birthday-icon-box.is-blue {
+  background: color-mix(in srgb, #0ea5e9 14%, var(--surface));
+  color: #0284c7;
+}
+
+html[data-theme="dark"] .dash-birthday-icon-box.is-peach {
+  background: color-mix(in srgb, #ef4444 22%, var(--surface));
+  color: #f87171;
+}
+
+html[data-theme="dark"] .dash-birthday-icon-box.is-blue {
+  background: color-mix(in srgb, #0ea5e9 22%, var(--surface));
+  color: #38bdf8;
+}
+
+.dash-birthday-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-birthday-date {
+  font-size: 12px;
+  font-weight: 500;
   color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.dash-more {
-  margin: auto 0 0;
-  padding-top: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
+.dash-birthday-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
 }
 
-.dash-empty {
-  gap: 8px;
-  padding: 0 12px;
+.dash-anniversary-empty-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.dash-anniversary-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.dash-anniversary-icon-box.is-green {
+  background: color-mix(in srgb, #10b981 14%, var(--surface));
+  color: #059669;
+}
+
+html[data-theme="dark"] .dash-anniversary-icon-box.is-green {
+  background: color-mix(in srgb, #10b981 22%, var(--surface));
+  color: #34d399;
+}
+
+.dash-anniversary-empty-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.dash-anniversary-empty-sub {
+  margin: 0;
   font-size: 13px;
+  font-weight: 400;
   color: var(--muted);
-  text-align: center;
+  line-height: 1.4;
 }
 
-@media (max-width: 1180px) {
+.dash-anniversary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dash-anniversary-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dash-anniversary-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-anniversary-date {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.dash-anniversary-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Responsive */
+@media (max-width: 1200px) {
   .dash-board {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .dash-board > :last-child {
-    grid-column: 1 / -1;
-  }
-
-  .dash-card {
-    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "leave holidays"
+      "birthdays anniversaries"
+      "profile profile";
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .dash-board {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "leave"
+      "holidays"
+      "birthdays"
+      "anniversaries"
+      "profile";
   }
 }
 
