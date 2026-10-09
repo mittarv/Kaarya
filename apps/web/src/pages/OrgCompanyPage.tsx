@@ -55,12 +55,12 @@ const resolveCountry = (countries: CountryOption[], value: string) => {
 const addressFrom = (value: CompanyAddress | null): AddressForm =>
   value
     ? {
-      addressLine: value.addressLine || "",
-      country: value.country || "",
-      state: value.state || "",
-      city: value.city || "",
-      postalCode: value.postalCode || "",
-    }
+        addressLine: value.addressLine || "",
+        country: value.country || "",
+        state: value.state || "",
+        city: value.city || "",
+        postalCode: value.postalCode || "",
+      }
     : emptyAddress();
 
 const formFromCompany = (company: CompanyEntity): EntityForm => ({
@@ -785,8 +785,8 @@ export default function OrgCompanyPage({
               <SettingsFold
                 title="Addresses"
                 subtitle="Managed office, headquarters, and corporate address for this company."
-                hint="Registered office, headquarters, and corporate address for this company."
-                icon={<MapPin size={20} />}
+                icon={<Home size={20} />}
+                defaultOpen
                 actions={
                   editingSection !== "addresses" ? (
                     <button
@@ -833,10 +833,10 @@ export default function OrgCompanyPage({
                             setForm((current) =>
                               current
                                 ? {
-                                  ...current,
-                                  headquarters: copyAddress(current.registeredOffice),
-                                  corporate: copyAddress(current.registeredOffice),
-                                }
+                                    ...current,
+                                    headquarters: copyAddress(current.registeredOffice),
+                                    corporate: copyAddress(current.registeredOffice),
+                                  }
                                 : current,
                             );
                           }
