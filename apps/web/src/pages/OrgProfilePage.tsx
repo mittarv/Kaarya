@@ -4,15 +4,19 @@ import {
   ArrowLeft,
   Check,
   CircleAlert,
+  Eye,
   FileText,
+  Info,
   Landmark,
   Mail,
   MapPin,
+  Paperclip,
   PencilLine,
   Phone,
   RotateCcw,
   Send,
   ShieldCheck,
+  Trash2,
   UserRound,
   UsersRound,
   X,
@@ -235,7 +239,7 @@ export default function OrgProfilePage({
   const [exitReason, setExitReason] = useState("");
   const [personalEmail, setPersonalEmail] = useState("");
   const [contactNumber, setContactNumber] = useState("");
-  const [resignationDoc, setResignationDoc] = useState("");
+  const [resignationFile, setResignationFile] = useState<File | null>(null);
 
   useEffect(() => {
     void api<{ success: true; data: ExitCase[] }>("/api/org/exit/cases?mine=true")
@@ -297,17 +301,39 @@ export default function OrgProfilePage({
               reason_for_leaving: exitReason,
               personal_email: personalEmail,
               contact_number: contactNumber,
-              resignation_letter: resignationDoc,
             },
           }),
         },
       );
       const created = res.data;
+      let documentError: string | null = null;
+      if (created?.id && resignationFile) {
+        try {
+          const form = new FormData();
+          form.append("document", resignationFile);
+          form.append("title", resignationFile.name);
+          form.append("fieldKey", "resignation_letter");
+          await api(`/api/org/exit/cases/${created.id}/documents`, {
+            method: "POST",
+            body: form,
+          });
+        } catch (uploadErr) {
+          documentError =
+            uploadErr instanceof Error
+              ? uploadErr.message
+              : "The resignation was submitted, but the document could not be uploaded.";
+        }
+      }
+      setResignationFile(null);
       setActiveExitCase(created);
       setSubmittedExitCase(created);
       setShowExitModal(false);
       setShowSuccessModal(true);
-      showSuccess("Your voluntary exit request has been submitted.");
+      if (documentError) {
+        showError(documentError);
+      } else {
+        showSuccess("Your voluntary exit request has been submitted.");
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to submit resignation request.");
     } finally {
@@ -1223,18 +1249,59 @@ export default function OrgProfilePage({
                     <label htmlFor="exit-resignation-letter" className="profile-exit-label">
                       Resignation Letter / Supporting Document
                     </label>
-                    <input
-                      id="exit-resignation-letter"
-                      type="text"
-                      value={resignationDoc}
-                      onChange={(e) => setResignationDoc(e.target.value)}
-                      placeholder="Enter resignation letter / supporting document..."
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      Upload or provide a reference to your resignation letter or any supporting
-                      documents.
-                    </span>
+                    <div className="myreim-upload-box">
+                      {resignationFile ? (
+                        <div className="myreim-file-chosen">
+                          <Paperclip size={15} aria-hidden />
+                          <span className="myreim-filename" title={resignationFile.name}>
+                            {resignationFile.name}
+                          </span>
+                          <button
+                            type="button"
+                            className="myreim-link-btn"
+                            onClick={() => {
+                              const url = URL.createObjectURL(resignationFile);
+                              window.open(url, "_blank", "noopener");
+                              window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                            }}
+                          >
+                            <Eye size={14} aria-hidden /> Preview
+                          </button>
+                          <button
+                            type="button"
+                            className="myreim-link-btn is-danger"
+                            onClick={() => setResignationFile(null)}
+                          >
+                            <Trash2 size={14} aria-hidden /> Delete
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="myreim-choose-btn" htmlFor="exit-resignation-letter">
+                          <Paperclip size={15} aria-hidden />
+                          Choose file
+                          <input
+                            id="exit-resignation-letter"
+                            type="file"
+                            hidden
+                            accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] ?? null;
+                              if (file && file.size > 10 * 1024 * 1024) {
+                                showError("File must be 10 MB or smaller.");
+                                e.target.value = "";
+                                return;
+                              }
+                              setResignationFile(file);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      )}
+                      <span className="myreim-upload-right">
+                        <Info size={14} aria-hidden />
+                        Optional · PDF, DOCX, JPG, PNG · Max 10 MB
+                      </span>
+                    </div>
                   </div>
 
                   <div className="profile-exit-modal-actions">

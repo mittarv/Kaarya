@@ -1020,10 +1020,6 @@ export const catalogForEnabledModules = (enabledProductModuleIds: string[]) => {
   const productOk = (productModuleId: string | null) =>
     !productModuleId || enabled.has(productModuleId);
   const features = ACCESS_FEATURES.filter((feature) => {
-    // Exit / resignation is temporarily hidden from product access surfaces.
-    if (feature.id === "exit_management" || feature.id === "voluntary_exit") {
-      return false;
-    }
     if (feature.locked) {
       return true;
     }

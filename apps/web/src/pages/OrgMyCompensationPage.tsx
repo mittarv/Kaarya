@@ -131,10 +131,7 @@ export default function OrgMyCompensationPage() {
         <div className="structure-empty">
           <Wallet size={28} />
           <h3>Your current CTC and salary breakdown.</h3>
-          <p>
-            No compensation has been assigned yet. When Operations assigns your CTC, it will appear
-            here.
-          </p>
+          <p>Your salary details will show up here once Operations has assigned your CTC.</p>
         </div>
       </div>
     );
