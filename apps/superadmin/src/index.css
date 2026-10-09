@@ -24,6 +24,7 @@
   --gap: clamp(0.75rem, 2.2vw, 1.5rem);
   --touch: 2.75rem;
   --radius: clamp(0.9rem, 2vw, 1.4rem);
+  --btn-radius: 0.5rem;
   --max: 76rem;
 }
 
@@ -150,15 +151,15 @@ h3 {
 }
 
 .brand-mark-sm {
-  height: 1.5rem;
-}
-
-.brand-mark-md {
   height: 1.75rem;
 }
 
+.brand-mark-md {
+  height: 2.25rem;
+}
+
 .brand-mark-lg {
-  height: 2.1rem;
+  height: 2.625rem;
 }
 
 .brand-bar,
@@ -612,7 +613,7 @@ select:focus-visible,
 
 .btn {
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--btn-radius);
   padding: 0.8rem 1.2rem;
   min-height: var(--touch);
   background: var(--primary);
@@ -3056,7 +3057,7 @@ input[type="color"] {
 .struct-tabs button {
   border: 1px solid var(--line);
   background: var(--surface);
-  border-radius: 999px;
+  border-radius: var(--btn-radius);
   padding: 0.45rem 0.85rem;
   font: inherit;
   font-weight: 700;
@@ -5576,7 +5577,7 @@ body.is-instance-admin {
   width: 1.75rem;
   height: 1.75rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--btn-radius);
   background: transparent;
   color: var(--admin-muted);
   cursor: help;
@@ -5980,7 +5981,7 @@ body.is-instance-admin {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--btn-radius);
   background: transparent;
   color: var(--admin-muted);
   cursor: help;
@@ -6349,7 +6350,7 @@ body.is-instance-admin {
   align-items: center;
   gap: 0.5rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--btn-radius);
   background: #1a1a2e;
   color: #fff;
   padding: 0.65rem 1.25rem;
@@ -6739,7 +6740,7 @@ body > .app-snackbar.is-error::before {
 
 .entity-structure-tabs button {
   border: 1px solid var(--admin-border, #e4e4e7);
-  border-radius: 999px;
+  border-radius: var(--btn-radius);
   background: #fff;
   padding: 0.4rem 0.85rem;
   font: inherit;

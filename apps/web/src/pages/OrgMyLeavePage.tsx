@@ -532,7 +532,6 @@ export default function OrgMyLeavePage({
         <header className="la-page-head">
           <div>
             <h1>Leave</h1>
-            <p className="lede">Plan time off and keep track of your balance.</p>
           </div>
           <div className="la-page-head-actions">
             {showExtras ? (
