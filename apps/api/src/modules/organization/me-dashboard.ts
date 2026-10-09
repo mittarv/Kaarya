@@ -1,12 +1,5 @@
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
-import { audienceApplies } from "../knowledge/applicability.js";
-
-const isDisallowedEmploymentType = (name?: string | null) => {
-  if (!name) return true;
-  const lower = name.trim().toLowerCase();
-  return lower === "user" || lower === "employee";
-};
 
 const personName = (user: { firstName: string; lastName: string; email?: string }) =>
   [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || "Employee";
@@ -19,25 +12,16 @@ const addUtcDays = (date: Date, days: number) =>
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
 
 const shortLabel = (date: Date) => {
-  const month = date.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }).toLowerCase();
+  const month = date.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" });
   return `${date.getUTCDate()} ${month}`;
 };
 
 const weekOf = (today: Date) => {
   const weekday = today.getUTCDay();
   const monday = addUtcDays(today, weekday === 0 ? -6 : 1 - weekday);
-  const monthStart = utcDate(monday.getUTCFullYear(), monday.getUTCMonth(), 1);
-  const weekIndex = Math.ceil((monday.getUTCDate() + ((monthStart.getUTCDay() + 6) % 7)) / 7);
-  const monthName = monday.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const sunday = addUtcDays(monday, 6);
-  const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
   return {
-    title: `Week ${weekIndex} of ${monthName}`,
-    range: `${shortLabel(monday)} - ${shortLabel(sunday)}`,
-    days: dayNames.map((name, index) => {
-      const date = addUtcDays(monday, index);
-      return { name, date: isoDate(date) };
-    }),
+    range: `${shortLabel(monday)} – ${shortLabel(sunday)}`,
     monday,
     sunday,
   };
@@ -52,18 +36,18 @@ const eachDate = (start: Date, end: Date) => {
 };
 
 const MONTH_SHORT = [
-  "jan",
-  "feb",
-  "mar",
-  "apr",
-  "may",
-  "jun",
-  "jul",
-  "aug",
-  "sep",
-  "oct",
-  "nov",
-  "dec",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ];
 
 const dayLabel = (month: number, day: number) => `${day} ${MONTH_SHORT[month - 1] ?? ""}`;
@@ -74,22 +58,34 @@ type DatedPerson = {
   lastName: string;
   month: number;
   day: number;
+  year?: number;
 };
+
+const datedPerson = (person: DatedPerson, years?: number) => {
+  const day = Number(person.day);
+  return {
+    membershipId: person.id,
+    name: personName(person),
+    label: dayLabel(Number(person.month), day),
+    day,
+    ...(years === undefined ? {} : { years }),
+  };
+};
+
+const byDay = (a: { day: number; name: string }, b: { day: number; name: string }) =>
+  a.day - b.day || a.name.localeCompare(b.name);
 
 export const buildMeDashboard = async (
   organizationId: string,
   userId: string,
-  options?: { anniversaryMonth?: number; permissions?: readonly string[] },
+  options?: { permissions?: readonly string[] },
 ) => {
   const today = new Date();
   const todayUtc = utcDate(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
   const week = weekOf(todayUtc);
   const monthName = todayUtc.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
-  const birthdayMonth = todayUtc.getUTCMonth() + 1;
-  const anniversaryMonth =
-    options?.anniversaryMonth && options.anniversaryMonth >= 1 && options.anniversaryMonth <= 12
-      ? options.anniversaryMonth
-      : birthdayMonth;
+  const currentMonth = todayUtc.getUTCMonth() + 1;
+  const currentYear = todayUtc.getUTCFullYear();
 
   const viewer = await prisma.membership.findFirst({
     where: { organizationId, userId },
@@ -121,52 +117,22 @@ export const buildMeDashboard = async (
     return viewer.departmentId ? { departmentId: viewer.departmentId } : { userId };
   })();
 
-  const [notifications, announcements, people, types, leaveRows, birthdayRows, anniversaryRows] =
-    await Promise.all([
-      prisma.appNotification.findMany({
-        where: { organizationId, userId },
-        orderBy: { createdAt: "desc" },
-        take: 8,
-      }),
-      prisma.announcement.findMany({
-        where: { organizationId, status: "published" },
-        include: { targets: true },
-        orderBy: { publishedAt: "desc" },
-        take: 20,
-      }),
-      prisma.membership.findMany({
-        where: {
-          organizationId,
-          isEmployed: true,
-          employmentStatus: { not: "exited" },
-        },
-        select: { employmentType: true },
-      }),
-      prisma.employeeType.findMany({
-        where: {
-          organizationId,
-          NOT: {
-            name: { in: ["User", "user", "Employee", "employee"] },
-          },
-        },
-        orderBy: [{ isDefault: "desc" }, { name: "asc" }],
-        select: { name: true },
-      }),
-      prisma.leaveRequest.findMany({
-        where: {
-          organizationId,
-          status: "approved",
-          startDate: { lte: week.sunday },
-          endDate: { gte: week.monday },
-          membership: { organizationId, ...leaveMembership },
-        },
-        select: {
-          startDate: true,
-          endDate: true,
-          membership: { select: { user: { select: { firstName: true, lastName: true } } } },
-        },
-      }),
-      prisma.$queryRaw<DatedPerson[]>`
+  const [leaveRows, birthdayRows, anniversaryRows] = await Promise.all([
+    prisma.leaveRequest.findMany({
+      where: {
+        organizationId,
+        status: "approved",
+        startDate: { lte: week.sunday },
+        endDate: { gte: week.monday },
+        membership: { organizationId, ...leaveMembership },
+      },
+      select: {
+        startDate: true,
+        endDate: true,
+        membership: { select: { user: { select: { firstName: true, lastName: true } } } },
+      },
+    }),
+    prisma.$queryRaw<DatedPerson[]>`
       SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName,
              MONTH(p.dateOfBirth) AS month, DAY(p.dateOfBirth) AS day
       FROM hrms_ce_memberships m
@@ -176,27 +142,21 @@ export const buildMeDashboard = async (
         AND m.isEmployed = 1
         AND m.employmentStatus <> 'exited'
         AND p.dateOfBirth IS NOT NULL
-        AND MONTH(p.dateOfBirth) = ${birthdayMonth}
+        AND MONTH(p.dateOfBirth) = ${currentMonth}
     `,
-      prisma.$queryRaw<DatedPerson[]>`
+    prisma.$queryRaw<DatedPerson[]>`
       SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName,
-             MONTH(m.joinedOn) AS month, DAY(m.joinedOn) AS day
+             MONTH(m.joinedOn) AS month, DAY(m.joinedOn) AS day, YEAR(m.joinedOn) AS year
       FROM hrms_ce_memberships m
       INNER JOIN hrms_ce_users u ON u.id = m.userId
       WHERE m.organizationId = ${organizationId}
         AND m.isEmployed = 1
         AND m.employmentStatus <> 'exited'
         AND m.joinedOn IS NOT NULL
-        AND YEAR(m.joinedOn) < ${todayUtc.getUTCFullYear()}
-        AND MONTH(m.joinedOn) = ${anniversaryMonth}
+        AND YEAR(m.joinedOn) < ${currentYear}
+        AND MONTH(m.joinedOn) = ${currentMonth}
     `,
-    ]);
-
-  const subject = {
-    departmentId: viewer?.departmentId ?? null,
-    designationId: viewer?.designationId ?? null,
-    workLocation: viewer?.workLocation ?? null,
-  };
+  ]);
 
   const onLeave: Array<{ date: string; name: string }> = [];
   for (const row of leaveRows) {
@@ -207,65 +167,13 @@ export const buildMeDashboard = async (
     }
   }
 
-  const counts = new Map<string, number>();
-  for (const type of types) {
-    if (isDisallowedEmploymentType(type.name)) continue;
-    counts.set(type.name, 0);
-  }
-  for (const person of people) {
-    const rawKey = person.employmentType?.trim();
-    if (!rawKey || isDisallowedEmploymentType(rawKey)) continue;
-    counts.set(rawKey, (counts.get(rawKey) ?? 0) + 1);
-  }
-
   return {
-    myUpdates: notifications.map((row) => ({
-      id: row.id,
-      text: (row.body?.trim() || row.title).replace(
-        /Sign in to complete your profile\.?/i,
-        "Complete your profile to finish setup.",
-      ),
-    })),
-    organizationalUpdates: announcements
-      .filter((row) => audienceApplies(row.targets, subject))
-      .slice(0, 8)
-      .map((row) => ({ id: row.id, text: row.title })),
-    birthdaysTitle: `Birthdays - ${monthName} ${todayUtc.getUTCFullYear()}`,
-    birthdays: birthdayRows
-      .map((person) => {
-        const day = Number(person.day);
-        return {
-          membershipId: person.id,
-          name: personName(person),
-          label: dayLabel(Number(person.month), day),
-          day,
-        };
-      })
-      .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name))
-      .map(({ membershipId, name, label }) => ({ membershipId, name, label })),
+    monthName,
+    birthdays: birthdayRows.map((person) => datedPerson(person)).toSorted(byDay),
     anniversaries: anniversaryRows
-      .map((person) => {
-        const month = Number(person.month);
-        const day = Number(person.day);
-        return {
-          membershipId: person.id,
-          name: personName(person),
-          label: dayLabel(month, day),
-          month,
-          day,
-        };
-      })
-      .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name))
-      .map(({ membershipId, name, label, month }) => ({ membershipId, name, label, month })),
-    week: {
-      title: week.title,
-      range: week.range,
-      days: week.days,
-    },
+      .map((person) => datedPerson(person, currentYear - Number(person.year)))
+      .toSorted(byDay),
+    week: { range: week.range },
     onLeave,
-    employees: {
-      total: people.length,
-      series: [...counts.entries()].map(([name, count]) => ({ name, count })),
-    },
   };
 };
