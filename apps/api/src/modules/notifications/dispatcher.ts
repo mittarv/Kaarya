@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { logger } from "../../lib/logger.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { resolveMailBrand, type MailBrand } from "./mail-brand.js";
 import { deliverMail, getMailer, renderMail } from "./mailer.js";
 
 const BATCH_SIZE = 25;
@@ -65,6 +66,11 @@ export const dispatchDueEmails = async () => {
   }
 
   const result = { sent: 0, retried: 0, failed: 0, skipped: 0 };
+  const brands = new Map<string, Promise<MailBrand>>();
+  const brandFor = (organizationId: string) => {
+    if (!brands.has(organizationId)) brands.set(organizationId, resolveMailBrand(organizationId));
+    return brands.get(organizationId)!;
+  };
   for (const row of rows) {
     const attempts = row.attempts + 1;
     try {
@@ -74,7 +80,7 @@ export const dispatchDueEmails = async () => {
           String(value ?? ""),
         ]),
       );
-      const { html } = renderMail("notification", vars);
+      const { html } = renderMail("notification", vars, await brandFor(row.organizationId));
       await deliverMail(mailer, { to: row.toEmail, subject: row.subject, html });
       await prisma.notificationEmail.update({
         where: { id: row.id },

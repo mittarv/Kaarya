@@ -2,8 +2,10 @@ import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
+import { KAARYA_MARK_CID, KAARYA_MARK_PNG } from "./kaarya-mark.js";
+import { defaultMailBrand, resolveMailBrand, type MailBrand } from "./mail-brand.js";
 import { smtpFromEnvironment } from "./smtp-from-env.js";
-import { mailTemplates } from "./templates.js";
+import { mailLayout, mailTemplates, mailUi } from "./templates.js";
 
 type MailName = keyof typeof mailTemplates;
 
@@ -99,12 +101,33 @@ const HTML_ESCAPES: Record<string, string> = {
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]!);
 
 /** Subjects are plain text; only the HTML body sees escaped values. */
-export const renderMail = (name: MailName, vars: Record<string, string>) => {
+export const renderMail = (
+  name: MailName,
+  vars: Record<string, string>,
+  brand: MailBrand = defaultMailBrand(),
+) => {
   const escaped = Object.fromEntries(
     Object.entries(vars).map(([key, value]) => [key, escapeHtml(String(value ?? ""))]),
   );
-  return { subject: mailTemplates[name](vars).subject, html: mailTemplates[name](escaped).html };
+  const ui = mailUi(brand);
+  const content = mailTemplates[name](escaped, ui);
+  const logo = brand.logoUrl ? escapeHtml(brand.logoUrl) : null;
+  return {
+    subject: mailTemplates[name](vars, ui).subject,
+    html: mailLayout(brand, escapeHtml(brand.name), logo, content),
+  };
 };
+
+/** The layout footer references this by content id, so it renders without remote images. */
+const brandAttachments = [
+  {
+    filename: "kaarya.png",
+    content: KAARYA_MARK_PNG,
+    contentType: "image/png",
+    cid: KAARYA_MARK_CID,
+    contentDisposition: "inline" as const,
+  },
+];
 
 export const deliverMail = async (
   mailer: Mailer,
@@ -113,17 +136,24 @@ export const deliverMail = async (
   await mailer.transporter.sendMail({
     from: `"${mailer.config.fromName}" <${mailer.config.fromEmail}>`,
     ...message,
+    attachments: brandAttachments,
   });
 };
 
-export const sendMail = async (to: string, name: MailName, vars: Record<string, string>) => {
+export const sendMail = async (
+  to: string,
+  name: MailName,
+  vars: Record<string, string>,
+  options: { organizationId?: string | null } = {},
+) => {
   const mailer = await getMailer();
   if (!mailer) {
     console.warn(`[mail] skipped ${name} to ${to}: SMTP is not configured`);
     return { sent: false };
   }
 
-  await deliverMail(mailer, { to, ...renderMail(name, vars) });
+  const brand = await resolveMailBrand(options.organizationId);
+  await deliverMail(mailer, { to, ...renderMail(name, vars, brand) });
   return { sent: true };
 };
 
@@ -168,12 +198,17 @@ export const sendSmtpTestMail = async (
         : undefined,
   });
 
-  const template = mailTemplates.smtpTest({ fromEmail: config.fromEmail });
+  const template = renderMail(
+    "smtpTest",
+    { fromEmail: config.fromEmail },
+    await resolveMailBrand(),
+  );
   await transporter.sendMail({
     from: `"${config.fromName}" <${config.fromEmail}>`,
     to,
     subject: template.subject,
     html: template.html,
+    attachments: brandAttachments,
   });
 
   return { sent: true };
