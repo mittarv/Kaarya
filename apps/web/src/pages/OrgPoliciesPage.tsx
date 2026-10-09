@@ -472,7 +472,6 @@ export default function OrgPoliciesPage({
       {employeeHolidaysOnly ? (
         <header className="app-hero">
           <h1>Holidays</h1>
-          <p className="lede">Public and company holidays for your entity.</p>
         </header>
       ) : embedded ? null : (
         <header className="policies-hero">

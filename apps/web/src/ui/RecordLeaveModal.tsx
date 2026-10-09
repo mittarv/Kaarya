@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus, Info } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveBalance, LeaveType, PeopleDirectory, PersonSummary } from "../lib/types";
@@ -175,7 +175,15 @@ export default function RecordLeaveModal({
     <FormModal
       open={open}
       title="Record leave"
-      description="Add leave on an employee's behalf, such as leave they missed applying for. It is approved immediately and the employee is notified."
+      titleAside={
+        <span className="form-modal-hint">
+          <Info size={14} aria-hidden />
+          <span className="form-modal-hint-pop" role="tooltip">
+            Add leave on an employee&apos;s behalf, such as leave they missed applying for. It is
+            approved immediately and the employee is notified.
+          </span>
+        </span>
+      }
       icon={<CalendarPlus size={18} aria-hidden />}
       busy={saving}
       submitLabel="Record leave"
