@@ -346,7 +346,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             loading={loading}
             href={users?.href ? orgRoute(users.href) : orgPath(slug, "people")}
             tone="blue"
-            badgeIcon={<Users size={16} />}
+            badgeIcon={<Users size={15} />}
             watermark={
               <svg
                 className="overview-card-watermark tone-blue"
@@ -367,7 +367,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             loading={loading}
             href={canViewAudit ? orgPath(slug, "audit") : undefined}
             tone="green"
-            badgeIcon={<TrendingUp size={16} />}
+            badgeIcon={<TrendingUp size={15} />}
             watermark={
               <svg
                 className="overview-card-watermark tone-green"
