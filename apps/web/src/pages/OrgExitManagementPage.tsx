@@ -1581,7 +1581,9 @@ export default function OrgExitManagementPage({
                           onFocus={(e) => {
                             if (e.target.value === "0") e.target.select();
                           }}
-                          onChange={(e) => setSettlementDeductions(amountFieldValue(e.target.value))}
+                          onChange={(e) =>
+                            setSettlementDeductions(amountFieldValue(e.target.value))
+                          }
                         />
                       </label>
                       <label>

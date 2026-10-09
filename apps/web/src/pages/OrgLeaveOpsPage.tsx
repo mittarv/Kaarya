@@ -939,11 +939,7 @@ export default function OrgLeaveOpsPage({
                 </label>
               </div>
               <div className="la-adjust-foot">
-                <Button
-                  type="button"
-                  disabled={adjustSaving}
-                  onClick={() => void submitAdjust()}
-                >
+                <Button type="button" disabled={adjustSaving} onClick={() => void submitAdjust()}>
                   {adjustSaving ? "Saving…" : "Apply adjustment"}
                 </Button>
               </div>
@@ -2214,11 +2210,7 @@ export default function OrgLeaveOpsPage({
                 </label>
               </div>
               <div className="la-adjust-foot">
-                <Button
-                  type="button"
-                  disabled={adjustSaving}
-                  onClick={() => void submitAdjust()}
-                >
+                <Button type="button" disabled={adjustSaving} onClick={() => void submitAdjust()}>
                   {adjustSaving ? "Saving…" : "Apply adjustment"}
                 </Button>
               </div>

@@ -185,8 +185,8 @@ export default function AdjustLeaveBalanceModal({
         />
         {form.membershipId && form.leaveTypeId && selectedBalance ? (
           <span className="field-help">
-            Current available: {Number(selectedBalance.available ?? selectedBalance.balance).toFixed(1)}{" "}
-            days
+            Current available:{" "}
+            {Number(selectedBalance.available ?? selectedBalance.balance).toFixed(1)} days
           </span>
         ) : null}
       </label>

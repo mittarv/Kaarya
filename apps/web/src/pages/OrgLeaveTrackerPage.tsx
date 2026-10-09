@@ -201,7 +201,11 @@ function LeaveCalendar({
       </div>
       <div className="lt-cal-one">
         <p className="lt-cal-one-name">{personName(selected.first)}</p>
-        <div className="lt-cal-month" role="grid" aria-label={`${personName(selected.first)} leave calendar`}>
+        <div
+          className="lt-cal-month"
+          role="grid"
+          aria-label={`${personName(selected.first)} leave calendar`}
+        >
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label) => (
             <span key={label} className="lt-cal-dow">
               {label}
@@ -212,7 +216,8 @@ function LeaveCalendar({
             const row = selected.cells.get(day);
             const half =
               row &&
-              ((day === row.startDate && row.startHalfDay) || (day === row.endDate && row.endHalfDay));
+              ((day === row.startDate && row.startHalfDay) ||
+                (day === row.endDate && row.endHalfDay));
             return row ? (
               <button
                 key={day}
