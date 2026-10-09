@@ -1942,7 +1942,7 @@ export default function OrgEntityStructurePage({
                       const rawType = emp.employmentType?.trim();
                       const type =
                         !rawType || ["user", "employee"].includes(rawType.toLowerCase())
-                          ? "Full-time"
+                          ? "—"
                           : rawType;
                       const statusLabel =
                         emp.employmentStatus === "active"
@@ -3211,7 +3211,7 @@ export default function OrgEntityStructurePage({
                       activeTab === "levels"
                         ? "L1 - Entry Level"
                         : activeTab === "employeeTypes"
-                          ? "Full-time"
+                          ? "Name of the type"
                           : activeTab === "costCenters"
                             ? "Product R&D"
                             : "Enterprise Sales"

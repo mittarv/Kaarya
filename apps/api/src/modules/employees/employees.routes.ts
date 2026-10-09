@@ -1841,13 +1841,19 @@ employeesRouter.patch(
       parsed.data.employmentType === undefined
         ? membership.employmentType
         : parsed.data.employmentType;
+    const nextEmploymentStatus =
+      parsed.data.employmentStatus === undefined
+        ? membership.employmentStatus
+        : parsed.data.employmentStatus;
     const nextIsEmployed = resolveIsEmployed({
       roleSlug: nextRole,
       existingIsEmployed: membership.isEmployed,
       designationId: structure.designationId,
+      departmentId: structure.departmentId,
       employeeNumber,
       joinedOn: nextJoinedOn,
       employmentType: nextEmploymentType,
+      employmentStatus: nextEmploymentStatus,
     });
     if (nextIsEmployed) {
       if (!employeeNumber) {
@@ -1952,12 +1958,11 @@ employeesRouter.patch(
             employmentType:
               parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
             employmentStatus: parsed.data.employmentStatus ?? undefined,
-            joinedOn:
-              parsed.data.joinedOn === undefined
-                ? nextIsEmployed && !membership.joinedOn
-                  ? new Date()
-                  : undefined
-                : toDate(parsed.data.joinedOn),
+            joinedOn: nextIsEmployed
+              ? parsed.data.joinedOn === undefined
+                ? (membership.joinedOn ?? new Date())
+                : toDate(parsed.data.joinedOn)
+              : null,
             confirmedOn:
               parsed.data.confirmedOn === undefined ? undefined : toDate(parsed.data.confirmedOn),
             workLocation:

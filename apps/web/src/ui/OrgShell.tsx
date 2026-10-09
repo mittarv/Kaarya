@@ -50,7 +50,6 @@ type Props = {
   permissions?: string[];
   /** False for an admin who has not onboarded as an employee. */
   isEmployed?: boolean;
-  reimbursementCategoriesCount?: number;
   orgBase?: string;
   profilePath?: string;
   onNavigate?: (to: string) => boolean;
@@ -139,12 +138,7 @@ const group = (
   return { kind: "group", id, label, to, children: visible };
 };
 
-const buildSidebar = (
-  orgBase: string,
-  permissions: string[],
-  reimbursementCategoriesCount = 0,
-  isEmployed = true,
-): NavBlock[] => {
+const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
@@ -180,10 +174,8 @@ const buildSidebar = (
   if (allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
-  if (
-    allows(permissions, "reimbursement.self.view", "reimbursement.self.submit") &&
-    (hasReimbursementOpsAccess(permissions) || reimbursementCategoriesCount > 0)
-  ) {
+  // Own reimbursement is employed self-service. Claim administration stays under Finance.
+  if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
@@ -337,7 +329,6 @@ export default function OrgShell({
   userRole,
   permissions = [],
   isEmployed = true,
-  reimbursementCategoriesCount = 0,
   orgBase = "",
   profilePath,
   onNavigate,
@@ -360,8 +351,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, reimbursementCategoriesCount, isEmployed),
-    [orgBase, permissions, reimbursementCategoriesCount, isEmployed],
+    () => buildSidebar(orgBase, permissions, isEmployed),
+    [orgBase, permissions, isEmployed],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);

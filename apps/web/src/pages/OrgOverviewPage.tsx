@@ -294,18 +294,15 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       {showSetupCard && setup ? (
         <section className={`overview-setup${setupOpen ? " is-open" : ""}`}>
           <div className="overview-setup-top">
-            <div className="overview-setup-copy">
-              <CheckCircle2 size={20} aria-hidden />
-              <h2>Complete Entity setup</h2>
-            </div>
             <button
               type="button"
-              className="overview-icon-btn"
+              className="overview-setup-toggle"
               aria-expanded={setupOpen}
-              aria-label={setupOpen ? "Collapse reminders" : "Expand reminders"}
               onClick={() => setSetupOpen((open) => !open)}
             >
-              <ChevronDown size={16} />
+              <CheckCircle2 size={20} aria-hidden />
+              <h2>Complete Entity setup</h2>
+              <ChevronDown size={16} className="overview-setup-chevron" aria-hidden />
             </button>
           </div>
           <div className="overview-setup-body">

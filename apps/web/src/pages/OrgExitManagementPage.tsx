@@ -2,6 +2,8 @@ import {
   Check,
   GripVertical,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Edit2,
   Info,
@@ -86,6 +88,28 @@ const exitOwnerName = (c: ExitCase) => {
   const user = c.initiatedBy?.user;
   return [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || "—";
 };
+
+const noticeSignature = (policy: ExitNoticePolicy) =>
+  JSON.stringify({
+    defaultNoticeDays: policy.defaultNoticeDays,
+    rules: policy.rules
+      .filter((rule) => rule.noticeDays !== policy.defaultNoticeDays)
+      .map((rule) => ({
+        employeeTypeId: rule.employeeTypeId,
+        noticeDays: rule.noticeDays,
+      }))
+      .sort((a, b) => a.employeeTypeId.localeCompare(b.employeeTypeId)),
+  });
+
+const clearanceSignature = (items: ExitClearanceTemplateItem[]) =>
+  JSON.stringify(
+    items.map((item, index) => ({
+      title: item.title.trim(),
+      description: (item.description || "").trim(),
+      required: Boolean(item.required),
+      displayOrder: index,
+    })),
+  );
 
 export default function OrgExitManagementPage({
   permissions,
@@ -186,11 +210,14 @@ export default function OrgExitManagementPage({
   });
   const [employeeTypes, setEmployeeTypes] = useState<EmployeeType[]>([]);
   const [savingNoticePolicy, setSavingNoticePolicy] = useState(false);
+  const [noticeBaseline, setNoticeBaseline] = useState("");
 
   // Clearance Template Tab State
   const [clearanceTemplate, setClearanceTemplate] = useState<ExitClearanceTemplate | null>(null);
   const [templateItems, setTemplateItems] = useState<ExitClearanceTemplateItem[]>([]);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [clearanceBaseline, setClearanceBaseline] = useState("");
+  const [openFieldId, setOpenFieldId] = useState<string | null>(null);
 
   // Load Data
   const loadCases = useCallback(async () => {
@@ -251,8 +278,14 @@ export default function OrgExitManagementPage({
           data: [],
         })),
       ]);
-      setNoticePolicy(policyRes.data || { defaultNoticeDays: 30, rules: [] });
-      setEmployeeTypes(typesRes.data || []);
+      const policy = policyRes.data || { defaultNoticeDays: 30, rules: [] };
+      setNoticePolicy(policy);
+      setNoticeBaseline(noticeSignature(policy));
+      setEmployeeTypes(
+        (typesRes.data || []).filter(
+          (type) => !["user", "employee"].includes(type.name.trim().toLowerCase()),
+        ),
+      );
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to load notice policy.");
     }
@@ -264,8 +297,10 @@ export default function OrgExitManagementPage({
         "/api/org/exit/clearance/templates",
       );
       const template = res.data || null;
+      const items = template?.items || [];
       setClearanceTemplate(template);
-      setTemplateItems(template?.items || []);
+      setTemplateItems(items);
+      setClearanceBaseline(clearanceSignature(items));
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to load clearance templates.");
     }
@@ -680,20 +715,28 @@ export default function OrgExitManagementPage({
     }
   };
 
-  const fieldDragIndex = useRef<number | null>(null);
-  const [fieldDropIndex, setFieldDropIndex] = useState<number | null>(null);
+  const fieldDragId = useRef<string | null>(null);
+  const [fieldDropId, setFieldDropId] = useState<string | null>(null);
 
-  const reorderFields = async (from: number, to: number) => {
-    if (from === to || from < 0 || to < 0 || to >= fieldDefs.length) return;
-    const reordered = [...fieldDefs];
-    const [moved] = reordered.splice(from, 1);
+  const reorderUnlocked = async (fromId: string, toId: string) => {
+    const fromField = fieldDefs.find((field) => field.id === fromId);
+    const toField = fieldDefs.find((field) => field.id === toId);
+    if (!fromField || !toField || fromField.isLocked || toField.isLocked || fromId === toId) return;
+    const unlocked = fieldDefs.filter((field) => !field.isLocked);
+    const from = unlocked.findIndex((field) => field.id === fromId);
+    const to = unlocked.findIndex((field) => field.id === toId);
+    if (from < 0 || to < 0) return;
+    const nextUnlocked = [...unlocked];
+    const [moved] = nextUnlocked.splice(from, 1);
     if (!moved) return;
-    reordered.splice(to, 0, moved);
+    nextUnlocked.splice(to, 0, moved);
+    let cursor = 0;
+    const reordered = fieldDefs.map((field) => (field.isLocked ? field : nextUnlocked[cursor++]!));
     setFieldDefs(reordered);
     try {
       await api<{ success: true; message: string }>("/api/org/exit/field-definitions/reorder", {
         method: "PUT",
-        body: JSON.stringify({ orderedIds: reordered.map((f) => f.id) }),
+        body: JSON.stringify({ orderedIds: reordered.map((field) => field.id) }),
       });
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to update field order.");
@@ -713,6 +756,7 @@ export default function OrgExitManagementPage({
         }),
       });
       showSuccess("Notice period policy saved.");
+      setNoticeBaseline(noticeSignature(noticePolicy));
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to save notice policy.");
     } finally {
@@ -763,6 +807,10 @@ export default function OrgExitManagementPage({
     }
     return true;
   });
+
+  const noticeDirty = noticeBaseline !== "" && noticeSignature(noticePolicy) !== noticeBaseline;
+  const clearanceDirty =
+    clearanceBaseline !== "" && clearanceSignature(templateItems) !== clearanceBaseline;
 
   if (loading) {
     return <LoadingMark label="Loading exit management" />;
@@ -820,7 +868,7 @@ export default function OrgExitManagementPage({
         <>
           <div className="people-directory-toolbar exit-cases-toolbar">
             <label className="people-search-field">
-              <Search size={16} strokeWidth={2} aria-hidden />
+              <Search size={12} strokeWidth={2} aria-hidden />
               <input
                 className="people-filter-control"
                 type="search"
@@ -1818,7 +1866,7 @@ export default function OrgExitManagementPage({
         <>
           <div className="people-directory-toolbar exit-cases-toolbar">
             <label className="people-search-field">
-              <Search size={16} strokeWidth={2} aria-hidden />
+              <Search size={12} strokeWidth={2} aria-hidden />
               <input
                 className="people-filter-control"
                 type="search"
@@ -1987,226 +2035,197 @@ export default function OrgExitManagementPage({
             </span>
           </div>
 
-          <div className="data-table-wrap exit-fields-table-wrap">
-            <table className="data-table exit-fields-table">
-              <thead>
-                <tr>
-                  <th>Field &amp; Options</th>
-                  <th>Internal Key</th>
-                  <th>Type</th>
-                  <th>Applies To</th>
-                  <th>Visibility</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {fieldDefs.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={7}
-                      style={{
-                        textAlign: "center",
-                        padding: "3rem 1.5rem",
-                        color: "var(--muted)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          gap: "0.6rem",
-                        }}
-                      >
-                        <SlidersHorizontal size={32} strokeWidth={1.5} style={{ opacity: 0.4 }} />
-                        <strong style={{ fontSize: "1rem", color: "var(--text)" }}>
-                          No Custom Exit Fields
-                        </strong>
-                        <span style={{ fontSize: "0.84rem", maxWidth: "24rem" }}>
-                          Custom fields let you capture required handover data, reasons, or survey
-                          feedback during exit processing.
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  fieldDefs.map((field, idx) => (
-                    <tr
-                      key={field.id}
-                      className={fieldDropIndex === idx ? "is-drop-target" : undefined}
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        if (fieldDropIndex !== idx) setFieldDropIndex(idx);
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        const from = fieldDragIndex.current;
-                        fieldDragIndex.current = null;
-                        setFieldDropIndex(null);
-                        if (from === null) return;
-                        void reorderFields(from, idx);
-                      }}
-                    >
-                      <td>
-                        <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-                          <strong style={{ fontSize: "0.92rem", color: "var(--text)" }}>
-                            {field.label}
-                          </strong>
-                          {field.options && field.options.length > 0 ? (
-                            <div className="field-options-preview">
-                              {field.options.map((opt, oIdx) => (
-                                <span key={oIdx} className="field-option-pill">
-                                  {opt}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>
-                        <code className="exit-field-key-code">{field.key}</code>
-                      </td>
-                      <td>
-                        <span
-                          className="status-pill is-neutral"
-                          style={{ textTransform: "capitalize", fontSize: "0.78rem" }}
-                        >
-                          {field.fieldType}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="status-pill is-neutral" style={{ fontSize: "0.78rem" }}>
-                          {field.appliesTo === "both"
-                            ? "Both Exits"
-                            : field.appliesTo === "voluntary"
-                              ? "Voluntary Only"
-                              : "Offboarding Only"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="status-pill is-neutral" style={{ fontSize: "0.78rem" }}>
-                          {field.visibility === "both"
-                            ? "Employee & HR"
-                            : field.visibility === "employee"
-                              ? "Employee Only"
-                              : "HR & Ops Only"}
-                        </span>
-                      </td>
-                      <td>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "0.35rem",
-                            flexWrap: "wrap",
+          {fieldDefs.length === 0 ? (
+            <div className="exit-field-empty">
+              <SlidersHorizontal size={32} strokeWidth={1.5} aria-hidden />
+              <strong>No custom exit fields</strong>
+              <span>
+                Custom fields let you capture handover data, reasons, or survey feedback during exit
+                processing.
+              </span>
+            </div>
+          ) : (
+            <ul className="exit-field-list">
+              {fieldDefs.map((field) => {
+                const open = openFieldId === field.id;
+                const unlockedIds = fieldDefs.filter((row) => !row.isLocked).map((row) => row.id);
+                const unlockedIndex = unlockedIds.indexOf(field.id);
+                const applies =
+                  field.appliesTo === "both"
+                    ? "Voluntary and offboarding"
+                    : field.appliesTo === "voluntary"
+                      ? "Voluntary exit"
+                      : "Offboarding";
+                const visibility =
+                  field.visibility === "both"
+                    ? "Employee and HR"
+                    : field.visibility === "employee"
+                      ? "Employee only"
+                      : "HR and operations";
+                return (
+                  <li
+                    key={field.id}
+                    className={`exit-field-item${open ? " is-open" : ""}${fieldDropId === field.id ? " is-drop-target" : ""}`}
+                    onDragOver={
+                      field.isLocked
+                        ? undefined
+                        : (event) => {
+                            event.preventDefault();
+                            if (fieldDropId !== field.id) setFieldDropId(field.id);
+                          }
+                    }
+                    onDrop={
+                      field.isLocked
+                        ? undefined
+                        : (event) => {
+                            event.preventDefault();
+                            const fromId = fieldDragId.current;
+                            fieldDragId.current = null;
+                            setFieldDropId(null);
+                            if (!fromId || fromId === field.id) return;
+                            void reorderUnlocked(fromId, field.id);
+                          }
+                    }
+                  >
+                    <div className="exit-field-row">
+                      {field.isLocked ? null : (
+                        <button
+                          type="button"
+                          className="field-drag-handle"
+                          draggable
+                          aria-label={`Drag to reorder ${field.label}`}
+                          title="Drag to reorder"
+                          onDragStart={(event) => {
+                            fieldDragId.current = field.id;
+                            event.dataTransfer.effectAllowed = "move";
+                            event.dataTransfer.setData("text/plain", field.id);
+                          }}
+                          onDragEnd={() => {
+                            fieldDragId.current = null;
+                            setFieldDropId(null);
                           }}
                         >
-                          {field.isLocked ? (
-                            <span
-                              className="status-pill is-neutral"
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.25rem",
-                                fontSize: "0.76rem",
-                              }}
-                            >
-                              <Lock size={11} /> System
-                            </span>
-                          ) : field.isActive ? (
-                            <span
-                              className="status-pill is-success"
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.25rem",
-                                fontSize: "0.76rem",
-                              }}
-                            >
-                              <CheckCircle2 size={11} /> Active
-                            </span>
-                          ) : (
-                            <span
-                              className="status-pill is-neutral"
-                              style={{ fontSize: "0.76rem" }}
-                            >
-                              Inactive
-                            </span>
-                          )}
-                          {field.required ? (
-                            <span
-                              className="status-pill is-attention"
-                              style={{ fontSize: "0.74rem" }}
-                            >
-                              Required
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td className="row-actions exit-fields-row-actions">
-                        <div className="exit-row-actions-wrap">
+                          <GripVertical size={16} />
+                        </button>
+                      )}
+                      {field.isLocked ? null : (
+                        <span className="field-move-buttons">
                           <button
                             type="button"
-                            className="field-drag-handle"
-                            draggable
-                            aria-label={`Drag to reorder ${field.label}`}
-                            title="Drag to reorder"
-                            onDragStart={(event) => {
-                              fieldDragIndex.current = idx;
-                              event.dataTransfer.effectAllowed = "move";
-                              event.dataTransfer.setData("text/plain", field.id);
-                              const row = event.currentTarget.closest("tr");
-                              if (row) event.dataTransfer.setDragImage(row, 24, 16);
-                            }}
-                            onDragEnd={() => {
-                              fieldDragIndex.current = null;
-                              setFieldDropIndex(null);
+                            className="field-move-btn"
+                            aria-label={`Move ${field.label} up`}
+                            title="Move up"
+                            disabled={unlockedIndex <= 0}
+                            onClick={() => {
+                              const previous = unlockedIds[unlockedIndex - 1];
+                              if (previous) void reorderUnlocked(field.id, previous);
                             }}
                           >
-                            <GripVertical size={16} />
+                            <ChevronUp size={14} />
                           </button>
-                          {!field.isLocked && (
+                          <button
+                            type="button"
+                            className="field-move-btn"
+                            aria-label={`Move ${field.label} down`}
+                            title="Move down"
+                            disabled={unlockedIndex < 0 || unlockedIndex >= unlockedIds.length - 1}
+                            onClick={() => {
+                              const next = unlockedIds[unlockedIndex + 1];
+                              if (next) void reorderUnlocked(field.id, next);
+                            }}
+                          >
+                            <ChevronDown size={14} />
+                          </button>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className="exit-field-toggle"
+                        aria-expanded={open}
+                        onClick={() =>
+                          setOpenFieldId((current) => (current === field.id ? null : field.id))
+                        }
+                      >
+                        <ChevronDown size={16} className="exit-field-chevron" aria-hidden />
+                        <span className="exit-field-toggle-copy">
+                          <strong>{field.label}</strong>
+                          <span>
+                            {field.fieldType.replaceAll("_", " ")}
+                            {field.required ? " · Required" : ""}
+                          </span>
+                        </span>
+                        <span
+                          className={`status-pill ${field.isLocked || !field.isActive ? "is-neutral" : "is-success"}`}
+                        >
+                          {field.isLocked ? (
                             <>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                className="btn-sm"
-                                title="Edit Field"
-                                onClick={() => {
-                                  setEditingFieldId(field.id);
-                                  setFieldKey(field.key);
-                                  setFieldLabel(field.label);
-                                  setFieldType(field.fieldType);
-                                  setFieldAppliesTo(field.appliesTo);
-                                  setFieldVisibility(field.visibility);
-                                  setFieldRequired(field.required);
-                                  setFieldOptionsText(field.options?.join("\n") || "");
-                                  setFieldModalOpen(true);
-                                }}
-                              >
-                                <Edit2 size={13} /> Edit
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                className="btn-sm"
-                                onClick={() =>
-                                  void handleToggleFieldStatus(field.id, field.isActive)
-                                }
-                              >
-                                {field.isActive ? "Deactivate" : "Activate"}
-                              </Button>
+                              <Lock size={11} aria-hidden /> System
                             </>
+                          ) : field.isActive ? (
+                            "Active"
+                          ) : (
+                            "Inactive"
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                        </span>
+                      </button>
+                    </div>
+                    {open ? (
+                      <div className="exit-field-panel">
+                        {field.options && field.options.length > 0 ? (
+                          <ul className="exit-field-options">
+                            {field.options.map((opt) => (
+                              <li key={opt}>{opt}</li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        <dl className="exit-field-meta">
+                          <div>
+                            <dt>Applies to</dt>
+                            <dd>{applies}</dd>
+                          </div>
+                          <div>
+                            <dt>Visibility</dt>
+                            <dd>{visibility}</dd>
+                          </div>
+                        </dl>
+                        {field.isLocked ? null : (
+                          <div className="exit-field-actions">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="btn-sm"
+                              title="Edit field"
+                              onClick={() => {
+                                setEditingFieldId(field.id);
+                                setFieldKey(field.key);
+                                setFieldLabel(field.label);
+                                setFieldType(field.fieldType);
+                                setFieldAppliesTo(field.appliesTo);
+                                setFieldVisibility(field.visibility);
+                                setFieldRequired(field.required);
+                                setFieldOptionsText(field.options?.join("\n") || "");
+                                setFieldModalOpen(true);
+                              }}
+                            >
+                              <Edit2 size={13} /> Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="btn-sm"
+                              onClick={() => void handleToggleFieldStatus(field.id, field.isActive)}
+                            >
+                              {field.isActive ? "Deactivate" : "Activate"}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
 
           <FormModal
             open={fieldModalOpen}
@@ -2347,29 +2366,31 @@ export default function OrgExitManagementPage({
                 </p>
               </div>
             </div>
-            <Button
-              type="button"
-              variant="primary"
-              disabled={savingNoticePolicy}
-              onClick={() => void handleSaveNoticePolicy()}
-            >
-              {savingNoticePolicy ? (
-                <TypingLoader size="sm" />
-              ) : (
-                <>
-                  <Save size={15} /> Save Policy
-                </>
-              )}
-            </Button>
+            {noticeDirty ? (
+              <Button
+                type="button"
+                variant="primary"
+                disabled={savingNoticePolicy}
+                onClick={() => void handleSaveNoticePolicy()}
+              >
+                {savingNoticePolicy ? (
+                  <TypingLoader size="sm" />
+                ) : (
+                  <>
+                    <Save size={15} /> Save Policy
+                  </>
+                )}
+              </Button>
+            ) : null}
           </div>
 
           <div className="exit-notice-grid">
             <div className="exit-notice-panel">
               <div className="exit-notice-panel-head">
                 <div>
-                  <h3>Organization Default Notice Period</h3>
+                  <h3>Notice period</h3>
                   <p>
-                    Standard separation notice applied when no specific contract rule overrides it.
+                    Separation notice used when an employee type does not have its own duration.
                   </p>
                 </div>
               </div>
@@ -2415,8 +2436,8 @@ export default function OrgExitManagementPage({
                 <p
                   style={{ margin: 0, fontSize: "0.8rem", color: "var(--text)", lineHeight: 1.45 }}
                 >
-                  The default notice period determines the minimum last working day calculation when
-                  employees submit resignation.
+                  This notice period sets the earliest last working day when an employee submits a
+                  resignation.
                 </p>
               </div>
             </div>
@@ -2424,11 +2445,8 @@ export default function OrgExitManagementPage({
             <div className="exit-notice-panel">
               <div className="exit-notice-panel-head">
                 <div>
-                  <h3>Employment Type Overrides</h3>
-                  <p>
-                    Custom notice durations based on contract type (e.g. Probation, Full-time,
-                    Contractor).
-                  </p>
+                  <h3>Employment type notice periods</h3>
+                  <p>Notice durations for the employee types configured for this entity.</p>
                 </div>
               </div>
 
@@ -2437,28 +2455,10 @@ export default function OrgExitManagementPage({
                   {employeeTypes.map((et) => {
                     const rule = noticePolicy.rules.find((r) => r.employeeTypeId === et.id);
                     const days = rule ? rule.noticeDays : noticePolicy.defaultNoticeDays;
-                    const isCustom = Boolean(
-                      rule && rule.noticeDays !== noticePolicy.defaultNoticeDays,
-                    );
                     return (
                       <div key={et.id} className="notice-rule-row">
                         <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
                           <span className="notice-rule-type">{et.name}</span>
-                          {isCustom ? (
-                            <span
-                              className="status-pill is-attention"
-                              style={{ fontSize: "0.7rem", padding: "0.05rem 0.4rem" }}
-                            >
-                              Custom
-                            </span>
-                          ) : (
-                            <span
-                              className="status-pill is-neutral"
-                              style={{ fontSize: "0.7rem", padding: "0.05rem 0.4rem" }}
-                            >
-                              Default
-                            </span>
-                          )}
                         </div>
 
                         <div className="notice-rule-input-group">
@@ -2500,7 +2500,8 @@ export default function OrgExitManagementPage({
                     fontSize: "0.85rem",
                   }}
                 >
-                  No employee types configured in the organization.
+                  No employee types are configured yet. Add them in the organization setup, and they
+                  will appear here.
                 </div>
               )}
             </div>
@@ -2544,20 +2545,22 @@ export default function OrgExitManagementPage({
               >
                 <Plus size={16} /> Add Task Item
               </Button>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={savingTemplate}
-                onClick={() => void handleSaveClearanceTemplate()}
-              >
-                {savingTemplate ? (
-                  <TypingLoader size="sm" />
-                ) : (
-                  <>
-                    <Save size={15} /> Save Template
-                  </>
-                )}
-              </Button>
+              {clearanceDirty ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={savingTemplate}
+                  onClick={() => void handleSaveClearanceTemplate()}
+                >
+                  {savingTemplate ? (
+                    <TypingLoader size="sm" />
+                  ) : (
+                    <>
+                      <Save size={15} /> Save Template
+                    </>
+                  )}
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -2567,9 +2570,6 @@ export default function OrgExitManagementPage({
             </span>
             <span className="exit-metric-badge">
               Mandatory: <strong>{templateItems.filter((i) => i.required).length}</strong>
-            </span>
-            <span className="exit-metric-badge">
-              Optional: <strong>{templateItems.filter((i) => !i.required).length}</strong>
             </span>
           </div>
 
@@ -2611,24 +2611,20 @@ export default function OrgExitManagementPage({
                   </div>
 
                   <div className="clearance-item-aside">
-                    <label
+                    <button
+                      type="button"
                       className={`clearance-required-toggle${item.required ? " is-checked" : ""}`}
-                      title={
-                        item.required ? "Mandatory for exit clearance" : "Optional checklist item"
+                      aria-pressed={item.required}
+                      title={item.required ? "Mandatory" : "Mark as mandatory"}
+                      onClick={() =>
+                        setTemplateItems((prev) =>
+                          prev.map((it, i) => (i === idx ? { ...it, required: !it.required } : it)),
+                        )
                       }
                     >
-                      <input
-                        type="checkbox"
-                        checked={item.required}
-                        onChange={(e) => {
-                          const val = e.target.checked;
-                          setTemplateItems((prev) =>
-                            prev.map((it, i) => (i === idx ? { ...it, required: val } : it)),
-                          );
-                        }}
-                      />
-                      <span>{item.required ? "Mandatory" : "Optional"}</span>
-                    </label>
+                      {item.required ? <Check size={14} aria-hidden /> : null}
+                      <span>Mandatory</span>
+                    </button>
 
                     <button
                       type="button"
