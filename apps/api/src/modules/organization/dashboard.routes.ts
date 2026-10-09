@@ -45,6 +45,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     has(granted, "people.edit");
   const canAccessRequests = has(granted, "roles.manage");
   const canIntegrations = has(granted, "tools.manage") || has(granted, "company.manage");
+  const canApprovals = has(granted, "leave.approve") || has(granted, "attendance.approve");
 
   let employedWhere: Prisma.MembershipWhereInput = {
     organizationId,
@@ -88,6 +89,9 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     latestActivity,
     googleSecretReady,
     smtpReady,
+    pendingLeaves,
+    pendingRegs,
+    pendingCompOff,
   ] = await Promise.all([
     prisma.organization.findUnique({
       where: { id: organizationId },
@@ -146,7 +150,24 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           },
         })
       : Promise.resolve(0),
+    canApprovals
+      ? prisma.leaveRequest.count({
+          where: { organizationId, status: "pending" },
+        })
+      : Promise.resolve(0),
+    canApprovals
+      ? prisma.attendanceRegularizationRequest.count({
+          where: { organizationId, status: "pending" },
+        })
+      : Promise.resolve(0),
+    canApprovals
+      ? prisma.compOffRequest.count({
+          where: { organizationId, status: "pending" },
+        })
+      : Promise.resolve(0),
   ]);
+
+  const pendingApprovalsCount = pendingLeaves + pendingRegs + pendingCompOff;
 
   let active = 0;
   let onLeave = 0;
@@ -257,6 +278,13 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           latest: null,
           href: "/app/overview",
         },
+        pendingApprovals: canApprovals
+          ? {
+              available: true,
+              count: pendingApprovalsCount,
+              href: "/app/approvals",
+            }
+          : { available: false },
         pendingActions: canPendingAdmin
           ? {
               available: true as const,
