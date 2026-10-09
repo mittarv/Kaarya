@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   Home,
   Search,
   Shield,
@@ -215,9 +216,16 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   }
 
   const users = cards?.totalUsers.available ? cards.totalUsers : null;
+  const approvalsCard = cards?.pendingApprovals?.available ? cards.pendingApprovals : null;
   const activityCard = cards?.activityLogs.available ? cards.activityLogs : null;
 
   const canSeeUsers = permissions.includes("people.read");
+  const canSeeApprovals =
+    permissions.includes("leave.approve") ||
+    permissions.includes("attendance.approve") ||
+    permissions.includes("company.manage") ||
+    permissions.includes("roles.manage") ||
+    isOrgAdmin;
   const canSeeActivity =
     permissions.includes("audit.view") ||
     permissions.includes("company.manage") ||
@@ -237,6 +245,12 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         ]
           .filter(Boolean)
           .join(" · ");
+
+  const approvalsCount = approvalsCard?.count ?? 0;
+  const approvalsSupport =
+    !approvalsCard || approvalsCount === 0
+      ? "All caught up"
+      : `${approvalsCount.toLocaleString()} request${approvalsCount === 1 ? "" : "s"} waiting`;
 
   const activityCount = activityCard?.todayCount ?? 0;
   const activitySupport =
@@ -357,6 +371,27 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
               </svg>
             }
             support={usersSupport}
+          />
+        ) : null}
+
+        {canSeeApprovals || approvalsCard ? (
+          <MetricCard
+            title="Pending approvals"
+            value={approvalsCount}
+            loading={loading}
+            href={approvalsCard?.href ? orgRoute(approvalsCard.href) : orgPath(slug, "approvals")}
+            tone="amber"
+            badgeIcon={<Clock size={15} />}
+            watermark={
+              <svg
+                className="overview-card-watermark tone-amber"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.5-13H11v6l5.2 3.1.8-1.3-4.5-2.7V7z" />
+              </svg>
+            }
+            support={approvalsSupport}
           />
         ) : null}
 
