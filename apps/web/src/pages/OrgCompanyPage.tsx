@@ -365,8 +365,22 @@ export default function OrgCompanyPage({
       void openModal(comp, canEdit ? "edit" : "view", canEdit ? targetSection : null);
       return;
     }
-    void openModal(companies[0]!, canEdit ? "edit" : "view", null);
-  }, [canEdit, companies, searchParams, setSearchParams]);
+
+    if (!setupAutoOpenRef.current) {
+      setupAutoOpenRef.current = true;
+      void openModal(companies[0]!, "view", null);
+    }
+  }, [canEdit, companies, entitySetupGap, organization.legalName, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (editingSection === "addresses") {
+      const timer = setTimeout(() => {
+        const addressEl = document.querySelector(".company-fields .settings-fold:nth-of-type(3)");
+        addressEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [editingSection]);
 
   const orgDirty =
     JSON.stringify(companyPayload(orgForm)) !== orgBaseline || Boolean(orgForm.logoFile);
