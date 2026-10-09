@@ -150,12 +150,19 @@ export default function LoginPage() {
       setAuthError("");
       return;
     }
+    if (selectedOrganizationId && googleOrganizations.length > 1) {
+      setSelectedOrganizationId(null);
+      setOtpMeta(null);
+      setCode("");
+      setAuthError("");
+      return;
+    }
     setOtpMeta(null);
     setMethods(null);
     setSelectedOrganizationId(null);
     setCode("");
     setAuthError("");
-  }, [methods, otpMeta]);
+  }, [googleOrganizations.length, methods?.google, otpMeta, selectedOrganizationId]);
 
   const onLookup = submitHandler(async () => {
     const trimmed = email.trim();
@@ -470,6 +477,24 @@ export default function LoginPage() {
               <ArrowLeft size={16} strokeWidth={2.2} />
               <span>Back</span>
             </button>
+            {selectedOrganization && googleOrganizations.length > 1 ? (
+              <p className="auth-org-note">
+                Signing in to <strong>{selectedOrganization.name}</strong>
+                {" · "}
+                <button
+                  type="button"
+                  className="auth-screen-link"
+                  onClick={() => {
+                    setSelectedOrganizationId(null);
+                    setOtpMeta(null);
+                    setCode("");
+                    setAuthError("");
+                  }}
+                >
+                  Change entity
+                </button>
+              </p>
+            ) : null}
             <label>
               <FieldLabel required>Email</FieldLabel>
               <div className="auth-input-wrapper">
@@ -522,6 +547,24 @@ export default function LoginPage() {
               <ArrowLeft size={16} strokeWidth={2.2} />
               <span>Back</span>
             </button>
+            {selectedOrganization && googleOrganizations.length > 1 ? (
+              <p className="auth-org-note">
+                Signing in to <strong>{selectedOrganization.name}</strong>
+                {" · "}
+                <button
+                  type="button"
+                  className="auth-screen-link"
+                  onClick={() => {
+                    setSelectedOrganizationId(null);
+                    setOtpMeta(null);
+                    setCode("");
+                    setAuthError("");
+                  }}
+                >
+                  Change entity
+                </button>
+              </p>
+            ) : null}
             <label>
               <FieldLabel required>Email</FieldLabel>
               <div className="auth-input-wrapper">
