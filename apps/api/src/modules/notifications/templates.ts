@@ -15,7 +15,7 @@ export const mailUi = ({ colors }: MailBrand) => ({
   note: (html: string) =>
     `<p style="margin:20px 0 0;font-family:${FONT};font-size:13px;line-height:20px;color:${colors.muted};">${html}</p>`,
   button: (href: string, label: string) =>
-    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 4px;"><tr><td bgcolor="${colors.primary}" style="border-radius:10px;background:${colors.primary};"><a href="${href}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:${FONT};font-size:15px;font-weight:600;line-height:20px;color:${colors.onPrimary};text-decoration:none;border-radius:10px;">${label}</a></td></tr></table>`,
+    `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:24px auto 4px;"><tr><td bgcolor="${colors.primary}" style="border-radius:10px;background:${colors.primary};"><a href="${href}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:${FONT};font-size:15px;font-weight:600;line-height:20px;color:${colors.onPrimary};text-decoration:none;border-radius:10px;">${label}</a></td></tr></table>`,
   code: (value: string) =>
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 18px;"><tr><td bgcolor="${colors.tint}" style="background:${colors.tint};border:1px solid ${colors.line};border-radius:12px;padding:14px 22px;font-family:'SFMono-Regular',Menlo,Consolas,monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:${colors.ink};">${value}</td></tr></table>`,
 });
@@ -126,12 +126,10 @@ export const mailTemplates = {
     title: `Join ${vars.orgName}`,
     body:
       ui.p(
-        `${vars.inviterName} invited you as an entity administrator on Kaarya. Accept the invitation to finish setup. Later sign-ins use a one-time code sent to this email.`,
+        `${vars.inviterName} invited you as an entity administrator on Kaarya. Accept the invitation to finish setup.`,
       ) +
       ui.button(vars.inviteUrl, "Accept invitation") +
-      ui.note(
-        "This link expires in 7 days. Use the newest email if you receive another invitation.",
-      ),
+      ui.note("This link expires in 7 days."),
   }),
   profileChangePending: (vars: MailVars, ui: MailUi): MailContent => ({
     subject: `Profile change waiting for approval · ${vars.orgName}`,
@@ -166,10 +164,8 @@ export const mailTemplates = {
     title: "You're on the team",
     body:
       ui.p(
-        `${vars.inviterName} added you to ${ui.strong(vars.orgName)}. Accept the invitation to get started. Later sign-ins use a one-time code sent to this email.`,
-      ) +
-      ui.button(vars.inviteUrl, "Complete signup") +
-      ui.note("Use the newest email if you receive another invite."),
+        `${vars.inviterName} added you to ${ui.strong(vars.orgName)}. Accept the invitation to get started.`,
+      ) + ui.button(vars.inviteUrl, "Complete signup"),
   }),
   adminWelcome: (vars: MailVars, ui: MailUi): MailContent => ({
     subject: `Welcome to ${vars.orgName}`,
