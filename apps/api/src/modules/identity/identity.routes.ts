@@ -466,11 +466,12 @@ identityRouter.post("/otp/request", otpRequestLimiter, async (req, res) => {
   });
 
   try {
-    const mailed = await sendMail(email, "loginOtp", {
-      code,
-      orgName: context.organization.name,
-      expiresIn: "10 minutes",
-    });
+    const mailed = await sendMail(
+      email,
+      "loginOtp",
+      { code, orgName: context.organization.name, expiresIn: "10 minutes" },
+      { organizationId: context.organization.id },
+    );
     if (!mailed.sent) {
       await prisma.loginOtp.delete({ where: { id: otp.id } });
       res.status(503).json({ success: false, message: OTP_MESSAGES.mailMissing });

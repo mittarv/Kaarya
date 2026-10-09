@@ -116,12 +116,15 @@ const hexToRgb = (hex: string) => {
 const rgbToHex = (r: number, g: number, b: number) =>
   `#${[r, g, b].map((c) => clamp(c).toString(16).padStart(2, "0")).join("")}`;
 
-const luminance = (hex: string) => {
+export const isHexColor = (value: unknown): value is string =>
+  typeof value === "string" && HEX.test(value);
+
+export const luminance = (hex: string) => {
   const { r, g, b } = hexToRgb(hex);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 };
 
-const mix = (hex: string, other: string, amount: number) => {
+export const mix = (hex: string, other: string, amount: number) => {
   const a = hexToRgb(hex);
   const b = hexToRgb(other);
   return rgbToHex(
