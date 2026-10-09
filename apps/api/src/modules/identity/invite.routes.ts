@@ -185,11 +185,12 @@ inviteRouter.post("/:token/accept", async (req, res) => {
 
   if (invite.kind === "ORG_ADMIN") {
     try {
-      await sendMail(email, "adminWelcome", {
-        firstName,
-        orgName: invite.organization.name,
-        appUrl: env.appUrl,
-      });
+      await sendMail(
+        email,
+        "adminWelcome",
+        { firstName, orgName: invite.organization.name, appUrl: env.appUrl },
+        { organizationId: invite.organization.id },
+      );
     } catch (error) {
       console.error("[mail] admin welcome failed", error);
     }
