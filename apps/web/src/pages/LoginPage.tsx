@@ -17,7 +17,7 @@ import { isPlausibleOrgSlug } from "../lib/org-slug-route";
 import { godLoginPath, godPath, isReservedOrgSlug } from "../lib/paths";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
-import { Mail } from "lucide-react";
+import { Mail, ArrowLeft } from "lucide-react";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import { GoogleButton } from "../ui/AuthMethodFields";
@@ -141,6 +141,14 @@ export default function LoginPage() {
     } finally {
       setSendingOtp(false);
     }
+  }, []);
+
+  const onBack = useCallback(() => {
+    setOtpMeta(null);
+    setMethods(null);
+    setSelectedOrganizationId(null);
+    setCode("");
+    setAuthError("");
   }, []);
 
   const onLookup = submitHandler(async () => {
@@ -415,7 +423,18 @@ export default function LoginPage() {
         ) : null}
 
         {showEntityPicker ? (
-          <ul className="entity-picker-list">
+          <>
+            <button
+              type="button"
+              className="auth-back-btn"
+              onClick={onBack}
+              disabled={busy || sendingOtp}
+              aria-label="Back to email"
+            >
+              <ArrowLeft size={16} strokeWidth={2.2} />
+              <span>Back</span>
+            </button>
+            <ul className="entity-picker-list">
             {sortedOrganizations.map((organization) => (
               <li key={organization.id}>
                 <button
@@ -430,10 +449,21 @@ export default function LoginPage() {
               </li>
             ))}
           </ul>
+        </>
         ) : null}
 
         {isChooseStep ? (
           <div className="auth-methods-reveal">
+            <button
+              type="button"
+              className="auth-back-btn"
+              onClick={onBack}
+              disabled={busy || sendingOtp}
+              aria-label="Back to email"
+            >
+              <ArrowLeft size={16} strokeWidth={2.2} />
+              <span>Back</span>
+            </button>
             <label>
               <FieldLabel required>Email</FieldLabel>
               <div className="auth-input-wrapper">
@@ -476,6 +506,16 @@ export default function LoginPage() {
 
         {isCodeStep ? (
           <>
+            <button
+              type="button"
+              className="auth-back-btn"
+              onClick={onBack}
+              disabled={busy}
+              aria-label="Back to email"
+            >
+              <ArrowLeft size={16} strokeWidth={2.2} />
+              <span>Back</span>
+            </button>
             <label>
               <FieldLabel required>Email</FieldLabel>
               <div className="auth-input-wrapper">

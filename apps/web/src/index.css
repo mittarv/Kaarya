@@ -4053,6 +4053,36 @@ textarea[aria-invalid="true"] {
   cursor: pointer;
 }
 
+.auth-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: transparent;
+  border: none;
+  padding: 0.35rem 0.55rem;
+  margin-left: -0.55rem;
+  margin-bottom: -0.35rem;
+  color: #5a6a85;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 0.5rem;
+  width: fit-content;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.auth-back-btn:hover:not(:disabled) {
+  color: #1b2559;
+  background-color: #f1f5f9;
+}
+
+.auth-back-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .auth-change-email-btn:hover {
   text-decoration: underline;
 }
