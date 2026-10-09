@@ -1046,11 +1046,12 @@ employeesRouter.post(
 
     const smtpError = await missingSmtpMessage();
     if (!smtpError) {
-      void sendMail(email, "employeeAdded", {
-        orgName: organization.name,
-        firstName: draft.firstName!,
-        appUrl: env.appUrl,
-      }).catch(() => undefined);
+      void sendMail(
+        email,
+        "employeeAdded",
+        { orgName: organization.name, firstName: draft.firstName!, appUrl: env.appUrl },
+        { organizationId: organization.id },
+      ).catch(() => undefined);
     }
 
     await writeAuditLog(prisma, {
@@ -1324,12 +1325,17 @@ employeesRouter.post(
       select: { name: true },
     });
     const inviteUrl = `${env.appUrl}/invite/${token}`;
-    await sendMail(email, "employeeInvite", {
-      orgName: organization?.name || "your organization",
-      inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
-      inviteUrl,
-      inviteCode: token.slice(-8),
-    });
+    await sendMail(
+      email,
+      "employeeInvite",
+      {
+        orgName: organization?.name || "your organization",
+        inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+        inviteUrl,
+        inviteCode: token.slice(-8),
+      },
+      { organizationId: req.organizationId },
+    );
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MapPin, SquarePen, X } from "lucide-react";
+import { Home, SquarePen, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
@@ -55,12 +55,12 @@ const resolveCountry = (countries: CountryOption[], value: string) => {
 const addressFrom = (value: CompanyAddress | null): AddressForm =>
   value
     ? {
-        addressLine: value.addressLine || "",
-        country: value.country || "",
-        state: value.state || "",
-        city: value.city || "",
-        postalCode: value.postalCode || "",
-      }
+      addressLine: value.addressLine || "",
+      country: value.country || "",
+      state: value.state || "",
+      city: value.city || "",
+      postalCode: value.postalCode || "",
+    }
     : emptyAddress();
 
 const formFromCompany = (company: CompanyEntity): EntityForm => ({
@@ -787,7 +787,6 @@ export default function OrgCompanyPage({
                 subtitle="Managed office, headquarters, and corporate address for this company."
                 hint="Registered office, headquarters, and corporate address for this company."
                 icon={<MapPin size={20} />}
-                defaultOpen
                 actions={
                   editingSection !== "addresses" ? (
                     <button
@@ -834,10 +833,10 @@ export default function OrgCompanyPage({
                             setForm((current) =>
                               current
                                 ? {
-                                    ...current,
-                                    headquarters: copyAddress(current.registeredOffice),
-                                    corporate: copyAddress(current.registeredOffice),
-                                  }
+                                  ...current,
+                                  headquarters: copyAddress(current.registeredOffice),
+                                  corporate: copyAddress(current.registeredOffice),
+                                }
                                 : current,
                             );
                           }

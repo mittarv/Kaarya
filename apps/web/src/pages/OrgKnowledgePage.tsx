@@ -1637,11 +1637,13 @@ export default function OrgKnowledgePage({
                 ? "Policy Acknowledgement"
                 : "Entity Policies"}
           </h1>
-          <p className="ep-subtitle">
-            {surface === "announcements"
-              ? "Share news and notices with people in this entity."
-              : "Policies and notices that apply to people in this entity."}
-          </p>
+          {isAdminView || surface === "announcements" ? (
+            <p className="ep-subtitle">
+              {surface === "announcements"
+                ? "Share news and notices with people in this entity."
+                : "Policies and notices that apply to people in this entity."}
+            </p>
+          ) : null}
         </div>
         {canUpload && tab === "policies" && isAdminView ? (
           <button type="button" className="ep-btn-add" onClick={() => setShowCreatePolicy(true)}>

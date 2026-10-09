@@ -23,7 +23,9 @@ export const notifyUser = async (input: {
   });
   if (input.email && input.mail) {
     try {
-      await sendMail(input.email, input.mail.name, input.mail.vars);
+      await sendMail(input.email, input.mail.name, input.mail.vars, {
+        organizationId: input.organizationId,
+      });
     } catch {
       // In-app notice still stands when mail is not configured.
     }

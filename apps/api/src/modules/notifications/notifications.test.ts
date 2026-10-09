@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { retryDelayMinutes } from "./dispatcher.js";
 import { dayCountLabel, formatRange, personName, withNote } from "./events/format.js";
+import { buildColorScheme } from "../../lib/colors.js";
+import { KAARYA_MARK_CID } from "./kaarya-mark.js";
+import { absoluteLogoUrl, defaultMailBrand, mailColors } from "./mail-brand.js";
 import { escapeHtml, renderMail } from "./mailer.js";
 import { dedupeKeyFor, entityUrl } from "./notification.service.js";
 
@@ -47,6 +50,56 @@ describe("mail rendering", () => {
     expect(mail.subject).toBe("Leave from R&D");
     expect(mail.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(mail.html).not.toContain("<script>");
+  });
+
+  it("brands the layout with the entity name, logo and primary color", () => {
+    const mail = renderMail(
+      "loginOtp",
+      { code: "123456", orgName: "Acme", expiresIn: "10 minutes" },
+      {
+        name: `Acme "R&D"`,
+        logoUrl: "https://cdn.example/acme.png?v=1&s=2",
+        colors: mailColors(
+          buildColorScheme({ primary: "#4a1d2e", secondary: "#f6ecee", accent: "#9f3d55" }),
+        ),
+      },
+    );
+    expect(mail.html).toContain("Acme &quot;R&amp;D&quot;");
+    expect(mail.html).toContain(`src="https://cdn.example/acme.png?v=1&amp;s=2"`);
+    expect(mail.html).toContain("background:#4a1d2e");
+    expect(mail.html).toContain(`src="cid:${KAARYA_MARK_CID}"`);
+    expect(mail.html).toContain("123456");
+  });
+
+  it("falls back to an initials badge when the entity has no logo", () => {
+    const brand = { ...defaultMailBrand(), name: "Mitt Arv Technologies" };
+    const mail = renderMail(
+      "adminWelcome",
+      { firstName: "Asha", orgName: "Mitt Arv", appUrl: "https://a.example" },
+      brand,
+    );
+    expect(mail.html).not.toContain('<img src="https');
+    expect(mail.html).toContain(">MA</td>");
+  });
+
+  it("only uses logos that a mail client can fetch", () => {
+    expect(absoluteLogoUrl("https://cdn.example/l.png")).toBe("https://cdn.example/l.png");
+    expect(absoluteLogoUrl("/uploads/orgs/o1/logo.png")).toMatch(
+      /^https?:\/\/.+\/uploads\/orgs\/o1\/logo\.png$/,
+    );
+    expect(absoluteLogoUrl("data:image/png;base64,AAAA")).toBeNull();
+    expect(absoluteLogoUrl(null)).toBeNull();
+  });
+
+  it("keeps button text readable on light and dark primaries", () => {
+    const light = mailColors(
+      buildColorScheme({ primary: "#f4efe6", secondary: "#0f2744", accent: "#8a6a32" }),
+    );
+    const dark = mailColors(
+      buildColorScheme({ primary: "#0f2744", secondary: "#f4efe6", accent: "#8a6a32" }),
+    );
+    expect(light.onPrimary).toBe("#0f172a");
+    expect(dark.onPrimary).toBe("#ffffff");
   });
 });
 

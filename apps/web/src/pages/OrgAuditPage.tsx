@@ -14,6 +14,7 @@ import { api, ApiError, getToken } from "../lib/api";
 import { readUser } from "../lib/auth";
 import { readStoredOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import CsvExportDialog from "../ui/CsvExportDialog";
 import { shortDisplayName } from "../lib/display-name";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
@@ -134,6 +135,8 @@ function AuditDropdownFilter({
 
 export default function OrgAuditPage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvBusy, setCsvBusy] = useState(false);
   const canView = permissions.includes("audit.view");
   const canExport = permissions.includes("audit.export");
   const canManage = permissions.includes("audit.manage");
@@ -210,7 +213,8 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     }
   };
 
-  const onExport = async () => {
+  const onExport = async (fileName: string) => {
+    setCsvBusy(true);
     try {
       const token = getToken();
       const org = readStoredOrganizationId();
@@ -227,12 +231,15 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `audit-trail-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = fileName;
       link.click();
       URL.revokeObjectURL(url);
       showSuccess("Audit export downloaded. The export itself was logged.");
+      setCsvOpen(false);
     } catch (err) {
       showError(mapError(err, "Could not export audit logs."));
+    } finally {
+      setCsvBusy(false);
     }
   };
 
@@ -343,7 +350,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         <div className="audit-events-head">
           <h2 className="audit-events-title">Events</h2>
           {canExport ? (
-            <button type="button" className="audit-btn-export" onClick={() => void onExport()}>
+            <button type="button" className="audit-btn-export" onClick={() => setCsvOpen(true)}>
               <Download size={14} aria-hidden />
               <span>Export CSV</span>
             </button>
@@ -638,6 +645,13 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           </div>
         </div>
       ) : null}
+      <CsvExportDialog
+        open={csvOpen}
+        defaultName={`audit-trail-${new Date().toISOString().slice(0, 10)}.csv`}
+        busy={csvBusy}
+        onClose={() => setCsvOpen(false)}
+        onDownload={(fileName) => void onExport(fileName)}
+      />
     </div>
   );
 }

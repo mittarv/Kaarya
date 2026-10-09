@@ -456,9 +456,6 @@ function EmployeeDashboard({
       <header className="dash-top">
         <div>
           <h1 className="dash-title">Welcome, {welcomeName}!</h1>
-          <p className="dash-subtitle">
-            Here you can view key insights and stay updated on important details.
-          </p>
         </div>
         {showProfile ? (
           <DashboardPunchCard timeZone={activeMembership(readUser())?.organization.timezone} />
