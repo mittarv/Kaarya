@@ -219,20 +219,20 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const approvalsCard = cards?.pendingApprovals?.available ? cards.pendingApprovals : null;
   const activityCard = cards?.activityLogs.available ? cards.activityLogs : null;
 
+  // Match dashboard API gates so skeleton cards never appear for users who won't get data.
   const canSeeUsers = permissions.includes("people.read");
   const canSeeApprovals =
-    permissions.includes("leave.approve") ||
-    permissions.includes("attendance.approve") ||
-    permissions.includes("company.manage") ||
-    permissions.includes("roles.manage") ||
-    isOrgAdmin;
+    permissions.includes("leave.approve") || permissions.includes("attendance.approve");
   const canSeeActivity =
-    permissions.includes("audit.view") ||
     permissions.includes("company.manage") ||
     permissions.includes("roles.manage") ||
     permissions.includes("structure.manage") ||
     permissions.includes("structure.view") ||
     permissions.includes("people.edit");
+
+  const showUsersCard = Boolean(users) || (loading && canSeeUsers);
+  const showApprovalsCard = Boolean(approvalsCard) || (loading && canSeeApprovals);
+  const showActivityCard = Boolean(activityCard) || (loading && canSeeActivity);
 
   const usersTotal = users?.total ?? 0;
   const usersSupport =
@@ -353,7 +353,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       ) : null}
 
       <section className="overview-metrics" aria-busy={loading}>
-        {canSeeUsers || users ? (
+        {showUsersCard ? (
           <MetricCard
             title="Total Employees"
             value={usersTotal}
@@ -374,7 +374,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           />
         ) : null}
 
-        {canSeeApprovals || approvalsCard ? (
+        {showApprovalsCard ? (
           <MetricCard
             title="Pending approvals"
             value={approvalsCount}
@@ -395,7 +395,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           />
         ) : null}
 
-        {canSeeActivity || activityCard ? (
+        {showActivityCard ? (
           <MetricCard
             title="Activity today"
             value={activityCount}
