@@ -41454,12 +41454,24 @@ html[data-theme="dark"] .people-btn-submit {
   background: var(--danger-surface);
 }
 
+/* Top Section: Custom Employee Fields Header */
+.settings-custom-fields-header {
+  padding: 16px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 /* Bottom Toolbar Footer */
 .settings-card-footer {
   padding: 16px 22px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   border-top: 1px solid var(--line);
   background: var(--surface);
   gap: 16px;
