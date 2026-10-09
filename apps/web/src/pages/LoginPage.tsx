@@ -383,7 +383,7 @@ export default function LoginPage() {
                   id="org-login-email"
                   name="email"
                   type="email"
-                  placeholder="name@company.com"
+                  placeholder="Enter your email address"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
@@ -409,7 +409,7 @@ export default function LoginPage() {
               className="btn-auth-signin"
               disabled={!email.trim() || lookupBusy || sendingOtp}
             >
-              {lookupBusy ? "Checking account…" : "Continue with email"}
+              {lookupBusy ? "Checking account…" : "Continue"}
             </Button>
           </>
         ) : null}
@@ -483,7 +483,7 @@ export default function LoginPage() {
                 <input
                   id="org-login-email-locked"
                   type="email"
-                  value={otpMeta?.email || email}
+                  value={email || otpMeta?.email}
                   disabled
                   className="auth-input-field auth-input-locked"
                 />

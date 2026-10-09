@@ -37,7 +37,7 @@ export default function AuthScreen({
 
       <header className="auth-screen-header">
         <div className="brand-lockup">
-          <BrandMark size="sm" />
+          <BrandMark size="md" />
           {productLabel ? <span className="brand-product">{productLabel}</span> : null}
         </div>
         {headerAction ? (

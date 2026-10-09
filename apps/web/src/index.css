@@ -216,15 +216,15 @@ h3 {
 }
 
 .brand-mark-sm {
-  height: 1.5rem;
-}
-
-.brand-mark-md {
   height: 1.75rem;
 }
 
+.brand-mark-md {
+  height: 2rem;
+}
+
 .brand-mark-lg {
-  height: 2.1rem;
+  height: 2.625rem;
 }
 
 .brand-bar,
@@ -3885,18 +3885,22 @@ textarea[aria-invalid="true"] {
   gap: 1rem;
   flex-wrap: wrap;
   width: 100%;
-  max-width: 78rem;
-  margin: 0 auto;
   box-sizing: border-box;
-  padding: 2rem clamp(2rem, 5vw, 5rem) 1rem;
+  padding: 1.75rem var(--page-pad-x) 0.5rem;
   border-bottom: none;
 }
 
 .auth-screen-header .brand-mark {
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: #1b2559;
-  letter-spacing: -0.02em;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.auth-screen-header .brand-mark-img {
+  height: 2rem;
+  width: auto;
+  display: block;
+  object-fit: contain;
 }
 
 .auth-screen-nav {
@@ -4127,6 +4131,15 @@ input.auth-input-field {
     background-color 0.15s ease !important;
 }
 
+.auth-screen-fields input.auth-input-field::placeholder,
+.auth-input-wrapper input.auth-input-field::placeholder,
+input.auth-input-field::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1 !important;
+  font-weight: 400 !important;
+  font-size: 0.9375rem !important;
+}
+
 .auth-screen-fields input.auth-input-field:focus,
 .auth-input-wrapper input.auth-input-field:focus,
 input.auth-input-field:focus {
@@ -4144,6 +4157,9 @@ input.auth-input-field:disabled {
   opacity: 1 !important;
   cursor: default !important;
   -webkit-text-fill-color: #1b2559 !important;
+  text-overflow: ellipsis !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
 }
 
 .auth-screen-fields input:not([type="checkbox"]):not(.auth-input-field):not(.otp-box) {
@@ -4314,18 +4330,18 @@ input.auth-input-field:disabled {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.55rem;
   width: 100%;
+  box-sizing: border-box;
+  margin: 0.15rem 0;
 }
 
 .auth-screen-fields .otp-box {
   appearance: none;
   width: 100%;
   min-width: 0;
-  aspect-ratio: 1 / 1;
-  min-height: 2.85rem;
-  height: auto;
+  height: 3.15rem;
   padding: 0;
   border: 1.5px solid #e2e8f0;
-  border-radius: 0.75rem;
+  border-radius: 0.65rem;
   background: #f8fafd;
   color: #1b2559;
   font: inherit;
@@ -4365,7 +4381,7 @@ input.auth-input-field:disabled {
   font-size: clamp(0.72rem, 0.85vw, 0.775rem);
   color: #5a6a85;
   line-height: 1.4;
-  white-space: nowrap;
+  word-break: break-word;
 }
 
 .otp-sent-text strong {
