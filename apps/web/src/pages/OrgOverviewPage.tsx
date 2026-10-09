@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
-  Briefcase,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -217,10 +216,45 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   }
 
   const users = cards?.totalUsers.available ? cards.totalUsers : null;
-  const pending = cards?.pendingActions.available ? cards.pendingActions : null;
+  const approvalsCard = cards?.pendingApprovals?.available ? cards.pendingApprovals : null;
   const activityCard = cards?.activityLogs.available ? cards.activityLogs : null;
-  const jobTitles = workspace.stats.designations;
-  const departments = workspace.stats.departments;
+
+  // Match dashboard API gates so skeleton cards never appear for users who won't get data.
+  const canSeeUsers = permissions.includes("people.read");
+  const canSeeApprovals =
+    permissions.includes("leave.approve") || permissions.includes("attendance.approve");
+  const canSeeActivity =
+    permissions.includes("company.manage") ||
+    permissions.includes("roles.manage") ||
+    permissions.includes("structure.manage") ||
+    permissions.includes("structure.view") ||
+    permissions.includes("people.edit");
+
+  const showUsersCard = Boolean(users) || (loading && canSeeUsers);
+  const showApprovalsCard = Boolean(approvalsCard) || (loading && canSeeApprovals);
+  const showActivityCard = Boolean(activityCard) || (loading && canSeeActivity);
+
+  const usersTotal = users?.total ?? 0;
+  const usersSupport =
+    !users || users.total === 0
+      ? "No employees added yet"
+      : [
+          `${users.active.toLocaleString()} active`,
+          users.inactive ? `${users.inactive.toLocaleString()} on leave` : null,
+          users.deactivated ? `${users.deactivated.toLocaleString()} deactivated` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+  const approvalsCount = approvalsCard?.count ?? 0;
+  const approvalsSupport =
+    !approvalsCard || approvalsCount === 0
+      ? "All caught up"
+      : `${approvalsCount.toLocaleString()} request${approvalsCount === 1 ? "" : "s"} waiting`;
+
+  const activityCount = activityCard?.todayCount ?? 0;
+  const activitySupport =
+    !activityCard || activityCount === 0 ? "No activity yet today" : "From this entity's log";
 
   const quickActions = [
     permissions.includes("people.invite")
@@ -319,12 +353,12 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       ) : null}
 
       <section className="overview-metrics" aria-busy={loading}>
-        {users ? (
+        {showUsersCard ? (
           <MetricCard
-            title="Total Users"
-            value={users.total}
+            title="Total Employees"
+            value={usersTotal}
             loading={loading}
-            href={orgRoute(users.href)}
+            href={users?.href ? orgRoute(users.href) : orgPath(slug, "people")}
             tone="blue"
             badgeIcon={<Users size={15} />}
             watermark={
@@ -336,30 +370,16 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                 <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
               </svg>
             }
-            support={
-              users.total === 0
-                ? "No people added yet"
-                : [
-                    `${users.active.toLocaleString()} active`,
-                    users.inactive ? `${users.inactive.toLocaleString()} on leave` : null,
-                    users.deactivated ? `${users.deactivated.toLocaleString()} deactivated` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-            }
+            support={usersSupport}
           />
         ) : null}
 
-        {pending ? (
+        {showApprovalsCard ? (
           <MetricCard
-            title="Pending actions"
-            value={pending.count}
+            title="Pending approvals"
+            value={approvalsCount}
             loading={loading}
-            href={
-              pending.breakdown[0]?.href
-                ? orgRoute(pending.breakdown[0].href)
-                : orgPath(slug, "overview")
-            }
+            href={approvalsCard?.href ? orgRoute(approvalsCard.href) : orgPath(slug, "approvals")}
             tone="amber"
             badgeIcon={<Clock size={15} />}
             watermark={
@@ -368,23 +388,17 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                 viewBox="0 0 24 24"
                 fill="currentColor"
               >
-                <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.5-13H11v6l5.2 3.1.8-1.3-4.5-2.7V7z" />
               </svg>
             }
-            support={
-              pending.count === 0
-                ? "You're all caught up"
-                : pending.breakdown[0]
-                  ? pending.breakdown[0].label
-                  : "Setup steps still open"
-            }
+            support={approvalsSupport}
           />
         ) : null}
 
-        {activityCard ? (
+        {showActivityCard ? (
           <MetricCard
             title="Activity today"
-            value={activityCard.todayCount}
+            value={activityCount}
             loading={loading}
             href={canViewAudit ? orgPath(slug, "audit") : undefined}
             tone="green"
@@ -400,24 +414,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                 <rect x="16.5" y="10" width="3.5" height="11" rx="1" />
               </svg>
             }
-            support={
-              activityCard.todayCount === 0 ? "No activity yet today" : "From this entity's log"
-            }
-          />
-        ) : null}
-
-        {permissions.includes("structure.view") || permissions.includes("structure.manage") ? (
-          <MetricCard
-            title="Job titles"
-            value={jobTitles}
-            loading={false}
-            tone="purple"
-            badgeIcon={<Briefcase size={15} />}
-            support={
-              jobTitles === 0
-                ? "Added in the organization superadmin"
-                : `${departments.toLocaleString()} ${departments === 1 ? "department" : "departments"}`
-            }
+            support={activitySupport}
           />
         ) : null}
       </section>

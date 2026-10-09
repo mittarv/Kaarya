@@ -14278,8 +14278,8 @@ html[data-theme="dark"] .overview-page-subtitle {
 
 .overview-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
 }
 
 .overview-metric-card,
@@ -14289,7 +14289,7 @@ html[data-theme="dark"] .overview-page-subtitle {
   flex-direction: column;
   justify-content: space-between;
   min-height: 11.25rem;
-  padding: 1.25rem 1.25rem 1rem;
+  padding: 1.375rem 1.75rem 1.25rem;
   border-radius: 1.25rem;
   text-decoration: none;
   overflow: hidden;
@@ -14304,15 +14304,18 @@ html[data-theme="dark"] .overview-page-subtitle {
 a.overview-metric-card:hover {
   transform: translateY(-2px);
   box-shadow:
-    0 10px 20px -5px rgba(0, 0, 0, 0.06),
-    0 4px 6px -4px rgba(0, 0, 0, 0.03);
+    0 12px 24px -4px rgba(15, 23, 42, 0.06),
+    0 4px 6px -2px rgba(15, 23, 42, 0.02);
 }
 
 /* Tone styling for cards */
 /* Blue card (Total Users) */
 .overview-metric-card.tone-blue {
-  background: #f0f7ff;
-  border: 1px solid #e0eeff;
+  background: linear-gradient(145deg, #f0f7ff 0%, #e6f2fe 100%);
+  border: 1px solid #d4e7fc;
+}
+.overview-metric-card.tone-blue:hover {
+  border-color: #bae0fd;
 }
 .overview-metric-badge.tone-blue {
   color: #0284c7;
@@ -14326,8 +14329,11 @@ a.overview-metric-card:hover {
 
 /* Amber/Orange card (Pending actions) */
 .overview-metric-card.tone-amber {
-  background: #fff8ee;
-  border: 1px solid #fee7cf;
+  background: linear-gradient(145deg, #fffbf2 0%, #fef3e2 100%);
+  border: 1px solid #fedeb5;
+}
+.overview-metric-card.tone-amber:hover {
+  border-color: #fcd39b;
 }
 .overview-metric-badge.tone-amber {
   color: #d97706;
@@ -14341,8 +14347,11 @@ a.overview-metric-card:hover {
 
 /* Green/Mint card (Activity today) */
 .overview-metric-card.tone-green {
-  background: #f0fdf5;
-  border: 1px solid #d1fae5;
+  background: linear-gradient(145deg, #f0fdf5 0%, #e2faeb 100%);
+  border: 1px solid #c7f3d8;
+}
+.overview-metric-card.tone-green:hover {
+  border-color: #a7f0c1;
 }
 .overview-metric-badge.tone-green {
   color: #059669;
@@ -14354,10 +14363,10 @@ a.overview-metric-card:hover {
   color: #10b981;
 }
 
-/* Purple/Lavender card (Job titles) */
+/* Purple/Lavender card (Fallback / Future) */
 .overview-metric-card.tone-purple {
-  background: #faf5ff;
-  border: 1px solid #f3e8ff;
+  background: linear-gradient(145deg, #faf5ff 0%, #f3e8ff 100%);
+  border: 1px solid #eedcff;
 }
 .overview-metric-badge.tone-purple {
   color: #7c3aed;
@@ -14477,15 +14486,16 @@ html[data-theme="dark"] .overview-support {
 
 .overview-watermark-wrap {
   position: absolute;
-  right: 0;
-  bottom: -0.25rem;
+  right: 1.25rem;
+  bottom: 0.5rem;
   pointer-events: none;
   user-select: none;
+  opacity: 0.85;
 }
 
 .overview-card-watermark {
-  width: 3.25rem;
-  height: 3.25rem;
+  width: 3.5rem;
+  height: 3.5rem;
   display: block;
 }
 
@@ -14911,11 +14921,14 @@ html[data-theme="dark"] .overview-action-desc {
 }
 
 @media (max-width: 1200px) {
-  .overview-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .overview-lower {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1024px) {
+  .overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
