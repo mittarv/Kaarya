@@ -389,12 +389,17 @@ organizationRouter.post(
     if (created.token) {
       const inviteUrl = `${env.appUrl}/invite/${created.token}`;
       try {
-        await sendMail(adminEmail, "adminInvite", {
-          orgName: name,
-          inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
-          inviteUrl,
-          inviteCode: created.token.slice(-8),
-        });
+        await sendMail(
+          adminEmail,
+          "adminInvite",
+          {
+            orgName: name,
+            inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+            inviteUrl,
+            inviteCode: created.token.slice(-8),
+          },
+          { organizationId: created.organization.id },
+        );
       } catch (error) {
         console.error("[mail] admin invite failed", error);
       }
@@ -1001,12 +1006,17 @@ organizationRouter.patch(
       });
       const inviteUrl = `${env.appUrl}/invite/${token}`;
       try {
-        await sendMail(nextEmail, "adminInvite", {
-          orgName: existing.name,
-          inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
-          inviteUrl,
-          inviteCode: token.slice(-8),
-        });
+        await sendMail(
+          nextEmail,
+          "adminInvite",
+          {
+            orgName: existing.name,
+            inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+            inviteUrl,
+            inviteCode: token.slice(-8),
+          },
+          { organizationId: existing.id },
+        );
       } catch (error) {
         console.error("[mail] admin invite failed", error);
       }
@@ -1055,12 +1065,17 @@ organizationRouter.patch(
     });
     const inviteUrl = `${env.appUrl}/invite/${token}`;
     try {
-      await sendMail(nextEmail, "adminInvite", {
-        orgName: existing.name,
-        inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
-        inviteUrl,
-        inviteCode: token.slice(-8),
-      });
+      await sendMail(
+        nextEmail,
+        "adminInvite",
+        {
+          orgName: existing.name,
+          inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+          inviteUrl,
+          inviteCode: token.slice(-8),
+        },
+        { organizationId: existing.id },
+      );
     } catch (error) {
       console.error("[mail] admin invite failed", error);
     }
