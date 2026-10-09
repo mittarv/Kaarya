@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
+import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { employedMembershipFilter } from "../../lib/membership-employment.js";
@@ -17,6 +18,38 @@ const startOfUtcDay = (now = new Date()) => {
 };
 
 const has = (granted: Set<string>, permission: string) => granted.has(permission);
+
+/** Same scope resolution as `/api/org/approvals/pending` so Overview counts match that queue. */
+const membershipIdsForApprovalScope = async (
+  req: AuthedRequest,
+  permission: "leave.approve" | "attendance.approve",
+) => {
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) return [] as string[];
+
+  const scope = await resolvePermissionScope(req.organizationId!, viewer, permission);
+  const filter = await directoryScopeFilter(req.organizationId!, scope, viewer);
+  if (!filter) {
+    return null as string[] | null;
+  }
+  const rows = await prisma.membership.findMany({
+    where: { organizationId: req.organizationId!, ...filter },
+    select: { id: true },
+  });
+  return rows.map((row) => row.id);
+};
+
+/** Leave / comp-off list semantics: null = org-wide; array (incl. empty) = membership filter. */
+const pendingMembershipFilter = (membershipIds: string[] | null) =>
+  membershipIds ? { membershipId: { in: membershipIds } } : {};
+
+/** Regularization list semantics: null = org-wide; empty array = match nothing. */
+const pendingRegMembershipFilter = (membershipIds: string[] | null) =>
+  membershipIds === null
+    ? {}
+    : membershipIds.length
+      ? { membershipId: { in: membershipIds } }
+      : { membershipId: { in: [] as string[] } };
 
 const activitySummary = (row: {
   actorName: string;
@@ -45,7 +78,9 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     has(granted, "people.edit");
   const canAccessRequests = has(granted, "roles.manage");
   const canIntegrations = has(granted, "tools.manage") || has(granted, "company.manage");
-  const canApprovals = has(granted, "leave.approve") || has(granted, "attendance.approve");
+  const canApproveLeave = has(granted, "leave.approve");
+  const canApproveAttendance = has(granted, "attendance.approve");
+  const canApprovals = canApproveLeave || canApproveAttendance;
 
   let employedWhere: Prisma.MembershipWhereInput = {
     organizationId,
@@ -80,6 +115,15 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       };
     }
   }
+
+  const [leaveScopeIds, attendanceScopeIds] = canApprovals
+    ? await Promise.all([
+        canApproveLeave ? membershipIdsForApprovalScope(req, "leave.approve") : Promise.resolve([]),
+        canApproveAttendance
+          ? membershipIdsForApprovalScope(req, "attendance.approve")
+          : Promise.resolve([]),
+      ])
+    : [[], []];
 
   const [
     org,
@@ -150,19 +194,31 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           },
         })
       : Promise.resolve(0),
-    canApprovals
+    canApproveLeave
       ? prisma.leaveRequest.count({
-          where: { organizationId, status: "pending" },
+          where: {
+            organizationId,
+            status: "pending",
+            ...pendingMembershipFilter(leaveScopeIds),
+          },
         })
       : Promise.resolve(0),
-    canApprovals
+    canApproveAttendance
       ? prisma.attendanceRegularizationRequest.count({
-          where: { organizationId, status: "pending" },
+          where: {
+            organizationId,
+            status: "pending",
+            ...pendingRegMembershipFilter(attendanceScopeIds),
+          },
         })
       : Promise.resolve(0),
-    canApprovals
+    canApproveLeave
       ? prisma.compOffRequest.count({
-          where: { organizationId, status: "pending" },
+          where: {
+            organizationId,
+            status: "pending",
+            ...pendingMembershipFilter(leaveScopeIds),
+          },
         })
       : Promise.resolve(0),
   ]);
