@@ -55,12 +55,12 @@ const resolveCountry = (countries: CountryOption[], value: string) => {
 const addressFrom = (value: CompanyAddress | null): AddressForm =>
   value
     ? {
-      addressLine: value.addressLine || "",
-      country: value.country || "",
-      state: value.state || "",
-      city: value.city || "",
-      postalCode: value.postalCode || "",
-    }
+        addressLine: value.addressLine || "",
+        country: value.country || "",
+        state: value.state || "",
+        city: value.city || "",
+        postalCode: value.postalCode || "",
+      }
     : emptyAddress();
 
 const formFromCompany = (company: CompanyEntity): EntityForm => ({
@@ -361,12 +361,11 @@ export default function OrgCompanyPage({
       nextParams.delete("setup");
       nextParams.delete("section");
       setSearchParams(nextParams, { replace: true });
+
+      void openModal(comp, canEdit ? "edit" : "view", canEdit ? targetSection : null);
+      return;
     }
-    void openModal(
-      companies[0]!,
-      isSetupEntity && canEdit ? "edit" : "view",
-      isSetupEntity && canEdit ? "addresses" : null,
-    );
+    void openModal(companies[0]!, canEdit ? "edit" : "view", null);
   }, [canEdit, companies, searchParams, setSearchParams]);
 
   const orgDirty =
@@ -821,10 +820,10 @@ export default function OrgCompanyPage({
                             setForm((current) =>
                               current
                                 ? {
-                                  ...current,
-                                  headquarters: copyAddress(current.registeredOffice),
-                                  corporate: copyAddress(current.registeredOffice),
-                                }
+                                    ...current,
+                                    headquarters: copyAddress(current.registeredOffice),
+                                    corporate: copyAddress(current.registeredOffice),
+                                  }
                                 : current,
                             );
                           }
