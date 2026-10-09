@@ -67,7 +67,7 @@ export const defaultMailBrand = (): MailBrand => ({
 
 export const resolveMailBrand = async (organizationId?: string | null): Promise<MailBrand> => {
   try {
-    const [scheme, organization, instanceName] = await Promise.all([
+    const [scheme, organization, primaryCompany, instanceName] = await Promise.all([
       getInstanceColorScheme(),
       organizationId
         ? prisma.organization.findUnique({
@@ -75,12 +75,19 @@ export const resolveMailBrand = async (organizationId?: string | null): Promise<
             select: { name: true, logoUrl: true },
           })
         : null,
+      organizationId
+        ? prisma.company.findFirst({
+            where: { organizationId },
+            orderBy: { createdAt: "asc" },
+            select: { name: true, logoUrl: true },
+          })
+        : null,
       getInstanceName(),
     ]);
     const fallbackName = instanceName === DEFAULT_INSTANCE_NAME ? PRODUCT_NAME : instanceName;
     return {
-      name: organization?.name || fallbackName,
-      logoUrl: absoluteLogoUrl(organization?.logoUrl),
+      name: organization?.name || primaryCompany?.name || fallbackName,
+      logoUrl: absoluteLogoUrl(organization?.logoUrl || primaryCompany?.logoUrl),
       colors: mailColors(scheme),
     };
   } catch (error) {
