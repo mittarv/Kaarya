@@ -55,12 +55,12 @@ const resolveCountry = (countries: CountryOption[], value: string) => {
 const addressFrom = (value: CompanyAddress | null): AddressForm =>
   value
     ? {
-        addressLine: value.addressLine || "",
-        country: value.country || "",
-        state: value.state || "",
-        city: value.city || "",
-        postalCode: value.postalCode || "",
-      }
+      addressLine: value.addressLine || "",
+      country: value.country || "",
+      state: value.state || "",
+      city: value.city || "",
+      postalCode: value.postalCode || "",
+    }
     : emptyAddress();
 
 const formFromCompany = (company: CompanyEntity): EntityForm => ({
@@ -340,17 +340,33 @@ export default function OrgCompanyPage({
   };
 
   useEffect(() => {
-    if (setupAutoOpenRef.current || !companies?.length) {
+    const isSetupEntity = searchParams.get("setup") === "entity";
+    const sectionParam = searchParams.get("section") as "details" | "location" | "addresses" | null;
+
+    if (!companies?.length) {
       return;
     }
-    setupAutoOpenRef.current = true;
-    const isSetupEntity = searchParams.get("setup") === "entity";
-    if (isSetupEntity) {
+
+    if (isSetupEntity || sectionParam) {
+      const comp = companies[0]!;
+      const hasName = Boolean(comp.name?.trim() || organization.legalName?.trim());
+
+      const targetSection: "details" | "location" | "addresses" =
+        sectionParam ||
+        (entitySetupGap?.some((f) => f.toLowerCase().includes("name")) || !hasName
+          ? "details"
+          : "addresses");
+
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("setup");
+      nextParams.delete("section");
       setSearchParams(nextParams, { replace: true });
     }
-    void openModal(companies[0]!, canEdit ? "edit" : "view", null);
+    void openModal(
+      companies[0]!,
+      isSetupEntity && canEdit ? "edit" : "view",
+      isSetupEntity && canEdit ? "addresses" : null,
+    );
   }, [canEdit, companies, searchParams, setSearchParams]);
 
   const orgDirty =
@@ -752,7 +768,7 @@ export default function OrgCompanyPage({
                 setForm({ ...form, parentCompanyName: val });
               }}
             />
-            <div className="company-fields">
+            <div className="company-fields" id="entity-addresses-fold">
               <SettingsFold
                 title="Addresses"
                 subtitle="Managed office, headquarters, and corporate address for this company."
@@ -805,10 +821,10 @@ export default function OrgCompanyPage({
                             setForm((current) =>
                               current
                                 ? {
-                                    ...current,
-                                    headquarters: copyAddress(current.registeredOffice),
-                                    corporate: copyAddress(current.registeredOffice),
-                                  }
+                                  ...current,
+                                  headquarters: copyAddress(current.registeredOffice),
+                                  corporate: copyAddress(current.registeredOffice),
+                                }
                                 : current,
                             );
                           }
