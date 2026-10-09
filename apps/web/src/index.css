@@ -14278,8 +14278,8 @@ html[data-theme="dark"] .overview-page-subtitle {
 
 .overview-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
 }
 
 .overview-metric-card,
@@ -14289,7 +14289,7 @@ html[data-theme="dark"] .overview-page-subtitle {
   flex-direction: column;
   justify-content: space-between;
   min-height: 11.25rem;
-  padding: 1.25rem 1.25rem 1rem;
+  padding: 1.375rem 1.75rem 1.25rem;
   border-radius: 1.25rem;
   text-decoration: none;
   overflow: hidden;
@@ -14486,15 +14486,16 @@ html[data-theme="dark"] .overview-support {
 
 .overview-watermark-wrap {
   position: absolute;
-  right: 0;
-  bottom: -0.25rem;
+  right: 1.25rem;
+  bottom: 0.5rem;
   pointer-events: none;
   user-select: none;
+  opacity: 0.85;
 }
 
 .overview-card-watermark {
-  width: 3.25rem;
-  height: 3.25rem;
+  width: 3.5rem;
+  height: 3.5rem;
   display: block;
 }
 
@@ -14920,9 +14921,6 @@ html[data-theme="dark"] .overview-action-desc {
 }
 
 @media (max-width: 1200px) {
-  .overview-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .overview-lower {
     grid-template-columns: 1fr;
   }
