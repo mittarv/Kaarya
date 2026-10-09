@@ -448,21 +448,21 @@ export default function LoginPage() {
               <span>Back</span>
             </button>
             <ul className="entity-picker-list">
-            {sortedOrganizations.map((organization) => (
-              <li key={organization.id}>
-                <button
-                  type="button"
-                  className="entity-picker-item"
-                  disabled={busy || sendingOtp}
-                  onClick={() => void onPickEntity(organization.id)}
-                >
-                  <strong>{organization.name}</strong>
-                  <span className="hint">{roleLabel(organization.roleSlug)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+              {sortedOrganizations.map((organization) => (
+                <li key={organization.id}>
+                  <button
+                    type="button"
+                    className="entity-picker-item"
+                    disabled={busy || sendingOtp}
+                    onClick={() => void onPickEntity(organization.id)}
+                  >
+                    <strong>{organization.name}</strong>
+                    <span className="hint">{roleLabel(organization.roleSlug)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : null}
 
         {isChooseStep ? (
