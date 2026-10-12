@@ -1,13 +1,55 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  adjustAmountIssue,
   adjustmentLabel,
   buildLeaveTypeOptions,
   canWithdrawOwnLeave,
+  leaveYearLabel,
   resolveSelectedLeaveType,
   withdrawDialogCopy,
 } from "./leave";
 import type { LeaveBalance, LeaveType } from "./types";
+
+describe("adjustAmountIssue", () => {
+  const strict = { negativeBalanceAllowed: false };
+  const balance = { balance: "15.00", available: "15.00" };
+
+  it("rejects 0 and removals past the available balance", () => {
+    assert.equal(adjustAmountIssue("0", strict, balance), "Enter an amount other than 0.");
+    assert.equal(
+      adjustAmountIssue("-20", strict, balance),
+      "You can remove at most 15 days (available balance).",
+    );
+    assert.equal(
+      adjustAmountIssue("-1", strict, { balance: "15.00", available: "-2.50" }),
+      "You can remove at most 0 days (available balance).",
+    );
+  });
+
+  it("allows credits, exact removals, and negative balances when the type allows them", () => {
+    assert.equal(adjustAmountIssue("5", strict, balance), null);
+    assert.equal(adjustAmountIssue("-15", strict, balance), null);
+    assert.equal(adjustAmountIssue("-20", { negativeBalanceAllowed: true }, balance), null);
+    assert.equal(adjustAmountIssue("", strict, balance), null);
+  });
+});
+
+describe("leaveYearLabel", () => {
+  it("shows the leave year and the renewal date", () => {
+    assert.equal(
+      leaveYearLabel([
+        { compOff: true, cycleStart: "2026-01-01", cycleEnd: "2026-12-31" },
+        { compOff: false, cycleStart: "2026-08-10", cycleEnd: "2027-08-09" },
+      ]),
+      "Leave year 10 Aug 2026 – 9 Aug 2027 · renews 10 Aug 2027",
+    );
+  });
+
+  it("shows nothing before the joining date", () => {
+    assert.equal(leaveYearLabel([{ compOff: false, cycleStart: null, cycleEnd: null }]), null);
+  });
+});
 
 describe("canWithdrawOwnLeave", () => {
   const today = "2026-10-06";
@@ -103,8 +145,6 @@ describe("resolveSelectedLeaveType", () => {
     maxCarryForward: null,
     negativeBalanceAllowed: false,
     halfDayAllowed: true,
-    accrualFrequency: null,
-    effectiveOn: null,
     status: "active",
   };
 

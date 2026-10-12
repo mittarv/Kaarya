@@ -3,10 +3,21 @@ const DMY_DATE = /^(\d{2})[-/](\d{2})[-/](\d{4})$/;
 const ISO_DATETIME = /^(\d{4}-\d{2}-\d{2})T/;
 const DATE_KEYS = ["joinedOn", "dateOfBirth", "lastWorkingDay"] as const;
 
+/** YYYY-MM-DD for "now" in an IANA timezone. */
+export const todayInTimeZone = (timeZone: string, now: Date = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+
 export const looksMaskedValue = (value: unknown) =>
   typeof value === "string" && value.includes("*");
 
-const isValidIsoDate = (value: string) => {
+export const JOINING_DATE_REQUIRED_MESSAGE = "Joining date is required.";
+
+export const isValidIsoDate = (value: string) => {
   if (!ISO_DATE.test(value)) {
     return false;
   }

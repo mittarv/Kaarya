@@ -109,6 +109,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
+  const joiningDateRequired = !pending && person?.isEmployed !== false;
   const countries = useCountryCatalog();
 
   const onCountryChange = (next: string) => {
@@ -836,12 +837,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     />
                   </label>
                   <label>
-                    Join date
+                    <FieldLabel required={joiningDateRequired}>Join date</FieldLabel>
                     <input
                       type="date"
                       value={form.joinedOn}
                       onChange={(e) => set("joinedOn", e.target.value)}
                       disabled={locked}
+                      required={joiningDateRequired}
                     />
                   </label>
                   <label>

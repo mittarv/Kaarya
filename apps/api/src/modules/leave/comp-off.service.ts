@@ -679,7 +679,6 @@ export const compOffSummary = async (args: { organizationId: string; membershipI
       organizationId: args.organizationId,
       membershipId: args.membershipId,
       leaveType,
-      year: new Date().getUTCFullYear(),
     }),
     prisma.compOffCredit.findMany({
       where: {

@@ -304,6 +304,7 @@ export type PersonRecord = {
   id: string;
   membershipId: string;
   pending?: boolean;
+  isEmployed?: boolean;
   email: string;
   firstName: string;
   lastName: string;
@@ -449,8 +450,6 @@ export type LeaveType = {
   compOff?: boolean;
   /** Days an approved comp off stays usable, counted from the day worked. */
   compOffValidityDays?: number;
-  accrualFrequency: string | null;
-  effectiveOn: string | null;
   status: string;
 };
 
@@ -519,14 +518,19 @@ export type LeaveBalance = {
   pending?: string;
   available?: string;
   entitlement?: string;
-  /** Net days HR added (positive) or removed (negative) for the current year. */
+  /** Net days HR added (positive) or removed (negative) in the current leave year. */
   adjusted?: string;
+  /** Unused days brought over from the previous leave year. */
+  carriedForward?: string;
   annualAllowance?: number | null;
   minNoticeDays?: number;
   paid?: boolean;
   /** Balance comes only from approved comp-off requests. */
   compOff?: boolean;
   status?: string;
+  /** Leave year (joining anniversary to the day before the next); null before the joining date. */
+  cycleStart?: string | null;
+  cycleEnd?: string | null;
 };
 
 /** What applying for a leave would do, shown before the request is submitted. */

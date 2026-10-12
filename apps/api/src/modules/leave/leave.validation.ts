@@ -83,7 +83,8 @@ export const parseAdjustBalance = (body: unknown) => {
     amount: z
       .string()
       .trim()
-      .regex(/^-?\d+(\.\d{1,2})?$/, LEAVE_MESSAGES.amountRequired),
+      .regex(/^-?\d+(\.\d{1,2})?$/, LEAVE_MESSAGES.amountRequired)
+      .refine((value) => Number(value) !== 0, LEAVE_MESSAGES.amountZero),
     note: z.string().trim().min(1, LEAVE_MESSAGES.noteRequired).max(500),
     effectiveFrom: dateSchema.optional().nullable(),
     effectiveTo: dateSchema.optional().nullable(),
