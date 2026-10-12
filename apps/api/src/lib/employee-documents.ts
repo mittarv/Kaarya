@@ -41,7 +41,10 @@ export const EMPLOYEE_DOCUMENT_TYPES = [
 
 export type EmployeeDocumentTypeKey = (typeof EMPLOYEE_DOCUMENT_TYPES)[number]["key"];
 
-const documentTypeKeys = new Set<string>(EMPLOYEE_DOCUMENT_TYPES.map((row) => row.key));
+export const documentTypeKeys = new Set<string>(EMPLOYEE_DOCUMENT_TYPES.map((row) => row.key));
+
+export const isDocumentTypeKey = (key: string): key is EmployeeDocumentTypeKey =>
+  documentTypeKeys.has(key);
 
 export const documentTypeLabel = (key: string) =>
   EMPLOYEE_DOCUMENT_TYPES.find((row) => row.key === key)?.label ?? key.replace(/_/g, " ");
@@ -120,6 +123,86 @@ export const saveEmployeeDocument = async (input: {
       uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
     },
   });
+};
+
+export const replaceEmployeeDocumentFile = async (input: {
+  organizationId: string;
+  membershipId: string;
+  documentId: string;
+  documentType?: string;
+  title?: string;
+  fileName: string;
+  mimeType: string;
+  buffer: Buffer;
+  expiresOn?: Date | null;
+  verificationStatus?: string;
+}) => {
+  const row = await prisma.employeeDocument.findFirst({
+    where: {
+      id: input.documentId,
+      organizationId: input.organizationId,
+      membershipId: input.membershipId,
+    },
+  });
+  if (!row) {
+    throw new Error("Document not found.");
+  }
+  const mime = input.mimeType.toLowerCase();
+  if (!allowedDocumentMime(mime)) {
+    throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
+  }
+  if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
+    throw new Error(`Document must be ${documentSizeRangeLabel}.`);
+  }
+  const ext = DOC_TYPES[mime]!;
+  const newStorageKey = `${randomUUID()}.${ext}`;
+  const newObjectKey = employeeDocumentObjectKey(input.organizationId, input.membershipId, newStorageKey);
+  await getBlobStorage().putObject(newObjectKey, input.buffer, mime);
+
+  const oldStorageKey = row.storageKey;
+
+  const updateData: {
+    storageKey: string;
+    fileName: string;
+    mimeType: string;
+    fileSize: number;
+    title?: string;
+    documentType?: string;
+    expiresOn?: Date | null;
+    verificationStatus?: string;
+  } = {
+    storageKey: newStorageKey,
+    fileName: input.fileName,
+    mimeType: mime,
+    fileSize: input.buffer.length,
+  };
+
+  if (input.title) updateData.title = input.title;
+  if (input.documentType) updateData.documentType = input.documentType;
+  if (input.expiresOn !== undefined) updateData.expiresOn = input.expiresOn;
+  if (input.verificationStatus !== undefined) {
+    updateData.verificationStatus = normalizeVerificationStatus(input.verificationStatus);
+  }
+
+  const updated = await prisma.employeeDocument.update({
+    where: { id: row.id },
+    data: updateData,
+    include: {
+      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+    },
+  });
+
+  try {
+    await deleteEmployeeDocumentFile({
+      organizationId: input.organizationId,
+      membershipId: input.membershipId,
+      storageKey: oldStorageKey,
+    });
+  } catch {
+    // Silently ignore if old file removal fails; new file and DB record are intact
+  }
+
+  return updated;
 };
 
 export const readEmployeeDocumentFile = async (input: {

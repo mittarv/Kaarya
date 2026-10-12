@@ -1,5 +1,6 @@
-import { AlertCircle, CheckCircle2, Clock, Info, Send } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Info, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -22,6 +23,7 @@ const STAGES: Array<{ key: ExitCaseStatus; label: string }> = [
 const stageIndex = (status: ExitCaseStatus) => STAGES.findIndex((s) => s.key === status);
 
 export default function OrgVoluntaryExitPage() {
+  const navigate = useNavigate();
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
   const [activeCase, setActiveCase] = useState<ExitCase | null>(null);
@@ -38,6 +40,14 @@ export default function OrgVoluntaryExitPage() {
   const [fileValues, setFileValues] = useState<Record<string, File | null>>({});
   const [submitting, setSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const handleBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate("../");
+    }
+  };
 
   const loadData = useCallback(async () => {
     try {
@@ -185,7 +195,18 @@ export default function OrgVoluntaryExitPage() {
             <span className="status-pill is-attention">Exit in Progress</span>
             <span className="badge is-info">Voluntary Exit</span>
           </div>
-          <h1>Voluntary Exit Status</h1>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <button
+              type="button"
+              className="employee-view-back"
+              onClick={handleBack}
+              aria-label="Back"
+              title="Go back"
+            >
+              <ArrowLeft size={16} strokeWidth={2.2} aria-hidden />
+            </button>
+            <h1 style={{ margin: 0 }}>Voluntary Exit Status</h1>
+          </div>
         </header>
 
         {/* Pipeline Stepper */}
@@ -456,7 +477,18 @@ export default function OrgVoluntaryExitPage() {
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <h1>Submit Voluntary Exit</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          <button
+            type="button"
+            className="employee-view-back"
+            onClick={handleBack}
+            aria-label="Back"
+            title="Go back"
+          >
+            <ArrowLeft size={16} strokeWidth={2.2} aria-hidden />
+          </button>
+          <h1 style={{ margin: 0 }}>Submit Voluntary Exit</h1>
+        </div>
       </header>
 
       {noticePreview && (

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { AlertCircle, Trash2, X } from "lucide-react";
 import Button from "./Button";
 import { useModalLayer } from "./modal-layer";
 
@@ -13,6 +13,7 @@ type Props = {
   /** Keeps the confirm button off until the dialog's own fields are filled in. */
   confirmDisabled?: boolean;
   danger?: boolean;
+  icon?: ReactNode;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 };
@@ -26,6 +27,7 @@ export default function ConfirmDialog({
   busy = false,
   confirmDisabled = false,
   danger = false,
+  icon,
   onConfirm,
   onClose,
 }: Props) {
@@ -92,47 +94,69 @@ export default function ConfirmDialog({
   };
 
   return (
-    <div className="guide-overlay" role="presentation">
+    <div
+      className="guide-overlay confirm-dialog-overlay"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          handleClose();
+        }
+      }}
+    >
       <div
         ref={dialogRef}
-        className="guide-modal confirm-dialog"
+        className={`guide-modal confirm-dialog${danger ? " is-danger" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
       >
-        <div className="guide-modal-head">
-          <div>
-            <h2 id="confirm-dialog-title">{title}</h2>
-            {description ? (
-              typeof description === "string" ? (
-                <p className="hint">{description}</p>
-              ) : (
-                <div className="hint">{description}</div>
-              )
-            ) : null}
+        <div className="confirm-dialog-body">
+          <div className="confirm-dialog-icon-wrapper">
+            <div className={`confirm-dialog-icon ${danger ? "is-danger" : "is-info"}`}>
+              {icon ??
+                (danger ? <Trash2 size={20} aria-hidden /> : <AlertCircle size={20} aria-hidden />)}
+            </div>
           </div>
-          <button
+
+          <div className="confirm-dialog-content">
+            <div className="confirm-dialog-title-row">
+              <h2 id="confirm-dialog-title" className="confirm-dialog-title">
+                {title}
+              </h2>
+              <button
+                type="button"
+                className="guide-modal-close confirm-dialog-close"
+                aria-label="Close"
+                disabled={busy}
+                onClick={handleClose}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            {description ? <div className="confirm-dialog-desc">{description}</div> : null}
+          </div>
+        </div>
+
+        <div className="confirm-dialog-actions">
+          <Button
             type="button"
-            className="guide-modal-close"
-            aria-label="Close"
+            variant="ghost"
+            className="confirm-dialog-cancel-btn"
             disabled={busy}
             onClick={handleClose}
           >
-            <X size={16} />
-          </button>
-        </div>
-        <div className="form-save-actions">
-          <Button type="button" variant="ghost" disabled={busy} onClick={handleClose}>
             {cancelLabel}
           </Button>
           <Button
             type="button"
-            className={danger ? "btn-danger" : undefined}
+            className={`confirm-dialog-confirm-btn ${danger ? "btn-danger" : ""}`}
             disabled={busy || confirmDisabled}
             onClick={handleConfirm}
           >
-            {busy ? "Working…" : confirmLabel}
+            {danger && !busy ? <Trash2 size={14} aria-hidden /> : null}
+            <span>{busy ? "Working…" : confirmLabel}</span>
           </Button>
         </div>
       </div>

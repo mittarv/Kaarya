@@ -1156,6 +1156,68 @@ workspaceRouter.get(
   },
 );
 
+workspaceRouter.patch(
+  "/me/profile/documents/:documentId",
+  ...selfDocumentsManage,
+  async (req: AuthedRequest, res) => {
+    if (!(await rejectUnlessEmployed(req, res))) {
+      return;
+    }
+    const row = await ownDocument(req, String(req.params.documentId));
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const title = typeof req.body?.title === "string" ? req.body.title.trim() : undefined;
+    const documentType =
+      typeof req.body?.documentType === "string" ? req.body.documentType.trim() : undefined;
+    const rawExpiry = req.body?.expiresOn;
+    const expiresOn =
+      rawExpiry === null || rawExpiry === ""
+        ? null
+        : typeof rawExpiry === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawExpiry)
+          ? new Date(`${rawExpiry}T00:00:00.000Z`)
+          : undefined;
+
+    const data: { title?: string; documentType?: string; expiresOn?: Date | null } = {};
+    if (title && title.length >= 2) data.title = title;
+    if (documentType) data.documentType = documentType;
+    if (expiresOn !== undefined) data.expiresOn = expiresOn;
+
+    const updated = await prisma.employeeDocument.update({
+      where: { id: row.id },
+      data,
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+    });
+
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "employee_document",
+      entityId: row.id,
+      module: "my_space",
+      feature: "my_profile",
+      source: "profile",
+      description: `Updated document ${updated.title} from Profile.`,
+      metadata: {
+        membershipId: row.membershipId,
+        title: updated.title,
+        documentType: updated.documentType,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: "Document updated.",
+      data: serializeEmployeeDocument(updated),
+    });
+  },
+);
+
 workspaceRouter.delete(
   "/me/profile/documents/:documentId",
   ...selfDocumentsManage,

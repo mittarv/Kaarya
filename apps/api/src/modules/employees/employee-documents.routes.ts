@@ -4,8 +4,10 @@ import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
   deleteEmployeeDocumentFile,
   documentTypeHasExpiry,
+  documentTypeKeys,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
+  replaceEmployeeDocumentFile,
   saveEmployeeDocument,
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
@@ -298,6 +300,272 @@ router.post(
     res.json({
       success: true,
       message: rejected ? "Document rejected." : "Document approved.",
+      data: serializeEmployeeDocument(updated),
+    });
+  },
+);
+
+router.post(
+  "/:documentId/replace",
+  requireAuth,
+  requireAnyPermission("documents.upload", "people.edit"),
+  parseDocumentUpload,
+  async (req: DocumentUploadRequest & AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "documents.upload", "people.edit");
+    if (!membership) {
+      return;
+    }
+    const row = await prisma.employeeDocument.findFirst({
+      where: {
+        id: paramId(req.params.documentId),
+        organizationId: req.organizationId,
+        membershipId: membership.id,
+      },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const upload = req.documentUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a document file." });
+      return;
+    }
+    const meta = normalizeDocumentMeta({
+      documentType: upload.documentType || row.documentType,
+      title: upload.title || row.title,
+    });
+    if (!meta.ok) {
+      res.status(400).json({ success: false, message: meta.message });
+      return;
+    }
+    const needsExpiry = documentTypeHasExpiry(meta.documentType);
+    if (needsExpiry && !upload.expiresOn) {
+      res
+        .status(400)
+        .json({ success: false, message: "Expiry date is required for this document type." });
+      return;
+    }
+    if (upload.expiresOn && !/^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)) {
+      res.status(400).json({ success: false, message: "Enter a valid expiry date." });
+      return;
+    }
+    const expiresOn =
+      needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
+    const selfUpload = !(req.permissions || []).includes("people.edit");
+    const verificationStatus = selfUpload
+      ? "pending"
+      : upload.verificationStatus || row.verificationStatus;
+
+    try {
+      const updated = await replaceEmployeeDocumentFile({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        documentId: row.id,
+        documentType: meta.documentType,
+        title: meta.title,
+        fileName: upload.fileName,
+        mimeType: upload.mime,
+        buffer: upload.buffer,
+        expiresOn,
+        verificationStatus,
+      });
+
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "UPDATE",
+        entityType: "employee_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `Replaced file for document ${meta.title}.`,
+        metadata: {
+          membershipId: membership.id,
+          documentType: meta.documentType,
+          title: meta.title,
+          fileName: updated.fileName,
+        },
+      });
+
+      if (selfUpload) {
+        const employeeName =
+          `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
+          req.user?.email ||
+          "An employee";
+        const org = await prisma.organization.findUnique({
+          where: { id: req.organizationId },
+          select: { name: true },
+        });
+        await notifyOrgAdmins({
+          organizationId: req.organizationId!,
+          title: "Document waiting for approval",
+          body: `${employeeName} updated ${meta.title} with a new file. It stays pending until an administrator reviews it.`,
+          mail: {
+            name: "profileChangePending",
+            vars: {
+              orgName: org?.name ?? "your entity",
+              employeeName,
+              section: "document",
+            },
+          },
+        });
+      }
+
+      res.json({
+        success: true,
+        message: "Document replaced.",
+        data: serializeEmployeeDocument(updated),
+      });
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not replace document.",
+      });
+    }
+  },
+);
+
+router.patch(
+  "/:documentId",
+  requireAuth,
+  requireAnyPermission("documents.upload", "people.edit"),
+  async (req: AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "documents.upload", "people.edit");
+    if (!membership) {
+      return;
+    }
+    const row = await prisma.employeeDocument.findFirst({
+      where: {
+        id: paramId(req.params.documentId),
+        organizationId: req.organizationId,
+        membershipId: membership.id,
+      },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+
+    const hasTitle = req.body?.title !== undefined;
+    const hasDocType = req.body?.documentType !== undefined;
+    const hasExpiry = req.body?.expiresOn !== undefined;
+
+    if (!hasTitle && !hasDocType && !hasExpiry) {
+      res.json({
+        success: true,
+        message: "Document updated.",
+        data: serializeEmployeeDocument(row),
+      });
+      return;
+    }
+
+    let newTitle: string | undefined;
+    if (hasTitle) {
+      if (typeof req.body.title !== "string") {
+        res
+          .status(400)
+          .json({ success: false, message: "Document name must be at least 2 characters." });
+        return;
+      }
+      newTitle = req.body.title.trim();
+      if (newTitle.length < 2) {
+        res
+          .status(400)
+          .json({ success: false, message: "Document name must be at least 2 characters." });
+        return;
+      }
+      if (newTitle.length > 191) {
+        res.status(400).json({ success: false, message: "Document name is too long." });
+        return;
+      }
+    }
+
+    let newDocType: string | undefined;
+    if (hasDocType) {
+      if (typeof req.body.documentType !== "string") {
+        res.status(400).json({ success: false, message: "Select a valid document type." });
+        return;
+      }
+      newDocType = req.body.documentType.trim();
+      if (!documentTypeKeys.has(newDocType)) {
+        res.status(400).json({ success: false, message: "Select a valid document type." });
+        return;
+      }
+    }
+
+    const effectiveDocType = newDocType ?? row.documentType;
+    const needsExpiry = documentTypeHasExpiry(effectiveDocType);
+
+    let newExpiresOn: Date | null | undefined;
+    if (hasExpiry) {
+      const raw = req.body.expiresOn;
+      if (raw === null || raw === "") {
+        if (needsExpiry) {
+          res.status(400).json({
+            success: false,
+            message: "Expiry date is required for this document type.",
+          });
+          return;
+        }
+        newExpiresOn = null;
+      } else if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+        const parsed = new Date(`${raw.trim()}T00:00:00.000Z`);
+        if (Number.isNaN(parsed.getTime())) {
+          res.status(400).json({ success: false, message: "Enter a valid expiry date." });
+          return;
+        }
+        newExpiresOn = parsed;
+      } else {
+        res.status(400).json({ success: false, message: "Enter a valid expiry date." });
+        return;
+      }
+    } else if (hasDocType) {
+      if (needsExpiry && !row.expiresOn) {
+        res.status(400).json({
+          success: false,
+          message: "Expiry date is required for this document type.",
+        });
+        return;
+      }
+      if (!needsExpiry && row.expiresOn) {
+        newExpiresOn = null;
+      }
+    }
+
+    const data: { title?: string; documentType?: string; expiresOn?: Date | null } = {};
+    if (newTitle !== undefined) data.title = newTitle;
+    if (newDocType !== undefined) data.documentType = newDocType;
+    if (newExpiresOn !== undefined) data.expiresOn = newExpiresOn;
+
+    const updated = await prisma.employeeDocument.update({
+      where: { id: row.id },
+      data,
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+    });
+
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "UPDATE",
+      entityType: "employee_document",
+      entityId: row.id,
+      feature: "employee_records",
+      description: `Updated document ${updated.title}.`,
+      metadata: {
+        membershipId: row.membershipId,
+        title: updated.title,
+        documentType: updated.documentType,
+        fileName: updated.fileName,
+      },
+    });
+
+    res.json({
+      success: true,
+      message: "Document updated.",
       data: serializeEmployeeDocument(updated),
     });
   },
