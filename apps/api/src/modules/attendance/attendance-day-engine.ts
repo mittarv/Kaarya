@@ -1,3 +1,4 @@
+import { todayInTimeZone } from "../../lib/date-only.js";
 import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
 import { holidayDatesInRange, workingDaysForOrg } from "../leave/leave.service.js";
@@ -155,14 +156,7 @@ const eachDateInclusive = (startDate: string, endDate: string): string[] => {
   return out;
 };
 
-/** YYYY-MM-DD for "now" in an IANA timezone. */
-export const todayInTimeZone = (timeZone: string, now: Date = new Date()) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+export { todayInTimeZone };
 
 /**
  * A working day with no check-in only counts as leave once it is over. Until then (today and

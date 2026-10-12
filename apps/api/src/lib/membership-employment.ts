@@ -161,8 +161,7 @@ export const markMembershipEmployed = async (
     employeeNumber = await nextEmployeeNumber(db, membership.organizationId);
   }
 
-  const joinedOn =
-    input?.joinedOn !== undefined ? input.joinedOn : membership.joinedOn || new Date();
+  const joinedOn = input?.joinedOn !== undefined ? input.joinedOn : membership.joinedOn;
 
   const updated = await db.membership.update({
     where: { id: membership.id },

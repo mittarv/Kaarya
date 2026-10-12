@@ -496,7 +496,6 @@ router.get(
         return;
       }
     }
-    await leaveService.assertMembershipInOrg(prisma, req.organizationId!, membershipId);
     const rows = await leaveService.listBalances(req.organizationId!, membershipId);
     res.json({
       success: true,

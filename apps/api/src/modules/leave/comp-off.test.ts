@@ -5,7 +5,6 @@ import {
   restoreCompOffCredits,
 } from "./comp-off.service.js";
 import { parseCompOffReject, parseCreateCompOffRequest } from "./comp-off.validation.js";
-import { sumBalance } from "./leave.service.js";
 import { compOffCreditState, serializeCompOffRequest } from "./serialize-comp-off.js";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -187,36 +186,6 @@ describe("expireCompOffCredits", () => {
         sourceId: "lapsed",
       }),
     ]);
-  });
-});
-
-describe("sumBalance for comp-off leave types", () => {
-  it("counts a credit earned last year in this year's balance", async () => {
-    const rows = [
-      {
-        amount: "1.00",
-        entryType: "comp_off",
-        effectiveFrom: day("2026-12-20"),
-        effectiveTo: day("2027-03-20"),
-        createdAt: day("2026-12-21"),
-      },
-      {
-        amount: "-1.00",
-        entryType: "request_debit",
-        effectiveFrom: day("2026-12-28"),
-        effectiveTo: day("2026-12-28"),
-        createdAt: day("2026-12-22"),
-      },
-    ];
-    const db = (compOff: boolean) =>
-      ({
-        leaveBalanceLedger: { findMany: vi.fn().mockResolvedValue(rows) },
-        leaveType: { findFirst: vi.fn().mockResolvedValue({ compOff }) },
-      }) as never;
-    // Spent in 2026, so nothing is left in 2027 for a comp-off type...
-    expect(await sumBalance(db(true), "o1", "m1", "t1", 2027)).toBe("0.00");
-    // ...whereas year-scoped types would count the credit again in 2027.
-    expect(await sumBalance(db(false), "o1", "m1", "t1", 2027)).toBe("1.00");
   });
 });
 

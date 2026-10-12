@@ -171,7 +171,7 @@ export const provisionMembership = async (
     employeeNumber = null;
   }
 
-  const joinedOnToSave = isEmployed ? (joinedOn ?? new Date()) : null;
+  const joinedOnToSave = isEmployed ? joinedOn : null;
 
   const membership = existing
     ? await db.membership.update({
