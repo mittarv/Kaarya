@@ -29,7 +29,7 @@ export const serializeLeaveRequest = (row: {
   cancelReason: string | null;
   createdAt: Date;
   updatedAt: Date;
-  leaveType?: { id: string; name: string; code: string } | null;
+  leaveType?: { id: string; name: string; code: string; paid?: boolean } | null;
   membership?: {
     id: string;
     employeeNumber: string | null;
@@ -66,7 +66,12 @@ export const serializeLeaveRequest = (row: {
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
   leaveType: row.leaveType
-    ? { id: row.leaveType.id, name: row.leaveType.name, code: row.leaveType.code }
+    ? {
+        id: row.leaveType.id,
+        name: row.leaveType.name,
+        code: row.leaveType.code,
+        paid: row.leaveType.paid,
+      }
     : undefined,
   membership: row.membership
     ? {

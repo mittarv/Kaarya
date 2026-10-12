@@ -10633,6 +10633,7 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
 }
 
 .policies-badge,
+.leave-pay-tag,
 .policies-status {
   display: inline-flex;
   align-items: center;
@@ -10647,12 +10648,14 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
 }
 
 .policies-badge.is-paid,
+.leave-pay-tag.is-paid,
 .policies-status {
   background: color-mix(in srgb, #059669 15%, var(--surface));
   color: #047857;
 }
 
-.policies-badge.is-unpaid {
+.policies-badge.is-unpaid,
+.leave-pay-tag.is-unpaid {
   background: color-mix(in srgb, var(--muted) 16%, var(--surface));
   color: var(--muted);
 }
@@ -10660,6 +10663,18 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
 .policies-status {
   font-weight: 700;
   letter-spacing: 0.06em;
+}
+
+.leave-pay-tag {
+  flex-shrink: 0;
+  margin-left: 0.4rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.la-stripe-title-row .leave-pay-tag,
+.lt-type .leave-pay-tag {
+  margin-left: 0;
 }
 
 .policies-status.is-inactive {
@@ -10804,6 +10819,7 @@ html[data-theme="dark"] .policies-page .policies-table tbody tr:hover td {
 }
 
 html[data-theme="dark"] .policies-badge.is-paid,
+html[data-theme="dark"] .leave-pay-tag.is-paid,
 html[data-theme="dark"] .policies-status {
   background: color-mix(in srgb, #34d399 15%, transparent);
   color: #6ee7b7;
