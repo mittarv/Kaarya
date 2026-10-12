@@ -584,10 +584,9 @@ export default function OrgMyLeavePage({
             return (
               <article key={row.leaveTypeId} className={`la-card-stripe ${stripeClass}`}>
                 <div className="la-stripe-top">
-                  <div className="la-stripe-title-row">
+                  <div className="la-stripe-heading">
                     <span className="la-stripe-title">{row.leaveTypeName}</span>
                     <LeavePayTag paid={row.paid} />
-                    {adjusted ? <span className="la-adjusted-tag">({adjusted})</span> : null}
                   </div>
                   <div className="la-stripe-circle-gauge">
                     <span>{pct}%</span>
@@ -598,7 +597,10 @@ export default function OrgMyLeavePage({
                     <strong>{formatDays(row.available ?? row.balance ?? "0")}</strong> days
                     available
                   </p>
-                  <p className="la-stripe-pending">Pending {formatDays(row.pending ?? "0")}</p>
+                  <p className="la-stripe-pending">
+                    Pending {formatDays(row.pending ?? "0")}
+                    {adjusted ? <span className="la-stripe-adjusted"> · {adjusted}</span> : null}
+                  </p>
                 </div>
               </article>
             );
