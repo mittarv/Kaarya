@@ -481,7 +481,7 @@ export type LeaveRequest = {
   reason: string | null;
   decisionNote: string | null;
   createdAt: string;
-  leaveType?: { id: string; name: string; code: string };
+  leaveType?: { id: string; name: string; code: string; paid?: boolean };
   membership?: {
     id: string;
     employeeNumber: string | null;

@@ -15,6 +15,7 @@ import type { LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from "../lib
 import CompOffSummaryCard from "../ui/CompOffSummaryCard";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveApplySummary from "../ui/LeaveApplySummary";
+import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
@@ -585,6 +586,7 @@ export default function OrgMyLeavePage({
                 <div className="la-stripe-top">
                   <div className="la-stripe-title-row">
                     <span className="la-stripe-title">{row.leaveTypeName}</span>
+                    <LeavePayTag paid={row.paid} />
                     {adjusted ? <span className="la-adjusted-tag">({adjusted})</span> : null}
                   </div>
                   <div className="la-stripe-circle-gauge">
@@ -917,6 +919,7 @@ export default function OrgMyLeavePage({
               <div className="att-form-field">
                 <label className="att-form-label" htmlFor="apply-leave-type">
                   Leave type <span className="req">*</span>
+                  {form.leaveTypeId ? <LeavePayTag paid={selectedType?.paid} /> : null}
                 </label>
                 <Select
                   id="apply-leave-type"
@@ -1147,7 +1150,10 @@ export default function OrgMyLeavePage({
 
               <div className="la-details-cell">
                 <dt>LEAVE TYPE</dt>
-                <dd>{viewingRequest.leaveType?.name ?? "Leave"}</dd>
+                <dd>
+                  {viewingRequest.leaveType?.name ?? "Leave"}
+                  <LeavePayTag paid={viewingRequest.leaveType?.paid} />
+                </dd>
               </div>
               <div className="la-details-cell">
                 <dt>DURATION</dt>

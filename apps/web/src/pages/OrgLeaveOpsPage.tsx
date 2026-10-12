@@ -34,6 +34,7 @@ import CsvExportDialog from "../ui/CsvExportDialog";
 import CompOffTeamPanel from "./CompOffTeamPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
+import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 
 type RequestForm = {
@@ -864,7 +865,10 @@ export default function OrgLeaveOpsPage({
                     <tbody>
                       {balances.map((row) => (
                         <tr key={row.leaveTypeId}>
-                          <td className="is-strong">{row.leaveTypeName}</td>
+                          <td className="is-strong">
+                            {row.leaveTypeName}
+                            <LeavePayTag paid={row.paid} />
+                          </td>
                           <td>{row.leaveTypeCode}</td>
                           <td>
                             {row.annualAllowance !== null && row.annualAllowance !== undefined
@@ -1863,7 +1867,10 @@ export default function OrgLeaveOpsPage({
                 </div>
                 <div>
                   <span className="la-modal-card-label">Leave Type</span>
-                  <div className="la-modal-card-value">{viewingLeave.leaveType?.name ?? "—"}</div>
+                  <div className="la-modal-card-value">
+                    {viewingLeave.leaveType?.name ?? "—"}
+                    <LeavePayTag paid={viewingLeave.leaveType?.paid} />
+                  </div>
                 </div>
                 <div>
                   <span className="la-modal-card-label">Duration</span>
