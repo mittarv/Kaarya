@@ -23882,6 +23882,17 @@ span.req {
   gap: 1rem;
 }
 
+.la-leave-year {
+  margin: 0 0 -0.25rem;
+  color: #64748b;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+html[data-theme="dark"] .la-leave-year {
+  color: #94a3b8;
+}
+
 .la-card-stripe {
   background: #ffffff;
   border: 1px solid #eef2f6;

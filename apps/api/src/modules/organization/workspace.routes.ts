@@ -2,6 +2,7 @@ import { Router } from "express";
 import path from "node:path";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
 import { notifyOrgAdmins } from "../notifications/in-app.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import {
@@ -300,7 +301,7 @@ const employmentOnboardSchema = z.object({
   designationId: z.string().trim().min(1),
   salaryGradeId: z.string().trim().min(1).nullable().optional(),
   employmentType: z.string().trim().min(1).max(64).nullable().optional(),
-  joinedOn: z.string().trim().min(1).nullable().optional(),
+  joinedOn: z.string().trim().refine(isValidIsoDate),
   workLocation: z.string().trim().max(191).nullable().optional(),
   employeeNumber: z.string().trim().min(1).max(64).nullable().optional(),
 });
@@ -310,7 +311,9 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
   if (!parsed.success) {
     res.status(400).json({
       success: false,
-      message: "Select a job title to onboard as an employee.",
+      message: parsed.error.issues.some((issue) => issue.path[0] === "joinedOn")
+        ? JOINING_DATE_REQUIRED_MESSAGE
+        : "Select a job title to onboard as an employee.",
     });
     return;
   }
@@ -347,8 +350,7 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
     });
     return;
   }
-  const toDate = (value: string | null | undefined) =>
-    value ? new Date(`${value}T00:00:00.000Z`) : null;
+  const toDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
   try {
     const updated = await markMembershipEmployed(prisma, membership, {
       departmentId: structure.departmentId,
