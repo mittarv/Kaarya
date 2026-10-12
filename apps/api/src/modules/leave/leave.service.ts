@@ -259,6 +259,12 @@ export const loadCycleContext = async (
   };
 };
 
+/** Leavers keep the leave year they left in, so final settlement reads what they actually had. */
+const balanceDate = (context: CycleContext) =>
+  context.lastWorkingDay && context.lastWorkingDay < context.today
+    ? context.lastWorkingDay
+    : context.today;
+
 type LedgerRow = CycleLedgerRow & { leaveTypeId: string };
 type PendingRow = CyclePendingLeave & { leaveTypeId: string };
 
@@ -387,7 +393,8 @@ const summarize = async (
 
 /**
  * Balance figures for one leave type in the leave year containing `date` (default: today in
- * the org's timezone). This is what the balance cards, apply, approve and preview read.
+ * the org's timezone, or the last working day once it has passed). This is what the balance
+ * cards, apply, approve and preview read.
  */
 export const balanceSummary = async (
   db: Db,
@@ -412,7 +419,7 @@ export const balanceSummary = async (
     membershipId: args.membershipId,
     leaveType: args.leaveType,
     context,
-    date: args.date ?? context.today,
+    date: args.date ?? balanceDate(context),
     rows,
     pending,
   });
@@ -1145,7 +1152,7 @@ export const adjustBalance = async (args: {
   return { entry, balance };
 };
 
-/** Every leave type's balance for the leave year containing today. */
+/** Every leave type's balance for the leave year containing today (or the last working day). */
 export const listBalances = async (organizationId: string, membershipId: string) => {
   const [leaveTypes, context] = await Promise.all([
     prisma.leaveType.findMany({
@@ -1181,7 +1188,7 @@ export const listBalances = async (organizationId: string, membershipId: string)
         membershipId,
         leaveType,
         context,
-        date: context.today,
+        date: balanceDate(context),
         rows: rows.filter((row) => row.leaveTypeId === leaveType.id),
         pending: pending.filter((row) => row.leaveTypeId === leaveType.id),
       });
