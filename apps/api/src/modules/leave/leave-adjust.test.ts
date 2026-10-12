@@ -22,7 +22,12 @@ import { todayInTimeZone } from "../../lib/date-only.js";
 import { prisma } from "../../lib/prisma.js";
 import { leaveCycleFor } from "./leave-cycle.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
-import { adjustBalance, createRequest, openingBalanceSourceId } from "./leave.service.js";
+import {
+  adjustBalance,
+  balanceSummary,
+  createRequest,
+  openingBalanceSourceId,
+} from "./leave.service.js";
 import { parseAdjustBalance } from "./leave.validation.js";
 
 const db = vi.mocked(prisma, { deep: true });
@@ -124,6 +129,32 @@ describe("adjust balance", () => {
         }),
       ]),
     );
+  });
+});
+
+describe("balance after the last working day", () => {
+  it("stays in the leave year the employee left in", async () => {
+    db.membership.findFirst.mockResolvedValue({
+      ...member("2023-05-01"),
+      lastWorkingDay: new Date("2026-04-30T00:00:00.000Z"),
+    } as never);
+    db.leaveBalanceLedger.findMany.mockResolvedValue([
+      {
+        leaveTypeId: "sick",
+        amount: "15.00",
+        entryType: "opening",
+        effectiveFrom: new Date("2025-05-01T00:00:00.000Z"),
+        createdAt: new Date("2025-05-01T00:00:00.000Z"),
+      },
+    ] as never);
+    const summary = await balanceSummary(prisma, {
+      organizationId: "o1",
+      membershipId: "m1",
+      leaveType: { ...sickLeave, carryForward: true, maxCarryForward: 5 },
+    });
+    expect(summary.cycle).toEqual({ start: "2025-05-01", end: "2026-04-30" });
+    expect(summary.balance).toBe("15.00");
+    expect(db.leaveBalanceLedger.createMany).not.toHaveBeenCalled();
   });
 });
 
