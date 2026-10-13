@@ -401,7 +401,6 @@ function EmployeeDashboard({
 
   useEffect(() => {
     let cancelled = false;
-    setLoadingHome(true);
     void api<{ success: true; data: DashHome }>(
       `/api/org/me/dashboard?anniversaryMonth=${anniversaryMonth}`,
     )

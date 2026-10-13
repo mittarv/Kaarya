@@ -108,7 +108,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   );
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const body = await api<{ success: true; data: AdminOverview }>("/api/org/dashboard/overview");
       setData(body.data);

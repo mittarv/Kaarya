@@ -62,7 +62,6 @@ export default function CompOffTeamPanel({
   const reviewQueue = mode === "approvals" && pane === "pending";
 
   const load = useCallback(async () => {
-    setLoading(true);
     const params = new URLSearchParams();
     if (reviewQueue) params.set("status", "pending");
     if (range.from) params.set("from", range.from);
