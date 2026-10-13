@@ -54,12 +54,6 @@ const leaveTypeSchema = z.object({
   halfDayAllowed: z.boolean().optional(),
   compOff: z.boolean().optional(),
   compOffValidityDays: z.number().int().min(1).max(366).optional(),
-  accrualFrequency: z.enum(["monthly", "quarterly", "annually", "none"]).optional().nullable(),
-  effectiveOn: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .nullable(),
   status: statusSchema.optional(),
 });
 
@@ -90,8 +84,6 @@ const serializeLeaveType = (row: {
   halfDayAllowed: boolean;
   compOff: boolean;
   compOffValidityDays: number;
-  accrualFrequency: string | null;
-  effectiveOn: Date | null;
   status: string;
   createdAt?: Date;
   updatedAt?: Date;
@@ -109,8 +101,6 @@ const serializeLeaveType = (row: {
   halfDayAllowed: row.halfDayAllowed,
   compOff: row.compOff,
   compOffValidityDays: row.compOffValidityDays,
-  accrualFrequency: row.accrualFrequency,
-  effectiveOn: row.effectiveOn ? row.effectiveOn.toISOString().slice(0, 10) : null,
   status: row.status,
   createdAt: row.createdAt?.toISOString(),
   updatedAt: row.updatedAt?.toISOString(),
@@ -229,8 +219,6 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
       halfDayAllowed: parsed.data.halfDayAllowed ?? true,
       compOff,
       compOffValidityDays: parsed.data.compOffValidityDays ?? 90,
-      accrualFrequency: parsed.data.accrualFrequency ?? null,
-      effectiveOn: parsed.data.effectiveOn ? new Date(parsed.data.effectiveOn) : null,
       status: parsed.data.status ?? "active",
       ...(compOff ? compOffAllowance : {}),
     },
@@ -347,11 +335,6 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
     data.negativeBalanceAllowed = parsed.data.negativeBalanceAllowed;
   }
   if (parsed.data.halfDayAllowed !== undefined) data.halfDayAllowed = parsed.data.halfDayAllowed;
-  if (parsed.data.accrualFrequency !== undefined)
-    data.accrualFrequency = parsed.data.accrualFrequency;
-  if (parsed.data.effectiveOn !== undefined) {
-    data.effectiveOn = parsed.data.effectiveOn ? new Date(parsed.data.effectiveOn) : null;
-  }
   if (parsed.data.status) data.status = parsed.data.status;
   if (parsed.data.compOff !== undefined) data.compOff = parsed.data.compOff;
   if (parsed.data.compOffValidityDays !== undefined) {

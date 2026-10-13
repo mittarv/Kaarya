@@ -26,6 +26,40 @@ const formatDay = (iso: string) =>
     year: "numeric",
   });
 
+/** Mirrors the API: no 0, and no deduction past the available balance unless the type allows it. */
+export const adjustAmountIssue = (
+  amount: string,
+  leaveType: Pick<LeaveType, "negativeBalanceAllowed"> | undefined,
+  balance: Pick<LeaveBalance, "available" | "balance"> | undefined,
+) => {
+  const value = Number(amount.trim());
+  if (!amount.trim() || !Number.isFinite(value)) return null;
+  if (value === 0) return "Enter an amount other than 0.";
+  if (value > 0 || !leaveType || leaveType.negativeBalanceAllowed || !balance) return null;
+  const available = Number(balance.available ?? balance.balance);
+  if (Math.round((available + value) * 100) >= 0) return null;
+  return `You can remove at most ${Number(Math.max(0, available).toFixed(2))} days (available balance).`;
+};
+
+const formatLongDay = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+/** "Leave year 10 Aug 2026 – 9 Aug 2027 · renews 10 Aug 2027", or null before the joining date. */
+export const leaveYearLabel = (
+  balances: Array<Pick<LeaveBalance, "compOff" | "cycleStart" | "cycleEnd">>,
+) => {
+  const row = balances.find((b) => !b.compOff && b.cycleStart && b.cycleEnd);
+  if (!row?.cycleStart || !row.cycleEnd) return null;
+  const renews = new Date(Date.parse(`${row.cycleEnd}T00:00:00Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  return `Leave year ${formatLongDay(row.cycleStart)} – ${formatLongDay(row.cycleEnd)} · renews ${formatLongDay(renews)}`;
+};
+
 const formatDayRange = (startDate: string, endDate: string) =>
   startDate === endDate ? formatDay(startDate) : `${formatDay(startDate)} – ${formatDay(endDate)}`;
 
@@ -89,8 +123,6 @@ export const resolveSelectedLeaveType = (
     maxCarryForward: null,
     negativeBalanceAllowed: false,
     halfDayAllowed: true,
-    accrualFrequency: null,
-    effectiveOn: null,
     status: "active",
   };
 };
