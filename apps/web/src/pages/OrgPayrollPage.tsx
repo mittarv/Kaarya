@@ -620,7 +620,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
           </p>
         </div>
         <div className="payrun-header-actions">
-          {canEdit && counts.draft > 0 ? (
+          {canEdit && (counts.draft > 0 || counts.published === 0 || detail.excluded.length > 0) ? (
             <Button variant="ghost" onClick={() => void recalculate()} disabled={busy}>
               <RefreshCw size={15} aria-hidden /> Recalculate drafts
             </Button>
