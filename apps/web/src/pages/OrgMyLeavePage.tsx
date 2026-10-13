@@ -256,7 +256,6 @@ export default function OrgMyLeavePage({
   }, [canViewTeam, calMonth.month, calMonth.year]);
 
   useEffect(() => {
-    setLoading(true);
     void loadCore()
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load leave."))
       .finally(() => setLoading(false));
