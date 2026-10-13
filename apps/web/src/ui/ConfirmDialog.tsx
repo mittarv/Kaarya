@@ -99,7 +99,13 @@ export default function ConfirmDialog({
         <div className="guide-modal-head">
           <div>
             <h2 id="confirm-dialog-title">{title}</h2>
-            {description ? <p className="hint">{description}</p> : null}
+            {description ? (
+              typeof description === "string" ? (
+                <p className="hint">{description}</p>
+              ) : (
+                <div className="hint">{description}</div>
+              )
+            ) : null}
           </div>
           <button
             type="button"

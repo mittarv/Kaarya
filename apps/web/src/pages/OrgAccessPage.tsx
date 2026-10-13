@@ -59,7 +59,7 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
   salary_structure: "Configure salary grade templates, allowances, and CTC components.",
   reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
-  payroll_admin: "Process monthly payroll batches, salary adjustments, and bank files.",
+  payroll_admin: "Run monthly payroll, review and publish payslips, and export pay registers.",
   company_profile: "Manage legal company details, registration, and office locations.",
   access_permissions: "Control administrative roles and security permissions across job titles.",
   audit_trail: "Search through system security audit logs and change histories.",
@@ -277,23 +277,24 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   // Payroll & Salary Structure
   "payroll.view": {
     label: "View Payroll Records",
-    description: "View monthly payroll runs, salary registers, and payouts",
+    description: "View monthly payroll runs and every payslip in them",
   },
   "payroll.create": {
     label: "Run Payroll",
-    description: "Initiate monthly payroll processing cycles",
+    description: "Start payroll for a month and calculate draft payslips",
   },
   "payroll.edit": {
     label: "Edit Payroll Inputs",
-    description: "Adjust salary line items, bonuses, and deductions before lock",
+    description:
+      "Recalculate, add one-off earnings or deductions, and finalize, skip or publish payslips",
   },
   "payroll.delete": {
     label: "Cancel Payroll Run",
-    description: "Cancel an unfinalized payroll processing batch",
+    description: "Delete a payroll run that has no published payslips",
   },
   "payroll.export": {
-    label: "Export Bank Files",
-    description: "Download bank disbursement files and detailed pay registers",
+    label: "Export Pay Register",
+    description: "Download the payroll register as a spreadsheet",
   },
   "compensation.view": {
     label: "View Salary Slabs",
