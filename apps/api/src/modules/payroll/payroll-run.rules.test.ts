@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import {
+  canApply,
+  fiscalStartMonth,
+  isHalfDayStep,
+  maskAccountNumber,
+  periodLabel,
+  periodOpenForPayroll,
+  toCsv,
+  unpaidLeaveByDate,
+} from "./payroll-run.rules.js";
+
+describe("payslip transitions", () => {
+  it("only moves payslips along the allowed paths", () => {
+    expect(canApply("finalize", "draft")).toBe(true);
+    expect(canApply("finalize", "finalized")).toBe(false);
+    expect(canApply("publish", "finalized")).toBe(true);
+    expect(canApply("publish", "draft")).toBe(false);
+    expect(canApply("reopen", "finalized")).toBe(true);
+    expect(canApply("reopen", "published")).toBe(false);
+    expect(canApply("skip", "draft")).toBe(true);
+    expect(canApply("skip", "published")).toBe(false);
+    expect(canApply("restore", "skipped")).toBe(true);
+    expect(canApply("restore", "draft")).toBe(false);
+  });
+});
+
+describe("payroll periods", () => {
+  it("allows the current and earlier months only", () => {
+    expect(periodOpenForPayroll(2026, 10, "2026-10-13")).toBe(true);
+    expect(periodOpenForPayroll(2026, 9, "2026-10-13")).toBe(true);
+    expect(periodOpenForPayroll(2025, 12, "2026-10-13")).toBe(true);
+    expect(periodOpenForPayroll(2026, 11, "2026-10-13")).toBe(false);
+    expect(periodOpenForPayroll(2027, 1, "2026-10-13")).toBe(false);
+  });
+
+  it("labels periods and defaults the fiscal year to April", () => {
+    expect(periodLabel(2026, 10)).toBe("October 2026");
+    expect(fiscalStartMonth(null)).toBe(4);
+    expect(fiscalStartMonth(1)).toBe(1);
+    expect(fiscalStartMonth(13)).toBe(4);
+  });
+});
+
+describe("unpaidLeaveByDate", () => {
+  const workingDays = [1, 2, 3, 4, 5];
+
+  it("skips weekends and holidays and counts half days", () => {
+    const days = unpaidLeaveByDate(
+      [
+        // Fri 2 Oct holiday, Sat/Sun off, half day on Tue 6 Oct.
+        { startDate: "2026-10-01", endDate: "2026-10-06", startHalfDay: null, endHalfDay: "am" },
+      ],
+      { holidays: new Set(["2026-10-02"]), workingDays },
+    );
+    expect([...days.entries()]).toEqual([
+      ["2026-10-01", 1],
+      ["2026-10-05", 1],
+      ["2026-10-06", 0.5],
+    ]);
+  });
+
+  it("never counts more than one day for overlapping halves", () => {
+    const days = unpaidLeaveByDate(
+      [
+        { startDate: "2026-10-07", endDate: "2026-10-07", startHalfDay: "am", endHalfDay: null },
+        { startDate: "2026-10-07", endDate: "2026-10-07", startHalfDay: "pm", endHalfDay: null },
+        { startDate: "2026-10-07", endDate: "2026-10-08", startHalfDay: null, endHalfDay: null },
+      ],
+      { holidays: new Set(), workingDays },
+    );
+    expect(days.get("2026-10-07")).toBe(1);
+    expect(days.get("2026-10-08")).toBe(1);
+  });
+});
+
+describe("formatting helpers", () => {
+  it("masks bank accounts to the last four digits", () => {
+    expect(maskAccountNumber("123456789012")).toBe("XXXX9012");
+    expect(maskAccountNumber("12 34")).toBe("1234");
+    expect(maskAccountNumber(null)).toBeNull();
+  });
+
+  it("accepts loss-of-pay days in half-day steps", () => {
+    expect(isHalfDayStep(1.5)).toBe(true);
+    expect(isHalfDayStep(2)).toBe(true);
+    expect(isHalfDayStep(1.25)).toBe(false);
+  });
+
+  it("escapes CSV cells and neutralises spreadsheet formulas", () => {
+    expect(
+      toCsv([
+        ["Name", "Net"],
+        ['Rao, "Ravi"', -1200.5],
+        ["=SUM(A1)", "+91"],
+      ]),
+    ).toBe('Name,Net\r\n"Rao, ""Ravi""",-1200.5\r\n\'=SUM(A1),\'+91');
+  });
+});

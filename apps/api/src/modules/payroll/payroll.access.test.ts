@@ -1,15 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { ACCESS_PERMISSIONS, SHIPPED_ACCESS_FEATURE_IDS } from "../../lib/access-catalog.js";
-import { ROLE_TEMPLATES } from "../../lib/permissions.js";
+import { FINANCE_ACCESS_PERMISSIONS, ROLE_TEMPLATES } from "../../lib/permissions.js";
 import { directoryScopeFilter, memberInDirectoryScope } from "../../lib/people-directory-scope.js";
 import { calculateCompensation } from "./calculation-engine.js";
 import { compensationOverlapsPeriod } from "./payroll.helpers.js";
 
 describe("payroll access catalog", () => {
-  it("ships salary_structure and my_compensation features", () => {
+  it("ships salary structure, payroll runs and the employee pay features", () => {
     expect(SHIPPED_ACCESS_FEATURE_IDS.has("salary_structure")).toBe(true);
     expect(SHIPPED_ACCESS_FEATURE_IDS.has("my_compensation")).toBe(true);
-    expect(SHIPPED_ACCESS_FEATURE_IDS.has("payroll_admin")).toBe(false);
+    expect(SHIPPED_ACCESS_FEATURE_IDS.has("payroll_admin")).toBe(true);
+    expect(SHIPPED_ACCESS_FEATURE_IDS.has("my_payslips")).toBe(true);
+  });
+
+  it("gives every member their own payslips and keeps payroll runs behind Finance", () => {
+    const own = ACCESS_PERMISSIONS.find((p) => p.id === "payslip.self.view");
+    expect(own?.locked).toBe(true);
+    const finance = ROLE_TEMPLATES.find((role) => role.slug === "finance");
+    expect(finance?.permissions).toEqual(
+      expect.arrayContaining(["payroll.view", "payroll.create", "payroll.edit", "payroll.export"]),
+    );
+    expect(FINANCE_ACCESS_PERMISSIONS).toEqual(expect.arrayContaining(["payroll.view"]));
+    expect(FINANCE_ACCESS_PERMISSIONS).not.toContain("payslip.self.view");
   });
 
   it("exposes granular compensation permissions", () => {

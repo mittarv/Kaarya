@@ -321,6 +321,8 @@ model Organization {
   attendanceRegularizations      AttendanceRegularizationRequest[]
   attendanceCorrections         AttendanceCorrectionHistory[]
   payrollPeriodLocks             PayrollPeriodLock[]
+  payrollRuns                    PayrollRun[]
+  payslips                       Payslip[]
   compOffCredits                 CompOffCredit[]
   compOffRequests                CompOffRequest[]
   holidayCalendars               OrganizationHolidayCalendar[]
@@ -441,6 +443,7 @@ model Membership {
   companyPolicyAcknowledgements CompanyPolicyAcknowledgement[]
   announcementReads          AnnouncementRead[]
   reimbursementClaims        ReimbursementClaim[]
+  payslips                   Payslip[]
   ownedCostCenters           CostCenter[]                      @relation("CostCenterOwner")
   ownedRevenueCenters        RevenueCenter[]                   @relation("RevenueCenterOwner")
   costCenterAssignments      MembershipCostCenterAssignment[]
@@ -1541,6 +1544,114 @@ model PayrollPeriodLock {
   @@index([organizationId, startDate, endDate], map: "hrms_ce_payroll_locks_org_dates_idx")
   @@unique([organizationId, periodName])
   @@map("hrms_ce_payroll_period_locks")
+}
+
+/// One monthly payroll per entity. Payslips carry their own status.
+model PayrollRun {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  entityId        String
+  periodYear      Int
+  periodMonth     Int
+  periodStart     DateTime @db.Date
+  periodEnd       DateTime @db.Date
+  currency        String   @db.Char(3)
+  /// People on the roster who got no payslip, with the reason, from the last calculation.
+  excluded        Json
+  calculatedAt    DateTime
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  entity   Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  payslips Payslip[]
+
+  @@unique([entityId, periodYear, periodMonth], map: "hrms_ce_payroll_runs_entity_period_key")
+  @@map("hrms_ce_payroll_runs")
+}
+
+/// draft → finalized → published, or skipped. Published payslips are what employees see.
+model Payslip {
+  id                    String    @id @default(uuid(7)) @db.Char(36)
+  runId                 String    @db.Char(36)
+  entityId              String
+  membershipId          String
+  status                String    @db.VarChar(16)
+  currency              String    @db.Char(3)
+  daysInPeriod          Int
+  employedDays          Decimal   @db.Decimal(6, 2)
+  unpaidLeaveDays       Decimal   @db.Decimal(6, 2)
+  manualLopDays         Decimal   @default(0) @db.Decimal(6, 2)
+  unassignedDays        Decimal   @default(0) @db.Decimal(6, 2)
+  paidDays              Decimal   @db.Decimal(6, 2)
+  monthlyCtc            Decimal   @db.Decimal(18, 2)
+  grossEarnings         Decimal   @db.Decimal(18, 2)
+  totalDeductions       Decimal   @db.Decimal(18, 2)
+  reimbursementTotal    Decimal   @db.Decimal(18, 2)
+  employerContributions Decimal   @db.Decimal(18, 2)
+  lopAmount             Decimal   @db.Decimal(18, 2)
+  netPay                Decimal   @db.Decimal(18, 2)
+  /// Name, code, department, designation, bank and tax ids as of the last calculation.
+  employee              Json
+  /// Proration and data warnings shown to whoever reviews the payslip.
+  notes                 Json
+  skipReason            String?   @db.VarChar(500)
+  calculatedAt          DateTime
+  finalizedAt           DateTime?
+  finalizedByUserId     String?
+  publishedAt           DateTime?
+  publishedByUserId     String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  run         PayrollRun          @relation(fields: [runId], references: [id], onDelete: Cascade)
+  entity      Organization        @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  membership  Membership          @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  items       PayslipItem[]
+  adjustments PayslipAdjustment[]
+
+  @@unique([runId, membershipId], map: "hrms_ce_payslips_run_member_key")
+  @@index([entityId, membershipId, status], map: "hrms_ce_payslips_member_status_idx")
+  @@index([runId, status], map: "hrms_ce_payslips_run_status_idx")
+  @@map("hrms_ce_payslips")
+}
+
+/// Calculated lines. Rebuilt on every recalculation of a draft payslip.
+model PayslipItem {
+  id           String   @id @default(uuid(7)) @db.Char(36)
+  payslipId    String   @db.Char(36)
+  section      String   @db.VarChar(24)
+  source       String   @db.VarChar(16)
+  label        String   @db.VarChar(160)
+  componentId  String?
+  sourceId     String?
+  payFrequency String?  @db.VarChar(16)
+  monthlyRate  Decimal? @db.Decimal(18, 2)
+  amount       Decimal  @db.Decimal(18, 2)
+  taxable      Boolean  @default(false)
+  sortOrder    Int      @default(0)
+
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@index([payslipId, sortOrder], map: "hrms_ce_payslip_items_slip_order_idx")
+  @@map("hrms_ce_payslip_items")
+}
+
+/// One-off additions or deductions for a single month, entered by payroll.
+model PayslipAdjustment {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  payslipId       String   @db.Char(36)
+  kind            String   @db.VarChar(16)
+  label           String   @db.VarChar(120)
+  amount          Decimal  @db.Decimal(18, 2)
+  taxable         Boolean  @default(true)
+  note            String?  @db.VarChar(500)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@index([payslipId], map: "hrms_ce_payslip_adjustments_slip_idx")
+  @@map("hrms_ce_payslip_adjustments")
 }
 
 model CompOffCredit {

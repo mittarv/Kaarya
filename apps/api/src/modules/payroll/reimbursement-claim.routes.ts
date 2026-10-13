@@ -518,6 +518,16 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
     return;
   }
 
+  if (claim.payrollRecordId && claim.status === "queued_for_payroll") {
+    res.status(409).json({
+      success: false,
+      code: "claim_in_payroll",
+      message:
+        "This claim is included in a payroll run. It is marked paid when that payroll is published, or returns to the queue if the payslip is skipped.",
+    });
+    return;
+  }
+
   const fromStatus = claim.status;
   let toStatus: ClaimStatus | null = null;
   const data: {
