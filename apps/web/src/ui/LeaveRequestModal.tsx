@@ -24,6 +24,7 @@ import {
 } from "../lib/leave-tracker";
 import type { LeaveBalance, LeaveRequest } from "../lib/types";
 import Button from "./Button";
+import LeavePayTag from "./LeavePayTag";
 import { PersonAvatar } from "./PersonAvatar";
 
 const HISTORY_LIMIT = 100;
@@ -654,6 +655,7 @@ export default function LeaveRequestModal({
                           <span className="lt-type">
                             <i aria-hidden />
                             {balance.leaveTypeName}
+                            <LeavePayTag paid={balance.paid} />
                           </span>
                           <span>
                             <strong>{formatNumber(available)}</strong>

@@ -109,7 +109,7 @@ const actorSelect = {
 } as const;
 
 const requestInclude = {
-  leaveType: { select: { id: true, name: true, code: true } },
+  leaveType: { select: { id: true, name: true, code: true, paid: true } },
   membership: {
     select: {
       id: true,

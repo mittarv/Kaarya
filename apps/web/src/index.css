@@ -10633,6 +10633,7 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
 }
 
 .policies-badge,
+.leave-pay-tag,
 .policies-status {
   display: inline-flex;
   align-items: center;
@@ -10647,12 +10648,14 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
 }
 
 .policies-badge.is-paid,
+.leave-pay-tag.is-paid,
 .policies-status {
   background: color-mix(in srgb, #059669 15%, var(--surface));
   color: #047857;
 }
 
-.policies-badge.is-unpaid {
+.policies-badge.is-unpaid,
+.leave-pay-tag.is-unpaid {
   background: color-mix(in srgb, var(--muted) 16%, var(--surface));
   color: var(--muted);
 }
@@ -10660,6 +10663,17 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
 .policies-status {
   font-weight: 700;
   letter-spacing: 0.06em;
+}
+
+.leave-pay-tag {
+  flex-shrink: 0;
+  margin-left: 0.4rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.lt-type .leave-pay-tag {
+  margin-left: 0;
 }
 
 .policies-status.is-inactive {
@@ -10804,6 +10818,7 @@ html[data-theme="dark"] .policies-page .policies-table tbody tr:hover td {
 }
 
 html[data-theme="dark"] .policies-badge.is-paid,
+html[data-theme="dark"] .leave-pay-tag.is-paid,
 html[data-theme="dark"] .policies-status {
   background: color-mix(in srgb, #34d399 15%, transparent);
   color: #6ee7b7;
@@ -23924,20 +23939,32 @@ html[data-theme="dark"] .la-leave-year {
 
 .la-stripe-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.75rem;
 }
 
-.la-stripe-title-row {
+.la-stripe-heading {
   display: flex;
-  align-items: center;
-  gap: 0.45rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.la-stripe-heading .leave-pay-tag {
+  margin-left: 0;
 }
 
 .la-stripe-title {
   font-size: 0.875rem;
   font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.la-stripe-adjusted {
+  white-space: nowrap;
 }
 
 .stripe-blue .la-stripe-title {
@@ -23957,6 +23984,7 @@ html[data-theme="dark"] .la-leave-year {
 }
 
 .la-stripe-circle-gauge {
+  flex-shrink: 0;
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
@@ -23982,7 +24010,9 @@ html[data-theme="dark"] .la-leave-year {
 }
 
 .la-stripe-avail strong {
+  display: block;
   font-size: 1.45rem;
+  line-height: 1.2;
   font-weight: 800;
   color: #0f172a;
   margin-right: 0.25rem;
