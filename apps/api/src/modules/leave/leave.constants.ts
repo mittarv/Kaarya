@@ -1,7 +1,6 @@
 export const LEAVE_SOURCE_LEAVE_REQUEST = "leave_request";
 export const LEAVE_SOURCE_ADJUSTMENT = "leave_adjustment";
 export const LEAVE_SOURCE_OPENING = "leave_type_opening";
-export const LEAVE_SOURCE_CARRY_FORWARD = "leave_carry_forward";
 
 export const LEAVE_MESSAGES = {
   fieldsInvalid: "Check the highlighted fields and try again.",
@@ -30,10 +29,15 @@ export const LEAVE_MESSAGES = {
   notCancellableStarted:
     "Leave cannot be withdrawn on or after its start date. Ask HR if you need a correction.",
   amountRequired: "Adjustment amount is required.",
+  amountZero: "Enter an amount other than 0.",
+  beforeJoining: "Leave cannot start before the employee's joining date.",
   noteRequired: "A note is required for balance adjustments.",
   rejectNoteRequired: "A reason is required when rejecting leave.",
   carryForwardExceedsAllowance: "Max carry forward cannot exceed the annual allowance.",
 } as const;
+
+export const adjustFloorMessage = (maxRemovable: string) =>
+  `You can remove at most ${Number(maxRemovable)} days (available balance).`;
 
 export const HALF_DAY_VALUES = ["am", "pm"] as const;
 export type HalfDayValue = (typeof HALF_DAY_VALUES)[number];

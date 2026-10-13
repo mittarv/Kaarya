@@ -17,7 +17,11 @@ import {
   REPORTING_MANAGER_INELIGIBLE_MESSAGE,
 } from "../../lib/reporting-managers.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import { normalizeEmployeeUpdateBody } from "../../lib/date-only.js";
+import {
+  isValidIsoDate,
+  JOINING_DATE_REQUIRED_MESSAGE,
+  normalizeEmployeeUpdateBody,
+} from "../../lib/date-only.js";
 import {
   ensureMemberAccessible,
   loadDirectoryViewer,
@@ -783,16 +787,20 @@ employeesRouter.post(
         salaryGradeId: z.string().trim().optional().nullable(),
         shiftTypeId: z.string().trim().optional().nullable(),
         reportsToMembershipId: z.string().trim().optional().nullable(),
+        joinedOn: z.string().trim().refine(isValidIsoDate),
       })
       .safeParse(req.body);
 
     if (!parsed.success) {
       res.status(400).json({
         success: false,
-        message: "Email, first name, employee ID, department, and job title are required.",
+        message: parsed.error.issues.some((issue) => issue.path[0] === "joinedOn")
+          ? JOINING_DATE_REQUIRED_MESSAGE
+          : "Email, first name, employee ID, department, and job title are required.",
       });
       return;
     }
+    const joinedOn = parsed.data.joinedOn;
 
     const shiftTypeId = parsed.data.shiftTypeId?.trim() || null;
     if (shiftTypeId) {
@@ -936,6 +944,7 @@ employeesRouter.post(
             employeeNumber,
             reportsToMembershipId,
             shiftTypeId,
+            joinedOn: toDate(joinedOn),
           });
         });
         await writeAuditLog(prisma, {
@@ -1003,6 +1012,7 @@ employeesRouter.post(
       salaryGradeId: structure.salaryGradeId ?? null,
       reportsToMembershipId,
       shiftTypeId,
+      joinedOn,
     };
 
     const colorScheme = await getInstanceColorScheme();
@@ -1861,6 +1871,14 @@ employeesRouter.patch(
       employmentType: nextEmploymentType,
       employmentStatus: nextEmploymentStatus,
     });
+    if (
+      nextIsEmployed &&
+      !nextJoinedOn &&
+      (parsed.data.joinedOn === null || !membership.isEmployed)
+    ) {
+      res.status(400).json({ success: false, message: JOINING_DATE_REQUIRED_MESSAGE });
+      return;
+    }
     if (nextIsEmployed) {
       if (!employeeNumber) {
         employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
@@ -1964,11 +1982,7 @@ employeesRouter.patch(
             employmentType:
               parsed.data.employmentType === undefined ? undefined : parsed.data.employmentType,
             employmentStatus: parsed.data.employmentStatus ?? undefined,
-            joinedOn: nextIsEmployed
-              ? parsed.data.joinedOn === undefined
-                ? (membership.joinedOn ?? new Date())
-                : toDate(parsed.data.joinedOn)
-              : null,
+            joinedOn: nextIsEmployed ? nextJoinedOn : null,
             confirmedOn:
               parsed.data.confirmedOn === undefined ? undefined : toDate(parsed.data.confirmedOn),
             workLocation:

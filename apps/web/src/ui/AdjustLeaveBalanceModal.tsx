@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Info, SlidersHorizontal } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { adjustAmountIssue } from "../lib/leave";
 import type { LeaveBalance, LeaveType, PeopleDirectory, PersonSummary } from "../lib/types";
 import FormModal from "./FormModal";
 import Select from "./Select";
@@ -114,10 +115,16 @@ export default function AdjustLeaveBalanceModal({
     [leaveTypes],
   );
   const selectedBalance = balances?.find((row) => row.leaveTypeId === form.leaveTypeId);
+  const selectedType = leaveTypes.find((row) => row.id === form.leaveTypeId);
+  const amountIssue = adjustAmountIssue(form.amount, selectedType, selectedBalance);
 
   const submit = async () => {
     if (!form.membershipId || !form.leaveTypeId || !form.amount.trim() || !form.note.trim()) {
       showError("Employee, leave type, amount, and note are required.");
+      return;
+    }
+    if (amountIssue) {
+      showError(amountIssue);
       return;
     }
     setSaving(true);
@@ -197,8 +204,15 @@ export default function AdjustLeaveBalanceModal({
           onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
           placeholder="e.g. 1.0 or -0.5"
           required
+          aria-invalid={amountIssue ? true : undefined}
         />
-        <span className="field-help">Positive credits days. Negative deducts days.</span>
+        {amountIssue ? (
+          <span className="field-error" role="alert">
+            {amountIssue}
+          </span>
+        ) : (
+          <span className="field-help">Positive credits days. Negative deducts days.</span>
+        )}
       </label>
       <label>
         Note

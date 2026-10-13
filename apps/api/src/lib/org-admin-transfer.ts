@@ -123,10 +123,7 @@ export const removeOrgAdmin = async (
     const employeeNumber = await nextEmployeeNumber(tx, organizationId);
     await tx.membership.update({
       where: { id: membership.id },
-      data: {
-        employeeNumber,
-        joinedOn: membership.joinedOn || new Date(),
-      },
+      data: { employeeNumber },
     });
   }
   return { removed: membership };
