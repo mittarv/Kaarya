@@ -246,23 +246,6 @@ export default function OrgPoliciesPage({
       .toSorted((a, b) => a.date.localeCompare(b.date));
   }, [flatEmployeeHolidaysAll, holidayYear, holidaySearch]);
 
-  const holidayMonths = useMemo(() => {
-    const groups = new Map<string, typeof flatEmployeeHolidays>();
-    for (const holiday of flatEmployeeHolidays) {
-      const key = holiday.date.slice(0, 7);
-      const bucket = groups.get(key);
-      if (bucket) bucket.push(holiday);
-      else groups.set(key, [holiday]);
-    }
-    return Array.from(groups.entries()).map(([key, rows]) => {
-      const labelDate = new Date(`${key}-01T00:00:00`);
-      const label = Number.isNaN(labelDate.getTime())
-        ? key
-        : labelDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-      return { key, label, rows };
-    });
-  }, [flatEmployeeHolidays]);
-
   const load = async () => {
     if (employeeHolidaysOnly) {
       const calendarBody = await api<{ success: true; data: AttachedHolidayCalendar[] }>(
