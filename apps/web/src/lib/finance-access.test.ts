@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { hasFinanceAccess, hasReimbursementOpsAccess, hasSalaryAccess } from "./finance-access";
+import {
+  hasFinanceAccess,
+  hasPayrollAccess,
+  hasReimbursementOpsAccess,
+  hasSalaryAccess,
+} from "./finance-access";
 
 describe("finance access", () => {
   it("stays closed for an employee who only has self-service pay permissions", () => {
@@ -14,11 +19,13 @@ describe("finance access", () => {
       "compensation.self.view",
       "reimbursement.self.view",
       "reimbursement.self.submit",
+      "payslip.self.view",
       "people.read",
     ];
     assert.equal(hasFinanceAccess(employee), false);
     assert.equal(hasSalaryAccess(employee), false);
     assert.equal(hasReimbursementOpsAccess(employee), false);
+    assert.equal(hasPayrollAccess(employee), false);
   });
 
   it("opens salary and reimbursement only for the matching permissions", () => {
@@ -26,5 +33,12 @@ describe("finance access", () => {
     assert.equal(hasReimbursementOpsAccess(["compensation.view"]), false);
     assert.equal(hasFinanceAccess(["reimbursement.claims.review"]), true);
     assert.equal(hasSalaryAccess(["reimbursement.claims.review"]), false);
+  });
+
+  it("opens payroll runs for any payroll permission on its own", () => {
+    assert.equal(hasPayrollAccess(["payroll.view"]), true);
+    assert.equal(hasPayrollAccess(["payroll.export"]), true);
+    assert.equal(hasFinanceAccess(["payroll.view"]), true);
+    assert.equal(hasSalaryAccess(["payroll.view"]), false);
   });
 });

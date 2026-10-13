@@ -11,8 +11,10 @@ import {
   ClipboardList,
   Clock3,
   Timer,
+  FileText,
   Fingerprint,
   Gauge,
+  HandCoins,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -30,6 +32,7 @@ import {
 import { shortDisplayName } from "../lib/display-name";
 import {
   hasFinanceAccess,
+  hasPayrollAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
 } from "../lib/finance-access";
@@ -95,6 +98,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   finance_self: Wallet,
   compensation: Banknote,
   my_reimbursement: Receipt,
+  my_payslips: FileText,
   exit: LogOut,
   requests: LifeBuoy,
   overview: Gauge,
@@ -108,6 +112,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   management_policies: BookOpen,
   salary: Banknote,
   reimbursement: Receipt,
+  payroll_runs: HandCoins,
   entity: Building2,
   access: Shield,
   audit: Fingerprint,
@@ -178,6 +183,9 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
+  if (isEmployed && allows(permissions, "payslip.self.view")) {
+    payChildren.push(link("my_payslips", "My Payslips", path("payslips")));
+  }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (isEmployed && payGroup) mySpace.push(payGroup);
 
@@ -234,6 +242,9 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   }
   if (hasReimbursementOpsAccess(permissions)) {
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
+  }
+  if (hasPayrollAccess(permissions)) {
+    financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
   }
   const finance = group("finance", "Finance", financeChildren);
   if (hasFinanceAccess(permissions) && finance) management.push(finance);

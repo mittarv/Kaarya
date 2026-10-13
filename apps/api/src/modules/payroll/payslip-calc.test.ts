@@ -1,0 +1,316 @@
+import { describe, expect, it } from "vitest";
+import {
+  calculatePayslip,
+  isPayoutMonth,
+  payoutWindow,
+  payrollPeriod,
+  type CompensationSlice,
+  type PayslipCalcInput,
+} from "./payslip-calc.js";
+
+const line = (
+  componentId: string,
+  componentType: "earning" | "deduction" | "employer_contribution",
+  annualAmount: number,
+  payFrequency = "monthly",
+  sortOrder = 0,
+) => ({
+  componentId,
+  name: componentId,
+  componentType,
+  annualAmount,
+  taxable: componentType === "earning",
+  payFrequency,
+  sortOrder,
+});
+
+/** 12 lakh CTC: 50k/month basic, 30k/month special, 2.4k/month employee PF, 2.4k employer PF. */
+const standard = (overrides: Partial<CompensationSlice> = {}): CompensationSlice => ({
+  compensationId: "v1",
+  effectiveFrom: "2025-01-01",
+  effectiveTo: null,
+  annualCtc: 988_800,
+  currency: "INR",
+  lines: [
+    line("Basic", "earning", 600_000, "monthly", 0),
+    line("Special", "earning", 360_000, "monthly", 1),
+    line("PF", "deduction", 28_800, "monthly", 2),
+    line("Employer PF", "employer_contribution", 28_800, "monthly", 3),
+  ],
+  ...overrides,
+});
+
+const base = (overrides: Partial<PayslipCalcInput> = {}): PayslipCalcInput => ({
+  year: 2026,
+  month: 9,
+  fiscalYearStartMonth: 4,
+  joinedOn: "2024-01-01",
+  lastWorkingDay: null,
+  slices: [standard()],
+  unpaidLeave: new Map(),
+  manualLopDays: 0,
+  adjustments: [],
+  reimbursements: [],
+  ...overrides,
+});
+
+const ok = (input: PayslipCalcInput) => {
+  const result = calculatePayslip(input);
+  if (!result.ok) throw new Error(result.message);
+  return result;
+};
+
+const amountOf = (result: ReturnType<typeof ok>, label: string) =>
+  result.items.find((item) => item.label === label)?.amount;
+
+describe("payroll period helpers", () => {
+  it("uses calendar days, including leap February", () => {
+    expect(payrollPeriod(2026, 2)).toEqual({ start: "2026-02-01", end: "2026-02-28", days: 28 });
+    expect(payrollPeriod(2028, 2).days).toBe(29);
+    expect(payrollPeriod(2026, 12)).toEqual({ start: "2026-12-01", end: "2026-12-31", days: 31 });
+  });
+
+  it("pays periodic components in the last month of each fiscal bucket", () => {
+    // April fiscal year: quarters end June, September, December, March.
+    expect([6, 9, 12, 3].every((m) => isPayoutMonth("quarterly", m, 4))).toBe(true);
+    expect(isPayoutMonth("quarterly", 4, 4)).toBe(false);
+    expect(isPayoutMonth("half_yearly", 9, 4)).toBe(true);
+    expect(isPayoutMonth("half_yearly", 3, 4)).toBe(true);
+    expect(isPayoutMonth("half_yearly", 6, 4)).toBe(false);
+    expect(isPayoutMonth("yearly", 3, 4)).toBe(true);
+    expect(isPayoutMonth("yearly", 12, 1)).toBe(true);
+    expect(isPayoutMonth("monthly", 7, 4)).toBe(true);
+  });
+
+  it("builds payout windows that cross the calendar year", () => {
+    expect(payoutWindow("quarterly", 2027, 2)).toEqual({ start: "2026-12-01", end: "2027-02-28" });
+    expect(payoutWindow("yearly", 2027, 3)).toEqual({ start: "2026-04-01", end: "2027-03-31" });
+  });
+});
+
+describe("calculatePayslip", () => {
+  it("pays the full monthly structure for a full month", () => {
+    const result = ok(base());
+    expect(result.daysInPeriod).toBe(30);
+    expect(result.paidDays).toBe(30);
+    expect(amountOf(result, "Basic")).toBe(50_000);
+    expect(amountOf(result, "Special")).toBe(30_000);
+    expect(result.grossEarnings).toBe(80_000);
+    expect(result.totalDeductions).toBe(2_400);
+    expect(result.employerContributions).toBe(2_400);
+    expect(result.netPay).toBe(77_600);
+    expect(result.monthlyCtc).toBe(82_400);
+    expect(result.lopAmount).toBe(0);
+  });
+
+  it("prorates a mid-month joiner by calendar days", () => {
+    const result = ok(
+      base({ joinedOn: "2026-09-16", slices: [standard({ effectiveFrom: "2026-09-16" })] }),
+    );
+    expect(result.employedDays).toBe(15);
+    expect(result.paidDays).toBe(15);
+    expect(amountOf(result, "Basic")).toBe(25_000);
+    expect(result.netPay).toBe(38_800);
+    expect(result.notes.map((n) => n.code)).toContain("joined_mid_month");
+  });
+
+  it("prorates a leaver up to and including the last working day", () => {
+    const result = ok(base({ lastWorkingDay: "2026-09-10" }));
+    expect(result.paidDays).toBe(10);
+    expect(amountOf(result, "Basic")).toBe(16_666.67);
+    expect(result.notes.map((n) => n.code)).toContain("left_mid_month");
+  });
+
+  it("deducts unpaid leave including half days", () => {
+    const result = ok(
+      base({
+        unpaidLeave: new Map([
+          ["2026-09-07", 1],
+          ["2026-09-08", 0.5],
+          // Outside the month: ignored.
+          ["2026-10-01", 1],
+        ]),
+      }),
+    );
+    expect(result.unpaidLeaveDays).toBe(1.5);
+    expect(result.paidDays).toBe(28.5);
+    expect(amountOf(result, "Basic")).toBe(47_500);
+    expect(amountOf(result, "Special")).toBe(28_500);
+    expect(result.lopAmount).toBe(4_000);
+    expect(result.grossEarnings + result.lopAmount).toBe(80_000);
+  });
+
+  it("applies extra loss-of-pay days entered by payroll, capped at paid days", () => {
+    const capped = ok(base({ lastWorkingDay: "2026-09-02", manualLopDays: 5 }));
+    expect(capped.manualLopDays).toBe(2);
+    expect(capped.paidDays).toBe(0);
+    expect(capped.grossEarnings).toBe(0);
+    expect(capped.notes.map((n) => n.code)).toContain("manual_lop_capped");
+
+    const half = ok(base({ manualLopDays: 0.5 }));
+    expect(half.paidDays).toBe(29.5);
+  });
+
+  it("pays each salary version for the days it covers when pay changes mid-month", () => {
+    const result = ok(
+      base({
+        slices: [
+          standard({ compensationId: "old", effectiveTo: "2026-09-10" }),
+          standard({
+            compensationId: "new",
+            effectiveFrom: "2026-09-11",
+            annualCtc: 1_200_000,
+            lines: [line("Basic", "earning", 720_000), line("Special", "earning", 480_000)],
+          }),
+        ],
+      }),
+    );
+    // Basic: 50,000 × 10/30 + 60,000 × 20/30.
+    expect(amountOf(result, "Basic")).toBe(56_666.67);
+    expect(result.items.find((i) => i.label === "Basic")?.monthlyRate).toBe(60_000);
+    // PF only existed on the old version.
+    expect(amountOf(result, "PF")).toBe(800);
+    expect(result.monthlyCtc).toBe(100_000);
+    expect(result.notes.map((n) => n.code)).toContain("revised_mid_month");
+  });
+
+  it("leaves days without any salary version unpaid", () => {
+    const result = ok(base({ slices: [standard({ effectiveFrom: "2026-09-21" })] }));
+    expect(result.unassignedDays).toBe(20);
+    expect(result.paidDays).toBe(10);
+    expect(result.notes.map((n) => n.code)).toContain("unassigned_days");
+  });
+
+  it("charges unpaid leave to the version that covered that day", () => {
+    const result = ok(
+      base({
+        slices: [
+          standard({ compensationId: "old", effectiveTo: "2026-09-15" }),
+          standard({
+            compensationId: "new",
+            effectiveFrom: "2026-09-16",
+            lines: [line("Basic", "earning", 1_200_000)],
+          }),
+        ],
+        unpaidLeave: new Map([["2026-09-20", 1]]),
+      }),
+    );
+    // Old: 50,000 × 15/30. New: 100,000 × 14/30.
+    expect(amountOf(result, "Basic")).toBe(71_666.67);
+    expect(result.lopAmount).toBe(3_333.33);
+  });
+
+  it("pays quarterly components only in the payout month, prorated by days employed", () => {
+    const slice = standard({
+      lines: [line("Basic", "earning", 600_000), line("Bonus", "earning", 120_000, "quarterly")],
+    });
+    expect(amountOf(ok(base({ month: 8, slices: [slice] })), "Bonus")).toBeUndefined();
+
+    const full = ok(base({ slices: [slice], unpaidLeave: new Map([["2026-09-01", 1]]) }));
+    expect(amountOf(full, "Bonus")).toBe(30_000);
+    expect(full.notes.map((n) => n.code)).toContain("periodic_payout");
+
+    // Joined 1 Aug: 61 of the 92 days in Jul–Sep.
+    const partial = ok(
+      base({ joinedOn: "2026-08-01", slices: [{ ...slice, effectiveFrom: "2026-08-01" }] }),
+    );
+    expect(amountOf(partial, "Bonus")).toBe(19_891.3);
+  });
+
+  it("adds adjustments and reimbursements, and keeps employer cost out of net pay", () => {
+    const result = ok(
+      base({
+        adjustments: [
+          { id: "a1", kind: "earning", label: "Joining bonus", amount: 10_000, taxable: true },
+          {
+            id: "a2",
+            kind: "deduction",
+            label: "Advance recovery",
+            amount: 5_000.5,
+            taxable: true,
+          },
+        ],
+        reimbursements: [{ claimId: "c1", label: "Travel", amount: 1_234.56, taxable: false }],
+      }),
+    );
+    expect(result.grossEarnings).toBe(90_000);
+    expect(result.totalDeductions).toBe(7_400.5);
+    expect(result.reimbursementTotal).toBe(1_234.56);
+    expect(result.netPay).toBe(83_834.06);
+    expect(result.items.map((i) => i.section)).toEqual([
+      "earning",
+      "earning",
+      "earning",
+      "deduction",
+      "deduction",
+      "employer_contribution",
+      "reimbursement",
+    ]);
+    expect(result.items.find((i) => i.label === "Advance recovery")?.taxable).toBe(false);
+  });
+
+  it("keeps totals equal to the sum of the rounded lines", () => {
+    const result = ok(
+      base({
+        month: 7,
+        slices: [
+          standard({
+            lines: [
+              line("A", "earning", 100_000.01),
+              line("B", "earning", 33_333.33),
+              line("C", "earning", 77_777.77),
+              line("D", "deduction", 12_345.67),
+            ],
+          }),
+        ],
+        unpaidLeave: new Map([["2026-07-14", 1]]),
+      }),
+    );
+    const earnings = result.items.filter((i) => i.section === "earning");
+    const cents = earnings.reduce((sum, i) => sum + Math.round(i.amount * 100), 0);
+    expect(Math.round(result.grossEarnings * 100)).toBe(cents);
+    expect(result.netPay).toBe(Number((result.grossEarnings - result.totalDeductions).toFixed(2)));
+  });
+
+  it("flags a negative net pay", () => {
+    const result = ok(
+      base({
+        adjustments: [
+          { id: "x", kind: "deduction", label: "Recovery", amount: 90_000, taxable: false },
+        ],
+      }),
+    );
+    expect(result.netPay).toBe(-12_400);
+    expect(result.notes.map((n) => n.code)).toContain("negative_net_pay");
+  });
+
+  it("rejects people who were not employed or have no salary", () => {
+    expect(calculatePayslip(base({ joinedOn: "2026-10-01" }))).toMatchObject({
+      ok: false,
+      code: "not_employed",
+    });
+    expect(calculatePayslip(base({ lastWorkingDay: "2026-08-31" }))).toMatchObject({
+      ok: false,
+      code: "not_employed",
+    });
+    expect(calculatePayslip(base({ slices: [] }))).toMatchObject({
+      ok: false,
+      code: "no_compensation",
+    });
+    expect(
+      calculatePayslip(base({ slices: [standard({ effectiveTo: "2026-08-31" })] })),
+    ).toMatchObject({ ok: false, code: "no_compensation" });
+  });
+
+  it("refuses to mix currencies", () => {
+    const result = calculatePayslip(
+      base({
+        slices: [
+          standard({ effectiveTo: "2026-09-10" }),
+          standard({ compensationId: "usd", effectiveFrom: "2026-09-11", currency: "USD" }),
+        ],
+      }),
+    );
+    expect(result).toMatchObject({ ok: false, code: "currency_mismatch" });
+  });
+});

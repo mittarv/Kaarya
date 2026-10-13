@@ -18,7 +18,11 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api } from "../lib/api";
-import { hasReimbursementOpsAccess, hasSalaryAccess } from "../lib/finance-access";
+import {
+  hasPayrollAccess,
+  hasReimbursementOpsAccess,
+  hasSalaryAccess,
+} from "../lib/finance-access";
 import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
@@ -63,6 +67,8 @@ const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
 const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
 const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
+const OrgPayrollPage = lazy(() => import("./OrgPayrollPage"));
+const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 /** Exit / resignation surfaces live under People (ops) and My Space (employees). */
 const EXIT_UI_ENABLED = true;
@@ -73,6 +79,8 @@ const KNOWN_SECTIONS = new Set([
   "compensation",
   "my-reimbursement",
   "reimbursement",
+  "payslips",
+  "payroll-runs",
   "complete-profile",
   "overview",
   "access",
@@ -107,6 +115,7 @@ const SECTION_PERMISSION: Record<string, string> = {
   leave: "leave.view",
   attendance: "attendance.view",
   payroll: "compensation.view",
+  payslips: "payslip.self.view",
   knowledge: "knowledge.view",
   announcements: "announcements.view",
 };
@@ -251,6 +260,9 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "reimbursement" && !hasReimbursementOpsAccess(permissions)) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "payroll-runs" && !hasPayrollAccess(permissions)) {
     return <Navigate to={navTo("")} replace />;
   }
   const canOpenApprovals =
@@ -450,6 +462,23 @@ export default function OrgHomePage() {
         <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
           <OrgReimbursementPage permissions={permissions} />
         </Suspense>
+      ) : null}
+      {section === "payroll-runs" ? (
+        <Suspense fallback={<LoadingMark label="Loading payroll" />}>
+          <OrgPayrollPage permissions={permissions} />
+        </Suspense>
+      ) : null}
+      {section === "payslips" ? (
+        workspace.isEmployed !== false ? (
+          <Suspense fallback={<LoadingMark label="Loading payslips" />}>
+            <OrgMyPayslipsPage />
+          </Suspense>
+        ) : (
+          <OnboardAsEmployee
+            onDismiss={() => navigate(navTo(""))}
+            onOnboard={() => navigate(navTo("people"))}
+          />
+        )
       ) : null}
       {section === "attendance" ? (
         <OrgAttendancePage
