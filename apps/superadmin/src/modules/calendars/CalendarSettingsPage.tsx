@@ -190,7 +190,7 @@ export default function CalendarSettingsPage() {
   const openDetail = async (id: string) => {
     setCalendarModal(null);
     setEditingCalendar(null);
-    setDetailLoading(true);
+    if (detail?.id !== id) setDetailLoading(true);
     setEditingHoliday(null);
     try {
       const body = await api<{ success: true; data: HolidayCalendar }>(

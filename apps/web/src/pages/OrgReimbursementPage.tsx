@@ -348,7 +348,6 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
   }, []);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [catRes, claimRes] = await Promise.all([
         api<{ success: true; data: Category[] }>("/api/org/payroll/reimbursement-categories"),
