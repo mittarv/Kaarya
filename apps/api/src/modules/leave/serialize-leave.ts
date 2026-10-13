@@ -95,11 +95,14 @@ export const serializeBalance = (row: {
   available?: string;
   entitlement?: string;
   adjusted?: string;
+  carriedForward?: string;
   annualAllowance?: number;
   minNoticeDays?: number;
   paid?: boolean;
   compOff?: boolean;
   status?: string;
+  cycleStart?: string | null;
+  cycleEnd?: string | null;
 }) => ({
   leaveTypeId: row.leaveTypeId,
   leaveTypeName: row.leaveTypeName,
@@ -112,11 +115,14 @@ export const serializeBalance = (row: {
     row.entitlement ??
     (typeof row.annualAllowance === "number" ? String(row.annualAllowance) : row.balance),
   adjusted: row.adjusted ?? "0.00",
+  carriedForward: row.carriedForward ?? "0.00",
   annualAllowance: row.annualAllowance ?? null,
   minNoticeDays: row.minNoticeDays ?? 0,
   paid: row.paid ?? true,
   compOff: row.compOff ?? false,
   status: row.status,
+  cycleStart: row.cycleStart ?? null,
+  cycleEnd: row.cycleEnd ?? null,
 });
 
 export const serializeLeavePreview = (row: {

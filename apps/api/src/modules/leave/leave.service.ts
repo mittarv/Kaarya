@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
+import { todayInTimeZone } from "../../lib/date-only.js";
 import { HttpError } from "../../lib/http.js";
 import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
@@ -14,10 +15,19 @@ import {
   ACTIVE_EMPLOYMENT_STATUSES,
   LEAVE_MESSAGES,
   LEAVE_SOURCE_ADJUSTMENT,
-  LEAVE_SOURCE_CARRY_FORWARD,
   LEAVE_SOURCE_LEAVE_REQUEST,
   LEAVE_SOURCE_OPENING,
+  adjustFloorMessage,
 } from "./leave.constants.js";
+import {
+  computeBalance,
+  cyclesMissingOpening,
+  leaveCycleFor,
+  type BalanceFigures,
+  type CycleLedgerRow,
+  type CyclePendingLeave,
+  type LeaveCycle,
+} from "./leave-cycle.js";
 import {
   addUnits,
   compareUnits,
@@ -208,191 +218,211 @@ export const workingDaysForOrg = async (db: Db, organizationId: string): Promise
   return [...DEFAULT_WORKING_DAYS];
 };
 
-/** Sum of pending leave day counts that soft-hold balance for a type. */
-export const sumPendingHold = async (
+export type BalanceLeaveType = {
+  id: string;
+  status: string;
+  annualAllowance: number;
+  compOff: boolean;
+  carryForward: boolean;
+  maxCarryForward: number | null;
+};
+
+/** What a member's leave years hang on: joining date, exit date and today in the org's timezone. */
+export type CycleContext = {
+  joinedOn: string | null;
+  lastWorkingDay: string | null;
+  today: string;
+};
+
+const DEFAULT_TIMEZONE = "Asia/Kolkata";
+
+export const loadCycleContext = async (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+): Promise<CycleContext> => {
+  const membership = await db.membership.findFirst({
+    where: { id: membershipId, organizationId },
+    select: {
+      joinedOn: true,
+      lastWorkingDay: true,
+      organization: { select: { timezone: true } },
+    },
+  });
+  if (!membership) {
+    throw new HttpError(404, LEAVE_MESSAGES.membershipRequired);
+  }
+  return {
+    joinedOn: membership.joinedOn ? dateKey(membership.joinedOn) : null,
+    lastWorkingDay: membership.lastWorkingDay ? dateKey(membership.lastWorkingDay) : null,
+    today: todayInTimeZone(membership.organization.timezone?.trim() || DEFAULT_TIMEZONE),
+  };
+};
+
+/** Leavers keep the leave year they left in, so final settlement reads what they actually had. */
+const balanceDate = (context: CycleContext) =>
+  context.lastWorkingDay && context.lastWorkingDay < context.today
+    ? context.lastWorkingDay
+    : context.today;
+
+type LedgerRow = CycleLedgerRow & { leaveTypeId: string };
+type PendingRow = CyclePendingLeave & { leaveTypeId: string };
+
+const loadLedger = (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+  leaveTypeIds: string[],
+): Promise<LedgerRow[]> =>
+  db.leaveBalanceLedger.findMany({
+    where: { organizationId, membershipId, leaveTypeId: { in: leaveTypeIds } },
+    select: {
+      leaveTypeId: true,
+      amount: true,
+      entryType: true,
+      effectiveFrom: true,
+      createdAt: true,
+    },
+  });
+
+/** Pending requests soft-hold balance in the leave year they start in. */
+const loadPending = (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+  leaveTypeIds: string[],
+  excludeRequestId?: string,
+): Promise<PendingRow[]> =>
+  db.leaveRequest.findMany({
+    where: {
+      organizationId,
+      membershipId,
+      leaveTypeId: { in: leaveTypeIds },
+      status: "pending",
+      ...(excludeRequestId ? { id: { not: excludeRequestId } } : {}),
+    },
+    select: { leaveTypeId: true, startDate: true, dayCount: true },
+  });
+
+/** Deterministic opening-ledger source for a membership + leave type + leave year. */
+export const openingBalanceSourceId = (
+  membershipId: string,
+  leaveTypeId: string,
+  cycleStart: string,
+) => `${membershipId}:${leaveTypeId}:${cycleStart}`;
+
+/**
+ * Grant annualAllowance as an `opening` row for every leave year up to `cycle` that has none.
+ * Idempotent via the unique (sourceType, sourceId, entryType) key. Returns the rows it added.
+ */
+const ensureOpeningBalances = async (
   db: Db,
   args: {
     organizationId: string;
     membershipId: string;
-    leaveTypeId: string;
-    excludeRequestId?: string;
+    leaveType: BalanceLeaveType;
+    context: CycleContext;
+    cycle: LeaveCycle;
+    rows: readonly LedgerRow[];
   },
-): Promise<string> => {
-  const rows = await db.leaveRequest.findMany({
-    where: {
-      organizationId: args.organizationId,
-      membershipId: args.membershipId,
-      leaveTypeId: args.leaveTypeId,
-      status: "pending",
-      ...(args.excludeRequestId ? { id: { not: args.excludeRequestId } } : {}),
-    },
-    select: { dayCount: true },
+): Promise<LedgerRow[]> => {
+  const { leaveType } = args;
+  if (leaveType.compOff || leaveType.status !== "active" || !(leaveType.annualAllowance > 0)) {
+    return [];
+  }
+  const missing = cyclesMissingOpening({
+    rows: args.rows,
+    joinedOn: args.context.joinedOn,
+    lastWorkingDay: args.context.lastWorkingDay,
+    target: args.cycle,
   });
-  let minor = 0;
-  for (const row of rows) {
-    minor += parseUnits(row.dayCount);
-  }
-  return formatUnits(minor);
+  if (!missing.length) return [];
+  const amount = formatUnits(parseUnits(leaveType.annualAllowance));
+  const data = missing.map((cycle) => ({
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    leaveTypeId: leaveType.id,
+    amount,
+    entryType: "opening" as const,
+    sourceType: LEAVE_SOURCE_OPENING,
+    sourceId: openingBalanceSourceId(args.membershipId, leaveType.id, cycle.start),
+    note: `Opening balance for leave year ${cycle.start} to ${cycle.end}`,
+    effectiveFrom: toDate(cycle.start),
+    effectiveTo: toDate(cycle.end),
+  }));
+  await db.leaveBalanceLedger.createMany({ data, skipDuplicates: true });
+  const createdAt = new Date();
+  return data.map((row) => ({
+    leaveTypeId: row.leaveTypeId,
+    amount: row.amount,
+    entryType: row.entryType,
+    effectiveFrom: row.effectiveFrom,
+    createdAt,
+  }));
 };
 
-/** Deterministic opening-ledger source for a membership + leave type + year. */
-export const openingBalanceSourceId = (membershipId: string, leaveTypeId: string, year: number) =>
-  `${membershipId}:${leaveTypeId}:${year}`;
+export type LeaveBalanceSummary = BalanceFigures & { cycle: LeaveCycle | null };
 
-export const carryForwardSourceId = (membershipId: string, leaveTypeId: string, year: number) =>
-  `carry:${membershipId}:${leaveTypeId}:${year}`;
-
-type LedgerYearRow = {
-  amount: string;
-  entryType: string;
-  effectiveFrom: Date | null;
-  effectiveTo: Date | null;
-  createdAt: Date;
-};
-
-/** Whether a ledger row contributes to the calendar-year balance. */
-export const ledgerAppliesToYear = (row: LedgerYearRow, year: number): boolean => {
-  if (row.entryType === "request_debit" || row.entryType === "request_credit") {
-    const anchor = row.effectiveFrom ?? row.createdAt;
-    return anchor.getUTCFullYear() === year;
-  }
-  const yearStart = toDate(`${year}-01-01`);
-  const yearEnd = toDate(`${year}-12-31`);
-  const from = row.effectiveFrom ?? row.createdAt;
-  const to = row.effectiveTo ?? row.effectiveFrom ?? row.createdAt;
-  return from <= yearEnd && to >= yearStart;
-};
-
-const carryForwardAmount = (
-  priorBalanceMinor: number,
-  carryForward: boolean,
-  maxCarryForward: number | null,
-): number => {
-  if (!carryForward || priorBalanceMinor <= 0) {
-    return 0;
-  }
-  const cap =
-    maxCarryForward !== null && Number.isFinite(maxCarryForward)
-      ? parseUnits(maxCarryForward)
-      : priorBalanceMinor;
-  return Math.min(priorBalanceMinor, cap);
+const summarize = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    membershipId: string;
+    leaveType: BalanceLeaveType;
+    context: CycleContext;
+    date: string;
+    rows: readonly LedgerRow[];
+    pending: readonly PendingRow[];
+  },
+): Promise<LeaveBalanceSummary> => {
+  const cycle = leaveCycleFor(args.context.joinedOn, args.date);
+  const added = cycle ? await ensureOpeningBalances(db, { ...args, cycle }) : [];
+  return {
+    ...computeBalance({
+      rows: [...args.rows, ...added],
+      pending: args.pending,
+      joinedOn: args.context.joinedOn,
+      cycle,
+      carryForward: args.leaveType.carryForward,
+      maxCarryForward: args.leaveType.maxCarryForward,
+      compOff: args.leaveType.compOff,
+    }),
+    cycle,
+  };
 };
 
 /**
- * Post annualAllowance as an `opening` ledger row once per membership/type/year.
- * Applies capped carry-forward from the prior calendar year when configured.
- * Both opening and carry-forward are idempotent via unique (sourceType, sourceId, entryType).
- * Carry-forward is still ensured when an opening row already exists (pre-carry DBs).
+ * Balance figures for one leave type in the leave year containing `date` (default: today in
+ * the org's timezone, or the last working day once it has passed). This is what the balance
+ * cards, apply, approve and preview read.
  */
-export const ensureOpeningBalance = async (
+export const balanceSummary = async (
   db: Db,
   args: {
     organizationId: string;
     membershipId: string;
-    leaveTypeId: string;
-    annualAllowance: number;
-    carryForward?: boolean;
-    maxCarryForward?: number | null;
-    year?: number;
-    actorUserId?: string | null;
+    leaveType: BalanceLeaveType;
+    date?: string;
+    context?: CycleContext;
+    excludeRequestId?: string;
   },
-): Promise<void> => {
-  const year = args.year ?? new Date().getUTCFullYear();
-  const sourceId = openingBalanceSourceId(args.membershipId, args.leaveTypeId, year);
-
-  const leaveType = await db.leaveType.findFirst({
-    where: { id: args.leaveTypeId, organizationId: args.organizationId },
-    select: { carryForward: true, maxCarryForward: true, compOff: true },
+): Promise<LeaveBalanceSummary> => {
+  const context =
+    args.context ?? (await loadCycleContext(db, args.organizationId, args.membershipId));
+  const ids = [args.leaveType.id];
+  const [rows, pending] = await Promise.all([
+    loadLedger(db, args.organizationId, args.membershipId, ids),
+    loadPending(db, args.organizationId, args.membershipId, ids, args.excludeRequestId),
+  ]);
+  return summarize(db, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    leaveType: args.leaveType,
+    context,
+    date: args.date ?? balanceDate(context),
+    rows,
+    pending,
   });
-  // Comp-off balance comes only from approved comp-off requests: no yearly grant or carry.
-  if (leaveType?.compOff) return;
-  const carryForward = args.carryForward ?? leaveType?.carryForward ?? false;
-  const maxCarryForward =
-    args.maxCarryForward !== undefined
-      ? args.maxCarryForward
-      : (leaveType?.maxCarryForward ?? null);
-
-  if (year > 1) {
-    const carrySourceId = carryForwardSourceId(args.membershipId, args.leaveTypeId, year);
-    const existingCarry = await db.leaveBalanceLedger.findFirst({
-      where: {
-        sourceType: LEAVE_SOURCE_CARRY_FORWARD,
-        sourceId: carrySourceId,
-        entryType: "carry_forward",
-      },
-      select: { id: true },
-    });
-    if (!existingCarry) {
-      const priorMinor = parseUnits(
-        await sumBalance(db, args.organizationId, args.membershipId, args.leaveTypeId, year - 1),
-      );
-      const carryMinor = carryForwardAmount(
-        priorMinor,
-        carryForward ?? false,
-        maxCarryForward ?? null,
-      );
-      if (carryMinor > 0) {
-        try {
-          await db.leaveBalanceLedger.create({
-            data: {
-              organizationId: args.organizationId,
-              membershipId: args.membershipId,
-              leaveTypeId: args.leaveTypeId,
-              amount: formatUnits(carryMinor),
-              entryType: "carry_forward",
-              sourceType: LEAVE_SOURCE_CARRY_FORWARD,
-              sourceId: carrySourceId,
-              note: `Carry forward from ${year - 1}`,
-              effectiveFrom: toDate(`${year}-01-01`),
-              effectiveTo: toDate(`${year}-12-31`),
-              createdByUserId: args.actorUserId ?? null,
-            },
-          });
-        } catch (error) {
-          if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
-            throw error;
-          }
-        }
-      }
-    }
-  }
-
-  const existingOpening = await db.leaveBalanceLedger.findFirst({
-    where: {
-      sourceType: LEAVE_SOURCE_OPENING,
-      sourceId,
-      entryType: "opening",
-    },
-    select: { id: true },
-  });
-  if (existingOpening) return;
-
-  if (!Number.isFinite(args.annualAllowance) || args.annualAllowance <= 0) {
-    return;
-  }
-
-  try {
-    await db.leaveBalanceLedger.create({
-      data: {
-        organizationId: args.organizationId,
-        membershipId: args.membershipId,
-        leaveTypeId: args.leaveTypeId,
-        amount: formatUnits(parseUnits(args.annualAllowance)),
-        entryType: "opening",
-        sourceType: LEAVE_SOURCE_OPENING,
-        sourceId,
-        note: `Opening balance for ${year}`,
-        effectiveFrom: toDate(`${year}-01-01`),
-        effectiveTo: toDate(`${year}-12-31`),
-        createdByUserId: args.actorUserId ?? null,
-      },
-    });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return;
-    }
-    throw error;
-  }
 };
 
 /** Recompute attendance days after leave approve/cancel (day engine). */
@@ -411,47 +441,6 @@ export const recomputeAttendanceForLeave = async (args: {
     endDate: dateKey(args.endDate),
   });
 };
-
-export const sumBalance = async (
-  db: Db,
-  organizationId: string,
-  membershipId: string,
-  leaveTypeId: string,
-  year?: number,
-): Promise<string> => {
-  const calendarYear = year ?? new Date().getUTCFullYear();
-  const [rows, leaveType] = await Promise.all([
-    db.leaveBalanceLedger.findMany({
-      where: { organizationId, membershipId, leaveTypeId },
-      select: {
-        amount: true,
-        entryType: true,
-        effectiveFrom: true,
-        effectiveTo: true,
-        createdAt: true,
-      },
-    }),
-    db.leaveType.findFirst({
-      where: { id: leaveTypeId, organizationId },
-      select: { compOff: true },
-    }),
-  ]);
-  const allTime = leaveType?.compOff ?? false;
-  let minor = 0;
-  for (const row of rows) {
-    if (ledgerCounts(row, calendarYear, allTime)) {
-      minor += parseUnits(row.amount);
-    }
-  }
-  return formatUnits(minor);
-};
-
-/**
- * Comp-off credits outlive the calendar year (they expire on their own date and
- * expiry posts a reversing row), so a comp-off balance is the all-time ledger sum.
- */
-const ledgerCounts = (row: LedgerYearRow, year: number, allTime: boolean) =>
-  allTime || ledgerAppliesToYear(row, year);
 
 /** Membership belongs to this org — no employment-status gate (for balance/view reads). */
 export const assertMembershipInOrg = async (
@@ -570,6 +559,10 @@ export const createRequest = async (args: {
     throw new HttpError(400, LEAVE_MESSAGES.pastDate);
   }
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
+  const context = await loadCycleContext(prisma, args.organizationId, args.membershipId);
+  if (context.joinedOn && args.startDate < context.joinedOn) {
+    throw new HttpError(400, LEAVE_MESSAGES.beforeJoining);
+  }
   await assertPayrollUnlocked(
     prisma,
     args.organizationId,
@@ -626,41 +619,23 @@ export const createRequest = async (args: {
     );
   }
 
-  const balanceYear = toDate(args.startDate).getUTCFullYear();
   if (leaveType.compOff) {
     await expireCompOffCredits(prisma, {
       organizationId: args.organizationId,
       membershipId: args.membershipId,
     });
-  } else {
-    await ensureOpeningBalance(prisma, {
-      organizationId: args.organizationId,
-      membershipId: args.membershipId,
-      leaveTypeId: leaveType.id,
-      annualAllowance: leaveType.annualAllowance,
-      carryForward: leaveType.carryForward,
-      maxCarryForward: leaveType.maxCarryForward,
-      year: balanceYear,
-    });
   }
-
-  const balance = await sumBalance(
-    prisma,
-    args.organizationId,
-    args.membershipId,
-    args.leaveTypeId,
-    balanceYear,
-  );
-  const pendingHold = await sumPendingHold(prisma, {
+  const summary = await balanceSummary(prisma, {
     organizationId: args.organizationId,
     membershipId: args.membershipId,
-    leaveTypeId: args.leaveTypeId,
+    leaveType,
+    date: args.startDate,
+    context,
   });
-  const available = addUnits(balance, `-${pendingHold}`);
 
   if (
     !leaveType.negativeBalanceAllowed &&
-    compareUnits(addUnits(available, `-${dayCount}`), "0.00") < 0
+    compareUnits(addUnits(summary.available, `-${dayCount}`), "0.00") < 0
   ) {
     throw new HttpError(
       409,
@@ -679,7 +654,7 @@ export const createRequest = async (args: {
       endHalfDay: args.endHalfDay,
       dayCount,
       status: "pending",
-      balanceAtSubmit: balance,
+      balanceAtSubmit: summary.balance,
       reason: args.reason,
     },
     include: requestInclude,
@@ -754,30 +729,18 @@ export const approveRequest = async (args: {
         throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
       }
 
-      const balanceYear = pending.startDate.getUTCFullYear();
       if (leaveType.compOff) {
         await expireCompOffCredits(tx, {
           organizationId: args.organizationId,
           membershipId: pending.membershipId,
         });
       }
-      await ensureOpeningBalance(tx, {
+      const { balance } = await balanceSummary(tx, {
         organizationId: args.organizationId,
         membershipId: pending.membershipId,
-        leaveTypeId: leaveType.id,
-        annualAllowance: leaveType.annualAllowance,
-        carryForward: leaveType.carryForward,
-        maxCarryForward: leaveType.maxCarryForward,
-        year: balanceYear,
+        leaveType,
+        date: dateKey(pending.startDate),
       });
-
-      const balance = await sumBalance(
-        tx,
-        args.organizationId,
-        pending.membershipId,
-        pending.leaveTypeId,
-        balanceYear,
-      );
       if (
         !leaveType.negativeBalanceAllowed &&
         compareUnits(addUnits(balance, `-${pending.dayCount}`), "0.00") < 0
@@ -1113,8 +1076,32 @@ export const adjustBalance = async (args: {
     throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
   }
 
-  const amount = formatUnits(parseUnits(args.input.amount));
-  const sourceId = randomUUID();
+  const amountMinor = parseUnits(args.input.amount);
+  if (amountMinor === 0) {
+    throw new HttpError(400, LEAVE_MESSAGES.amountZero);
+  }
+  const amount = formatUnits(amountMinor);
+
+  const context = await loadCycleContext(prisma, args.organizationId, args.input.membershipId);
+  // Stamped explicitly so the row lands in the leave year that was checked, whatever the UTC day.
+  const effectiveFrom = args.input.effectiveFrom ?? context.today;
+  if (leaveType.compOff) {
+    await expireCompOffCredits(prisma, {
+      organizationId: args.organizationId,
+      membershipId: args.input.membershipId,
+    });
+  }
+  const before = await balanceSummary(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.input.membershipId,
+    leaveType,
+    date: context.joinedOn && effectiveFrom < context.joinedOn ? context.joinedOn : effectiveFrom,
+    context,
+  });
+  const availableMinor = parseUnits(before.available);
+  if (amountMinor < 0 && !leaveType.negativeBalanceAllowed && availableMinor + amountMinor < 0) {
+    throw new HttpError(409, adjustFloorMessage(formatUnits(Math.max(0, availableMinor))));
+  }
 
   const entry = await prisma.leaveBalanceLedger.create({
     data: {
@@ -1124,20 +1111,15 @@ export const adjustBalance = async (args: {
       amount,
       entryType: "adjustment",
       sourceType: LEAVE_SOURCE_ADJUSTMENT,
-      sourceId,
+      sourceId: randomUUID(),
       note: args.input.note,
-      effectiveFrom: args.input.effectiveFrom ? toDate(args.input.effectiveFrom) : null,
+      effectiveFrom: toDate(effectiveFrom),
       effectiveTo: args.input.effectiveTo ? toDate(args.input.effectiveTo) : null,
       createdByUserId: args.actorUserId,
     },
   });
 
-  const balance = await sumBalance(
-    prisma,
-    args.organizationId,
-    args.input.membershipId,
-    args.input.leaveTypeId,
-  );
+  const balance = addUnits(before.balance, amount);
 
   await writeAuditLog(prisma, {
     organizationId: args.organizationId,
@@ -1170,34 +1152,45 @@ export const adjustBalance = async (args: {
   return { entry, balance };
 };
 
+/** Every leave type's balance for the leave year containing today (or the last working day). */
 export const listBalances = async (organizationId: string, membershipId: string) => {
-  const calendarYear = new Date().getUTCFullYear();
-  const leaveTypes = await prisma.leaveType.findMany({
-    where: { organizationId },
-    orderBy: { name: "asc" },
-    select: {
-      id: true,
-      name: true,
-      code: true,
-      status: true,
-      annualAllowance: true,
-      minNoticeDays: true,
-      paid: true,
-      compOff: true,
-      carryForward: true,
-      maxCarryForward: true,
-    },
-  });
+  const [leaveTypes, context] = await Promise.all([
+    prisma.leaveType.findMany({
+      where: { organizationId },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        status: true,
+        annualAllowance: true,
+        minNoticeDays: true,
+        paid: true,
+        compOff: true,
+        carryForward: true,
+        maxCarryForward: true,
+      },
+    }),
+    loadCycleContext(prisma, organizationId, membershipId),
+  ]);
   if (leaveTypes.some((leaveType) => leaveType.compOff)) {
     await expireCompOffCredits(prisma, { organizationId, membershipId });
   }
-  const balances = await Promise.all(
+  const ids = leaveTypes.map((leaveType) => leaveType.id);
+  const [rows, pending] = await Promise.all([
+    loadLedger(prisma, organizationId, membershipId, ids),
+    loadPending(prisma, organizationId, membershipId, ids),
+  ]);
+  return Promise.all(
     leaveTypes.map(async (leaveType) => {
-      const summary = await balanceSummary(prisma, {
+      const { cycle, ...summary } = await summarize(prisma, {
         organizationId,
         membershipId,
         leaveType,
-        year: calendarYear,
+        context,
+        date: balanceDate(context),
+        rows: rows.filter((row) => row.leaveTypeId === leaveType.id),
+        pending: pending.filter((row) => row.leaveTypeId === leaveType.id),
       });
       return {
         leaveTypeId: leaveType.id,
@@ -1208,82 +1201,12 @@ export const listBalances = async (organizationId: string, membershipId: string)
         paid: leaveType.paid,
         compOff: leaveType.compOff,
         status: leaveType.status,
+        cycleStart: cycle?.start ?? null,
+        cycleEnd: cycle?.end ?? null,
         ...summary,
       };
     }),
   );
-  return balances;
-};
-
-/** Balance figures for one leave type and year: what the balance cards and the apply preview show. */
-export const balanceSummary = async (
-  db: Db,
-  args: {
-    organizationId: string;
-    membershipId: string;
-    leaveType: {
-      id: string;
-      status: string;
-      annualAllowance: number;
-      compOff: boolean;
-      carryForward?: boolean;
-      maxCarryForward?: number | null;
-    };
-    year: number;
-  },
-) => {
-  const { organizationId, membershipId, leaveType, year } = args;
-  if (leaveType.status === "active" && !leaveType.compOff) {
-    await ensureOpeningBalance(db, {
-      organizationId,
-      membershipId,
-      leaveTypeId: leaveType.id,
-      annualAllowance: leaveType.annualAllowance,
-      carryForward: leaveType.carryForward,
-      maxCarryForward: leaveType.maxCarryForward,
-      year,
-    });
-  }
-  const balance = await sumBalance(db, organizationId, membershipId, leaveType.id, year);
-  const ledgerRows = await db.leaveBalanceLedger.findMany({
-    where: { organizationId, membershipId, leaveTypeId: leaveType.id },
-    select: {
-      amount: true,
-      entryType: true,
-      effectiveFrom: true,
-      effectiveTo: true,
-      createdAt: true,
-    },
-  });
-  let usedMinor = 0;
-  let adjustedMinor = 0;
-  for (const row of ledgerRows) {
-    if (!ledgerCounts(row, year, leaveType.compOff)) continue;
-    if (row.entryType === "adjustment") adjustedMinor += parseUnits(row.amount);
-    if (row.entryType === "request_debit") usedMinor += Math.abs(parseUnits(row.amount));
-    if (row.entryType === "request_credit") usedMinor -= parseUnits(row.amount);
-  }
-  if (usedMinor < 0) usedMinor = 0;
-  const pending = await sumPendingHold(db, {
-    organizationId,
-    membershipId,
-    leaveTypeId: leaveType.id,
-  });
-  const available = addUnits(balance, `-${pending}`);
-  const entitlementMinor = parseUnits(balance) + usedMinor;
-  const entitlement = formatUnits(
-    entitlementMinor > 0 || leaveType.compOff
-      ? Math.max(0, entitlementMinor)
-      : parseUnits(leaveType.annualAllowance || 0),
-  );
-  return {
-    entitlement,
-    adjusted: formatUnits(adjustedMinor),
-    balance,
-    used: formatUnits(usedMinor),
-    pending,
-    available,
-  };
 };
 
 /**
@@ -1306,8 +1229,11 @@ export const previewRequest = async (args: {
     throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
   }
 
+  const context = await loadCycleContext(prisma, args.organizationId, args.membershipId);
+  const beforeJoining = context.joinedOn !== null && args.startDate < context.joinedOn;
   const issues: string[] = [];
   if (leaveType.status !== "active") issues.push(LEAVE_MESSAGES.leaveTypeInactive);
+  if (beforeJoining) issues.push(LEAVE_MESSAGES.beforeJoining);
   if (args.startDate < todayKey()) issues.push(LEAVE_MESSAGES.pastDate);
   if ((args.startHalfDay || args.endHalfDay) && !leaveType.halfDayAllowed) {
     issues.push(LEAVE_MESSAGES.halfDayNotAllowed);
@@ -1358,13 +1284,14 @@ export const previewRequest = async (args: {
     organizationId: args.organizationId,
     membershipId: args.membershipId,
     leaveType,
-    year: toDate(args.startDate).getUTCFullYear(),
+    date: args.startDate,
+    context,
   });
   const availableMinor = Math.max(0, parseUnits(summary.available));
   const neededMinor = parseUnits(dayCount);
   const coveredMinor = Math.min(availableMinor, neededMinor);
   const beyondMinor = neededMinor - coveredMinor;
-  if (beyondMinor > 0 && !leaveType.negativeBalanceAllowed) {
+  if (beyondMinor > 0 && !leaveType.negativeBalanceAllowed && !beforeJoining) {
     issues.push(
       leaveType.compOff ? LEAVE_MESSAGES.insufficientCompOff : LEAVE_MESSAGES.insufficientBalance,
     );

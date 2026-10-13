@@ -778,6 +778,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [salaryGradeId, setSalaryGradeId] = useState("");
   const [shiftTypeId, setShiftTypeId] = useState("");
   const [reportsToMembershipId, setReportsToMembershipId] = useState("");
+  const [joinedOn, setJoinedOn] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1087,6 +1088,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           salaryGradeId: salaryGradeId || null,
           shiftTypeId: shiftTypeId || null,
           reportsToMembershipId: reportsToMembershipId || null,
+          joinedOn,
         }),
       });
       const successRow = {
@@ -1109,6 +1111,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setSalaryGradeId("");
       setShiftTypeId("");
       setReportsToMembershipId("");
+      setJoinedOn("");
       void load().catch(() => undefined);
     } finally {
       setInviting(false);
@@ -1877,7 +1880,23 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     </div>
                   </div>
 
-                  <div className="people-form-row-1">
+                  <div className="people-form-row-2">
+                    <div className="people-form-group">
+                      <span className="people-field-label">
+                        Joining date <span className="req">*</span>
+                      </span>
+                      <input
+                        id="invite-joined-on"
+                        type="date"
+                        className="people-text-input"
+                        value={joinedOn}
+                        onChange={(e) => setJoinedOn(e.target.value)}
+                        required
+                      />
+                      <span className="people-field-subtext">
+                        Leave renews every year on this date.
+                      </span>
+                    </div>
                     <div className="people-form-group">
                       <span className="people-field-label">Shift</span>
                       <Select

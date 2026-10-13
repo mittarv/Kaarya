@@ -49,8 +49,6 @@ type LeaveForm = {
   halfDayAllowed: boolean;
   compOff: boolean;
   compOffValidityDays: string;
-  accrualFrequency: string;
-  effectiveOn: string;
 };
 
 type ShiftForm = {
@@ -75,8 +73,6 @@ const emptyLeave = (): LeaveForm => ({
   halfDayAllowed: true,
   compOff: false,
   compOffValidityDays: "90",
-  accrualFrequency: "",
-  effectiveOn: "",
 });
 
 const emptyShift = (): ShiftForm => ({
@@ -282,8 +278,6 @@ export default function OrgPoliciesPage({
         compOffValidityDays: Number.parseInt(leaveForm.compOffValidityDays, 10) || 90,
         negativeBalanceAllowed: leaveForm.negativeBalanceAllowed,
         halfDayAllowed: leaveForm.halfDayAllowed,
-        accrualFrequency: leaveForm.accrualFrequency || null,
-        effectiveOn: leaveForm.effectiveOn || null,
       };
       const body = await api<{ success: true; data: LeaveType }>(
         editingLeaveId
@@ -326,8 +320,6 @@ export default function OrgPoliciesPage({
       halfDayAllowed: row.halfDayAllowed ?? true,
       compOff: row.compOff ?? false,
       compOffValidityDays: String(row.compOffValidityDays ?? 90),
-      accrualFrequency: row.accrualFrequency || "",
-      effectiveOn: row.effectiveOn || "",
     });
     setLeaveModal(true);
   };
@@ -1064,33 +1056,6 @@ export default function OrgPoliciesPage({
               }
             />
             Allow negative balance
-          </label>
-        </div>
-        <div className="grid-2">
-          <label>
-            Accrual frequency
-            <select
-              value={leaveForm.accrualFrequency}
-              onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, accrualFrequency: event.target.value }))
-              }
-            >
-              <option value="">None / not set</option>
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="annually">Annually</option>
-              <option value="none">None</option>
-            </select>
-          </label>
-          <label>
-            Effective on
-            <input
-              type="date"
-              value={leaveForm.effectiveOn}
-              onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, effectiveOn: event.target.value }))
-              }
-            />
           </label>
         </div>
       </FormModal>
