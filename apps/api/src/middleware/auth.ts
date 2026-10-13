@@ -131,7 +131,20 @@ const attachPlatformEntityAccess = async (
   if (!req.user?.isPlatformSuperadmin || !canEnterEntityAsSuperadmin(req.user)) {
     return null;
   }
-  if (req.platformEntityAccess?.organizationId !== organizationId) {
+  const entered = req.platformEntityAccess?.organizationId === organizationId;
+
+  const existing = await prisma.membership.findUnique({
+    where: {
+      userId_organizationId: {
+        userId: req.user.id,
+        organizationId,
+      },
+    },
+  });
+  const usable =
+    existing && existing.employmentStatus !== DEACTIVATED_EMPLOYMENT_STATUS ? existing : null;
+  // Someone who may enter any entity with full powers keeps them when signing in as its employee.
+  if (!entered && !usable) {
     return null;
   }
 
@@ -150,23 +163,14 @@ const attachPlatformEntityAccess = async (
     return null;
   }
 
-  const existing = await prisma.membership.findUnique({
-    where: {
-      userId_organizationId: {
-        userId: req.user.id,
-        organizationId,
-      },
-    },
-  });
-  const usable =
-    existing && existing.employmentStatus !== DEACTIVATED_EMPLOYMENT_STATUS ? existing : null;
-
   req.organizationId = organizationId;
   req.membershipId = usable?.id;
   req.membershipRole = "org_admin";
   req.permissions = [...ALL_PERMISSIONS];
   req.platformEntityAccessActive = true;
-  req.user = { ...req.user, auditAsOrganizationSuperadmin: true };
+  if (entered) {
+    req.user = { ...req.user, auditAsOrganizationSuperadmin: true };
+  }
 
   if (usable) {
     return { ...usable, organization };
