@@ -88,32 +88,6 @@ const holidayParts = (iso: string) => {
   };
 };
 
-function DashAlert({
-  title,
-  text,
-  action,
-  label,
-}: {
-  title: string;
-  text: string;
-  action?: { label: string; to: string };
-  label: string;
-}) {
-  return (
-    <section className="dash-profile-banner" role="region" aria-label={label}>
-      <div className="dash-profile-banner-body">
-        <h3 className="dash-profile-banner-title">{title}</h3>
-        <p className="dash-profile-banner-text">{text}</p>
-      </div>
-      {action ? (
-        <Link to={action.to} className="dash-profile-banner-btn">
-          {action.label}
-        </Link>
-      ) : null}
-    </section>
-  );
-}
-
 export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
   const location = useLocation();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";

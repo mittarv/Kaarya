@@ -63,7 +63,7 @@ export default function OrgEmployeeDocuments({
   nested = false,
   typesEndpoint = "/api/org/employees/document-types",
   initialTypes,
-  showToolbar = true,
+  showToolbar: _showToolbar = true,
   emptyLabel,
   onBindUpload,
   onDocumentsChange,
