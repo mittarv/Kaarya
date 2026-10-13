@@ -407,7 +407,7 @@ export default function OrgShell({
     });
   };
 
-  const renderLink = (item: NavLinkItem, groupId: string | null, blockId: NavBlock["id"]) => {
+  const renderLink = (item: NavLinkItem, groupId: string | null, _blockId: NavBlock["id"]) => {
     const Icon = iconFor(item.id);
     const pathMatch = isItemActive(item.to, location.pathname, location.search, item.end);
     const active = pathMatch && !duplicateOwnedByFocus(item, groupId);
