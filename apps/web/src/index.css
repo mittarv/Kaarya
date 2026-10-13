@@ -7094,7 +7094,10 @@ button.workspace-user:hover,
     transform: translateY(-50%);
   }
 
-  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-hover > .workspace-nav-children > .workspace-nav-pop {
+  .workspace.is-sidebar-collapsed
+    .workspace-nav-nest.is-hover
+    > .workspace-nav-children
+    > .workspace-nav-pop {
     overflow: visible;
     grid-template-rows: auto;
     min-height: auto;
@@ -7156,8 +7159,12 @@ button.workspace-user:hover,
     color: var(--primary);
   }
 
-  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-current:not(.is-hover) > .workspace-nav-children,
-  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-open:not(.is-hover) > .workspace-nav-children {
+  .workspace.is-sidebar-collapsed
+    .workspace-nav-nest.is-current:not(.is-hover)
+    > .workspace-nav-children,
+  .workspace.is-sidebar-collapsed
+    .workspace-nav-nest.is-open:not(.is-hover)
+    > .workspace-nav-children {
     grid-template-rows: 0fr;
     position: static;
     transform: none;

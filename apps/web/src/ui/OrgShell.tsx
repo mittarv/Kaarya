@@ -537,9 +537,7 @@ export default function OrgShell({
           onClick={() => {
             clearHoverTimer();
             setHoverGroup(null);
-            setOpenGroups((currentGroups) =>
-              currentGroups[item.id] ? {} : onlyThisOpen(item.id),
-            );
+            setOpenGroups((currentGroups) => (currentGroups[item.id] ? {} : onlyThisOpen(item.id)));
           }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />

@@ -19,7 +19,13 @@ import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type { AttendanceRecord, LeaveBalance, LeaveRequest, OrgSetupProgress, Workspace } from "../lib/types";
+import type {
+  AttendanceRecord,
+  LeaveBalance,
+  LeaveRequest,
+  OrgSetupProgress,
+  Workspace,
+} from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
@@ -343,11 +349,13 @@ function EmployeeDashboard({
   const weekLeave = [...(home?.onLeave ?? [])].sort((a, b) =>
     a.date === b.date ? a.name.localeCompare(b.name) : a.date.localeCompare(b.date),
   );
-  const leavePeople = [...weekLeave.reduce((map, row) => {
-    const current = map.get(row.name);
-    if (!current || row.date < current) map.set(row.name, row.date);
-    return map;
-  }, new Map<string, string>())].map(([name, date]) => ({ name, date }));
+  const leavePeople = [
+    ...weekLeave.reduce((map, row) => {
+      const current = map.get(row.name);
+      if (!current || row.date < current) map.set(row.name, row.date);
+      return map;
+    }, new Map<string, string>()),
+  ].map(([name, date]) => ({ name, date }));
 
   const leaveLabel =
     stats.leaveDays === null
@@ -408,12 +416,13 @@ function EmployeeDashboard({
                   <span className="bolt-kpi-label">Attendance</span>
                   <ChevronRight size={16} />
                 </span>
-                <strong>
-                  {stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}
-                </strong>
+                <strong>{stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}</strong>
                 <span>Attendance this month</span>
               </Link>
-              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave?pane=requests")}>
+              <Link
+                className="bolt-kpi"
+                to={rewriteNavRoute(slug, "/app/time-leave?pane=requests")}
+              >
                 <span className="bolt-kpi-top">
                   <span className="bolt-kpi-icon" aria-hidden>
                     <ClipboardList size={18} />
@@ -435,7 +444,10 @@ function EmployeeDashboard({
                 </h2>
               </div>
               <div className="bolt-quick">
-                <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/time-leave?apply=1")}>
+                <Link
+                  className="bolt-quick-item"
+                  to={rewriteNavRoute(slug, "/app/time-leave?apply=1")}
+                >
                   <span className="bolt-quick-icon" aria-hidden>
                     <CalendarDays size={18} />
                   </span>
@@ -511,7 +523,9 @@ function EmployeeDashboard({
             <section className="bolt-card is-fixed">
               <div className="bolt-card-head">
                 <h2>Upcoming Holidays</h2>
-                <Link to={rewriteNavRoute(slug, "/app/time-leave?pane=holidays")}>View Calendar</Link>
+                <Link to={rewriteNavRoute(slug, "/app/time-leave?pane=holidays")}>
+                  View Calendar
+                </Link>
               </div>
               {holidays.length ? (
                 <ul className="bolt-holidays">
@@ -547,7 +561,10 @@ function EmployeeDashboard({
               <span className="bolt-profile-role">
                 {showProfile ? profile?.designation?.name || roleLabel : roleLabel}
               </span>
-              <Link className="bolt-profile-btn" to={rewriteNavRoute(slug, showProfile ? "/app/profile" : "/app/people")}>
+              <Link
+                className="bolt-profile-btn"
+                to={rewriteNavRoute(slug, showProfile ? "/app/profile" : "/app/people")}
+              >
                 <User size={14} aria-hidden />
                 {showProfile ? "View Profile" : "Onboard as an employee"}
                 <ChevronRight size={14} aria-hidden />
