@@ -1677,24 +1677,6 @@ export default function OrgKnowledgePage({
 
           {!loading && tab === "policies" ? (
             <div className="ep-container">
-              {/* Metric Cards Row (Employee only) */}
-              {!isAdminView && policySummary.total > 0 ? (
-                <div className="ep-stats-grid">
-                  <div className="ep-stat-card">
-                    <span className="ep-stat-label">Total Policies</span>
-                    <span className="ep-stat-val">{policySummary.total}</span>
-                  </div>
-                  <div className="ep-stat-card">
-                    <span className="ep-stat-label">Pending Acknowledgement</span>
-                    <span className="ep-stat-val">{policySummary.pending}</span>
-                  </div>
-                  <div className="ep-stat-card">
-                    <span className="ep-stat-label">Acknowledged</span>
-                    <span className="ep-stat-val">{policySummary.acknowledged}</span>
-                  </div>
-                </div>
-              ) : null}
-
               {/* Main Policies Table Card */}
               <div className="ep-table-card">
                 {isOverallEmpty ? (

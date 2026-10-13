@@ -141,6 +141,7 @@ export default function OrgMyLeavePage({
   isEmployed = true,
   embedded = false,
   focus = "all",
+  combined = false,
 }: {
   permissions: string[];
   onOpenAttendance?: () => void;
@@ -149,6 +150,8 @@ export default function OrgMyLeavePage({
   isEmployed?: boolean;
   embedded?: boolean;
   focus?: "all" | "requests" | "balance";
+  /** Employee attendance screen: one page, no toggle, history beside comp off. */
+  combined?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCreate = Boolean(isEmployed);
@@ -531,7 +534,7 @@ export default function OrgMyLeavePage({
 
   return (
     <div className={`la-page${embedded ? " is-embedded" : ""}`}>
-      {embedded ? null : (
+      {combined || embedded ? null : (
         <header className="la-page-head">
           <div>
             <h1>Leave</h1>
@@ -558,7 +561,7 @@ export default function OrgMyLeavePage({
         </header>
       )}
 
-      {canCreate && showRequests ? (
+      {canCreate && showRequests && !combined ? (
         <div className="la-apply-row">
           <button type="button" className="la-btn-primary" onClick={openApply}>
             <Plus size={16} strokeWidth={2.4} aria-hidden />
@@ -570,7 +573,7 @@ export default function OrgMyLeavePage({
       {showBalances && leaveYear ? <p className="la-leave-year">{leaveYear}</p> : null}
 
       {/* Row of leave balance cards */}
-      {showBalances ? (
+      {showBalances && !combined ? (
         <section className="la-balance-four-grid">
           {balances.map((row, index) => {
             const totalAllotted = Number.parseFloat(
@@ -622,7 +625,7 @@ export default function OrgMyLeavePage({
 
       {/* Middle Row: Leave History (Left 65%) + Leave Policy (Right 35%) */}
       {showRequests ? (
-        <section className="la-middle-row">
+        <section className={combined ? "la-history-comp-row" : "la-middle-row"}>
           {/* Left: Leave History Card */}
           <div className="att-history-card">
             <div className="att-history-header-row">
@@ -792,11 +795,12 @@ export default function OrgMyLeavePage({
               </div>
             ) : null}
           </div>
+          {combined ? <CompOffSummaryCard canRequest={canCreate} /> : null}
         </section>
       ) : null}
 
-      {/* Bottom Row: Team Leave Calendar (50%) + Upcoming Holidays (50%) */}
-      {showExtras ? (
+      {/* Bottom Row: Team Leave Calendar (50%) + Comp off (50%) */}
+      {showExtras && !combined ? (
         <section className="la-bottom-split-row">
           {/* Left: Team leave calendar */}
           <div className="att-card-box">
@@ -1332,6 +1336,58 @@ export default function OrgMyLeavePage({
         onClose={() => !cancelling && setPendingCancelId(null)}
         onConfirm={() => void cancel()}
       />
+    </div>
+  );
+}
+
+export function LeaveBalanceTable({ onApply }: { onApply?: () => void }) {
+  const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
+
+  useEffect(() => {
+    void api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances")
+      .then((body) => setBalances(body.data))
+      .catch(() => setBalances([]));
+  }, []);
+
+  return (
+    <div className="att-card-box att-leave-details">
+      <div className="att-leave-details-head">
+        <h3>Leave details</h3>
+        {onApply ? (
+          <button type="button" className="la-btn-primary" onClick={onApply}>
+            <Plus size={16} strokeWidth={2.4} aria-hidden />
+            <span>Apply for a leave</span>
+          </button>
+        ) : null}
+      </div>
+      {balances === null ? (
+        <LoadingMark label="Loading leave" />
+      ) : balances.length ? (
+        <div className="att-table-container">
+          <table className="att-custom-table">
+            <thead>
+              <tr>
+                <th>Leave type</th>
+                <th>Available</th>
+                <th>Used</th>
+                <th>Pending</th>
+              </tr>
+            </thead>
+            <tbody>
+              {balances.map((row) => (
+                <tr key={row.leaveTypeId}>
+                  <td className="att-td-date">{row.leaveTypeName}</td>
+                  <td>{formatDays(row.available ?? row.balance ?? "0")}</td>
+                  <td>{formatDays(row.used ?? "0")}</td>
+                  <td>{formatDays(row.pending ?? "0")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="att-leave-details-empty">No leave balances are available yet.</p>
+      )}
     </div>
   );
 }
