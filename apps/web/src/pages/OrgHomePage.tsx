@@ -405,7 +405,11 @@ export default function OrgHomePage() {
               key={timePane === "comp-off" ? "comp-off" : "attendance"}
               permissions={permissions}
               isEmployed
-              initialPane={timePane === "comp-off" ? "requests" : "attendance"}
+              initialPane={
+                timePane === "comp-off" || new URLSearchParams(location.search).get("apply") === "1"
+                  ? "requests"
+                  : "attendance"
+              }
             />
           )
         ) : (

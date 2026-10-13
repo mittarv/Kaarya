@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Ban,
   BriefcaseBusiness,
-  Calendar,
   CalendarClock,
   CalendarDays,
   CalendarOff,
@@ -105,6 +104,34 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof ClipboardList }> = [
 ];
 
 const configuredLabel = (count: number) => `${count} configured`;
+
+const holidayTypeMeta = (holidayType: string) => {
+  const typeLower = (holidayType || "").toLowerCase();
+  const isPublic = typeLower.includes("public");
+  const typeLabel =
+    typeLower === "mandatory"
+      ? "Mandatory"
+      : typeLower === "regional"
+        ? "Regional"
+        : isPublic
+          ? "Public"
+          : typeLower === "optional"
+            ? "Optional"
+            : "Company";
+  return { isPublic, typeLabel };
+};
+
+const holidayDateParts = (isoDate: string) => {
+  const date = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(date.getTime())) {
+    return { weekday: "", day: "", month: isoDate };
+  }
+  return {
+    weekday: date.toLocaleDateString("en-US", { weekday: "short" }),
+    day: String(date.getDate()),
+    month: date.toLocaleDateString("en-US", { month: "short" }),
+  };
+};
 
 const allowanceLabel = (row: LeaveType) =>
   row.compOff
@@ -211,14 +238,33 @@ export default function OrgPoliciesPage({
     return flatEmployeeHolidaysAll
       .filter((h) => {
         const matchesYear = !holidayYear || h.date.startsWith(holidayYear);
+        const query = holidaySearch.trim().toLowerCase();
         const matchesQuery =
-          !holidaySearch.trim() ||
-          h.name.toLowerCase().includes(holidaySearch.trim().toLowerCase()) ||
-          (h.holidayType || "").toLowerCase().includes(holidaySearch.trim().toLowerCase());
+          !query ||
+          h.name.toLowerCase().includes(query) ||
+          (h.holidayType || "").toLowerCase().includes(query) ||
+          h.calendarName.toLowerCase().includes(query);
         return matchesYear && matchesQuery;
       })
       .toSorted((a, b) => a.date.localeCompare(b.date));
   }, [flatEmployeeHolidaysAll, holidayYear, holidaySearch]);
+
+  const holidayMonths = useMemo(() => {
+    const groups = new Map<string, typeof flatEmployeeHolidays>();
+    for (const holiday of flatEmployeeHolidays) {
+      const key = holiday.date.slice(0, 7);
+      const bucket = groups.get(key);
+      if (bucket) bucket.push(holiday);
+      else groups.set(key, [holiday]);
+    }
+    return Array.from(groups.entries()).map(([key, rows]) => {
+      const labelDate = new Date(`${key}-01T00:00:00`);
+      const label = Number.isNaN(labelDate.getTime())
+        ? key
+        : labelDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      return { key, label, rows };
+    });
+  }, [flatEmployeeHolidays]);
 
   const load = async () => {
     if (employeeHolidaysOnly) {
@@ -469,11 +515,7 @@ export default function OrgPoliciesPage({
 
   return (
     <div className={`org-stack policies-page${embedded ? " is-embedded" : ""}`}>
-      {employeeHolidaysOnly ? (
-        <header className="app-hero">
-          <h1>Holidays</h1>
-        </header>
-      ) : embedded ? null : (
+      {employeeHolidaysOnly ? null : embedded ? null : (
         <header className="policies-hero">
           <div className="policies-hero-icon" aria-hidden>
             <CalendarClock size={20} strokeWidth={2} />
@@ -630,135 +672,110 @@ export default function OrgPoliciesPage({
         </section>
       ) : null}
 
-      {tab === "holidays" ? (
-        <section
-          className={`card policies-card${employeeHolidaysOnly ? " la-holiday-employee-card" : ""}`}
-        >
-          <div className="policies-card-head">
-            {employeeHolidaysOnly ? null : (
-              <div className="policies-card-title">
-                <h2>Holiday calendars</h2>
-                <span>{configuredLabel(holidayCalendars.length)}</span>
-              </div>
-            )}
-
-            {employeeHolidaysOnly && flatEmployeeHolidaysAll.length > 0 ? (
-              <div className="la-holiday-filters">
-                <div className="la-holiday-search-wrap">
-                  <Search size={15} className="la-holiday-search-icon" aria-hidden />
+      {tab === "holidays" && employeeHolidaysOnly ? (
+        <section className="hol-page" aria-label="Holidays">
+          <header className="hol-toolbar">
+            <div className="hol-toolbar-copy">
+              <h1>Holidays</h1>
+              <p>
+                {loading
+                  ? "Loading the calendar for this entity."
+                  : flatEmployeeHolidaysAll.length
+                    ? `${flatEmployeeHolidays.length} ${flatEmployeeHolidays.length === 1 ? "date" : "dates"} in ${holidayYear}`
+                    : "Dates published for this entity."}
+              </p>
+            </div>
+            {flatEmployeeHolidaysAll.length > 0 ? (
+              <div className="hol-filters">
+                <div className="hol-search-wrap">
+                  <Search size={15} className="hol-search-icon" aria-hidden />
                   <input
                     type="search"
-                    placeholder="Search holidays"
+                    placeholder="Search name or calendar"
                     value={holidaySearch}
                     onChange={(e) => setHolidaySearch(e.target.value)}
-                    className="la-holiday-search-input"
+                    className="hol-search-input"
                     aria-label="Search holidays"
                   />
                 </div>
-                <div className="la-holiday-year-wrap">
-                  <Calendar size={14} className="la-holiday-year-icon" aria-hidden />
-                  <Select
-                    compact
-                    className="la-holiday-year"
-                    aria-label="Filter by year"
-                    value={holidayYear}
-                    onChange={setHolidayYear}
-                    options={availableHolidayYears.map((y) => ({ value: y, label: y }))}
-                  />
-                </div>
+                <Select
+                  compact
+                  className="hol-year"
+                  aria-label="Filter by year"
+                  value={holidayYear}
+                  onChange={setHolidayYear}
+                  options={availableHolidayYears.map((y) => ({ value: y, label: y }))}
+                />
               </div>
             ) : null}
-          </div>
-
-          {!employeeHolidaysOnly ? (
-            <p className="hint" style={{ marginTop: 0 }}>
-              Organization-level calendars attached from superadmin.
-            </p>
-          ) : null}
+          </header>
 
           {loading ? (
-            <PoliciesSkeleton
-              columns={5}
-              label={employeeHolidaysOnly ? "Loading holidays" : "Loading holiday calendars"}
-            />
-          ) : employeeHolidaysOnly ? (
-            flatEmployeeHolidays.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table policies-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Day</th>
-                      <th>Holiday name</th>
-                      <th>Type</th>
-                      <th>Description</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {flatEmployeeHolidays.map((row) => {
-                      const d = new Date(`${row.date}T00:00:00`);
-                      const dayNum = Number.isNaN(d.getTime()) ? "" : d.getDate();
-                      const monthStr = Number.isNaN(d.getTime())
-                        ? ""
-                        : d.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
-                      const dowStr = Number.isNaN(d.getTime())
-                        ? ""
-                        : d.toLocaleDateString("en-US", { weekday: "short" });
-                      const typeLower = (row.holidayType || "").toLowerCase();
-                      const isPublic = typeLower.includes("public");
-                      const typeLabel =
-                        typeLower === "mandatory"
-                          ? "Mandatory"
-                          : typeLower === "regional"
-                            ? "Regional"
-                            : isPublic
-                              ? "Public"
-                              : typeLower === "optional"
-                                ? "Optional"
-                                : "Company";
-
+            <PoliciesSkeleton columns={4} label="Loading holidays" />
+          ) : holidayMonths.length ? (
+            <div className="hol-months">
+              {holidayMonths.map((month) => (
+                <section key={month.key} className="hol-month">
+                  <header className="hol-month-head">
+                    <h2>{month.label}</h2>
+                    <span>
+                      {month.rows.length} {month.rows.length === 1 ? "holiday" : "holidays"}
+                    </span>
+                  </header>
+                  <ul className="hol-grid">
+                    {month.rows.map((row) => {
+                      const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
+                      const date = holidayDateParts(row.date);
                       return (
-                        <tr key={row.id}>
-                          <td className="la-holiday-date-col">
-                            <div className="la-holiday-badge">
-                              <span className="la-holiday-badge-num">{dayNum}</span>
-                              <span className="la-holiday-badge-month">{monthStr}</span>
-                            </div>
-                          </td>
-                          <td className="is-muted-cell">{dowStr}</td>
-                          <td className="is-strong">{row.name}</td>
-                          <td>
-                            <span
-                              className={`la-holiday-type-pill ${isPublic ? "is-public" : "is-company"}`}
-                            >
-                              <span>{typeLabel}</span>
-                            </span>
-                          </td>
-                          <td className="is-muted-cell">
-                            {row.calendarName ||
-                              (isPublic ? "National holiday" : "Company holiday")}
-                          </td>
-                        </tr>
+                        <li key={row.id} className="hol-row">
+                          <time className="hol-date" dateTime={row.date}>
+                            {date.weekday}, {date.day} {date.month}
+                          </time>
+                          <div className="hol-copy">
+                            <strong>{row.name}</strong>
+                            <span className="hol-calendar">{row.calendarName || "Calendar"}</span>
+                          </div>
+                          <span className={`hol-type ${isPublic ? "is-public" : "is-company"}`}>
+                            {typeLabel}
+                          </span>
+                        </li>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </ul>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div className="policies-empty hol-empty">
+              <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
+              <div>
+                <h3>No holidays listed</h3>
+                <p>
+                  {holidaySearch
+                    ? "No holidays match your search."
+                    : flatEmployeeHolidaysAll.length
+                      ? `No holidays in ${holidayYear}.`
+                      : "Your entity has not published holiday dates yet."}
+                </p>
               </div>
-            ) : (
-              <div className="policies-empty">
-                <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
-                <div>
-                  <h3>No holidays listed</h3>
-                  <p>
-                    {holidaySearch
-                      ? "No holidays match your search."
-                      : flatEmployeeHolidaysAll.length
-                        ? `No holidays in ${holidayYear}.`
-                        : "Your entity has not published holiday dates yet."}
-                  </p>
-                </div>
-              </div>
-            )
+            </div>
+          )}
+        </section>
+      ) : tab === "holidays" ? (
+        <section className="card policies-card">
+          <div className="policies-card-head">
+            <div className="policies-card-title">
+              <h2>Holiday calendars</h2>
+              <span>{configuredLabel(holidayCalendars.length)}</span>
+            </div>
+          </div>
+
+          <p className="hint" style={{ marginTop: 0 }}>
+            Organization-level calendars attached from superadmin.
+          </p>
+
+          {loading ? (
+            <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
           ) : holidayCalendars.length ? (
             <div className="data-table-wrap">
               <table className="data-table policies-table">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Calendar, LogIn, LogOut, ArrowUpRight } from "lucide-react";
+import { Clock, Calendar, LogIn, LogOut, ArrowUpRight, RotateCcw } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
   attendanceWorkedMinutes,
@@ -11,7 +11,7 @@ import { activeMembership, readUser } from "../lib/auth";
 import { formatWorkDate } from "../lib/regularization";
 import type { AttendanceRecord, ShiftType } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
-import OrgMyLeavePage from "./OrgMyLeavePage";
+import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
 
 const ATTENDANCE_STATUSES = [
   "present",
@@ -93,7 +93,6 @@ const upsertRecord = (rows: AttendanceRecord[], next: AttendanceRecord) => {
 
 export default function OrgMyAttendancePage({
   permissions,
-  onOpenLeave,
   isEmployed = true,
   initialPane = "attendance",
 }: {
@@ -112,9 +111,7 @@ export default function OrgMyAttendancePage({
     permissions.includes("leave.approve");
   const user = readUser();
   const firstName = user?.firstName?.trim() || "there";
-  const [pane, setPane] = useState<"attendance" | "requests">(
-    initialPane === "requests" && canLeave ? "requests" : "attendance",
-  );
+  const [applyOpen, setApplyOpen] = useState(initialPane === "requests" && canLeave);
   const [loading, setLoading] = useState(true);
   const [calBusy, setCalBusy] = useState(false);
   const [calendarRecords, setCalendarRecords] = useState<AttendanceRecord[]>([]);
@@ -466,7 +463,7 @@ export default function OrgMyAttendancePage({
   //   }
   // };
 
-  if (loading && !initialDone && pane === "attendance") {
+  if (loading && !initialDone) {
     return <LoadingMark label="Loading attendance" />;
   }
 
@@ -474,115 +471,108 @@ export default function OrgMyAttendancePage({
     <div className="la-page att-page">
       <header className="la-page-head">
         <div>
-          <h1>{pane === "requests" ? "Leave" : "Attendance"}</h1>
-        </div>
-        <div className="la-page-head-actions">
-          <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
-            <button
-              type="button"
-              className={`la-segment-btn${pane === "attendance" ? " is-active" : ""}`}
-              role="tab"
-              aria-selected={pane === "attendance"}
-              onClick={() => setPane("attendance")}
-            >
-              Attendance
-            </button>
-            {canLeave ? (
-              <button
-                type="button"
-                className={`la-segment-btn${pane === "requests" ? " is-active" : ""}`}
-                role="tab"
-                aria-selected={pane === "requests"}
-                onClick={() => {
-                  setPane("requests");
-                  onOpenLeave?.();
-                }}
-              >
-                Leave
-              </button>
-            ) : null}
-          </div>
+          <h1>{canLeave ? "Attendance & Leave" : "Attendance"}</h1>
         </div>
       </header>
-
-      {pane === "requests" && canLeave ? (
-        <OrgMyLeavePage
-          permissions={permissions}
-          isEmployed={isEmployed}
-          embedded
-          onOpenAttendance={() => setPane("attendance")}
-        />
+      {!isEmployed ? (
+        <div className="callout" role="status">
+          <strong>Operator account</strong>
+          <p>Check-in and check-out are available for employed members only.</p>
+        </div>
       ) : null}
 
-      {pane === "attendance" ? (
-        <>
-          {!isEmployed ? (
-            <div className="callout" role="status">
-              <strong>Operator account</strong>
-              <p>Check-in and check-out are available for employed members only.</p>
+      {/* Hero Clock Card */}
+      <section className={`att-hero-card${canLeave ? " is-combined" : ""}`}>
+        <div className="att-hero-main">
+          <span className="att-hero-eyebrow">
+            {now
+              .toLocaleDateString("en-US", {
+                weekday: "long",
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+              })
+              .toUpperCase()}
+          </span>
+          <h2 className="att-hero-greeting">
+            {greetingForHour(now.getHours())}, {firstName}
+          </h2>
+          <div className="att-hero-clock-row">
+            <div className="att-hero-clock-time">
+              <Clock size={24} aria-hidden />
+              <strong>
+                {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
+              </strong>
             </div>
-          ) : null}
-
-          {/* Hero Clock Card */}
-          <section className="att-hero-card">
-            <span className="att-hero-eyebrow">
-              {now
-                .toLocaleDateString("en-US", {
-                  weekday: "long",
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                })
-                .toUpperCase()}
+            <span
+              className={`att-status-badge ${
+                inProgress ? "is-in-progress" : checkedOut ? "is-checked-out" : "is-not-checked-in"
+              }`}
+            >
+              {inProgress ? "In Progress" : checkedOut ? "Checked Out" : "Not Checked In"}
             </span>
-            <h2 className="att-hero-greeting">
-              {greetingForHour(now.getHours())}, {firstName}
-            </h2>
-            <div className="att-hero-clock-row">
-              <div className="att-hero-clock-time">
-                <Clock size={24} aria-hidden />
-                <strong>
-                  {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
-                </strong>
+          </div>
+          <div className="att-hero-buttons">
+            <button
+              type="button"
+              className="att-btn-checkin"
+              disabled={punchBusy || !isEmployed || inProgress}
+              onClick={() => void punch("check_in")}
+            >
+              <LogIn size={16} aria-hidden />
+              <span>{punchBusy && !inProgress ? "Saving…" : "Check In"}</span>
+            </button>
+            <button
+              type="button"
+              className="att-btn-checkout"
+              disabled={punchBusy || !isEmployed || !inProgress}
+              onClick={() => void punch("check_out")}
+            >
+              <LogOut size={16} aria-hidden />
+              <span>{punchBusy && inProgress ? "Saving…" : "Check Out"}</span>
+            </button>
+          </div>
+        </div>
+        {canLeave ? (
+          <div className="att-hero-side">
+            <div className="att-roster-grid-layout">
+              <div className="att-roster-item">
+                <div className="att-roster-icon is-blue">
+                  <Clock size={18} />
+                </div>
+                <div className="att-roster-content">
+                  <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
+                  <strong className="att-roster-val">
+                    {rosterShift
+                      ? `${rosterShift.name} (${rosterShift.startTime} – ${rosterShift.endTime})`
+                      : "No shift assigned."}
+                  </strong>
+                </div>
               </div>
-              <span
-                className={`att-status-badge ${
-                  inProgress
-                    ? "is-in-progress"
-                    : checkedOut
-                      ? "is-checked-out"
-                      : "is-not-checked-in"
-                }`}
-              >
-                {inProgress ? "In Progress" : checkedOut ? "Checked Out" : "Not Checked In"}
-              </span>
+              {workDayLabels.length ? (
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-green">
+                    <Calendar size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">WORK DAYS</span>
+                    <strong className="att-roster-val">{workDayLabels.join(", ")}</strong>
+                  </div>
+                </div>
+              ) : null}
+              {weeklyOffLabels.length ? (
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-green">
+                    <Calendar size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">WEEKLY OFFS</span>
+                    <strong className="att-roster-val">{weeklyOffLabels.join(", ")}</strong>
+                  </div>
+                </div>
+              ) : null}
             </div>
-            <div className="att-hero-buttons">
-              <button
-                type="button"
-                className="att-btn-checkin"
-                disabled={punchBusy || !isEmployed || inProgress}
-                onClick={() => void punch("check_in")}
-              >
-                <LogIn size={16} aria-hidden />
-                <span>{punchBusy && !inProgress ? "Saving…" : "Check In"}</span>
-              </button>
-              <button
-                type="button"
-                className="att-btn-checkout"
-                disabled={punchBusy || !isEmployed || !inProgress}
-                onClick={() => void punch("check_out")}
-              >
-                <LogOut size={16} aria-hidden />
-                <span>{punchBusy && inProgress ? "Saving…" : "Check Out"}</span>
-              </button>
-            </div>
-          </section>
-
-          {/* Today at a glance (5 Cards) */}
-          <section className="att-glance-section">
-            <h3 className="att-section-title">Today at a glance</h3>
-            <div className="att-glance-cards">
+            <div className="att-hero-stats">
               <article className="att-glance-card">
                 <div className="att-glance-icon-box is-blue">
                   <LogIn size={18} />
@@ -592,7 +582,6 @@ export default function OrgMyAttendancePage({
                   <strong className="att-glance-value">{formatTime(todayRecord?.checkIn)}</strong>
                 </div>
               </article>
-
               <article className="att-glance-card">
                 <div className="att-glance-icon-box is-purple">
                   <LogOut size={18} />
@@ -602,7 +591,6 @@ export default function OrgMyAttendancePage({
                   <strong className="att-glance-value">{formatTime(todayRecord?.checkOut)}</strong>
                 </div>
               </article>
-
               <article className="att-glance-card">
                 <div className="att-glance-icon-box is-green">
                   <Clock size={18} />
@@ -614,7 +602,6 @@ export default function OrgMyAttendancePage({
                   </strong>
                 </div>
               </article>
-
               <article className="att-glance-card">
                 <div className="att-glance-icon-box is-amber">
                   <ArrowUpRight size={18} />
@@ -631,351 +618,442 @@ export default function OrgMyAttendancePage({
                 </div>
               </article>
             </div>
-          </section>
+          </div>
+        ) : null}
+      </section>
 
-          {/* Today intervals if recorded */}
-          {todayRecord && todayRecord.segments && todayRecord.segments.length > 1 ? (
-            <div className="card card-compact" style={{ marginTop: "-0.5rem" }}>
-              <div className="section-head" style={{ marginBottom: "0.5rem" }}>
-                <div className="section-head-copy">
-                  <h4 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
-                    Today&apos;s Punch Intervals
-                  </h4>
-                </div>
+      {canLeave ? null : (
+        <section className="att-glance-section">
+          <h3 className="att-section-title">Today at a glance</h3>
+          <div className="att-glance-cards">
+            <article className="att-glance-card">
+              <div className="att-glance-icon-box is-blue">
+                <LogIn size={18} />
               </div>
-              <div className="data-table-wrap">
-                <table className="data-table" style={{ fontSize: "0.85rem" }}>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Check In</th>
-                      <th>Check Out</th>
-                      <th>Duration</th>
-                      <th>Status</th>
+              <div className="att-glance-copy">
+                <span className="att-glance-label">Check-in</span>
+                <strong className="att-glance-value">{formatTime(todayRecord?.checkIn)}</strong>
+              </div>
+            </article>
+
+            <article className="att-glance-card">
+              <div className="att-glance-icon-box is-purple">
+                <LogOut size={18} />
+              </div>
+              <div className="att-glance-copy">
+                <span className="att-glance-label">Check-out</span>
+                <strong className="att-glance-value">{formatTime(todayRecord?.checkOut)}</strong>
+              </div>
+            </article>
+
+            <article className="att-glance-card">
+              <div className="att-glance-icon-box is-green">
+                <Clock size={18} />
+              </div>
+              <div className="att-glance-copy">
+                <span className="att-glance-label">Total hours</span>
+                <strong className="att-glance-value">
+                  {formatHours(todayRecord, now.getTime())}
+                </strong>
+              </div>
+            </article>
+
+            <article className="att-glance-card">
+              <div className="att-glance-icon-box is-amber">
+                <ArrowUpRight size={18} />
+              </div>
+              <div className="att-glance-copy">
+                <span className="att-glance-label">Late / Early</span>
+                <strong className="att-glance-value">
+                  {todayRecord?.status === "late"
+                    ? "Late"
+                    : todayRecord?.checkIn
+                      ? "On time"
+                      : "--"}
+                </strong>
+              </div>
+            </article>
+          </div>
+        </section>
+      )}
+
+      {/* Today intervals if recorded */}
+      {todayRecord && todayRecord.segments && todayRecord.segments.length > 1 ? (
+        <div className="card card-compact" style={{ marginTop: "-0.5rem" }}>
+          <div className="section-head" style={{ marginBottom: "0.5rem" }}>
+            <div className="section-head-copy">
+              <h4 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
+                Today&apos;s Punch Intervals
+              </h4>
+            </div>
+          </div>
+          <div className="data-table-wrap">
+            <table className="data-table" style={{ fontSize: "0.85rem" }}>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Check In</th>
+                  <th>Check Out</th>
+                  <th>Duration</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {todayRecord.segments.map((seg, idx) => {
+                  const start = new Date(seg.checkIn).getTime();
+                  const end = seg.checkOut ? new Date(seg.checkOut).getTime() : now.getTime();
+                  const diffMins = Math.max(0, Math.floor((end - start) / 60000));
+                  const hrs = Math.floor(diffMins / 60);
+                  const mins = diffMins % 60;
+                  const isOpen = !seg.checkOut;
+                  return (
+                    <tr key={seg.id || idx}>
+                      <td>{idx + 1}</td>
+                      <td className="is-strong">{formatTime(seg.checkIn)}</td>
+                      <td>{seg.checkOut ? formatTime(seg.checkOut) : "—"}</td>
+                      <td>{`${hrs}h ${mins}m`}</td>
+                      <td>
+                        <span className={`att-badge-pill ${isOpen ? "is-pending" : "is-approved"}`}>
+                          {isOpen ? "Active" : "Completed"}
+                        </span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {todayRecord.segments.map((seg, idx) => {
-                      const start = new Date(seg.checkIn).getTime();
-                      const end = seg.checkOut ? new Date(seg.checkOut).getTime() : now.getTime();
-                      const diffMins = Math.max(0, Math.floor((end - start) / 60000));
-                      const hrs = Math.floor(diffMins / 60);
-                      const mins = diffMins % 60;
-                      const isOpen = !seg.checkOut;
-                      return (
-                        <tr key={seg.id || idx}>
-                          <td>{idx + 1}</td>
-                          <td className="is-strong">{formatTime(seg.checkIn)}</td>
-                          <td>{seg.checkOut ? formatTime(seg.checkOut) : "—"}</td>
-                          <td>{`${hrs}h ${mins}m`}</td>
-                          <td>
-                            <span
-                              className={`att-badge-pill ${isOpen ? "is-pending" : "is-approved"}`}
-                            >
-                              {isOpen ? "Active" : "Completed"}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : null}
-
-          {/* Middle Section: Calendar (Left) + Shift & Roster (Right) */}
-          <div className="att-middle-grid">
-            {/* Monthly Calendar Card */}
-            <div className={`att-card-box${calBusy ? " is-busy" : ""}`}>
-              <div className="att-cal-header">
-                <div className="att-cal-header-title">
-                  <span className="att-cal-month-name">
-                    {new Date(calMonth.year, calMonth.month, 1).toLocaleString("en-US", {
-                      month: "short",
-                    })}
-                  </span>
-                  <span className="att-cal-year">{calMonth.year}</span>
-                </div>
-                <div className="att-cal-nav">
-                  <button
-                    type="button"
-                    className="att-cal-nav-btn"
-                    aria-label="Previous month"
-                    onClick={() =>
-                      setCalMonth((c) => {
-                        const d = new Date(c.year, c.month - 1, 1);
-                        return { year: d.getFullYear(), month: d.getMonth() };
-                      })
-                    }
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
-                    className="att-cal-nav-btn"
-                    aria-label="Next month"
-                    onClick={() =>
-                      setCalMonth((c) => {
-                        const d = new Date(c.year, c.month + 1, 1);
-                        return { year: d.getFullYear(), month: d.getMonth() };
-                      })
-                    }
-                  >
-                    ›
-                  </button>
-                </div>
-              </div>
-
-              <div className="att-cal-grid-new">
-                {/* Weekday column headers */}
-                {["S", "M", "T", "W", "T", "F", "S"].map((dow, idx) => (
-                  <div key={`dow-${idx}`} className="att-cal-dow">
-                    {dow}
-                  </div>
-                ))}
-
-                {/* Previous month padding days */}
-                {Array.from({ length: firstWeekday }).map((_, i) => {
-                  const dayNum = prevMonthDaysCount - firstWeekday + 1 + i;
-                  return (
-                    <div key={`prev-${dayNum}`} className="att-cal-cell is-other-month">
-                      <span>{dayNum}</span>
-                    </div>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
 
-                {/* Current month days */}
-                {Array.from({ length: daysInMonth }).map((_, i) => {
-                  const day = i + 1;
-                  const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-                  const rec = monthRecordsByDate.get(iso);
-                  const isToday = iso === todayKey;
-                  const weekday = new Date(calMonth.year, calMonth.month, day).getDay();
-                  const isWeeklyOff =
-                    workingDays.length > 0
-                      ? !workingDays.includes(weekday) || rec?.status === "weekly_off"
-                      : rec?.status === "weekly_off";
-                  const isHoliday = holidayDateSet.has(iso) || rec?.status === "holiday";
-                  const isLeave = rec?.status === "on_leave" || rec?.status === "leave";
-                  const mark = isHoliday
-                    ? "is-holiday"
-                    : isWeeklyOff
-                      ? "is-weekly-off"
-                      : isLeave
-                        ? "is-leave"
-                        : "";
-
-                  return (
-                    <div
-                      key={iso}
-                      className={`att-cal-cell${mark ? ` ${mark}` : ""}${isToday ? " is-today" : ""}`}
-                    >
-                      <span>{day}</span>
-                    </div>
-                  );
+      {/* Middle Section: Calendar (Left) + Shift & Roster (Right) */}
+      <div className="att-middle-grid">
+        {/* Monthly Calendar Card */}
+        <div className={`att-card-box${calBusy ? " is-busy" : ""}`}>
+          <div className="att-cal-header">
+            <div className="att-cal-header-title">
+              <span className="att-cal-month-name">
+                {new Date(calMonth.year, calMonth.month, 1).toLocaleString("en-US", {
+                  month: "long",
                 })}
-
-                {/* Next month padding days to complete grid */}
-                {Array.from({
-                  length: (7 - ((firstWeekday + daysInMonth) % 7)) % 7,
-                }).map((_, i) => (
-                  <div key={`next-${i + 1}`} className="att-cal-cell is-other-month">
-                    <span>{i + 1}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="att-cal-legend-row">
-                <span className="att-legend-item">
-                  <span className="att-legend-mark is-leave" /> Leave
-                </span>
-                <span className="att-legend-item">
-                  <span className="att-legend-mark is-holiday" /> Holiday
-                </span>
-                <span className="att-legend-item">
-                  <span className="att-legend-mark is-off" /> Weekly Off
-                </span>
-              </div>
+              </span>
+              <span className="att-cal-year">{calMonth.year}</span>
             </div>
-
-            {/* Shift & Roster Card */}
-            <div className="att-card-box">
-              <div className="att-roster-header">
-                <h3>Shift & roster</h3>
-              </div>
-              <div className="att-roster-grid-layout">
-                {rosterShift ? (
-                  <div className="att-roster-item">
-                    <div className="att-roster-icon is-blue">
-                      <Clock size={18} />
-                    </div>
-                    <div className="att-roster-content">
-                      <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
-                      <strong className="att-roster-val">
-                        {`${rosterShift.name} (${rosterShift.startTime} – ${rosterShift.endTime})`}
-                      </strong>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="att-roster-item">
-                    <div className="att-roster-icon is-blue">
-                      <Clock size={18} />
-                    </div>
-                    <div className="att-roster-content">
-                      <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
-                      <strong className="att-roster-val">No shift assigned.</strong>
-                    </div>
-                  </div>
-                )}
-
-                {workDayLabels.length ? (
-                  <div className="att-roster-item">
-                    <div className="att-roster-icon is-green">
-                      <Calendar size={18} />
-                    </div>
-                    <div className="att-roster-content">
-                      <span className="att-roster-sub">WORK DAYS</span>
-                      <strong className="att-roster-val">{workDayLabels.join(", ")}</strong>
-                    </div>
-                  </div>
-                ) : null}
-
-                {weeklyOffLabels.length ? (
-                  <div className="att-roster-item">
-                    <div className="att-roster-icon is-green">
-                      <Calendar size={18} />
-                    </div>
-                    <div className="att-roster-content">
-                      <span className="att-roster-sub">WEEKLY OFFS</span>
-                      <strong className="att-roster-val">{weeklyOffLabels.join(", ")}</strong>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
+            <div className="att-cal-nav">
+              <button
+                type="button"
+                className="att-cal-today-btn"
+                onClick={() => {
+                  setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
+                }}
+              >
+                Today
+              </button>
+              {calMonth.year === now.getFullYear() && calMonth.month === now.getMonth() ? null : (
+                <button
+                  type="button"
+                  className="att-cal-nav-btn att-cal-reset-btn"
+                  aria-label="Back to the current month"
+                  title="Current month"
+                  onClick={() => {
+                    setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
+                  }}
+                >
+                  <RotateCcw size={14} strokeWidth={2.2} aria-hidden />
+                </button>
+              )}
+              <button
+                type="button"
+                className="att-cal-nav-btn"
+                aria-label="Previous month"
+                onClick={() =>
+                  setCalMonth((c) => {
+                    const d = new Date(c.year, c.month - 1, 1);
+                    return { year: d.getFullYear(), month: d.getMonth() };
+                  })
+                }
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="att-cal-nav-btn"
+                aria-label="Next month"
+                onClick={() =>
+                  setCalMonth((c) => {
+                    const d = new Date(c.year, c.month + 1, 1);
+                    return { year: d.getFullYear(), month: d.getMonth() };
+                  })
+                }
+              >
+                ›
+              </button>
             </div>
           </div>
 
-          {/* Attendance History Card & Table */}
-          <section className="att-history-card">
-            <div className="att-history-header-row">
-              <h3>Attendance history</h3>
-              <div className="att-filters-group">
-                <div className="att-filter-pill-field">
-                  <span className="att-filter-pill-label">From:</span>
-                  <input
-                    type="date"
-                    className="att-filter-pill-date"
-                    value={filters.from}
-                    onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
-                    aria-label="From"
-                  />
-                </div>
-
-                <div className="att-filter-pill-field">
-                  <span className="att-filter-pill-label">To:</span>
-                  <input
-                    type="date"
-                    className="att-filter-pill-date"
-                    value={filters.to}
-                    onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
-                    aria-label="To"
-                  />
-                </div>
-
-                <select
-                  className="att-filter-dropdown"
-                  value={filters.status}
-                  onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
-                  aria-label="Status"
-                >
-                  <option value="">Status: All</option>
-                  {ATTENDANCE_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {statusLabel(s)}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  className="att-filter-dropdown"
-                  value={filters.shiftTypeId}
-                  onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
-                  aria-label="Shift"
-                >
-                  <option value="">Shift: All</option>
-                  {shifts.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+          <div className="att-cal-grid-new">
+            {/* Weekday column headers */}
+            {["S", "M", "T", "W", "T", "F", "S"].map((dow, idx) => (
+              <div key={`dow-${idx}`} className="att-cal-dow">
+                {dow}
               </div>
+            ))}
+
+            {/* Previous month padding days */}
+            {Array.from({ length: firstWeekday }).map((_, i) => {
+              const dayNum = prevMonthDaysCount - firstWeekday + 1 + i;
+              return (
+                <div key={`prev-${dayNum}`} className="att-cal-cell is-other-month">
+                  <span>{dayNum}</span>
+                </div>
+              );
+            })}
+
+            {/* Current month days */}
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const day = i + 1;
+              const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+              const rec = monthRecordsByDate.get(iso);
+              const isToday = iso === todayKey;
+              const weekday = new Date(calMonth.year, calMonth.month, day).getDay();
+              const isWeeklyOff =
+                workingDays.length > 0
+                  ? !workingDays.includes(weekday) || rec?.status === "weekly_off"
+                  : rec?.status === "weekly_off";
+              const isHoliday = holidayDateSet.has(iso) || rec?.status === "holiday";
+              const isLeave = rec?.status === "on_leave" || rec?.status === "leave";
+              const mark = isHoliday
+                ? "is-holiday"
+                : isWeeklyOff
+                  ? "is-weekly-off"
+                  : isLeave
+                    ? "is-leave"
+                    : "";
+
+              return (
+                <div
+                  key={iso}
+                  className={`att-cal-cell${mark ? ` ${mark}` : ""}${isToday ? " is-today" : ""}`}
+                >
+                  <span>{day}</span>
+                </div>
+              );
+            })}
+
+            {/* Next month padding days to complete grid */}
+            {Array.from({
+              length: (7 - ((firstWeekday + daysInMonth) % 7)) % 7,
+            }).map((_, i) => (
+              <div key={`next-${i + 1}`} className="att-cal-cell is-other-month">
+                <span>{i + 1}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="att-cal-legend-row">
+            <span className="att-legend-item">
+              <span className="att-legend-mark is-leave" /> Leave
+            </span>
+            <span className="att-legend-item">
+              <span className="att-legend-mark is-holiday" /> Holiday
+            </span>
+            <span className="att-legend-item">
+              <span className="att-legend-mark is-off" /> Weekly Off
+            </span>
+          </div>
+        </div>
+
+        {/* Shift stays here when leave is not on this page. Employees see leave details instead. */}
+        {canLeave ? (
+              <LeaveBalanceTable onApply={canLeave ? () => setApplyOpen(true) : undefined} />
+        ) : (
+          <div className="att-card-box">
+            <div className="att-roster-header">
+              <h3>Shift & roster</h3>
             </div>
+            <div className="att-roster-grid-layout">
+              {rosterShift ? (
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-blue">
+                    <Clock size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
+                    <strong className="att-roster-val">
+                      {`${rosterShift.name} (${rosterShift.startTime} – ${rosterShift.endTime})`}
+                    </strong>
+                  </div>
+                </div>
+              ) : (
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-blue">
+                    <Clock size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
+                    <strong className="att-roster-val">No shift assigned.</strong>
+                  </div>
+                </div>
+              )}
 
-            {historyRecords.length ? (
-              <div className="att-table-container">
-                <table className="att-custom-table att-history-table">
-                  <thead>
-                    <tr>
-                      <th>DATE</th>
-                      <th>CHECK-IN</th>
-                      <th>CHECK-OUT</th>
-                      <th>TOTAL HOURS</th>
-                      <th>STATUS</th>
-                      <th>SHIFT</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historyRecords.map((row) => {
-                      const statusClass =
-                        row.status === "absent"
-                          ? ""
-                          : row.status === "present" ||
-                              row.status === "late" ||
-                              row.status === "half_day"
-                            ? "is-present"
-                            : row.status === "holiday"
-                              ? "is-holiday"
-                              : row.status === "weekly_off"
-                                ? "is-off"
-                                : "is-leave";
+              {workDayLabels.length ? (
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-green">
+                    <Calendar size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">WORK DAYS</span>
+                    <strong className="att-roster-val">{workDayLabels.join(", ")}</strong>
+                  </div>
+                </div>
+              ) : null}
 
-                      return (
-                        <tr key={row.id}>
-                          <td className="att-td-date">{formatWorkDate(row.workDate)}</td>
-                          <td>{formatTime(row.checkIn)}</td>
-                          <td>{formatTime(row.checkOut)}</td>
-                          <td>{formatHours(row, now.getTime())}</td>
-                          <td>
-                            {statusLabel(row.status) ? (
-                              <span className={`att-badge-pill ${statusClass}`}>
-                                {statusLabel(row.status)}
-                              </span>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                          <td>{row.shiftType?.name || row.shiftType?.code || "—"}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              {weeklyOffLabels.length ? (
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-green">
+                    <Calendar size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">WEEKLY OFFS</span>
+                    <strong className="att-roster-val">{weeklyOffLabels.join(", ")}</strong>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {canLeave ? null : (
+        <section className="att-history-card">
+          <div className="att-history-header-row">
+            <h3>Attendance history</h3>
+            <div className="att-filters-group">
+              <div className="att-filter-pill-field">
+                <span className="att-filter-pill-label">From:</span>
+                <input
+                  type="date"
+                  className="att-filter-pill-date"
+                  value={filters.from}
+                  onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                  aria-label="From"
+                />
               </div>
-            ) : (
-              <div className="att-empty-state">
-                <p className="att-empty-title">No attendance records yet</p>
-                <p className="att-empty-desc">
-                  Your check-in and check-out history for this period will show here after you punch
-                  for the day using the Check-In button above.
-                </p>
-              </div>
-            )}
-          </section>
 
-          {/* Attendance regularization is not in use yet. */}
-        </>
+              <div className="att-filter-pill-field">
+                <span className="att-filter-pill-label">To:</span>
+                <input
+                  type="date"
+                  className="att-filter-pill-date"
+                  value={filters.to}
+                  onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                  aria-label="To"
+                />
+              </div>
+
+              <select
+                className="att-filter-dropdown"
+                value={filters.status}
+                onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
+                aria-label="Status"
+              >
+                <option value="">Status: All</option>
+                {ATTENDANCE_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {statusLabel(s)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="att-filter-dropdown"
+                value={filters.shiftTypeId}
+                onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
+                aria-label="Shift"
+              >
+                <option value="">Shift: All</option>
+                {shifts.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {historyRecords.length ? (
+            <div className="att-table-container">
+              <table className="att-custom-table att-history-table">
+                <thead>
+                  <tr>
+                    <th>DATE</th>
+                    <th>CHECK-IN</th>
+                    <th>CHECK-OUT</th>
+                    <th>TOTAL HOURS</th>
+                    <th>STATUS</th>
+                    <th>SHIFT</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historyRecords.map((row) => {
+                    const statusClass =
+                      row.status === "absent"
+                        ? ""
+                        : row.status === "present" ||
+                            row.status === "late" ||
+                            row.status === "half_day"
+                          ? "is-present"
+                          : row.status === "holiday"
+                            ? "is-holiday"
+                            : row.status === "weekly_off"
+                              ? "is-off"
+                              : "is-leave";
+
+                    return (
+                      <tr key={row.id}>
+                        <td className="att-td-date">{formatWorkDate(row.workDate)}</td>
+                        <td>{formatTime(row.checkIn)}</td>
+                        <td>{formatTime(row.checkOut)}</td>
+                        <td>{formatHours(row, now.getTime())}</td>
+                        <td>
+                          {statusLabel(row.status) ? (
+                            <span className={`att-badge-pill ${statusClass}`}>
+                              {statusLabel(row.status)}
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td>{row.shiftType?.name || row.shiftType?.code || "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="att-empty-state">
+              <p className="att-empty-title">No attendance records yet</p>
+              <p className="att-empty-desc">
+                Your check-in and check-out history for this period will show here after you punch
+                for the day using the Check-In button above.
+              </p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Attendance regularization is not in use yet. */}
+
+      {canLeave ? (
+        <OrgMyLeavePage
+          permissions={permissions}
+          isEmployed={isEmployed}
+          embedded
+          combined
+          initialApplyOpen={applyOpen}
+          onClearInitialApply={() => setApplyOpen(false)}
+        />
       ) : null}
     </div>
   );

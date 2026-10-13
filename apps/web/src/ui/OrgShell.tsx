@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -356,6 +356,8 @@ export default function OrgShell({
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);
+  const [hoverGroup, setHoverGroup] = useState<string | null>(null);
+  const hoverTimer = useRef<number | null>(null);
 
   useEffect(() => {
     // const onTheme = () => setThemePref(readThemePreference());
@@ -507,6 +509,17 @@ export default function OrgShell({
     });
   }, [focusedGroupId, location.pathname, location.search, navBlocks]);
 
+  const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
+
+  const clearHoverTimer = () => {
+    if (hoverTimer.current !== null) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+  };
+
+  useEffect(() => () => clearHoverTimer(), []);
+
   const renderItem = (
     item: NavItem,
     groupId: string | null = null,
@@ -514,19 +527,40 @@ export default function OrgShell({
   ): ReactNode => {
     if (item.kind === "link") return renderLink(item, groupId, blockId);
     const open = Boolean(openGroups[item.id]);
+    const current = groupIsCurrent(item);
+    const hovering = hoverGroup === item.id;
     const Icon = iconFor(item.id);
     return (
-      <div key={item.id} className={`workspace-nav-nest${open ? " is-open" : ""}`}>
+      <div
+        key={item.id}
+        className={`workspace-nav-nest${open ? " is-open" : ""}${current ? " is-current" : ""}${
+          hovering ? " is-hover" : ""
+        }`}
+        onMouseEnter={() => {
+          if (!hoverNav()) return;
+          clearHoverTimer();
+          hoverTimer.current = window.setTimeout(() => setHoverGroup(item.id), 300);
+        }}
+        onMouseLeave={() => {
+          if (!hoverNav()) return;
+          clearHoverTimer();
+          setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+        }}
+      >
         <button
           type="button"
-          className={`workspace-nav-link workspace-nav-toggle${open ? " is-open" : ""}`}
-          aria-expanded={open}
+          className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
+            open || current || hovering ? " is-open" : ""
+          }`}
+          aria-expanded={hovering || open || current}
+          aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
           onClick={() => {
-            setOpenGroups((current) =>
-              current[item.id]
-                ? { ...current, [item.id]: false }
-                : withOppositeClosed(item.id, current),
+            if (hoverNav()) return;
+            setOpenGroups((currentGroups) =>
+              currentGroups[item.id]
+                ? { ...currentGroups, [item.id]: false }
+                : withOppositeClosed(item.id, currentGroups),
             );
           }}
         >
@@ -534,9 +568,13 @@ export default function OrgShell({
           <span>{item.label}</span>
           <ChevronDown size={14} strokeWidth={2.2} className="workspace-nav-chevron" aria-hidden />
         </button>
-        {open && item.children.length ? (
+        {item.children.length ? (
           <div className="workspace-nav-children">
-            {item.children.map((child) => renderItem(child, item.id, blockId))}
+            <div className="workspace-nav-pop">
+              <div className="workspace-nav-pop-card">
+                {item.children.map((child) => renderItem(child, item.id, blockId))}
+              </div>
+            </div>
           </div>
         ) : null}
       </div>
