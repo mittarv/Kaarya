@@ -1,18 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  Award,
   Banknote,
-  Briefcase,
-  Calendar,
+  CalendarCheck,
   CalendarDays,
   ChevronRight,
-  FileText,
-  Gift,
+  ClipboardList,
   LogIn,
   LogOut,
   Mail,
-  Users,
+  User,
+  Zap,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { openAttendanceSegment, todayInTimeZone } from "../lib/attendance-time";
@@ -21,7 +19,7 @@ import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import type { AttendanceRecord, OrgSetupProgress, Workspace } from "../lib/types";
+import type { AttendanceRecord, LeaveBalance, LeaveRequest, OrgSetupProgress, Workspace } from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
@@ -29,7 +27,7 @@ import { PersonAvatar } from "../ui/PersonAvatar";
 const formatHire = (iso: string | null | undefined) => {
   if (!iso) return "—";
   const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "numeric" });
+  return d.toLocaleDateString(undefined, { day: "2-digit", month: "long", year: "numeric" });
 };
 
 type SelfProfileLite = {
@@ -48,15 +46,6 @@ type DashHoliday = { id: string; name: string; date: string; holidayType: string
 
 type DashText = { id: string; text: string };
 
-const holidayKind = (holidayType: string) => {
-  const typeLower = (holidayType || "").toLowerCase();
-  if (typeLower === "mandatory") return "Mandatory";
-  if (typeLower === "regional") return "Regional";
-  if (typeLower.includes("public")) return "Public";
-  if (typeLower === "optional") return "Optional";
-  return "Company";
-};
-
 type DashPerson = { membershipId: string; name: string; label: string; month?: number };
 
 type DashHome = {
@@ -70,37 +59,27 @@ type DashHome = {
   employees: { total: number; series: Array<{ name: string; count: number }> };
 };
 
-const TYPE_TONES = ["navy", "teal", "magenta", "amber", "violet"] as const;
-
-const toneFor = (index: number) => TYPE_TONES[index % TYPE_TONES.length]!;
-
-/** Integer ticks from the top of the scale down to zero, with no repeated labels. */
-const axisTicks = (max: number) => {
-  const top = Math.max(1, max);
-  if (top <= 5) {
-    return Array.from({ length: top + 1 }, (_, index) => top - index);
-  }
-  const rough = top / 4;
-  const magnitude = 10 ** Math.floor(Math.log10(rough));
-  const residual = rough / magnitude;
-  const step =
-    residual <= 1
-      ? magnitude
-      : residual <= 2
-        ? 2 * magnitude
-        : residual <= 5
-          ? 5 * magnitude
-          : 10 * magnitude;
-  const ceiling = Math.ceil(top / step) * step;
-  const ticks: number[] = [];
-  for (let value = ceiling; value >= 0; value -= step) ticks.push(value);
-  return ticks;
-};
-
 const formatLeaveDate = (iso: string) => {
   const parsed = new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return iso;
   return parsed.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+};
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
+const holidayParts = (iso: string) => {
+  const parsed = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return { month: "", day: "" };
+  return {
+    month: parsed.toLocaleDateString(undefined, { month: "short" }).toUpperCase(),
+    day: String(parsed.getDate()),
+  };
 };
 
 function DashAlert({
@@ -132,7 +111,6 @@ function DashAlert({
 export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
   const location = useLocation();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
-  const permissions = workspace.permissions || [];
   const isEmployed = workspace.isEmployed !== false;
   // Setup alerts belong on Admin Overview only — never on employee My Space.
   const seesSetup = false;
@@ -181,7 +159,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         </header>
       )}
 
-      {isEmployed ? <KnowledgeMySpaceAlerts slug={slug} permissions={permissions} /> : null}
       <EmployeeDashboard
         slug={slug}
         showProfile={isEmployed}
@@ -196,98 +173,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           progress={setup}
           visibleSteps={setup.steps.filter((step) => !step.complete)}
           onDismissStep={() => undefined}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissions: string[] }) {
-  const canPolicies = permissions.includes("knowledge.view");
-  const canAnnouncements = permissions.includes("announcements.view");
-  const [pendingAcks, setPendingAcks] = useState(0);
-  const [unread, setUnread] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        if (canPolicies) {
-          const [list, mine] = await Promise.all([
-            api<{
-              success: true;
-              data: Array<{
-                currentVersionId: string | null;
-                currentVersion?: { requiresAcknowledgement: boolean; status: string } | null;
-                acknowledged?: boolean;
-              }>;
-              summary?: { pending: number; total: number; acknowledged: number };
-            }>("/api/org/company-policies"),
-            api<{
-              success: true;
-              data: Array<{ policyVersionId: string; status: string }>;
-            }>("/api/org/company-policies/me/acknowledgements"),
-          ]);
-          if (cancelled) return;
-          const acked = new Set(
-            mine.data
-              .filter((row) => row.status === "acknowledged")
-              .map((row) => row.policyVersionId),
-          );
-          const pending =
-            list.summary?.pending ??
-            list.data.filter((policy) => {
-              const version = policy.currentVersion;
-              return (
-                Boolean(policy.currentVersionId) &&
-                version?.requiresAcknowledgement &&
-                version.status === "published" &&
-                !policy.acknowledged &&
-                !acked.has(policy.currentVersionId!)
-              );
-            }).length;
-          setPendingAcks(pending);
-        }
-        if (canAnnouncements) {
-          const count = await api<{ success: true; data: { unread: number } }>(
-            "/api/org/announcements/unread-count",
-          );
-          if (!cancelled) setUnread(count.data.unread);
-        }
-      } catch {
-        /* My Space alerts are best-effort */
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [canPolicies, canAnnouncements]);
-
-  if (!pendingAcks && !unread) return null;
-
-  return (
-    <div className="myspace-knowledge-alerts" aria-label="Company updates">
-      {pendingAcks > 0 ? (
-        <DashAlert
-          label="Policy acknowledgements"
-          title={`${pendingAcks} policy acknowledgement${pendingAcks === 1 ? "" : "s"} pending`}
-          text="Read each required policy and confirm you understand it."
-          action={{
-            label: "Review policies",
-            to: rewriteNavRoute(slug, "/app/knowledge?tab=policies"),
-          }}
-        />
-      ) : null}
-      {unread > 0 ? (
-        <DashAlert
-          label="Unread announcements"
-          title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
-          text="Stay up to date with company notices targeted to you."
-          action={{
-            label: "Open announcements",
-            to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
-          }}
         />
       ) : null}
     </div>
@@ -310,6 +195,11 @@ function EmployeeDashboard({
   const [homeError, setHomeError] = useState("");
   const [holidays, setHolidays] = useState<DashHoliday[]>([]);
   const [loadingHolidays, setLoadingHolidays] = useState(true);
+  const [stats, setStats] = useState({
+    leaveDays: null as number | null,
+    attendancePct: null as number | null,
+    pendingRequests: 0,
+  });
   const anniversaryMonth = new Date().getMonth() + 1;
 
   useEffect(() => {
@@ -399,6 +289,48 @@ function EmployeeDashboard({
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const from = `${now.getFullYear()}-${month}-01`;
+    const to = `${now.getFullYear()}-${month}-${String(now.getDate()).padStart(2, "0")}`;
+    void Promise.all([
+      api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
+        success: true as const,
+        data: [] as LeaveBalance[],
+      })),
+      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true").catch(
+        () => ({ success: true as const, data: [] as LeaveRequest[] }),
+      ),
+      api<{ success: true; data: AttendanceRecord[] }>(
+        `/api/org/attendance/me?perPage=100&from=${from}&to=${to}`,
+      ).catch(() => ({ success: true as const, data: [] as AttendanceRecord[] })),
+    ]).then(([balances, requests, attendance]) => {
+      if (cancelled) return;
+      const leaveDays = balances.data.reduce(
+        (sum, row) => sum + Number.parseFloat(row.available ?? row.balance ?? "0"),
+        0,
+      );
+      const counted = attendance.data.filter(
+        (row) => !["holiday", "week_off", "weekly_off"].includes(row.status),
+      );
+      const present = counted.filter(
+        (row) =>
+          ["present", "late", "half_day", "work_from_home"].includes(row.status) ||
+          Boolean(row.checkIn),
+      );
+      setStats({
+        leaveDays: Number.isFinite(leaveDays) ? leaveDays : null,
+        attendancePct: counted.length ? Math.round((present.length / counted.length) * 100) : null,
+        pendingRequests: requests.data.filter((row) => row.status === "pending").length,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const user = readUser();
   const orgName = user?.memberships?.find((item) => item.organization.slug === slug)?.organization
     .name;
@@ -411,24 +343,32 @@ function EmployeeDashboard({
   const weekLeave = [...(home?.onLeave ?? [])].sort((a, b) =>
     a.date === b.date ? a.name.localeCompare(b.name) : a.date.localeCompare(b.date),
   );
-  const anniversaryRows = (home?.anniversaries ?? []).filter(
-    (row) => row.month === anniversaryMonth,
-  );
-  const series = (home?.employees.series ?? []).filter((item) => {
-    const lower = item.name.trim().toLowerCase();
-    return lower !== "user" && lower !== "employee";
-  });
-  const chartMax = Math.max(0, ...series.map((item) => item.count));
-  const ticks = useMemo(() => axisTicks(chartMax), [chartMax]);
-  const axisTop = ticks[0] ?? 1;
+  const leavePeople = [...weekLeave.reduce((map, row) => {
+    const current = map.get(row.name);
+    if (!current || row.date < current) map.set(row.name, row.date);
+    return map;
+  }, new Map<string, string>())].map(([name, date]) => ({ name, date }));
+
+  const leaveLabel =
+    stats.leaveDays === null
+      ? "—"
+      : Number.isInteger(stats.leaveDays)
+        ? String(stats.leaveDays)
+        : stats.leaveDays.toFixed(1);
+  const displayName =
+    [profile?.firstName || user?.firstName, profile?.lastName || user?.lastName]
+      .filter(Boolean)
+      .join(" ") || "Admin";
 
   const loadingBoard = loadingHome || loadingHolidays || (showProfile && loadingProfile);
 
   return (
-    <div className="dash-home">
+    <div className="dash-home bolt-dash">
       <header className="dash-top">
         <div>
-          <h1 className="dash-title">Welcome, {welcomeName}!</h1>
+          <h1 className="dash-title">
+            Welcome, <span className="dash-title-name">{welcomeName}</span>!
+          </h1>
         </div>
         {showProfile ? (
           <DashboardPunchCard timeZone={activeMembership(readUser())?.organization.timezone} />
@@ -444,288 +384,203 @@ function EmployeeDashboard({
       {loadingBoard ? (
         <LoadingMark label="Loading dashboard" />
       ) : (
-      <div className="dash-board">
-        <section className="dash-card dash-leave">
-          <div className="dash-leave-head">
-            <div>
-              <h2 className="dash-leave-title">On Leave This Week</h2>
-              <span className="dash-leave-range">
-                {home?.week.range ? `(${home.week.range})` : ""}
-              </span>
-            </div>
-          </div>
-          {weekLeave.length ? (
-            <ul className="dash-leave-list">
-              {weekLeave.map((row, index) => (
-                <li key={`${row.date}-${row.name}-${index}`} className="dash-leave-item">
-                  <div className="dash-leave-avatar-placeholder">
-                    {row.name.slice(0, 2).toUpperCase()}
-                  </div>
-                  <span className="dash-leave-name">{row.name}</span>
-                  <span className="dash-leave-date">{formatLeaveDate(row.date)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="dash-leave-empty-wrap">
-              <div className="dash-leave-empty-icon-box">
-                <Calendar size={32} />
-              </div>
-              <strong className="dash-leave-empty-title">No employees on leave this week.</strong>
-              <span className="dash-leave-empty-sub">Enjoy a productive week!</span>
-            </div>
-          )}
-        </section>
-
-        <section className="dash-card dash-holidays">
-          <div className="dash-card-head">
-            <h2>Upcoming Holidays</h2>
-          </div>
-          {holidays.length ? (
-            <ul className="dash-holiday-list">
-              {holidays.map((holiday) => (
-                <li key={holiday.id} className="dash-holiday-item">
-                  <span className="dash-holiday-date">{formatLeaveDate(holiday.date)}</span>
-                  <span className="dash-holiday-copy">
-                    <strong>{holiday.name}</strong>
-                    <small>{holidayKind(holiday.holidayType)}</small>
+        <div className="bolt-layout">
+          <div className="bolt-main">
+            <div className="bolt-kpis">
+              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
+                <span className="bolt-kpi-top">
+                  <span className="bolt-kpi-icon" aria-hidden>
+                    <CalendarDays size={18} />
                   </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="dash-empty">No upcoming holidays.</p>
-          )}
-        </section>
-
-        <section className="dash-card dash-actions">
-          <div className="dash-card-head">
-            <h2>Quick Actions</h2>
-          </div>
-          <div className="dash-action-list">
-            <Link className="dash-action" to={rewriteNavRoute(slug, "/app/time-leave?apply=1")}>
-              <span className="dash-action-icon" aria-hidden>
-                <CalendarDays size={18} />
-              </span>
-              <span className="dash-action-copy">
-                <strong>Apply for Leave</strong>
-                <small>Submit a new leave request</small>
-              </span>
-              <ChevronRight size={16} aria-hidden />
-            </Link>
-            <Link className="dash-action" to={rewriteNavRoute(slug, "/app/compensation")}>
-              <span className="dash-action-icon" aria-hidden>
-                <Banknote size={18} />
-              </span>
-              <span className="dash-action-copy">
-                <strong>View Payslips</strong>
-                <small>Access your salary slips</small>
-              </span>
-              <ChevronRight size={16} aria-hidden />
-            </Link>
-          </div>
-        </section>
-
-        {/* Column 3 - Card: My Profile */}
-        <section className="dash-card dash-profile-card">
-          <h2 className="dash-profile-card-title">My Profile</h2>
-          <>
-              <div className="dash-profile-top">
-                <PersonAvatar
-                  firstName={profile?.firstName || user?.firstName}
-                  lastName={profile?.lastName || user?.lastName}
-                  email={profile?.email || user?.email}
-                  avatarUrl={profile?.avatarUrl}
-                  size="lg"
-                />
-                <strong className="dash-profile-name">
-                  {[profile?.firstName || user?.firstName, profile?.lastName || user?.lastName]
-                    .filter(Boolean)
-                    .join(" ") || "Admin"}
+                  <span className="bolt-kpi-label">Leave balance</span>
+                  <ChevronRight size={16} />
+                </span>
+                <strong>
+                  {leaveLabel} <small>days available</small>
                 </strong>
-                {showProfile && profile?.designation?.name ? (
-                  <span className="dash-profile-role">{profile.designation.name}</span>
-                ) : null}
-                {showProfile ? (
-                  <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/profile")}>
-                    View Profile
-                  </Link>
-                ) : (
-                  <>
-                    <span className="dash-profile-role">{roleLabel}</span>
-                    <Link className="dash-profile-btn" to={rewriteNavRoute(slug, "/app/people")}>
-                      Onboard as an employee
-                    </Link>
-                  </>
-                )}
-              </div>
-              <dl className="dash-profile-meta">
-                <div className="dash-profile-meta-row">
-                  <Mail size={16} className="dash-meta-icon" />
-                  <div>
-                    <dt>EMAIL</dt>
-                    <dd>{profile?.email || user?.email || "—"}</dd>
-                  </div>
-                </div>
-                {showProfile ? (
-                  <>
-                    <div className="dash-profile-meta-row">
-                      <Briefcase size={16} className="dash-meta-icon" />
-                      <div>
-                        <dt>LEVEL</dt>
-                        <dd>{profile?.salaryGrade?.name || "N/A"}</dd>
-                      </div>
-                    </div>
-                    <div className="dash-profile-meta-row">
-                      <Users size={16} className="dash-meta-icon" />
-                      <div>
-                        <dt>REPORTING MANAGER</dt>
-                        <dd>{profile?.reportsTo?.name || "—"}</dd>
-                      </div>
-                    </div>
-                    <div className="dash-profile-meta-row">
-                      <FileText size={16} className="dash-meta-icon" />
-                      <div>
-                        <dt>EMPLOYEE ID</dt>
-                        <dd>{profile?.employeeNumber || "—"}</dd>
-                      </div>
-                    </div>
-                    <div className="dash-profile-meta-row">
-                      <Calendar size={16} className="dash-meta-icon" />
-                      <div>
-                        <dt>HIRE DATE</dt>
-                        <dd>{formatHire(profile?.joinedOn)}</dd>
-                      </div>
-                    </div>
-                  </>
-                ) : null}
-              </dl>
-          </>
-        </section>
-
-        {/* Column 1 - Card 2: Birthdays */}
-        <section className="dash-card dash-birthdays">
-          <div className="dash-card-head">
-            <h2>Birthdays This Month</h2>
-          </div>
-          <ul className="dash-birthday-list">
-              {home?.birthdays.length ? (
-                home.birthdays.map((item, index) => (
-                  <li key={item.membershipId} className="dash-birthday-item">
-                    <div
-                      className={`dash-birthday-icon-box ${index % 2 === 0 ? "is-peach" : "is-blue"}`}
-                    >
-                      <Gift size={18} />
-                    </div>
-                    <div className="dash-birthday-info">
-                      <span className="dash-birthday-date">{item.label}</span>
-                      <strong className="dash-birthday-name">{item.name}</strong>
-                    </div>
-                  </li>
-                ))
-              ) : (
-                <li className="dash-empty">No birthdays this month.</li>
-              )}
-            </ul>
-        </section>
-
-        {/* Column 2 - Card 2: Employees by Employment Type */}
-        <section className="dash-card dash-chart">
-          <div className="dash-card-head">
-            <h2>Employees</h2>
-            <div className="dash-chart-pill">
-              <span>Employees</span>
-              <span className="dash-chart-sep" aria-hidden>
-                |
-              </span>
-              <strong>{home?.employees.total ?? 0}</strong>
+                <span>Across eligible leave types</span>
+              </Link>
+              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
+                <span className="bolt-kpi-top">
+                  <span className="bolt-kpi-icon" aria-hidden>
+                    <CalendarCheck size={18} />
+                  </span>
+                  <span className="bolt-kpi-label">Attendance</span>
+                  <ChevronRight size={16} />
+                </span>
+                <strong>
+                  {stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}
+                </strong>
+                <span>Attendance this month</span>
+              </Link>
+              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave?pane=requests")}>
+                <span className="bolt-kpi-top">
+                  <span className="bolt-kpi-icon" aria-hidden>
+                    <ClipboardList size={18} />
+                  </span>
+                  <span className="bolt-kpi-label">My pending requests</span>
+                  <ChevronRight size={16} />
+                </span>
+                <strong>
+                  {stats.pendingRequests} <small>pending</small>
+                </strong>
+                <span>Requests awaiting action</span>
+              </Link>
             </div>
-          </div>
-          <>
-              <div className="dash-chart-plot">
-                <div className="dash-chart-axis">
-                  {ticks.map((tick) => (
-                    <span key={tick}>{tick}</span>
-                  ))}
+
+            <section className="bolt-quick-block">
+              <div className="bolt-card-head">
+                <h2>
+                  <Zap size={16} aria-hidden /> Quick Actions
+                </h2>
+              </div>
+              <div className="bolt-quick">
+                <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/time-leave?apply=1")}>
+                  <span className="bolt-quick-icon" aria-hidden>
+                    <CalendarDays size={18} />
+                  </span>
+                  <span>
+                    <strong>Apply for Leave</strong>
+                    <small>Submit a new leave request</small>
+                  </span>
+                  <ChevronRight size={16} aria-hidden />
+                </Link>
+                <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/compensation")}>
+                  <span className="bolt-quick-icon" aria-hidden>
+                    <Banknote size={18} />
+                  </span>
+                  <span>
+                    <strong>View Payslips</strong>
+                    <small>Access your salary slips</small>
+                  </span>
+                  <ChevronRight size={16} aria-hidden />
+                </Link>
+              </div>
+            </section>
+
+            <div className="bolt-split">
+              <section className="bolt-card is-fixed">
+                <div className="bolt-card-head">
+                  <h2>On Leave This Week</h2>
+                  <Link to={rewriteNavRoute(slug, "/app/time-leave")}>View all</Link>
                 </div>
-                <div className="dash-bars">
-                  {series.map((item, index) => (
-                    <div
-                      key={item.name}
-                      className="dash-bar-col"
-                      title={`${item.name}: ${item.count}`}
-                    >
-                      <div className="dash-bar-track">
-                        <span className="dash-bar-tip" aria-hidden>
-                          {item.count}
+                {leavePeople.length ? (
+                  <ul className="bolt-rows">
+                    {leavePeople.slice(0, 5).map((row) => (
+                      <li key={row.name}>
+                        <span className="bolt-avatar" aria-hidden>
+                          {initials(row.name)}
                         </span>
-                        <span
-                          className={`dash-bar-fill is-${toneFor(index)}`}
-                          style={{ height: `${axisTop ? (item.count / axisTop) * 100 : 0}%` }}
-                          tabIndex={0}
-                          role="img"
-                          aria-label={`${item.name}: ${item.count}`}
-                          title={`${item.name}: ${item.count}`}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="dash-bar-labels">
-                  {series.map((item) => (
-                    <span key={item.name} className="dash-bar-label">
-                      {item.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <ul className="dash-chart-legend">
-                {series.map((item, index) => (
-                  <li key={item.name}>
-                    <span className={`is-${toneFor(index)}`} />
-                    {item.name}
-                  </li>
-                ))}
-              </ul>
-          </>
-        </section>
+                        <span>
+                          <strong>{row.name}</strong>
+                          <small>On leave</small>
+                        </span>
+                        <time>{formatLeaveDate(row.date)}</time>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="bolt-empty">No employees on leave this week.</p>
+                )}
+              </section>
 
-        {/* Column 1 - Card 3: Work Anniversaries */}
-        <section className="dash-card dash-anniversaries">
-          <div className="dash-card-head">
-            <h2>Work Anniversaries This Month</h2>
-          </div>
-          {anniversaryRows.length ? (
-            <ul className="dash-anniversary-list">
-              {anniversaryRows.map((item) => (
-                <li key={item.membershipId} className="dash-anniversary-item">
-                  <div className="dash-anniversary-icon-box is-green">
-                    <Award size={18} />
-                  </div>
-                  <div className="dash-anniversary-info">
-                    <span className="dash-anniversary-date">{item.label}</span>
-                    <strong className="dash-anniversary-name">{item.name}</strong>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="dash-anniversary-empty-row">
-              <div className="dash-anniversary-icon-box is-green">
-                <Award size={20} />
-              </div>
-              <div>
-                <strong className="dash-anniversary-empty-title">
-                  No work anniversaries this month.
-                </strong>
-                <p className="dash-anniversary-empty-sub">
-                  We'll notify you when team members reach their milestones.
-                </p>
-              </div>
+              <section className="bolt-card is-fixed">
+                <div className="bolt-card-head">
+                  <h2>Birthdays This Month</h2>
+                </div>
+                {home?.birthdays.length ? (
+                  <ul className="bolt-rows">
+                    {home.birthdays.slice(0, 5).map((item) => (
+                      <li key={item.membershipId}>
+                        <span className="bolt-avatar" aria-hidden>
+                          {initials(item.name)}
+                        </span>
+                        <span>
+                          <strong>{item.name}</strong>
+                        </span>
+                        <time>{item.label}</time>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="bolt-empty">No birthdays this month.</p>
+                )}
+              </section>
             </div>
-          )}
-        </section>
-      </div>
+
+            <section className="bolt-card is-fixed">
+              <div className="bolt-card-head">
+                <h2>Upcoming Holidays</h2>
+                <Link to={rewriteNavRoute(slug, "/app/time-leave?pane=holidays")}>View Calendar</Link>
+              </div>
+              {holidays.length ? (
+                <ul className="bolt-holidays">
+                  {holidays.slice(0, 4).map((holiday) => {
+                    const parts = holidayParts(holiday.date);
+                    return (
+                      <li key={holiday.id}>
+                        <span>
+                          {parts.month}
+                          <strong>{parts.day}</strong>
+                        </span>
+                        <em>{holiday.name}</em>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="bolt-empty">No upcoming holidays.</p>
+              )}
+            </section>
+          </div>
+
+          <aside className="bolt-side">
+            <div className="bolt-profile">
+              <PersonAvatar
+                firstName={profile?.firstName || user?.firstName}
+                lastName={profile?.lastName || user?.lastName}
+                email={profile?.email || user?.email}
+                avatarUrl={profile?.avatarUrl}
+                size="lg"
+              />
+              <strong className="bolt-profile-name">{displayName}</strong>
+              <span className="bolt-profile-role">
+                {showProfile ? profile?.designation?.name || roleLabel : roleLabel}
+              </span>
+              <Link className="bolt-profile-btn" to={rewriteNavRoute(slug, showProfile ? "/app/profile" : "/app/people")}>
+                <User size={14} aria-hidden />
+                {showProfile ? "View Profile" : "Onboard as an employee"}
+                <ChevronRight size={14} aria-hidden />
+              </Link>
+              <h3>Employee Information</h3>
+              <dl>
+                <div>
+                  <dt>Email</dt>
+                  <dd>
+                    <Mail size={14} aria-hidden />
+                    <span>{profile?.email || user?.email || "—"}</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Level</dt>
+                  <dd>{profile?.salaryGrade?.name || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Reporting Manager</dt>
+                  <dd>{profile?.reportsTo?.name || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Employee ID</dt>
+                  <dd>{profile?.employeeNumber || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Hire Date</dt>
+                  <dd>{formatHire(profile?.joinedOn)}</dd>
+                </div>
+              </dl>
+            </div>
+          </aside>
+        </div>
       )}
     </div>
   );
@@ -780,9 +635,7 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
     todayRecord?.workDate?.slice(0, 10) === todayInTimeZone(timeZone)
       ? openAttendanceSegment(todayRecord)
       : null;
-  const openSession = Boolean(open);
-  const checkedIn = openSession;
-  const checkedOut = !openSession && Boolean(todayRecord?.checkOut);
+  const checkedIn = Boolean(open);
   const statusText = open
     ? `In since ${new Date(open.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
     : todayRecord?.checkOut
@@ -791,24 +644,27 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
 
   return (
     <div className="dash-punch" aria-label="Daily attendance" title={statusText}>
-      <button
-        type="button"
-        className="dash-punch-btn is-checkin"
-        disabled={busy || checkedIn}
-        onClick={() => void punch("check_in")}
-      >
-        <LogIn size={16} aria-hidden />
-        <span>{busy && !checkedIn ? "Saving…" : "Check-In"}</span>
-      </button>
-      <button
-        type="button"
-        className="dash-punch-btn is-checkout"
-        disabled={busy || !checkedIn || checkedOut}
-        onClick={() => void punch("check_out")}
-      >
-        <LogOut size={16} aria-hidden />
-        <span>{busy && checkedIn && !checkedOut ? "Saving…" : "Check-Out"}</span>
-      </button>
+      {checkedIn ? (
+        <button
+          type="button"
+          className="dash-punch-btn is-checkout"
+          disabled={busy}
+          onClick={() => void punch("check_out")}
+        >
+          <LogOut size={16} aria-hidden />
+          <span>{busy ? "Saving…" : "Check-Out"}</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="dash-punch-btn is-checkin"
+          disabled={busy}
+          onClick={() => void punch("check_in")}
+        >
+          <LogIn size={16} aria-hidden />
+          <span>{busy ? "Saving…" : "Check-In"}</span>
+        </button>
+      )}
     </div>
   );
 }

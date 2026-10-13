@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpDown, CalendarOff, Palmtree, Plus, Search, X } from "lucide-react";
+import { ArrowUpDown, CalendarOff, Clock, FileText, Palmtree, Plus, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
@@ -11,7 +11,8 @@ import {
   resolveSelectedLeaveType,
   withdrawDialogCopy,
 } from "../lib/leave";
-import type { LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from "../lib/types";
+import type { CompOffSummary, LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from "../lib/types";
+import CompOffRequestModal from "../ui/CompOffRequestModal";
 import CompOffSummaryCard from "../ui/CompOffSummaryCard";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveApplySummary from "../ui/LeaveApplySummary";
@@ -616,7 +617,7 @@ export default function OrgMyLeavePage({
       ) : null}
 
       {/* Middle Row: Leave History (Left 65%) + Leave Policy (Right 35%) */}
-      {showRequests ? (
+      {showRequests && !combined ? (
         <section className={combined ? "la-history-comp-row" : "la-middle-row"}>
           {/* Left: Leave History Card */}
           <div className="att-history-card">
@@ -1328,54 +1329,89 @@ export default function OrgMyLeavePage({
   );
 }
 
+const LEAVE_TONES = ["#1d4ed8", "#c2410c", "#6d28d9", "#047857", "#b45309", "#0f766e"];
+
+const balanceDays = (row: LeaveBalance) => {
+  const num = Number.parseFloat(row.available ?? row.balance ?? "0");
+  if (Number.isNaN(num)) return "0 days";
+  const text = Number.isInteger(num) ? String(num) : num.toFixed(1);
+  return `${text} ${num === 1 ? "day" : "days"}`;
+};
+
 export function LeaveBalanceTable({ onApply }: { onApply?: () => void }) {
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
+  const [comp, setComp] = useState<CompOffSummary | null>(null);
+  const [compOpen, setCompOpen] = useState(false);
 
   useEffect(() => {
     void api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances")
       .then((body) => setBalances(body.data))
       .catch(() => setBalances([]));
+    void api<{ success: true; data: CompOffSummary }>("/api/org/leave/comp-off/summary")
+      .then((body) => setComp(body.data))
+      .catch(() => setComp({ enabled: false }));
   }, []);
 
   return (
-    <div className="att-card-box att-leave-details">
-      <div className="att-leave-details-head">
-        <h3>Leave details</h3>
-        {onApply ? (
-          <button type="button" className="la-btn-primary" onClick={onApply}>
-            <Plus size={16} strokeWidth={2.4} aria-hidden />
-            <span>Apply for a leave</span>
-          </button>
-        ) : null}
+    <div className="att-card-box att-leave-details lb-balance">
+      <div className="lb-head">
+        <h3>Your Leave Balance</h3>
+        <p>Available balances for the current leave year.</p>
       </div>
       {balances === null ? (
         <LoadingMark label="Loading leave" />
       ) : balances.length ? (
-        <div className="att-table-container">
-          <table className="att-custom-table">
-            <thead>
-              <tr>
-                <th>Leave type</th>
-                <th>Available</th>
-                <th>Used</th>
-                <th>Pending</th>
-              </tr>
-            </thead>
-            <tbody>
-              {balances.map((row) => (
-                <tr key={row.leaveTypeId}>
-                  <td className="att-td-date">{row.leaveTypeName}</td>
-                  <td>{formatDays(row.available ?? row.balance ?? "0")}</td>
-                  <td>{formatDays(row.used ?? "0")}</td>
-                  <td>{formatDays(row.pending ?? "0")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="lb-rows">
+          {balances.map((row, index) => {
+            const unpaid = row.paid === false && !row.compOff;
+            return (
+              <li key={row.leaveTypeId}>
+                <span>
+                  <strong style={{ color: LEAVE_TONES[index % LEAVE_TONES.length] }}>
+                    {row.leaveTypeName}
+                  </strong>
+                  <small>
+                    {unpaid ? "Not applicable to paid balance" : `Available: ${balanceDays(row)}`}
+                  </small>
+                </span>
+                {unpaid ? null : <b>{balanceDays(row)}</b>}
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <p className="att-leave-details-empty">No leave balances are available yet.</p>
       )}
+      <div className="lb-actions">
+        {onApply ? (
+          <button type="button" className="la-btn-primary lb-apply" onClick={onApply}>
+            <FileText size={16} aria-hidden />
+            <span>Apply for Leave</span>
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="lb-comp"
+          disabled={!comp?.enabled}
+          onClick={() => setCompOpen(true)}
+        >
+          <Clock size={16} aria-hidden />
+          <span>Apply Comp Off</span>
+        </button>
+      </div>
+      {comp?.enabled ? (
+        <CompOffRequestModal
+          open={compOpen}
+          validityDays={comp.leaveType.validityDays}
+          leaveTypeName={comp.leaveType.name}
+          onClose={() => setCompOpen(false)}
+          onSubmitted={() => {
+            void api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances")
+              .then((body) => setBalances(body.data))
+              .catch(() => undefined);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
