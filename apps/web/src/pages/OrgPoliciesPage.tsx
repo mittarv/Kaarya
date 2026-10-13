@@ -120,12 +120,13 @@ const holidayTypeMeta = (holidayType: string) => {
 const holidayDateParts = (isoDate: string) => {
   const date = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(date.getTime())) {
-    return { weekday: "", day: "", month: isoDate };
+    return { weekday: "", day: "", month: isoDate, year: "" };
   }
   return {
-    weekday: date.toLocaleDateString("en-US", { weekday: "short" }),
+    weekday: date.toLocaleDateString("en-US", { weekday: "long" }),
     day: String(date.getDate()),
     month: date.toLocaleDateString("en-US", { month: "short" }),
+    year: String(date.getFullYear()),
   };
 };
 
@@ -703,39 +704,43 @@ export default function OrgPoliciesPage({
           </header>
 
           {loading ? (
-            <PoliciesSkeleton columns={4} label="Loading holidays" />
-          ) : holidayMonths.length ? (
-            <div className="hol-months">
-              {holidayMonths.map((month) => (
-                <section key={month.key} className="hol-month">
-                  <header className="hol-month-head">
-                    <h2>{month.label}</h2>
-                    <span>
-                      {month.rows.length} {month.rows.length === 1 ? "holiday" : "holidays"}
-                    </span>
-                  </header>
-                  <ul className="hol-grid">
-                    {month.rows.map((row) => {
-                      const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
-                      const date = holidayDateParts(row.date);
-                      return (
-                        <li key={row.id} className="hol-row">
-                          <time className="hol-date" dateTime={row.date}>
-                            {date.weekday}, {date.day} {date.month}
+            <PoliciesSkeleton columns={5} label="Loading holidays" />
+          ) : flatEmployeeHolidays.length ? (
+            <div className="hol-table-wrap">
+              <table className="hol-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Day</th>
+                    <th>Holiday</th>
+                    <th>Calendar</th>
+                    <th>Type</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {flatEmployeeHolidays.map((row) => {
+                    const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
+                    const date = holidayDateParts(row.date);
+                    return (
+                      <tr key={row.id}>
+                        <td>
+                          <time dateTime={row.date}>
+                            {date.day} {date.month} {date.year}
                           </time>
-                          <div className="hol-copy">
-                            <strong>{row.name}</strong>
-                            <span className="hol-calendar">{row.calendarName || "Calendar"}</span>
-                          </div>
+                        </td>
+                        <td>{date.weekday}</td>
+                        <td className="is-strong">{row.name}</td>
+                        <td>{row.calendarName || "Calendar"}</td>
+                        <td>
                           <span className={`hol-type ${isPublic ? "is-public" : "is-company"}`}>
                             {typeLabel}
                           </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           ) : (
             <div className="policies-empty hol-empty">

@@ -5,8 +5,8 @@ import {
   Building2,
   CalendarDays,
   ChevronDown,
-  ChevronsLeft,
-  ChevronsRight,
+  ChevronLeft,
+  ChevronRight,
   Banknote,
   ClipboardList,
   Clock3,
@@ -167,7 +167,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   if (isEmployed && allows(permissions, "knowledge.view")) {
     entityChildren.push(link("policies", "Policies", path("knowledge")));
   }
-  const entityGroup = group("entity_policies_self", "Entity & Policies", entityChildren);
+  const entityGroup = group("entity_policies_self", "People & Policies", entityChildren);
   if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
@@ -357,6 +357,7 @@ export default function OrgShell({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);
   const [hoverGroup, setHoverGroup] = useState<string | null>(null);
+  const [flyoutBox, setFlyoutBox] = useState({ top: 0, left: 0 });
   const hoverTimer = useRef<number | null>(null);
 
   useEffect(() => {
@@ -396,7 +397,7 @@ export default function OrgShell({
   // };
   // const ThemeGlyph = themeResolved === "dark" ? Sun : Moon;
   const shownName = userName ? shortDisplayName(userName, orgName, userName) : userName;
-  const CollapseGlyph = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
+  const CollapseGlyph = sidebarCollapsed ? ChevronRight : ChevronLeft;
 
   const toggleSidebar = () => {
     setSidebarCollapsed((current) => {
@@ -419,16 +420,8 @@ export default function OrgShell({
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
           if (groupId) setNavFocus(groupId);
-          setOpenGroups((current) => {
-            const next = { ...current };
-            for (const block of navBlocks) {
-              if (block.id === blockId) continue;
-              for (const entry of block.items) {
-                if (entry.kind === "group") next[entry.id] = false;
-              }
-            }
-            return next;
-          });
+          setOpenGroups({});
+          setHoverGroup(null);
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
           }
@@ -467,47 +460,28 @@ export default function OrgShell({
     );
   };
 
-  const groupSide = (groupId: string) =>
-    navBlocks.find((block) =>
-      block.items.some((item) => item.kind === "group" && item.id === groupId),
-    )?.id ?? null;
-
-  const withOppositeClosed = (groupId: string, current: Record<string, boolean>) => {
-    const side = groupSide(groupId);
-    const next = { ...current, [groupId]: true };
-    if (!side) return next;
+  const onlyThisOpen = (groupId: string) => {
+    const next: Record<string, boolean> = {};
     for (const block of navBlocks) {
-      if (block.id === side) continue;
       for (const item of block.items) {
-        if (item.kind === "group") next[item.id] = false;
+        if (item.kind === "group") next[item.id] = item.id === groupId;
       }
     }
     return next;
   };
 
   useEffect(() => {
-    if (!focusedGroupId) return;
-    const side =
-      navBlocks.find((block) =>
-        block.items.some((item) => item.kind === "group" && item.id === focusedGroupId),
-      )?.id ?? null;
-    setOpenGroups((current) => {
-      const next = { ...current, [focusedGroupId]: true };
-      if (side) {
-        for (const block of navBlocks) {
-          if (block.id === side) continue;
-          for (const item of block.items) {
-            if (item.kind === "group") next[item.id] = false;
-          }
-        }
-      }
-      const keys = new Set([...Object.keys(current), ...Object.keys(next)]);
-      for (const key of keys) {
-        if (Boolean(current[key]) !== Boolean(next[key])) return next;
-      }
-      return current;
-    });
-  }, [focusedGroupId, location.pathname, location.search, navBlocks]);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const element = target instanceof Element ? target : target.parentElement;
+      if (element?.closest(".workspace-nav-nest")) return;
+      setOpenGroups({});
+      setHoverGroup(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
 
   const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
 
@@ -536,10 +510,15 @@ export default function OrgShell({
         className={`workspace-nav-nest${open ? " is-open" : ""}${current ? " is-current" : ""}${
           hovering ? " is-hover" : ""
         }`}
-        onMouseEnter={() => {
+        onMouseEnter={(event) => {
           if (!hoverNav()) return;
+          const rect = event.currentTarget.getBoundingClientRect();
           clearHoverTimer();
-          hoverTimer.current = window.setTimeout(() => setHoverGroup(item.id), 300);
+          hoverTimer.current = window.setTimeout(() => {
+            setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+            setHoverGroup(item.id);
+            setOpenGroups({});
+          }, 140);
         }}
         onMouseLeave={() => {
           if (!hoverNav()) return;
@@ -556,11 +535,10 @@ export default function OrgShell({
           aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
           onClick={() => {
-            if (hoverNav()) return;
+            clearHoverTimer();
+            setHoverGroup(null);
             setOpenGroups((currentGroups) =>
-              currentGroups[item.id]
-                ? { ...currentGroups, [item.id]: false }
-                : withOppositeClosed(item.id, currentGroups),
+              currentGroups[item.id] ? {} : onlyThisOpen(item.id),
             );
           }}
         >
@@ -569,7 +547,14 @@ export default function OrgShell({
           <ChevronDown size={14} strokeWidth={2.2} className="workspace-nav-chevron" aria-hidden />
         </button>
         {item.children.length ? (
-          <div className="workspace-nav-children">
+          <div
+            className="workspace-nav-children"
+            style={
+              sidebarCollapsed && hovering
+                ? { top: flyoutBox.top, left: flyoutBox.left }
+                : undefined
+            }
+          >
             <div className="workspace-nav-pop">
               <div className="workspace-nav-pop-card">
                 {item.children.map((child) => renderItem(child, item.id, blockId))}

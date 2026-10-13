@@ -3,7 +3,7 @@ import { buildColorScheme, DEFAULT_ORG_COLORS, isColorScheme, schemeToPicked } f
 import { defaultInstanceColorScheme } from "./instance-branding.js";
 
 describe("instance branding helpers", () => {
-  it("builds the default ink-and-cream scheme", () => {
+  it("builds the default karya blue scheme", () => {
     const scheme = defaultInstanceColorScheme();
     expect(isColorScheme(scheme)).toBe(true);
     expect(schemeToPicked(scheme)).toMatchObject(DEFAULT_ORG_COLORS);

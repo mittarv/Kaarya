@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Calendar, LogIn, LogOut, ArrowUpRight, RotateCcw } from "lucide-react";
+import { Clock, Calendar, LogIn, LogOut, ArrowUpRight } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
   attendanceWorkedMinutes,
@@ -481,8 +481,12 @@ export default function OrgMyAttendancePage({
         </div>
       ) : null}
 
-      {/* Hero Clock Card */}
-      <section className={`att-hero-card${canLeave ? " is-combined" : ""}`}>
+      <div className={canLeave ? "att-with-balance" : undefined}>
+      <div className="att-with-balance-main">
+
+      {/* Check-in lives on the dashboard. This greeting stays for attendance-only accounts. */}
+      {canLeave ? null : (
+      <section className="att-hero-card">
         <div className="att-hero-main">
           <span className="att-hero-eyebrow">
             {now
@@ -533,98 +537,38 @@ export default function OrgMyAttendancePage({
             </button>
           </div>
         </div>
-        {canLeave ? (
-          <div className="att-hero-side">
-            <div className="att-roster-grid-layout">
-              <div className="att-roster-item">
-                <div className="att-roster-icon is-blue">
-                  <Clock size={18} />
-                </div>
-                <div className="att-roster-content">
-                  <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
-                  <strong className="att-roster-val">
-                    {rosterShift
-                      ? `${rosterShift.name} (${rosterShift.startTime} – ${rosterShift.endTime})`
-                      : "No shift assigned."}
-                  </strong>
-                </div>
-              </div>
-              {workDayLabels.length ? (
-                <div className="att-roster-item">
-                  <div className="att-roster-icon is-green">
-                    <Calendar size={18} />
-                  </div>
-                  <div className="att-roster-content">
-                    <span className="att-roster-sub">WORK DAYS</span>
-                    <strong className="att-roster-val">{workDayLabels.join(", ")}</strong>
-                  </div>
-                </div>
-              ) : null}
-              {weeklyOffLabels.length ? (
-                <div className="att-roster-item">
-                  <div className="att-roster-icon is-green">
-                    <Calendar size={18} />
-                  </div>
-                  <div className="att-roster-content">
-                    <span className="att-roster-sub">WEEKLY OFFS</span>
-                    <strong className="att-roster-val">{weeklyOffLabels.join(", ")}</strong>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-            <div className="att-hero-stats">
-              <article className="att-glance-card">
-                <div className="att-glance-icon-box is-blue">
-                  <LogIn size={18} />
-                </div>
-                <div className="att-glance-copy">
-                  <span className="att-glance-label">Check-in</span>
-                  <strong className="att-glance-value">{formatTime(todayRecord?.checkIn)}</strong>
-                </div>
-              </article>
-              <article className="att-glance-card">
-                <div className="att-glance-icon-box is-purple">
-                  <LogOut size={18} />
-                </div>
-                <div className="att-glance-copy">
-                  <span className="att-glance-label">Check-out</span>
-                  <strong className="att-glance-value">{formatTime(todayRecord?.checkOut)}</strong>
-                </div>
-              </article>
-              <article className="att-glance-card">
-                <div className="att-glance-icon-box is-green">
-                  <Clock size={18} />
-                </div>
-                <div className="att-glance-copy">
-                  <span className="att-glance-label">Total hours</span>
-                  <strong className="att-glance-value">
-                    {formatHours(todayRecord, now.getTime())}
-                  </strong>
-                </div>
-              </article>
-              <article className="att-glance-card">
-                <div className="att-glance-icon-box is-amber">
-                  <ArrowUpRight size={18} />
-                </div>
-                <div className="att-glance-copy">
-                  <span className="att-glance-label">Late / Early</span>
-                  <strong className="att-glance-value">
-                    {todayRecord?.status === "late"
-                      ? "Late"
-                      : todayRecord?.checkIn
-                        ? "On time"
-                        : "--"}
-                  </strong>
-                </div>
-              </article>
-            </div>
-          </div>
-        ) : null}
       </section>
+      )}
 
-      {canLeave ? null : (
-        <section className="att-glance-section">
-          <h3 className="att-section-title">Today at a glance</h3>
+      <section className="att-glance-section">
+          <div className="att-glance-head">
+            <h3 className="att-section-title">Today at a glance</h3>
+            {canLeave ? (
+              <div className="att-hero-buttons">
+                {inProgress ? (
+                  <button
+                    type="button"
+                    className="att-btn-checkout"
+                    disabled={punchBusy || !isEmployed}
+                    onClick={() => void punch("check_out")}
+                  >
+                    <LogOut size={16} aria-hidden />
+                    <span>{punchBusy ? "Saving…" : "Check Out"}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="att-btn-checkin"
+                    disabled={punchBusy || !isEmployed}
+                    onClick={() => void punch("check_in")}
+                  >
+                    <LogIn size={16} aria-hidden />
+                    <span>{punchBusy ? "Saving…" : "Check In"}</span>
+                  </button>
+                )}
+              </div>
+            ) : null}
+          </div>
           <div className="att-glance-cards">
             <article className="att-glance-card">
               <div className="att-glance-icon-box is-blue">
@@ -674,8 +618,33 @@ export default function OrgMyAttendancePage({
               </div>
             </article>
           </div>
+          {canLeave && (workDayLabels.length || weeklyOffLabels.length) ? (
+            <div className="att-roster-grid-layout att-shift-footer">
+              {workDayLabels.length ? (
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-green">
+                    <Calendar size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">Work days</span>
+                    <strong className="att-roster-val">{workDayLabels.join(", ")}</strong>
+                  </div>
+                </div>
+              ) : null}
+              {weeklyOffLabels.length ? (
+                <div className="att-roster-item">
+                  <div className="att-roster-icon is-green">
+                    <Calendar size={18} />
+                  </div>
+                  <div className="att-roster-content">
+                    <span className="att-roster-sub">Weekly offs</span>
+                    <strong className="att-roster-val">{weeklyOffLabels.join(", ")}</strong>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </section>
-      )}
 
       {/* Today intervals if recorded */}
       {todayRecord && todayRecord.segments && todayRecord.segments.length > 1 ? (
@@ -727,7 +696,7 @@ export default function OrgMyAttendancePage({
       ) : null}
 
       {/* Middle Section: Calendar (Left) + Shift & Roster (Right) */}
-      <div className="att-middle-grid">
+      <div className={`att-middle-grid${canLeave ? " is-calendar-only" : ""}`}>
         {/* Monthly Calendar Card */}
         <div className={`att-card-box${calBusy ? " is-busy" : ""}`}>
           <div className="att-cal-header">
@@ -749,19 +718,6 @@ export default function OrgMyAttendancePage({
               >
                 Today
               </button>
-              {calMonth.year === now.getFullYear() && calMonth.month === now.getMonth() ? null : (
-                <button
-                  type="button"
-                  className="att-cal-nav-btn att-cal-reset-btn"
-                  aria-label="Back to the current month"
-                  title="Current month"
-                  onClick={() => {
-                    setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
-                  }}
-                >
-                  <RotateCcw size={14} strokeWidth={2.2} aria-hidden />
-                </button>
-              )}
               <button
                 type="button"
                 className="att-cal-nav-btn"
@@ -864,9 +820,7 @@ export default function OrgMyAttendancePage({
         </div>
 
         {/* Shift stays here when leave is not on this page. Employees see leave details instead. */}
-        {canLeave ? (
-              <LeaveBalanceTable onApply={canLeave ? () => setApplyOpen(true) : undefined} />
-        ) : (
+        {canLeave ? null : (
           <div className="att-card-box">
             <div className="att-roster-header">
               <h3>Shift & roster</h3>
@@ -924,8 +878,7 @@ export default function OrgMyAttendancePage({
         )}
       </div>
 
-      {canLeave ? null : (
-        <section className="att-history-card">
+      <section className="att-history-card">
           <div className="att-history-header-row">
             <h3>Attendance history</h3>
             <div className="att-filters-group">
@@ -964,20 +917,6 @@ export default function OrgMyAttendancePage({
                   </option>
                 ))}
               </select>
-
-              <select
-                className="att-filter-dropdown"
-                value={filters.shiftTypeId}
-                onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
-                aria-label="Shift"
-              >
-                <option value="">Shift: All</option>
-                {shifts.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
 
@@ -986,12 +925,11 @@ export default function OrgMyAttendancePage({
               <table className="att-custom-table att-history-table">
                 <thead>
                   <tr>
-                    <th>DATE</th>
-                    <th>CHECK-IN</th>
-                    <th>CHECK-OUT</th>
-                    <th>TOTAL HOURS</th>
-                    <th>STATUS</th>
-                    <th>SHIFT</th>
+                    <th>Date</th>
+                    <th>Check-in</th>
+                    <th>Check-out</th>
+                    <th>Total hours</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1024,7 +962,6 @@ export default function OrgMyAttendancePage({
                             "—"
                           )}
                         </td>
-                        <td>{row.shiftType?.name || row.shiftType?.code || "—"}</td>
                       </tr>
                     );
                   })}
@@ -1036,12 +973,11 @@ export default function OrgMyAttendancePage({
               <p className="att-empty-title">No attendance records yet</p>
               <p className="att-empty-desc">
                 Your check-in and check-out history for this period will show here after you punch
-                for the day using the Check-In button above.
+                for the day from the dashboard.
               </p>
             </div>
           )}
         </section>
-      )}
 
       {/* Attendance regularization is not in use yet. */}
 
@@ -1055,6 +991,11 @@ export default function OrgMyAttendancePage({
           onClearInitialApply={() => setApplyOpen(false)}
         />
       ) : null}
+      </div>
+      {canLeave ? (
+        <LeaveBalanceTable onApply={() => setApplyOpen(true)} />
+      ) : null}
+      </div>
     </div>
   );
 }
