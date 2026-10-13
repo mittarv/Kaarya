@@ -11,7 +11,13 @@ import {
   resolveSelectedLeaveType,
   withdrawDialogCopy,
 } from "../lib/leave";
-import type { CompOffSummary, LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from "../lib/types";
+import type {
+  CompOffSummary,
+  LeaveBalance,
+  LeavePreview,
+  LeaveRequest,
+  LeaveType,
+} from "../lib/types";
 import CompOffRequestModal from "../ui/CompOffRequestModal";
 import CompOffSummaryCard from "../ui/CompOffSummaryCard";
 import ConfirmDialog from "../ui/ConfirmDialog";

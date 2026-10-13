@@ -100,9 +100,7 @@ const optionLabel = (
 };
 
 function VerificationHint({ status }: { status: string | null | undefined }) {
-  const detail = status?.trim()
-    ? optionLabel(status, VERIFICATION_STATUS_OPTIONS)
-    : "Not provided";
+  const detail = status?.trim() ? optionLabel(status, VERIFICATION_STATUS_OPTIONS) : "Not provided";
   const text = `Verification status, ${detail === EMPTY_VALUE ? "Not provided" : detail}`;
   return (
     <span className="profile-verify-hint" tabIndex={0} data-tip={text} aria-label={text}>
