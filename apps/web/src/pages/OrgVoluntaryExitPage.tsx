@@ -278,9 +278,7 @@ export default function OrgVoluntaryExitPage() {
             <div>
               <dt>Proposed Last Working Day</dt>
               <dd style={{ fontWeight: 600 }}>
-                {activeCase.lastWorkingDay
-                  ? formatDmy(activeCase.lastWorkingDay)
-                  : "—"}
+                {activeCase.lastWorkingDay ? formatDmy(activeCase.lastWorkingDay) : "—"}
               </dd>
             </div>
             <div>
@@ -671,8 +669,8 @@ export default function OrgVoluntaryExitPage() {
                   }}
                 >
                   Are you sure you want to submit your voluntary resignation with proposed last
-                  working day <strong>{formatDmy(lastWorkingDay)}</strong>? Once
-                  submitted, an exit case will be opened and forwarded to HR and management.
+                  working day <strong>{formatDmy(lastWorkingDay)}</strong>? Once submitted, an exit
+                  case will be opened and forwarded to HR and management.
                 </p>
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
                   <Button type="button" variant="ghost" onClick={() => setConfirmOpen(false)}>
