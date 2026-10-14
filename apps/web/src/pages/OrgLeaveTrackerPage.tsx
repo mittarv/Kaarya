@@ -214,23 +214,27 @@ function LeaveCalendar({
           {cells.map((day, index) => {
             if (!day) return <span key={`pad-${index}`} className="lt-cal-day is-empty" />;
             const row = selected.cells.get(day);
-            const half =
-              row &&
-              ((day === row.startDate && row.startHalfDay) ||
-                (day === row.endDate && row.endHalfDay));
+            const halfPeriod = row
+              ? day === row.startDate && row.startHalfDay
+                ? row.startHalfDay
+                : day === row.endDate
+                  ? row.endHalfDay
+                  : null
+              : null;
+            const half = Boolean(halfPeriod);
             return row ? (
               <button
                 key={day}
                 type="button"
-                className={`lt-cal-day is-${row.status}${half ? " is-half" : ""} ${dayClass(day)}`}
+                className={`lt-cal-day is-${row.status}${half ? " is-half" : ""}${halfPeriod === "am" ? " is-half-am" : halfPeriod === "pm" ? " is-half-pm" : ""} ${dayClass(day)}`}
                 title={`${row.leaveType?.name ?? "Leave"} · ${formatRange(row.startDate, row.endDate)} · ${statusLabel(row.status)}`}
                 onClick={() => onSelect(row)}
               >
-                {Number(day.slice(8))}
+                <span>{Number(day.slice(8))}</span>
               </button>
             ) : (
               <span key={day} className={`lt-cal-day ${dayClass(day)}`}>
-                {Number(day.slice(8))}
+                <span>{Number(day.slice(8))}</span>
               </span>
             );
           })}
