@@ -143,6 +143,8 @@ const carryForwardLabel = (row: LeaveType) => {
   return typeof row.maxCarryForward === "number" ? `Yes (${row.maxCarryForward})` : "Yes";
 };
 
+const noticeDaysLabel = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
+
 export default function OrgPoliciesPage({
   permissions,
   view = "leaves",
@@ -491,7 +493,11 @@ export default function OrgPoliciesPage({
   };
 
   return (
-    <div className={`org-stack policies-page${embedded ? " is-embedded" : ""}`}>
+    <div
+      className={`org-stack policies-page${embedded ? " is-embedded" : ""}${
+        embedded && view === "configuration" ? " is-config" : ""
+      }`}
+    >
       {employeeHolidaysOnly ? null : embedded ? null : (
         <header className="policies-hero">
           <div className="policies-hero-icon" aria-hidden>
@@ -520,7 +526,48 @@ export default function OrgPoliciesPage({
         </header>
       )}
 
-      {employeeHolidaysOnly || visibleTabs.length <= 1 ? null : (
+      {embedded && view === "configuration" ? (
+        <header className="la-config-head">
+          <div>
+            <h2>Configuration</h2>
+            <p>Manage leave types and shift definitions for your organisation.</p>
+          </div>
+        </header>
+      ) : null}
+
+      {employeeHolidaysOnly ? null : embedded && view === "configuration" ? (
+        <div className="la-config-toolbar">
+          <div className="policies-tabs" role="tablist" aria-label="Configuration sections">
+            {visibleTabs.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  className={`policies-tab${tab === item.id ? " is-active" : ""}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  <Icon size={16} strokeWidth={2} aria-hidden />
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+          {tab === "leave" && canEdit ? (
+            <Button type="button" onClick={openCreateLeave}>
+              <Plus size={16} strokeWidth={2.2} aria-hidden />
+              Add Leave Type
+            </Button>
+          ) : tab === "shifts" && canEditShifts ? (
+            <Button type="button" onClick={openCreateShift}>
+              <Plus size={16} strokeWidth={2.2} aria-hidden />
+              Add Shift Type
+            </Button>
+          ) : null}
+        </div>
+      ) : visibleTabs.length <= 1 ? null : (
         <div className="policies-tabs" role="tablist" aria-label="Policies sections">
           {visibleTabs.map((item) => {
             const Icon = item.icon;
@@ -548,7 +595,7 @@ export default function OrgPoliciesPage({
               <h2>Leave types</h2>
               <span>{configuredLabel(leaveTypes.length)}</span>
             </div>
-            {canEdit ? (
+            {canEdit && !(embedded && view === "configuration") ? (
               <Button type="button" onClick={openCreateLeave}>
                 <Plus size={16} strokeWidth={2.2} aria-hidden />
                 Add leave type
@@ -562,12 +609,12 @@ export default function OrgPoliciesPage({
               <table className="data-table policies-table">
                 <thead>
                   <tr>
-                    <th>Name</th>
+                    <th>Leave type</th>
                     <th>Code</th>
-                    <th>Paid</th>
+                    <th>Paid / Unpaid</th>
                     <th className="is-numeric">Allowance</th>
-                    <th className="is-numeric">Min notice</th>
-                    <th className="is-numeric">Carry forward</th>
+                    <th className="is-numeric">Min. notice</th>
+                    <th className="is-numeric">Carry-forward</th>
                     <th>Status</th>
                     {canEdit ? <th className="is-actions">Actions</th> : null}
                   </tr>
@@ -587,7 +634,7 @@ export default function OrgPoliciesPage({
                       </td>
                       <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
                       <td className="is-numeric is-muted-cell">
-                        {row.minNoticeDays ? `${row.minNoticeDays} days` : "—"}
+                        {noticeDaysLabel(row.minNoticeDays ?? 0)}
                       </td>
                       <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
                       <td>
@@ -596,12 +643,13 @@ export default function OrgPoliciesPage({
                       {canEdit ? (
                         <td className="is-actions">
                           <div className="policies-row-actions">
-                            <IconAction
-                              label={`Edit ${row.name}`}
+                            <button
+                              type="button"
+                              className="la-text-action"
                               onClick={() => openEditLeave(row)}
                             >
-                              <Pencil size={16} strokeWidth={2} />
-                            </IconAction>
+                              Edit
+                            </button>
                             <IconAction
                               label={
                                 row.status === "active"
@@ -801,7 +849,7 @@ export default function OrgPoliciesPage({
               <h2>Shift types</h2>
               <span>{configuredLabel(shifts.length)}</span>
             </div>
-            {canEditShifts ? (
+            {canEditShifts && !(embedded && view === "configuration") ? (
               <Button type="button" onClick={openCreateShift}>
                 <Plus size={16} strokeWidth={2.2} aria-hidden />
                 Add shift type
