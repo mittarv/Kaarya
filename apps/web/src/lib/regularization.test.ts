@@ -27,7 +27,7 @@ describe("correctableDays", () => {
       days.map((d) => d.date),
       ["2026-10-06", "2026-10-05", "2026-09-30"],
     );
-    assert.equal(correctableDayLabel(days[1]!), "Mon, 05 Oct 2026 · No check-in");
+    assert.equal(correctableDayLabel(days[1]!), "5 Oct 2026 · No check-in");
   });
 
   it("leaves out days that already have a pending request", () => {

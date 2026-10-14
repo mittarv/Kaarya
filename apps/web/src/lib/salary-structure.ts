@@ -1,4 +1,5 @@
 import type { PreviewLineInput } from "./salary-structure-preview";
+import { formatDmy } from "./dates";
 
 export type ComponentType = "earning" | "deduction" | "employer_contribution";
 export type CalcMethod = "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
@@ -329,17 +330,7 @@ export const describeRule = (
   }
 };
 
-export const formatDisplayDate = (iso: string | null | undefined) => {
-  if (!iso) return "—";
-  const date = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-};
+export const formatDisplayDate = (iso: string | null | undefined) => formatDmy(iso);
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

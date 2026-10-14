@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowUpDown, CalendarOff, Clock, FileText, Palmtree, Plus, Search, X } from "lucide-react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
 import {
@@ -65,13 +66,7 @@ const emptyForm = (): RequestForm => ({
   reason: "",
 });
 
-const formatShort = (iso: string | null | undefined) => {
-  if (!iso) return "—";
-  const clean = iso.includes("T") ? iso.slice(0, 10) : iso;
-  const d = new Date(`${clean}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-};
+const formatShort = (iso: string | null | undefined) => formatDmy(iso);
 
 const formatTableDates = (startIso: string, endIso: string) => {
   const s = formatShort(startIso);
@@ -84,11 +79,7 @@ const formatDateTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const dateStr = d.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const dateStr = formatDmy(d);
   const timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return `${dateStr}, ${timeStr}`;
 };
@@ -633,8 +624,8 @@ export default function OrgMyLeavePage({
       ) : null}
 
       {/* Middle Row: Leave History (Left 65%) + Leave Policy (Right 35%) */}
-      {showRequests ? (
-        <section className={combined ? "la-history-comp-row" : "la-middle-row"}>
+      {showRequests && !combined ? (
+        <section className="la-middle-row">
           {/* Left: Leave History Card */}
           <div className="att-history-card">
             <div className="att-history-header-row">
@@ -804,12 +795,11 @@ export default function OrgMyLeavePage({
               </div>
             ) : null}
           </div>
-          {combined ? <CompOffSummaryCard canRequest={canCreate} /> : null}
         </section>
       ) : null}
 
       {/* Bottom Row: Team Leave Calendar (50%) + Comp off (50%) */}
-      {showExtras ? (
+      {showExtras && !combined ? (
         <section className="la-bottom-split-row">
           {/* Left: Team leave calendar */}
           <div className="att-card-box">
@@ -1349,8 +1339,6 @@ export default function OrgMyLeavePage({
   );
 }
 
-const LEAVE_TONES = ["#1d4ed8", "#c2410c", "#6d28d9", "#047857", "#b45309", "#0f766e"];
-
 const balanceDays = (row: LeaveBalance) => {
   const num = Number.parseFloat(row.available ?? row.balance ?? "0");
   if (Number.isNaN(num)) return "0 days";
@@ -1382,14 +1370,12 @@ export function LeaveBalanceTable({ onApply }: { onApply?: () => void }) {
         <LoadingMark label="Loading leave" />
       ) : balances.length ? (
         <ul className="lb-rows">
-          {balances.map((row, index) => {
+          {balances.map((row) => {
             const unpaid = row.paid === false && !row.compOff;
             return (
               <li key={row.leaveTypeId}>
                 <span>
-                  <strong style={{ color: LEAVE_TONES[index % LEAVE_TONES.length] }}>
-                    {row.leaveTypeName}
-                  </strong>
+                  <strong>{row.leaveTypeName}</strong>
                   <small>
                     {unpaid ? "Not applicable to paid balance" : `Available: ${balanceDays(row)}`}
                   </small>

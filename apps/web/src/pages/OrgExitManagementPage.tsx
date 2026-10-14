@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Select from "../ui/Select";
 import type {
@@ -996,9 +997,7 @@ export default function OrgExitManagementPage({
                             {c.exitType === "voluntary" ? "Voluntary resignation" : "Offboarding"}
                           </td>
                           <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
-                            {c.lastWorkingDay
-                              ? new Date(c.lastWorkingDay).toLocaleDateString()
-                              : "—"}
+                            {c.lastWorkingDay ? formatDmy(c.lastWorkingDay) : "—"}
                           </td>
                           <td>
                             <span
@@ -1302,9 +1301,7 @@ export default function OrgExitManagementPage({
                     <dl className="offboard-meta" style={{ margin: 0 }}>
                       <dt>Last Working Day</dt>
                       <dd>
-                        {selectedCase.lastWorkingDay
-                          ? new Date(selectedCase.lastWorkingDay).toLocaleDateString()
-                          : "—"}
+                        {selectedCase.lastWorkingDay ? formatDmy(selectedCase.lastWorkingDay) : "—"}
                       </dd>
                       <dt>Notice Days</dt>
                       <dd>
@@ -1318,7 +1315,7 @@ export default function OrgExitManagementPage({
                         <>
                           <dt>Acknowledged</dt>
                           <dd>
-                            {new Date(selectedCase.acknowledgedAt).toLocaleDateString()} by{" "}
+                            {formatDmy(selectedCase.acknowledgedAt)} by{" "}
                             {selectedCase.acknowledgedBy?.user?.email || "Admin"}
                           </dd>
                         </>
@@ -1353,9 +1350,7 @@ export default function OrgExitManagementPage({
                             <span style={{ fontSize: "0.9rem", fontWeight: 500 }}>
                               {fv.valueText ||
                                 (fv.valueNumber !== null ? String(fv.valueNumber) : null) ||
-                                (fv.valueDate
-                                  ? new Date(fv.valueDate).toLocaleDateString()
-                                  : null) ||
+                                (fv.valueDate ? formatDmy(fv.valueDate) : null) ||
                                 (fv.valueBool !== null ? (fv.valueBool ? "Yes" : "No") : null) ||
                                 "—"}
                             </span>

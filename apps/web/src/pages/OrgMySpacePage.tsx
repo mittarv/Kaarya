@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Banknote,
@@ -10,9 +10,9 @@ import {
   LogOut,
   Mail,
   User,
-  Zap,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { openAttendanceSegment, todayInTimeZone } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
@@ -30,11 +30,7 @@ import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 
-const formatHire = (iso: string | null | undefined) => {
-  if (!iso) return "—";
-  const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString(undefined, { day: "2-digit", month: "long", year: "numeric" });
-};
+const formatHire = (iso: string | null | undefined) => formatDmy(iso);
 
 type SelfProfileLite = {
   email: string;
@@ -65,11 +61,7 @@ type DashHome = {
   employees: { total: number; series: Array<{ name: string; count: number }> };
 };
 
-const formatLeaveDate = (iso: string) => {
-  const parsed = new Date(`${iso.slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-};
+const formatLeaveDate = (iso: string) => formatDmy(iso);
 
 const initials = (name: string) =>
   name
@@ -104,15 +96,6 @@ function DashAlert({
     </section>
   );
 }
-
-const holidayParts = (iso: string) => {
-  const parsed = new Date(`${iso.slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return { month: "", day: "" };
-  return {
-    month: parsed.toLocaleDateString(undefined, { month: "short" }).toUpperCase(),
-    day: String(parsed.getDate()),
-  };
-};
 
 export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) {
   const location = useLocation();
@@ -532,10 +515,7 @@ function EmployeeDashboard({
                 <strong>{stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}</strong>
                 <span>Attendance this month</span>
               </Link>
-              <Link
-                className="bolt-kpi"
-                to={rewriteNavRoute(slug, "/app/time-leave?pane=requests")}
-              >
+              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/my-requests")}>
                 <span className="bolt-kpi-top">
                   <span className="bolt-kpi-icon" aria-hidden>
                     <ClipboardList size={18} />
@@ -552,9 +532,7 @@ function EmployeeDashboard({
 
             <section className="bolt-quick-block">
               <div className="bolt-card-head">
-                <h2>
-                  <Zap size={16} aria-hidden /> Quick Actions
-                </h2>
+                <h2>Quick Actions</h2>
               </div>
               <div className="bolt-quick">
                 <Link
@@ -587,11 +565,10 @@ function EmployeeDashboard({
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>On Leave This Week</h2>
-                  <Link to={rewriteNavRoute(slug, "/app/time-leave")}>View all</Link>
                 </div>
                 {leavePeople.length ? (
                   <ul className="bolt-rows">
-                    {leavePeople.slice(0, 5).map((row) => (
+                    {leavePeople.map((row) => (
                       <li key={row.name}>
                         <span className="bolt-avatar" aria-hidden>
                           {initials(row.name)}
@@ -615,7 +592,7 @@ function EmployeeDashboard({
                 </div>
                 {home?.birthdays.length ? (
                   <ul className="bolt-rows">
-                    {home.birthdays.slice(0, 5).map((item) => (
+                    {home.birthdays.map((item) => (
                       <li key={item.membershipId}>
                         <span className="bolt-avatar" aria-hidden>
                           {initials(item.name)}
@@ -633,34 +610,52 @@ function EmployeeDashboard({
               </section>
             </div>
 
-            <section className="bolt-card is-fixed">
-              <div className="bolt-card-head">
-                <h2>Upcoming Holidays</h2>
-                <Link to={rewriteNavRoute(slug, "/app/time-leave?pane=holidays")}>
-                  View Calendar
-                </Link>
-              </div>
-              {loadingHolidays ? (
-                <LoadingMark label="Loading holidays" />
-              ) : holidays.length ? (
-                <ul className="bolt-holidays">
-                  {holidays.slice(0, 4).map((holiday) => {
-                    const parts = holidayParts(holiday.date);
-                    return (
+            <div className="bolt-split">
+              <section className="bolt-card is-fixed">
+                <div className="bolt-card-head">
+                  <h2>Upcoming Holidays</h2>
+                </div>
+                {loadingHolidays ? (
+                  <LoadingMark label="Loading holidays" />
+                ) : holidays.length ? (
+                  <ul className="bolt-rows">
+                    {holidays.map((holiday) => (
                       <li key={holiday.id}>
                         <span>
-                          {parts.month}
-                          <strong>{parts.day}</strong>
+                          <strong>{holiday.name}</strong>
                         </span>
-                        <em>{holiday.name}</em>
+                        <time>{formatLeaveDate(holiday.date)}</time>
                       </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="bolt-empty">No upcoming holidays.</p>
-              )}
-            </section>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="bolt-empty">No upcoming holidays.</p>
+                )}
+              </section>
+
+              <section className="bolt-card is-fixed">
+                <div className="bolt-card-head">
+                  <h2>Work Anniversaries</h2>
+                </div>
+                {home?.anniversaries.length ? (
+                  <ul className="bolt-rows">
+                    {home.anniversaries.map((item) => (
+                      <li key={item.membershipId}>
+                        <span className="bolt-avatar" aria-hidden>
+                          {initials(item.name)}
+                        </span>
+                        <span>
+                          <strong>{item.name}</strong>
+                        </span>
+                        <time>{item.label}</time>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="bolt-empty">No work anniversaries this month.</p>
+                )}
+              </section>
+            </div>
           </div>
 
           <aside className="bolt-side">

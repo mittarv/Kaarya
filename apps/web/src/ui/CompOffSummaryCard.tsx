@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { formatCompOffDays } from "../lib/comp-off";
 import type { CompOffSummary } from "../lib/types";
 import CompOffRequestModal from "./CompOffRequestModal";
 
-const formatDay = (iso: string) =>
-  new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+const formatDay = (iso: string) => formatDmy(iso);
 
 /** Leave page card: comp-off balance at a glance, with a shortcut to request more. */
 export default function CompOffSummaryCard({ canRequest }: { canRequest: boolean }) {
