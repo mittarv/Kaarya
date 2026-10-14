@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, CalendarCheck, CalendarOff, LogIn, LogOut, ArrowUpRight, RotateCcw } from "lucide-react";
+import {
+  Clock,
+  CalendarCheck,
+  CalendarOff,
+  LogIn,
+  LogOut,
+  ArrowUpRight,
+  RotateCcw,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
   attendanceWorkedMinutes,

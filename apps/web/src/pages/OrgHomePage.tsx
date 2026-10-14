@@ -847,9 +847,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const formatPeopleDate = (value: string | Date | null | undefined) => {
     if (!value) return "—";
     const date = typeof value === "string" ? new Date(value) : value;
-    return Number.isNaN(date.getTime())
-      ? String(value)
-      : formatDmy(date);
+    return Number.isNaN(date.getTime()) ? String(value) : formatDmy(date);
   };
 
   useEffect(() => {

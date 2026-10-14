@@ -716,9 +716,7 @@ export default function OrgPoliciesPage({
                     return (
                       <tr key={row.id}>
                         <td>
-                          <time dateTime={row.date}>
-                            {formatDmy(row.date)}
-                          </time>
+                          <time dateTime={row.date}>{formatDmy(row.date)}</time>
                         </td>
                         <td>{date.weekday}</td>
                         <td className="is-strong">{row.name}</td>

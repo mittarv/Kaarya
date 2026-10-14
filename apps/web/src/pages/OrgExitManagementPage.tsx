@@ -997,9 +997,7 @@ export default function OrgExitManagementPage({
                             {c.exitType === "voluntary" ? "Voluntary resignation" : "Offboarding"}
                           </td>
                           <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
-                            {c.lastWorkingDay
-                              ? formatDmy(c.lastWorkingDay)
-                              : "—"}
+                            {c.lastWorkingDay ? formatDmy(c.lastWorkingDay) : "—"}
                           </td>
                           <td>
                             <span
@@ -1303,9 +1301,7 @@ export default function OrgExitManagementPage({
                     <dl className="offboard-meta" style={{ margin: 0 }}>
                       <dt>Last Working Day</dt>
                       <dd>
-                        {selectedCase.lastWorkingDay
-                          ? formatDmy(selectedCase.lastWorkingDay)
-                          : "—"}
+                        {selectedCase.lastWorkingDay ? formatDmy(selectedCase.lastWorkingDay) : "—"}
                       </dd>
                       <dt>Notice Days</dt>
                       <dd>
@@ -1354,9 +1350,7 @@ export default function OrgExitManagementPage({
                             <span style={{ fontSize: "0.9rem", fontWeight: 500 }}>
                               {fv.valueText ||
                                 (fv.valueNumber !== null ? String(fv.valueNumber) : null) ||
-                                (fv.valueDate
-                                  ? formatDmy(fv.valueDate)
-                                  : null) ||
+                                (fv.valueDate ? formatDmy(fv.valueDate) : null) ||
                                 (fv.valueBool !== null ? (fv.valueBool ? "Yes" : "No") : null) ||
                                 "—"}
                             </span>
