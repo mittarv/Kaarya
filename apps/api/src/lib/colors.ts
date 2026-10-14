@@ -28,16 +28,6 @@ export const MAX_PICKED_COLORS = 4;
 
 export const COLOR_PRESETS: { id: string; name: string; values: Record<string, string> }[] = [
   {
-    id: "karya-blue",
-    name: "Karya Blue",
-    values: {
-      primary: "#3f52ac",
-      secondary: "#6574c0",
-      accent: "#2a3878",
-      surface: "#ffffff",
-    },
-  },
-  {
     id: "ink-cream",
     name: "Ink & Cream",
     values: {
@@ -45,6 +35,16 @@ export const COLOR_PRESETS: { id: string; name: string; values: Record<string, s
       secondary: "#ffffff",
       accent: "#111111",
       surface: "#f7f3ec",
+    },
+  },
+  {
+    id: "karya-blue",
+    name: "Karya Blue",
+    values: {
+      primary: "#3f52ac",
+      secondary: "#6574c0",
+      accent: "#2a3878",
+      surface: "#ffffff",
     },
   },
   {

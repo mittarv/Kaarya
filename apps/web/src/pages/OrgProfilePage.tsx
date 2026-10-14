@@ -45,6 +45,7 @@ import { removeProfilePhoto, uploadProfilePhoto } from "../lib/upload-logo";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import type { EmployeeDocument, EmployeeDocumentType, ExitCase, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
+import Callout from "../ui/Callout";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
@@ -849,6 +850,13 @@ export default function OrgProfilePage({
             </p>
           ) : null}
 
+          {meta.profileComplete === false && meta.missingFields?.length ? (
+            <Callout title="Complete your profile" items={meta.missingFields}>
+              A few required details are still empty. Click any incomplete section below to complete
+              them.
+            </Callout>
+          ) : null}
+
           <div className="profile-selection-summary">
             <div className="profile-selection-person">
               <div className="profile-selection-head-row">
@@ -1461,6 +1469,14 @@ export default function OrgProfilePage({
                 </div>
               </header>
             )}
+
+            {!viewingSection && meta.profileComplete === false && meta.missingFields?.length ? (
+              <Callout title="Complete your profile" items={meta.missingFields}>
+                {editingSection
+                  ? "Fill these required fields, then save."
+                  : "A few required details are still empty. Open the section to continue and complete them."}
+              </Callout>
+            ) : null}
 
             {!viewingSection ? (
               <section className="card profile-summary-card" aria-label="Employee summary">

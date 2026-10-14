@@ -18,6 +18,8 @@
   --accent: #455ac3;
   --primary: #3f52ac;
   --on-primary: #ffffff;
+  --color-secondary: #6574c0;
+  --on-secondary: #ffffff;
   --on-surface: var(--text);
   --link: #3f52ac;
   --eyebrow: #455ac3;
@@ -5927,9 +5929,9 @@ input.auth-input-field:disabled {
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 0.2rem;
   padding: 0 0.55rem 0.75rem;
-  border-right: 1px solid #5463ad;
-  background: #6574c0;
-  color: #fff;
+  border-right: 1px solid color-mix(in srgb, var(--color-secondary, #6574c0) 72%, #000);
+  background: var(--color-secondary, #6574c0);
+  color: var(--on-secondary, #fff);
   z-index: 40;
   overflow: visible;
   isolation: isolate;
@@ -5980,7 +5982,7 @@ input.auth-input-field:disabled {
   min-height: var(--workspace-chrome-height);
   height: auto;
   padding: 0.7rem 1.15rem 0.7rem 0.35rem;
-  border-bottom: 1px solid color-mix(in srgb, #fff 18%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--on-secondary, #fff) 18%, transparent);
   overflow: visible;
   transition:
     padding 0.46s cubic-bezier(0.22, 1, 0.36, 1),
@@ -6060,7 +6062,7 @@ input.auth-input-field:disabled {
   max-width: 100%;
   font-size: 0.82rem;
   line-height: 1.3;
-  color: #fff;
+  color: var(--on-secondary, #fff);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -6070,7 +6072,7 @@ input.auth-input-field:disabled {
 
 .workspace-brand-copy span {
   font-size: 0.68rem;
-  color: color-mix(in srgb, #fff 72%, transparent);
+  color: color-mix(in srgb, var(--on-secondary, #fff) 72%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6179,40 +6181,40 @@ input.auth-input-field:disabled {
 .workspace-sidebar .workspace-nav-link,
 .workspace-sidebar .workspace-nav-chevron,
 .workspace-sidebar .workspace-nav-section-sep {
-  color: #fff;
+  color: var(--on-secondary, #fff);
 }
 
 .workspace-sidebar .workspace-nav-link svg {
-  color: #fff;
+  color: var(--on-secondary, #fff);
 }
 
 .workspace-nav-link:hover,
 .workspace-sidebar .workspace-nav-link.workspace-nav-toggle:hover {
-  background: color-mix(in srgb, #fff 14%, transparent);
-  color: #fff;
+  background: color-mix(in srgb, var(--on-secondary, #fff) 14%, transparent);
+  color: var(--on-secondary, #fff);
 }
 
 .workspace-nav-link.is-active {
-  background: color-mix(in srgb, #fff 18%, transparent);
-  color: #fff;
+  background: color-mix(in srgb, var(--on-secondary, #fff) 18%, transparent);
+  color: var(--on-secondary, #fff);
   box-shadow: none;
 }
 
 .workspace-sidebar .workspace-nav-link.is-active svg,
 .workspace-sidebar .workspace-nav-link:hover svg {
-  color: #fff;
+  color: var(--on-secondary, #fff);
 }
 
 .workspace-nav-divider,
 .workspace-nav-section-sep::before,
 .workspace-nav-section-sep::after {
-  background: color-mix(in srgb, #fff 22%, transparent);
+  background: color-mix(in srgb, var(--on-secondary, #fff) 22%, transparent);
 }
 
 .workspace-nav-divider {
   height: 1px;
   margin: 0.55rem 0.35rem;
-  background: color-mix(in srgb, #fff 22%, transparent);
+  background: color-mix(in srgb, var(--on-secondary, #fff) 22%, transparent);
 }
 
 .workspace-nav-section-sep {
@@ -6232,7 +6234,7 @@ input.auth-input-field:disabled {
   content: "";
   flex: 1;
   height: 1px;
-  background: color-mix(in srgb, #fff 22%, transparent);
+  background: color-mix(in srgb, var(--on-secondary, #fff) 22%, transparent);
 }
 
 .workspace-nav-section-sep-label {
@@ -6253,7 +6255,7 @@ input.auth-input-field:disabled {
 }
 
 .workspace-nav-link.workspace-nav-toggle:hover {
-  background: color-mix(in srgb, #fff 14%, transparent);
+  background: color-mix(in srgb, var(--on-secondary, #fff) 14%, transparent);
 }
 
 .workspace-nav-chevron {
@@ -6282,7 +6284,7 @@ input.auth-input-field:disabled {
   gap: 0.12rem;
   margin-top: auto;
   padding: 0.55rem 0 0.15rem;
-  border-top: 1px solid color-mix(in srgb, #fff 18%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--on-secondary, #fff) 18%, transparent);
 }
 
 .workspace-collapse-btn svg {
@@ -7015,7 +7017,7 @@ button.workspace-user:hover,
   .workspace.is-sidebar-collapsed .workspace-nav-link:hover,
   .workspace.is-sidebar-collapsed .workspace-nav-link.workspace-nav-toggle:hover {
     box-shadow: none;
-    background: color-mix(in srgb, #fff 16%, transparent);
+    background: color-mix(in srgb, var(--on-secondary, #fff) 16%, transparent);
   }
 
   .workspace-nav-nest > .workspace-nav-children {
@@ -7076,14 +7078,16 @@ button.workspace-user:hover,
     width: 100%;
   }
 
-  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-open > .workspace-nav-children,
-  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-current > .workspace-nav-children {
+  .workspace.is-sidebar-collapsed
+    .workspace-nav-nest.is-current:not(.is-open):not(.is-hover)
+    > .workspace-nav-children {
     position: static;
     width: auto;
     grid-template-rows: 0fr;
   }
 
-  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-hover > .workspace-nav-children {
+  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-hover > .workspace-nav-children,
+  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-open > .workspace-nav-children {
     position: fixed;
     z-index: 90;
     width: 14.5rem;
@@ -7096,6 +7100,10 @@ button.workspace-user:hover,
 
   .workspace.is-sidebar-collapsed
     .workspace-nav-nest.is-hover
+    > .workspace-nav-children
+    > .workspace-nav-pop,
+  .workspace.is-sidebar-collapsed
+    .workspace-nav-nest.is-open
     > .workspace-nav-children
     > .workspace-nav-pop {
     overflow: visible;
@@ -7160,17 +7168,15 @@ button.workspace-user:hover,
   }
 
   .workspace.is-sidebar-collapsed
-    .workspace-nav-nest.is-current:not(.is-hover)
-    > .workspace-nav-children,
-  .workspace.is-sidebar-collapsed
-    .workspace-nav-nest.is-open:not(.is-hover)
+    .workspace-nav-nest.is-current:not(.is-hover):not(.is-open)
     > .workspace-nav-children {
     grid-template-rows: 0fr;
     position: static;
     transform: none;
   }
 
-  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-hover .workspace-nav-pop-card {
+  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-hover .workspace-nav-pop-card,
+  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-open .workspace-nav-pop-card {
     margin: 0;
     padding: 0.28rem;
     border: 1px solid var(--line);

@@ -319,6 +319,8 @@ export default function OrgMyLeavePage({
   const totalAvailableDays = useMemo(() => {
     let sum = 0;
     for (const b of balances) {
+      if (b.status && b.status !== "active") continue;
+      if (b.paid === false || b.compOff) continue;
       const avail = Number.parseFloat(b.available ?? b.balance ?? "0");
       if (Number.isFinite(avail)) sum += avail;
     }
@@ -623,7 +625,7 @@ export default function OrgMyLeavePage({
       ) : null}
 
       {/* Middle Row: Leave History (Left 65%) + Leave Policy (Right 35%) */}
-      {showRequests && !combined ? (
+      {showRequests ? (
         <section className={combined ? "la-history-comp-row" : "la-middle-row"}>
           {/* Left: Leave History Card */}
           <div className="att-history-card">
@@ -799,7 +801,7 @@ export default function OrgMyLeavePage({
       ) : null}
 
       {/* Bottom Row: Team Leave Calendar (50%) + Comp off (50%) */}
-      {showExtras && !combined ? (
+      {showExtras ? (
         <section className="la-bottom-split-row">
           {/* Left: Team leave calendar */}
           <div className="att-card-box">
