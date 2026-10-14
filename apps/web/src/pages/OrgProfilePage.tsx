@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { formatDmy } from "../lib/dates";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -165,15 +166,7 @@ const formatRequestId = (id?: string | null) => {
   return `EX-${digits.padStart(6, "0")}`;
 };
 
-const formatExitDate = (dateStr?: string | null) => {
-  if (!dateStr) return "—";
-  const parsed = new Date(dateStr.includes("T") ? dateStr : `${dateStr.slice(0, 10)}T00:00:00`);
-  if (isNaN(parsed.getTime())) return dateStr;
-  const day = String(parsed.getDate()).padStart(2, "0");
-  const month = parsed.toLocaleDateString("en-US", { month: "short" });
-  const year = parsed.getFullYear();
-  return `${day} ${month} ${year}`;
-};
+const formatExitDate = (dateStr?: string | null) => formatDmy(dateStr);
 
 const formatExitStatusLabel = (status?: string | null) => {
   switch (status) {
@@ -851,7 +844,7 @@ export default function OrgProfilePage({
           ) : null}
 
           {meta.profileComplete === false && meta.missingFields?.length ? (
-            <Callout title="Complete your profile" items={meta.missingFields}>
+            <Callout tone="info" title="Complete your profile">
               A few required details are still empty. Click any incomplete section below to complete
               them.
             </Callout>
@@ -1471,7 +1464,7 @@ export default function OrgProfilePage({
             )}
 
             {!viewingSection && meta.profileComplete === false && meta.missingFields?.length ? (
-              <Callout title="Complete your profile" items={meta.missingFields}>
+              <Callout tone="info" title="Complete your profile">
                 {editingSection
                   ? "Fill these required fields, then save."
                   : "A few required details are still empty. Open the section to continue and complete them."}

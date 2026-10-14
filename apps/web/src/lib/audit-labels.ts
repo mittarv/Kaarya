@@ -1,3 +1,5 @@
+import { formatDmy } from "./dates";
+
 const titleCase = (value: string) =>
   value
     .trim()
@@ -110,19 +112,15 @@ export const labelAuditStatus = (status: string) => titleCase(status.replace(/_/
 export const formatAuditChange = (previous: unknown, next: unknown) =>
   `${formatValue(previous)} → ${formatValue(next)}`;
 
-/** Product timestamps are en-GB, for example 30 Sept 2026, 16:50:51. */
-const auditTimestamp = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-
+/** Product timestamps are 30 Sep 2026, 16:50:51. */
 export const formatAuditTimestamp = (iso: string) => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return auditTimestamp.format(date);
+  const time = date.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  return `${formatDmy(date)}, ${time}`;
 };

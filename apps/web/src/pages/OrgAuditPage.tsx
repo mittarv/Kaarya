@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { readUser } from "../lib/auth";
 import { readStoredOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -253,11 +254,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         },
       );
       const now = new Date();
-      const dateFormatted = now.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
+      const dateFormatted = formatDmy(now);
       const timeFormatted = now.toLocaleTimeString("en-US", {
         hour: "2-digit",
         minute: "2-digit",

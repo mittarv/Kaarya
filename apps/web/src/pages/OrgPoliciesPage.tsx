@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
@@ -707,9 +708,7 @@ export default function OrgPoliciesPage({
                     return (
                       <tr key={row.id}>
                         <td>
-                          <time dateTime={row.date}>
-                            {date.day} {date.month} {date.year}
-                          </time>
+                          <time dateTime={row.date}>{formatDmy(row.date)}</time>
                         </td>
                         <td>{date.weekday}</td>
                         <td className="is-strong">{row.name}</td>
