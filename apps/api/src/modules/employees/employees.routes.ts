@@ -597,7 +597,7 @@ const SHORT_MONTHS = [
 ];
 
 const upcomingBirthdayLabel = (date: Date) =>
-  `${date.getUTCDate()} ${SHORT_MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+  `${date.getUTCDate()} ${SHORT_MONTHS[date.getUTCMonth()]}`;
 
 const daysUntilNextBirthday = (dateOfBirth: Date, today: Date) => {
   const month = dateOfBirth.getUTCMonth();
