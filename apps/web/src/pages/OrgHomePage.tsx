@@ -648,11 +648,7 @@ function LeaveSection({
     effectivePermissions.includes("payroll.edit") ||
     effectivePermissions.includes("policies.configure");
   type OpsTab =
-    | "leave-tracker"
-    | "attendance-tracker"
-    | "comp-off"
-    | "payroll-locks"
-    | "configuration";
+    "leave-tracker" | "attendance-tracker" | "comp-off" | "payroll-locks" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     { id: "attendance-tracker", label: "Attendance Tracker", show: true },
