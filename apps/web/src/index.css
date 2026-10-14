@@ -23517,7 +23517,7 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   color: #cbd5e1;
 }
 
-.att-cal-cell.is-today:not(.is-leave):not(.is-holiday):not(.is-weekly-off) {
+.att-cal-cell.is-today:not(.is-leave):not(.is-holiday):not(.is-weekly-off):not(.is-half-day) {
   background: #e0f2fe;
   color: #0369a1;
   font-weight: 700;
@@ -23530,6 +23530,12 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 .att-cal-cell.is-leave {
   background: #fde68a;
   color: #92400e;
+  font-weight: 650;
+}
+
+.att-cal-cell.is-half-day {
+  background: #bfdbfe;
+  color: #1e3a8a;
   font-weight: 650;
 }
 
@@ -23560,6 +23566,11 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 .att-legend-mark.is-leave {
   background: #fde68a;
   border: 1px solid #f59e0b;
+}
+
+.att-legend-mark.is-half-day {
+  background: #bfdbfe;
+  border: 1px solid #2563eb;
 }
 
 .att-legend-mark.is-holiday {
@@ -23895,6 +23906,11 @@ select.att-filter-dropdown,
 .att-badge-pill.is-approved {
   background: #dcfce7;
   color: #16a34a;
+}
+
+.att-badge-pill.is-half-day {
+  background: #dbeafe;
+  color: #1e3a8a;
 }
 
 .att-badge-pill.is-leave {
@@ -28055,7 +28071,8 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   background: #94a3b8;
 }
 
-.la-dot.is-blue {
+.la-dot.is-blue,
+.la-dot.is-half {
   background: #1d4ed8;
 }
 .la-dot.is-green {
@@ -46293,6 +46310,7 @@ input[type="week"] {
 
 .bolt-card {
   padding: 16px 18px;
+  border: 1px solid var(--line);
 }
 
 .bolt-card.is-fixed {
