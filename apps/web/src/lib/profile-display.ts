@@ -1,3 +1,5 @@
+import { formatDmy } from "./dates";
+
 export const EMPTY_VALUE = "Not provided";
 
 export const EMPLOYMENT_STATUS_LABELS: Record<string, string> = {
@@ -79,11 +81,7 @@ export const displayDate = (value: string | null | undefined) => {
   if (Number.isNaN(parsed.getTime())) {
     return next;
   }
-  return parsed.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDmy(date);
 };
 
 export const fullName = (firstName?: string | null, lastName?: string | null) =>

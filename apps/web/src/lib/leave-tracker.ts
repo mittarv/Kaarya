@@ -1,4 +1,5 @@
 import type { LeaveRequest } from "./types";
+import { formatDmy } from "./dates";
 
 export type DateRange = { from: string; to: string };
 
@@ -70,29 +71,16 @@ export const periodRange = (period: Period, today: string, custom: DateRange): D
   }
 };
 
-export const formatDay = (iso: string, withYear = true) =>
-  fromIso(iso).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    ...(withYear ? { year: "numeric" } : {}),
-  });
+export const formatDay = (iso: string, _withYear = true) => formatDmy(iso);
 
-export const formatWeekday = (iso: string, withYear = false) =>
-  fromIso(iso).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    ...(withYear ? { year: "numeric" } : {}),
-  });
+export const formatWeekday = (iso: string, _withYear = false) => formatDmy(iso);
 
-export const formatDateTime = (value: string) =>
-  new Date(value).toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+export const formatDateTime = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `${formatDmy(date)}, ${time}`;
+};
 
 export const formatRange = (start: string, end: string) => {
   if (start === end) return formatDay(start);

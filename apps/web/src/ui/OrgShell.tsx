@@ -14,7 +14,6 @@ import {
   Fingerprint,
   Gauge,
   LayoutDashboard,
-  LifeBuoy,
   LogOut,
   Menu,
   // Moon,
@@ -96,7 +95,8 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   compensation: Banknote,
   my_reimbursement: Receipt,
   exit: LogOut,
-  requests: LifeBuoy,
+  requests: ClipboardList,
+  my_requests: ClipboardList,
   overview: Gauge,
   management: Users,
   finance: Wallet,
@@ -181,9 +181,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (isEmployed && payGroup) mySpace.push(payGroup);
 
-  const requestChildren: NavItem[] = [];
-  const requests = group("requests", "My Requests & Helpdesk", requestChildren);
-  if (isEmployed && requests) mySpace.push(requests);
+  if (isEmployed) mySpace.push(link("my_requests", "My Requests", path("my-requests")));
 
   const management: NavItem[] = [];
   if (allows(permissions, "dashboard.view")) {
