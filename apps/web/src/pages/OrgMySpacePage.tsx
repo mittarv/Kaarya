@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Banknote,
@@ -79,6 +79,32 @@ const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
 
+function DashAlert({
+  title,
+  text,
+  action,
+  label,
+}: {
+  title: string;
+  text: string;
+  action?: { label: string; to: string };
+  label: string;
+}) {
+  return (
+    <section className="dash-profile-banner" role="region" aria-label={label}>
+      <div className="dash-profile-banner-body">
+        <h3 className="dash-profile-banner-title">{title}</h3>
+        <p className="dash-profile-banner-text">{text}</p>
+      </div>
+      {action ? (
+        <Link to={action.to} className="dash-profile-banner-btn">
+          {action.label}
+        </Link>
+      ) : null}
+    </section>
+  );
+}
+
 const holidayParts = (iso: string) => {
   const parsed = new Date(`${iso.slice(0, 10)}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return { month: "", day: "" };
@@ -139,6 +165,25 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         </header>
       )}
 
+      {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
+        <div className="myspace-alerts">
+          <DashAlert
+            label="Profile completion prompt"
+            title="Please complete your profile details"
+            text="Complete your personal and employment details to ensure your employee records, identification, and payroll information remain up to date."
+            action={{
+              label: "Complete Profile",
+              to: rewriteNavRoute(slug, "/app/profile"),
+            }}
+          />
+          {isEmployed ? (
+            <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
+          ) : null}
+        </div>
+      ) : isEmployed ? (
+        <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
+      ) : null}
+
       <EmployeeDashboard
         slug={slug}
         showProfile={isEmployed}
@@ -153,6 +198,98 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           progress={setup}
           visibleSteps={setup.steps.filter((step) => !step.complete)}
           onDismissStep={() => undefined}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissions: string[] }) {
+  const canPolicies = permissions.includes("knowledge.view");
+  const canAnnouncements = permissions.includes("announcements.view");
+  const [pendingAcks, setPendingAcks] = useState(0);
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        if (canPolicies) {
+          const [list, mine] = await Promise.all([
+            api<{
+              success: true;
+              data: Array<{
+                currentVersionId: string | null;
+                currentVersion?: { requiresAcknowledgement: boolean; status: string } | null;
+                acknowledged?: boolean;
+              }>;
+              summary?: { pending: number; total: number; acknowledged: number };
+            }>("/api/org/company-policies"),
+            api<{
+              success: true;
+              data: Array<{ policyVersionId: string; status: string }>;
+            }>("/api/org/company-policies/me/acknowledgements"),
+          ]);
+          if (cancelled) return;
+          const acked = new Set(
+            mine.data
+              .filter((row) => row.status === "acknowledged")
+              .map((row) => row.policyVersionId),
+          );
+          const pending =
+            list.summary?.pending ??
+            list.data.filter((policy) => {
+              const version = policy.currentVersion;
+              return (
+                Boolean(policy.currentVersionId) &&
+                version?.requiresAcknowledgement &&
+                version.status === "published" &&
+                !policy.acknowledged &&
+                !acked.has(policy.currentVersionId!)
+              );
+            }).length;
+          setPendingAcks(pending);
+        }
+        if (canAnnouncements) {
+          const count = await api<{ success: true; data: { unread: number } }>(
+            "/api/org/announcements/unread-count",
+          );
+          if (!cancelled) setUnread(count.data.unread);
+        }
+      } catch {
+        /* My Space alerts are best-effort */
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [canPolicies, canAnnouncements]);
+
+  if (!pendingAcks && !unread) return null;
+
+  return (
+    <div className="myspace-knowledge-alerts" aria-label="Company updates">
+      {pendingAcks > 0 ? (
+        <DashAlert
+          label="Policy acknowledgements"
+          title={`${pendingAcks} policy acknowledgement${pendingAcks === 1 ? "" : "s"} pending`}
+          text="Read each required policy and confirm you understand it."
+          action={{
+            label: "Review policies",
+            to: rewriteNavRoute(slug, "/app/knowledge?tab=policies"),
+          }}
+        />
+      ) : null}
+      {unread > 0 ? (
+        <DashAlert
+          label="Unread announcements"
+          title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
+          text="Stay up to date with company notices targeted to you."
+          action={{
+            label: "Open announcements",
+            to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
+          }}
         />
       ) : null}
     </div>
@@ -288,10 +425,12 @@ function EmployeeDashboard({
       ).catch(() => ({ success: true as const, data: [] as AttendanceRecord[] })),
     ]).then(([balances, requests, attendance]) => {
       if (cancelled) return;
-      const leaveDays = balances.data.reduce(
-        (sum, row) => sum + Number.parseFloat(row.available ?? row.balance ?? "0"),
-        0,
-      );
+      const leaveDays = balances.data.reduce((sum, row) => {
+        if (row.status && row.status !== "active") return sum;
+        if (row.paid === false || row.compOff) return sum;
+        const value = Number.parseFloat(row.available ?? row.balance ?? "0");
+        return Number.isFinite(value) ? sum + value : sum;
+      }, 0);
       const counted = attendance.data.filter(
         (row) => !["holiday", "week_off", "weekly_off"].includes(row.status),
       );
@@ -342,7 +481,7 @@ function EmployeeDashboard({
       .filter(Boolean)
       .join(" ") || "Admin";
 
-  const loadingBoard = loadingHome || loadingHolidays || (showProfile && loadingProfile);
+  const loadingBoard = loadingHome;
 
   return (
     <div className="dash-home bolt-dash">
@@ -501,7 +640,9 @@ function EmployeeDashboard({
                   View Calendar
                 </Link>
               </div>
-              {holidays.length ? (
+              {loadingHolidays ? (
+                <LoadingMark label="Loading holidays" />
+              ) : holidays.length ? (
                 <ul className="bolt-holidays">
                   {holidays.slice(0, 4).map((holiday) => {
                     const parts = holidayParts(holiday.date);
@@ -543,6 +684,7 @@ function EmployeeDashboard({
                 {showProfile ? "View Profile" : "Onboard as an employee"}
                 <ChevronRight size={14} aria-hidden />
               </Link>
+              {showProfile && loadingProfile ? <p className="hint">Loading profile…</p> : null}
               <h3>Employee Information</h3>
               <dl>
                 <div>

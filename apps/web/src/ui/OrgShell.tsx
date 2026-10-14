@@ -531,12 +531,17 @@ export default function OrgShell({
           className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
             open || current || hovering ? " is-open" : ""
           }`}
-          aria-expanded={hovering || open || current}
+          aria-expanded={hovering || open}
           aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
-          onClick={() => {
+          onClick={(event) => {
             clearHoverTimer();
             setHoverGroup(null);
+            const nest = event.currentTarget.closest(".workspace-nav-nest");
+            if (sidebarCollapsed && nest instanceof HTMLElement) {
+              const rect = nest.getBoundingClientRect();
+              setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+            }
             setOpenGroups((currentGroups) => (currentGroups[item.id] ? {} : onlyThisOpen(item.id)));
           }}
         >
@@ -548,7 +553,7 @@ export default function OrgShell({
           <div
             className="workspace-nav-children"
             style={
-              sidebarCollapsed && hovering
+              sidebarCollapsed && (hovering || open)
                 ? { top: flyoutBox.top, left: flyoutBox.left }
                 : undefined
             }
