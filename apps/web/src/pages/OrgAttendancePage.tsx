@@ -91,6 +91,7 @@ export default function OrgAttendancePage({
   permissions,
   initialTab,
   onOpenLeave,
+  hideSectionTabs = false,
 }: {
   permissions: string[];
   isEmployed?: boolean;
@@ -98,6 +99,8 @@ export default function OrgAttendancePage({
   onOpenLeave?: () => void;
   /** @deprecated Personal attendance lives under My Space; kept for call-site compat. */
   opsOnly?: boolean;
+  /** Leave & Attendance already shows Payroll Locks as its own tab. */
+  hideSectionTabs?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
@@ -478,7 +481,7 @@ export default function OrgAttendancePage({
         </header>
       ) : null}
 
-      {visibleTabs.length > 1 ? (
+      {!hideSectionTabs && visibleTabs.length > 1 ? (
         <div className="la-subnav" role="tablist" aria-label="Attendance sections">
           {visibleTabs.map((item) => (
             <button
@@ -530,25 +533,25 @@ export default function OrgAttendancePage({
                 />
               </label>
             </div>
-            <div className="la-filterbar">
-              <label>
-                From
+            <div className="la-filterbar la-filterbar-fields">
+              <label className="la-field">
+                <span>From</span>
                 <input
                   type="date"
                   value={filters.from}
                   onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
                 />
               </label>
-              <label>
-                To
+              <label className="la-field">
+                <span>To</span>
                 <input
                   type="date"
                   value={filters.to}
                   onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
                 />
               </label>
-              <label>
-                Status
+              <label className="la-field">
+                <span className="sr-only">Status</span>
                 <select
                   value={filters.status}
                   onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
@@ -561,8 +564,8 @@ export default function OrgAttendancePage({
                   ))}
                 </select>
               </label>
-              <label>
-                Department
+              <label className="la-field">
+                <span className="sr-only">Department</span>
                 <select
                   value={filters.departmentId}
                   onChange={(e) => setFilters((c) => ({ ...c, departmentId: e.target.value }))}
@@ -575,8 +578,8 @@ export default function OrgAttendancePage({
                   ))}
                 </select>
               </label>
-              <label>
-                Shift
+              <label className="la-field">
+                <span className="sr-only">Shift</span>
                 <select
                   value={filters.shiftTypeId}
                   onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
@@ -772,11 +775,14 @@ export default function OrgAttendancePage({
       ) : null}
 
       {tab === "locks" && canManageLocks ? (
-        <section className="card card-compact">
-          <div className="section-head">
-            <div className="section-head-copy">
-              <h2 className="att-info-title">
-                Payroll period locks
+        <section className="att-lock-card">
+          <div className="att-lock-intro">
+            <span className="att-lock-icon" aria-hidden>
+              <CalendarDays size={18} />
+            </span>
+            <div>
+              <h2>
+                Payroll Period Locks
                 <button
                   type="button"
                   className="att-info-btn"
@@ -786,9 +792,9 @@ export default function OrgAttendancePage({
                   <Info size={15} aria-hidden />
                 </button>
               </h2>
-              <p className="muted">
-                Locked ranges block leave and attendance writes unless an exception permission is
-                used.
+              <p>
+                Locked periods prevent leave and attendance changes unless an authorised exception
+                applies.
               </p>
             </div>
           </div>
@@ -798,11 +804,11 @@ export default function OrgAttendancePage({
               <input
                 value={lockForm.periodName}
                 onChange={(e) => setLockForm((c) => ({ ...c, periodName: e.target.value }))}
-                placeholder="e.g. Sep 2026"
+                placeholder="e.g. October 2026 Payroll"
               />
             </label>
             <label>
-              Start
+              Start date
               <input
                 type="date"
                 value={lockForm.startDate}
@@ -810,63 +816,60 @@ export default function OrgAttendancePage({
               />
             </label>
             <label>
-              End
+              End date
               <input
                 type="date"
                 value={lockForm.endDate}
                 onChange={(e) => setLockForm((c) => ({ ...c, endDate: e.target.value }))}
               />
             </label>
+            <Button
+              type="button"
+              className="att-lock-submit"
+              disabled={lockSaving}
+              onClick={() => void createLock()}
+            >
+              {lockSaving ? "Locking…" : "Lock Period"}
+            </Button>
           </div>
-          <Button
-            type="button"
-            className="btn-sm"
-            disabled={lockSaving}
-            onClick={() => void createLock()}
-          >
-            {lockSaving ? "Locking…" : "Lock period"}
-          </Button>
+          <h3 className="att-lock-list-title">Locked periods</h3>
           {locks.length ? (
-            <div className="data-table-wrap" style={{ marginTop: "1.25rem" }}>
-              <table className="data-table">
+            <div className="data-table-wrap">
+              <table className="data-table la-table">
                 <thead>
                   <tr>
-                    <th>Period</th>
-                    <th>Dates</th>
+                    <th>Period name</th>
+                    <th>Start date</th>
+                    <th>End date</th>
                     <th>Status</th>
-                    <th />
                   </tr>
                 </thead>
                 <tbody>
                   {locks.map((row) => (
                     <tr key={row.id}>
                       <td className="is-strong">{row.periodName}</td>
+                      <td>{formatWorkDate(row.startDate)}</td>
+                      <td>{formatWorkDate(row.endDate)}</td>
                       <td>
-                        {formatWorkDate(row.startDate)} – {formatWorkDate(row.endDate)}
-                      </td>
-                      <td>
-                        <span
-                          className={`la-status-pill ${row.locked ? "is-rejected" : "is-approved"}`}
-                        >
-                          {row.locked ? "Locked" : "Unlocked"}
-                        </span>
-                        {!row.locked && row.unlockReason ? (
-                          <span className="muted"> — {row.unlockReason}</span>
-                        ) : null}
-                      </td>
-                      <td>
-                        {row.locked ? (
-                          <button
-                            type="button"
-                            className="text-btn"
-                            disabled={unlockingId === row.id}
-                            onClick={() => openUnlock(row)}
+                        <span className="att-lock-status">
+                          <span
+                            className={`la-status-pill ${row.locked ? "is-cancelled" : "is-approved"}`}
                           >
-                            {unlockingId === row.id ? "Unlocking…" : "Unlock"}
-                          </button>
-                        ) : (
-                          "—"
-                        )}
+                            {row.locked ? "Locked" : "Unlocked"}
+                          </span>
+                          {row.locked ? (
+                            <button
+                              type="button"
+                              className="text-btn"
+                              disabled={unlockingId === row.id}
+                              onClick={() => openUnlock(row)}
+                            >
+                              {unlockingId === row.id ? "Unlocking…" : "Unlock"}
+                            </button>
+                          ) : row.unlockReason ? (
+                            <span className="muted">{row.unlockReason}</span>
+                          ) : null}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -874,9 +877,7 @@ export default function OrgAttendancePage({
               </table>
             </div>
           ) : (
-            <p className="muted" style={{ marginTop: "1rem" }}>
-              No payroll periods locked yet.
-            </p>
+            <p className="muted">No payroll periods locked yet.</p>
           )}
         </section>
       ) : null}
