@@ -9,7 +9,7 @@ import {
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
 import { formatWorkDate } from "../lib/regularization";
-import type { AttendanceRecord, ShiftType } from "../lib/types";
+import type { AttendanceRecord, LeaveRequest, ShiftType } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
 
@@ -69,7 +69,40 @@ type CatalogShift = ShiftType & { createdAt?: string };
 
 type HolidayCalendarRow = {
   status: string;
-  holidays?: Array<{ date: string }>;
+  holidays?: Array<{ date: string; name?: string }>;
+};
+
+type DayLeave = {
+  type: string;
+  reason: string;
+  portion: "am" | "pm" | null;
+};
+
+const dateOnly = (value: string) => value.slice(0, 10);
+
+const halfPortion = (row: LeaveRequest, iso: string): "am" | "pm" | null => {
+  const start = dateOnly(row.startDate);
+  const end = dateOnly(row.endDate);
+  if (iso < start || iso > end) return null;
+  const portion = (value: string | null | undefined) =>
+    value === "am" || value === "pm" ? value : null;
+  if (start === end) return portion(row.startHalfDay) ?? portion(row.endHalfDay);
+  if (iso === start) return portion(row.startHalfDay);
+  if (iso === end) return portion(row.endHalfDay);
+  return null;
+};
+
+const leaveOnDay = (rows: LeaveRequest[], iso: string): DayLeave | null => {
+  const match = rows.find((row) => {
+    if (row.status !== "approved") return false;
+    return iso >= dateOnly(row.startDate) && iso <= dateOnly(row.endDate);
+  });
+  if (!match) return null;
+  return {
+    type: match.leaveType?.name ?? "Leave",
+    reason: match.reason?.trim() ?? "",
+    portion: halfPortion(match, iso),
+  };
 };
 
 const workingDayNumbers = (value: unknown): number[] =>
@@ -119,7 +152,8 @@ export default function OrgMyAttendancePage({
   const [historyRecords, setHistoryRecords] = useState<AttendanceRecord[]>([]);
   const [shifts, setShifts] = useState<CatalogShift[]>([]);
   const [assignedShift, setAssignedShift] = useState<AssignedShift | null>(null);
-  const [holidayDates, setHolidayDates] = useState<string[]>([]);
+  const [holidayDates, setHolidayDates] = useState<Array<{ date: string; name: string }>>([]);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [punchBusy, setPunchBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [calMonth, setCalMonth] = useState(() => {
@@ -195,10 +229,14 @@ export default function OrgMyAttendancePage({
   const loadCalendar = useCallback(async () => {
     const { from, to } = monthBounds(calMonth.year, calMonth.month);
     const params = new URLSearchParams({ perPage: "100", from, to });
-    const body = await api<{ success: true; data: AttendanceRecord[] }>(
-      `/api/org/attendance/me?${params}`,
-    );
+    const [body, leaves] = await Promise.all([
+      api<{ success: true; data: AttendanceRecord[] }>(`/api/org/attendance/me?${params}`),
+      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true").catch(
+        () => ({ success: true as const, data: [] as LeaveRequest[] }),
+      ),
+    ]);
     setCalendarRecords(body.data);
+    setLeaveRequests(leaves.data);
   }, [calMonth.month, calMonth.year]);
 
   const loadToday = useCallback(async () => {
@@ -241,14 +279,19 @@ export default function OrgMyAttendancePage({
       setAssignedShift(profileResult.value.data.shift ?? null);
     }
     if (holidayResult.status === "fulfilled") {
-      const dates = new Set<string>();
+      const names = new Map<string, string[]>();
       for (const calendar of holidayResult.value.data) {
         if (calendar.status && calendar.status !== "active") continue;
         for (const holiday of calendar.holidays ?? []) {
-          if (holiday.date) dates.add(holiday.date.slice(0, 10));
+          if (!holiday.date) continue;
+          const date = holiday.date.slice(0, 10);
+          const label = holiday.name?.trim() || "Holiday";
+          const current = names.get(date) ?? [];
+          if (!current.includes(label)) current.push(label);
+          names.set(date, current);
         }
       }
-      setHolidayDates([...dates]);
+      setHolidayDates([...names].map(([date, list]) => ({ date, name: list.join(", ") })));
     } else {
       showError(
         holidayResult.reason instanceof Error
@@ -345,7 +388,11 @@ export default function OrgMyAttendancePage({
     for (const row of calendarRecords) map.set(row.workDate, row);
     return map;
   }, [calendarRecords]);
-  const holidayDateSet = useMemo(() => new Set(holidayDates), [holidayDates]);
+  const holidayByDate = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const holiday of holidayDates) map.set(holiday.date, holiday.name);
+    return map;
+  }, [holidayDates]);
   const rosterShift = useMemo(() => {
     const assigned = assignedShift
       ? (shifts.find((row) => row.id === assignedShift.id) ?? null)
@@ -776,30 +823,46 @@ export default function OrgMyAttendancePage({
                   const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
                   const rec = monthRecordsByDate.get(iso);
                   const isToday = iso === todayKey;
-                  const weekday = new Date(calMonth.year, calMonth.month, day).getDay();
-                  const isWeeklyOff =
-                    workingDays.length > 0
-                      ? !workingDays.includes(weekday) || rec?.status === "weekly_off"
-                      : rec?.status === "weekly_off";
-                  const isHoliday = holidayDateSet.has(iso) || rec?.status === "holiday";
-                  const isLeave = rec?.status === "on_leave" || rec?.status === "leave";
-                  const isHalfDay = rec?.status === "half_day";
-                  const mark = isHalfDay
-                    ? "is-half-day"
-                    : isHoliday
-                      ? "is-holiday"
-                      : isWeeklyOff
-                        ? "is-weekly-off"
+                  const holidayName = holidayByDate.get(iso) ?? "";
+                  const leave = leaveOnDay(leaveRequests, iso);
+                  const status = rec?.status;
+                  const isHoliday = Boolean(holidayName) || status === "holiday";
+                  const portion = leave?.portion ?? null;
+                  const isHalfDay =
+                    !isHoliday && (status === "half_day" || (!status && Boolean(portion)));
+                  const isLeave =
+                    !isHoliday &&
+                    !isHalfDay &&
+                    (status === "on_leave" ||
+                      status === "leave" ||
+                      (!status && Boolean(leave) && !portion));
+                  const mark = isHoliday
+                    ? "is-holiday"
+                    : isHalfDay
+                      ? portion === "pm"
+                        ? "is-half-pm"
+                        : "is-half-am"
+                      : isLeave
+                        ? "is-leave"
+                        : "";
+                  const tip = isHoliday
+                    ? holidayName || "Holiday"
+                    : leave
+                      ? [leave.type, leave.reason].filter(Boolean).join(" — ")
+                      : isHalfDay
+                        ? "Half day"
                         : isLeave
-                          ? "is-leave"
+                          ? "Leave"
                           : "";
 
                   return (
                     <div
                       key={iso}
                       className={`att-cal-cell${mark ? ` ${mark}` : ""}${isToday ? " is-today" : ""}`}
+                      title={tip || undefined}
                     >
-                      <span>{day}</span>
+                      <span className="att-cal-num">{day}</span>
+                      {tip ? <span className="att-cal-tip">{tip}</span> : null}
                     </div>
                   );
                 })}
@@ -823,9 +886,6 @@ export default function OrgMyAttendancePage({
                 </span>
                 <span className="att-legend-item">
                   <span className="att-legend-mark is-holiday" /> Holiday
-                </span>
-                <span className="att-legend-item">
-                  <span className="att-legend-mark is-off" /> Weekly Off
                 </span>
               </div>
             </div>
@@ -953,10 +1013,10 @@ export default function OrgMyAttendancePage({
                             : row.status === "present" || row.status === "late"
                               ? "is-present"
                               : row.status === "holiday"
-                              ? "is-holiday"
-                              : row.status === "weekly_off"
-                                ? "is-off"
-                                : "is-leave";
+                                ? "is-holiday"
+                                : row.status === "weekly_off"
+                                  ? "is-off"
+                                  : "is-leave";
 
                       return (
                         <tr key={row.id}>
