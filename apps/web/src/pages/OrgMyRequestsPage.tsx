@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import type { CompOffRequest, LeaveRequest } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
@@ -21,27 +22,42 @@ const statusClass = (status: string) => {
   return "is-neutral";
 };
 
+const loadErrorMessage = (reason: unknown, fallback: string) =>
+  reason instanceof Error && reason.message.trim() ? reason.message : fallback;
+
 export default function OrgMyRequestsPage() {
+  const { showError } = useAppSnackbar();
   const [pane, setPane] = useState<Pane>("leave");
   const [loading, setLoading] = useState(true);
+  const [leaveFailed, setLeaveFailed] = useState(false);
+  const [compFailed, setCompFailed] = useState(false);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [compOffs, setCompOffs] = useState<CompOffRequest[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    void Promise.all([
-      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true").catch(
-        () => ({ success: true as const, data: [] as LeaveRequest[] }),
-      ),
-      api<{ success: true; data: CompOffRequest[] }>(
-        "/api/org/leave/comp-off/requests?mine=true",
-      ).catch(() => ({ success: true as const, data: [] as CompOffRequest[] })),
+    setLeaveFailed(false);
+    setCompFailed(false);
+    void Promise.allSettled([
+      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true"),
+      api<{ success: true; data: CompOffRequest[] }>("/api/org/leave/comp-off/requests?mine=true"),
     ])
-      .then(([leaveBody, compBody]) => {
+      .then(([leaveResult, compResult]) => {
         if (cancelled) return;
-        setLeaves(leaveBody.data);
-        setCompOffs(compBody.data);
+        const nextLeaveFailed = leaveResult.status === "rejected";
+        const nextCompFailed = compResult.status === "rejected";
+        setLeaveFailed(nextLeaveFailed);
+        setCompFailed(nextCompFailed);
+        setLeaves(nextLeaveFailed ? [] : leaveResult.value.data);
+        setCompOffs(nextCompFailed ? [] : compResult.value.data);
+        if (nextLeaveFailed && nextCompFailed) {
+          showError(loadErrorMessage(leaveResult.reason, "Could not load your requests."));
+        } else if (nextLeaveFailed) {
+          showError(loadErrorMessage(leaveResult.reason, "Could not load leave requests."));
+        } else if (nextCompFailed) {
+          showError(loadErrorMessage(compResult.reason, "Could not load comp off requests."));
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -49,7 +65,7 @@ export default function OrgMyRequestsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [showError]);
 
   return (
     <div className="org-stack my-requests-page">
@@ -83,7 +99,9 @@ export default function OrgMyRequestsPage() {
       {loading ? (
         <LoadingMark label="Loading requests" />
       ) : pane === "leave" ? (
-        leaves.length ? (
+        leaveFailed ? (
+          <p className="muted">Could not load leave requests.</p>
+        ) : leaves.length ? (
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
@@ -113,6 +131,8 @@ export default function OrgMyRequestsPage() {
         ) : (
           <p className="muted">You have not submitted a leave request yet.</p>
         )
+      ) : compFailed ? (
+        <p className="muted">Could not load comp off requests.</p>
       ) : compOffs.length ? (
         <div className="data-table-wrap">
           <table className="data-table">
