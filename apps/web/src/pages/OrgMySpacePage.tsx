@@ -515,10 +515,7 @@ function EmployeeDashboard({
                 <strong>{stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}</strong>
                 <span>Attendance this month</span>
               </Link>
-              <Link
-                className="bolt-kpi"
-                to={rewriteNavRoute(slug, "/app/my-requests")}
-              >
+              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/my-requests")}>
                 <span className="bolt-kpi-top">
                   <span className="bolt-kpi-icon" aria-hidden>
                     <ClipboardList size={18} />

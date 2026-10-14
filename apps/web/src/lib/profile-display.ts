@@ -1,5 +1,7 @@
 import { formatDmy } from "./dates";
 
+export const EMPTY_VALUE = "Not provided";
+
 export const EMPLOYMENT_STATUS_LABELS: Record<string, string> = {
   active: "Active",
   on_leave: "On leave",
