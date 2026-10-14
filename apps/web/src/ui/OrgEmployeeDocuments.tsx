@@ -63,7 +63,7 @@ export default function OrgEmployeeDocuments({
   nested = false,
   typesEndpoint = "/api/org/employees/document-types",
   initialTypes,
-  showToolbar = true,
+  showToolbar: _showToolbar = true,
   emptyLabel,
   onBindUpload,
   onDocumentsChange,
@@ -325,9 +325,14 @@ export default function OrgEmployeeDocuments({
   const educationDocuments = documents.filter(
     (document) => document.documentType === "education_certificate",
   );
-  const visibleDocuments = documents.filter(
-    (document) => document.documentType !== "education_certificate" || educationVisible,
+  const otherDocuments = documents.filter(
+    (document) => !OTHER_DOCUMENT_TYPE_KEYS.has(document.documentType),
   );
+  const visibleDocuments = nested
+    ? otherDocuments
+    : documents.filter(
+        (document) => document.documentType !== "education_certificate" || educationVisible,
+      );
 
   const educationToggle = educationDocuments.length ? (
     <button
@@ -341,12 +346,6 @@ export default function OrgEmployeeDocuments({
         {educationVisible ? "Hide certificates" : "Show certificates"} ({educationDocuments.length})
       </span>
     </button>
-  ) : null;
-
-  const uploadButton = allowUpload ? (
-    <Button type="button" variant="ghost" onClick={() => openUpload()}>
-      <Upload size={14} /> Upload document
-    </Button>
   ) : null;
 
   const requiredFields = (
@@ -434,6 +433,7 @@ export default function OrgEmployeeDocuments({
                           const next = event.target.files?.[0] ?? null;
                           if (type.key === "id_proof") setIdFile(next);
                           else setEducationFile(next);
+                          event.target.value = "";
                         }}
                       />
                     </label>
@@ -456,12 +456,10 @@ export default function OrgEmployeeDocuments({
                           <X size={12} />
                         </button>
                       </span>
-                    ) : (
-                      <span className="custom-file-empty">No file chosen</span>
-                    )}
+                    ) : null}
                   </div>
 
-                  {type.hasExpiry ? (
+                  {file && type.hasExpiry ? (
                     <div className="custom-doc-date">
                       <input
                         className="employee-doc-expiry"
@@ -474,14 +472,16 @@ export default function OrgEmployeeDocuments({
                     </div>
                   ) : null}
 
-                  <Button
-                    type="button"
-                    variant="primary"
-                    disabled={!file || busy || uploading}
-                    onClick={() => void uploadRequired(type.key)}
-                  >
-                    {busy ? "Uploading…" : `Upload ${type.label}`}
-                  </Button>
+                  {file ? (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      disabled={busy || uploading}
+                      onClick={() => void uploadRequired(type.key)}
+                    >
+                      {busy ? "Uploading…" : `Upload ${type.label}`}
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             ) : (
@@ -514,12 +514,19 @@ export default function OrgEmployeeDocuments({
     <>
       {requiredFields}
       {nested ? (
-        showToolbar || educationDocuments.length ? (
-          <div className="employee-documents-actions profile-documents-toolbar">
-            {educationToggle}
-            {showToolbar ? uploadButton : null}
+        <section className="employee-other-docs" aria-label="Other documents">
+          <div className="employee-other-docs-head">
+            <div>
+              <h3>Other documents</h3>
+              <p>Add any extra file you want on your record, such as a letter or certificate.</p>
+            </div>
+            {allowUpload ? (
+              <Button type="button" variant="primary" onClick={() => openUpload()}>
+                <Plus size={15} /> Add document
+              </Button>
+            ) : null}
           </div>
-        ) : null
+        </section>
       ) : (
         <div className="employee-documents-toolbar">
           <div className="docs-toolbar-left">
@@ -655,13 +662,17 @@ export default function OrgEmployeeDocuments({
             <FileText size={24} />
           </div>
           <div className="docs-empty-copy">
-            <strong>{emptyLabel || "No additional documents uploaded"}</strong>
+            <strong>
+              {nested ? "No other documents yet" : emptyLabel || "No additional documents uploaded"}
+            </strong>
             <p className="hint">
-              {educationDocuments.length && !educationVisible
-                ? "Education certificates are hidden. Use Show certificates to list them."
-                : emptyLabel
-                  ? "No documents on your employee record yet."
-                  : "Additional files like tax forms, contracts, or offer letters will appear here."}
+              {nested
+                ? "Use Add document when you want to keep another file on your record."
+                : educationDocuments.length && !educationVisible
+                  ? "Education certificates are hidden. Use Show certificates to list them."
+                  : emptyLabel
+                    ? "No documents on your employee record yet."
+                    : "Additional files like tax forms, contracts, or offer letters will appear here."}
             </p>
           </div>
         </div>

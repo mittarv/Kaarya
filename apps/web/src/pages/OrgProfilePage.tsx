@@ -12,7 +12,6 @@ import {
   MapPin,
   Paperclip,
   PencilLine,
-  Phone,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -100,6 +99,16 @@ const optionLabel = (
   const match = options.find((row) => row.value === value);
   return match?.label || displayValue(value);
 };
+
+function VerificationHint({ status }: { status: string | null | undefined }) {
+  const detail = status?.trim() ? optionLabel(status, VERIFICATION_STATUS_OPTIONS) : "Not provided";
+  const text = `Verification status, ${detail === EMPTY_VALUE ? "Not provided" : detail}`;
+  return (
+    <span className="profile-verify-hint" tabIndex={0} data-tip={text} aria-label={text}>
+      <CircleAlert size={15} strokeWidth={2.2} aria-hidden />
+    </span>
+  );
+}
 
 function ReadField({
   label,
@@ -1039,12 +1048,12 @@ export default function OrgProfilePage({
                       <span>{section.description}</span>
                     </div>
 
-                    <div className="profile-selection-row-actions">
-                      <span
-                        className={`profile-selection-badge ${section.isComplete ? "is-complete" : "is-progress"}`}
-                      >
-                        {section.isComplete ? "Completed" : "In progress"}
-                      </span>
+                    <div
+                      className={`profile-selection-row-actions${section.isComplete ? " is-view-only" : ""}`}
+                    >
+                      {section.isComplete ? null : (
+                        <span className="profile-selection-badge is-progress">In progress</span>
+                      )}
                       <button
                         type="button"
                         className={`profile-selection-button ${
@@ -1927,41 +1936,26 @@ export default function OrgProfilePage({
                         </div>
                       </div>
 
-                      <div className="profile-read-section profile-read-section-emergency">
+                      <div className="profile-read-section">
                         <h3>
                           <span className="profile-section-icon" aria-hidden="true">
                             <UsersRound size={13} strokeWidth={2.2} />
                           </span>
                           Emergency contact
                         </h3>
-                        <div className="profile-read-grid-inner profile-read-grid-inner-emergency">
+                        <div className="profile-read-grid-inner">
                           <ReadField
-                            label="Emergency contact"
-                            wide
-                            className="profile-read-field-emergency"
-                            badge="Primary Contact"
-                            badgeTone="amber"
-                          >
-                            <div className="profile-emergency-read-row">
-                              <span className="profile-emergency-read-copy">
-                                {meta.profile.emergencyContactName
-                                  ? `${meta.profile.emergencyContactName}${
-                                      meta.profile.emergencyContactRelation
-                                        ? ` · ${meta.profile.emergencyContactRelation}`
-                                        : ""
-                                    }${
-                                      meta.profile.emergencyContactPhone
-                                        ? ` · ${meta.profile.emergencyContactPhone}`
-                                        : ""
-                                    }`
-                                  : EMPTY_VALUE}
-                              </span>
-                              <button type="button" className="profile-emergency-call-button">
-                                <Phone size={13} strokeWidth={2.3} aria-hidden="true" />
-                                <span>Call</span>
-                              </button>
-                            </div>
-                          </ReadField>
+                            label="Name"
+                            value={displayValue(meta.profile.emergencyContactName)}
+                          />
+                          <ReadField
+                            label="Relationship"
+                            value={displayValue(meta.profile.emergencyContactRelation)}
+                          />
+                          <ReadField
+                            label="Mobile number"
+                            value={displayValue(meta.profile.emergencyContactPhone)}
+                          />
                         </div>
                       </div>
                     </div>
@@ -1987,6 +1981,10 @@ export default function OrgProfilePage({
                 >
                   {editingSection === "identity" ? (
                     <div className="profile-details-fields">
+                      <div className="profile-section-verify-row">
+                        <h3>Identity details</h3>
+                        <VerificationHint status={meta.profile.identityVerificationStatus} />
+                      </div>
                       <div className="grid-2">
                         <label>
                           Document type
@@ -2062,13 +2060,6 @@ export default function OrgProfilePage({
                           ) : null}
                         </div>
                       </div>
-                      <ReadField
-                        label="Verification status"
-                        value={optionLabel(
-                          meta.profile.identityVerificationStatus,
-                          VERIFICATION_STATUS_OPTIONS,
-                        )}
-                      />
                       {sectionFooterActions("identity", canEditIdentity)}
                     </div>
                   ) : (
@@ -2079,6 +2070,7 @@ export default function OrgProfilePage({
                             <ShieldCheck size={13} strokeWidth={2.2} />
                           </span>
                           Identity details
+                          <VerificationHint status={meta.profile.identityVerificationStatus} />
                         </h3>
                         <div className="profile-read-grid-inner">
                           <ReadField label="Document type" value={identityType} />
@@ -2099,13 +2091,6 @@ export default function OrgProfilePage({
                           <ReadField
                             label="Expiry date"
                             value={displayDate(meta.profile.identityExpiresOn)}
-                          />
-                          <ReadField
-                            label="Verification status"
-                            value={optionLabel(
-                              meta.profile.identityVerificationStatus,
-                              VERIFICATION_STATUS_OPTIONS,
-                            )}
                           />
                         </div>
                       </div>
@@ -2132,6 +2117,10 @@ export default function OrgProfilePage({
                 >
                   {editingSection === "bank" ? (
                     <div className="profile-details-fields">
+                      <div className="profile-section-verify-row">
+                        <h3>Bank details</h3>
+                        <VerificationHint status={meta.profile.bankVerificationStatus} />
+                      </div>
                       <div className="grid-2">
                         <label>
                           Account holder name
@@ -2222,13 +2211,6 @@ export default function OrgProfilePage({
                           />
                         </label>
                       </div>
-                      <ReadField
-                        label="Verification status"
-                        value={optionLabel(
-                          meta.profile.bankVerificationStatus,
-                          VERIFICATION_STATUS_OPTIONS,
-                        )}
-                      />
                       {sectionFooterActions("bank", canEditBank)}
                     </div>
                   ) : (
@@ -2239,6 +2221,7 @@ export default function OrgProfilePage({
                             <Landmark size={13} strokeWidth={2.2} />
                           </span>
                           Bank details
+                          <VerificationHint status={meta.profile.bankVerificationStatus} />
                         </h3>
                         <div className="profile-read-grid-inner">
                           <ReadField
@@ -2275,13 +2258,6 @@ export default function OrgProfilePage({
                             value={optionLabel(
                               meta.profile.bankAccountType,
                               BANK_ACCOUNT_TYPE_OPTIONS,
-                            )}
-                          />
-                          <ReadField
-                            label="Verification status"
-                            value={optionLabel(
-                              meta.profile.bankVerificationStatus,
-                              VERIFICATION_STATUS_OPTIONS,
                             )}
                           />
                         </div>
