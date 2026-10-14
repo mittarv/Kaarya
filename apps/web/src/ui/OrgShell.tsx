@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
   Building2,
   CalendarDays,
   ChevronDown,
-  ChevronsLeft,
-  ChevronsRight,
+  ChevronLeft,
+  ChevronRight,
   Banknote,
   ClipboardList,
   Clock3,
@@ -167,7 +167,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   if (isEmployed && allows(permissions, "knowledge.view")) {
     entityChildren.push(link("policies", "Policies", path("knowledge")));
   }
-  const entityGroup = group("entity_policies_self", "Entity & Policies", entityChildren);
+  const entityGroup = group("entity_policies_self", "People & Policies", entityChildren);
   if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
@@ -356,6 +356,9 @@ export default function OrgShell({
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);
+  const [hoverGroup, setHoverGroup] = useState<string | null>(null);
+  const [flyoutBox, setFlyoutBox] = useState({ top: 0, left: 0 });
+  const hoverTimer = useRef<number | null>(null);
 
   useEffect(() => {
     // const onTheme = () => setThemePref(readThemePreference());
@@ -394,7 +397,7 @@ export default function OrgShell({
   // };
   // const ThemeGlyph = themeResolved === "dark" ? Sun : Moon;
   const shownName = userName ? shortDisplayName(userName, orgName, userName) : userName;
-  const CollapseGlyph = sidebarCollapsed ? ChevronsRight : ChevronsLeft;
+  const CollapseGlyph = sidebarCollapsed ? ChevronRight : ChevronLeft;
 
   const toggleSidebar = () => {
     setSidebarCollapsed((current) => {
@@ -404,7 +407,7 @@ export default function OrgShell({
     });
   };
 
-  const renderLink = (item: NavLinkItem, groupId: string | null, blockId: NavBlock["id"]) => {
+  const renderLink = (item: NavLinkItem, groupId: string | null, _blockId: NavBlock["id"]) => {
     const Icon = iconFor(item.id);
     const pathMatch = isItemActive(item.to, location.pathname, location.search, item.end);
     const active = pathMatch && !duplicateOwnedByFocus(item, groupId);
@@ -417,16 +420,8 @@ export default function OrgShell({
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
           if (groupId) setNavFocus(groupId);
-          setOpenGroups((current) => {
-            const next = { ...current };
-            for (const block of navBlocks) {
-              if (block.id === blockId) continue;
-              for (const entry of block.items) {
-                if (entry.kind === "group") next[entry.id] = false;
-              }
-            }
-            return next;
-          });
+          setOpenGroups({});
+          setHoverGroup(null);
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
           }
@@ -465,47 +460,39 @@ export default function OrgShell({
     );
   };
 
-  const groupSide = (groupId: string) =>
-    navBlocks.find((block) =>
-      block.items.some((item) => item.kind === "group" && item.id === groupId),
-    )?.id ?? null;
-
-  const withOppositeClosed = (groupId: string, current: Record<string, boolean>) => {
-    const side = groupSide(groupId);
-    const next = { ...current, [groupId]: true };
-    if (!side) return next;
+  const onlyThisOpen = (groupId: string) => {
+    const next: Record<string, boolean> = {};
     for (const block of navBlocks) {
-      if (block.id === side) continue;
       for (const item of block.items) {
-        if (item.kind === "group") next[item.id] = false;
+        if (item.kind === "group") next[item.id] = item.id === groupId;
       }
     }
     return next;
   };
 
   useEffect(() => {
-    if (!focusedGroupId) return;
-    const side =
-      navBlocks.find((block) =>
-        block.items.some((item) => item.kind === "group" && item.id === focusedGroupId),
-      )?.id ?? null;
-    setOpenGroups((current) => {
-      const next = { ...current, [focusedGroupId]: true };
-      if (side) {
-        for (const block of navBlocks) {
-          if (block.id === side) continue;
-          for (const item of block.items) {
-            if (item.kind === "group") next[item.id] = false;
-          }
-        }
-      }
-      const keys = new Set([...Object.keys(current), ...Object.keys(next)]);
-      for (const key of keys) {
-        if (Boolean(current[key]) !== Boolean(next[key])) return next;
-      }
-      return current;
-    });
-  }, [focusedGroupId, location.pathname, location.search, navBlocks]);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const element = target instanceof Element ? target : target.parentElement;
+      if (element?.closest(".workspace-nav-nest")) return;
+      setOpenGroups({});
+      setHoverGroup(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+
+  const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
+
+  const clearHoverTimer = () => {
+    if (hoverTimer.current !== null) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+  };
+
+  useEffect(() => () => clearHoverTimer(), []);
 
   const renderItem = (
     item: NavItem,
@@ -514,29 +501,68 @@ export default function OrgShell({
   ): ReactNode => {
     if (item.kind === "link") return renderLink(item, groupId, blockId);
     const open = Boolean(openGroups[item.id]);
+    const current = groupIsCurrent(item);
+    const hovering = hoverGroup === item.id;
     const Icon = iconFor(item.id);
     return (
-      <div key={item.id} className={`workspace-nav-nest${open ? " is-open" : ""}`}>
+      <div
+        key={item.id}
+        className={`workspace-nav-nest${open ? " is-open" : ""}${current ? " is-current" : ""}${
+          hovering ? " is-hover" : ""
+        }`}
+        onMouseEnter={(event) => {
+          if (!hoverNav()) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          clearHoverTimer();
+          hoverTimer.current = window.setTimeout(() => {
+            setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+            setHoverGroup(item.id);
+            setOpenGroups({});
+          }, 140);
+        }}
+        onMouseLeave={() => {
+          if (!hoverNav()) return;
+          clearHoverTimer();
+          setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+        }}
+      >
         <button
           type="button"
-          className={`workspace-nav-link workspace-nav-toggle${open ? " is-open" : ""}`}
-          aria-expanded={open}
+          className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
+            open || current || hovering ? " is-open" : ""
+          }`}
+          aria-expanded={hovering || open}
+          aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
-          onClick={() => {
-            setOpenGroups((current) =>
-              current[item.id]
-                ? { ...current, [item.id]: false }
-                : withOppositeClosed(item.id, current),
-            );
+          onClick={(event) => {
+            clearHoverTimer();
+            setHoverGroup(null);
+            const nest = event.currentTarget.closest(".workspace-nav-nest");
+            if (sidebarCollapsed && nest instanceof HTMLElement) {
+              const rect = nest.getBoundingClientRect();
+              setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+            }
+            setOpenGroups((currentGroups) => (currentGroups[item.id] ? {} : onlyThisOpen(item.id)));
           }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />
           <span>{item.label}</span>
           <ChevronDown size={14} strokeWidth={2.2} className="workspace-nav-chevron" aria-hidden />
         </button>
-        {open && item.children.length ? (
-          <div className="workspace-nav-children">
-            {item.children.map((child) => renderItem(child, item.id, blockId))}
+        {item.children.length ? (
+          <div
+            className="workspace-nav-children"
+            style={
+              sidebarCollapsed && (hovering || open)
+                ? { top: flyoutBox.top, left: flyoutBox.left }
+                : undefined
+            }
+          >
+            <div className="workspace-nav-pop">
+              <div className="workspace-nav-pop-card">
+                {item.children.map((child) => renderItem(child, item.id, blockId))}
+              </div>
+            </div>
           </div>
         ) : null}
       </div>

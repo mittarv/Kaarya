@@ -405,7 +405,11 @@ export default function OrgHomePage() {
               key={timePane === "comp-off" ? "comp-off" : "attendance"}
               permissions={permissions}
               isEmployed
-              initialPane={timePane === "comp-off" ? "requests" : "attendance"}
+              initialPane={
+                timePane === "comp-off" || new URLSearchParams(location.search).get("apply") === "1"
+                  ? "requests"
+                  : "attendance"
+              }
             />
           )
         ) : (
@@ -1399,7 +1403,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             <thead>
                               <tr>
                                 <th className="employee-table-heading-first">Employee</th>
-                                <th>ID</th>
+                                <th>Employee ID</th>
                                 <th>Department</th>
                                 <th>Job title</th>
                                 <th />
@@ -1505,9 +1509,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             <thead>
                               <tr>
                                 {sortHeader("name", "Employee")}
-                                {sortHeader("employeeNumber", "ID")}
-                                {sortHeader("department", "Department")}
-                                {sortHeader("designation", "Job title")}
+                                {sortHeader("employeeNumber", "Employee ID")}
+                                <th>Department</th>
+                                <th>Job title</th>
                                 {roster === "offboarded" ? <th>Last Working Day</th> : null}
                                 {canManagePeople && !employeeDirectory ? (
                                   <th className="people-manager-col">Reporting manager</th>
