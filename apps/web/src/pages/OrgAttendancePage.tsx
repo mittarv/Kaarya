@@ -80,6 +80,10 @@ function formatHours(row: AttendanceRecord) {
 }
 
 function statusLabel(status: string) {
+  if (status === "half_day") return "Half day";
+  if (status === "on_leave") return "Leave";
+  if (status === "weekly_off") return "Weekly off";
+  if (status === "holiday") return "Holiday";
   return status.replace(/_/g, " ");
 }
 

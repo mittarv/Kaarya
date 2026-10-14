@@ -783,13 +783,16 @@ export default function OrgMyAttendancePage({
                       : rec?.status === "weekly_off";
                   const isHoliday = holidayDateSet.has(iso) || rec?.status === "holiday";
                   const isLeave = rec?.status === "on_leave" || rec?.status === "leave";
-                  const mark = isHoliday
-                    ? "is-holiday"
-                    : isWeeklyOff
-                      ? "is-weekly-off"
-                      : isLeave
-                        ? "is-leave"
-                        : "";
+                  const isHalfDay = rec?.status === "half_day";
+                  const mark = isHalfDay
+                    ? "is-half-day"
+                    : isHoliday
+                      ? "is-holiday"
+                      : isWeeklyOff
+                        ? "is-weekly-off"
+                        : isLeave
+                          ? "is-leave"
+                          : "";
 
                   return (
                     <div
@@ -814,6 +817,9 @@ export default function OrgMyAttendancePage({
               <div className="att-cal-legend-row">
                 <span className="att-legend-item">
                   <span className="att-legend-mark is-leave" /> Leave
+                </span>
+                <span className="att-legend-item">
+                  <span className="att-legend-mark is-half-day" /> Half day
                 </span>
                 <span className="att-legend-item">
                   <span className="att-legend-mark is-holiday" /> Holiday
@@ -942,11 +948,11 @@ export default function OrgMyAttendancePage({
                       const statusClass =
                         row.status === "absent"
                           ? ""
-                          : row.status === "present" ||
-                              row.status === "late" ||
-                              row.status === "half_day"
-                            ? "is-present"
-                            : row.status === "holiday"
+                          : row.status === "half_day"
+                            ? "is-half-day"
+                            : row.status === "present" || row.status === "late"
+                              ? "is-present"
+                              : row.status === "holiday"
                               ? "is-holiday"
                               : row.status === "weekly_off"
                                 ? "is-off"

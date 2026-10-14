@@ -2329,17 +2329,23 @@ export default function OrgLeaveOpsPage({
                             onClick={() => setSelectedDay(day)}
                           >
                             <span>{parseDateKey(day).getDate()}</span>
-                            {shown.map((row) => (
-                              <span
-                                key={row.id}
-                                className={`la-cal-badge is-${leaveTone(
-                                  row.leaveType?.name ?? "",
-                                  row.leaveType?.code ?? "",
-                                )}`}
-                              >
-                                {row.membership?.name ?? "Leave"}
-                              </span>
-                            ))}
+                            {shown.map((row) => {
+                              const half =
+                                (day === row.startDate.slice(0, 10) && row.startHalfDay) ||
+                                (day === row.endDate.slice(0, 10) && row.endHalfDay);
+                              return (
+                                <span
+                                  key={row.id}
+                                  className={`la-cal-badge is-${leaveTone(
+                                    row.leaveType?.name ?? "",
+                                    row.leaveType?.code ?? "",
+                                  )}${half ? " is-half" : ""}`}
+                                >
+                                  {row.membership?.name ?? "Leave"}
+                                  {half ? " · Half" : ""}
+                                </span>
+                              );
+                            })}
                             {events.length > shown.length ? (
                               <span className="la-cal-more">+{events.length - shown.length}</span>
                             ) : null}
@@ -2393,6 +2399,10 @@ export default function OrgLeaveOpsPage({
                           {type.code ? ` (${type.code})` : ""}
                         </li>
                       ))}
+                      <li>
+                        <span className="la-dot is-half" />
+                        Half day
+                      </li>
                     </ul>
                   ) : null}
                 </aside>
