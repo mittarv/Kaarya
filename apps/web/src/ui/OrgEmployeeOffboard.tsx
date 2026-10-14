@@ -2,6 +2,7 @@ import { FileText, Send, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { orgPath } from "../lib/paths";
@@ -22,15 +23,7 @@ const formatRequestId = (id?: string | null) => {
   return `EX-${digits.padStart(6, "0")}`;
 };
 
-const formatExitDate = (dateStr?: string | null) => {
-  if (!dateStr) return "—";
-  const parsed = new Date(dateStr.includes("T") ? dateStr : `${dateStr.slice(0, 10)}T00:00:00`);
-  if (isNaN(parsed.getTime())) return dateStr;
-  const day = String(parsed.getDate()).padStart(2, "0");
-  const month = parsed.toLocaleDateString("en-US", { month: "short" });
-  const year = parsed.getFullYear();
-  return `${day} ${month} ${year}`;
-};
+const formatExitDate = (dateStr?: string | null) => formatDmy(dateStr);
 
 const formatExitStatusLabel = (status?: string | null) => {
   switch (status) {

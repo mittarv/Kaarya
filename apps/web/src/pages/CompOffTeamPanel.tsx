@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Paperclip, Search, X } from "lucide-react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { openCompOffProof } from "../lib/comp-off-proof";
 import {
@@ -17,14 +18,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
-const formatDay = (iso: string | null | undefined) =>
-  iso
-    ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    : "—";
+const formatDay = (iso: string | null | undefined) => formatDmy(iso);
 
 const weekday = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long" });

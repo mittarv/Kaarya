@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatDmy } from "../lib/dates";
 import {
   ArrowUpDown,
   Check,
@@ -72,19 +73,11 @@ function parseDateKey(value: string) {
 }
 
 function formatPretty(value: string) {
-  return parseDateKey(value).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDmy(value);
 }
 
 function formatSlashDate(value: string | null | undefined) {
-  if (!value) return "—";
-  const [year, month, day] = value.slice(0, 10).split("-");
-  if (!year || !month || !day) return value;
-  const yy = year.slice(-2);
-  return `${day}/${month}/${yy}`;
+  return formatDmy(value);
 }
 
 function formatBalance(value: string | number | null | undefined) {
@@ -119,11 +112,7 @@ function formatWeekday(value: string) {
 }
 
 function formatLongDay(value: string) {
-  return parseDateKey(value).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  return formatDmy(value);
 }
 
 function formatClock(value: string | null | undefined) {
