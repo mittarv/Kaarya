@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { shortDisplayName } from "../lib/display-name";
@@ -81,11 +82,7 @@ const formatActivityTime = (iso: string) => {
   if (date.toDateString() === yesterday.toDateString()) {
     return `Yesterday, ${time}`;
   }
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  return formatDmy(date);
 };
 
 export default function OrgOverviewPage({ workspace }: { workspace: Workspace }) {

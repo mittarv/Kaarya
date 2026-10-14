@@ -585,8 +585,23 @@ employeesRouter.get(
   },
 );
 
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
 const upcomingBirthdayLabel = (date: Date) =>
-  date.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  `${date.getUTCDate()} ${SHORT_MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 
 const daysUntilNextBirthday = (dateOfBirth: Date, today: Date) => {
   const month = dateOfBirth.getUTCMonth();

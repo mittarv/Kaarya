@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Calendar, LogIn, LogOut, ArrowUpRight } from "lucide-react";
+import { Clock, CalendarCheck, CalendarOff, LogIn, LogOut, ArrowUpRight, RotateCcw } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
   attendanceWorkedMinutes,
@@ -9,6 +9,7 @@ import {
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
 import { formatWorkDate } from "../lib/regularization";
+import { formatDmy } from "../lib/dates";
 import type { AttendanceRecord, LeaveRequest, ShiftType } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
@@ -105,6 +106,40 @@ const leaveOnDay = (rows: LeaveRequest[], iso: string): DayLeave | null => {
   };
 };
 
+const eventsForDay = (
+  record: AttendanceRecord | undefined,
+  holidayName: string,
+  leave: DayLeave | null,
+) => {
+  const status = record?.status;
+  const isHoliday = Boolean(holidayName) || status === "holiday";
+  const portion = leave?.portion ?? null;
+  const isHalfDay = !isHoliday && (status === "half_day" || (!status && Boolean(portion)));
+  const isLeave =
+    !isHoliday &&
+    !isHalfDay &&
+    (status === "on_leave" || status === "leave" || (!status && Boolean(leave) && !portion));
+  const events: Array<{ label: string; value: string }> = [];
+  if (isHoliday) events.push({ label: "Holiday", value: holidayName || "Holiday" });
+  if (leave && (isLeave || isHalfDay)) {
+    events.push({ label: portion ? "Half day" : "Leave", value: leave.type });
+  } else if (isHalfDay) {
+    events.push({ label: "Half day", value: "Half day" });
+  } else if (isLeave) {
+    events.push({ label: "Leave", value: "Leave" });
+  }
+  const mark = isHoliday
+    ? "is-holiday"
+    : isHalfDay
+      ? portion === "pm"
+        ? "is-half-pm"
+        : "is-half-am"
+      : isLeave
+        ? "is-leave"
+        : "";
+  return { mark, events };
+};
+
 const workingDayNumbers = (value: unknown): number[] =>
   Array.isArray(value)
     ? value.filter((day): day is number => typeof day === "number" && day >= 0 && day <= 6)
@@ -160,6 +195,7 @@ export default function OrgMyAttendancePage({
     const n = new Date();
     return { year: n.getFullYear(), month: n.getMonth() };
   });
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [filters, setFilters] = useState<{
     from: string;
     to: string;
@@ -516,11 +552,13 @@ export default function OrgMyAttendancePage({
 
   return (
     <div className="la-page att-page">
-      <header className="la-page-head">
-        <div>
-          <h1>{canLeave ? "Attendance & Leave" : "Attendance"}</h1>
-        </div>
-      </header>
+      {canLeave ? null : (
+        <header className="la-page-head">
+          <div>
+            <h1>Attendance</h1>
+          </div>
+        </header>
+      )}
       {!isEmployed ? (
         <div className="callout" role="status">
           <strong>Operator account</strong>
@@ -530,20 +568,41 @@ export default function OrgMyAttendancePage({
 
       <div className={canLeave ? "att-with-balance" : undefined}>
         <div className="att-with-balance-main">
+          {canLeave ? (
+            <header className="la-page-head att-page-head">
+              <div>
+                <h1>Attendance & Leave</h1>
+              </div>
+              <div className="att-hero-buttons">
+                {inProgress ? (
+                  <button
+                    type="button"
+                    className="att-btn-checkout"
+                    disabled={punchBusy || !isEmployed}
+                    onClick={() => void punch("check_out")}
+                  >
+                    <LogOut size={16} aria-hidden />
+                    <span>{punchBusy ? "Saving…" : "Check Out"}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="att-btn-checkin"
+                    disabled={punchBusy || !isEmployed}
+                    onClick={() => void punch("check_in")}
+                  >
+                    <LogIn size={16} aria-hidden />
+                    <span>{punchBusy ? "Saving…" : "Check In"}</span>
+                  </button>
+                )}
+              </div>
+            </header>
+          ) : null}
           {/* Check-in lives on the dashboard. This greeting stays for attendance-only accounts. */}
           {canLeave ? null : (
             <section className="att-hero-card">
               <div className="att-hero-main">
-                <span className="att-hero-eyebrow">
-                  {now
-                    .toLocaleDateString("en-US", {
-                      weekday: "long",
-                      month: "long",
-                      day: "numeric",
-                      year: "numeric",
-                    })
-                    .toUpperCase()}
-                </span>
+                <span className="att-hero-eyebrow">{formatDmy(now)}</span>
                 <h2 className="att-hero-greeting">
                   {greetingForHour(now.getHours())}, {firstName}
                 </h2>
@@ -591,34 +650,7 @@ export default function OrgMyAttendancePage({
           )}
 
           <section className="att-glance-section">
-            <div className="att-glance-head">
-              <h3 className="att-section-title">Today at a glance</h3>
-              {canLeave ? (
-                <div className="att-hero-buttons">
-                  {inProgress ? (
-                    <button
-                      type="button"
-                      className="att-btn-checkout"
-                      disabled={punchBusy || !isEmployed}
-                      onClick={() => void punch("check_out")}
-                    >
-                      <LogOut size={16} aria-hidden />
-                      <span>{punchBusy ? "Saving…" : "Check Out"}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="att-btn-checkin"
-                      disabled={punchBusy || !isEmployed}
-                      onClick={() => void punch("check_in")}
-                    >
-                      <LogIn size={16} aria-hidden />
-                      <span>{punchBusy ? "Saving…" : "Check In"}</span>
-                    </button>
-                  )}
-                </div>
-              ) : null}
-            </div>
+            <h3 className="att-section-title">Today at a glance</h3>
             <div className="att-glance-cards">
               <article className="att-glance-card">
                 <div className="att-glance-icon-box is-blue">
@@ -668,32 +700,6 @@ export default function OrgMyAttendancePage({
                 </div>
               </article>
             </div>
-            {canLeave && (workDayLabels.length || weeklyOffLabels.length) ? (
-              <div className="att-roster-grid-layout att-shift-footer">
-                {workDayLabels.length ? (
-                  <div className="att-roster-item">
-                    <div className="att-roster-icon is-green">
-                      <Calendar size={18} />
-                    </div>
-                    <div className="att-roster-content">
-                      <span className="att-roster-sub">Work days</span>
-                      <strong className="att-roster-val">{workDayLabels.join(", ")}</strong>
-                    </div>
-                  </div>
-                ) : null}
-                {weeklyOffLabels.length ? (
-                  <div className="att-roster-item">
-                    <div className="att-roster-icon is-green">
-                      <Calendar size={18} />
-                    </div>
-                    <div className="att-roster-content">
-                      <span className="att-roster-sub">Weekly offs</span>
-                      <strong className="att-roster-val">{weeklyOffLabels.join(", ")}</strong>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
           </section>
 
           {/* Today intervals if recorded */}
@@ -748,7 +754,7 @@ export default function OrgMyAttendancePage({
           ) : null}
 
           {/* Middle Section: Calendar (Left) + Shift & Roster (Right) */}
-          <div className={`att-middle-grid${canLeave ? " is-calendar-only" : ""}`}>
+          <div className={`att-middle-grid${canLeave ? " is-with-roster" : ""}`}>
             {/* Monthly Calendar Card */}
             <div className={`att-card-box${calBusy ? " is-busy" : ""}`}>
               <div className="att-cal-header">
@@ -765,9 +771,12 @@ export default function OrgMyAttendancePage({
                     type="button"
                     className="att-cal-today-btn"
                     onClick={() => {
-                      setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
+                      const n = new Date();
+                      setCalMonth({ year: n.getFullYear(), month: n.getMonth() });
+                      setSelectedDay(todayKey);
                     }}
                   >
+                    <RotateCcw size={14} aria-hidden />
                     Today
                   </button>
                   <button
@@ -821,49 +830,34 @@ export default function OrgMyAttendancePage({
                 {Array.from({ length: daysInMonth }).map((_, i) => {
                   const day = i + 1;
                   const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-                  const rec = monthRecordsByDate.get(iso);
+                  const facts = eventsForDay(
+                    monthRecordsByDate.get(iso),
+                    holidayByDate.get(iso) ?? "",
+                    leaveOnDay(leaveRequests, iso),
+                  );
                   const isToday = iso === todayKey;
-                  const holidayName = holidayByDate.get(iso) ?? "";
-                  const leave = leaveOnDay(leaveRequests, iso);
-                  const status = rec?.status;
-                  const isHoliday = Boolean(holidayName) || status === "holiday";
-                  const portion = leave?.portion ?? null;
-                  const isHalfDay =
-                    !isHoliday && (status === "half_day" || (!status && Boolean(portion)));
-                  const isLeave =
-                    !isHoliday &&
-                    !isHalfDay &&
-                    (status === "on_leave" ||
-                      status === "leave" ||
-                      (!status && Boolean(leave) && !portion));
-                  const mark = isHoliday
-                    ? "is-holiday"
-                    : isHalfDay
-                      ? portion === "pm"
-                        ? "is-half-pm"
-                        : "is-half-am"
-                      : isLeave
-                        ? "is-leave"
-                        : "";
-                  const tip = isHoliday
-                    ? holidayName || "Holiday"
-                    : leave
-                      ? [leave.type, leave.reason].filter(Boolean).join(" — ")
-                      : isHalfDay
-                        ? "Half day"
-                        : isLeave
-                          ? "Leave"
-                          : "";
+                  const selected = iso === selectedDay;
 
                   return (
-                    <div
+                    <button
                       key={iso}
-                      className={`att-cal-cell${mark ? ` ${mark}` : ""}${isToday ? " is-today" : ""}`}
-                      title={tip || undefined}
+                      type="button"
+                      className={`att-cal-cell${facts.mark ? ` ${facts.mark}` : ""}${isToday ? " is-today" : ""}${selected ? " is-selected" : ""}`}
+                      aria-pressed={selected}
+                      onClick={() => setSelectedDay(iso)}
                     >
                       <span className="att-cal-num">{day}</span>
-                      {tip ? <span className="att-cal-tip">{tip}</span> : null}
-                    </div>
+                      {facts.events.length ? (
+                        <span className="att-cal-tip">
+                          {facts.events.map((event) => (
+                            <span className="att-cal-tip-row" key={event.label}>
+                              <span>{event.label}</span>
+                              <strong>{event.value}</strong>
+                            </span>
+                          ))}
+                        </span>
+                      ) : null}
+                    </button>
                   );
                 })}
 
@@ -888,7 +882,106 @@ export default function OrgMyAttendancePage({
                   <span className="att-legend-mark is-holiday" /> Holiday
                 </span>
               </div>
+              <div className="att-day-detail" aria-live="polite">
+                {selectedDay ? (
+                  <>
+                    <strong>{formatDmy(selectedDay)}</strong>
+                    {eventsForDay(
+                      monthRecordsByDate.get(selectedDay),
+                      holidayByDate.get(selectedDay) ?? "",
+                      leaveOnDay(leaveRequests, selectedDay),
+                    ).events.length ? (
+                      <ul>
+                        {eventsForDay(
+                          monthRecordsByDate.get(selectedDay),
+                          holidayByDate.get(selectedDay) ?? "",
+                          leaveOnDay(leaveRequests, selectedDay),
+                        ).events.map((event) => (
+                          <li key={event.label}>
+                            <span>{event.label}</span>
+                            <strong>{event.value}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>No events on this day.</p>
+                    )}
+                  </>
+                ) : (
+                  <p>Select a day to see holidays and leave.</p>
+                )}
+              </div>
             </div>
+
+            {canLeave ? (
+              <div className="att-roster-side">
+                <div className="att-roster-row">
+                  <article className="att-glance-card">
+                    <div className="att-glance-icon-box is-green">
+                      <CalendarCheck size={18} aria-hidden />
+                    </div>
+                    <div className="att-glance-copy">
+                      <span className="att-glance-label">Work days</span>
+                      <strong className="att-glance-value">
+                        {workDayLabels.length ? workDayLabels.join(", ") : "None"}
+                      </strong>
+                    </div>
+                  </article>
+                  <article className="att-glance-card">
+                    <div className="att-glance-icon-box is-amber">
+                      <CalendarOff size={18} aria-hidden />
+                    </div>
+                    <div className="att-glance-copy">
+                      <span className="att-glance-label">Weekly offs</span>
+                      <strong className="att-glance-value">
+                        {weeklyOffLabels.length ? weeklyOffLabels.join(", ") : "None"}
+                      </strong>
+                    </div>
+                  </article>
+                </div>
+                <section className="att-card-box att-pending-card" aria-label="Pending leave">
+                  <h3>Pending leave</h3>
+                  {leaveRequests.some((row) => row.status === "pending") ? (
+                    <div className="att-table-container">
+                      <table className="att-custom-table">
+                        <thead>
+                          <tr>
+                            <th>Leave type</th>
+                            <th>Dates</th>
+                            <th>Days</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {leaveRequests
+                            .filter((row) => row.status === "pending")
+                            .map((row) => {
+                              const from = row.startDate.slice(0, 10);
+                              const to = row.endDate.slice(0, 10);
+                              return (
+                                <tr key={row.id}>
+                                  <td>{row.leaveType?.name ?? "Leave"}</td>
+                                  <td>
+                                    {from === to
+                                      ? formatDmy(from)
+                                      : `${formatDmy(from)} – ${formatDmy(to)}`}
+                                  </td>
+                                  <td>{row.dayCount}</td>
+                                  <td>
+                                    <span className="la-status is-pending">Pending</span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p>No leave requests are waiting for approval.</p>
+                  )}
+                </section>
+              </div>
+            ) : null}
 
             {/* Shift stays here when leave is not on this page. Employees see leave details instead. */}
             {canLeave ? null : (
@@ -924,7 +1017,7 @@ export default function OrgMyAttendancePage({
                   {workDayLabels.length ? (
                     <div className="att-roster-item">
                       <div className="att-roster-icon is-green">
-                        <Calendar size={18} />
+                        <CalendarCheck size={18} />
                       </div>
                       <div className="att-roster-content">
                         <span className="att-roster-sub">WORK DAYS</span>
@@ -935,8 +1028,8 @@ export default function OrgMyAttendancePage({
 
                   {weeklyOffLabels.length ? (
                     <div className="att-roster-item">
-                      <div className="att-roster-icon is-green">
-                        <Calendar size={18} />
+                      <div className="att-roster-icon is-amber">
+                        <CalendarOff size={18} />
                       </div>
                       <div className="att-roster-content">
                         <span className="att-roster-sub">WEEKLY OFFS</span>

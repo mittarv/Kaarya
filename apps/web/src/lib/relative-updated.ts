@@ -1,3 +1,5 @@
+import { formatDmy } from "./dates";
+
 export function relativeUpdated(value?: number | null): string | null {
   if (!value) {
     return null;
@@ -14,11 +16,7 @@ export function relativeUpdated(value?: number | null): string | null {
     const hours = Math.max(1, Math.round(delta / 3_600_000));
     return `${hours} hour${hours === 1 ? "" : "s"} ago`;
   }
-  return new Date(value).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return formatDmy(new Date(value));
 }
 
 export function lastUpdatedLabel(value?: number | null): string {
