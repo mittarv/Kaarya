@@ -18,6 +18,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { hasReimbursementOpsAccess, hasSalaryAccess } from "../lib/finance-access";
 import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
@@ -49,6 +50,7 @@ import OrgAttendancePage from "./OrgAttendancePage";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
+import OrgMyRequestsPage from "./OrgMyRequestsPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
@@ -82,6 +84,7 @@ const KNOWN_SECTIONS = new Set([
   "my-leave",
   "my-attendance",
   "time-leave",
+  "my-requests",
   "approvals",
   "payroll",
   "compliance",
@@ -425,6 +428,16 @@ export default function OrgHomePage() {
           mode="approvals"
           isEmployed={workspace.isEmployed !== false}
         />
+      ) : null}
+      {section === "my-requests" ? (
+        workspace.isEmployed !== false ? (
+          <OrgMyRequestsPage />
+        ) : (
+          <OnboardAsEmployee
+            onDismiss={() => navigate(navTo(""))}
+            onOnboard={() => navigate(navTo("people"))}
+          />
+        )
       ) : null}
       {section === "knowledge" ? (
         <OrgKnowledgePage
@@ -837,7 +850,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     const date = typeof value === "string" ? new Date(value) : value;
     return Number.isNaN(date.getTime())
       ? String(value)
-      : date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      : formatDmy(date);
   };
 
   useEffect(() => {

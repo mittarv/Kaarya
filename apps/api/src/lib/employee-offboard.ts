@@ -128,14 +128,24 @@ export const activeEmploymentFilter = (): Prisma.MembershipWhereInput => ({
 
 export const MEMBERSHIP_ENDED_CODE = "membership_ended";
 
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
 export const membershipEndedMessage = (organizationName: string, lastWorkingDay: Date | null) => {
   const ended = lastWorkingDay
-    ? ` on ${lastWorkingDay.toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      })}`
+    ? ` on ${lastWorkingDay.getUTCDate()} ${SHORT_MONTHS[lastWorkingDay.getUTCMonth()]} ${lastWorkingDay.getUTCFullYear()}`
     : "";
   return `Your access to ${organizationName} ended${ended}. Contact your HR team if you need your documents.`;
 };
