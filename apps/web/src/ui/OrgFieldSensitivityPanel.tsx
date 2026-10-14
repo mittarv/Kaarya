@@ -229,6 +229,79 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
       {/* Main Settings Card Container (Screenshot 1 & 2) */}
       <div className="settings-main-card">
+        {/* Custom employee fields section at top */}
+        <div className="settings-custom-fields-header">
+          <div className="settings-custom-fields-meta">
+            <div className="settings-custom-fields-header-line">
+              <span className="settings-custom-fields-title">Custom employee fields</span>
+              <span className="settings-custom-fields-desc">
+                Additional profile fields that use the same masking and reveal rules.
+              </span>
+            </div>
+            {!customDefinitions.length ? (
+              <div className="settings-custom-fields-empty">No custom fields yet.</div>
+            ) : null}
+          </div>
+
+          {canManage ? (
+            <div className="settings-card-actions">
+              <button
+                type="button"
+                className="settings-btn-outline"
+                onClick={() => setCustomModal(true)}
+              >
+                + Add custom field
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Existing Custom Field Definitions (if any) */}
+        {customDefinitions.length ? (
+          <div className="settings-custom-table-wrapper">
+            <table className="settings-table settings-custom-table">
+              <thead>
+                <tr>
+                  <th>Custom field</th>
+                  <th>Key</th>
+                  <th>Level</th>
+                  <th>Mask pattern</th>
+                  {canManage ? <th className="text-right">Action</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {customDefinitions.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <span className="settings-field-name">{item.label}</span>
+                    </td>
+                    <td>
+                      <code className="settings-key-pill">{item.fieldKey}</code>
+                    </td>
+                    <td>
+                      <span className="settings-level-pill">
+                        {item.sensitivityLevel.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td>{item.maskPattern}</td>
+                    {canManage ? (
+                      <td className="text-right">
+                        <button
+                          type="button"
+                          className="settings-btn-delete"
+                          onClick={() => setPendingDeleteFieldId(item.id)}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
         <div className="settings-table-wrapper">
           <table className="settings-table">
             <thead>
@@ -330,77 +403,10 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           </table>
         </div>
 
-        {/* Existing Custom Field Definitions (if any) */}
-        {customDefinitions.length ? (
-          <div className="settings-custom-table-wrapper">
-            <table className="settings-table settings-custom-table">
-              <thead>
-                <tr>
-                  <th>Custom field</th>
-                  <th>Key</th>
-                  <th>Level</th>
-                  <th>Mask pattern</th>
-                  {canManage ? <th className="text-right">Action</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {customDefinitions.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <span className="settings-field-name">{item.label}</span>
-                    </td>
-                    <td>
-                      <code className="settings-key-pill">{item.fieldKey}</code>
-                    </td>
-                    <td>
-                      <span className="settings-level-pill">
-                        {item.sensitivityLevel.replace(/_/g, " ")}
-                      </span>
-                    </td>
-                    <td>{item.maskPattern}</td>
-                    {canManage ? (
-                      <td className="text-right">
-                        <button
-                          type="button"
-                          className="settings-btn-delete"
-                          onClick={() => setPendingDeleteFieldId(item.id)}
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-
-        {/* Bottom Toolbar matching Screenshot 2 */}
-        <div className="settings-card-footer">
-          <div className="settings-custom-fields-meta">
-            <div className="settings-custom-fields-header-line">
-              <span className="settings-custom-fields-title">Custom employee fields</span>
-              <span className="settings-custom-fields-desc">
-                Additional profile fields that use the same masking and reveal rules.
-              </span>
-            </div>
-            {!customDefinitions.length ? (
-              <div className="settings-custom-fields-empty">No custom fields yet.</div>
-            ) : null}
-          </div>
-
-          <div className="settings-card-actions">
-            {canManage ? (
-              <button
-                type="button"
-                className="settings-btn-outline"
-                onClick={() => setCustomModal(true)}
-              >
-                + Add custom field
-              </button>
-            ) : null}
-            {canManage ? (
+        {/* Bottom Toolbar: Save settings */}
+        {canManage ? (
+          <div className="settings-card-footer">
+            <div className="settings-card-actions">
               <button
                 type="button"
                 className="settings-btn-primary"
@@ -409,9 +415,9 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               >
                 {saving ? "Saving…" : "Save settings"}
               </button>
-            ) : null}
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
 
       {/* Add Custom Field Modal */}

@@ -8804,10 +8804,19 @@ html[data-theme="dark"] .company-section-edit-btn:hover {
   border-radius: 0.75rem;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
   margin-bottom: 1rem;
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
+}
+
+.entity-profile-page .settings-fold:has(.logo-menu) {
+  z-index: 25;
+}
+
+.entity-profile-page .logo-menu {
+  z-index: 50;
 }
 
 .entity-profile-page .settings-fold:hover,
@@ -8936,35 +8945,34 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
 }
 
 .entity-profile-page .company-block-with-logo {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2rem;
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.75rem;
   border: 0;
-  padding: 1.25rem 0 0;
+  padding: 1.25rem 0 1.25rem;
+  margin: 0;
+}
+
+.entity-profile-page .company-fields-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.entity-profile-page .company-fields-col .grid-2,
+.entity-profile-page .company-fields-col .company-details-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
   margin: 0;
 }
 
 .entity-profile-page .company-logo-col {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+  flex-shrink: 0;
   display: flex;
   justify-content: center;
-}
-
-.entity-profile-page .company-block-with-logo .grid-2 {
-  grid-column: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-}
-
-.entity-profile-page .company-details-row {
-  grid-column: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-  margin-top: 1.25rem;
 }
 
 .entity-profile-page .grid-3 {
@@ -9046,7 +9054,8 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
 
 /* Labels inside company details are uppercase per screenshot 1 */
 .entity-profile-page .company-block-with-logo label,
-.entity-profile-page .company-details-row label {
+.entity-profile-page .company-details-row label,
+.entity-profile-page .company-field-view {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -9057,9 +9066,82 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
   color: #475569;
 }
 
+html[data-theme="dark"] .entity-profile-page .company-block-with-logo label,
+html[data-theme="dark"] .entity-profile-page .company-details-row label,
+html[data-theme="dark"] .entity-profile-page .company-field-view {
+  color: var(--muted);
+}
+
+.entity-profile-page .company-static-value {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #0f172a;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1.5;
+  padding: 0.5rem 0.75rem;
+  min-height: 2.625rem;
+  display: flex;
+  align-items: center;
+  word-break: break-word;
+  box-sizing: border-box;
+}
+
+html[data-theme="dark"] .entity-profile-page .company-static-value {
+  color: var(--text);
+}
+
+.entity-profile-page .company-static-logo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.entity-profile-page .company-static-logo {
+  width: 9.5rem;
+  height: 8.5rem;
+  min-height: 8.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+html[data-theme="dark"] .entity-profile-page .company-static-logo {
+  background: color-mix(in srgb, var(--surface) 94%, var(--bg));
+  border-color: var(--line);
+}
+
+.entity-profile-page .company-static-logo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
+.entity-profile-page .company-static-logo.is-empty {
+  background: #f8fafc;
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .entity-profile-page .company-static-logo.is-empty {
+  background: color-mix(in srgb, var(--surface) 86%, var(--bg));
+  color: var(--muted);
+}
+
 /* Labels inside Location and Addresses are normal case per screenshot 2 & 3 */
+.entity-profile-page .company-block:not(.company-block-with-logo) label,
+.entity-profile-page .company-block:not(.company-block-with-logo) .company-field-view,
+.entity-profile-page .grid-2 label,
 .entity-profile-page .grid-3 label,
-.entity-profile-page .company-address-block label {
+.entity-profile-page .company-address-block label,
+.entity-profile-page .company-address-block .company-field-view {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -9070,10 +9152,24 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
   color: #334155;
 }
 
+.entity-profile-page .company-block:not(.company-block-with-logo) > .grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.entity-profile-page .company-block:not(.company-block-with-logo) .field-label,
+.entity-profile-page .grid-2 .field-label,
+.entity-profile-page .grid-3 .field-label,
 .entity-profile-page .field-label {
   display: flex;
   align-items: center;
   gap: 0.2rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
 }
 
 .entity-profile-page .req {
@@ -9082,10 +9178,39 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
   margin-left: 0.15rem;
 }
 
+.entity-profile-page .address-mirrored-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #2563eb;
+  background: #eff6ff;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid #bfdbfe;
+}
+
+html[data-theme="dark"] .entity-profile-page .address-mirrored-tag {
+  color: #60a5fa;
+  background: color-mix(in srgb, #2563eb 15%, transparent);
+  border-color: color-mix(in srgb, #2563eb 30%, transparent);
+}
+
 html[data-theme="dark"] .entity-profile-page .company-block-with-logo label,
-html[data-theme="dark"] .entity-profile-page .company-details-row label,
+html[data-theme="dark"] .entity-profile-page .company-details-row label {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .entity-profile-page .company-block:not(.company-block-with-logo) label,
+html[data-theme="dark"]
+  .entity-profile-page
+  .company-block:not(.company-block-with-logo)
+  .company-field-view,
+html[data-theme="dark"] .entity-profile-page .grid-2 label,
 html[data-theme="dark"] .entity-profile-page .grid-3 label,
-html[data-theme="dark"] .entity-profile-page .company-address-block label {
+html[data-theme="dark"] .entity-profile-page .company-address-block label,
+html[data-theme="dark"] .entity-profile-page .company-address-block .company-field-view {
   color: #94a3b8;
 }
 
@@ -9249,6 +9374,13 @@ html[data-theme="dark"] .address-pill-badge {
   width: 100% !important;
   min-width: 0 !important;
   box-sizing: border-box !important;
+}
+
+.entity-profile-page fieldset.company-address-fields {
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: contents !important;
 }
 
 .entity-profile-page
@@ -12239,13 +12371,64 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
 .audit-table-wrap {
   overflow-x: auto;
   margin: 0.5rem 0;
+  min-height: 480px;
+  transition: opacity 120ms ease;
+}
+
+.audit-table-wrap.is-loading {
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .audit-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.8125rem;
   text-align: left;
+}
+
+.audit-table th:nth-child(1),
+.audit-table td:nth-child(1) {
+  width: 13%;
+  min-width: 105px;
+}
+
+.audit-table th:nth-child(2),
+.audit-table td:nth-child(2) {
+  width: 15%;
+  min-width: 130px;
+}
+
+.audit-table th:nth-child(3),
+.audit-table td:nth-child(3) {
+  width: 12%;
+  min-width: 100px;
+}
+
+.audit-table th:nth-child(4),
+.audit-table td:nth-child(4) {
+  width: 13%;
+  min-width: 110px;
+}
+
+.audit-table th:nth-child(5),
+.audit-table td:nth-child(5) {
+  width: 14%;
+  min-width: 120px;
+}
+
+.audit-table th:nth-child(6),
+.audit-table td:nth-child(6) {
+  width: 23%;
+  min-width: 180px;
+  word-break: break-word;
+}
+
+.audit-table th:nth-child(7),
+.audit-table td:nth-child(7) {
+  width: 10%;
+  min-width: 90px;
 }
 
 .audit-table th {
@@ -42614,12 +42797,24 @@ html[data-theme="dark"] .people-btn-submit {
   background: var(--danger-surface);
 }
 
+/* Top Section: Custom Employee Fields Header */
+.settings-custom-fields-header {
+  padding: 16px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 /* Bottom Toolbar Footer */
 .settings-card-footer {
   padding: 16px 22px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   border-top: 1px solid var(--line);
   background: var(--surface);
   gap: 16px;
