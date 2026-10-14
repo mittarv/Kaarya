@@ -633,8 +633,8 @@ export default function OrgMyLeavePage({
       ) : null}
 
       {/* Middle Row: Leave History (Left 65%) + Leave Policy (Right 35%) */}
-      {showRequests ? (
-        <section className={combined ? "la-history-comp-row" : "la-middle-row"}>
+      {showRequests && !combined ? (
+        <section className="la-middle-row">
           {/* Left: Leave History Card */}
           <div className="att-history-card">
             <div className="att-history-header-row">
@@ -804,12 +804,11 @@ export default function OrgMyLeavePage({
               </div>
             ) : null}
           </div>
-          {combined ? <CompOffSummaryCard canRequest={canCreate} /> : null}
         </section>
       ) : null}
 
       {/* Bottom Row: Team Leave Calendar (50%) + Comp off (50%) */}
-      {showExtras ? (
+      {showExtras && !combined ? (
         <section className="la-bottom-split-row">
           {/* Left: Team leave calendar */}
           <div className="att-card-box">
