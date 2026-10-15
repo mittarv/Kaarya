@@ -8,7 +8,6 @@ import {
   adjustmentLabel,
   buildLeaveTypeOptions,
   canWithdrawOwnLeave,
-  leaveYearLabel,
   localTodayIso,
   resolveSelectedLeaveType,
   withdrawDialogCopy,
@@ -521,7 +520,6 @@ export default function OrgMyLeavePage({
   const showBalances = focus !== "requests";
   const showRequests = focus !== "balance";
   const showExtras = focus === "all";
-  const leaveYear = leaveYearLabel(balances);
 
   const currentUser = readUser();
   const employeeFullName =
@@ -568,8 +566,6 @@ export default function OrgMyLeavePage({
           </button>
         </div>
       ) : null}
-
-      {showBalances && leaveYear ? <p className="la-leave-year">{leaveYear}</p> : null}
 
       {/* Row of leave balance cards */}
       {showBalances && !combined ? (
