@@ -45,6 +45,8 @@ const THEME_KEYS = [
   "color-secondary",
   "color-accent",
   "color-surface",
+  "secondary",
+  "on-secondary",
 ] as const;
 
 const clamp = (value: number) => Math.max(0, Math.min(255, Math.round(value)));
@@ -168,6 +170,9 @@ const paintScheme = (scheme: ColorScheme | null | undefined) => {
   setVar(root, "accent", accent);
   setVar(root, "primary", primary);
   setVar(root, "on-primary", inkFor(primary));
+  setVar(root, "secondary", secondary);
+  setVar(root, "on-secondary", inkFor(secondary));
+  setVar(root, "color-secondary", secondary);
   setVar(root, "navy", navy);
   setVar(root, "navy-deep", useDark ? mix(DARK_INK, surface, 0.12) : mix(navy, LIGHT_INK, 0.18));
   setVar(root, "teal", accent);

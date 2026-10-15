@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatDmy } from "../lib/dates";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -215,42 +216,7 @@ const getPolicyIconData = (title: string, category: string) => {
   return { icon: FileText, boxClass: "is-blue" };
 };
 
-const formatNiceDate = (val?: string | null) => {
-  if (!val) return "—";
-  const str = String(val).trim();
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
-  if (dateMatch) {
-    const year = Number(dateMatch[1]);
-    const month = Number(dateMatch[2]) - 1;
-    const day = Number(dateMatch[3]);
-    const monthNames = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
-    ];
-    return `${monthNames[month] ?? "Jan"} ${day}, ${year}`;
-  }
-  try {
-    const d = new Date(str);
-    if (Number.isNaN(d.getTime())) return str.slice(0, 10);
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  } catch {
-    return str.slice(0, 10);
-  }
-};
+const formatNiceDate = (val?: string | null) => formatDmy(val);
 
 const formatAckDateTime = (val?: string | null) => {
   if (!val) return "";
@@ -259,33 +225,7 @@ const formatAckDateTime = (val?: string | null) => {
     const d = new Date(str);
     if (Number.isNaN(d.getTime())) return "";
     const dateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
-    let datePart = "";
-    if (dateMatch) {
-      const year = Number(dateMatch[1]);
-      const month = Number(dateMatch[2]) - 1;
-      const day = Number(dateMatch[3]);
-      const monthNames = [
-        "Jan",
-        "Feb",
-        "Mar",
-        "Apr",
-        "May",
-        "Jun",
-        "Jul",
-        "Aug",
-        "Sep",
-        "Oct",
-        "Nov",
-        "Dec",
-      ];
-      datePart = `${monthNames[month] ?? "Jan"} ${day}, ${year}`;
-    } else {
-      datePart = d.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
-    }
+    const datePart = dateMatch ? formatDmy(str) : formatDmy(d);
     if (
       str.includes("T") ||
       str.includes(":") ||
@@ -1677,24 +1617,6 @@ export default function OrgKnowledgePage({
 
           {!loading && tab === "policies" ? (
             <div className="ep-container">
-              {/* Metric Cards Row (Employee only) */}
-              {!isAdminView && policySummary.total > 0 ? (
-                <div className="ep-stats-grid">
-                  <div className="ep-stat-card">
-                    <span className="ep-stat-label">Total Policies</span>
-                    <span className="ep-stat-val">{policySummary.total}</span>
-                  </div>
-                  <div className="ep-stat-card">
-                    <span className="ep-stat-label">Pending Acknowledgement</span>
-                    <span className="ep-stat-val">{policySummary.pending}</span>
-                  </div>
-                  <div className="ep-stat-card">
-                    <span className="ep-stat-label">Acknowledged</span>
-                    <span className="ep-stat-val">{policySummary.acknowledged}</span>
-                  </div>
-                </div>
-              ) : null}
-
               {/* Main Policies Table Card */}
               <div className="ep-table-card">
                 {isOverallEmpty ? (
