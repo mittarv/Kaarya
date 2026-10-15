@@ -72,8 +72,8 @@ describe("planCompensationRevision", () => {
       status: "current",
       supersedesId: "current",
       closeCurrentId: "current",
-      boundCurrentId: null,
-      boundCurrentEffectiveTo: null,
+      boundPreviousId: null,
+      boundPreviousEffectiveTo: null,
       removeScheduledIds: ["future"],
     });
   });
@@ -88,8 +88,24 @@ describe("planCompensationRevision", () => {
     if (!plan.ok) return;
     expect(plan.status).toBe("scheduled");
     expect(plan.closeCurrentId).toBeNull();
-    expect(plan.boundCurrentId).toBe("current");
-    expect(plan.boundCurrentEffectiveTo).toEqual(day("2026-11-30"));
+    expect(plan.boundPreviousId).toBe("current");
+    expect(plan.boundPreviousEffectiveTo).toEqual(day("2026-11-30"));
+  });
+
+  it("ends the latest scheduled version, not the current one, when stacking a later raise", () => {
+    const plan = planCompensationRevision(
+      [
+        { id: "current", status: "current", effectiveFrom: day("2026-01-01") },
+        { id: "nov", status: "scheduled", effectiveFrom: day("2026-11-01") },
+      ],
+      day("2027-01-01"),
+      day("2026-09-16"),
+    );
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.boundPreviousId).toBe("nov");
+    expect(plan.boundPreviousEffectiveTo).toEqual(day("2026-12-31"));
+    expect(plan.removeScheduledIds).toEqual([]);
   });
 
   it("serializes concurrent revisions: second plan must see the first as current", () => {
@@ -115,8 +131,8 @@ describe("planCompensationRevision", () => {
       status: "current",
       supersedesId: "v2",
       closeCurrentId: "v2",
-      boundCurrentId: null,
-      boundCurrentEffectiveTo: null,
+      boundPreviousId: null,
+      boundPreviousEffectiveTo: null,
       removeScheduledIds: [],
     });
 

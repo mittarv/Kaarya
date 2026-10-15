@@ -129,14 +129,17 @@ const brandAttachments = [
   },
 ];
 
+export type MailAttachment = { filename: string; content: Buffer; contentType: string };
+
 export const deliverMail = async (
   mailer: Mailer,
   message: { to: string; subject: string; html: string },
+  attachments: MailAttachment[] = [],
 ) => {
   await mailer.transporter.sendMail({
     from: `"${mailer.config.fromName}" <${mailer.config.fromEmail}>`,
     ...message,
-    attachments: brandAttachments,
+    attachments: [...brandAttachments, ...attachments],
   });
 };
 
@@ -144,7 +147,7 @@ export const sendMail = async (
   to: string,
   name: MailName,
   vars: Record<string, string>,
-  options: { organizationId?: string | null } = {},
+  options: { organizationId?: string | null; attachments?: MailAttachment[] } = {},
 ) => {
   const mailer = await getMailer();
   if (!mailer) {
@@ -153,7 +156,7 @@ export const sendMail = async (
   }
 
   const brand = await resolveMailBrand(options.organizationId);
-  await deliverMail(mailer, { to, ...renderMail(name, vars, brand) });
+  await deliverMail(mailer, { to, ...renderMail(name, vars, brand) }, options.attachments);
   return { sent: true };
 };
 

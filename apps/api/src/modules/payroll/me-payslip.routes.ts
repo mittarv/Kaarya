@@ -1,12 +1,17 @@
 import { Router, type Response } from "express";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { loadPayslipDetail, sendPayslipPdf } from "./payslip-read.js";
 import { serializePayslipSummary } from "./serialize-payslip.js";
 import { periodLabel } from "./payroll-run.rules.js";
 
 const router = Router();
-const self = [requireAuth, requirePermission("payslip.self.view")] as const;
+const self = [
+  requireAuth,
+  requirePermission("payslip.self.view"),
+  requireModuleEnabled("payroll"),
+] as const;
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
@@ -37,6 +42,8 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
         .filter((row) => year === null || row.run.periodYear === year)
         .map((row) => ({
           ...serializePayslipSummary(row),
+          notes: [],
+          skipReason: null,
           period: {
             year: row.run.periodYear,
             month: row.run.periodMonth,
@@ -47,11 +54,20 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
   });
 });
 
-const ownPublished = (req: AuthedRequest) =>
-  loadPayslipDetail(
+/** Reviewer notes and adjustment notes are written for payroll, not the employee. */
+const ownPublished = async (req: AuthedRequest) => {
+  const slip = await loadPayslipDetail(
     { id: paramId(req.params.id), membershipId: req.membershipId!, status: "published" },
     { organizationId: req.organizationId!, self: true, reveal: false },
   );
+  if (!slip) return null;
+  return {
+    ...slip,
+    notes: [],
+    skipReason: null,
+    adjustments: slip.adjustments.map((adjustment) => ({ ...adjustment, note: null })),
+  };
+};
 
 router.get("/:id", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;

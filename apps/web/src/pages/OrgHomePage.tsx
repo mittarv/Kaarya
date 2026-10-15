@@ -22,7 +22,14 @@ import {
   hasPayrollAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
+  payrollModuleEnabled,
 } from "../lib/finance-access";
+import {
+  canParticipateInRewards,
+  hasRewardsAdminAccess,
+  isLeadershipPicker,
+  rewardsModuleEnabled,
+} from "../lib/rewards-access";
 import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
@@ -70,6 +77,8 @@ const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
 const OrgPayrollPage = lazy(() => import("./OrgPayrollPage"));
 const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
+const OrgRewardsPage = lazy(() => import("./OrgRewardsPage"));
+const OrgRewardsAdminPage = lazy(() => import("./OrgRewardsAdminPage"));
 /** Exit / resignation surfaces live under People (ops) and My Space (employees). */
 const EXIT_UI_ENABLED = true;
 
@@ -102,6 +111,8 @@ const KNOWN_SECTIONS = new Set([
   "tools",
   "exit",
   "notifications",
+  "rewards",
+  "rewards-admin",
 ]);
 
 const SECTION_PERMISSION: Record<string, string> = {
@@ -262,7 +273,18 @@ export default function OrgHomePage() {
   if (section === "reimbursement" && !hasReimbursementOpsAccess(permissions)) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "payroll-runs" && !hasPayrollAccess(permissions)) {
+  const payrollOn = payrollModuleEnabled(workspace.modules);
+  if (section === "payroll-runs" && !(payrollOn && hasPayrollAccess(permissions))) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "payslips" && !payrollOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  const rewardsOn = rewardsModuleEnabled(workspace.modules);
+  if (section === "rewards" && !(rewardsOn && canParticipateInRewards(permissions))) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "rewards-admin" && !(rewardsOn && hasRewardsAdminAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
   const canOpenApprovals =
@@ -336,6 +358,8 @@ export default function OrgHomePage() {
       }
       permissions={permissions}
       isEmployed={workspace.isEmployed !== false}
+      rewardsEnabled={rewardsOn}
+      payrollEnabled={payrollOn}
       orgBase={navTo("")}
       profilePath={
         membership?.accessMode === "organization_superadmin" ? undefined : navTo("profile")
@@ -374,6 +398,23 @@ export default function OrgHomePage() {
             onOnboard={() => navigate(navTo("people"))}
           />
         )
+      ) : null}
+      {section === "rewards" ? (
+        workspace.isEmployed !== false ? (
+          <Suspense fallback={<LoadingMark label="Loading Rewards & Recognition" />}>
+            <OrgRewardsPage isLeadershipPicker={isLeadershipPicker(permissions)} />
+          </Suspense>
+        ) : (
+          <OnboardAsEmployee
+            onDismiss={() => navigate(navTo(""))}
+            onOnboard={() => navigate(navTo("people"))}
+          />
+        )
+      ) : null}
+      {section === "rewards-admin" ? (
+        <Suspense fallback={<LoadingMark label="Loading Rewards & Recognition" />}>
+          <OrgRewardsAdminPage permissions={permissions} />
+        </Suspense>
       ) : null}
       {section === "overview" ? <OrgOverviewPage workspace={workspace} /> : null}
       {section === "access" ? (

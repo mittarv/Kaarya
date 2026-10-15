@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { coerceDateOnly, looksMaskedValue, normalizeEmployeeUpdateBody } from "./date-only.js";
+import {
+  coerceDateOnly,
+  endOfDayInTimeZone,
+  looksMaskedValue,
+  normalizeEmployeeUpdateBody,
+} from "./date-only.js";
 
 describe("date-only helpers", () => {
   it("keeps ISO dates", () => {
@@ -41,5 +46,17 @@ describe("date-only helpers", () => {
       firstName: "Ada",
       customFields: { note: "ok" },
     });
+  });
+});
+
+describe("endOfDayInTimeZone", () => {
+  it("ends the day at local midnight, not UTC midnight", () => {
+    expect(endOfDayInTimeZone("2026-10-31", "Asia/Kolkata").toISOString()).toBe(
+      "2026-10-31T18:29:59.999Z",
+    );
+    expect(endOfDayInTimeZone("2026-10-31", "UTC").toISOString()).toBe("2026-10-31T23:59:59.999Z");
+    expect(endOfDayInTimeZone("2026-03-08", "America/New_York").toISOString()).toBe(
+      "2026-03-09T03:59:59.999Z",
+    );
   });
 });

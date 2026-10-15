@@ -174,22 +174,25 @@ export default function AssignCtcModal({
     if (preview.status !== "ok") return;
     setBusy(true);
     try {
-      await api("/api/org/payroll/compensations", {
-        method: "POST",
-        body: JSON.stringify({
-          membershipId,
-          templateId,
-          annualCtc,
-          effectiveFrom,
-          changeReason: reason.trim() || null,
-          confirm: true,
-        }),
-      });
-      showSuccess(
+      const res = await api<{ success: true; warning?: { message: string } }>(
+        "/api/org/payroll/compensations",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            membershipId,
+            templateId,
+            annualCtc,
+            effectiveFrom,
+            changeReason: reason.trim() || null,
+            confirm: true,
+          }),
+        },
+      );
+      const saved =
         effectiveFrom > today
           ? `CTC scheduled for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`
-          : `CTC saved for ${employee?.name ?? "the employee"}.`,
-      );
+          : `CTC saved for ${employee?.name ?? "the employee"}.`;
+      showSuccess(res.warning ? `${saved} ${res.warning.message}` : saved);
       await onAssigned();
       onClose();
     } catch (err) {

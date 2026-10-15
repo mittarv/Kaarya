@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   Info,
   Lock,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -26,9 +27,11 @@ import {
   formatDays,
   formatMoney,
   formatShortDate,
+  monthHasEnded,
   openPayrollMonths,
   STAGE_LABEL,
   STATUS_LABEL,
+  totalsByCurrency,
   type PayrollRun,
   type PayrollRunDetail,
   type PayslipAction,
@@ -79,6 +82,18 @@ const ACTION_COPY: Record<PayslipAction, { title: string; body: string; confirm:
 
 const STATUS_FILTERS: StatusFilter[] = ["all", "draft", "finalized", "published", "skipped"];
 
+function MoneyLines({ lines }: { lines: string[] }) {
+  return lines.length === 1 ? (
+    <>{lines[0]}</>
+  ) : (
+    <span className="payrun-money-lines">
+      {lines.map((line) => (
+        <span key={line}>{line}</span>
+      ))}
+    </span>
+  );
+}
+
 export default function OrgPayrollPage({ permissions }: Props) {
   const can = (permission: string) => permissions.includes(permission);
   const canCreate = can("payroll.create");
@@ -90,6 +105,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const runId = searchParams.get("run");
 
   const [runs, setRuns] = useState<PayrollRun[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
   const [today, setToday] = useState("");
   const [detail, setDetail] = useState<PayrollRunDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -110,6 +127,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [slipLoadingId, setSlipLoadingId] = useState<string | null>(null);
   const [lopDraft, setLopDraft] = useState("");
   const [adjustment, setAdjustment] = useState({ kind: "earning", label: "", amount: "" });
+  const [editingAdjustmentId, setEditingAdjustmentId] = useState<string | null>(null);
   const slipTicket = useRef(0);
 
   const loadRuns = useCallback(async () => {
@@ -120,9 +138,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
       }>("/api/org/payroll/runs");
       setRuns(res.data.runs);
       setToday(res.data.today);
+      setListError(null);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not load payroll.");
-      setRuns((current) => current ?? []);
+      const message = err instanceof Error ? err.message : "Could not load payroll.";
+      showError(message);
+      setListError(message);
     }
   }, [showError]);
 
@@ -246,7 +266,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
             payslipIds: pending.ids,
             reason: pending.action === "skip" ? skipReason.trim() || null : undefined,
             lockPeriod:
-              pending.action === "publish" && publishLeavesNothingOpen(pending.ids)
+              pending.action === "publish" &&
+              publishLeavesNothingOpen(pending.ids) &&
+              monthHasEnded(detail.year, detail.month, today)
                 ? lockPeriod
                 : false,
           }),
@@ -293,7 +315,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
   };
 
   const exportCsv = async () => {
-    if (!detail) return;
+    if (!detail || downloading) return;
+    setDownloading("export");
     try {
       await downloadFromApi(
         `/api/org/payroll/runs/${detail.id}/export`,
@@ -301,6 +324,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
       );
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not export.");
+    } finally {
+      setDownloading(null);
     }
   };
 
@@ -315,7 +340,10 @@ export default function OrgPayrollPage({ permissions }: Props) {
       if (ticket !== slipTicket.current) return;
       setSlip(res.data);
       setLopDraft(String(res.data.manualLopDays || ""));
-      if (!keepOpen) setAdjustment({ kind: "earning", label: "", amount: "" });
+      if (!keepOpen) {
+        setAdjustment({ kind: "earning", label: "", amount: "" });
+        setEditingAdjustmentId(null);
+      }
     } catch (err) {
       if (ticket === slipTicket.current) {
         showError(err instanceof Error ? err.message : "Could not open payslip.");
@@ -379,29 +407,48 @@ export default function OrgPayrollPage({ permissions }: Props) {
       return;
     }
     const ok = await editSlip(
-      "/adjustments",
+      editingAdjustmentId ? `/adjustments/${editingAdjustmentId}` : "/adjustments",
       {
-        method: "POST",
+        method: editingAdjustmentId ? "PATCH" : "POST",
         body: JSON.stringify({
           kind: adjustment.kind,
           label: adjustment.label.trim(),
           amount: Math.round(amount * 100) / 100,
         }),
       },
-      "Adjustment added.",
+      editingAdjustmentId ? "Adjustment updated." : "Adjustment added.",
     );
-    if (ok) setAdjustment({ kind: adjustment.kind, label: "", amount: "" });
+    if (ok) {
+      setAdjustment({ kind: adjustment.kind, label: "", amount: "" });
+      setEditingAdjustmentId(null);
+    }
   };
 
-  const removeAdjustment = (item: PayslipItem) =>
+  const editAdjustment = (item: PayslipItem) => {
+    if (!item.sourceId || (item.section !== "earning" && item.section !== "deduction")) return;
+    setAdjustment({ kind: item.section, label: item.label, amount: String(item.amount) });
+    setEditingAdjustmentId(item.sourceId);
+  };
+
+  const cancelEditAdjustment = () => {
+    setAdjustment({ kind: "earning", label: "", amount: "" });
+    setEditingAdjustmentId(null);
+  };
+
+  const removeAdjustment = (item: PayslipItem) => {
+    if (item.sourceId === editingAdjustmentId) cancelEditAdjustment();
     void editSlip(`/adjustments/${item.sourceId}`, { method: "DELETE" }, "Adjustment removed.");
+  };
 
   const downloadSlip = async (id: string) => {
-    if (!detail) return;
+    if (!detail || downloading) return;
+    setDownloading(id);
     try {
       await downloadFromApi(`/api/org/payroll/runs/${detail.id}/payslips/${id}/pdf`, "payslip.pdf");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not download payslip.");
+    } finally {
+      setDownloading(null);
     }
   };
 
@@ -453,7 +500,20 @@ export default function OrgPayrollPage({ permissions }: Props) {
     detail ? detail.payslips.filter((row) => row.status === status).map((row) => row.id) : [];
 
   if (runs === null) {
-    return <LoadingMark label="Loading payroll" />;
+    return listError ? (
+      <div className="payrun-page">
+        <div className="payrun-empty">
+          <AlertTriangle size={28} aria-hidden />
+          <h3>Payroll could not be loaded</h3>
+          <p>{listError}</p>
+          <Button variant="ghost" onClick={() => void loadRuns()}>
+            <RefreshCw size={15} aria-hidden /> Try again
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <LoadingMark label="Loading payroll" />
+    );
   }
 
   const newRunModal = (
@@ -548,9 +608,13 @@ export default function OrgPayrollPage({ permissions }: Props) {
                       </span>
                     </td>
                     <td className="num">{run.totals.employees}</td>
-                    <td className="num">{formatMoney(run.totals.grossEarnings, run.currency)}</td>
+                    <td className="num">
+                      <MoneyLines
+                        lines={totalsByCurrency(run.totals, "grossEarnings", run.currency)}
+                      />
+                    </td>
                     <td className="num payrun-strong">
-                      {formatMoney(run.totals.netPay, run.currency)}
+                      <MoneyLines lines={totalsByCurrency(run.totals, "netPay", run.currency)} />
                     </td>
                     <td className="payrun-progress">
                       {(["draft", "finalized", "published", "skipped"] as const)
@@ -593,7 +657,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
 
   const counts = detail.counts;
   const pendingCopy = pending ? ACTION_COPY[pending.action] : null;
-  const canLockOnPublish =
+  const monthEnded = monthHasEnded(detail.year, detail.month, today);
+  const showLockOption =
     pending?.action === "publish" && !detail.periodLocked && publishLeavesNothingOpen(pending.ids);
   const slipEditable = Boolean(slip && slip.status === "draft" && canEdit);
 
@@ -626,7 +691,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
             </Button>
           ) : null}
           {canExport ? (
-            <Button variant="ghost" onClick={() => void exportCsv()}>
+            <Button
+              variant="ghost"
+              onClick={() => void exportCsv()}
+              disabled={downloading === "export"}
+            >
               <FileSpreadsheet size={15} aria-hidden /> Export CSV
             </Button>
           ) : null}
@@ -657,23 +726,35 @@ export default function OrgPayrollPage({ permissions }: Props) {
       <section className="payrun-stats">
         <div>
           <span>Employees paid</span>
-          <strong>{detail.totals.employees}</strong>
+          <strong>{detail.totals.paid}</strong>
         </div>
         <div>
           <span>Gross earnings</span>
-          <strong>{formatMoney(detail.totals.grossEarnings, detail.currency)}</strong>
+          <strong>
+            <MoneyLines lines={totalsByCurrency(detail.totals, "grossEarnings", detail.currency)} />
+          </strong>
         </div>
         <div>
           <span>Deductions</span>
-          <strong>{formatMoney(detail.totals.totalDeductions, detail.currency)}</strong>
+          <strong>
+            <MoneyLines
+              lines={totalsByCurrency(detail.totals, "totalDeductions", detail.currency)}
+            />
+          </strong>
         </div>
         <div>
           <span>Reimbursements</span>
-          <strong>{formatMoney(detail.totals.reimbursementTotal, detail.currency)}</strong>
+          <strong>
+            <MoneyLines
+              lines={totalsByCurrency(detail.totals, "reimbursementTotal", detail.currency)}
+            />
+          </strong>
         </div>
         <div className="is-highlight">
           <span>Net pay</span>
-          <strong>{formatMoney(detail.totals.netPay, detail.currency)}</strong>
+          <strong>
+            <MoneyLines lines={totalsByCurrency(detail.totals, "netPay", detail.currency)} />
+          </strong>
         </div>
       </section>
 
@@ -890,7 +971,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                     <span>{slip.period.label}</span>
                   </div>
                   <div className="payrun-drawer-actions">
-                    <Button variant="ghost" onClick={() => void downloadSlip(slip.id)}>
+                    <Button
+                      variant="ghost"
+                      onClick={() => void downloadSlip(slip.id)}
+                      disabled={downloading === slip.id}
+                    >
                       <Download size={15} aria-hidden /> PDF
                     </Button>
                     <button
@@ -987,8 +1072,19 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           onClick={() => void addAdjustment()}
                           disabled={busy}
                         >
-                          <Plus size={15} aria-hidden /> Add
+                          {editingAdjustmentId ? (
+                            "Save"
+                          ) : (
+                            <>
+                              <Plus size={15} aria-hidden /> Add
+                            </>
+                          )}
                         </Button>
+                        {editingAdjustmentId ? (
+                          <Button variant="ghost" onClick={cancelEditAdjustment} disabled={busy}>
+                            Cancel
+                          </Button>
+                        ) : null}
                       </div>
                       <p className="payrun-hint">
                         One-off amounts for this month only. Recurring pay belongs in Salary
@@ -1004,15 +1100,26 @@ export default function OrgPayrollPage({ permissions }: Props) {
                       slipEditable
                         ? (item) =>
                             item.source === "adjustment" ? (
-                              <button
-                                type="button"
-                                className="payrun-remove"
-                                onClick={() => removeAdjustment(item)}
-                                disabled={busy}
-                                aria-label={`Remove ${item.label}`}
-                              >
-                                <X size={13} />
-                              </button>
+                              <span className="payrun-row-actions">
+                                <button
+                                  type="button"
+                                  className="payrun-remove"
+                                  onClick={() => editAdjustment(item)}
+                                  disabled={busy}
+                                  aria-label={`Edit ${item.label}`}
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="payrun-remove"
+                                  onClick={() => removeAdjustment(item)}
+                                  disabled={busy}
+                                  aria-label={`Remove ${item.label}`}
+                                >
+                                  <X size={13} />
+                                </button>
+                              </span>
                             ) : null
                         : undefined
                     }
@@ -1068,11 +1175,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 />
               </label>
             ) : null}
-            {canLockOnPublish ? (
-              <label className="payrun-check-row">
+            {showLockOption ? (
+              <label className={`payrun-check-row${monthEnded ? "" : " is-disabled"}`}>
                 <input
                   type="checkbox"
-                  checked={lockPeriod}
+                  checked={monthEnded && lockPeriod}
+                  disabled={!monthEnded}
                   onChange={(event) => setLockPeriod(event.target.checked)}
                 />
                 <span>
@@ -1084,7 +1192,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 </span>
               </label>
             ) : null}
-            {pending?.action === "publish" && !canLockOnPublish && !detail.periodLocked ? (
+            {pending?.action === "publish" && !detail.periodLocked && !monthEnded ? (
+              <p className="payrun-hint">
+                <CalendarClock size={13} aria-hidden /> You can lock this month after it ends.
+              </p>
+            ) : pending?.action === "publish" && !showLockOption && !detail.periodLocked ? (
               <p className="payrun-hint">
                 <CalendarClock size={13} aria-hidden /> The month can be locked once every payslip
                 is published or skipped.

@@ -72,6 +72,13 @@ export const ACCESS_MODULES: AccessModuleDefinition[] = [
     productModuleId: "payroll",
   },
   {
+    id: "engagement",
+    name: "Engagement",
+    description: "Monthly Rewards & Recognition program.",
+    locked: false,
+    productModuleId: "rewards",
+  },
+  {
     id: "administration",
     name: "Administration",
     description: "Company profile, access, settings, and audit.",
@@ -139,6 +146,16 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     locked: true,
     route: "/app/time-leave",
     productModuleId: null,
+    defaultScope: "SELF",
+  },
+  {
+    id: "my_rewards",
+    moduleId: "my_space",
+    name: "Rewards & Recognition",
+    description: "Nominate colleagues, vote, and see winners and your own awards.",
+    locked: true,
+    route: "/app/rewards",
+    productModuleId: "rewards",
     defaultScope: "SELF",
   },
   {
@@ -262,6 +279,16 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
     locked: false,
     route: "/app/reimbursement",
     productModuleId: "payroll",
+    defaultScope: "ORGANIZATION",
+  },
+  {
+    id: "rewards_admin",
+    moduleId: "engagement",
+    name: "Rewards & Recognition",
+    description: "Run monthly cycles, review nominations, see results, and announce winners.",
+    locked: false,
+    route: "/app/rewards-admin",
+    productModuleId: "rewards",
     defaultScope: "ORGANIZATION",
   },
   // Compliance module is disabled for now. Keep the definition commented so it can be restored.
@@ -440,6 +467,41 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     name: "View",
     action: "view",
     locked: true,
+  },
+  {
+    id: "rewards.self.participate",
+    featureId: "my_rewards",
+    name: "Nominate and vote",
+    action: "create",
+    locked: true,
+  },
+  {
+    id: "rewards.view",
+    featureId: "rewards_admin",
+    name: "View nominations and results",
+    action: "view",
+    locked: false,
+  },
+  {
+    id: "rewards.manage",
+    featureId: "rewards_admin",
+    name: "Run cycles and review nominations",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "rewards.announce",
+    featureId: "rewards_admin",
+    name: "Announce winners",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "rewards.leadership_pick",
+    featureId: "rewards_admin",
+    name: "Pick Leadership Choice",
+    action: "approve",
+    locked: false,
   },
   { id: "people.read", featureId: "people_directory", name: "View", action: "view", locked: false },
   {
@@ -945,6 +1007,8 @@ export const SHIPPED_ACCESS_FEATURE_IDS = new Set([
   "salary_structure",
   "payroll_admin",
   "reimbursement",
+  "my_rewards",
+  "rewards_admin",
   // "statutory_compliance",
   "cost_revenue_centers",
 ]);
@@ -1032,6 +1096,28 @@ export const trimAccessConfigToCatalog = (
     permissions: config.permissions.filter((id) => permissionIds.has(id)),
     grants,
   };
+};
+
+/**
+ * Shipped permissions hidden only because their product module is turned off. The
+ * access editor can't show them, so saving must keep them for when the module returns.
+ */
+export const permissionsOfDisabledModules = (enabledProductModuleIds: string[]) => {
+  const enabled = new Set(enabledProductModuleIds);
+  const featureIds = new Set(
+    ACCESS_FEATURES.filter(
+      (feature) =>
+        !feature.locked &&
+        SHIPPED_ACCESS_FEATURE_IDS.has(feature.id) &&
+        feature.productModuleId &&
+        !enabled.has(feature.productModuleId),
+    ).map((feature) => feature.id),
+  );
+  return new Set(
+    ACCESS_PERMISSIONS.filter((permission) => featureIds.has(permission.featureId)).map(
+      (permission) => permission.id,
+    ),
+  );
 };
 
 export const catalogForEnabledModules = (enabledProductModuleIds: string[]) => {
