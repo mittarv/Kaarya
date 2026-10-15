@@ -893,6 +893,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [directoryBusy, setDirectoryBusy] = useState(false);
   const [inviteReady, setInviteReady] = useState<boolean | null>(null);
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
+  const [highlightId, setHighlightId] = useState(() => searchParams.get("highlight") ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState(() =>
     (searchParams.get("search") ?? "").trim(),
   );
@@ -946,6 +947,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [search]);
+
+  useEffect(() => {
+    if (!highlightId || !people?.members.some((member) => member.membershipId === highlightId)) {
+      return;
+    }
+    const timer = window.setTimeout(() => setHighlightId(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [highlightId, people]);
 
   useEffect(() => {
     if (employeeDirectory) {
@@ -1029,6 +1038,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
     const next = new URLSearchParams();
     if (directoryView) next.set("view", "directory");
+    if (highlightId) next.set("highlight", highlightId);
     if (moduleTab === "exit" && !directoryView) {
       next.set("tab", "exit");
       if (exitCaseId) next.set("caseId", exitCaseId);
@@ -1058,6 +1068,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     sortOrder,
     page,
     roster,
+    highlightId,
     setSearchParams,
   ]);
 
@@ -1082,6 +1093,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     params.set("roster", roster);
     params.set("page", String(page));
     params.set("perPage", String(PEOPLE_PAGE_SIZE));
+    if (highlightId) params.set("membershipId", highlightId);
     const query = params.toString();
 
     try {
@@ -1170,7 +1182,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         setDirectoryBusy(false);
       });
     return () => loadAbort.current?.abort();
-  }, [showError, debouncedSearch, sortBy, sortOrder, page, roster]);
+  }, [showError, debouncedSearch, sortBy, sortOrder, page, roster, highlightId]);
 
   const onSubmit = submitHandler(async () => {
     setInviting(true);
@@ -1634,7 +1646,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   [member.firstName, member.lastName].filter(Boolean).join(" ") ||
                                   member.email;
                                 return (
-                                  <tr key={member.id}>
+                                  <tr
+                                    key={member.id}
+                                    className={
+                                      member.membershipId === highlightId
+                                        ? "is-highlighted"
+                                        : undefined
+                                    }
+                                  >
                                     <td>
                                       <span className="people-table-name">
                                         <PersonAvatar
