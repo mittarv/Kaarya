@@ -40,7 +40,6 @@ export default function OrgVoluntaryExitPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     try {
       const casesRes = await api<{ success: true; data: ExitCase[] }>(
         "/api/org/exit/cases?mine=true",

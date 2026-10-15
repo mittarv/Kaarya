@@ -250,12 +250,18 @@ export const actorDisplayName = (
     email?: string | null;
     /** Set on the request user while platform entity access is active. */
     auditAsOrganizationSuperadmin?: boolean;
+    /** Set while an employee sign-in carries Organization Superadmin powers. */
+    auditWithOrganizationSuperadminPowers?: boolean;
   } | null,
 ) => {
   if (user?.auditAsOrganizationSuperadmin) {
     return ORGANIZATION_SUPERADMIN_ACTOR;
   }
-  return `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || null;
+  const name = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || null;
+  if (user?.auditWithOrganizationSuperadminPowers) {
+    return `${name ?? "Someone"} (as ${ORGANIZATION_SUPERADMIN_ACTOR})`;
+  }
+  return name;
 };
 
 export const snapshotDiff = (before: Record<string, unknown>, after: Record<string, unknown>) => {

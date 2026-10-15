@@ -6,12 +6,19 @@ import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { orgPath } from "../lib/paths";
+import { localIsoDate } from "../lib/salary-structure";
 import type { ExitCase, PersonRecord } from "../lib/types";
 import Button from "./Button";
 import ConfirmDialog from "./ConfirmDialog";
 import TypingLoader from "./TypingLoader";
 
 const DEACTIVATED = "exited";
+
+const nextDay = (iso: string) => {
+  const date = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
 
 const formatRequestId = (id?: string | null) => {
   if (!id) return "EX-000123";
@@ -57,6 +64,7 @@ export default function OrgEmployeeOffboard({
   const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmReactivate, setConfirmReactivate] = useState(false);
+  const [rejoinedOn, setRejoinedOn] = useState("");
   const isDeactivated = person.employmentStatus === DEACTIVATED;
 
   const loadActiveCase = async () => {
@@ -83,7 +91,7 @@ export default function OrgEmployeeOffboard({
     try {
       const body = await api<{ success: true; message: string; data: PersonRecord }>(
         `/api/org/employees/${person.id}/reactivate`,
-        { method: "POST", body: JSON.stringify({}) },
+        { method: "POST", body: JSON.stringify({ rejoinedOn }) },
       );
       showSuccess(body.message);
       setConfirmReactivate(false);
@@ -141,7 +149,10 @@ export default function OrgEmployeeOffboard({
               type="button"
               variant="ghost"
               disabled={busy}
-              onClick={() => setConfirmReactivate(true)}
+              onClick={() => {
+                setRejoinedOn(localIsoDate(new Date()));
+                setConfirmReactivate(true);
+              }}
             >
               {busy ? <TypingLoader size="sm" /> : <UserPlus size={16} aria-hidden />}
               Reactivate employee
@@ -151,8 +162,25 @@ export default function OrgEmployeeOffboard({
         <ConfirmDialog
           open={confirmReactivate}
           title="Reactivate employee?"
-          description={`Return ${person.firstName || person.email} to the active roster?`}
+          description={
+            <div className="payrun-confirm">
+              <p>Return {person.firstName || person.email} to the active roster?</p>
+              <label className="payrun-field">
+                <span>Rejoining date</span>
+                <input
+                  type="date"
+                  value={rejoinedOn}
+                  min={person.lastWorkingDay ? nextDay(person.lastWorkingDay) : undefined}
+                  onChange={(event) => setRejoinedOn(event.target.value)}
+                />
+              </label>
+              <p className="payrun-hint">
+                Pay starts from this date. Their original joining date is kept for tenure.
+              </p>
+            </div>
+          }
           confirmLabel="Reactivate"
+          confirmDisabled={!rejoinedOn}
           busy={busy}
           onClose={() => !busy && setConfirmReactivate(false)}
           onConfirm={() => void onReactivate()}

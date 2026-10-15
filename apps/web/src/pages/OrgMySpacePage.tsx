@@ -9,7 +9,14 @@ import {
   LogIn,
   LogOut,
   Mail,
+  PartyPopper,
+  Shield,
   User,
+  UserPlus,
+  Users,
+  Trophy,
+  Volume2,
+  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
@@ -19,6 +26,8 @@ import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
+import { AWARD_LABELS, type RewardHighlights } from "../lib/rewards";
+import { canParticipateInRewards, rewardsModuleEnabled } from "../lib/rewards-access";
 import type {
   AttendanceRecord,
   LeaveBalance,
@@ -166,6 +175,11 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
       ) : isEmployed ? (
         <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
       ) : null}
+      {isEmployed &&
+      rewardsModuleEnabled(workspace.modules) &&
+      canParticipateInRewards(workspace.permissions) ? (
+        <RewardsMySpace slug={slug} />
+      ) : null}
 
       <EmployeeDashboard
         slug={slug}
@@ -183,6 +197,86 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           onDismissStep={() => undefined}
         />
       ) : null}
+    </div>
+  );
+}
+
+const winBannerKey = (cycleId: string) => `hrms_rewards_win_seen:${cycleId}`;
+
+/** Latest announced winners, plus a dismissible note when the viewer is one of them. */
+function RewardsMySpace({ slug }: { slug: string }) {
+  const [data, setData] = useState<RewardHighlights>(null);
+  const [bannerHidden, setBannerHidden] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ success: true; data: RewardHighlights }>("/api/org/me/rewards/highlights")
+      .then((body) => {
+        if (cancelled) return;
+        setData(body.data);
+        if (body.data) {
+          setBannerHidden(localStorage.getItem(winBannerKey(body.data.cycle.id)) === "1");
+        }
+      })
+      .catch(() => {
+        /* the winners card is best-effort */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!data || !data.winners.length) return null;
+  const rewardsPath = rewriteNavRoute(slug, "/app/rewards");
+  const myAwards = data.myAwards.map((award) => AWARD_LABELS[award]).join(" and ");
+
+  return (
+    <div className="rr-myspace">
+      {data.myAwards.length && !bannerHidden ? (
+        <section className="rr-win-banner" role="region" aria-label="Your award">
+          <PartyPopper size={22} aria-hidden />
+          <div>
+            <h3>Congratulations!</h3>
+            <p>
+              You won {myAwards} for {data.cycle.label}.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="rr-win-dismiss"
+            aria-label="Dismiss"
+            onClick={() => {
+              localStorage.setItem(winBannerKey(data.cycle.id), "1");
+              setBannerHidden(true);
+            }}
+          >
+            <X size={16} aria-hidden />
+          </button>
+        </section>
+      ) : null}
+      <section className="bolt-card rr-myspace-card">
+        <div className="bolt-card-head">
+          <h2>
+            <Trophy size={16} aria-hidden /> {data.cycle.label} winners
+          </h2>
+          <Link to={`${rewardsPath}?tab=winners`}>View all</Link>
+        </div>
+        <ul className="rr-myspace-winners">
+          {data.winners.map((winner) => (
+            <li key={winner.id}>
+              <PersonAvatar
+                firstName={winner.person?.name ?? "?"}
+                avatarUrl={winner.person?.avatarUrl}
+                size="sm"
+              />
+              <span>
+                <strong>{winner.person?.name ?? "Former employee"}</strong>
+                <small>{AWARD_LABELS[winner.awardType]}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

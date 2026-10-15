@@ -2,12 +2,17 @@ import { Router } from "express";
 import { loadFieldPolicies } from "../../lib/field-sensitivity.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { promoteDueCompensations } from "./compensation-lifecycle.js";
 import { maskCompensationAmounts } from "./compensation-mask.js";
 import { serializeCompensation } from "./serialize-payroll.js";
 
 const router = Router();
-const self = [requireAuth, requirePermission("compensation.self.view")] as const;
+const self = [
+  requireAuth,
+  requirePermission("compensation.self.view"),
+  requireModuleEnabled("payroll"),
+] as const;
 
 const include = {
   lines: { orderBy: { sortOrder: "asc" as const } },

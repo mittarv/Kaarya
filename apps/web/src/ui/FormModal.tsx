@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import Button from "./Button";
+import { useModalLayer } from "./modal-layer";
 
 type Props = {
   open: boolean;
@@ -38,18 +39,21 @@ export default function FormModal({
   onSubmit,
   children,
 }: Props) {
+  const titleId = useId();
+  const isTopLayer = useModalLayer(open);
+
   useEffect(() => {
     if (!open) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) {
+      if (event.key === "Escape" && !busy && isTopLayer()) {
         onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, busy, onClose]);
+  }, [open, busy, onClose, isTopLayer]);
 
   useEffect(() => {
     if (!open || !pinned) {
@@ -75,7 +79,7 @@ export default function FormModal({
         className={`guide-modal policy-form-modal${className ? ` ${className}` : ""}${drawer ? " is-drawer" : ""}${pinned ? " is-pinned" : ""}${busy ? " is-busy" : ""}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="form-modal-title"
+        aria-labelledby={titleId}
         onSubmit={(event) => {
           event.preventDefault();
           void onSubmit();
@@ -85,7 +89,7 @@ export default function FormModal({
           <div style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", minWidth: 0 }}>
             {icon ? <div className="guide-modal-icon-badge">{icon}</div> : null}
             <div style={{ minWidth: 0 }}>
-              <h2 id="form-modal-title">
+              <h2 id={titleId}>
                 {title}
                 {titleAside}
               </h2>

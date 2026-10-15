@@ -17,7 +17,9 @@ describe("validateAccessConfig", () => {
       "my_profile",
       "my_compensation",
       "my_reimbursement",
+      "my_payslips",
       "my_attendance",
+      "my_rewards",
       "my_leave",
       "voluntary_exit",
       "leave_management",
@@ -30,6 +32,8 @@ describe("validateAccessConfig", () => {
       "compensation.self.view",
       "reimbursement.self.view",
       "reimbursement.self.submit",
+      "payslip.self.view",
+      "rewards.self.participate",
       "leave.view",
       "leave.approve",
     ]);

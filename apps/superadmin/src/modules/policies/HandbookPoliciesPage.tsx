@@ -107,7 +107,6 @@ export default function HandbookPoliciesPage() {
   }, [searchParams, setSearchParams]);
 
   const load = async () => {
-    setLoading(true);
     try {
       const body = await api<{ success: true; data: HandbookPolicy[] }>(
         "/api/platform/handbook-policies",

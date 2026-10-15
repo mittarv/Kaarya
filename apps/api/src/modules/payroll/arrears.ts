@@ -1,0 +1,146 @@
+import { roundMoney } from "./calculation-engine.js";
+import {
+  calculatePayslip,
+  payrollPeriod,
+  type CompensationSlice,
+  type EmploymentStintInput,
+} from "./payslip-calc.js";
+import { periodKey, periodLabel } from "./payroll-run.rules.js";
+
+/**
+ * Arrears after a backdated salary change. A published month is affected when a
+ * salary version created after it was published covers any of its days. The
+ * month is recalculated with today's versions and the unpaid leave it was paid
+ * with, and the difference in monthly structure pay, less arrears already paid
+ * for it, is what is still owed.
+ * Periodic components are left out: their buckets reach further back than the
+ * versions loaded for a run, and they are paid out separately anyway.
+ */
+
+export type ArrearsVersion = CompensationSlice & { createdAt: Date };
+
+export type PublishedMonth = {
+  year: number;
+  month: number;
+  currency: string;
+  publishedAt: Date | null;
+  manualLopDays: number;
+  /** Unpaid leave the month was paid with. Null for payslips from before it was kept. */
+  unpaidLeave: ReadonlyMap<string, number> | null;
+  /** Monthly structure earnings less monthly structure deductions, as paid. */
+  paidMonthlyNet: number;
+};
+
+/** Reads a payslip's stored unpaid leave by day; anything unreadable counts as not stored. */
+export const storedUnpaidLeave = (value: unknown): ReadonlyMap<string, number> | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const days = new Map<string, number>();
+  for (const [date, amount] of Object.entries(value)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && typeof amount === "number" && amount > 0) {
+      days.set(date, amount);
+    }
+  }
+  return days;
+};
+
+export type ArrearsLine = {
+  /** YYYY-MM of the month being corrected. */
+  key: string;
+  label: string;
+  currency: string;
+  /** Positive is owed to the employee; negative is an overpayment to recover. */
+  amount: number;
+};
+
+export const monthlyStructureNet = (
+  items: Array<{ section: string; amount: number | { toString(): string } }>,
+) =>
+  roundMoney(
+    items.reduce((total, item) => {
+      const amount = Number(item.amount.toString());
+      if (item.section === "earning") return total + amount;
+      if (item.section === "deduction") return total - amount;
+      return total;
+    }, 0),
+  );
+
+export const arrearsDue = (input: {
+  fiscalYearStartMonth: number;
+  joinedOn: string | null;
+  lastWorkingDay: string | null;
+  earlierStints?: EmploymentStintInput[];
+  versions: ArrearsVersion[];
+  /** Current unpaid leave, used only for months published before leave was stored. */
+  unpaidLeave: ReadonlyMap<string, number>;
+  published: PublishedMonth[];
+  /** YYYY-MM → arrears already paid or queued on other payslips (signed). */
+  alreadyPaid: ReadonlyMap<string, number>;
+}): ArrearsLine[] => {
+  const lines: ArrearsLine[] = [];
+  const sorted = [...input.published].sort((a, b) => a.year - b.year || a.month - b.month);
+  for (const month of sorted) {
+    if (!month.publishedAt) continue;
+    const period = payrollPeriod(month.year, month.month);
+    const revisedLater = input.versions.some(
+      (version) =>
+        version.createdAt.getTime() > month.publishedAt!.getTime() &&
+        version.effectiveFrom <= period.end &&
+        (!version.effectiveTo || version.effectiveTo >= period.start),
+    );
+    if (!revisedLater) continue;
+    const recalculated = calculatePayslip({
+      year: month.year,
+      month: month.month,
+      fiscalYearStartMonth: input.fiscalYearStartMonth,
+      joinedOn: input.joinedOn,
+      lastWorkingDay: input.lastWorkingDay,
+      earlierStints: input.earlierStints,
+      slices: input.versions,
+      unpaidLeave: month.unpaidLeave ?? input.unpaidLeave,
+      manualLopDays: month.manualLopDays,
+      adjustments: [],
+      reimbursements: [],
+    });
+    if (!recalculated.ok || recalculated.currency !== month.currency) continue;
+    const owed = monthlyStructureNet(
+      recalculated.items.filter(
+        (item) => item.source === "structure" && item.payFrequency === "monthly",
+      ),
+    );
+    const key = periodKey(month.year, month.month);
+    const amount = roundMoney(owed - month.paidMonthlyNet - (input.alreadyPaid.get(key) ?? 0));
+    if (Math.abs(amount) < 0.01) continue;
+    lines.push({
+      key,
+      label: periodLabel(month.year, month.month),
+      currency: month.currency,
+      amount,
+    });
+  }
+  return lines;
+};
+
+/** Tells whoever assigned a backdated salary which published months it changes. */
+export const arrearsWarning = (lines: ArrearsLine[]) => {
+  const totals = new Map<string, number>();
+  for (const line of lines) {
+    totals.set(line.currency, roundMoney((totals.get(line.currency) ?? 0) + line.amount));
+  }
+  const amounts = [...totals]
+    .map(([currency, amount]) => `${currency} ${amount.toFixed(2)}`)
+    .join(" and ");
+  return {
+    code: "arrears_due",
+    message: `This salary changes pay for months already published (${lines
+      .map((line) => line.label)
+      .join(
+        ", ",
+      )}). The next draft payroll adds arrears of about ${amounts}, which you can edit before finalizing.`,
+    months: lines.map((line) => ({
+      month: line.key,
+      label: line.label,
+      currency: line.currency,
+      amount: line.amount,
+    })),
+  };
+};
