@@ -17,6 +17,7 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { moduleEnabled } from "../../middleware/module-enabled.js";
 import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
 import {
   appendEvent,
@@ -518,6 +519,16 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
     return;
   }
 
+  if (claim.payrollRecordId && claim.status === "queued_for_payroll") {
+    res.status(409).json({
+      success: false,
+      code: "claim_in_payroll",
+      message:
+        "This claim is included in a payroll run. It is marked paid when that payroll is published, or returns to the queue if the payslip is skipped.",
+    });
+    return;
+  }
+
   const fromStatus = claim.status;
   let toStatus: ClaimStatus | null = null;
   const data: {
@@ -542,6 +553,13 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
   } else if (parsed.data.action === "queue") {
     if (claim.status !== "ready_for_payout") {
       res.status(409).json({ success: false, message: "Only ready claims can be queued." });
+      return;
+    }
+    if (!(await moduleEnabled(req.organizationId!, "payroll"))) {
+      res.status(409).json({
+        success: false,
+        message: "Payroll is turned off for this organization. Mark the claim paid instead.",
+      });
       return;
     }
     toStatus = "queued_for_payroll";

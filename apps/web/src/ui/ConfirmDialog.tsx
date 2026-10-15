@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import Button from "./Button";
+import { useModalLayer } from "./modal-layer";
 
 type Props = {
   open: boolean;
@@ -9,6 +10,8 @@ type Props = {
   confirmLabel?: string;
   cancelLabel?: string;
   busy?: boolean;
+  /** Keeps the confirm button off until the dialog's own fields are filled in. */
+  confirmDisabled?: boolean;
   danger?: boolean;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
@@ -21,6 +24,7 @@ export default function ConfirmDialog({
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   busy = false,
+  confirmDisabled = false,
   danger = false,
   onConfirm,
   onClose,
@@ -28,6 +32,7 @@ export default function ConfirmDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const confirmingRef = useRef(false);
   const wasBusyRef = useRef(false);
+  const isTopLayer = useModalLayer(open);
 
   useEffect(() => {
     if (!open) {
@@ -42,13 +47,13 @@ export default function ConfirmDialog({
       ) ?? dialog;
     focusTarget?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy && !confirmingRef.current) {
+      if (event.key === "Escape" && !busy && !confirmingRef.current && isTopLayer()) {
         onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, busy, onClose]);
+  }, [open, busy, onClose, isTopLayer]);
 
   // Call sites use `onConfirm={() => void work()}`, so we cannot await the real
   // request. Keep the guard until close, or until busy has been handed off and
@@ -72,7 +77,7 @@ export default function ConfirmDialog({
   }
 
   const handleConfirm = () => {
-    if (busy || confirmingRef.current) {
+    if (busy || confirmDisabled || confirmingRef.current) {
       return;
     }
     confirmingRef.current = true;
@@ -99,7 +104,13 @@ export default function ConfirmDialog({
         <div className="guide-modal-head">
           <div>
             <h2 id="confirm-dialog-title">{title}</h2>
-            {description ? <p className="hint">{description}</p> : null}
+            {description ? (
+              typeof description === "string" ? (
+                <p className="hint">{description}</p>
+              ) : (
+                <div className="hint">{description}</div>
+              )
+            ) : null}
           </div>
           <button
             type="button"
@@ -118,7 +129,7 @@ export default function ConfirmDialog({
           <Button
             type="button"
             className={danger ? "btn-danger" : undefined}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             onClick={handleConfirm}
           >
             {busy ? "Working…" : confirmLabel}

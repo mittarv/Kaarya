@@ -274,6 +274,7 @@ export default function OrgEntityStructurePage({
   const [debouncedJobTitleSearch, setDebouncedJobTitleSearch] = useState("");
   const [jobTitlesList, setJobTitlesList] = useState<EntityRow[]>([]);
   const [jobTitlesLoading, setJobTitlesLoading] = useState(false);
+  const jobTitlesLoaded = useRef(false);
   const [allJobTitlesForCounts, setAllJobTitlesForCounts] = useState<EntityRow[]>([]);
   const [jobTitleSortBy, setJobTitleSortBy] = useState<"name" | "status" | "createdAt" | null>(
     null,
@@ -477,7 +478,6 @@ export default function OrgEntityStructurePage({
   // Fetch entity data
   const fetchData = useCallback(async () => {
     const requestId = ++searchRequestId.current;
-    setLoading(true);
     setError(null);
 
     try {
@@ -1111,7 +1111,7 @@ export default function OrgEntityStructurePage({
   const fetchJobTitles = useCallback(
     async (deptId?: string | null, query = debouncedJobTitleSearch) => {
       const activeDeptId = deptId !== undefined ? deptId : selectedJobTitleDeptId;
-      setJobTitlesLoading(true);
+      if (!jobTitlesLoaded.current) setJobTitlesLoading(true);
       try {
         const params = new URLSearchParams();
         if (activeDeptId && activeDeptId !== "ALL") {
@@ -1154,6 +1154,7 @@ export default function OrgEntityStructurePage({
           };
         });
         setJobTitlesList(mapped);
+        jobTitlesLoaded.current = true;
       } catch (err) {
         showError(err instanceof Error ? err.message : "Failed to load job titles.");
       } finally {
@@ -1521,10 +1522,8 @@ export default function OrgEntityStructurePage({
                   value={jobTitleStatusFilter}
                   onChange={(e) => {
                     const next = e.target.value as StatusFilter;
-                    setJobTitlesLoading(true);
                     setJobTitleStatusFilter(next);
                     setJobTitlePage(1);
-                    setTimeout(() => setJobTitlesLoading(false), 120);
                   }}
                 >
                   <option value="all">All Statuses</option>
@@ -2083,7 +2082,6 @@ export default function OrgEntityStructurePage({
                           className="entity-status-select"
                           value={typeKindFilter}
                           onChange={(e) => {
-                            setLoading(true);
                             setTypeKindFilter(e.target.value as "all" | "default" | "custom");
                             setPage(1);
                           }}
@@ -2103,7 +2101,6 @@ export default function OrgEntityStructurePage({
                           className="entity-status-select"
                           value={statusFilter}
                           onChange={(e) => {
-                            setLoading(true);
                             setStatusFilter(e.target.value as StatusFilter);
                             setPage(1);
                           }}

@@ -75,14 +75,14 @@ export const HRMS_MODULES: HrmsModule[] = [
     defaultEnabled: true,
     employeeDefault: true,
   },
-  // {
-  //   id: "rewards",
-  //   name: "Rewards",
-  //   description: "Nominations, voting, and winners",
-  //   core: false,
-  //   defaultEnabled: false,
-  //   employeeDefault: true,
-  // },
+  {
+    id: "rewards",
+    name: "Rewards & Recognition",
+    description: "Monthly nominations, voting, and winners",
+    core: false,
+    defaultEnabled: true,
+    employeeDefault: true,
+  },
   // {
   //   id: "locations",
   //   name: "Locations",

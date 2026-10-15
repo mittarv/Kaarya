@@ -366,7 +366,6 @@ export default function OrgLeaveOpsPage({
   }, [canApprove, canAdjust, canViewTeam, historyFilters, mode, needsOwnLeave, teamMonth]);
 
   useEffect(() => {
-    setLoading(true);
     void load()
       .catch((err) => showError(err instanceof Error ? err.message : "Could not load leave."))
       .finally(() => setLoading(false));

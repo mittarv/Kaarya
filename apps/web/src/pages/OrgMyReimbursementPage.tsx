@@ -363,7 +363,6 @@ export default function OrgMyReimbursementPage() {
   const pendingDraftId = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const [claimRes, catRes] = await Promise.all([
         api<{ success: true; data: Claim[] }>("/api/org/me/reimbursement-claims"),

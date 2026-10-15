@@ -32,6 +32,11 @@ export const isHrAdminTitle = (name: string | null | undefined) =>
  * Own-pay permissions such as `compensation.self.view` are not in this list.
  */
 export const FINANCE_ACCESS_PERMISSIONS = [
+  "payroll.view",
+  "payroll.create",
+  "payroll.edit",
+  "payroll.delete",
+  "payroll.export",
   "compensation.view",
   "compensation.assign",
   "compensation.components.manage",
@@ -110,6 +115,9 @@ const hrPermissions: Permission[] = [
   "exit.manage_pipeline",
   "exit.waive_clearance",
   "exit.configure_fields",
+  "rewards.view",
+  "rewards.manage",
+  "rewards.announce",
   "legal_entity.manage",
   "statutory_scheme.manage",
   "statutory_rate.manage",
