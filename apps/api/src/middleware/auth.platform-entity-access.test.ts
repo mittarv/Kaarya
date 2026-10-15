@@ -18,6 +18,7 @@ vi.mock("../modules/employees/provision.js", () => ({
 }));
 
 import { prisma } from "../lib/prisma.js";
+import { permissionsForRole } from "../modules/employees/provision.js";
 import {
   requireEntityEnterAccess,
   requireInstancePanel,
@@ -283,5 +284,98 @@ describe("requireOrgMember platform entity access", () => {
     expect(res.statusCode).toBe(403);
     expect(req.platformEntityAccessActive).not.toBe(true);
     expect(req.permissions).toBeUndefined();
+  });
+});
+
+describe("requireOrgMember entity sign-in by someone who may enter any entity", () => {
+  const activeOrg = {
+    id: "org-1",
+    name: "Acme",
+    slug: "acme",
+    subdomain: "acme",
+    status: "ACTIVE",
+    logoUrl: null,
+  };
+  const employeeMembership = {
+    id: "mem-1",
+    roleSlug: "member",
+    designationId: "job-1",
+    isEmployed: true,
+    employmentStatus: "active",
+    profileComplete: true,
+    organizationId: "org-1",
+    lastWorkingDay: null,
+    organization: activeOrg,
+  };
+  const signIn = (user: AuthedRequest["user"]) =>
+    ({
+      header: (name: string) => (name === "x-organization-id" ? "org-1" : undefined),
+      params: {},
+      platformEntityAccess: null,
+      user,
+    }) as AuthedRequest;
+
+  beforeEach(() => {
+    organizationFindUnique.mockReset();
+    membershipFindUnique.mockReset();
+    vi.mocked(permissionsForRole).mockReset();
+  });
+
+  it("keeps full admin powers for the instance owner signed in as an employee", async () => {
+    organizationFindUnique.mockResolvedValue(activeOrg as never);
+    membershipFindUnique.mockResolvedValue(employeeMembership as never);
+    const req = signIn({ ...staffUser([]), id: "owner-1", isInstanceOwner: true });
+    const next = vi.fn();
+
+    await requireOrgMember(req, mockRes(), next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(req.membershipId).toBe("mem-1");
+    expect(req.platformEntityAccessActive).toBe(true);
+    expect(req.permissions).toEqual([...ALL_PERMISSIONS]);
+    expect(req.user?.auditAsOrganizationSuperadmin).toBeUndefined();
+    expect(req.user?.auditWithOrganizationSuperadminPowers).toBe(true);
+    expect(permissionsForRole).not.toHaveBeenCalled();
+  });
+
+  it("keeps full admin powers for staff holding Access & Permissions", async () => {
+    organizationFindUnique.mockResolvedValue(activeOrg as never);
+    membershipFindUnique.mockResolvedValue(employeeMembership as never);
+    const req = signIn(staffUser(["uam"]));
+    const next = vi.fn();
+
+    await requireOrgMember(req, mockRes(), next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(req.permissions).toEqual([...ALL_PERMISSIONS]);
+  });
+
+  it("uses the membership's own permissions for staff without Access & Permissions", async () => {
+    membershipFindUnique.mockResolvedValue(employeeMembership as never);
+    vi.mocked(permissionsForRole).mockResolvedValue(["space.view"] as never);
+    const req = signIn(staffUser(["organizations"]));
+    const next = vi.fn();
+
+    await requireOrgMember(req, mockRes(), next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(req.platformEntityAccessActive).toBe(false);
+    expect(req.permissions).toEqual(["space.view"]);
+  });
+
+  it("still blocks an ended membership", async () => {
+    membershipFindUnique.mockResolvedValue({
+      ...employeeMembership,
+      employmentStatus: "exited",
+    } as never);
+    const req = signIn({ ...staffUser([]), id: "owner-1", isInstanceOwner: true });
+    const res = mockRes();
+    const next = vi.fn();
+
+    await requireOrgMember(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(403);
+    expect(req.platformEntityAccessActive).not.toBe(true);
   });
 });

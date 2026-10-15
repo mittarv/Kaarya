@@ -29,6 +29,8 @@ export type AuthedRequest = Request & {
     colorScheme: unknown;
     /** Set while Organization Superadmin is acting inside an entity. */
     auditAsOrganizationSuperadmin?: boolean;
+    /** Set while someone signed in as an employee holds Organization Superadmin powers. */
+    auditWithOrganizationSuperadminPowers?: boolean;
   };
   organizationId?: string;
   membershipId?: string;
@@ -131,7 +133,20 @@ const attachPlatformEntityAccess = async (
   if (!req.user?.isPlatformSuperadmin || !canEnterEntityAsSuperadmin(req.user)) {
     return null;
   }
-  if (req.platformEntityAccess?.organizationId !== organizationId) {
+  const entered = req.platformEntityAccess?.organizationId === organizationId;
+
+  const existing = await prisma.membership.findUnique({
+    where: {
+      userId_organizationId: {
+        userId: req.user.id,
+        organizationId,
+      },
+    },
+  });
+  const usable =
+    existing && existing.employmentStatus !== DEACTIVATED_EMPLOYMENT_STATUS ? existing : null;
+  // Someone who may enter any entity with full powers keeps them when signing in as its employee.
+  if (!entered && !usable) {
     return null;
   }
 
@@ -150,23 +165,14 @@ const attachPlatformEntityAccess = async (
     return null;
   }
 
-  const existing = await prisma.membership.findUnique({
-    where: {
-      userId_organizationId: {
-        userId: req.user.id,
-        organizationId,
-      },
-    },
-  });
-  const usable =
-    existing && existing.employmentStatus !== DEACTIVATED_EMPLOYMENT_STATUS ? existing : null;
-
   req.organizationId = organizationId;
   req.membershipId = usable?.id;
   req.membershipRole = "org_admin";
   req.permissions = [...ALL_PERMISSIONS];
   req.platformEntityAccessActive = true;
-  req.user = { ...req.user, auditAsOrganizationSuperadmin: true };
+  req.user = entered
+    ? { ...req.user, auditAsOrganizationSuperadmin: true }
+    : { ...req.user, auditWithOrganizationSuperadminPowers: true };
 
   if (usable) {
     return { ...usable, organization };

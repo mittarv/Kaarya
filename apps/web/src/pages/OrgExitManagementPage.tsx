@@ -166,6 +166,7 @@ export default function OrgExitManagementPage({
 
   // People roster lists (offboarding / offboarded)
   const [rosterPeople, setRosterPeople] = useState<PeopleDirectory | null>(null);
+  const [rosterPeopleFor, setRosterPeopleFor] = useState<PeopleExitRoster | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterSearch, setRosterSearch] = useState("");
   const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
@@ -328,7 +329,6 @@ export default function OrgExitManagementPage({
   }, [showError]);
 
   const loadInitial = useCallback(async () => {
-    setLoading(true);
     await Promise.all([loadCases(), loadFieldDefs(), loadNoticePolicy(), loadClearanceTemplates()]);
     // Prefetch roster counts for tab labels.
     try {
@@ -398,6 +398,7 @@ export default function OrgExitManagementPage({
           `/api/org/employees?${params}`,
         );
         setRosterPeople(body.data);
+        setRosterPeopleFor(roster);
         if (roster === "offboarding") {
           setOffboardingTotal(body.data.offboardingTotal ?? body.data.pagination?.total ?? 0);
         } else {
@@ -1958,7 +1959,7 @@ export default function OrgExitManagementPage({
               </Button>
             ) : null}
           </div>
-          {rosterLoading ? (
+          {rosterLoading && rosterPeopleFor !== tab ? (
             <LoadingMark
               label={tab === "offboarding" ? "Loading offboarding" : "Loading offboarded"}
             />

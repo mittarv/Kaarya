@@ -38,6 +38,7 @@ const FEATURE_LABELS: Record<string, string> = {
   approvals: "Approvals",
   knowledge_base: "Entity Policies",
   exit_management: "Exit & Resignation",
+  rewards_admin: "Rewards & Recognition",
   salary_structure: "Salary Structure",
   reimbursement: "Reimbursement",
   payroll_admin: "Payroll Processing",
@@ -57,9 +58,11 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   approvals: "Review pending employee leave requests and attendance regularizations.",
   knowledge_base: "Publish policy documents, handbook guidelines, and track compliance.",
   exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
+  rewards_admin:
+    "Run the monthly nominations and voting cycle, review citations, and announce winners.",
   salary_structure: "Configure salary grade templates, allowances, and CTC components.",
   reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
-  payroll_admin: "Process monthly payroll batches, salary adjustments, and bank files.",
+  payroll_admin: "Run monthly payroll, review and publish payslips, and export pay registers.",
   company_profile: "Manage legal company details, registration, and office locations.",
   access_permissions: "Control administrative roles and security permissions across job titles.",
   audit_trail: "Search through system security audit logs and change histories.",
@@ -81,6 +84,7 @@ const SIDEBAR_SECTIONS = [
       "approvals",
       "knowledge_base",
       "exit_management",
+      "rewards_admin",
     ],
   },
   {
@@ -277,23 +281,24 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   // Payroll & Salary Structure
   "payroll.view": {
     label: "View Payroll Records",
-    description: "View monthly payroll runs, salary registers, and payouts",
+    description: "View monthly payroll runs and every payslip in them",
   },
   "payroll.create": {
     label: "Run Payroll",
-    description: "Initiate monthly payroll processing cycles",
+    description: "Start payroll for a month and calculate draft payslips",
   },
   "payroll.edit": {
     label: "Edit Payroll Inputs",
-    description: "Adjust salary line items, bonuses, and deductions before lock",
+    description:
+      "Recalculate, add one-off earnings or deductions, and finalize, skip or publish payslips",
   },
   "payroll.delete": {
     label: "Cancel Payroll Run",
-    description: "Cancel an unfinalized payroll processing batch",
+    description: "Delete a payroll run that has no published payslips",
   },
   "payroll.export": {
-    label: "Export Bank Files",
-    description: "Download bank disbursement files and detailed pay registers",
+    label: "Export Pay Register",
+    description: "Download the payroll register as a spreadsheet",
   },
   "compensation.view": {
     label: "View Salary Slabs",
@@ -358,6 +363,25 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   "exit.configure_fields": {
     label: "Configure Exit Policies",
     description: "Set notice period durations, exit checklists, and interview forms",
+  },
+
+  // Rewards & Recognition
+  "rewards.view": {
+    label: "View Nominations & Results",
+    description: "See every cycle, who nominated whom, citations, and live vote counts",
+  },
+  "rewards.manage": {
+    label: "Run Reward Cycles",
+    description:
+      "Start, close, and reopen phases, edit closing dates, write group citations, and remove nominations",
+  },
+  "rewards.announce": {
+    label: "Announce Winners",
+    description: "Choose and announce the monthly winners, and correct an announcement",
+  },
+  "rewards.leadership_pick": {
+    label: "Pick Leadership Choice",
+    description: "Vote for the Leadership Choice award instead of Employee's Choice",
   },
 
   // Administration

@@ -54,6 +54,7 @@ export const EMPLOYEE_SELF_FEATURE_IDS = new Set([
   "my_profile",
   "my_attendance",
   "my_leave",
+  "my_rewards",
   "voluntary_exit",
 ]);
 

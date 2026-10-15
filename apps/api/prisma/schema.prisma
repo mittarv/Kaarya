@@ -321,6 +321,8 @@ model Organization {
   attendanceRegularizations      AttendanceRegularizationRequest[]
   attendanceCorrections         AttendanceCorrectionHistory[]
   payrollPeriodLocks             PayrollPeriodLock[]
+  payrollRuns                    PayrollRun[]
+  payslips                       Payslip[]
   compOffCredits                 CompOffCredit[]
   compOffRequests                CompOffRequest[]
   holidayCalendars               OrganizationHolidayCalendar[]
@@ -347,6 +349,7 @@ model Organization {
   appNotifications                 AppNotification[]
   notifications                    Notification[]
   notificationEmails               NotificationEmail[]
+  rewardCycles                     RewardCycle[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -394,6 +397,9 @@ model Membership {
   employmentType   String?
   employmentStatus String    @default("active")
   joinedOn         DateTime? @db.Date
+  /// Set when an exited employee is brought back. The current stint starts here;
+  /// earlier ones are in employmentStints, and joinedOn keeps tenure.
+  rejoinedOn       DateTime? @db.Date
   lastWorkingDay   DateTime? @db.Date
   offboardNote     String?   @db.VarChar(500)
   workLocation           String?
@@ -441,6 +447,8 @@ model Membership {
   companyPolicyAcknowledgements CompanyPolicyAcknowledgement[]
   announcementReads          AnnouncementRead[]
   reimbursementClaims        ReimbursementClaim[]
+  payslips                   Payslip[]
+  employmentStints           EmploymentStint[]
   ownedCostCenters           CostCenter[]                      @relation("CostCenterOwner")
   ownedRevenueCenters        RevenueCenter[]                   @relation("RevenueCenterOwner")
   costCenterAssignments      MembershipCostCenterAssignment[]
@@ -449,6 +457,12 @@ model Membership {
   profileChangeRequests      ProfileChangeRequest[]
   notificationsReceived      Notification[] @relation("NotificationRecipient")
   notificationsTriggered     Notification[] @relation("NotificationActor")
+  rewardNominationsReceived  RewardNomination[]    @relation("RewardNominee")
+  rewardNominationsGiven     RewardNomination[]    @relation("RewardNominator")
+  rewardGroupCitations       RewardGroupCitation[] @relation("RewardGroupCitationNominee")
+  rewardVotesCast            RewardVote[]          @relation("RewardVoter")
+  rewardVotesReceived        RewardVote[]          @relation("RewardVoteNominee")
+  rewardWins                 RewardWinner[]        @relation("RewardWinner")
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -459,6 +473,23 @@ model Membership {
   @@index([reportsToMembershipId])
   @@index([shiftTypeId])
   @@map("hrms_ce_memberships")
+}
+
+/// An earlier stretch of employment, kept when an exited employee is brought back
+/// so months they worked before leaving still pay correctly.
+model EmploymentStint {
+  id             String    @id @default(uuid(7)) @db.Char(36)
+  organizationId String
+  membershipId   String
+  /// Null when the person had no joining date on record.
+  startedOn      DateTime? @db.Date
+  endedOn        DateTime  @db.Date
+  createdAt      DateTime  @default(now())
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId], map: "hrms_ce_employment_stints_member_idx")
+  @@map("hrms_ce_employment_stints")
 }
 
 model EmployeeProfile {
@@ -1543,6 +1574,122 @@ model PayrollPeriodLock {
   @@map("hrms_ce_payroll_period_locks")
 }
 
+/// One monthly payroll per entity. Payslips carry their own status.
+model PayrollRun {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  entityId        String
+  periodYear      Int
+  periodMonth     Int
+  periodStart     DateTime @db.Date
+  periodEnd       DateTime @db.Date
+  currency        String   @db.Char(3)
+  /// People on the roster who got no payslip, with the reason, from the last calculation.
+  excluded        Json
+  calculatedAt    DateTime
+  /// Set when publishing settled every payslip and locked the period. The run is
+  /// read-only while a lock on its period stays active.
+  closedAt        DateTime?
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  entity   Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  payslips Payslip[]
+
+  @@unique([entityId, periodYear, periodMonth], map: "hrms_ce_payroll_runs_entity_period_key")
+  @@map("hrms_ce_payroll_runs")
+}
+
+/// draft → finalized → published, or skipped. Published payslips are what employees see.
+model Payslip {
+  id                    String    @id @default(uuid(7)) @db.Char(36)
+  runId                 String    @db.Char(36)
+  entityId              String
+  membershipId          String
+  status                String    @db.VarChar(16)
+  currency              String    @db.Char(3)
+  daysInPeriod          Int
+  employedDays          Decimal   @db.Decimal(6, 2)
+  unpaidLeaveDays       Decimal   @db.Decimal(6, 2)
+  manualLopDays         Decimal   @default(0) @db.Decimal(6, 2)
+  unassignedDays        Decimal   @default(0) @db.Decimal(6, 2)
+  paidDays              Decimal   @db.Decimal(6, 2)
+  monthlyCtc            Decimal   @db.Decimal(18, 2)
+  grossEarnings         Decimal   @db.Decimal(18, 2)
+  totalDeductions       Decimal   @db.Decimal(18, 2)
+  reimbursementTotal    Decimal   @db.Decimal(18, 2)
+  employerContributions Decimal   @db.Decimal(18, 2)
+  lopAmount             Decimal   @db.Decimal(18, 2)
+  netPay                Decimal   @db.Decimal(18, 2)
+  /// Name, code, department, designation, bank and tax ids as of the last calculation.
+  employee              Json
+  /// Proration and data warnings shown to whoever reviews the payslip.
+  notes                 Json
+  /// YYYY-MM-DD → unpaid leave counted on that day, as of the last calculation.
+  /// Arrears reuse it so leave changed after publishing does not move them.
+  unpaidLeaveDates      Json?
+  skipReason            String?   @db.VarChar(500)
+  calculatedAt          DateTime
+  finalizedAt           DateTime?
+  finalizedByUserId     String?
+  publishedAt           DateTime?
+  publishedByUserId     String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  run         PayrollRun          @relation(fields: [runId], references: [id], onDelete: Cascade)
+  entity      Organization        @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  membership  Membership          @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  items       PayslipItem[]
+  adjustments PayslipAdjustment[]
+
+  @@unique([runId, membershipId], map: "hrms_ce_payslips_run_member_key")
+  @@index([entityId, membershipId, status], map: "hrms_ce_payslips_member_status_idx")
+  @@index([runId, status], map: "hrms_ce_payslips_run_status_idx")
+  @@map("hrms_ce_payslips")
+}
+
+/// Calculated lines. Rebuilt on every recalculation of a draft payslip.
+model PayslipItem {
+  id           String   @id @default(uuid(7)) @db.Char(36)
+  payslipId    String   @db.Char(36)
+  section      String   @db.VarChar(24)
+  source       String   @db.VarChar(16)
+  label        String   @db.VarChar(160)
+  componentId  String?
+  sourceId     String?
+  payFrequency String?  @db.VarChar(16)
+  monthlyRate  Decimal? @db.Decimal(18, 2)
+  amount       Decimal  @db.Decimal(18, 2)
+  taxable      Boolean  @default(false)
+  sortOrder    Int      @default(0)
+
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@index([payslipId, sortOrder], map: "hrms_ce_payslip_items_slip_order_idx")
+  @@map("hrms_ce_payslip_items")
+}
+
+/// One-off additions or deductions for a single month, entered by payroll.
+model PayslipAdjustment {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  payslipId       String   @db.Char(36)
+  kind            String   @db.VarChar(16)
+  label           String   @db.VarChar(120)
+  amount          Decimal  @db.Decimal(18, 2)
+  taxable         Boolean  @default(true)
+  note            String?  @db.VarChar(500)
+  /// YYYY-MM of the published month this pays the difference for, after a backdated salary change.
+  arrearsFor      String?  @db.Char(7)
+  createdByUserId String
+  createdAt       DateTime @default(now())
+
+  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  @@index([payslipId], map: "hrms_ce_payslip_adjustments_slip_idx")
+  @@map("hrms_ce_payslip_adjustments")
+}
+
 model CompOffCredit {
   id                    String               @id @default(uuid())
   organizationId        String
@@ -2271,4 +2418,129 @@ model AppNotification {
   @@index([organizationId], map: "hrms_ce_app_notifications_org_idx")
   @@index([userId, createdAt], map: "hrms_ce_app_notifications_user_created_idx")
   @@map("hrms_ce_app_notifications")
+}
+
+/// One monthly rewards program: nominations, HR review, voting, then winners.
+model RewardCycle {
+  id                      String    @id @default(uuid(7)) @db.Char(36)
+  entityId                String
+  periodYear              Int
+  periodMonth             Int
+  /// nomination | review | voting | closed | announced
+  phase                   String    @db.VarChar(16)
+  /// "open" while the cycle is unfinished, `done:<id>` once announced, so the
+  /// unique index allows only one unfinished cycle per entity (no partial indexes in MySQL).
+  openKey                 String    @db.VarChar(48)
+  nominationOpenedAt      DateTime
+  nominationClosesAt      DateTime
+  nominationClosedAt      DateTime?
+  votingOpenedAt          DateTime?
+  votingClosesAt          DateTime?
+  votingClosedAt          DateTime?
+  announcedAt             DateTime?
+  announcedByMembershipId String?
+  /// Closed with nobody nominated, so no winners were chosen.
+  endedWithoutWinners     Boolean   @default(false)
+  createdByMembershipId   String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  entity          Organization          @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  nominations     RewardNomination[]
+  groupCitations  RewardGroupCitation[]
+  votes           RewardVote[]
+  winners         RewardWinner[]
+
+  @@unique([entityId, periodYear, periodMonth], map: "hrms_ce_reward_cycles_entity_period_key")
+  @@unique([entityId, openKey], map: "hrms_ce_reward_cycles_entity_open_key")
+  @@index([entityId, phase], map: "hrms_ce_reward_cycles_entity_phase_idx")
+  @@map("hrms_ce_reward_cycles")
+}
+
+model RewardNomination {
+  id                    String    @id @default(uuid(7)) @db.Char(36)
+  cycleId               String    @db.Char(36)
+  entityId              String
+  nomineeMembershipId   String
+  nominatorMembershipId String
+  citation              String    @db.Text
+  /// active | withdrawn | removed
+  status                String    @db.VarChar(16)
+  removedByMembershipId String?
+  removedAt             DateTime?
+  removalReason         String?   @db.VarChar(500)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  cycle     RewardCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  nominee   Membership  @relation("RewardNominee", fields: [nomineeMembershipId], references: [id], onDelete: Cascade)
+  nominator Membership  @relation("RewardNominator", fields: [nominatorMembershipId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, nomineeMembershipId, nominatorMembershipId], map: "hrms_ce_reward_nominations_pair_key")
+  @@index([cycleId, status], map: "hrms_ce_reward_nominations_cycle_status_idx")
+  @@index([entityId, nominatorMembershipId], map: "hrms_ce_reward_nominations_nominator_idx")
+  @@index([entityId, nomineeMembershipId], map: "hrms_ce_reward_nominations_nominee_idx")
+  @@map("hrms_ce_reward_nominations")
+}
+
+/// HR's combined citation for a nominee; the only text voters see.
+model RewardGroupCitation {
+  id                    String   @id @default(uuid(7)) @db.Char(36)
+  cycleId               String   @db.Char(36)
+  entityId              String
+  nomineeMembershipId   String
+  text                  String   @db.Text
+  updatedByMembershipId String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  cycle   RewardCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  nominee Membership  @relation("RewardGroupCitationNominee", fields: [nomineeMembershipId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, nomineeMembershipId], map: "hrms_ce_reward_group_citations_nominee_key")
+  @@map("hrms_ce_reward_group_citations")
+}
+
+/// One vote per voter per category. The service keeps a single category per voter
+/// (Leadership pickers vote Leadership Choice instead of Employee's Choice).
+model RewardVote {
+  id                  String   @id @default(uuid(7)) @db.Char(36)
+  cycleId             String   @db.Char(36)
+  entityId            String
+  voterMembershipId   String
+  nomineeMembershipId String
+  /// employee_choice | leadership_choice
+  category            String   @db.VarChar(24)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  cycle   RewardCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  voter   Membership  @relation("RewardVoter", fields: [voterMembershipId], references: [id], onDelete: Cascade)
+  nominee Membership  @relation("RewardVoteNominee", fields: [nomineeMembershipId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, voterMembershipId, category], map: "hrms_ce_reward_votes_voter_key")
+  @@index([cycleId, category, nomineeMembershipId], map: "hrms_ce_reward_votes_tally_idx")
+  @@map("hrms_ce_reward_votes")
+}
+
+model RewardWinner {
+  id                      String   @id @default(uuid(7)) @db.Char(36)
+  cycleId                 String   @db.Char(36)
+  entityId                String
+  membershipId            String
+  /// employee_choice | leadership_choice
+  awardType               String   @db.VarChar(24)
+  voteCount               Int
+  finalCitation           String   @db.Text
+  announcedAt             DateTime
+  announcedByMembershipId String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  cycle      RewardCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  membership Membership  @relation("RewardWinner", fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, awardType, membershipId], map: "hrms_ce_reward_winners_award_key")
+  @@index([entityId, membershipId], map: "hrms_ce_reward_winners_member_idx")
+  @@map("hrms_ce_reward_winners")
 }

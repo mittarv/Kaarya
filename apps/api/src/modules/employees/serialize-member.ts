@@ -216,6 +216,7 @@ export const serializeMember = (
     employmentType: string | null;
     employmentStatus: string;
     joinedOn: Date | null;
+    rejoinedOn?: Date | null;
     lastWorkingDay?: Date | null;
     offboardNote?: string | null;
     workLocation: string | null;
@@ -326,6 +327,7 @@ export const serializeMember = (
         : null,
     employmentStatus: membership.employmentStatus,
     joinedOn: fromDate(membership.joinedOn),
+    rejoinedOn: fromDate(membership.rejoinedOn),
     confirmedOn: fromDate(membership.confirmedOn),
     lastWorkingDay: fromDate(membership.lastWorkingDay),
     offboardNote: membership.offboardNote ?? null,

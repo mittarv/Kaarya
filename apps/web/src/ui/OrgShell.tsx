@@ -11,8 +11,11 @@ import {
   ClipboardList,
   Clock3,
   Timer,
+  FileText,
+  Trophy,
   Fingerprint,
   Gauge,
+  HandCoins,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -28,10 +31,11 @@ import {
 } from "lucide-react";
 import { shortDisplayName } from "../lib/display-name";
 import {
-  hasFinanceAccess,
+  hasPayrollAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
 } from "../lib/finance-access";
+import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
 import { logout, readUser } from "../lib/auth";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
@@ -49,6 +53,9 @@ type Props = {
   permissions?: string[];
   /** False for an admin who has not onboarded as an employee. */
   isEmployed?: boolean;
+  /** Whether the Rewards & Recognition module is turned on for this organization. */
+  rewardsEnabled?: boolean;
+  payrollEnabled?: boolean;
   orgBase?: string;
   profilePath?: string;
   onNavigate?: (to: string) => boolean;
@@ -94,6 +101,9 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   finance_self: Wallet,
   compensation: Banknote,
   my_reimbursement: Receipt,
+  my_payslips: FileText,
+  rewards: Trophy,
+  rewards_admin: Trophy,
   exit: LogOut,
   requests: ClipboardList,
   my_requests: ClipboardList,
@@ -108,6 +118,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   management_policies: BookOpen,
   salary: Banknote,
   reimbursement: Receipt,
+  payroll_runs: HandCoins,
   entity: Building2,
   access: Shield,
   audit: Fingerprint,
@@ -138,7 +149,13 @@ const group = (
   return { kind: "group", id, label, to, children: visible };
 };
 
-const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true): NavBlock[] => {
+const buildSidebar = (
+  orgBase: string,
+  permissions: string[],
+  isEmployed = true,
+  rewardsEnabled = false,
+  payrollEnabled = false,
+): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
@@ -171,15 +188,22 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
-  if (allows(permissions, "compensation.self.view")) {
+  if (payrollEnabled && allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   // Own reimbursement is employed self-service. Claim administration stays under Finance.
   if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
+  if (isEmployed && payrollEnabled && allows(permissions, "payslip.self.view")) {
+    payChildren.push(link("my_payslips", "My Payslips", path("payslips")));
+  }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (isEmployed && payGroup) mySpace.push(payGroup);
+
+  if (isEmployed && rewardsEnabled && canParticipateInRewards(permissions)) {
+    mySpace.push(link("rewards", "Rewards & Recognition", path("rewards")));
+  }
 
   if (isEmployed) mySpace.push(link("my_requests", "My Requests", path("my-requests")));
 
@@ -223,18 +247,24 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
       link("management_policies", "Policies", `${path("knowledge")}?view=admin`),
     );
   }
+  if (rewardsEnabled && hasRewardsAdminAccess(permissions)) {
+    workforceChildren.push(link("rewards_admin", "Rewards & Recognition", path("rewards-admin")));
+  }
   const workforce = group("management", "Management", workforceChildren);
   if (workforce) management.push(workforce);
 
   const financeChildren: NavItem[] = [];
-  if (hasSalaryAccess(permissions)) {
+  if (payrollEnabled && hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));
   }
   if (hasReimbursementOpsAccess(permissions)) {
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
   }
+  if (payrollEnabled && hasPayrollAccess(permissions)) {
+    financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
+  }
   const finance = group("finance", "Finance", financeChildren);
-  if (hasFinanceAccess(permissions) && finance) management.push(finance);
+  if (finance) management.push(finance);
 
   const adminChildren: NavItem[] = [];
   if (allows(permissions, "company.read", "company.manage")) {
@@ -255,7 +285,8 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   const blocks: NavBlock[] = [];
   if (isEmployed) blocks.push({ id: "employee", items: mySpace });
   const canSeeAdminNav =
-    hasFinanceAccess(permissions) ||
+    financeChildren.length > 0 ||
+    (rewardsEnabled && hasRewardsAdminAccess(permissions)) ||
     allows(
       permissions,
       "dashboard.view",
@@ -327,6 +358,8 @@ export default function OrgShell({
   userRole,
   permissions = [],
   isEmployed = true,
+  rewardsEnabled = false,
+  payrollEnabled = false,
   orgBase = "",
   profilePath,
   onNavigate,
@@ -349,8 +382,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, isEmployed),
-    [orgBase, permissions, isEmployed],
+    () => buildSidebar(orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled),
+    [orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);

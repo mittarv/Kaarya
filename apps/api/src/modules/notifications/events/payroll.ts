@@ -1,0 +1,101 @@
+import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../../lib/employee-offboard.js";
+import { logger } from "../../../lib/logger.js";
+import { loadMemberRecipient } from "../../../lib/notification-recipients.js";
+import { prisma } from "../../../lib/prisma.js";
+import { renderPayslipPdf } from "../../payroll/payslip-pdf.js";
+import { loadPayslipDetail, payslipFileName } from "../../payroll/payslip-read.js";
+import { getMailer, sendMail } from "../mailer.js";
+import { notifyAfter, notifySafely } from "../notification.service.js";
+
+type Actor = { membershipId: string | null; name: string | null };
+
+/** Tells each employee their payslip for the month is ready to view and download. */
+export const notifyPayslipsPublished = (
+  run: { id: string; entityId: string; label: string },
+  payslips: Array<{ id: string; membershipId: string }>,
+  actor: Actor,
+) =>
+  notifyAfter("payroll.payslip_published", async () => {
+    for (const payslip of payslips) {
+      const employee = await loadMemberRecipient(prisma, run.entityId, payslip.membershipId);
+      if (!employee) continue;
+      await notifySafely({
+        organizationId: run.entityId,
+        type: "payroll.payslip_published",
+        eventKey: `payroll.payslip_published:${payslip.id}`,
+        actorMembershipId: actor.membershipId,
+        entityType: "payslip",
+        entityId: payslip.id,
+        linkPath: `payslips?payslip=${payslip.id}`,
+        recipients: [employee],
+        content: () => ({
+          title: `Your payslip for ${run.label} is ready`,
+          body: "You can view the breakdown and download it as a PDF.",
+          ctaLabel: "View payslip",
+        }),
+      });
+    }
+  });
+
+/**
+ * Leavers cannot sign in once they have exited, so their last payslip is emailed
+ * as a PDF instead, preferring the personal address they gave over the work one.
+ */
+export const emailFinalPayslips = (
+  run: { entityId: string; label: string; periodEnd: Date },
+  payslips: Array<{ id: string; membershipId: string }>,
+) =>
+  notifyAfter("payroll.final_payslip", async () => {
+    if (payslips.length === 0 || !(await getMailer())) return;
+    const leavers = await prisma.membership.findMany({
+      where: {
+        organizationId: run.entityId,
+        id: { in: payslips.map((row) => row.membershipId) },
+        OR: [
+          { employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS },
+          { lastWorkingDay: { not: null, lte: run.periodEnd } },
+        ],
+      },
+      select: {
+        id: true,
+        user: { select: { email: true, firstName: true } },
+        profile: { select: { personalEmail: true } },
+        organization: { select: { name: true } },
+      },
+    });
+    for (const member of leavers) {
+      const payslip = payslips.find((row) => row.membershipId === member.id)!;
+      const to = member.profile?.personalEmail?.trim() || member.user.email;
+      try {
+        const slip = await loadPayslipDetail(
+          { id: payslip.id, status: "published" },
+          { organizationId: run.entityId, self: true, reveal: false },
+        );
+        if (!slip) continue;
+        await sendMail(
+          to,
+          "finalPayslip",
+          {
+            firstName: member.user.firstName || "there",
+            periodLabel: run.label,
+            orgName: member.organization.name,
+          },
+          {
+            organizationId: run.entityId,
+            attachments: [
+              {
+                filename: payslipFileName(slip),
+                content: await renderPayslipPdf(slip),
+                contentType: "application/pdf",
+              },
+            ],
+          },
+        );
+      } catch (error) {
+        logger.warn(
+          { err: error, payslipId: payslip.id, membershipId: member.id },
+          "Failed to email final payslip",
+        );
+      }
+    }
+  });

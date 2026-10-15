@@ -1,0 +1,293 @@
+import { getToken } from "./api";
+import { readStoredOrganizationId } from "./org-routes";
+
+export type PayslipStatus = "draft" | "finalized" | "published" | "skipped";
+export type PayslipAction = "finalize" | "reopen" | "skip" | "restore" | "publish";
+export type RunStage = "empty" | "in_progress" | "ready_to_publish" | "published";
+
+export type PayslipEmployee = {
+  name: string;
+  email: string | null;
+  employeeNumber: string | null;
+  department: string | null;
+  designation: string | null;
+  employmentType: string | null;
+  workLocation: string | null;
+  joinedOn: string | null;
+  lastWorkingDay: string | null;
+};
+
+export type PayslipNote = { code: string; message: string };
+
+export type PayslipSummary = {
+  id: string;
+  runId: string;
+  membershipId: string;
+  status: PayslipStatus;
+  currency: string;
+  employee: PayslipEmployee;
+  daysInPeriod: number;
+  employedDays: number;
+  unpaidLeaveDays: number;
+  manualLopDays: number;
+  unassignedDays: number;
+  paidDays: number;
+  monthlyCtc: number;
+  grossEarnings: number;
+  totalDeductions: number;
+  reimbursementTotal: number;
+  employerContributions: number;
+  lopAmount: number;
+  netPay: number;
+  notes: PayslipNote[];
+  skipReason: string | null;
+  calculatedAt: string | null;
+  finalizedAt: string | null;
+  publishedAt: string | null;
+};
+
+export type PayslipItem = {
+  id: string;
+  section: "earning" | "deduction" | "employer_contribution" | "reimbursement";
+  source: "structure" | "adjustment" | "reimbursement";
+  label: string;
+  componentId: string | null;
+  sourceId: string | null;
+  payFrequency: string | null;
+  monthlyRate: number | null;
+  amount: number;
+  taxable: boolean;
+};
+
+export type PayslipAdjustment = {
+  id: string;
+  kind: "earning" | "deduction";
+  label: string;
+  amount: number;
+  taxable: boolean;
+  note: string | null;
+  /** YYYY-MM of the published month this corrects, for arrears added automatically. */
+  arrearsFor: string | null;
+  createdAt: string | null;
+};
+
+export type PayslipDetail = PayslipSummary & {
+  period: { year: number; month: number; label: string; start: string; end: string };
+  items: PayslipItem[];
+  adjustments: PayslipAdjustment[];
+  identity: {
+    taxIdentifier: string | null;
+    uan: string | null;
+    pfNumber: string | null;
+    esicNumber: string | null;
+    bankCode: string | null;
+    bankName: string | null;
+    bankAccount: string | null;
+  };
+  company: { name: string; addressLines: string[]; taxId: string | null };
+  netPayInWords: string;
+};
+
+export type RunCounts = Record<PayslipStatus, number>;
+
+export type RunCurrencyTotals = {
+  currency: string;
+  grossEarnings: number;
+  totalDeductions: number;
+  reimbursementTotal: number;
+  employerContributions: number;
+  netPay: number;
+};
+
+export type RunTotals = {
+  /** Everyone on the payroll except skipped payslips. */
+  employees: number;
+  /** Published payslips only. */
+  paid: number;
+  byCurrency: RunCurrencyTotals[];
+};
+
+export type RunMoneyKey = Exclude<keyof RunCurrencyTotals, "currency">;
+
+/** One formatted amount per currency, so different currencies are never added up. */
+export const totalsByCurrency = (
+  totals: RunTotals,
+  key: RunMoneyKey,
+  fallbackCurrency: string,
+): string[] =>
+  totals.byCurrency.length === 0
+    ? [formatMoney(0, fallbackCurrency)]
+    : totals.byCurrency.map((row) => formatMoney(row[key], row.currency));
+
+export type ExcludedMember = {
+  membershipId: string;
+  name: string;
+  employeeNumber: string | null;
+  reason: string;
+};
+
+export type PayrollRun = {
+  id: string;
+  year: number;
+  month: number;
+  label: string;
+  periodStart: string;
+  periodEnd: string;
+  currency: string;
+  stage: RunStage;
+  counts: RunCounts;
+  totals: RunTotals;
+  excluded: ExcludedMember[];
+  calculatedAt: string | null;
+  createdAt: string | null;
+};
+
+export type PayrollRunDetail = PayrollRun & {
+  periodLocked: boolean;
+  /** Settled and locked on publish; read-only until the period is unlocked. */
+  closed: boolean;
+  closedMessage: string | null;
+  payslips: PayslipSummary[];
+};
+
+export const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+export const STATUS_LABEL: Record<PayslipStatus, string> = {
+  draft: "Draft",
+  finalized: "Finalized",
+  published: "Published",
+  skipped: "Skipped",
+};
+
+export const STAGE_LABEL: Record<RunStage, string> = {
+  empty: "No payslips",
+  in_progress: "In review",
+  ready_to_publish: "Ready to publish",
+  published: "Published",
+};
+
+/** Mirrors the API: which statuses each bulk action accepts. */
+export const ACTION_FROM: Record<PayslipAction, PayslipStatus[]> = {
+  finalize: ["draft"],
+  reopen: ["finalized"],
+  skip: ["draft", "finalized"],
+  restore: ["skipped"],
+  publish: ["finalized"],
+};
+
+export const ACTION_LABEL: Record<PayslipAction, string> = {
+  finalize: "Finalize",
+  reopen: "Reopen",
+  skip: "Skip",
+  restore: "Restore",
+  publish: "Publish",
+};
+
+/** Actions every selected payslip can take; mixed selections only offer shared ones. */
+export const actionsForSelection = (statuses: PayslipStatus[]): PayslipAction[] => {
+  if (statuses.length === 0) return [];
+  return (Object.keys(ACTION_FROM) as PayslipAction[]).filter((action) =>
+    statuses.every((status) => ACTION_FROM[action].includes(status)),
+  );
+};
+
+/** Months that can still get a payroll: up to the current month, newest first. */
+/** A month can be locked once its last day has passed; `today` is the entity's date. */
+export const monthHasEnded = (year: number, month: number, today: string) =>
+  Boolean(today) && `${year}-${String(month).padStart(2, "0")}` < today.slice(0, 7);
+
+export const openPayrollMonths = (
+  today: string,
+  taken: Array<{ year: number; month: number }>,
+  count = 12,
+) => {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const used = new Set(taken.map((row) => `${row.year}-${row.month}`));
+  const out: Array<{ year: number; month: number; label: string }> = [];
+  for (let offset = 0; offset < count; offset += 1) {
+    const index = year * 12 + (month - 1) - offset;
+    const y = Math.floor(index / 12);
+    const m = (index % 12) + 1;
+    if (!used.has(`${y}-${m}`))
+      out.push({ year: y, month: m, label: `${MONTH_NAMES[m - 1]} ${y}` });
+  }
+  return out;
+};
+
+export const formatMoney = (value: number, currency: string) => {
+  const code = (currency || "INR").toUpperCase();
+  try {
+    return new Intl.NumberFormat(code === "INR" ? "en-IN" : undefined, {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${code} ${value.toFixed(2)}`;
+  }
+};
+
+export const formatDays = (value: number) =>
+  Number.isInteger(value) ? String(value) : value.toFixed(1);
+
+export const formatShortDate = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const date = new Date(iso.length <= 10 ? `${iso}T00:00:00Z` : iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    ...(iso.length <= 10 ? { timeZone: "UTC" } : {}),
+  });
+};
+
+const fileNameFrom = (header: string | null, fallback: string) => {
+  const match = header ? /filename="?([^";]+)"?/i.exec(header) : null;
+  return match?.[1] ?? fallback;
+};
+
+/** Download a file from an authenticated API route (PDF payslip, CSV export). */
+export const downloadFromApi = async (path: string, fallbackName: string) => {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const organizationId = readStoredOrganizationId();
+  if (organizationId) headers.set("x-organization-id", organizationId);
+  const res = await fetch(path, { headers, cache: "no-store" });
+  if (!res.ok) {
+    let message = "Could not download the file.";
+    try {
+      const body = (await res.json()) as { message?: string };
+      if (body.message) message = body.message;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(message);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileNameFrom(res.headers.get("Content-Disposition"), fallbackName);
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};

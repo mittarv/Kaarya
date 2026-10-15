@@ -33,29 +33,31 @@ export const promoteDueCompensations = async (
   }
 
   for (const [memberId, rows] of byMember) {
-    // Earliest due scheduled becomes current; later overlapping scheduled stay
-    // until their date (handled on subsequent promote calls).
-    const next = rows[0]!;
-    const current = await tx.employeeCompensation.findFirst({
+    // Every due version takes its turn as current in date order, so a payroll run
+    // never sees two of them open at once. A version keeps the end date it was
+    // given when a later one was scheduled behind it.
+    let current = await tx.employeeCompensation.findFirst({
       where: { entityId, membershipId: memberId, status: "current" },
     });
-    if (current) {
-      const closeTo = addDays(next.effectiveFrom, -1);
-      await tx.employeeCompensation.update({
-        where: { id: current.id },
-        data: {
-          status: "historical",
-          effectiveTo:
-            current.effectiveTo && current.effectiveTo.getTime() < closeTo.getTime()
-              ? current.effectiveTo
-              : closeTo,
-        },
+    for (const next of rows) {
+      if (current) {
+        const closeTo = addDays(next.effectiveFrom, -1);
+        await tx.employeeCompensation.update({
+          where: { id: current.id },
+          data: {
+            status: "historical",
+            effectiveTo:
+              current.effectiveTo && current.effectiveTo.getTime() < closeTo.getTime()
+                ? current.effectiveTo
+                : closeTo,
+          },
+        });
+      }
+      current = await tx.employeeCompensation.update({
+        where: { id: next.id },
+        data: { status: "current" },
       });
     }
-    await tx.employeeCompensation.update({
-      where: { id: next.id },
-      data: { status: "current", effectiveTo: null },
-    });
   }
 };
 

@@ -13,6 +13,6 @@ describe("scheduled compensation lifecycle plan", () => {
     );
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
-    expect(plan.boundCurrentEffectiveTo).toEqual(addDays(day("2026-12-01"), -1));
+    expect(plan.boundPreviousEffectiveTo).toEqual(addDays(day("2026-12-01"), -1));
   });
 });
