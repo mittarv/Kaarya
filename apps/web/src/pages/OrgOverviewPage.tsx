@@ -503,7 +503,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                 />
               ) : (
                 <p className="hint">
-                  {overviewError ? "Department data could not be loaded." : "No department data yet."}
+                  {overviewError
+                    ? "Department data could not be loaded."
+                    : "No department data yet."}
                 </p>
               )}
             </article>
@@ -560,7 +562,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                 </ul>
               ) : (
                 <p className="hint">
-                  {overviewError ? "New joiner data could not be loaded." : "No one joined this month."}
+                  {overviewError
+                    ? "New joiner data could not be loaded."
+                    : "No one joined this month."}
                 </p>
               )}
             </article>
