@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Banknote,
@@ -10,12 +10,8 @@ import {
   LogOut,
   Mail,
   PartyPopper,
-  Shield,
   User,
-  UserPlus,
-  Users,
   Trophy,
-  Volume2,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
