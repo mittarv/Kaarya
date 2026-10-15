@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Clock,
-  CalendarCheck,
-  CalendarOff,
-  LogIn,
-  LogOut,
-  ArrowUpRight,
-  RotateCcw,
-} from "lucide-react";
+import { Clock, CalendarOff, LogIn, LogOut, RotateCcw } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
   attendanceWorkedMinutes,
@@ -460,9 +452,6 @@ export default function OrgMyAttendancePage({
     );
   }, [assignedShift, shifts]);
   const workingDays = workingDayNumbers(rosterShift?.workingDays);
-  const workDayLabels = workingDays
-    .toSorted((a, b) => a - b)
-    .map((day) => WEEKDAY_LABELS[day] ?? String(day));
   const weeklyOffLabels = workingDays.length
     ? WEEKDAY_LABELS.filter((_, index) => !workingDays.includes(index))
     : [];
@@ -694,16 +683,12 @@ export default function OrgMyAttendancePage({
 
               <article className="att-glance-card">
                 <div className="att-glance-icon-box is-amber">
-                  <ArrowUpRight size={18} />
+                  <CalendarOff size={18} />
                 </div>
                 <div className="att-glance-copy">
-                  <span className="att-glance-label">Late / Early</span>
+                  <span className="att-glance-label">Weekly offs</span>
                   <strong className="att-glance-value">
-                    {todayRecord?.status === "late"
-                      ? "Late"
-                      : todayRecord?.checkIn
-                        ? "On time"
-                        : "--"}
+                    {weeklyOffLabels.length ? weeklyOffLabels.join(", ") : "None"}
                   </strong>
                 </div>
               </article>
@@ -923,30 +908,6 @@ export default function OrgMyAttendancePage({
 
             {canLeave ? (
               <div className="att-roster-side">
-                <div className="att-roster-row">
-                  <article className="att-glance-card">
-                    <div className="att-glance-icon-box is-green">
-                      <CalendarCheck size={18} aria-hidden />
-                    </div>
-                    <div className="att-glance-copy">
-                      <span className="att-glance-label">Work days</span>
-                      <strong className="att-glance-value">
-                        {workDayLabels.length ? workDayLabels.join(", ") : "None"}
-                      </strong>
-                    </div>
-                  </article>
-                  <article className="att-glance-card">
-                    <div className="att-glance-icon-box is-amber">
-                      <CalendarOff size={18} aria-hidden />
-                    </div>
-                    <div className="att-glance-copy">
-                      <span className="att-glance-label">Weekly offs</span>
-                      <strong className="att-glance-value">
-                        {weeklyOffLabels.length ? weeklyOffLabels.join(", ") : "None"}
-                      </strong>
-                    </div>
-                  </article>
-                </div>
                 <section className="att-card-box att-pending-card" aria-label="Pending leave">
                   <h3>Pending leave</h3>
                   {leaveRequests.some((row) => row.status === "pending") ? (
@@ -957,7 +918,6 @@ export default function OrgMyAttendancePage({
                             <th>Leave type</th>
                             <th>Dates</th>
                             <th>Days</th>
-                            <th>Status</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -975,9 +935,6 @@ export default function OrgMyAttendancePage({
                                       : `${formatDmy(from)} – ${formatDmy(to)}`}
                                   </td>
                                   <td>{row.dayCount}</td>
-                                  <td>
-                                    <span className="la-status is-pending">Pending</span>
-                                  </td>
                                 </tr>
                               );
                             })}
@@ -1021,30 +978,6 @@ export default function OrgMyAttendancePage({
                       </div>
                     </div>
                   )}
-
-                  {workDayLabels.length ? (
-                    <div className="att-roster-item">
-                      <div className="att-roster-icon is-green">
-                        <CalendarCheck size={18} />
-                      </div>
-                      <div className="att-roster-content">
-                        <span className="att-roster-sub">WORK DAYS</span>
-                        <strong className="att-roster-val">{workDayLabels.join(", ")}</strong>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {weeklyOffLabels.length ? (
-                    <div className="att-roster-item">
-                      <div className="att-roster-icon is-amber">
-                        <CalendarOff size={18} />
-                      </div>
-                      <div className="att-roster-content">
-                        <span className="att-roster-sub">WEEKLY OFFS</span>
-                        <strong className="att-roster-val">{weeklyOffLabels.join(", ")}</strong>
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
               </div>
             )}

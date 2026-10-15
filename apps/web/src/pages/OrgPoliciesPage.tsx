@@ -706,8 +706,8 @@ export default function OrgPoliciesPage({
                 {loading
                   ? "Loading the calendar for this entity."
                   : flatEmployeeHolidaysAll.length
-                    ? `${flatEmployeeHolidays.length} ${flatEmployeeHolidays.length === 1 ? "date" : "dates"} in ${holidayYear}`
-                    : "Dates published for this entity."}
+                    ? `${flatEmployeeHolidays.length} holiday ${flatEmployeeHolidays.length === 1 ? "date" : "dates"} scheduled in ${holidayYear}`
+                    : "Holiday dates published for this entity."}
               </p>
             </div>
             {flatEmployeeHolidaysAll.length > 0 ? (
