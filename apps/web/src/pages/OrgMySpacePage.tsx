@@ -63,7 +63,7 @@ type DashHome = {
   birthdays: DashPerson[];
   anniversaries: DashPerson[];
   week: { title: string; range: string; days: Array<{ name: string; date: string }> };
-  onLeave: Array<{ date: string; name: string }>;
+  onLeave: Array<{ date: string; name: string; membershipId: string }>;
   employees: { total: number; series: Array<{ name: string; count: number }> };
 };
 
@@ -542,11 +542,11 @@ function EmployeeDashboard({
   );
   const leavePeople = [
     ...weekLeave.reduce((map, row) => {
-      const current = map.get(row.name);
-      if (!current || row.date < current) map.set(row.name, row.date);
+      const current = map.get(row.membershipId);
+      if (!current || row.date < current.date) map.set(row.membershipId, row);
       return map;
-    }, new Map<string, string>()),
-  ].map(([name, date]) => ({ name, date }));
+    }, new Map<string, (typeof weekLeave)[number]>()),
+  ].map(([, row]) => row);
 
   const leaveLabel =
     stats.leaveDays === null
@@ -697,12 +697,20 @@ function EmployeeDashboard({
                 {leavePeople.length ? (
                   <ul className="bolt-rows">
                     {leavePeople.slice(0, 3).map((row) => (
-                      <li key={`${row.name}-${row.date}`}>
+                      <li key={row.membershipId}>
                         <span className="bolt-avatar" aria-hidden>
                           {initials(row.name)}
                         </span>
                         <span>
-                          <strong>{row.name}</strong>
+                          <Link
+                            className="bolt-leave-person-link"
+                            to={rewriteNavRoute(
+                              slug,
+                              `/app/people?highlight=${encodeURIComponent(row.membershipId)}`,
+                            )}
+                          >
+                            <strong>{row.name}</strong>
+                          </Link>
                           <small>On leave</small>
                         </span>
                         <time>{formatLeaveDate(row.date)}</time>

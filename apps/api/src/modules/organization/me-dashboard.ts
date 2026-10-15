@@ -163,6 +163,7 @@ export const buildMeDashboard = async (
         select: {
           startDate: true,
           endDate: true,
+          membershipId: true,
           membership: { select: { user: { select: { firstName: true, lastName: true } } } },
         },
       }),
@@ -198,12 +199,16 @@ export const buildMeDashboard = async (
     workLocation: viewer?.workLocation ?? null,
   };
 
-  const onLeave: Array<{ date: string; name: string }> = [];
+  const onLeave: Array<{ date: string; name: string; membershipId: string }> = [];
   for (const row of leaveRows) {
     const start = row.startDate.getTime() < week.monday.getTime() ? week.monday : row.startDate;
     const end = row.endDate.getTime() > week.sunday.getTime() ? week.sunday : row.endDate;
     for (const day of eachDate(start, end)) {
-      onLeave.push({ date: isoDate(day), name: personName(row.membership.user) });
+      onLeave.push({
+        date: isoDate(day),
+        name: personName(row.membership.user),
+        membershipId: row.membershipId,
+      });
     }
   }
 

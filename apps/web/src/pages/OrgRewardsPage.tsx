@@ -24,6 +24,7 @@ import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
+import GuideModal from "../ui/GuideModal";
 
 type Tab = "winners" | "nominations" | "awards" | "received";
 
@@ -314,23 +315,29 @@ function RewardsHeader() {
         </Button>
       </div>
       {open ? (
-        <div className="rr-howto">
-          <ol>
-            <li>
-              Nominate any colleague who went above and beyond. Write at least 25 words about what
-              they did. You can nominate several people, but each one only once a month.
-            </li>
-            <li>HR reviews the nominations and writes one combined citation for each nominee.</li>
-            <li>
-              Everyone gets one vote for Employee's Choice and can change it until voting closes.
-              Leadership makes the Leadership Choice pick. Vote counts stay hidden until winners are
-              announced.
-            </li>
-            <li>
-              Winners get a ₹500 voucher, and ₹1,000 for winning both awards in the same month.
-            </li>
-          </ol>
-        </div>
+        <GuideModal
+          title="How Rewards & Recognition works"
+          onClose={() => setOpen(false)}
+          confirmLabel={null}
+        >
+          <div className="rr-howto">
+            <ol>
+              <li>
+                Nominate any colleague who went above and beyond. Write at least 25 words about what
+                they did. You can nominate several people, but each one only once a month.
+              </li>
+              <li>HR reviews the nominations and writes one combined citation for each nominee.</li>
+              <li>
+                Everyone gets one vote for Employee's Choice and can change it until voting closes.
+                Leadership makes the Leadership Choice pick. Vote counts stay hidden until winners
+                are announced.
+              </li>
+              <li>
+                Winners get a ₹500 voucher, and ₹1,000 for winning both awards in the same month.
+              </li>
+            </ol>
+          </div>
+        </GuideModal>
       ) : null}
     </header>
   );

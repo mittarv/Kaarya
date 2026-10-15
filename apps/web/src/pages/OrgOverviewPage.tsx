@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
-  Search,
   Shield,
   UserPlus,
   Users,
@@ -115,7 +114,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const orgRoute = (href?: string) => (href && slug ? rewriteNavRoute(slug, href) : href);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [activity, setActivity] = useState<AuditEvent[]>([]);
-  const [activityQuery, setActivityQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
@@ -137,7 +135,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       if (canViewAudit) {
         try {
           const logs = await api<{ success: true; data: AuditListResponse }>(
-            "/api/org/audit-logs?page=1&pageSize=4",
+            "/api/org/audit-logs?page=1&pageSize=5",
           );
           setActivity(logs.data.items);
         } catch {
@@ -228,7 +226,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     permissions.includes("people.edit");
   const showActivity = Boolean(activityCard) || (loading && canSeeActivity);
   const visibleActivity = useMemo(() => {
-    const needle = activityQuery.trim().toLowerCase();
     const rows =
       activity.length > 0
         ? activity
@@ -243,14 +240,8 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
               } as AuditEvent,
             ]
           : [];
-    return needle
-      ? rows.filter((row) =>
-          [row.actorName, row.description, row.action].some((value) =>
-            (value || "").toLowerCase().includes(needle),
-          ),
-        )
-      : rows;
-  }, [activity, activityCard, activityQuery]);
+    return rows.slice(0, 5);
+  }, [activity, activityCard]);
 
   const dismissReminder = (stepId: string) => {
     setDismissedReminders((current) => {
@@ -403,22 +394,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             tone="amber"
             icon={<ClipboardList size={16} />}
             support="Requests awaiting review"
-            showArrow
-          />
-        ) : null}
-        {showOnboardingCard ? (
-          <StatCard
-            title="Onboarding in Progress"
-            value={onboardingCard?.count ?? 0}
-            loading={loading && !onboardingCard}
-            href={
-              onboardingCard?.href
-                ? orgRoute(onboardingCard.href)
-                : `${orgPath(slug, "people")}?roster=onboarding`
-            }
-            tone="violet"
-            icon={<UserPlus size={16} />}
-            support="Employees completing onboarding"
             showArrow
           />
         ) : null}
@@ -604,22 +579,11 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                 </Link>
               ) : null}
             </div>
-            {canViewAudit || activityCard ? (
-              <label className="overview-search">
-                <Search size={16} aria-hidden />
-                <span className="sr-only">Search activity</span>
-                <input
-                  value={activityQuery}
-                  onChange={(event) => setActivityQuery(event.target.value)}
-                  placeholder="Search activity..."
-                />
-              </label>
-            ) : null}
             {loading ? (
               <LoadingMark label="Loading activity" />
             ) : visibleActivity.length ? (
               <ul className="overview-activity overview-activity-list">
-                {visibleActivity.slice(0, 4).map((row) => (
+                {visibleActivity.map((row) => (
                   <li key={row.id} className="overview-activity-item">
                     <div className="overview-activity-item-main">
                       <span className="overview-activity-avatar" aria-hidden>
@@ -637,9 +601,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                 ))}
               </ul>
             ) : (
-              <p className="hint">
-                {activityQuery.trim() ? "No matching activity." : "No recent activity."}
-              </p>
+              <p className="hint">No recent activity.</p>
             )}
           </article>
         </section>
