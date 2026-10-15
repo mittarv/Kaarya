@@ -1,24 +1,26 @@
 @import "@hrms/config/tailwind/typing-loader.css";
+@import "@hrms/config/tailwind/typography.css";
 
 :root {
-  --cream: #f4eee6;
-  --navy: #033348;
-  --navy-deep: #024a68;
-  --teal: #12b9b4;
-  --teal-deep: #0c8b94;
-  --magenta: #cc3366;
-  --ink: #1b2a4a;
+  --cream: #f4f6fb;
+  --navy: #000f2d;
+  --navy-deep: #2a3878;
+  --teal: #455ac3;
+  --teal-deep: #3f52ac;
+  --magenta: #6574c0;
+  --ink: #000f2d;
   --muted-ink: #5c6b7a;
-  --line: #e4d9cb;
-  --bg: var(--cream);
+  --line: #d9deee;
+  --bg: #f4f6fb;
   --surface: #ffffff;
   --text: var(--ink);
   --muted: var(--muted-ink);
   --accent: var(--magenta);
-  --primary: var(--navy);
+  --primary: #3f52ac;
   --on-primary: #ffffff;
   --on-surface: var(--text);
-  --sans: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --sans: "Plus Jakarta Sans", sans-serif;
+  --heading: "Poppins", sans-serif;
   --page-pad-x: clamp(1rem, 5vw, 4.5rem);
   --page-pad-y: clamp(1.1rem, 4vw, 4.5rem);
   --gap: clamp(0.75rem, 2.2vw, 1.5rem);

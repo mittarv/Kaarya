@@ -1,4 +1,5 @@
 import type { LeaveBalance, LeaveRequest, LeaveType } from "./types";
+import { formatDmy } from "./dates";
 
 /** Today as YYYY-MM-DD in the viewer's timezone, matching what `<input type="date">` shows. */
 export const localTodayIso = (now: Date = new Date()) => now.toLocaleDateString("en-CA");
@@ -19,12 +20,7 @@ export const adjustmentLabel = (row: Pick<LeaveBalance, "adjusted">): string | n
   return value > 0 ? `${formatAmount(value)} added` : `${formatAmount(-value)} removed`;
 };
 
-const formatDay = (iso: string) =>
-  new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+const formatDay = (iso: string) => formatDmy(iso);
 
 /** Mirrors the API: no 0, and no deduction past the available balance unless the type allows it. */
 export const adjustAmountIssue = (

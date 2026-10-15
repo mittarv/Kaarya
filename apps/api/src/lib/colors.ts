@@ -38,6 +38,16 @@ export const COLOR_PRESETS: { id: string; name: string; values: Record<string, s
     },
   },
   {
+    id: "karya-blue",
+    name: "Karya Blue",
+    values: {
+      primary: "#3f52ac",
+      secondary: "#6574c0",
+      accent: "#2a3878",
+      surface: "#ffffff",
+    },
+  },
+  {
     id: "navy-sand",
     name: "Navy & Sand",
     values: {

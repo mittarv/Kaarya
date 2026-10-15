@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Calendar, History, Layers, Wallet, X } from "lucide-react";
+import { Calendar, FileText, History, Layers, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { breakupTotals, formatPayout } from "../lib/salary-structure";
 import LoadingMark from "../ui/LoadingMark";
@@ -21,11 +22,11 @@ type Compensation = {
   }>;
 };
 
-const money = (value: string | number | null | undefined) => {
+const money = (value: string | number | null | undefined, currency = "INR") => {
   if (value === null || value === undefined || value === "") return "—";
   const n = Number(value);
   if (!Number.isFinite(n)) return String(value);
-  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return n.toLocaleString(currency === "INR" ? "en-IN" : undefined, { maximumFractionDigits: 0 });
 };
 
 const getCurrencySymbol = (currencyCode: string) => {
@@ -46,30 +47,10 @@ const getCurrencySymbol = (currencyCode: string) => {
   }
 };
 
-const formatDisplayDate = (dateStr: string) => {
-  if (!dateStr) return "—";
-  try {
-    const d = new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
-    if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
-};
+const formatDisplayDate = (dateStr: string) => formatDmy(dateStr);
 
 const capitalize = (text: string) =>
   text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : "";
-
-const groupLabel = (type: string) => {
-  if (type === "earning") return "Earnings";
-  if (type === "deduction") return "Deductions";
-  if (type === "employer_contribution") return "Employer contributions";
-  return type;
-};
 
 export default function OrgMyCompensationPage() {
   const { showError } = useAppSnackbar();
@@ -142,7 +123,12 @@ export default function OrgMyCompensationPage() {
   const sym = getCurrencySymbol(data.currency);
   const totals = breakupTotals(lines);
   const monthlyGross = totals ? totals.monthly.earnings : null;
-  const monthlyDeductions = totals ? totals.monthly.deductions : 0;
+  const monthlyAmount = (annual: string, frequency?: string) => {
+    const amount = Number(annual);
+    if (!Number.isFinite(amount)) return "—";
+    if (frequency && frequency !== "monthly") return formatPayout(annual, frequency, data.currency);
+    return `${sym}${money(Math.round(amount / 12), data.currency)}`;
+  };
 
   return (
     <div className="mycomp-page">
@@ -158,104 +144,75 @@ export default function OrgMyCompensationPage() {
         </div>
       </header>
 
-      {/* Top Summary Card */}
-      <section className="mycomp-summary-card">
-        <div className="mycomp-summary-metric">
-          <span className="mycomp-summary-label">Current CTC</span>
-          <div className="mycomp-summary-val-wrap">
-            <span className="mycomp-summary-val">
-              {sym}
-              {money(data.annualCtc)}
-            </span>
-            <span className="mycomp-summary-period">per annum</span>
-          </div>
-        </div>
-
-        <div className="mycomp-summary-divider" aria-hidden />
-
-        <div className="mycomp-summary-metric">
-          <span className="mycomp-summary-label">Monthly Gross</span>
-          <div className="mycomp-summary-val-wrap">
-            <span className="mycomp-summary-val">
-              {sym}
-              {monthlyGross !== null ? money(Math.round(monthlyGross)) : "—"}
-            </span>
-          </div>
-          {totals && monthlyDeductions > 0 ? (
-            <span className="mycomp-summary-period">
-              Take-home {sym}
-              {money(Math.round(totals.monthly.takeHome))} after {sym}
-              {money(Math.round(monthlyDeductions))} deductions
-            </span>
+      <section className="mycomp-stat-grid" aria-label="Compensation summary">
+        <article className="mycomp-stat-card">
+          <span className="mycomp-stat-icon" aria-hidden>
+            <Wallet size={18} />
+          </span>
+          <span className="mycomp-summary-label">Current annual CTC</span>
+          <strong>{money(data.annualCtc, data.currency)}</strong>
+          <span className="mycomp-summary-period">Per annum</span>
+        </article>
+        <article className="mycomp-stat-card">
+          <span className="mycomp-stat-icon" aria-hidden>
+            <FileText size={18} />
+          </span>
+          <span className="mycomp-summary-label">Monthly gross salary</span>
+          <strong>
+            {monthlyGross !== null ? money(Math.round(monthlyGross), data.currency) : "—"}
+          </strong>
+          <span className="mycomp-summary-period">Before deductions</span>
+        </article>
+        <article className="mycomp-stat-card">
+          <span className="mycomp-stat-icon" aria-hidden>
+            <Calendar size={18} />
+          </span>
+          <span className="mycomp-summary-label">Effective date</span>
+          <strong>{formatDisplayDate(data.effectiveFrom)}</strong>
+          {data.templateName ? (
+            <span className="mycomp-summary-period">{data.templateName}</span>
           ) : null}
-        </div>
-
-        <div className="mycomp-summary-date">
-          <div className="mycomp-calendar-icon" aria-hidden>
-            <Calendar size={20} />
-          </div>
-          <div className="mycomp-date-info">
-            <span className="mycomp-summary-label">Effective From</span>
-            <span className="mycomp-date-val">{formatDisplayDate(data.effectiveFrom)}</span>
-            {data.templateName ? (
-              <span className="mycomp-template-pill">
-                <Layers size={11} aria-hidden />
-                <span>{data.templateName}</span>
-              </span>
-            ) : null}
-          </div>
-        </div>
+        </article>
       </section>
 
-      {/* Breakdown Tables */}
-      {groups.map((type) => {
-        const groupLines = lines.filter((line) => line.componentType === type);
-        if (!groupLines.length) return null;
-        return (
-          <section key={type} className="mycomp-breakdown-card">
-            <div className="mycomp-breakdown-header">
-              <h3 className="mycomp-breakdown-title">{groupLabel(type)}</h3>
-            </div>
-
-            <div className="mycomp-table-wrap">
-              <table className="mycomp-table">
-                <thead>
-                  <tr>
-                    <th className="mycomp-th-component">Component</th>
-                    <th className="mycomp-th-annual">Annual amount</th>
-                    <th className="mycomp-th-monthly">Paid</th>
-                    <th className="mycomp-th-taxable">Taxable</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {groupLines.map((line, index) => {
-                    return (
+      <section className="mycomp-breakdown-card">
+        <div className="mycomp-breakdown-header">
+          <h3 className="mycomp-breakdown-title">Salary structure breakdown</h3>
+        </div>
+        {lines.length ? (
+          <div className="mycomp-table-wrap">
+            <table className="mycomp-table">
+              <thead>
+                <tr>
+                  <th className="mycomp-th-component">Component</th>
+                  <th className="mycomp-th-annual">Annual amount</th>
+                  <th className="mycomp-th-monthly">Monthly amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.flatMap((type) =>
+                  lines
+                    .filter((line) => line.componentType === type)
+                    .map((line, index) => (
                       <tr key={`${type}-${index}`}>
                         <td className="mycomp-td-component">{line.componentName}</td>
                         <td className="mycomp-td-amount">
-                          {data.currency} {money(line.annualAmount)}
+                          {sym}
+                          {money(line.annualAmount, data.currency)}
                         </td>
                         <td className="mycomp-td-monthly">
-                          {formatPayout(line.annualAmount, line.payFrequency, data.currency)}
-                        </td>
-                        <td>
-                          <span
-                            className={`mycomp-tax-badge ${
-                              line.taxable ? "is-taxable" : "is-exempt"
-                            }`}
-                          >
-                            {line.taxable ? "Yes" : "No"}
-                          </span>
+                          {monthlyAmount(line.annualAmount, line.payFrequency)}
                         </td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        );
-      })}
+                    )),
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="mycomp-summary-period">No salary components are assigned yet.</p>
+        )}
+      </section>
 
       {/* History Modal */}
       {showHistory ? (

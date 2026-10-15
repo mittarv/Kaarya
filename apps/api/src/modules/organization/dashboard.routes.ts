@@ -1,21 +1,29 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
+import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
+import {
+  monthStartInTimeZone,
+  startOfDayInTimeZone,
+  todayInTimeZone,
+  toDate,
+} from "../../lib/date-only.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { employedMembershipFilter } from "../../lib/membership-employment.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
+import {
+  calculateProfileCompletionPercent,
+  PROFILE_COMPLETION_SELECT,
+} from "../../lib/profile-completion.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { parseDraft, roleLabel } from "../employees/provision.js";
+import { overviewPermissionVisibility } from "./dashboard-overview.js";
 
 const dashboardRouter = Router();
 const dashboardView = [requireAuth, requirePermission("dashboard.view")] as const;
-
-const startOfUtcDay = (now = new Date()) => {
-  const start = new Date(now);
-  start.setUTCHours(0, 0, 0, 0);
-  return start;
-};
+const DEFAULT_TIMEZONE = "Asia/Kolkata";
 
 const has = (granted: Set<string>, permission: string) => granted.has(permission);
 
@@ -60,10 +68,39 @@ const activitySummary = (row: {
   return `${row.actorName} ${action} (${row.resourceType})`.replace(/\s+/g, " ").trim();
 };
 
+const personName = (first?: string | null, last?: string | null, fallback = "Employee") =>
+  `${first ?? ""} ${last ?? ""}`.trim() || fallback;
+
+const onboardingLabel = (input: {
+  kind: "invite" | "member";
+  documentsCount: number;
+  progress: number;
+}) => {
+  if (input.kind === "invite") {
+    return { label: "Setup in Progress", progress: input.progress };
+  }
+  if (input.documentsCount === 0 && input.progress >= 60) {
+    return { label: "Documents Pending", progress: input.progress };
+  }
+  return { label: "Profile Incomplete", progress: input.progress };
+};
+
 dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
   const granted = new Set(req.permissions ?? []);
-  const todayStart = startOfUtcDay();
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: {
+      timezone: true,
+      onboardingComplete: true,
+      googleLoginEnabled: true,
+      googleClientId: true,
+    },
+  });
+  const timeZone = org?.timezone?.trim() || DEFAULT_TIMEZONE;
+  const now = new Date();
+  const todayStart = startOfDayInTimeZone(todayInTimeZone(timeZone, now), timeZone);
+  const monthStart = monthStartInTimeZone(timeZone, now);
 
   const canUsers = has(granted, "people.read");
   const canPendingAdmin =
@@ -126,7 +163,6 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     : [[], []];
 
   const [
-    org,
     membershipCounts,
     addedThisMonth,
     todayActivityCount,
@@ -137,14 +173,6 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     pendingRegs,
     pendingCompOff,
   ] = await Promise.all([
-    prisma.organization.findUnique({
-      where: { id: organizationId },
-      select: {
-        onboardingComplete: true,
-        googleLoginEnabled: true,
-        googleClientId: true,
-      },
-    }),
     canUsers
       ? prisma.membership.groupBy({
           by: ["employmentStatus"],
@@ -157,7 +185,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           where: {
             ...employedWhere,
             createdAt: {
-              gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+              gte: monthStart.instant,
             },
           },
         })
@@ -240,6 +268,240 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     }
   }
   const totalUsers = active + onLeave;
+
+  const canPeople = canUsers;
+  const overviewVisibility = overviewPermissionVisibility(granted);
+  const canLeaveToday = overviewVisibility.leave;
+  const canOnboarding = overviewVisibility.onboarding;
+  const localNow = now;
+  const todayDate = toDate(todayInTimeZone(timeZone, localNow));
+  const rosterWhere: Prisma.MembershipWhereInput = {
+    ...employedWhere,
+    employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
+  };
+  const openInviteWhere: Prisma.InviteWhereInput = {
+    organizationId,
+    kind: "EMPLOYEE",
+    acceptedAt: null,
+    expiresAt: { gt: localNow },
+  };
+
+  const [
+    onLeaveRows,
+    departmentGroups,
+    departmentRows,
+    joinerCount,
+    joinerRows,
+    onboardingMemberCount,
+    onboardingMembers,
+    onboardingInviteCount,
+    onboardingInvites,
+  ] = await Promise.all([
+    canLeaveToday
+      ? prisma.leaveRequest.findMany({
+          where: {
+            organizationId,
+            status: "approved",
+            startDate: { lte: todayDate },
+            endDate: { gte: todayDate },
+            ...(canUsers
+              ? { membership: rosterWhere }
+              : {
+                  membership: {
+                    employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
+                  },
+                  ...pendingMembershipFilter(leaveScopeIds),
+                }),
+          },
+          distinct: ["membershipId"],
+          select: { membershipId: true },
+        })
+      : Promise.resolve([] as Array<{ membershipId: string }>),
+    canPeople
+      ? prisma.membership.groupBy({
+          by: ["departmentId", "employmentStatus"],
+          where: employedWhere,
+          _count: { _all: true },
+        })
+      : Promise.resolve(
+          [] as Array<{
+            departmentId: string | null;
+            employmentStatus: string;
+            _count: { _all: number };
+          }>,
+        ),
+    canPeople
+      ? prisma.department.findMany({
+          where: { organizationId, status: "active" },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        })
+      : Promise.resolve([] as Array<{ id: string; name: string }>),
+    canPeople
+      ? prisma.membership.count({
+          where: {
+            ...rosterWhere,
+            OR: [
+              { joinedOn: { gte: toDate(monthStart.date) } },
+              { joinedOn: null, createdAt: { gte: monthStart.instant } },
+            ],
+          },
+        })
+      : Promise.resolve(0),
+    canPeople
+      ? prisma.membership.findMany({
+          where: {
+            ...rosterWhere,
+            OR: [
+              { joinedOn: { gte: toDate(monthStart.date) } },
+              { joinedOn: null, createdAt: { gte: monthStart.instant } },
+            ],
+          },
+          orderBy: [{ joinedOn: "desc" }, { createdAt: "desc" }],
+          take: 4,
+          select: {
+            id: true,
+            joinedOn: true,
+            createdAt: true,
+            roleSlug: true,
+            user: { select: { id: true, firstName: true, lastName: true } },
+            designation: { select: { name: true } },
+          },
+        })
+      : Promise.resolve([]),
+    canOnboarding && canUsers
+      ? prisma.membership.count({
+          where: { ...rosterWhere, profileComplete: false },
+        })
+      : Promise.resolve(0),
+    canOnboarding && canUsers
+      ? prisma.membership.findMany({
+          where: { ...rosterWhere, profileComplete: false },
+          orderBy: { updatedAt: "desc" },
+          take: 6,
+          select: {
+            id: true,
+            joinedOn: true,
+            createdAt: true,
+            roleSlug: true,
+            user: { select: { id: true, firstName: true, lastName: true, phone: true } },
+            department: { select: { name: true } },
+            designation: { select: { name: true } },
+            profile: { select: PROFILE_COMPLETION_SELECT },
+            _count: { select: { documents: true } },
+          },
+        })
+      : Promise.resolve([]),
+    canOnboarding ? prisma.invite.count({ where: openInviteWhere }) : Promise.resolve(0),
+    canOnboarding
+      ? prisma.invite.findMany({
+          where: openInviteWhere,
+          orderBy: { createdAt: "desc" },
+          take: 6,
+          select: {
+            id: true,
+            email: true,
+            roleSlug: true,
+            createdAt: true,
+            draft: true,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const departmentCounts = new Map<string, number>();
+  for (const row of departmentGroups) {
+    const status = String(row.employmentStatus).toLowerCase();
+    if (status !== "active" && status !== "on_leave") continue;
+    const key = row.departmentId ?? "unassigned";
+    departmentCounts.set(key, (departmentCounts.get(key) ?? 0) + row._count._all);
+  }
+  const departmentNameById = new Map(departmentRows.map((row) => [row.id, row.name]));
+  const departmentItems = [...departmentCounts.entries()]
+    .map(([id, count]) => ({
+      id,
+      name: id === "unassigned" ? "Unassigned" : (departmentNameById.get(id) ?? "Department"),
+      count,
+    }))
+    .toSorted((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  const inviteDrafts = onboardingInvites.map((invite) => ({
+    invite,
+    draft: parseDraft(invite.draft),
+  }));
+  const draftDepartmentIds = [
+    ...new Set(
+      inviteDrafts.map((row) => row.draft.departmentId).filter((id): id is string => Boolean(id)),
+    ),
+  ].filter((id) => !departmentNameById.has(id));
+  const draftDesignationIds = [
+    ...new Set(
+      inviteDrafts.map((row) => row.draft.designationId).filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const [extraDepartments, draftDesignations] = await Promise.all([
+    draftDepartmentIds.length
+      ? prisma.department.findMany({
+          where: { organizationId, id: { in: draftDepartmentIds } },
+          select: { id: true, name: true },
+        })
+      : Promise.resolve([] as Array<{ id: string; name: string }>),
+    draftDesignationIds.length
+      ? prisma.designation.findMany({
+          where: { organizationId, id: { in: draftDesignationIds }, deletedAt: null },
+          select: { id: true, name: true },
+        })
+      : Promise.resolve([] as Array<{ id: string; name: string }>),
+  ]);
+  for (const row of extraDepartments) departmentNameById.set(row.id, row.name);
+  const designationNameById = new Map(draftDesignations.map((row) => [row.id, row.name]));
+
+  const onboardingItems = [
+    ...onboardingMembers.map((membership) => {
+      const documentsCount = membership._count.documents;
+      const progress = calculateProfileCompletionPercent({
+        user: membership.user,
+        profile: membership.profile,
+        documentsCount,
+      });
+      const status = onboardingLabel({ kind: "member", documentsCount, progress });
+      return {
+        id: membership.id,
+        name: personName(membership.user.firstName, membership.user.lastName),
+        role: membership.designation?.name || roleLabel(membership.roleSlug),
+        department: membership.department?.name ?? null,
+        date: (membership.joinedOn ?? membership.createdAt).toISOString(),
+        progress: status.progress,
+        status: status.label,
+        href: `/app/people/${membership.user.id}`,
+        sortAt: (membership.joinedOn ?? membership.createdAt).getTime(),
+      };
+    }),
+    ...inviteDrafts.map(({ invite, draft }) => {
+      const progress = calculateProfileCompletionPercent({
+        user: { phone: draft.phone },
+        profile: draft.profile,
+        documentsCount: 0,
+      });
+      const status = onboardingLabel({ kind: "invite", documentsCount: 0, progress });
+      return {
+        id: invite.id,
+        name: personName(draft.firstName, draft.lastName, invite.email),
+        role:
+          (draft.designationId && designationNameById.get(draft.designationId)) ||
+          roleLabel(invite.roleSlug),
+        department: (draft.departmentId && departmentNameById.get(draft.departmentId)) || null,
+        date: invite.createdAt.toISOString(),
+        progress: status.progress,
+        status: status.label,
+        href: `/app/people/invite/${invite.id}`,
+        sortAt: invite.createdAt.getTime(),
+      };
+    }),
+  ]
+    .toSorted((a, b) => b.sortAt - a.sortAt)
+    .slice(0, 6)
+    .map(({ sortAt: _sortAt, ...item }) => item);
 
   const setupProgress = await getOrgSetupProgress(organizationId);
   const incompleteSetupSteps =
@@ -339,6 +601,42 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
               available: true,
               count: pendingApprovalsCount,
               href: "/app/approvals",
+            }
+          : { available: false },
+        onLeaveToday: canLeaveToday
+          ? {
+              available: true,
+              count: onLeaveRows.length,
+              href: "/app/leave",
+            }
+          : { available: false },
+        onboarding: canOnboarding
+          ? {
+              available: true,
+              count: onboardingMemberCount + onboardingInviteCount,
+              href: "/app/people?roster=onboarding",
+              items: onboardingItems,
+            }
+          : { available: false },
+        departments: canPeople
+          ? {
+              available: true,
+              total: departmentItems.reduce((sum, item) => sum + item.count, 0),
+              items: departmentItems,
+            }
+          : { available: false },
+        newJoiners: canPeople
+          ? {
+              available: true,
+              count: joinerCount,
+              href: "/app/people",
+              items: joinerRows.map((membership) => ({
+                id: membership.id,
+                name: personName(membership.user.firstName, membership.user.lastName),
+                title: membership.designation?.name || roleLabel(membership.roleSlug),
+                joinedOn: (membership.joinedOn ?? membership.createdAt).toISOString(),
+                href: `/app/people/${membership.user.id}`,
+              })),
             }
           : { available: false },
         pendingActions: canPendingAdmin

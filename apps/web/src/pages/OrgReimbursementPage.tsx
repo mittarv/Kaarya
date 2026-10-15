@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
 import { readStoredOrganizationId } from "../lib/org-routes";
@@ -104,12 +105,7 @@ const money = (value: string | number | null | undefined, currency = "INR") => {
 
 const statusLabel = (status: string) => status.replace(/_/g, " ");
 
-const formatDate = (dateStr: string | null | undefined) => {
-  if (!dateStr) return "—";
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-};
+const formatDate = (dateStr: string | null | undefined) => formatDmy(dateStr);
 
 const formatPayrollCycle = (payrollCycleId: string | null | undefined) => {
   if (!payrollCycleId) return "—";

@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle2, Clock, Info, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { ExitCase, ExitCaseStatus, ExitFieldDefinition } from "../lib/types";
 import Button from "../ui/Button";
@@ -276,9 +277,7 @@ export default function OrgVoluntaryExitPage() {
             <div>
               <dt>Proposed Last Working Day</dt>
               <dd style={{ fontWeight: 600 }}>
-                {activeCase.lastWorkingDay
-                  ? new Date(activeCase.lastWorkingDay).toLocaleDateString()
-                  : "—"}
+                {activeCase.lastWorkingDay ? formatDmy(activeCase.lastWorkingDay) : "—"}
               </dd>
             </div>
             <div>
@@ -287,13 +286,13 @@ export default function OrgVoluntaryExitPage() {
             </div>
             <div>
               <dt>Submitted On</dt>
-              <dd>{new Date(activeCase.createdAt).toLocaleDateString()}</dd>
+              <dd>{formatDmy(activeCase.createdAt)}</dd>
             </div>
             <div>
               <dt>Acknowledged</dt>
               <dd>
                 {activeCase.acknowledgedAt
-                  ? `Yes, on ${new Date(activeCase.acknowledgedAt).toLocaleDateString()}`
+                  ? `Yes, on ${formatDmy(activeCase.acknowledgedAt)}`
                   : "Pending HR acknowledgment"}
               </dd>
             </div>
@@ -329,7 +328,7 @@ export default function OrgVoluntaryExitPage() {
                   <span style={{ fontSize: "0.95rem", fontWeight: 500 }}>
                     {fv.valueText ||
                       (fv.valueNumber !== null ? String(fv.valueNumber) : null) ||
-                      (fv.valueDate ? new Date(fv.valueDate).toLocaleDateString() : null) ||
+                      (fv.valueDate ? formatDmy(fv.valueDate) : null) ||
                       (fv.valueBool !== null ? (fv.valueBool ? "Yes" : "No") : null) ||
                       (fv.documentId ? "Document attached" : null) ||
                       "—"}
@@ -479,7 +478,7 @@ export default function OrgVoluntaryExitPage() {
               Based on your employment designation, your applicable notice period is{" "}
               <strong>{noticePreview.applicableNoticeDays} days</strong>. If submitted today, your
               calculated last working day is{" "}
-              <strong>{new Date(noticePreview.earliestRelievingDate).toLocaleDateString()}</strong>.
+              <strong>{formatDmy(noticePreview.earliestRelievingDate)}</strong>.
             </p>
           </div>
         </div>
@@ -669,8 +668,8 @@ export default function OrgVoluntaryExitPage() {
                   }}
                 >
                   Are you sure you want to submit your voluntary resignation with proposed last
-                  working day <strong>{new Date(lastWorkingDay).toLocaleDateString()}</strong>? Once
-                  submitted, an exit case will be opened and forwarded to HR and management.
+                  working day <strong>{formatDmy(lastWorkingDay)}</strong>? Once submitted, an exit
+                  case will be opened and forwarded to HR and management.
                 </p>
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
                   <Button type="button" variant="ghost" onClick={() => setConfirmOpen(false)}>
@@ -720,7 +719,7 @@ export default function OrgVoluntaryExitPage() {
                       color: "var(--muted)",
                     }}
                   >
-                    Closed on: {c.closedAt ? new Date(c.closedAt).toLocaleDateString() : "—"}
+                    Closed on: {c.closedAt ? formatDmy(c.closedAt) : "—"}
                   </p>
                 </div>
                 <span className="status-pill is-success">Closed</span>

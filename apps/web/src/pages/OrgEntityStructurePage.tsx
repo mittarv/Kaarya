@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatDmy } from "../lib/dates";
 import { Link, useParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -123,15 +124,7 @@ export type StatusFilter = "all" | "active" | "inactive";
 
 const PAGE_SIZE = 10;
 
-const formatCreatedDate = (value?: string | null): string => {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = date.toLocaleDateString("en-US", { month: "short" });
-  const year = date.getFullYear();
-  return `${day} ${month} ${year}`;
-};
+const formatCreatedDate = (value?: string | null): string => formatDmy(value);
 
 const formatEmployeeCount = (count?: number | null): string => {
   if (count === undefined || count === null) return "00";

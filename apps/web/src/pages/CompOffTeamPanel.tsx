@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Paperclip, Search, X } from "lucide-react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { openCompOffProof } from "../lib/comp-off-proof";
 import {
@@ -17,14 +18,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
-const formatDay = (iso: string | null | undefined) =>
-  iso
-    ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    : "—";
+const formatDay = (iso: string | null | undefined) => formatDmy(iso);
 
 const weekday = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long" });
@@ -177,20 +171,20 @@ export default function CompOffTeamPanel({
       ) : (
         <div className="la-comp-off-stats">
           <div className="la-comp-off-stat">
-            <span>Waiting for approval</span>
             <strong>{stats.pending}</strong>
+            <span>Waiting for approval</span>
           </div>
           <div className="la-comp-off-stat">
-            <span>Active, not yet used</span>
             <strong>{formatCompOffDays(stats.active)}</strong>
+            <span>Active, not yet used</span>
           </div>
           <div className="la-comp-off-stat">
-            <span>Used as leave</span>
             <strong>{formatCompOffDays(stats.used)}</strong>
+            <span>Used as leave</span>
           </div>
           <div className="la-comp-off-stat">
-            <span>Expired unused</span>
             <strong>{formatCompOffDays(stats.expired)}</strong>
+            <span>Expired unused</span>
           </div>
         </div>
       )}
@@ -201,7 +195,11 @@ export default function CompOffTeamPanel({
           <input
             type="text"
             value={filters.query}
-            placeholder="Search by employee, ID, department or remarks..."
+            placeholder={
+              mode === "tracker"
+                ? "Search by employee or ID"
+                : "Search by employee, ID, department or remarks..."
+            }
             aria-label="Search comp-off requests"
             onChange={(event) => setFilters((c) => ({ ...c, query: event.target.value }))}
           />
@@ -218,7 +216,7 @@ export default function CompOffTeamPanel({
                 }))
               }
             >
-              <option value="">All approval statuses</option>
+              <option value="">All approval status</option>
               <option value="pending">Pending</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
@@ -235,7 +233,7 @@ export default function CompOffTeamPanel({
                 setFilters((c) => ({ ...c, state: event.target.value as CompOffFilters["state"] }))
               }
             >
-              <option value="">All comp-off statuses</option>
+              <option value="">All comp-off status</option>
               <option value="active">Active</option>
               <option value="used">Used</option>
               <option value="expired">Expired</option>
@@ -308,17 +306,17 @@ export default function CompOffTeamPanel({
                 <th>Employee</th>
                 <th>Worked on</th>
                 <th>Duration</th>
-                <th>Attendance that day</th>
+                <th>Attendance</th>
                 <th>Remarks</th>
                 <th>Proof</th>
                 <th>Requested on</th>
                 {showReview ? (
                   <>
-                    <th>Status</th>
+                    <th>Approval</th>
                     <th>Reviewed by</th>
                     <th>Valid till</th>
                     <th>Credit / used</th>
-                    <th>Comp-off status</th>
+                    <th>Status</th>
                   </>
                 ) : null}
                 <th>Actions</th>

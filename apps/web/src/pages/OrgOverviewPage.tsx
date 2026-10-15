@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
-  Home,
+  ClipboardList,
   Search,
   Shield,
-  TrendingUp,
   UserPlus,
   Users,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
+import { shortDisplayName } from "../lib/display-name";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { shortDisplayName } from "../lib/display-name";
 import { orgPath } from "../lib/paths";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import { rewriteNavRoute } from "../lib/org-routes";
@@ -29,6 +29,19 @@ import type {
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
+
+const DEPT_COLORS = [
+  "#3d4fbf",
+  "#6d7fe0",
+  "#9aa6e8",
+  "#7d8aa8",
+  "#5c6b8a",
+  "#3ecfb2",
+  "#8b7cf6",
+  "#c4b5fd",
+];
+
+const AVATAR_TONES = ["blue", "amber", "green", "violet", "teal", "rose"] as const;
 
 const canSeeSetup = (permissions: string[]) =>
   permissions.some((permission) =>
@@ -66,26 +79,29 @@ const initialsFromName = (name: string) => {
   return (parts[0] || name).slice(0, 2).toUpperCase() || "•";
 };
 
+const avatarTone = (name: string) => {
+  const code = [...name].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return AVATAR_TONES[code % AVATAR_TONES.length] ?? "blue";
+};
+
+const welcomeDate = (value: Date) =>
+  value.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+
 const formatActivityTime = (iso: string) => {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
+  if (Number.isNaN(date.getTime())) return "";
   const now = new Date();
   const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  if (date.toDateString() === now.toDateString()) {
-    return time;
-  }
+  if (date.toDateString() === now.toDateString()) return time;
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (date.toDateString() === yesterday.toDateString()) {
-    return `Yesterday, ${time}`;
-  }
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`;
+  return formatDmy(date);
 };
 
 export default function OrgOverviewPage({ workspace }: { workspace: Workspace }) {
@@ -106,6 +122,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const [dismissedReminders, setDismissedReminders] = useState(() =>
     readDismissedReminders(workspace.organization.id),
   );
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -175,31 +192,38 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     [incompleteSteps, dismissedReminders],
   );
   const showSetupCard = setupInProgress && visibleReminderSteps.length > 0;
-
+  const activityCard = data?.cards.activityLogs.available ? data.cards.activityLogs : null;
+  const canSeeActivity =
+    permissions.includes("company.manage") ||
+    permissions.includes("roles.manage") ||
+    permissions.includes("structure.manage") ||
+    permissions.includes("structure.view") ||
+    permissions.includes("people.edit");
+  const showActivity = Boolean(activityCard) || (loading && canSeeActivity);
   const visibleActivity = useMemo(() => {
     const needle = activityQuery.trim().toLowerCase();
     const rows =
       activity.length > 0
         ? activity
-        : cards?.activityLogs.available && cards.activityLogs.latest
+        : activityCard?.latest
           ? [
               {
                 id: "latest",
-                actorName: cards.activityLogs.latest.performedBy,
-                description: cards.activityLogs.latest.summary,
-                createdAt: cards.activityLogs.latest.timestamp,
+                actorName: activityCard.latest.performedBy,
+                action: activityCard.latest.action,
+                description: activityCard.latest.summary,
+                createdAt: activityCard.latest.timestamp,
               } as AuditEvent,
             ]
           : [];
-    if (!needle) {
-      return rows;
-    }
-    return rows.filter((row) =>
-      [row.actorName, row.description, row.action].some((value) =>
-        (value || "").toLowerCase().includes(needle),
-      ),
-    );
-  }, [activity, activityQuery, cards]);
+    return needle
+      ? rows.filter((row) =>
+          [row.actorName, row.description, row.action].some((value) =>
+            (value || "").toLowerCase().includes(needle),
+          ),
+        )
+      : rows;
+  }, [activity, activityCard, activityQuery]);
 
   const dismissReminder = (stepId: string) => {
     setDismissedReminders((current) => {
@@ -216,111 +240,80 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
   const users = cards?.totalUsers.available ? cards.totalUsers : null;
   const approvalsCard = cards?.pendingApprovals?.available ? cards.pendingApprovals : null;
-  const activityCard = cards?.activityLogs.available ? cards.activityLogs : null;
+  const leaveCard = cards?.onLeaveToday?.available ? cards.onLeaveToday : null;
+  const onboardingCard = cards?.onboarding?.available ? cards.onboarding : null;
+  const departmentsCard = cards?.departments?.available ? cards.departments : null;
+  const joinersCard = cards?.newJoiners?.available ? cards.newJoiners : null;
 
-  // Match dashboard API gates so skeleton cards never appear for users who won't get data.
   const canSeeUsers = permissions.includes("people.read");
+  const canSeeLeave = canSeeUsers || permissions.includes("leave.approve");
   const canSeeApprovals =
     permissions.includes("leave.approve") || permissions.includes("attendance.approve");
-  const canSeeActivity =
-    permissions.includes("company.manage") ||
-    permissions.includes("roles.manage") ||
-    permissions.includes("structure.manage") ||
-    permissions.includes("structure.view") ||
-    permissions.includes("people.edit");
+  const canSeeOnboarding = permissions.includes("people.invite");
 
   const showUsersCard = Boolean(users) || (loading && canSeeUsers);
+  const showLeaveCard = Boolean(leaveCard) || (loading && canSeeLeave);
   const showApprovalsCard = Boolean(approvalsCard) || (loading && canSeeApprovals);
-  const showActivityCard = Boolean(activityCard) || (loading && canSeeActivity);
+  const showOnboardingCard = Boolean(onboardingCard) || (loading && canSeeOnboarding);
+  const showDepartments = Boolean(departmentsCard) || (loading && canSeeUsers);
+  const showJoiners = Boolean(joinersCard) || (loading && canSeeUsers);
 
-  const usersTotal = users?.total ?? 0;
-  const usersSupport =
-    !users || users.total === 0
-      ? "No employees added yet"
-      : [
-          `${users.active.toLocaleString()} active`,
-          users.inactive ? `${users.inactive.toLocaleString()} on leave` : null,
-          users.deactivated ? `${users.deactivated.toLocaleString()} deactivated` : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
-
-  const approvalsCount = approvalsCard?.count ?? 0;
-  const approvalsSupport =
-    !approvalsCard || approvalsCount === 0
-      ? "All caught up"
-      : `${approvalsCount.toLocaleString()} request${approvalsCount === 1 ? "" : "s"} waiting`;
-
-  const activityCount = activityCard?.todayCount ?? 0;
-  const activitySupport =
-    !activityCard || activityCount === 0 ? "No activity yet today" : "From this entity's log";
+  const welcomeName = (data?.greetingName || "there").trim().split(/\s+/)[0] || "there";
 
   const quickActions = [
-    permissions.includes("people.invite")
+    permissions.includes("people.read") ||
+    permissions.includes("people.invite") ||
+    permissions.includes("people.edit")
       ? {
           to: orgPath(slug, "people"),
-          label: "Invite team member",
-          description: "Add new users to your organization",
-          tone: "blue" as const,
-          icon: UserPlus,
+          label: "People",
+          icon: Users,
         }
-      : permissions.includes("people.read")
-        ? {
-            to: orgPath(slug, "people"),
-            label: "View people",
-            description: "Browse members of your organization",
-            tone: "blue" as const,
-            icon: Users,
-          }
-        : null,
+      : null,
+    permissions.includes("leave.approve") ||
+    permissions.includes("leave.edit") ||
+    permissions.includes("leave.adjust") ||
+    permissions.includes("attendance.approve") ||
+    permissions.includes("attendance.correct") ||
+    permissions.includes("attendance.configure")
+      ? {
+          to: orgPath(slug, "leave"),
+          label: "Leave & Attendance",
+          icon: CalendarDays,
+        }
+      : null,
     permissions.includes("roles.manage")
       ? {
           to: orgPath(slug, "access"),
-          label: "Manage roles",
-          description: "Configure permissions and access",
-          tone: "green" as const,
+          label: "Access & Permissions",
           icon: Shield,
         }
       : null,
-    setupInProgress && visibleReminderSteps[0]
+    permissions.includes("people.invite")
       ? {
-          to: orgRoute(visibleReminderSteps[0].href) || orgPath(slug, "overview"),
-          label: "Continue setup",
-          description: "Complete remaining setup tasks",
-          tone: "purple" as const,
-          icon: Home,
+          to: `${orgPath(slug, "people")}?invite=1`,
+          label: "Onboard Employee",
+          icon: UserPlus,
         }
-      : permissions.includes("company.read") || permissions.includes("company.manage")
-        ? {
-            to: orgPath(slug, "company"),
-            label: "Open entity",
-            description: "View and manage your entity",
-            tone: "purple" as const,
-            icon: Home,
-          }
-        : null,
-  ].filter(
-    (
-      row,
-    ): row is {
-      to: string;
-      label: string;
-      description: string;
-      tone: "blue" | "green" | "purple";
-      icon: typeof UserPlus;
-    } => Boolean(row),
-  );
+      : null,
+  ].filter((row): row is { to: string; label: string; icon: typeof Users } => Boolean(row));
+
+  const departmentItems = departmentsCard?.items ?? [];
+  const selectedDepartment =
+    departmentItems.find((item) => item.id === selectedDepartmentId) ?? null;
 
   return (
     <div className="overview-page">
       <header className="overview-page-head">
         <div className="overview-page-title-row">
           <div>
-            <h1>Overview</h1>
+            <h1>Welcome, {welcomeName}!</h1>
             <p className="overview-page-subtitle">
-              Get a quick view of your organization&apos;s activity, users, and key actions
+              Here&apos;s your workforce overview for today. Review employee activity, monitor
+              pending approvals and get a quick view of your organisation.
             </p>
           </div>
+          <p className="overview-page-date">{welcomeDate(new Date())}</p>
         </div>
       </header>
 
@@ -353,216 +346,416 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
       <section className="overview-metrics" aria-busy={loading}>
         {showUsersCard ? (
-          <MetricCard
+          <StatCard
             title="Total Employees"
-            value={usersTotal}
-            loading={loading}
+            value={users?.total ?? 0}
+            loading={loading && !users}
             href={users?.href ? orgRoute(users.href) : orgPath(slug, "people")}
             tone="blue"
-            badgeIcon={<Users size={15} />}
-            watermark={
-              <svg
-                className="overview-card-watermark tone-blue"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
-              </svg>
-            }
-            support={usersSupport}
+            icon={<Users size={16} />}
+            support="Active employees"
           />
         ) : null}
-
+        {showLeaveCard ? (
+          <StatCard
+            title="On Leave Today"
+            value={leaveCard?.count ?? 0}
+            loading={loading && !leaveCard}
+            href={leaveCard?.href ? orgRoute(leaveCard.href) : orgPath(slug, "leave")}
+            tone="green"
+            icon={<CalendarDays size={16} />}
+            support="Employees on approved leave today"
+          />
+        ) : null}
         {showApprovalsCard ? (
-          <MetricCard
-            title="Pending approvals"
-            value={approvalsCount}
-            loading={loading}
+          <StatCard
+            title="Pending Approvals"
+            value={approvalsCard?.count ?? 0}
+            loading={loading && !approvalsCard}
             href={approvalsCard?.href ? orgRoute(approvalsCard.href) : orgPath(slug, "approvals")}
             tone="amber"
-            badgeIcon={<Clock size={15} />}
-            watermark={
-              <svg
-                className="overview-card-watermark tone-amber"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.5-13H11v6l5.2 3.1.8-1.3-4.5-2.7V7z" />
-              </svg>
-            }
-            support={approvalsSupport}
+            icon={<ClipboardList size={16} />}
+            support="Requests awaiting review"
+            showArrow
           />
         ) : null}
-
-        {showActivityCard ? (
-          <MetricCard
-            title="Activity today"
-            value={activityCount}
-            loading={loading}
-            href={canViewAudit ? orgPath(slug, "audit") : undefined}
-            tone="green"
-            badgeIcon={<TrendingUp size={15} />}
-            watermark={
-              <svg
-                className="overview-card-watermark tone-green"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <rect x="4" y="13" width="3.5" height="8" rx="1" />
-                <rect x="10.25" y="7" width="3.5" height="14" rx="1" />
-                <rect x="16.5" y="10" width="3.5" height="11" rx="1" />
-              </svg>
+        {showOnboardingCard ? (
+          <StatCard
+            title="Onboarding in Progress"
+            value={onboardingCard?.count ?? 0}
+            loading={loading && !onboardingCard}
+            href={
+              onboardingCard?.href
+                ? orgRoute(onboardingCard.href)
+                : `${orgPath(slug, "people")}?roster=onboarding`
             }
-            support={activitySupport}
+            tone="violet"
+            icon={<UserPlus size={16} />}
+            support="Employees completing onboarding"
+            showArrow
           />
         ) : null}
       </section>
 
-      <section className="overview-lower">
-        <article className="overview-panel overview-activity-panel">
-          <div className="overview-panel-head">
-            <div>
-              <h2>Recent activity</h2>
-              <p className="overview-panel-subtitle">Latest updates across the system</p>
-            </div>
-            {canViewAudit ? (
-              <Link className="overview-dark-pill-btn" to={orgPath(slug, "audit")}>
-                All activity
-                <ArrowRight size={14} aria-hidden />
-              </Link>
-            ) : null}
-          </div>
-          {canViewAudit || activityCard ? (
-            <label className="overview-search">
-              <Search size={16} aria-hidden />
-              <span className="sr-only">Search activity</span>
-              <input
-                value={activityQuery}
-                onChange={(event) => setActivityQuery(event.target.value)}
-                placeholder="Search activity..."
-              />
-            </label>
+      {showOnboardingCard || showDepartments ? (
+        <section className="overview-split">
+          {showOnboardingCard ? (
+            <article className="overview-panel">
+              <div className="overview-panel-head">
+                <div className="overview-panel-title">
+                  <h2>Onboarding in Progress</h2>
+                  <span className="overview-count-badge">{onboardingCard?.count ?? 0}</span>
+                </div>
+                <Link
+                  className="overview-view-all"
+                  to={
+                    onboardingCard?.href
+                      ? orgRoute(onboardingCard.href) || orgPath(slug, "people")
+                      : `${orgPath(slug, "people")}?roster=onboarding`
+                  }
+                >
+                  View all <ArrowRight size={14} aria-hidden />
+                </Link>
+              </div>
+              {loading && !onboardingCard ? (
+                <LoadingMark label="Loading onboarding" />
+              ) : onboardingCard?.items.length ? (
+                <ul className="overview-onboard-list">
+                  {onboardingCard.items.map((person) => (
+                    <li key={person.id}>
+                      <Link
+                        className="overview-onboard-row"
+                        to={orgRoute(person.href) || person.href}
+                      >
+                        <span
+                          className={`overview-person-avatar tone-${avatarTone(person.name)}`}
+                          aria-hidden
+                        >
+                          {initialsFromName(person.name)}
+                        </span>
+                        <div className="overview-onboard-copy">
+                          <div className="overview-onboard-line">
+                            <p className="overview-person-name">{person.name}</p>
+                            <time dateTime={person.date}>{formatDmy(person.date)}</time>
+                          </div>
+                          <p className="overview-person-meta">
+                            {person.role}
+                            {person.department ? ` · ${person.department}` : ""}
+                          </p>
+                          <div className="overview-onboard-progress">
+                            <span className="overview-progress-track" aria-hidden>
+                              <span
+                                style={{ width: `${Math.min(100, Math.max(person.progress, 0))}%` }}
+                              />
+                            </span>
+                            <span className="overview-onboard-status">{person.status}</span>
+                          </div>
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="hint">No employees are onboarding right now.</p>
+              )}
+            </article>
           ) : null}
-          {loading ? (
-            <LoadingMark label="Loading activity" />
-          ) : visibleActivity.length ? (
-            <ul className="overview-activity overview-activity-list">
-              {visibleActivity.map((row) => (
-                <li key={row.id} className="overview-activity-item">
-                  <div className="overview-activity-item-main">
-                    <span className="overview-activity-avatar" aria-hidden>
-                      {initialsFromName(row.actorName || "User")}
-                    </span>
-                    <p className="overview-activity-desc">
-                      {row.description ||
-                        `${shortDisplayName(row.actorName)} ${row.action?.replace(/[._]/g, " ") || "updated a record"}`}
-                    </p>
-                  </div>
-                  <time className="overview-activity-time" dateTime={row.createdAt}>
-                    {formatActivityTime(row.createdAt)}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hint">
-              {activityQuery.trim() ? "No matching activity." : "No recent activity."}
-            </p>
-          )}
-        </article>
 
-        <div className="overview-side">
-          {quickActions.length ? (
-            <article className="overview-panel overview-actions-panel">
+          {showDepartments ? (
+            <article className="overview-panel">
               <div className="overview-panel-head">
                 <div>
-                  <h2>Quick actions</h2>
-                  <p className="overview-panel-subtitle">Common tasks for administrators</p>
+                  <h2>Department Distribution</h2>
+                  <p className="overview-panel-subtitle">Employee count by department</p>
                 </div>
               </div>
-              <div className="overview-actions-list">
+              {loading && !departmentsCard ? (
+                <LoadingMark label="Loading departments" />
+              ) : departmentItems.length ? (
+                <DepartmentChart
+                  total={departmentsCard?.total ?? 0}
+                  items={departmentItems}
+                  selectedId={selectedDepartment?.id ?? null}
+                  onSelect={(id) =>
+                    setSelectedDepartmentId((current) => (current === id ? null : id))
+                  }
+                />
+              ) : (
+                <p className="hint">No department data yet.</p>
+              )}
+            </article>
+          ) : null}
+        </section>
+      ) : null}
+
+      {showJoiners || quickActions.length ? (
+        <section className="overview-split">
+          {showJoiners ? (
+            <article className="overview-panel">
+              <div className="overview-panel-head">
+                <div className="overview-panel-title">
+                  <h2>New Joiners This Month</h2>
+                  <span className="overview-count-badge">{joinersCard?.count ?? 0}</span>
+                </div>
+                <Link
+                  className="overview-view-all"
+                  to={
+                    joinersCard?.href
+                      ? orgRoute(joinersCard.href) || orgPath(slug, "people")
+                      : orgPath(slug, "people")
+                  }
+                >
+                  View all <ArrowRight size={14} aria-hidden />
+                </Link>
+              </div>
+              {loading && !joinersCard ? (
+                <LoadingMark label="Loading new joiners" />
+              ) : joinersCard?.items.length ? (
+                <ul className="overview-joiner-grid">
+                  {joinersCard.items.map((person) => (
+                    <li key={person.id}>
+                      <Link
+                        className="overview-joiner-card"
+                        to={orgRoute(person.href) || person.href}
+                      >
+                        <span
+                          className={`overview-person-avatar tone-${avatarTone(person.name)}`}
+                          aria-hidden
+                        >
+                          {initialsFromName(person.name)}
+                        </span>
+                        <span className="overview-joiner-copy">
+                          <span className="overview-person-name">{person.name}</span>
+                          <span className="overview-person-meta">{person.title}</span>
+                          <span className="overview-joiner-date">
+                            Joined {formatDmy(person.joinedOn)}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="hint">No one joined this month.</p>
+              )}
+            </article>
+          ) : null}
+
+          {quickActions.length ? (
+            <article className="overview-panel">
+              <div className="overview-panel-head">
+                <h2>Quick Actions</h2>
+              </div>
+              <div className="overview-quick-grid">
                 {quickActions.map((action) => {
                   const ActionIcon = action.icon;
                   return (
-                    <Link key={action.to} className="overview-action-card group" to={action.to}>
-                      <div className="overview-action-card-left">
-                        <div className={`overview-action-icon-box tone-${action.tone}`}>
-                          <ActionIcon size={18} aria-hidden />
-                        </div>
-                        <div className="overview-action-text">
-                          <p className="overview-action-title">{action.label}</p>
-                          <p className="overview-action-desc">{action.description}</p>
-                        </div>
-                      </div>
-                      <ChevronRight size={18} className="overview-action-arrow" aria-hidden />
+                    <Link key={action.label} className="overview-quick-link" to={action.to}>
+                      <span className="overview-quick-icon" aria-hidden>
+                        <ActionIcon size={18} />
+                      </span>
+                      <span className="overview-quick-label">{action.label}</span>
+                      <ChevronRight size={16} className="overview-quick-chevron" aria-hidden />
                     </Link>
                   );
                 })}
               </div>
             </article>
           ) : null}
-        </div>
-      </section>
+        </section>
+      ) : null}
+
+      {showActivity ? (
+        <section className="overview-split">
+          <article className="overview-panel overview-activity-panel">
+            <div className="overview-panel-head">
+              <div>
+                <h2>Recent activity</h2>
+                <p className="overview-panel-subtitle">Latest updates across the system</p>
+              </div>
+              {canViewAudit ? (
+                <Link className="overview-view-all" to={orgPath(slug, "audit")}>
+                  All activity <ArrowRight size={14} aria-hidden />
+                </Link>
+              ) : null}
+            </div>
+            {canViewAudit || activityCard ? (
+              <label className="overview-search">
+                <Search size={16} aria-hidden />
+                <span className="sr-only">Search activity</span>
+                <input
+                  value={activityQuery}
+                  onChange={(event) => setActivityQuery(event.target.value)}
+                  placeholder="Search activity..."
+                />
+              </label>
+            ) : null}
+            {loading ? (
+              <LoadingMark label="Loading activity" />
+            ) : visibleActivity.length ? (
+              <ul className="overview-activity overview-activity-list">
+                {visibleActivity.map((row) => (
+                  <li key={row.id} className="overview-activity-item">
+                    <div className="overview-activity-item-main">
+                      <span className="overview-activity-avatar" aria-hidden>
+                        {initialsFromName(row.actorName || "User")}
+                      </span>
+                      <p className="overview-activity-desc">
+                        {row.description ||
+                          `${shortDisplayName(row.actorName)} ${row.action?.replace(/[._]/g, " ") || "updated a record"}`}
+                      </p>
+                    </div>
+                    <time className="overview-activity-time" dateTime={row.createdAt}>
+                      {formatActivityTime(row.createdAt)}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint">
+                {activityQuery.trim() ? "No matching activity." : "No recent activity."}
+              </p>
+            )}
+          </article>
+        </section>
+      ) : null}
     </div>
   );
 }
 
-function MetricCard({
+function StatCard({
   title,
   value,
   support,
   href,
   loading,
   tone,
-  badgeIcon,
-  watermark,
+  icon,
+  showArrow = false,
 }: {
   title: string;
   value: number;
   support: string;
   href?: string;
   loading: boolean;
-  tone: "blue" | "amber" | "green" | "purple";
-  badgeIcon: React.ReactNode;
-  watermark?: React.ReactNode;
+  tone: "blue" | "green" | "amber" | "violet";
+  icon: React.ReactNode;
+  showArrow?: boolean;
 }) {
   const body = (
     <>
-      <div className={`overview-metric-badge tone-${tone}`}>
-        <span className="overview-metric-badge-icon">{badgeIcon}</span>
-        <span className="overview-metric-label">{title}</span>
+      <div className="overview-stat-top">
+        <span className={`overview-stat-icon tone-${tone}`}>{icon}</span>
+        {showArrow && href ? (
+          <ArrowRight size={16} className="overview-stat-arrow" aria-hidden />
+        ) : null}
       </div>
+      <p className="overview-stat-label">{title}</p>
       {loading ? (
         <div className="overview-skeleton" aria-hidden>
           <span />
-          <span />
         </div>
       ) : (
-        <div className="overview-metric-values">
-          <p className="overview-metric">{value.toLocaleString()}</p>
-          <p className="overview-support">{support}</p>
-        </div>
+        <p className="overview-stat-value">{value.toLocaleString()}</p>
       )}
-      <div className="overview-card-foot">
-        {href ? (
-          <span className={`overview-card-action tone-${tone}`}>
-            View all <ArrowRight size={14} aria-hidden />
-          </span>
-        ) : (
-          <span />
-        )}
-        {watermark ? <div className="overview-watermark-wrap">{watermark}</div> : null}
-      </div>
+      <p className="overview-stat-support">{support}</p>
     </>
   );
 
   if (href) {
     return (
-      <Link className={`overview-metric-card tone-${tone}`} to={href}>
+      <Link className="overview-stat-card" to={href}>
         {body}
       </Link>
     );
   }
+  return <article className="overview-stat-card">{body}</article>;
+}
 
-  return <article className={`overview-metric-card tone-${tone} is-static`}>{body}</article>;
+function DepartmentChart({
+  total,
+  items,
+  selectedId,
+  onSelect,
+}: {
+  total: number;
+  items: Array<{ id: string; name: string; count: number }>;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const gap = items.length > 1 ? 4 : 0;
+  let cursor = 0;
+  const segments = items.map((item, index) => {
+    const share = total > 0 ? (item.count / total) * circumference : 0;
+    const length = Math.max(0, share - gap);
+    const segment = {
+      ...item,
+      color: DEPT_COLORS[index % DEPT_COLORS.length] ?? DEPT_COLORS[0]!,
+      length,
+      offset: cursor,
+    };
+    cursor += share;
+    return segment;
+  });
+  const selected = segments.find((item) => item.id === selectedId) ?? null;
+  const centerValue = selected ? selected.count : total;
+  const centerLabel = selected ? selected.name : "Employees";
+
+  return (
+    <div className="overview-dept">
+      <div className="overview-donut-wrap">
+        <svg
+          className={`overview-donut${selectedId ? " is-filtered" : ""}`}
+          viewBox="0 0 120 120"
+          aria-hidden
+        >
+          <circle className="overview-donut-track" cx="60" cy="60" r={radius} />
+          {segments.map((segment) => {
+            const hidden = Boolean(selectedId) && selectedId !== segment.id;
+            return (
+              <circle
+                key={segment.id}
+                cx="60"
+                cy="60"
+                r={radius}
+                stroke={hidden ? "transparent" : segment.color}
+                strokeDasharray={`${segment.length} ${circumference}`}
+                strokeDashoffset={-segment.offset}
+              />
+            );
+          })}
+        </svg>
+        <div className="overview-donut-center">
+          <strong>{centerValue.toLocaleString()}</strong>
+          <span>{centerLabel}</span>
+        </div>
+      </div>
+      <ul className="overview-dept-legend">
+        {segments.map((segment) => {
+          const active = selectedId === segment.id;
+          const dimmed = Boolean(selectedId) && !active;
+          return (
+            <li key={segment.id}>
+              <button
+                type="button"
+                className={`overview-dept-legend-btn${active ? " is-active" : ""}${dimmed ? " is-dimmed" : ""}`}
+                aria-pressed={active}
+                onClick={() => onSelect(segment.id)}
+              >
+                <span
+                  className="overview-dept-swatch"
+                  style={{ background: segment.color }}
+                  aria-hidden
+                />
+                <span className="overview-dept-name">{segment.name}</span>
+                <span className="overview-dept-count">{segment.count.toLocaleString()}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }
