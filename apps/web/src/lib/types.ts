@@ -935,6 +935,51 @@ export type AdminOverview = {
           count: number;
           href: string;
         };
+    onLeaveToday?:
+      | { available: false }
+      | {
+          available: true;
+          count: number;
+          href: string;
+        };
+    onboarding?:
+      | { available: false }
+      | {
+          available: true;
+          count: number;
+          href: string;
+          items: Array<{
+            id: string;
+            name: string;
+            role: string;
+            department: string | null;
+            date: string;
+            progress: number;
+            status: string;
+            href: string;
+          }>;
+        };
+    departments?:
+      | { available: false }
+      | {
+          available: true;
+          total: number;
+          items: Array<{ id: string; name: string; count: number }>;
+        };
+    newJoiners?:
+      | { available: false }
+      | {
+          available: true;
+          count: number;
+          href: string;
+          items: Array<{
+            id: string;
+            name: string;
+            title: string;
+            joinedOn: string;
+            href: string;
+          }>;
+        };
     pendingActions:
       | { available: false }
       | {
