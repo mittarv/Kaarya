@@ -12,7 +12,9 @@ import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { maskCompensationAmounts } from "./compensation-mask.js";
 import { lockOpenCompensations, promoteDueCompensations } from "./compensation-lifecycle.js";
+import { arrearsWarning } from "./arrears.js";
 import { planCompensationRevision, reviewCompensation } from "./compensation-review.js";
+import { estimateArrears } from "./payroll-run.service.js";
 import {
   asPayFrequency,
   type CalculationMethod,
@@ -446,10 +448,10 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
             effectiveTo: addDays(effectiveFrom, -1),
           },
         });
-      } else if (plan.boundCurrentId && plan.boundCurrentEffectiveTo) {
+      } else if (plan.boundPreviousId && plan.boundPreviousEffectiveTo) {
         await tx.employeeCompensation.update({
-          where: { id: plan.boundCurrentId },
-          data: { effectiveTo: plan.boundCurrentEffectiveTo },
+          where: { id: plan.boundPreviousId },
+          data: { effectiveTo: plan.boundPreviousEffectiveTo },
         });
       }
 
@@ -528,7 +530,12 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
       ),
     });
 
-    res.status(201).json({ success: true, data: serializeCompensation(created) });
+    const arrears = await estimateArrears(prisma, req.organizationId!, parsed.data.membershipId);
+    res.status(201).json({
+      success: true,
+      data: serializeCompensation(created),
+      ...(arrears.length > 0 ? { warning: arrearsWarning(arrears) } : {}),
+    });
   } catch (error) {
     const err = error as { status?: number; code?: string; message?: string };
     if (err.status) {

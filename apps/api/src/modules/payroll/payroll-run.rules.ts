@@ -38,6 +38,14 @@ const MONTH_NAMES = [
 
 export const periodLabel = (year: number, month: number) => `${MONTH_NAMES[month - 1]} ${year}`;
 
+/** Pay starts at the later of the joining and rejoining dates; tenure keeps joinedOn. */
+export const payStartDate = (member: { joinedOn: Date | null; rejoinedOn: Date | null }) => {
+  const joined = member.joinedOn ? member.joinedOn.toISOString().slice(0, 10) : null;
+  const rejoined = member.rejoinedOn ? member.rejoinedOn.toISOString().slice(0, 10) : null;
+  if (!joined) return rejoined;
+  return rejoined && rejoined > joined ? rejoined : joined;
+};
+
 export const periodKey = (year: number, month: number) =>
   `${year}-${String(month).padStart(2, "0")}`;
 
@@ -47,6 +55,10 @@ export const periodKey = (year: number, month: number) =>
  */
 export const periodOpenForPayroll = (year: number, month: number, today: string) =>
   periodKey(year, month) <= today.slice(0, 7);
+
+/** Leave and attendance can only be locked for a month whose last day has passed. */
+export const periodHasEnded = (year: number, month: number, today: string) =>
+  periodKey(year, month) < today.slice(0, 7);
 
 /** India and most payroll calendars start in April when the entity has not set one. */
 export const DEFAULT_FISCAL_YEAR_START_MONTH = 4;

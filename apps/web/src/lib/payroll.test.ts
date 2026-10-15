@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { actionsForSelection, formatDays, formatMoney, openPayrollMonths } from "./payroll";
+import {
+  actionsForSelection,
+  formatDays,
+  formatMoney,
+  monthHasEnded,
+  openPayrollMonths,
+} from "./payroll";
 
 describe("actionsForSelection", () => {
   it("offers only actions every selected payslip can take", () => {
@@ -28,5 +34,13 @@ describe("formatting", () => {
     assert.equal(formatMoney(123456.5, "INR"), "₹1,23,456.50");
     assert.equal(formatDays(28.5), "28.5");
     assert.equal(formatDays(30), "30");
+  });
+});
+
+describe("monthHasEnded", () => {
+  it("allows locking only once the month is over", () => {
+    assert.equal(monthHasEnded(2026, 10, "2026-10-31"), false);
+    assert.equal(monthHasEnded(2026, 10, "2026-11-01"), true);
+    assert.equal(monthHasEnded(2026, 9, ""), false);
   });
 });

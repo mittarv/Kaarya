@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { arrearsDue, arrearsWarning, type ArrearsVersion } from "./arrears.js";
+
+const version = (
+  id: string,
+  effectiveFrom: string,
+  monthlyBasic: number,
+  createdAt: string,
+  effectiveTo: string | null = null,
+): ArrearsVersion => ({
+  compensationId: id,
+  createdAt: new Date(createdAt),
+  effectiveFrom,
+  effectiveTo,
+  annualCtc: monthlyBasic * 12,
+  currency: "INR",
+  lines: [
+    {
+      componentId: "basic",
+      name: "Basic",
+      componentType: "earning",
+      annualAmount: monthlyBasic * 12,
+      taxable: true,
+      payFrequency: "monthly",
+      sortOrder: 0,
+    },
+  ],
+});
+
+const august = {
+  year: 2026,
+  month: 8,
+  currency: "INR",
+  publishedAt: new Date("2026-08-31T12:00:00Z"),
+  manualLopDays: 0,
+  paidMonthlyNet: 50_000,
+};
+
+const input = (overrides: Partial<Parameters<typeof arrearsDue>[0]> = {}) => ({
+  fiscalYearStartMonth: 4,
+  joinedOn: "2024-01-01",
+  lastWorkingDay: null,
+  versions: [
+    version("old", "2025-01-01", 50_000, "2025-01-01T00:00:00Z", "2026-07-31"),
+    version("raise", "2026-08-01", 60_000, "2026-09-10T00:00:00Z"),
+  ],
+  unpaidLeave: new Map<string, number>(),
+  published: [august],
+  alreadyPaid: new Map<string, number>(),
+  ...overrides,
+});
+
+describe("arrearsDue", () => {
+  it("owes the difference for a published month a later raise reaches back into", () => {
+    expect(arrearsDue(input())).toEqual([
+      { key: "2026-08", label: "August 2026", currency: "INR", amount: 10_000 },
+    ]);
+  });
+
+  it("leaves months alone when no version was created after they were published", () => {
+    const versions = input().versions.map((row) => ({
+      ...row,
+      createdAt: new Date("2026-08-01T00:00:00Z"),
+    }));
+    expect(arrearsDue(input({ versions }))).toEqual([]);
+  });
+
+  it("subtracts arrears already paid for the month", () => {
+    expect(arrearsDue(input({ alreadyPaid: new Map([["2026-08", 10_000]]) }))).toEqual([]);
+    expect(arrearsDue(input({ alreadyPaid: new Map([["2026-08", 4_000]]) }))[0]?.amount).toBe(
+      6_000,
+    );
+  });
+
+  it("recovers an overpayment as a negative amount", () => {
+    const versions = [version("cut", "2026-08-01", 45_000, "2026-09-10T00:00:00Z")];
+    expect(arrearsDue(input({ versions }))[0]?.amount).toBe(-5_000);
+  });
+
+  it("describes the months and the total for the person assigning the salary", () => {
+    const warning = arrearsWarning(arrearsDue(input()));
+    expect(warning.code).toBe("arrears_due");
+    expect(warning.message).toContain("August 2026");
+    expect(warning.message).toContain("INR 10000.00");
+  });
+});

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculatePayslip,
   isPayoutMonth,
+  payoutBucket,
   payoutWindow,
   payrollPeriod,
   type CompensationSlice,
@@ -312,5 +313,62 @@ describe("calculatePayslip", () => {
       }),
     );
     expect(result).toMatchObject({ ok: false, code: "currency_mismatch" });
+  });
+
+  it("ignores a currency change that only touched earlier months", () => {
+    const result = ok(
+      base({
+        slices: [
+          standard({ compensationId: "usd", currency: "USD", effectiveTo: "2026-06-30" }),
+          standard({ compensationId: "inr", effectiveFrom: "2026-07-01" }),
+        ],
+      }),
+    );
+    expect(result.currency).toBe("INR");
+    expect(amountOf(result, "Basic")).toBe(50_000);
+  });
+
+  it("pays each periodic day from one version even when an older one was left open", () => {
+    const bonus = (annual: number) => [
+      line("Basic", "earning", 600_000),
+      line("Bonus", "earning", annual, "quarterly"),
+    ];
+    // The July version was never closed when the August raise was added.
+    const result = ok(
+      base({
+        slices: [
+          standard({ compensationId: "jul", effectiveFrom: "2026-07-01", lines: bonus(120_000) }),
+          standard({ compensationId: "aug", effectiveFrom: "2026-08-01", lines: bonus(240_000) }),
+        ],
+      }),
+    );
+    // 31 of 92 days at 30k a quarter plus 61 of 92 days at 60k a quarter.
+    expect(amountOf(result, "Bonus")).toBe(49_891.3);
+  });
+
+  it("pays a leaver the periodic share earned up to the last working day", () => {
+    const slice = standard({
+      lines: [line("Basic", "earning", 600_000), line("Bonus", "earning", 120_000, "quarterly")],
+    });
+    // Fiscal year from April: Jul–Sep is a bucket, so August is not a payout month.
+    const result = ok(base({ month: 8, lastWorkingDay: "2026-08-15", slices: [slice] }));
+    // 1 Jul – 15 Aug is 46 of the 92 days in the bucket.
+    expect(amountOf(result, "Bonus")).toBe(15_000);
+    expect(result.notes.map((n) => n.code)).toContain("periodic_final_share");
+
+    const staying = ok(base({ month: 8, slices: [slice] }));
+    expect(amountOf(staying, "Bonus")).toBeUndefined();
+  });
+
+  it("finds the fiscal bucket a month belongs to", () => {
+    expect(payoutBucket("quarterly", 2026, 8, 4)).toEqual({
+      start: "2026-07-01",
+      end: "2026-09-30",
+    });
+    expect(payoutBucket("yearly", 2026, 5, 4)).toEqual({ start: "2026-04-01", end: "2027-03-31" });
+    expect(payoutBucket("half_yearly", 2027, 1, 4)).toEqual({
+      start: "2026-10-01",
+      end: "2027-03-31",
+    });
   });
 });

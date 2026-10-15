@@ -1,5 +1,8 @@
 import { Router } from "express";
-import { trimAccessConfigToCatalog } from "../../lib/access-catalog.js";
+import {
+  permissionsOfDisabledModules,
+  trimAccessConfigToCatalog,
+} from "../../lib/access-catalog.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { seedJobRolePermissions } from "../../lib/job-role-access.js";
 import { deletedJobRoleParentKey, jobRoleParentKey } from "../../lib/names.js";
@@ -181,12 +184,18 @@ jobRoleRouter.put("/:roleId/access", ...roleAccessAdmin, async (req: AuthedReque
     where: { designationId: role.id },
   });
   const before = serializeAccessConfig(beforeRows, undefined, enabled);
+  const hidden = permissionsOfDisabledModules(enabled);
+  const kept = beforeRows.filter((row) => hidden.has(row.permission));
+  const grants = [
+    ...values.grants.filter((grant) => !hidden.has(grant.permission)),
+    ...kept.map((row) => ({ permission: row.permission, scope: row.scope })),
+  ];
   try {
     const config = await prisma.$transaction(async (tx) => {
       await tx.designationPermission.deleteMany({ where: { designationId: role.id } });
-      if (values.grants.length) {
+      if (grants.length) {
         await tx.designationPermission.createMany({
-          data: values.grants.map((grant) => ({
+          data: grants.map((grant) => ({
             designationId: role.id,
             permission: grant.permission,
             scope: grant.scope,

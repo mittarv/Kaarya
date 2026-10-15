@@ -5,6 +5,8 @@ import {
   isHalfDayStep,
   maskAccountNumber,
   periodLabel,
+  payStartDate,
+  periodHasEnded,
   periodOpenForPayroll,
   toCsv,
   unpaidLeaveByDate,
@@ -32,6 +34,13 @@ describe("payroll periods", () => {
     expect(periodOpenForPayroll(2025, 12, "2026-10-13")).toBe(true);
     expect(periodOpenForPayroll(2026, 11, "2026-10-13")).toBe(false);
     expect(periodOpenForPayroll(2027, 1, "2026-10-13")).toBe(false);
+  });
+
+  it("treats a month as ended only after its last day", () => {
+    expect(periodHasEnded(2026, 10, "2026-10-31")).toBe(false);
+    expect(periodHasEnded(2026, 10, "2026-11-01")).toBe(true);
+    expect(periodHasEnded(2025, 12, "2026-01-01")).toBe(true);
+    expect(periodHasEnded(2026, 11, "2026-10-13")).toBe(false);
   });
 
   it("labels periods and defaults the fiscal year to April", () => {
@@ -95,5 +104,18 @@ describe("formatting helpers", () => {
         ["=SUM(A1)", "+91"],
       ]),
     ).toBe('Name,Net\r\n"Rao, ""Ravi""",-1200.5\r\n\'=SUM(A1),\'+91');
+  });
+});
+
+describe("payStartDate", () => {
+  const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+  it("starts pay from the rejoining date for a rehire, keeping tenure on joinedOn", () => {
+    expect(payStartDate({ joinedOn: day("2022-04-01"), rejoinedOn: day("2026-09-15") })).toBe(
+      "2026-09-15",
+    );
+    expect(payStartDate({ joinedOn: day("2022-04-01"), rejoinedOn: null })).toBe("2022-04-01");
+    expect(payStartDate({ joinedOn: null, rejoinedOn: day("2026-09-15") })).toBe("2026-09-15");
+    expect(payStartDate({ joinedOn: null, rejoinedOn: null })).toBeNull();
   });
 });

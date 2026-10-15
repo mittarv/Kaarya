@@ -38,6 +38,7 @@ const FEATURE_LABELS: Record<string, string> = {
   approvals: "Approvals",
   knowledge_base: "Entity Policies",
   exit_management: "Exit & Resignation",
+  rewards_admin: "Rewards & Recognition",
   salary_structure: "Salary Structure",
   reimbursement: "Reimbursement",
   payroll_admin: "Payroll Processing",
@@ -57,6 +58,8 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   approvals: "Review pending employee leave requests and attendance regularizations.",
   knowledge_base: "Publish policy documents, handbook guidelines, and track compliance.",
   exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
+  rewards_admin:
+    "Run the monthly nominations and voting cycle, review citations, and announce winners.",
   salary_structure: "Configure salary grade templates, allowances, and CTC components.",
   reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
   payroll_admin: "Run monthly payroll, review and publish payslips, and export pay registers.",
@@ -81,6 +84,7 @@ const SIDEBAR_SECTIONS = [
       "approvals",
       "knowledge_base",
       "exit_management",
+      "rewards_admin",
     ],
   },
   {
@@ -359,6 +363,25 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   "exit.configure_fields": {
     label: "Configure Exit Policies",
     description: "Set notice period durations, exit checklists, and interview forms",
+  },
+
+  // Rewards & Recognition
+  "rewards.view": {
+    label: "View Nominations & Results",
+    description: "See every cycle, who nominated whom, citations, and live vote counts",
+  },
+  "rewards.manage": {
+    label: "Run Reward Cycles",
+    description:
+      "Start, close, and reopen phases, edit closing dates, write group citations, and remove nominations",
+  },
+  "rewards.announce": {
+    label: "Announce Winners",
+    description: "Choose and announce the monthly winners, and correct an announcement",
+  },
+  "rewards.leadership_pick": {
+    label: "Pick Leadership Choice",
+    description: "Vote for the Leadership Choice award instead of Employee's Choice",
   },
 
   // Administration

@@ -66,6 +66,8 @@ export type PayslipAdjustment = {
   amount: number;
   taxable: boolean;
   note: string | null;
+  /** YYYY-MM of the published month this corrects, for arrears added automatically. */
+  arrearsFor: string | null;
   createdAt: string | null;
 };
 
@@ -88,14 +90,34 @@ export type PayslipDetail = PayslipSummary & {
 
 export type RunCounts = Record<PayslipStatus, number>;
 
-export type RunTotals = {
-  employees: number;
+export type RunCurrencyTotals = {
+  currency: string;
   grossEarnings: number;
   totalDeductions: number;
   reimbursementTotal: number;
   employerContributions: number;
   netPay: number;
 };
+
+export type RunTotals = {
+  /** Everyone on the payroll except skipped payslips. */
+  employees: number;
+  /** Published payslips only. */
+  paid: number;
+  byCurrency: RunCurrencyTotals[];
+};
+
+export type RunMoneyKey = Exclude<keyof RunCurrencyTotals, "currency">;
+
+/** One formatted amount per currency, so different currencies are never added up. */
+export const totalsByCurrency = (
+  totals: RunTotals,
+  key: RunMoneyKey,
+  fallbackCurrency: string,
+): string[] =>
+  totals.byCurrency.length === 0
+    ? [formatMoney(0, fallbackCurrency)]
+    : totals.byCurrency.map((row) => formatMoney(row[key], row.currency));
 
 export type ExcludedMember = {
   membershipId: string;
@@ -180,6 +202,10 @@ export const actionsForSelection = (statuses: PayslipStatus[]): PayslipAction[] 
 };
 
 /** Months that can still get a payroll: up to the current month, newest first. */
+/** A month can be locked once its last day has passed; `today` is the entity's date. */
+export const monthHasEnded = (year: number, month: number, today: string) =>
+  Boolean(today) && `${year}-${String(month).padStart(2, "0")}` < today.slice(0, 7);
+
 export const openPayrollMonths = (
   today: string,
   taken: Array<{ year: number; month: number }>,

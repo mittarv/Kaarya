@@ -9,7 +9,7 @@ import { roundMoney } from "./calculation-engine.js";
  *   leave and any loss-of-pay days payroll adds by hand.
  * - Quarterly, half-yearly and yearly components pay in the last month of their
  *   fiscal-year bucket, prorated by days employed in that bucket. Loss of pay does not
- *   reduce them.
+ *   reduce them. A leaver is paid the share accrued so far in their final month.
  * - Employer contributions are listed but are not part of net pay.
  */
 
@@ -165,6 +165,20 @@ export const payoutWindow = (frequency: PayFrequency, year: number, month: numbe
   };
 };
 
+/** The fiscal-year bucket of a periodic component that contains the payroll month. */
+export const payoutBucket = (
+  frequency: PayFrequency,
+  year: number,
+  month: number,
+  fiscalYearStartMonth: number,
+) => {
+  const span = PAY_FREQUENCY_MONTHS[frequency];
+  const monthsIntoYear = (month - fiscalYearStartMonth + 12) % 12;
+  const remaining = span - 1 - (monthsIntoYear % span);
+  const last = new Date(Date.UTC(year, month - 1 + remaining, 1));
+  return payoutWindow(frequency, last.getUTCFullYear(), last.getUTCMonth() + 1);
+};
+
 /** Earliest date any payout this month can depend on. */
 export const earliestPayoutStart = (year: number, month: number) =>
   payoutWindow("yearly", year, month).start;
@@ -177,8 +191,6 @@ const overlapDays = (aStart: string, aEnd: string, bStart: string, bEnd: string)
 
 const maxIso = (a: string, b: string | null) => (b && b > a ? b : a);
 const minIso = (a: string, b: string | null) => (b && b < a ? b : a);
-
-const sliceEnd = (slice: CompensationSlice, fallback: string) => slice.effectiveTo ?? fallback;
 
 const sliceCovering = (slices: CompensationSlice[], date: string) => {
   let match: CompensationSlice | null = null;
@@ -211,10 +223,12 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     return { ok: false, code: "not_employed", message: "Not employed during this month." };
   }
 
-  const monthSlices = input.slices.filter(
-    (slice) =>
-      overlapDays(slice.effectiveFrom, sliceEnd(slice, windowEnd), windowStart, windowEnd) > 0,
-  );
+  const paying = new Set<CompensationSlice>();
+  for (let day = dayNumber(windowStart); day <= dayNumber(windowEnd); day += 1) {
+    const slice = sliceCovering(input.slices, isoFromDayNumber(day));
+    if (slice) paying.add(slice);
+  }
+  const monthSlices = input.slices.filter((slice) => paying.has(slice));
   if (monthSlices.length === 0) {
     return {
       ok: false,
@@ -223,7 +237,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     };
   }
   const currency = monthSlices[0]!.currency;
-  if (input.slices.some((slice) => slice.currency !== currency)) {
+  if (monthSlices.some((slice) => slice.currency !== currency)) {
     return {
       ok: false,
       code: "currency_mismatch",
@@ -337,28 +351,44 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     }
   }
 
+  const leavingThisMonth = Boolean(
+    input.lastWorkingDay &&
+    input.lastWorkingDay >= period.start &&
+    input.lastWorkingDay <= period.end,
+  );
+  const sameCurrency = input.slices.filter((slice) => slice.currency === currency);
   const periodicPaid: string[] = [];
+  const periodicAccrued: string[] = [];
+  let otherCurrencyDays = false;
   for (const frequency of ["quarterly", "half_yearly", "yearly"] as const) {
-    if (!isPayoutMonth(frequency, input.month, input.fiscalYearStartMonth)) continue;
-    const bucket = payoutWindow(frequency, input.year, input.month);
+    const payoutMonth = isPayoutMonth(frequency, input.month, input.fiscalYearStartMonth);
+    if (!payoutMonth && !leavingThisMonth) continue;
+    const bucket = payoutBucket(frequency, input.year, input.month, input.fiscalYearStartMonth);
     const employedStart = maxIso(bucket.start, input.joinedOn);
     const employedEnd = minIso(bucket.end, input.lastWorkingDay);
     if (employedStart > employedEnd) continue;
     const bucketDays = overlapDays(bucket.start, bucket.end, bucket.start, bucket.end);
     const perYear = 12 / PAY_FREQUENCY_MONTHS[frequency];
-    for (const slice of input.slices) {
-      const days = overlapDays(
-        slice.effectiveFrom,
-        sliceEnd(slice, employedEnd),
-        employedStart,
-        employedEnd,
-      );
+    // One version pays each day, so an older version left open never doubles up.
+    const coveredDays = new Map<CompensationSlice, number>();
+    for (let day = dayNumber(employedStart); day <= dayNumber(employedEnd); day += 1) {
+      const slice = sliceCovering(input.slices, isoFromDayNumber(day));
+      if (!slice) continue;
+      if (slice.currency !== currency) {
+        otherCurrencyDays = true;
+        continue;
+      }
+      coveredDays.set(slice, (coveredDays.get(slice) ?? 0) + 1);
+    }
+    for (const slice of sameCurrency) {
+      const days = coveredDays.get(slice) ?? 0;
       if (days === 0) continue;
       for (const line of slice.lines) {
         if (asPayFrequency(line.payFrequency) !== frequency) continue;
         const rate = line.annualAmount / perYear;
         accumulate(slice, line, frequency, rate, (rate * days) / bucketDays);
-        if (!periodicPaid.includes(line.name)) periodicPaid.push(line.name);
+        const names = payoutMonth ? periodicPaid : periodicAccrued;
+        if (!names.includes(line.name)) names.push(line.name);
       }
     }
   }
@@ -465,6 +495,18 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     notes.push({
       code: "periodic_payout",
       message: `Includes periodic payout: ${periodicPaid.join(", ")}.`,
+    });
+  }
+  if (periodicAccrued.length > 0) {
+    notes.push({
+      code: "periodic_final_share",
+      message: `Includes the share earned up to the last working day of: ${periodicAccrued.join(", ")}.`,
+    });
+  }
+  if (otherCurrencyDays) {
+    notes.push({
+      code: "periodic_other_currency",
+      message: `Days paid in another currency are left out of periodic payouts in ${currency}.`,
     });
   }
   if (netPay < 0) {

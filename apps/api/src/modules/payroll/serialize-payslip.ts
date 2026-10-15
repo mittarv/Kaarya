@@ -13,13 +13,23 @@ export type RunStatusCounts = {
   skipped: number;
 };
 
-export type RunTotals = {
-  employees: number;
+export type RunCurrencyTotals = {
+  currency: string;
   grossEarnings: number;
   totalDeductions: number;
   reimbursementTotal: number;
   employerContributions: number;
   netPay: number;
+};
+
+/**
+ * `employees` is everyone on the payroll who is not skipped; `paid` counts only
+ * published payslips. Money is kept per currency because salaries can differ.
+ */
+export type RunTotals = {
+  employees: number;
+  paid: number;
+  byCurrency: RunCurrencyTotals[];
 };
 
 /** Payroll is complete once nobody is left in draft or finalized and someone was paid. */
@@ -99,13 +109,49 @@ export type PayslipEmployee = {
   lastWorkingDay: string | null;
 };
 
+const EMPLOYEE_FIELDS = [
+  "name",
+  "email",
+  "employeeNumber",
+  "department",
+  "designation",
+  "employmentType",
+  "workLocation",
+  "joinedOn",
+  "lastWorkingDay",
+] as const;
+
+/** Only the display fields; the frozen tax and bank ids never leave through here. */
+export const payslipEmployee = (value: unknown): PayslipEmployee => {
+  const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const text = (key: string) => (typeof source[key] === "string" ? (source[key] as string) : null);
+  const employee = Object.fromEntries(EMPLOYEE_FIELDS.map((key) => [key, text(key)]));
+  return { ...employee, name: text("name") ?? "" } as PayslipEmployee;
+};
+
+/**
+ * Tax ids, bank details and the employer header as they were when the payslip
+ * was finalized, so a later profile or company edit does not rewrite it.
+ */
+export type PayslipFrozen = {
+  identity: NonNullable<PayslipIdentitySource>;
+  company: PayslipCompany;
+};
+
+export const payslipFrozen = (employee: unknown): PayslipFrozen | null => {
+  const frozen = (employee as { frozen?: unknown } | null)?.frozen;
+  if (!frozen || typeof frozen !== "object") return null;
+  const value = frozen as Partial<PayslipFrozen>;
+  return value.identity && value.company ? (value as PayslipFrozen) : null;
+};
+
 export const serializePayslipSummary = (row: PayslipRow) => ({
   id: row.id,
   runId: row.runId,
   membershipId: row.membershipId,
   status: row.status,
   currency: row.currency,
-  employee: row.employee as PayslipEmployee,
+  employee: payslipEmployee(row.employee),
   daysInPeriod: row.daysInPeriod,
   employedDays: money(row.employedDays),
   unpaidLeaveDays: money(row.unpaidLeaveDays),
@@ -227,6 +273,7 @@ export const serializePayslipDetail = (
       amount: Money;
       taxable: boolean;
       note: string | null;
+      arrearsFor: string | null;
       createdAt: Date;
     }>;
   },
@@ -254,15 +301,19 @@ export const serializePayslipDetail = (
       amount: money(item.amount),
       taxable: item.taxable,
     })),
-  adjustments: row.adjustments.map((adjustment) => ({
-    id: adjustment.id,
-    kind: adjustment.kind,
-    label: adjustment.label,
-    amount: money(adjustment.amount),
-    taxable: adjustment.taxable,
-    note: adjustment.note,
-    createdAt: iso(adjustment.createdAt),
-  })),
+  // Removed arrears stay behind at zero so a recalculation does not add them back.
+  adjustments: row.adjustments
+    .filter((adjustment) => money(adjustment.amount) > 0)
+    .map((adjustment) => ({
+      id: adjustment.id,
+      kind: adjustment.kind,
+      label: adjustment.label,
+      amount: money(adjustment.amount),
+      taxable: adjustment.taxable,
+      note: adjustment.note,
+      arrearsFor: adjustment.arrearsFor,
+      createdAt: iso(adjustment.createdAt),
+    })),
   identity: extra.identity,
   company: extra.company,
 });
