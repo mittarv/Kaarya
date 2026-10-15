@@ -29,6 +29,8 @@ export type AuthedRequest = Request & {
     colorScheme: unknown;
     /** Set while Organization Superadmin is acting inside an entity. */
     auditAsOrganizationSuperadmin?: boolean;
+    /** Set while someone signed in as an employee holds Organization Superadmin powers. */
+    auditWithOrganizationSuperadminPowers?: boolean;
   };
   organizationId?: string;
   membershipId?: string;
@@ -168,9 +170,9 @@ const attachPlatformEntityAccess = async (
   req.membershipRole = "org_admin";
   req.permissions = [...ALL_PERMISSIONS];
   req.platformEntityAccessActive = true;
-  if (entered) {
-    req.user = { ...req.user, auditAsOrganizationSuperadmin: true };
-  }
+  req.user = entered
+    ? { ...req.user, auditAsOrganizationSuperadmin: true }
+    : { ...req.user, auditWithOrganizationSuperadminPowers: true };
 
   if (usable) {
     return { ...usable, organization };

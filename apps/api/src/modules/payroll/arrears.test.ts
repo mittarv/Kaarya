@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrearsDue, arrearsWarning, type ArrearsVersion } from "./arrears.js";
+import { arrearsDue, arrearsWarning, storedUnpaidLeave, type ArrearsVersion } from "./arrears.js";
 
 const version = (
   id: string,
@@ -33,6 +33,7 @@ const august = {
   currency: "INR",
   publishedAt: new Date("2026-08-31T12:00:00Z"),
   manualLopDays: 0,
+  unpaidLeave: null as ReadonlyMap<string, number> | null,
   paidMonthlyNet: 50_000,
 };
 
@@ -75,6 +76,37 @@ describe("arrearsDue", () => {
   it("recovers an overpayment as a negative amount", () => {
     const versions = [version("cut", "2026-08-01", 45_000, "2026-09-10T00:00:00Z")];
     expect(arrearsDue(input({ versions }))[0]?.amount).toBe(-5_000);
+  });
+
+  it("uses the unpaid leave the month was paid with, not leave changed later", () => {
+    const leaveApprovedLater = new Map([["2026-08-10", 1]]);
+    const kept = arrearsDue(
+      input({
+        unpaidLeave: leaveApprovedLater,
+        published: [{ ...august, unpaidLeave: new Map() }],
+      }),
+    );
+    expect(kept[0]?.amount).toBe(10_000);
+
+    // Payslips from before leave was stored fall back to today's leave.
+    const legacy = arrearsDue(input({ unpaidLeave: leaveApprovedLater }));
+    expect(legacy[0]?.amount).toBe(8_064.52);
+  });
+
+  it("still corrects months from a rehired person's earlier stint", () => {
+    const rehired = {
+      joinedOn: "2026-11-01",
+      earlierStints: [{ from: "2024-01-01", to: "2026-08-31" }],
+    };
+    expect(arrearsDue(input(rehired))[0]?.amount).toBe(10_000);
+  });
+
+  it("reads stored leave and ignores anything malformed", () => {
+    expect(storedUnpaidLeave(null)).toBeNull();
+    expect(storedUnpaidLeave([1])).toBeNull();
+    expect(storedUnpaidLeave({ "2026-08-10": 0.5, junk: 1, "2026-08-11": "1" })).toEqual(
+      new Map([["2026-08-10", 0.5]]),
+    );
   });
 
   it("describes the months and the total for the person assigning the salary", () => {

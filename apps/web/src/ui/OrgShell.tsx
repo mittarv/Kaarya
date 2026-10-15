@@ -32,7 +32,6 @@ import {
 } from "lucide-react";
 import { shortDisplayName } from "../lib/display-name";
 import {
-  hasFinanceAccess,
   hasPayrollAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
@@ -189,7 +188,7 @@ const buildSidebar = (
   if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
-  if (allows(permissions, "compensation.self.view")) {
+  if (payrollEnabled && allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   // Own reimbursement is employed self-service. Claim administration stays under Finance.
@@ -257,7 +256,7 @@ const buildSidebar = (
   if (workforce) management.push(workforce);
 
   const financeChildren: NavItem[] = [];
-  if (hasSalaryAccess(permissions)) {
+  if (payrollEnabled && hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));
   }
   if (hasReimbursementOpsAccess(permissions)) {
@@ -267,7 +266,7 @@ const buildSidebar = (
     financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
   }
   const finance = group("finance", "Finance", financeChildren);
-  if (hasFinanceAccess(permissions) && finance) management.push(finance);
+  if (finance) management.push(finance);
 
   const adminChildren: NavItem[] = [];
   if (allows(permissions, "company.read", "company.manage")) {
@@ -288,7 +287,7 @@ const buildSidebar = (
   const blocks: NavBlock[] = [];
   if (isEmployed) blocks.push({ id: "employee", items: mySpace });
   const canSeeAdminNav =
-    hasFinanceAccess(permissions) ||
+    financeChildren.length > 0 ||
     (rewardsEnabled && hasRewardsAdminAccess(permissions)) ||
     allows(
       permissions,

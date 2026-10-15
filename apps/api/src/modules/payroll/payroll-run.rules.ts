@@ -38,13 +38,37 @@ const MONTH_NAMES = [
 
 export const periodLabel = (year: number, month: number) => `${MONTH_NAMES[month - 1]} ${year}`;
 
-/** Pay starts at the later of the joining and rejoining dates; tenure keeps joinedOn. */
+/** The current stint starts at the later of the joining and rejoining dates; tenure keeps joinedOn. */
 export const payStartDate = (member: { joinedOn: Date | null; rejoinedOn: Date | null }) => {
   const joined = member.joinedOn ? member.joinedOn.toISOString().slice(0, 10) : null;
   const rejoined = member.rejoinedOn ? member.rejoinedOn.toISOString().slice(0, 10) : null;
   if (!joined) return rejoined;
   return rejoined && rejoined > joined ? rejoined : joined;
 };
+
+/** Stints before the current one, oldest first, as the payslip calculation takes them. */
+export const earlierStints = (rows: Array<{ startedOn: Date | null; endedOn: Date }>) =>
+  rows
+    .map((row) => ({
+      from: row.startedOn ? row.startedOn.toISOString().slice(0, 10) : null,
+      to: row.endedOn.toISOString().slice(0, 10),
+    }))
+    .sort((a, b) => a.to.localeCompare(b.to));
+
+/** The stint a payroll month falls in, for the dates printed on its payslip. */
+export const stintForPeriod = (
+  stints: Array<{ from: string | null; to: string | null }>,
+  period: { start: string; end: string },
+) =>
+  [...stints]
+    .reverse()
+    .find(
+      (stint) =>
+        (!stint.from || stint.from <= period.end) && (!stint.to || stint.to >= period.start),
+    ) ?? null;
+
+export const payrollClosedMessage = (year: number, month: number) =>
+  `${periodLabel(year, month)} payroll is closed and its period is locked. Unlock the period in Attendance under Payroll locks to make changes.`;
 
 export const periodKey = (year: number, month: number) =>
   `${year}-${String(month).padStart(2, "0")}`;

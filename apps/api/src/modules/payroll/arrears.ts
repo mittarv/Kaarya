@@ -1,12 +1,18 @@
 import { roundMoney } from "./calculation-engine.js";
-import { calculatePayslip, payrollPeriod, type CompensationSlice } from "./payslip-calc.js";
+import {
+  calculatePayslip,
+  payrollPeriod,
+  type CompensationSlice,
+  type EmploymentStintInput,
+} from "./payslip-calc.js";
 import { periodKey, periodLabel } from "./payroll-run.rules.js";
 
 /**
  * Arrears after a backdated salary change. A published month is affected when a
  * salary version created after it was published covers any of its days. The
- * month is recalculated with today's versions, and the difference in monthly
- * structure pay, less arrears already paid for it, is what is still owed.
+ * month is recalculated with today's versions and the unpaid leave it was paid
+ * with, and the difference in monthly structure pay, less arrears already paid
+ * for it, is what is still owed.
  * Periodic components are left out: their buckets reach further back than the
  * versions loaded for a run, and they are paid out separately anyway.
  */
@@ -19,8 +25,22 @@ export type PublishedMonth = {
   currency: string;
   publishedAt: Date | null;
   manualLopDays: number;
+  /** Unpaid leave the month was paid with. Null for payslips from before it was kept. */
+  unpaidLeave: ReadonlyMap<string, number> | null;
   /** Monthly structure earnings less monthly structure deductions, as paid. */
   paidMonthlyNet: number;
+};
+
+/** Reads a payslip's stored unpaid leave by day; anything unreadable counts as not stored. */
+export const storedUnpaidLeave = (value: unknown): ReadonlyMap<string, number> | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const days = new Map<string, number>();
+  for (const [date, amount] of Object.entries(value)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && typeof amount === "number" && amount > 0) {
+      days.set(date, amount);
+    }
+  }
+  return days;
 };
 
 export type ArrearsLine = {
@@ -48,7 +68,9 @@ export const arrearsDue = (input: {
   fiscalYearStartMonth: number;
   joinedOn: string | null;
   lastWorkingDay: string | null;
+  earlierStints?: EmploymentStintInput[];
   versions: ArrearsVersion[];
+  /** Current unpaid leave, used only for months published before leave was stored. */
   unpaidLeave: ReadonlyMap<string, number>;
   published: PublishedMonth[];
   /** YYYY-MM → arrears already paid or queued on other payslips (signed). */
@@ -72,8 +94,9 @@ export const arrearsDue = (input: {
       fiscalYearStartMonth: input.fiscalYearStartMonth,
       joinedOn: input.joinedOn,
       lastWorkingDay: input.lastWorkingDay,
+      earlierStints: input.earlierStints,
       slices: input.versions,
-      unpaidLeave: input.unpaidLeave,
+      unpaidLeave: month.unpaidLeave ?? input.unpaidLeave,
       manualLopDays: month.manualLopDays,
       adjustments: [],
       reimbursements: [],

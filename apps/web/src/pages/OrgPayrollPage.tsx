@@ -97,7 +97,7 @@ function MoneyLines({ lines }: { lines: string[] }) {
 export default function OrgPayrollPage({ permissions }: Props) {
   const can = (permission: string) => permissions.includes(permission);
   const canCreate = can("payroll.create");
-  const canEdit = can("payroll.edit");
+  const canEditPayroll = can("payroll.edit");
   const canDelete = can("payroll.delete");
   const canExport = can("payroll.export");
   const { showError, showSuccess } = useAppSnackbar();
@@ -110,6 +110,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [today, setToday] = useState("");
   const [detail, setDetail] = useState<PayrollRunDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const canEdit = canEditPayroll && !detail?.closed;
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -757,6 +758,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
           </strong>
         </div>
       </section>
+
+      {detail.closedMessage && canEditPayroll ? (
+        <section className="payrun-callout">
+          <Lock size={17} aria-hidden />
+          <div>
+            <strong>This payroll is closed</strong>
+            <p>{detail.closedMessage}</p>
+          </div>
+        </section>
+      ) : null}
 
       {detail.excluded.length > 0 ? (
         <section className="payrun-callout">

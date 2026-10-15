@@ -9,11 +9,13 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { CALCULATION_METHODS, COMPONENT_TYPES, PAY_FREQUENCIES } from "./calculation-engine.js";
 import { COMPONENT_STATUSES, decimalToNumber } from "./payroll.helpers.js";
 import { serializeSalaryComponent } from "./serialize-payroll.js";
 
 const router = Router();
+const payrollOn = requireModuleEnabled("payroll");
 const read = [
   requireAuth,
   requireAnyPermission(
@@ -21,8 +23,13 @@ const read = [
     "compensation.templates.manage",
     "compensation.view",
   ),
+  payrollOn,
 ] as const;
-const manage = [requireAuth, requirePermission("compensation.components.manage")] as const;
+const manage = [
+  requireAuth,
+  requirePermission("compensation.components.manage"),
+  payrollOn,
+] as const;
 
 const componentSchema = z.object({
   name: z.string().trim().min(1).max(120),

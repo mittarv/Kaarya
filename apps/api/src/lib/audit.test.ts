@@ -86,4 +86,15 @@ describe("audit service helpers", () => {
       }),
     ).toBe("Ada Lovelace");
   });
+
+  it("flags an employee sign-in that carries Organization Superadmin powers", () => {
+    expect(
+      actorDisplayName({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+        auditWithOrganizationSuperadminPowers: true,
+      }),
+    ).toBe(`Ada Lovelace (as ${ORGANIZATION_SUPERADMIN_ACTOR})`);
+  });
 });

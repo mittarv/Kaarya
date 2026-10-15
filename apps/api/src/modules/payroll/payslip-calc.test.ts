@@ -360,6 +360,66 @@ describe("calculatePayslip", () => {
     expect(amountOf(staying, "Bonus")).toBeUndefined();
   });
 
+  it("keeps paying months worked before a rehire, and nothing in between", () => {
+    const rehired = {
+      joinedOn: "2026-11-01",
+      earlierStints: [{ from: "2024-01-01", to: "2026-08-31" }],
+    };
+    const august = ok(base({ ...rehired, month: 8 }));
+    expect(august.employedDays).toBe(31);
+    expect(amountOf(august, "Basic")).toBe(50_000);
+
+    expect(calculatePayslip(base({ ...rehired, month: 9 }))).toMatchObject({
+      ok: false,
+      code: "not_employed",
+    });
+    expect(amountOf(ok(base({ ...rehired, month: 11 })), "Basic")).toBe(50_000);
+  });
+
+  it("pays both stints when someone leaves and rejoins in the same month", () => {
+    const result = ok(
+      base({
+        joinedOn: "2026-09-21",
+        earlierStints: [{ from: "2024-01-01", to: "2026-09-10" }],
+      }),
+    );
+    expect(result.employedDays).toBe(20);
+    expect(amountOf(result, "Basic")).toBe(33_333.33);
+    expect(result.notes.map((n) => n.message)).toEqual(
+      expect.arrayContaining([
+        "Last working day 2026-09-10; pay is prorated.",
+        "Rejoined on 2026-09-21; pay is prorated.",
+      ]),
+    );
+  });
+
+  it("does not pay a periodic share twice across a rehire", () => {
+    const slice = standard({
+      lines: [line("Basic", "earning", 600_000), line("Bonus", "earning", 120_000, "quarterly")],
+    });
+    const rehired = {
+      joinedOn: "2026-09-01",
+      earlierStints: [{ from: "2024-01-01", to: "2026-08-15" }],
+      slices: [slice],
+    };
+    // Leaving month: 1 Jul – 15 Aug is 46 of 92 days, settled then.
+    expect(amountOf(ok(base({ ...rehired, month: 8 })), "Bonus")).toBe(15_000);
+    // Payout month: only September's 30 days in the new stint.
+    expect(amountOf(ok(base({ ...rehired, month: 9 })), "Bonus")).toBe(9_782.61);
+  });
+
+  it("reports the unpaid leave it counted, day by day", () => {
+    const result = ok(
+      base({
+        unpaidLeave: new Map([
+          ["2026-09-03", 0.5],
+          ["2026-10-01", 1],
+        ]),
+      }),
+    );
+    expect(result.unpaidLeaveByDay).toEqual({ "2026-09-03": 0.5 });
+  });
+
   it("finds the fiscal bucket a month belongs to", () => {
     expect(payoutBucket("quarterly", 2026, 8, 4)).toEqual({
       start: "2026-07-01",
