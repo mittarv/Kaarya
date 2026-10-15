@@ -10,12 +10,8 @@ import {
   LogOut,
   Mail,
   PartyPopper,
-  Shield,
   User,
-  UserPlus,
-  Users,
   Trophy,
-  Volume2,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
