@@ -397,7 +397,8 @@ model Membership {
   employmentType   String?
   employmentStatus String    @default("active")
   joinedOn         DateTime? @db.Date
-  /// Set when an exited employee is brought back. Pay is prorated from here; joinedOn keeps tenure.
+  /// Set when an exited employee is brought back. The current stint starts here;
+  /// earlier ones are in employmentStints, and joinedOn keeps tenure.
   rejoinedOn       DateTime? @db.Date
   lastWorkingDay   DateTime? @db.Date
   offboardNote     String?   @db.VarChar(500)
@@ -447,6 +448,7 @@ model Membership {
   announcementReads          AnnouncementRead[]
   reimbursementClaims        ReimbursementClaim[]
   payslips                   Payslip[]
+  employmentStints           EmploymentStint[]
   ownedCostCenters           CostCenter[]                      @relation("CostCenterOwner")
   ownedRevenueCenters        RevenueCenter[]                   @relation("RevenueCenterOwner")
   costCenterAssignments      MembershipCostCenterAssignment[]
@@ -471,6 +473,23 @@ model Membership {
   @@index([reportsToMembershipId])
   @@index([shiftTypeId])
   @@map("hrms_ce_memberships")
+}
+
+/// An earlier stretch of employment, kept when an exited employee is brought back
+/// so months they worked before leaving still pay correctly.
+model EmploymentStint {
+  id             String    @id @default(uuid(7)) @db.Char(36)
+  organizationId String
+  membershipId   String
+  /// Null when the person had no joining date on record.
+  startedOn      DateTime? @db.Date
+  endedOn        DateTime  @db.Date
+  createdAt      DateTime  @default(now())
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId], map: "hrms_ce_employment_stints_member_idx")
+  @@map("hrms_ce_employment_stints")
 }
 
 model EmployeeProfile {
@@ -1567,6 +1586,9 @@ model PayrollRun {
   /// People on the roster who got no payslip, with the reason, from the last calculation.
   excluded        Json
   calculatedAt    DateTime
+  /// Set when publishing settled every payslip and locked the period. The run is
+  /// read-only while a lock on its period stays active.
+  closedAt        DateTime?
   createdByUserId String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -1603,6 +1625,9 @@ model Payslip {
   employee              Json
   /// Proration and data warnings shown to whoever reviews the payslip.
   notes                 Json
+  /// YYYY-MM-DD → unpaid leave counted on that day, as of the last calculation.
+  /// Arrears reuse it so leave changed after publishing does not move them.
+  unpaidLeaveDates      Json?
   skipReason            String?   @db.VarChar(500)
   calculatedAt          DateTime
   finalizedAt           DateTime?

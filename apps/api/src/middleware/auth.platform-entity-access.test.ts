@@ -334,6 +334,7 @@ describe("requireOrgMember entity sign-in by someone who may enter any entity", 
     expect(req.platformEntityAccessActive).toBe(true);
     expect(req.permissions).toEqual([...ALL_PERMISSIONS]);
     expect(req.user?.auditAsOrganizationSuperadmin).toBeUndefined();
+    expect(req.user?.auditWithOrganizationSuperadminPowers).toBe(true);
     expect(permissionsForRole).not.toHaveBeenCalled();
   });
 

@@ -9,6 +9,7 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { CALCULATION_METHODS } from "./calculation-engine.js";
 import { decimalToNumber, TEMPLATE_STATUSES } from "./payroll.helpers.js";
 import { serializeSalaryTemplate } from "./serialize-payroll.js";
@@ -16,11 +17,17 @@ import { validateTemplateLines } from "./template-validation.js";
 import type { CalculationMethod, ComponentType } from "./calculation-engine.js";
 
 const router = Router();
+const payrollOn = requireModuleEnabled("payroll");
 const read = [
   requireAuth,
   requireAnyPermission("compensation.templates.manage", "compensation.view"),
+  payrollOn,
 ] as const;
-const manage = [requireAuth, requirePermission("compensation.templates.manage")] as const;
+const manage = [
+  requireAuth,
+  requirePermission("compensation.templates.manage"),
+  payrollOn,
+] as const;
 
 const lineSchema = z.object({
   componentId: z.string().uuid(),

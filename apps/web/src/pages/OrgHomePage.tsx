@@ -277,7 +277,10 @@ export default function OrgHomePage() {
   if (section === "payroll-runs" && !(payrollOn && hasPayrollAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "payslips" && !payrollOn) {
+  if (
+    (section === "payslips" || section === "compensation" || section === "payroll") &&
+    !payrollOn
+  ) {
     return <Navigate to={navTo("")} replace />;
   }
   const rewardsOn = rewardsModuleEnabled(workspace.modules);
@@ -501,7 +504,7 @@ export default function OrgHomePage() {
       ) : null}
       {section === "reimbursement" ? (
         <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
-          <OrgReimbursementPage permissions={permissions} />
+          <OrgReimbursementPage permissions={permissions} payrollEnabled={payrollOn} />
         </Suspense>
       ) : null}
       {section === "payroll-runs" ? (

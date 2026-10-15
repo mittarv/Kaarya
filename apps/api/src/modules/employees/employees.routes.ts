@@ -1551,7 +1551,15 @@ employeesRouter.post(
     const previousLastDay = membership.lastWorkingDay
       ? membership.lastWorkingDay.toISOString().slice(0, 10)
       : null;
-    if (previousLastDay && rejoinedOnIso <= previousLastDay) {
+    if (!previousLastDay) {
+      res.status(409).json({
+        success: false,
+        message:
+          "Record their last working day in Exit Management first, so the months they worked before leaving still pay correctly.",
+      });
+      return;
+    }
+    if (rejoinedOnIso <= previousLastDay) {
       res.status(400).json({
         success: false,
         message: `The rejoining date must be after their last working day (${previousLastDay}).`,
@@ -1571,15 +1579,38 @@ employeesRouter.post(
       offboardNote: membership.offboardNote,
       rejoinedOn: membership.rejoinedOn,
     };
-    await prisma.membership.update({
-      where: { id: membership.id },
-      data: {
-        employmentStatus: "active",
-        lastWorkingDay: null,
-        offboardNote: null,
-        rejoinedOn,
-      },
+    const reactivated = await prisma.$transaction(async (tx) => {
+      const updated = await tx.membership.updateMany({
+        where: {
+          id: membership.id,
+          employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS,
+          lastWorkingDay: membership.lastWorkingDay,
+        },
+        data: {
+          employmentStatus: "active",
+          lastWorkingDay: null,
+          offboardNote: null,
+          rejoinedOn,
+        },
+      });
+      if (updated.count === 0) return false;
+      await tx.employmentStint.create({
+        data: {
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          startedOn: membership.rejoinedOn ?? membership.joinedOn,
+          endedOn: membership.lastWorkingDay!,
+        },
+      });
+      return true;
     });
+    if (!reactivated) {
+      res.status(409).json({
+        success: false,
+        message: "This person was just updated by someone else. Refresh and try again.",
+      });
+      return;
+    }
 
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,

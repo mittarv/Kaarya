@@ -61,13 +61,18 @@ export type PayslipReimbursementInput = {
   taxable: boolean;
 };
 
+export type EmploymentStintInput = { from: string | null; to: string };
+
 export type PayslipCalcInput = {
   year: number;
   month: number;
   /** 1–12. */
   fiscalYearStartMonth: number;
+  /** Start of the current stint: the rejoining date for someone brought back. */
   joinedOn: string | null;
   lastWorkingDay: string | null;
+  /** Stints before someone left and was brought back. Days between stints are unpaid. */
+  earlierStints?: EmploymentStintInput[];
   /** Every salary version overlapping the payout bucket that ends this month. */
   slices: CompensationSlice[];
   /** YYYY-MM-DD → 0.5 or 1 day of approved unpaid leave. */
@@ -109,6 +114,8 @@ export type PayslipCalcResult =
       daysInPeriod: number;
       employedDays: number;
       unpaidLeaveDays: number;
+      /** YYYY-MM-DD → unpaid leave counted on that day. */
+      unpaidLeaveByDay: Record<string, number>;
       manualLopDays: number;
       unassignedDays: number;
       paidDays: number;
@@ -189,9 +196,6 @@ const overlapDays = (aStart: string, aEnd: string, bStart: string, bEnd: string)
   return end >= start ? end - start + 1 : 0;
 };
 
-const maxIso = (a: string, b: string | null) => (b && b > a ? b : a);
-const minIso = (a: string, b: string | null) => (b && b < a ? b : a);
-
 const sliceCovering = (slices: CompensationSlice[], date: string) => {
   let match: CompensationSlice | null = null;
   for (const slice of slices) {
@@ -217,15 +221,28 @@ const SECTION_ORDER: Record<PayslipSection, number> = {
 
 export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => {
   const period = payrollPeriod(input.year, input.month);
-  const windowStart = maxIso(period.start, input.joinedOn);
-  const windowEnd = minIso(period.end, input.lastWorkingDay);
-  if (windowStart > windowEnd) {
+  const stints: Array<{ from: string | null; to: string | null }> = [
+    ...(input.earlierStints ?? []),
+    { from: input.joinedOn, to: input.lastWorkingDay },
+  ];
+  const employedOn = (date: string, among: typeof stints) =>
+    among.some((stint) => (!stint.from || stint.from <= date) && (!stint.to || date <= stint.to));
+  const datesBetween = (start: string, end: string, among: typeof stints) => {
+    const dates: string[] = [];
+    for (let day = dayNumber(start); day <= dayNumber(end); day += 1) {
+      const date = isoFromDayNumber(day);
+      if (employedOn(date, among)) dates.push(date);
+    }
+    return dates;
+  };
+  const employedDates = datesBetween(period.start, period.end, stints);
+  if (employedDates.length === 0) {
     return { ok: false, code: "not_employed", message: "Not employed during this month." };
   }
 
   const paying = new Set<CompensationSlice>();
-  for (let day = dayNumber(windowStart); day <= dayNumber(windowEnd); day += 1) {
-    const slice = sliceCovering(input.slices, isoFromDayNumber(day));
+  for (const date of employedDates) {
+    const slice = sliceCovering(input.slices, date);
     if (slice) paying.add(slice);
   }
   const monthSlices = input.slices.filter((slice) => paying.has(slice));
@@ -256,12 +273,11 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     return entry;
   };
 
-  let employedDays = 0;
+  const employedDays = employedDates.length;
   let unassignedDays = 0;
   let unpaidLeaveDays = 0;
-  for (let day = dayNumber(windowStart); day <= dayNumber(windowEnd); day += 1) {
-    const date = isoFromDayNumber(day);
-    employedDays += 1;
+  const unpaidLeaveByDay: Record<string, number> = {};
+  for (const date of employedDates) {
     const slice = sliceCovering(monthSlices, date);
     if (!slice) {
       unassignedDays += 1;
@@ -272,6 +288,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     const lop = Math.min(1, Math.max(0, input.unpaidLeave.get(date) ?? 0));
     entry.lop += lop;
     unpaidLeaveDays += lop;
+    if (lop > 0) unpaidLeaveByDay[date] = lop;
   }
 
   // Hand-entered loss of pay comes off the most recent salary version first.
@@ -351,11 +368,12 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     }
   }
 
-  const leavingThisMonth = Boolean(
-    input.lastWorkingDay &&
-    input.lastWorkingDay >= period.start &&
-    input.lastWorkingDay <= period.end,
-  );
+  const endsThisMonth = (stint: { to: string | null }) =>
+    Boolean(stint.to && stint.to >= period.start && stint.to <= period.end);
+  const leavingThisMonth = stints.some(endsThisMonth);
+  // A stint's periodic share is settled in the month it ends, so a payout month
+  // only counts stints still running into it.
+  const unsettled = stints.filter((stint) => !stint.to || stint.to >= period.start);
   const sameCurrency = input.slices.filter((slice) => slice.currency === currency);
   const periodicPaid: string[] = [];
   const periodicAccrued: string[] = [];
@@ -364,15 +382,15 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     const payoutMonth = isPayoutMonth(frequency, input.month, input.fiscalYearStartMonth);
     if (!payoutMonth && !leavingThisMonth) continue;
     const bucket = payoutBucket(frequency, input.year, input.month, input.fiscalYearStartMonth);
-    const employedStart = maxIso(bucket.start, input.joinedOn);
-    const employedEnd = minIso(bucket.end, input.lastWorkingDay);
-    if (employedStart > employedEnd) continue;
+    const counted = payoutMonth ? unsettled : stints.filter(endsThisMonth);
+    const bucketDates = datesBetween(bucket.start, bucket.end, counted);
+    if (bucketDates.length === 0) continue;
     const bucketDays = overlapDays(bucket.start, bucket.end, bucket.start, bucket.end);
     const perYear = 12 / PAY_FREQUENCY_MONTHS[frequency];
     // One version pays each day, so an older version left open never doubles up.
     const coveredDays = new Map<CompensationSlice, number>();
-    for (let day = dayNumber(employedStart); day <= dayNumber(employedEnd); day += 1) {
-      const slice = sliceCovering(input.slices, isoFromDayNumber(day));
+    for (const date of bucketDates) {
+      const slice = sliceCovering(input.slices, date);
       if (!slice) continue;
       if (slice.currency !== currency) {
         otherCurrencyDays = true;
@@ -451,22 +469,20 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   const netPay = sumMoney([grossEarnings, reimbursementTotal, -totalDeductions]);
 
   const notes: PayslipNote[] = [];
-  if (input.joinedOn && input.joinedOn > period.start && input.joinedOn <= period.end) {
-    notes.push({
-      code: "joined_mid_month",
-      message: `Joined on ${input.joinedOn}; pay is prorated.`,
-    });
-  }
-  if (
-    input.lastWorkingDay &&
-    input.lastWorkingDay >= period.start &&
-    input.lastWorkingDay < period.end
-  ) {
-    notes.push({
-      code: "left_mid_month",
-      message: `Last working day ${input.lastWorkingDay}; pay is prorated.`,
-    });
-  }
+  stints.forEach((stint, index) => {
+    if (stint.from && stint.from > period.start && stint.from <= period.end) {
+      notes.push({
+        code: "joined_mid_month",
+        message: `${index === 0 ? "Joined" : "Rejoined"} on ${stint.from}; pay is prorated.`,
+      });
+    }
+    if (stint.to && stint.to >= period.start && stint.to < period.end) {
+      notes.push({
+        code: "left_mid_month",
+        message: `Last working day ${stint.to}; pay is prorated.`,
+      });
+    }
+  });
   if (monthSlices.length > 1) {
     notes.push({
       code: "revised_mid_month",
@@ -522,6 +538,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     daysInPeriod: period.days,
     employedDays,
     unpaidLeaveDays,
+    unpaidLeaveByDay,
     manualLopDays,
     unassignedDays,
     paidDays,

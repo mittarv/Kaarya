@@ -70,12 +70,12 @@ const everyone = async (organizationId: string): Promise<NotificationRecipient[]
 const names = async (organizationId: string, ids: string[]) => {
   const rows = await prisma.membership.findMany({
     where: { organizationId, id: { in: ids } },
-    select: { id: true, user: { select: { firstName: true, lastName: true, email: true } } },
+    select: { id: true, user: { select: { firstName: true, lastName: true } } },
   });
   return new Map(
     rows.map((row) => [
       row.id,
-      `${row.user.firstName ?? ""} ${row.user.lastName ?? ""}`.trim() || row.user.email,
+      `${row.user.firstName ?? ""} ${row.user.lastName ?? ""}`.trim() || "A colleague",
     ]),
   );
 };
@@ -262,6 +262,8 @@ export const notifyNominationRemoved = (input: {
       entityId: input.nomination.id,
       linkPath: yearLink(input.cycle, "nominations"),
       recipients: [nominator],
+      // HR's reason stays in the app rather than being copied into an inbox.
+      email: () => false,
       content: () => ({
         title: `Your citation for ${input.nomineeName} was removed`,
         body: withNote(
@@ -276,12 +278,13 @@ export const notifyNominationRemoved = (input: {
 
 /**
  * Winners announced. A first announcement tells everyone and congratulates each winner.
- * A correction only congratulates people who were newly added.
+ * A correction congratulates people who were newly added and tells anyone taken off.
  */
 export const notifyWinnersAnnounced = (input: {
   cycle: RewardCycle;
   winners: WinnerSelection;
   added: Array<{ awardType: AwardType; membershipId: string }>;
+  removed: Array<{ awardType: AwardType; membershipId: string }>;
   correction: boolean;
   actorMembershipId: string | null;
 }) =>
@@ -337,10 +340,40 @@ export const notifyWinnersAnnounced = (input: {
         entityId: input.cycle.id,
         linkPath: yearLink(input.cycle, "awards"),
         recipients: [recipient],
+        email: () => true,
         content: () => ({
           title: `Congrats on winning ${awardText} for ${period}!`,
           body: `You won the ${awardText} award for ${period}. Keep up the good work.`,
           ctaLabel: "See your award",
+        }),
+      });
+    }
+
+    const removedFrom = new Map<string, AwardType[]>();
+    for (const pick of input.removed) {
+      removedFrom.set(pick.membershipId, [
+        ...(removedFrom.get(pick.membershipId) ?? []),
+        pick.awardType,
+      ]);
+    }
+    for (const [membershipId, awards] of removedFrom) {
+      const recipient = await loadMemberRecipient(prisma, input.cycle.entityId, membershipId);
+      if (!recipient) continue;
+      const awardText = joinNames(awards.map((award) => AWARD_LABELS[award]));
+      await notifySafely({
+        organizationId: input.cycle.entityId,
+        type: "rewards.win_withdrawn",
+        eventKey: `rewards.win_withdrawn:${input.cycle.id}:${awards.toSorted().join("+")}:${stamp}`,
+        actorMembershipId: input.actorMembershipId,
+        entityType: "reward_cycle",
+        entityId: input.cycle.id,
+        linkPath: yearLink(input.cycle, "awards"),
+        recipients: [recipient],
+        email: () => false,
+        content: () => ({
+          title: `Correction to the ${period} winners`,
+          body: `HR corrected the ${period} announcement and you are no longer listed for ${awardText}. Please contact HR for more details.`,
+          ctaLabel: "See the winners",
         }),
       });
     }

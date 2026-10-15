@@ -228,7 +228,13 @@ function DisbursementMenu({
   );
 }
 
-export default function OrgReimbursementPage({ permissions }: { permissions: string[] }) {
+export default function OrgReimbursementPage({
+  permissions,
+  payrollEnabled,
+}: {
+  permissions: string[];
+  payrollEnabled: boolean;
+}) {
   const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("reimbursement.categories.manage");
   const canReview = permissions.includes("reimbursement.claims.review");
@@ -1645,7 +1651,7 @@ export default function OrgReimbursementPage({ permissions }: { permissions: str
                   <Check size={14} /> Mark as Paid
                 </button>
               ) : null}
-              {canDisburse && openDisburseClaim.status === "ready_for_payout" ? (
+              {canDisburse && payrollEnabled && openDisburseClaim.status === "ready_for_payout" ? (
                 <button
                   type="button"
                   className="reim-menu-item"

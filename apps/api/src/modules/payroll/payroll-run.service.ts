@@ -5,7 +5,12 @@ import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
 import type { Prisma } from "../../lib/prisma.js";
 import { holidayDatesInRange, workingDaysForOrg } from "../leave/leave.service.js";
-import { arrearsDue, monthlyStructureNet, type ArrearsVersion } from "./arrears.js";
+import {
+  arrearsDue,
+  monthlyStructureNet,
+  storedUnpaidLeave,
+  type ArrearsVersion,
+} from "./arrears.js";
 import { promoteDueCompensations } from "./compensation-lifecycle.js";
 import { appendEvent } from "./reimbursement-claim-helpers.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
@@ -18,12 +23,15 @@ import {
 } from "./payslip-calc.js";
 import {
   canApply,
+  earlierStints,
   fiscalStartMonth,
   maskAccountNumber,
   payStartDate,
   periodHasEnded,
   periodLabel,
   PAYSLIP_TRANSITIONS,
+  payrollClosedMessage,
+  stintForPeriod,
   unpaidLeaveByDate,
   type PayslipAction,
 } from "./payroll-run.rules.js";
@@ -60,6 +68,7 @@ const rosterSelect = {
   joinedOn: true,
   rejoinedOn: true,
   lastWorkingDay: true,
+  employmentStints: { select: { startedOn: true, endedOn: true } },
   user: { select: { firstName: true, lastName: true, email: true } },
   department: { select: { name: true } },
   designation: { select: { name: true } },
@@ -69,7 +78,8 @@ type RosterMember = Prisma.MembershipGetPayload<{ select: typeof rosterSelect }>
 
 /**
  * Employees on the roster at any point in the month. Admins who are not employees
- * never get a payslip; leavers do for the days they worked.
+ * never get a payslip; leavers do for the days they worked. Someone brought back
+ * stays on earlier months' rosters; the calculation skips the days in between.
  */
 const rosterForPeriod = (
   db: Tx,
@@ -84,7 +94,6 @@ const rosterForPeriod = (
       ...(membershipIds ? { id: { in: membershipIds } } : {}),
       AND: [
         { OR: [{ joinedOn: null }, { joinedOn: { lte: toDate(period.end) } }] },
-        { OR: [{ rejoinedOn: null }, { rejoinedOn: { lte: toDate(period.end) } }] },
         { OR: [{ lastWorkingDay: null }, { lastWorkingDay: { gte: toDate(period.start) } }] },
         {
           NOT: { employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS, lastWorkingDay: null },
@@ -95,17 +104,34 @@ const rosterForPeriod = (
     orderBy: [{ employeeNumber: "asc" }, { createdAt: "asc" }],
   });
 
-const employeeSnapshot = (member: RosterMember) => ({
-  name: fullName(member.user),
-  email: member.user.email,
-  employeeNumber: member.employeeNumber,
-  department: member.department?.name ?? null,
-  designation: member.designation?.name ?? null,
-  employmentType: member.employmentType,
-  workLocation: member.workLocation,
-  joinedOn: member.joinedOn ? toDateOnly(member.joinedOn) : null,
+const currentStint = (
+  member: Pick<RosterMember, "joinedOn" | "rejoinedOn" | "lastWorkingDay">,
+) => ({
+  joinedOn: payStartDate(member),
   lastWorkingDay: member.lastWorkingDay ? toDateOnly(member.lastWorkingDay) : null,
 });
+
+const employeeSnapshot = (member: RosterMember, period: { start: string; end: string }) => {
+  const current = currentStint(member);
+  const stint = stintForPeriod(
+    [
+      ...earlierStints(member.employmentStints),
+      { from: current.joinedOn, to: current.lastWorkingDay },
+    ],
+    period,
+  );
+  return {
+    name: fullName(member.user),
+    email: member.user.email,
+    employeeNumber: member.employeeNumber,
+    department: member.department?.name ?? null,
+    designation: member.designation?.name ?? null,
+    employmentType: member.employmentType,
+    workLocation: member.workLocation,
+    joinedOn: member.joinedOn ? toDateOnly(member.joinedOn) : null,
+    lastWorkingDay: stint?.to ?? null,
+  };
+};
 
 /** Serialize run work so two recalculations or actions never interleave. */
 export const lockRun = async (tx: Tx, runId: string) => {
@@ -402,6 +428,7 @@ export const calculateRun = async (
         currency: true,
         publishedAt: true,
         manualLopDays: true,
+        unpaidLeaveDates: true,
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
           where: { source: "structure", payFrequency: "monthly" },
@@ -469,8 +496,8 @@ export const calculateRun = async (
     const slices = (compensationsByMember.get(member.id) ?? []).map(compensationSlice);
     const slipAdjustments = slip ? (adjustmentsBySlip.get(slip.id) ?? []) : [];
     const fiscalYearStartMonth = fiscalStartMonth(org.fiscalYearStartMonth);
-    const joinedOn = payStartDate(member);
-    const lastWorkingDay = member.lastWorkingDay ? toDateOnly(member.lastWorkingDay) : null;
+    const { joinedOn, lastWorkingDay } = currentStint(member);
+    const stintsBefore = earlierStints(member.employmentStints);
     const unpaidLeave = unpaidLeaveByDate(
       (leavesByMember.get(member.id) ?? []).map((row) => ({
         startDate: toDateOnly(row.startDate),
@@ -487,6 +514,7 @@ export const calculateRun = async (
       fiscalYearStartMonth,
       joinedOn,
       lastWorkingDay,
+      earlierStints: stintsBefore,
       versions: slices,
       unpaidLeave,
       published: (publishedByMember.get(member.id) ?? []).map((row) => ({
@@ -495,6 +523,7 @@ export const calculateRun = async (
         currency: row.currency,
         publishedAt: row.publishedAt,
         manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
+        unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
         paidMonthlyNet: monthlyStructureNet(row.items),
       })),
       alreadyPaid: arrearsPaid.get(member.id) ?? new Map(),
@@ -516,6 +545,7 @@ export const calculateRun = async (
       fiscalYearStartMonth,
       joinedOn,
       lastWorkingDay,
+      earlierStints: stintsBefore,
       slices,
       unpaidLeave,
       manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
@@ -556,12 +586,15 @@ export const calculateRun = async (
           });
 
     if (!result.ok) {
-      excluded.push({
-        membershipId: member.id,
-        name: fullName(member.user),
-        employeeNumber: member.employeeNumber,
-        reason: result.message,
-      });
+      // Not employed only happens between stints, which is not something to fix.
+      if (result.code !== "not_employed") {
+        excluded.push({
+          membershipId: member.id,
+          name: fullName(member.user),
+          employeeNumber: member.employeeNumber,
+          reason: result.message,
+        });
+      }
       if (slip) await retireDraft(tx, slip, result.message, retireContext);
       continue;
     }
@@ -571,6 +604,7 @@ export const calculateRun = async (
       daysInPeriod: result.daysInPeriod,
       employedDays: result.employedDays,
       unpaidLeaveDays: result.unpaidLeaveDays,
+      unpaidLeaveDates: result.unpaidLeaveByDay,
       manualLopDays: result.manualLopDays,
       unassignedDays: result.unassignedDays,
       paidDays: result.paidDays,
@@ -581,7 +615,7 @@ export const calculateRun = async (
       employerContributions: result.employerContributions,
       lopAmount: result.lopAmount,
       netPay: result.netPay,
-      employee: employeeSnapshot(member),
+      employee: employeeSnapshot(member, period),
       notes: result.notes,
       calculatedAt: now,
     };
@@ -815,6 +849,38 @@ export const applyPayslipAction = async (
   };
 };
 
+export const periodLockActive = async (
+  db: Tx,
+  entityId: string,
+  period: { start: string; end: string },
+) =>
+  Boolean(
+    await db.payrollPeriodLock.findFirst({
+      where: {
+        organizationId: entityId,
+        locked: true,
+        startDate: { lte: toDate(period.end) },
+        endDate: { gte: toDate(period.start) },
+      },
+      select: { id: true },
+    }),
+  );
+
+/**
+ * A run closed by publishing with the period lock stays read-only until someone
+ * unlocks the period, so paid months cannot change behind locked leave and attendance.
+ */
+export const assertRunOpen = async (
+  tx: Tx,
+  run: { entityId: string; periodYear: number; periodMonth: number; closedAt: Date | null },
+) => {
+  if (!run.closedAt) return;
+  if (!(await periodLockActive(tx, run.entityId, payrollPeriod(run.periodYear, run.periodMonth)))) {
+    return;
+  }
+  throw new HttpError(409, payrollClosedMessage(run.periodYear, run.periodMonth));
+};
+
 /**
  * Lock leave and attendance for the month once every payslip is settled, so a
  * late change cannot silently disagree with what was paid. A month that is still
@@ -831,17 +897,9 @@ export const lockPayrollPeriod = async (
     where: { runId: run.id, status: { in: ["draft", "finalized"] } },
   });
   if (open > 0) return false;
+  await tx.payrollRun.update({ where: { id: run.id }, data: { closedAt: new Date() } });
   const period = payrollPeriod(run.periodYear, run.periodMonth);
-  const overlapping = await tx.payrollPeriodLock.findFirst({
-    where: {
-      organizationId: run.entityId,
-      locked: true,
-      startDate: { lte: toDate(period.end) },
-      endDate: { gte: toDate(period.start) },
-    },
-    select: { id: true },
-  });
-  if (overlapping) return true;
+  if (await periodLockActive(tx, run.entityId, period)) return true;
   const periodName = `Payroll ${periodLabel(run.periodYear, run.periodMonth)}`;
   const data = {
     startDate: toDate(period.start),
@@ -893,7 +951,12 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
   const [member, published, versions, leaves, holidays, workingDays, paid] = await Promise.all([
     tx.membership.findFirst({
       where: { id: membershipId, organizationId: entityId },
-      select: { joinedOn: true, rejoinedOn: true, lastWorkingDay: true },
+      select: {
+        joinedOn: true,
+        rejoinedOn: true,
+        lastWorkingDay: true,
+        employmentStints: { select: { startedOn: true, endedOn: true } },
+      },
     }),
     tx.payslip.findMany({
       where: {
@@ -906,6 +969,7 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
         currency: true,
         publishedAt: true,
         manualLopDays: true,
+        unpaidLeaveDates: true,
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
           where: { source: "structure", payFrequency: "monthly" },
@@ -952,8 +1016,8 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
   }
   return arrearsDue({
     fiscalYearStartMonth: fiscalStartMonth(org.fiscalYearStartMonth),
-    joinedOn: payStartDate(member),
-    lastWorkingDay: member.lastWorkingDay ? toDateOnly(member.lastWorkingDay) : null,
+    ...currentStint(member),
+    earlierStints: earlierStints(member.employmentStints),
     versions: versions.map((row) => compensationSlice(row)),
     unpaidLeave: unpaidLeaveByDate(
       leaves.map((row) => ({
@@ -970,6 +1034,7 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
       currency: row.currency,
       publishedAt: row.publishedAt,
       manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
+      unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
       paidMonthlyNet: monthlyStructureNet(row.items),
     })),
     alreadyPaid,

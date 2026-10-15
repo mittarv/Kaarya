@@ -22,6 +22,7 @@ import {
   periodLabel,
   phaseAt,
   phaseConflictMessage,
+  removedWinners,
   sameWinners,
   suggestedWinners,
   tallyVotes,
@@ -400,5 +401,8 @@ describe("announcing", () => {
     ]);
     expect(sameWinners(previous, next)).toBe(false);
     expect(sameWinners(previous, { employee_choice: ["a"], leadership_choice: ["b"] })).toBe(true);
+    expect(removedWinners(previous, next)).toEqual([
+      { awardType: "leadership_choice", membershipId: "b" },
+    ]);
   });
 });
