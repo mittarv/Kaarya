@@ -234,6 +234,16 @@ export default function OrgPoliciesPage({
     );
   }, [holidayCalendars]);
 
+  const holidayYearSummary = useMemo(() => {
+    const rows = flatEmployeeHolidaysAll.filter(
+      (holiday) => !holidayYear || holiday.date.startsWith(holidayYear),
+    );
+    return {
+      dates: rows.length,
+      days: new Set(rows.map((holiday) => holiday.date.slice(0, 10))).size,
+    };
+  }, [flatEmployeeHolidaysAll, holidayYear]);
+
   const flatEmployeeHolidays = useMemo(() => {
     return flatEmployeeHolidaysAll
       .filter((h) => {
@@ -705,9 +715,11 @@ export default function OrgPoliciesPage({
               <p>
                 {loading
                   ? "Loading the calendar for this entity."
-                  : flatEmployeeHolidaysAll.length
-                    ? `${flatEmployeeHolidays.length} holiday ${flatEmployeeHolidays.length === 1 ? "date" : "dates"} scheduled in ${holidayYear}`
-                    : "Holiday dates published for this entity."}
+                  : holidayYearSummary.dates
+                    ? `${holidayYearSummary.dates} holiday dates across ${holidayYearSummary.days} calendar days in ${holidayYear}`
+                    : flatEmployeeHolidaysAll.length
+                      ? `No holidays scheduled in ${holidayYear}.`
+                      : "Holiday dates published for this entity."}
               </p>
             </div>
             {flatEmployeeHolidaysAll.length > 0 ? (

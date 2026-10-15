@@ -29,6 +29,7 @@ import type {
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
+import GuideModal from "../ui/GuideModal";
 
 const DEPT_COLORS = [
   "#3d4fbf",
@@ -123,6 +124,11 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     readDismissedReminders(workspace.organization.id),
   );
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string | null>(null);
+  const [onboardingDialogOpen, setOnboardingDialogOpen] = useState(false);
+  const [onboardingDialogLoading, setOnboardingDialogLoading] = useState(false);
+  const [allOnboardingItems, setAllOnboardingItems] = useState<
+    Extract<NonNullable<AdminOverview["cards"]["onboarding"]>, { available: true }>["items"]
+  >([]);
 
   const load = useCallback(async () => {
     try {
@@ -131,7 +137,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       if (canViewAudit) {
         try {
           const logs = await api<{ success: true; data: AuditListResponse }>(
-            "/api/org/audit-logs?page=1&pageSize=8",
+            "/api/org/audit-logs?page=1&pageSize=4",
           );
           setActivity(logs.data.items);
         } catch {
@@ -146,6 +152,27 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       setLoading(false);
     }
   }, [canViewAudit, showError]);
+
+  const openOnboardingDialog = async () => {
+    setOnboardingDialogOpen(true);
+    if ((onboardingCard?.count ?? 0) <= (onboardingCard?.items.length ?? 0)) {
+      setAllOnboardingItems(onboardingCard?.items ?? []);
+      return;
+    }
+    setOnboardingDialogLoading(true);
+    try {
+      const body = await api<{ success: true; data: AdminOverview }>(
+        "/api/org/dashboard/overview?includeAllOnboarding=true",
+      );
+      const onboarding = body.data.cards.onboarding;
+      setAllOnboardingItems(onboarding?.available ? onboarding.items : []);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Unable to load onboarding records.");
+      setAllOnboardingItems(onboardingCard?.items ?? []);
+    } finally {
+      setOnboardingDialogLoading(false);
+    }
+  };
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -400,28 +427,26 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       {showOnboardingCard || showDepartments ? (
         <section className="overview-split">
           {showOnboardingCard ? (
-            <article className="overview-panel">
+            <article className="overview-panel overview-onboarding-panel">
               <div className="overview-panel-head">
                 <div className="overview-panel-title">
                   <h2>Onboarding in Progress</h2>
-                  <span className="overview-count-badge">{onboardingCard?.count ?? 0}</span>
                 </div>
-                <Link
-                  className="overview-view-all"
-                  to={
-                    onboardingCard?.href
-                      ? orgRoute(onboardingCard.href) || orgPath(slug, "people")
-                      : `${orgPath(slug, "people")}?roster=onboarding`
-                  }
-                >
-                  View all <ArrowRight size={14} aria-hidden />
-                </Link>
+                {(onboardingCard?.count ?? 0) > 3 ? (
+                  <button
+                    type="button"
+                    className="overview-view-all"
+                    onClick={() => void openOnboardingDialog()}
+                  >
+                    View all <ArrowRight size={14} aria-hidden />
+                  </button>
+                ) : null}
               </div>
               {loading && !onboardingCard ? (
                 <LoadingMark label="Loading onboarding" />
               ) : onboardingCard?.items.length ? (
                 <ul className="overview-onboard-list">
-                  {onboardingCard.items.map((person) => (
+                  {onboardingCard.items.slice(0, 3).map((person) => (
                     <li key={person.id}>
                       <Link
                         className="overview-onboard-row"
@@ -462,7 +487,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           ) : null}
 
           {showDepartments ? (
-            <article className="overview-panel">
+            <article className="overview-panel overview-department-panel">
               <div className="overview-panel-head">
                 <div>
                   <h2>Department Distribution</h2>
@@ -594,7 +619,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
               <LoadingMark label="Loading activity" />
             ) : visibleActivity.length ? (
               <ul className="overview-activity overview-activity-list">
-                {visibleActivity.map((row) => (
+                {visibleActivity.slice(0, 4).map((row) => (
                   <li key={row.id} className="overview-activity-item">
                     <div className="overview-activity-item-main">
                       <span className="overview-activity-avatar" aria-hidden>
@@ -618,6 +643,59 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             )}
           </article>
         </section>
+      ) : null}
+      {onboardingDialogOpen ? (
+        <GuideModal
+          title="Onboarding in Progress"
+          onClose={() => setOnboardingDialogOpen(false)}
+          confirmLabel={null}
+          className="guide-modal-wide"
+        >
+          <div className="overview-onboarding-dialog">
+            {onboardingDialogLoading ? (
+              <LoadingMark label="Loading onboarding records" />
+            ) : allOnboardingItems.length ? (
+              <ul className="overview-onboard-list">
+                {allOnboardingItems.map((person) => (
+                  <li key={person.id}>
+                    <Link
+                      className="overview-onboard-row"
+                      to={orgRoute(person.href) || person.href}
+                      onClick={() => setOnboardingDialogOpen(false)}
+                    >
+                      <span
+                        className={`overview-person-avatar tone-${avatarTone(person.name)}`}
+                        aria-hidden
+                      >
+                        {initialsFromName(person.name)}
+                      </span>
+                      <div className="overview-onboard-copy">
+                        <div className="overview-onboard-line">
+                          <p className="overview-person-name">{person.name}</p>
+                          <time dateTime={person.date}>{formatDmy(person.date)}</time>
+                        </div>
+                        <p className="overview-person-meta">
+                          {person.role}
+                          {person.department ? ` · ${person.department}` : ""}
+                        </p>
+                        <div className="overview-onboard-progress">
+                          <span className="overview-progress-track" aria-hidden>
+                            <span
+                              style={{ width: `${Math.min(100, Math.max(person.progress, 0))}%` }}
+                            />
+                          </span>
+                          <span className="overview-onboard-status">{person.status}</span>
+                        </div>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint">No employees are onboarding right now.</p>
+            )}
+          </div>
+        </GuideModal>
       ) : null}
     </div>
   );
