@@ -115,6 +115,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const [data, setData] = useState<AdminOverview | null>(null);
   const [activity, setActivity] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [setupOpen, setSetupOpen] = useState(true);
@@ -129,6 +130,8 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   >([]);
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setOverviewError(null);
     try {
       const body = await api<{ success: true; data: AdminOverview }>("/api/org/dashboard/overview");
       setData(body.data);
@@ -145,7 +148,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         setActivity([]);
       }
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Unable to load dashboard data.");
+      const message = err instanceof Error ? err.message : "Unable to load dashboard data.";
+      setOverviewError(message);
+      showError(message);
     } finally {
       setLoading(false);
     }
@@ -224,7 +229,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     permissions.includes("structure.manage") ||
     permissions.includes("structure.view") ||
     permissions.includes("people.edit");
-  const showActivity = Boolean(activityCard) || (loading && canSeeActivity);
+  const showActivity = Boolean(activityCard) || canViewAudit || (loading && canSeeActivity);
   const visibleActivity = useMemo(() => {
     const rows =
       activity.length > 0
@@ -269,14 +274,17 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     permissions.includes("leave.approve") || permissions.includes("attendance.approve");
   const canSeeOnboarding = permissions.includes("people.invite");
 
-  const showUsersCard = Boolean(users) || (loading && canSeeUsers);
-  const showLeaveCard = Boolean(leaveCard) || (loading && canSeeLeave);
-  const showApprovalsCard = Boolean(approvalsCard) || (loading && canSeeApprovals);
-  const showOnboardingCard = Boolean(onboardingCard) || (loading && canSeeOnboarding);
-  const showDepartments = Boolean(departmentsCard) || (loading && canSeeUsers);
-  const showJoiners = Boolean(joinersCard) || (loading && canSeeUsers);
+  const showUsersCard = Boolean(users) || canSeeUsers;
+  const showLeaveCard = Boolean(leaveCard) || canSeeLeave;
+  const showApprovalsCard = Boolean(approvalsCard) || canSeeApprovals;
+  const showOnboardingCard = Boolean(onboardingCard) || canSeeOnboarding;
+  const showDepartments = Boolean(departmentsCard) || canSeeUsers;
+  const showJoiners = Boolean(joinersCard) || canSeeUsers;
 
-  const welcomeName = (data?.greetingName || "there").trim().split(/\s+/)[0] || "there";
+  const user = readUser();
+  const fallbackName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
+  const welcomeName =
+    (data?.greetingName || fallbackName || "there").trim().split(/\s+/)[0] || "there";
 
   const quickActions = [
     permissions.includes("people.read") ||
@@ -335,6 +343,15 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         </div>
       </header>
 
+      {overviewError ? (
+        <div className="overview-load-error" role="alert">
+          <span>Overview data could not be loaded: {overviewError}</span>
+          <button type="button" onClick={() => void load()}>
+            Retry
+          </button>
+        </div>
+      ) : null}
+
       {showSetupCard && setup ? (
         <section className={`overview-setup${setupOpen ? " is-open" : ""}`}>
           <div className="overview-setup-top">
@@ -366,7 +383,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         {showUsersCard ? (
           <StatCard
             title="Total Employees"
-            value={users?.total ?? 0}
+            value={users?.total ?? null}
             loading={loading && !users}
             href={users?.href ? orgRoute(users.href) : orgPath(slug, "people")}
             tone="blue"
@@ -377,7 +394,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         {showLeaveCard ? (
           <StatCard
             title="On Leave Today"
-            value={leaveCard?.count ?? 0}
+            value={leaveCard?.count ?? null}
             loading={loading && !leaveCard}
             href={leaveCard?.href ? orgRoute(leaveCard.href) : orgPath(slug, "leave")}
             tone="green"
@@ -388,7 +405,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         {showApprovalsCard ? (
           <StatCard
             title="Pending Approvals"
-            value={approvalsCard?.count ?? 0}
+            value={approvalsCard?.count ?? null}
             loading={loading && !approvalsCard}
             href={approvalsCard?.href ? orgRoute(approvalsCard.href) : orgPath(slug, "approvals")}
             tone="amber"
@@ -456,7 +473,11 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   ))}
                 </ul>
               ) : (
-                <p className="hint">No employees are onboarding right now.</p>
+                <p className="hint">
+                  {overviewError
+                    ? "Onboarding records are unavailable until the overview data loads."
+                    : "No employees are onboarding right now."}
+                </p>
               )}
             </article>
           ) : null}
@@ -481,7 +502,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   }
                 />
               ) : (
-                <p className="hint">No department data yet.</p>
+                <p className="hint">
+                  {overviewError ? "Department data could not be loaded." : "No department data yet."}
+                </p>
               )}
             </article>
           ) : null}
@@ -536,7 +559,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   ))}
                 </ul>
               ) : (
-                <p className="hint">No one joined this month.</p>
+                <p className="hint">
+                  {overviewError ? "New joiner data could not be loaded." : "No one joined this month."}
+                </p>
               )}
             </article>
           ) : null}
@@ -601,7 +626,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                 ))}
               </ul>
             ) : (
-              <p className="hint">No recent activity.</p>
+              <p className="hint">
+                {overviewError ? "Activity could not be loaded." : "No recent activity."}
+              </p>
             )}
           </article>
         </section>
@@ -674,7 +701,7 @@ function StatCard({
   showArrow = false,
 }: {
   title: string;
-  value: number;
+  value: number | null;
   support: string;
   href?: string;
   loading: boolean;
@@ -696,7 +723,7 @@ function StatCard({
           <span />
         </div>
       ) : (
-        <p className="overview-stat-value">{value.toLocaleString()}</p>
+        <p className="overview-stat-value">{value === null ? "—" : value.toLocaleString()}</p>
       )}
       <p className="overview-stat-support">{support}</p>
     </>
