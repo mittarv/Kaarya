@@ -642,11 +642,18 @@ function LeaveSection({
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  type OpsTab = "leave-tracker" | "attendance-tracker" | "comp-off" | "configuration";
+  const canManageLocks =
+    effectivePermissions.includes("attendance.payroll_exception") ||
+    effectivePermissions.includes("leave.payroll_exception") ||
+    effectivePermissions.includes("payroll.edit") ||
+    effectivePermissions.includes("policies.configure");
+  type OpsTab =
+    "leave-tracker" | "attendance-tracker" | "comp-off" | "payroll-locks" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     { id: "attendance-tracker", label: "Attendance Tracker", show: true },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
+    { id: "payroll-locks", label: "Payroll Locks", show: canManageLocks },
     { id: "configuration", label: "Configuration", show: canConfigure },
   ];
   const visible = tabs.filter((item) => item.show);
@@ -733,6 +740,17 @@ function LeaveSection({
           isEmployed={isEmployed}
           initialTab="team"
           opsOnly
+          hideSectionTabs
+        />
+      ) : null}
+      {tab === "payroll-locks" && canManageLocks ? (
+        <OrgAttendancePage
+          key={`locks-${refreshKey}`}
+          permissions={effectivePermissions}
+          isEmployed={isEmployed}
+          initialTab="locks"
+          opsOnly
+          hideSectionTabs
         />
       ) : null}
       {tab === "comp-off" && canTeamLeave ? (
@@ -1143,6 +1161,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   );
   const hasJobRoles = Boolean(options?.designations.length);
   const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
+  const inviteFromQuery = useRef(false);
+  useEffect(() => {
+    if (inviteFromQuery.current) return;
+    if (searchParams.get("invite") !== "1" || !canInvite || !canOpenInvite) return;
+    inviteFromQuery.current = true;
+    setInviteOpen(true);
+  }, [searchParams, canInvite, canOpenInvite]);
   const optionsReady = options !== null;
   const setupIncomplete = Boolean(
     !employeeDirectory && canInvite && optionsReady && (!hasDepartments || !hasJobRoles),

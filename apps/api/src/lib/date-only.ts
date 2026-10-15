@@ -3,6 +3,9 @@ const DMY_DATE = /^(\d{2})[-/](\d{2})[-/](\d{4})$/;
 const ISO_DATETIME = /^(\d{4}-\d{2}-\d{2})T/;
 const DATE_KEYS = ["joinedOn", "dateOfBirth", "lastWorkingDay"] as const;
 
+/** UTC Date value used to compare a YYYY-MM-DD value stored in a database DATE column. */
+export const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
+
 /** YYYY-MM-DD for "now" in an IANA timezone. */
 export const todayInTimeZone = (timeZone: string, now: Date = new Date()) =>
   new Intl.DateTimeFormat("en-CA", {
@@ -11,6 +14,44 @@ export const todayInTimeZone = (timeZone: string, now: Date = new Date()) =>
     month: "2-digit",
     day: "2-digit",
   }).format(now);
+
+/** UTC instant for midnight at a date in an IANA timezone. */
+export const startOfDayInTimeZone = (date: string, timeZone: string) => {
+  let instant = toDate(date);
+
+  // Re-evaluate after applying the first offset so DST boundaries are handled correctly.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(instant);
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+      Number(parts.find((item) => item.type === type)?.value ?? "0");
+    const localAsUtc = Date.UTC(
+      part("year"),
+      part("month") - 1,
+      part("day"),
+      part("hour"),
+      part("minute"),
+      part("second"),
+    );
+    instant = new Date(toDate(date).getTime() - (localAsUtc - instant.getTime()));
+  }
+  return instant;
+};
+
+/** Org-calendar month boundary, as both a date-only key and a UTC timestamp. */
+export const monthStartInTimeZone = (timeZone: string, now: Date = new Date()) => {
+  const [year, month] = todayInTimeZone(timeZone, now).split("-");
+  const date = `${year}-${month}-01`;
+  return { date, instant: startOfDayInTimeZone(date, timeZone) };
+};
 
 export const looksMaskedValue = (value: unknown) =>
   typeof value === "string" && value.includes("*");

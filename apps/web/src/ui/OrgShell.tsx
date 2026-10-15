@@ -247,7 +247,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
     adminChildren.push(link("audit", "Activity Log", path("audit")));
   }
   if (allows(permissions, "settings.manage")) {
-    adminChildren.push(link("settings", "Settings", path("settings")));
+    adminChildren.push(link("settings", "Fields and Privacy", path("settings")));
   }
   const admin = group("admin", "Admin", adminChildren);
   if (admin) management.push(admin);
