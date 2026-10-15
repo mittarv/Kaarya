@@ -634,7 +634,7 @@ export default function OrgPoliciesPage({
                       </td>
                       <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
                       <td className="is-numeric is-muted-cell">
-                        {noticeDaysLabel(row.minNoticeDays ?? 0)}
+                        {row.minNoticeDays ? noticeDaysLabel(row.minNoticeDays) : "—"}
                       </td>
                       <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
                       <td>
