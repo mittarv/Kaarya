@@ -183,7 +183,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     <>
       {/* Top Header Row with Title and Circular Info Button */}
       <div className="settings-page-header">
-        <h1 className="settings-page-title">Settings</h1>
+        <h1 className="settings-page-title">Fields and Privacy</h1>
         <button
           type="button"
           className="settings-info-trigger-btn"

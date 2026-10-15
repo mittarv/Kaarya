@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDmy } from "../lib/dates";
 import { ArrowLeft, CheckCircle2, ChevronRight, Circle, CircleCheck, Info } from "lucide-react";
 import Button from "./Button";
 
@@ -25,25 +26,19 @@ const formatDate = (value: string | null | undefined) => {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDmy(value);
 };
 
 const formatDateTime = (value: string | null | undefined) => {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
+  const time = date.toLocaleTimeString("en-GB", {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
   });
+  return `${formatDmy(date)}, ${time}`;
 };
 
 const metaLine = (item: Pick<PolicyAckItem, "category" | "versionLabel" | "scopeLabel">) => {

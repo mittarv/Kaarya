@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpDown, CalendarOff, Palmtree, Plus, Search, X } from "lucide-react";
+import { ArrowUpDown, CalendarOff, Clock, FileText, Palmtree, Plus, Search, X } from "lucide-react";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { readUser } from "../lib/auth";
 import {
@@ -12,7 +13,14 @@ import {
   resolveSelectedLeaveType,
   withdrawDialogCopy,
 } from "../lib/leave";
-import type { LeaveBalance, LeavePreview, LeaveRequest, LeaveType } from "../lib/types";
+import type {
+  CompOffSummary,
+  LeaveBalance,
+  LeavePreview,
+  LeaveRequest,
+  LeaveType,
+} from "../lib/types";
+import CompOffRequestModal from "../ui/CompOffRequestModal";
 import CompOffSummaryCard from "../ui/CompOffSummaryCard";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveApplySummary from "../ui/LeaveApplySummary";
@@ -58,13 +66,7 @@ const emptyForm = (): RequestForm => ({
   reason: "",
 });
 
-const formatShort = (iso: string | null | undefined) => {
-  if (!iso) return "—";
-  const clean = iso.includes("T") ? iso.slice(0, 10) : iso;
-  const d = new Date(`${clean}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-};
+const formatShort = (iso: string | null | undefined) => formatDmy(iso);
 
 const formatTableDates = (startIso: string, endIso: string) => {
   const s = formatShort(startIso);
@@ -77,11 +79,7 @@ const formatDateTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const dateStr = d.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const dateStr = formatDmy(d);
   const timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return `${dateStr}, ${timeStr}`;
 };
@@ -141,6 +139,7 @@ export default function OrgMyLeavePage({
   isEmployed = true,
   embedded = false,
   focus = "all",
+  combined = false,
 }: {
   permissions: string[];
   onOpenAttendance?: () => void;
@@ -149,6 +148,8 @@ export default function OrgMyLeavePage({
   isEmployed?: boolean;
   embedded?: boolean;
   focus?: "all" | "requests" | "balance";
+  /** Employee attendance screen: one page, no toggle, history beside comp off. */
+  combined?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCreate = Boolean(isEmployed);
@@ -310,6 +311,8 @@ export default function OrgMyLeavePage({
   const totalAvailableDays = useMemo(() => {
     let sum = 0;
     for (const b of balances) {
+      if (b.status && b.status !== "active") continue;
+      if (b.paid === false || b.compOff) continue;
       const avail = Number.parseFloat(b.available ?? b.balance ?? "0");
       if (Number.isFinite(avail)) sum += avail;
     }
@@ -530,7 +533,7 @@ export default function OrgMyLeavePage({
 
   return (
     <div className={`la-page${embedded ? " is-embedded" : ""}`}>
-      {embedded ? null : (
+      {combined || embedded ? null : (
         <header className="la-page-head">
           <div>
             <h1>Leave</h1>
@@ -557,7 +560,7 @@ export default function OrgMyLeavePage({
         </header>
       )}
 
-      {canCreate && showRequests ? (
+      {canCreate && showRequests && !combined ? (
         <div className="la-apply-row">
           <button type="button" className="la-btn-primary" onClick={openApply}>
             <Plus size={16} strokeWidth={2.4} aria-hidden />
@@ -569,7 +572,7 @@ export default function OrgMyLeavePage({
       {showBalances && leaveYear ? <p className="la-leave-year">{leaveYear}</p> : null}
 
       {/* Row of leave balance cards */}
-      {showBalances ? (
+      {showBalances && !combined ? (
         <section className="la-balance-four-grid">
           {balances.map((row, index) => {
             const totalAllotted = Number.parseFloat(
@@ -620,7 +623,7 @@ export default function OrgMyLeavePage({
       ) : null}
 
       {/* Middle Row: Leave History (Left 65%) + Leave Policy (Right 35%) */}
-      {showRequests ? (
+      {showRequests && !combined ? (
         <section className="la-middle-row">
           {/* Left: Leave History Card */}
           <div className="att-history-card">
@@ -794,8 +797,8 @@ export default function OrgMyLeavePage({
         </section>
       ) : null}
 
-      {/* Bottom Row: Team Leave Calendar (50%) + Upcoming Holidays (50%) */}
-      {showExtras ? (
+      {/* Bottom Row: Team Leave Calendar (50%) + Comp off (50%) */}
+      {showExtras && !combined ? (
         <section className="la-bottom-split-row">
           {/* Left: Team leave calendar */}
           <div className="att-card-box">
@@ -1331,6 +1334,89 @@ export default function OrgMyLeavePage({
         onClose={() => !cancelling && setPendingCancelId(null)}
         onConfirm={() => void cancel()}
       />
+    </div>
+  );
+}
+
+const balanceDays = (row: LeaveBalance) => {
+  const num = Number.parseFloat(row.available ?? row.balance ?? "0");
+  if (Number.isNaN(num)) return "0 days";
+  const text = Number.isInteger(num) ? String(num) : num.toFixed(1);
+  return `${text} ${num === 1 ? "day" : "days"}`;
+};
+
+export function LeaveBalanceTable({ onApply }: { onApply?: () => void }) {
+  const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
+  const [comp, setComp] = useState<CompOffSummary | null>(null);
+  const [compOpen, setCompOpen] = useState(false);
+
+  useEffect(() => {
+    void api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances")
+      .then((body) => setBalances(body.data))
+      .catch(() => setBalances([]));
+    void api<{ success: true; data: CompOffSummary }>("/api/org/leave/comp-off/summary")
+      .then((body) => setComp(body.data))
+      .catch(() => setComp({ enabled: false }));
+  }, []);
+
+  return (
+    <div className="att-card-box att-leave-details lb-balance">
+      <div className="lb-head">
+        <h3>Your Leave Balance</h3>
+        <p>Available balances for the current leave year.</p>
+      </div>
+      {balances === null ? (
+        <LoadingMark label="Loading leave" />
+      ) : balances.length ? (
+        <ul className="lb-rows">
+          {balances.map((row) => {
+            const unpaid = row.paid === false && !row.compOff;
+            return (
+              <li key={row.leaveTypeId}>
+                <span>
+                  <strong>{row.leaveTypeName}</strong>
+                  <small>
+                    {unpaid ? "Not applicable to paid balance" : `Available: ${balanceDays(row)}`}
+                  </small>
+                </span>
+                {unpaid ? null : <b>{balanceDays(row)}</b>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="att-leave-details-empty">No leave balances are available yet.</p>
+      )}
+      <div className="lb-actions">
+        {onApply ? (
+          <button type="button" className="la-btn-primary lb-apply" onClick={onApply}>
+            <FileText size={16} aria-hidden />
+            <span>Apply for Leave</span>
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="lb-comp"
+          disabled={!comp?.enabled}
+          onClick={() => setCompOpen(true)}
+        >
+          <Clock size={16} aria-hidden />
+          <span>Apply Comp Off</span>
+        </button>
+      </div>
+      {comp?.enabled ? (
+        <CompOffRequestModal
+          open={compOpen}
+          validityDays={comp.leaveType.validityDays}
+          leaveTypeName={comp.leaveType.name}
+          onClose={() => setCompOpen(false)}
+          onSubmitted={() => {
+            void api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances")
+              .then((body) => setBalances(body.data))
+              .catch(() => undefined);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

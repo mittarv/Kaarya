@@ -18,6 +18,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { api } from "../lib/api";
+import { formatDmy } from "../lib/dates";
 import {
   hasPayrollAccess,
   hasReimbursementOpsAccess,
@@ -60,6 +61,7 @@ import OrgAttendancePage from "./OrgAttendancePage";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
+import OrgMyRequestsPage from "./OrgMyRequestsPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
@@ -99,6 +101,7 @@ const KNOWN_SECTIONS = new Set([
   "my-leave",
   "my-attendance",
   "time-leave",
+  "my-requests",
   "approvals",
   "payroll",
   "compliance",
@@ -461,7 +464,11 @@ export default function OrgHomePage() {
               key={timePane === "comp-off" ? "comp-off" : "attendance"}
               permissions={permissions}
               isEmployed
-              initialPane={timePane === "comp-off" ? "requests" : "attendance"}
+              initialPane={
+                timePane === "comp-off" || new URLSearchParams(location.search).get("apply") === "1"
+                  ? "requests"
+                  : "attendance"
+              }
             />
           )
         ) : (
@@ -477,6 +484,16 @@ export default function OrgHomePage() {
           mode="approvals"
           isEmployed={workspace.isEmployed !== false}
         />
+      ) : null}
+      {section === "my-requests" ? (
+        workspace.isEmployed !== false ? (
+          <OrgMyRequestsPage />
+        ) : (
+          <OnboardAsEmployee
+            onDismiss={() => navigate(navTo(""))}
+            onOnboard={() => navigate(navTo("people"))}
+          />
+        )
       ) : null}
       {section === "knowledge" ? (
         <OrgKnowledgePage
@@ -698,11 +715,18 @@ function LeaveSection({
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  type OpsTab = "leave-tracker" | "attendance-tracker" | "comp-off" | "configuration";
+  const canManageLocks =
+    effectivePermissions.includes("attendance.payroll_exception") ||
+    effectivePermissions.includes("leave.payroll_exception") ||
+    effectivePermissions.includes("payroll.edit") ||
+    effectivePermissions.includes("policies.configure");
+  type OpsTab =
+    "leave-tracker" | "attendance-tracker" | "comp-off" | "payroll-locks" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     { id: "attendance-tracker", label: "Attendance Tracker", show: true },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
+    { id: "payroll-locks", label: "Payroll Locks", show: canManageLocks },
     { id: "configuration", label: "Configuration", show: canConfigure },
   ];
   const visible = tabs.filter((item) => item.show);
@@ -789,6 +813,17 @@ function LeaveSection({
           isEmployed={isEmployed}
           initialTab="team"
           opsOnly
+          hideSectionTabs
+        />
+      ) : null}
+      {tab === "payroll-locks" && canManageLocks ? (
+        <OrgAttendancePage
+          key={`locks-${refreshKey}`}
+          permissions={effectivePermissions}
+          isEmployed={isEmployed}
+          initialTab="locks"
+          opsOnly
+          hideSectionTabs
         />
       ) : null}
       {tab === "comp-off" && canTeamLeave ? (
@@ -904,9 +939,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const formatPeopleDate = (value: string | Date | null | undefined) => {
     if (!value) return "—";
     const date = typeof value === "string" ? new Date(value) : value;
-    return Number.isNaN(date.getTime())
-      ? String(value)
-      : date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+    return Number.isNaN(date.getTime()) ? String(value) : formatDmy(date);
   };
 
   useEffect(() => {
@@ -1201,6 +1234,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   );
   const hasJobRoles = Boolean(options?.designations.length);
   const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
+  const inviteFromQuery = useRef(false);
+  useEffect(() => {
+    if (inviteFromQuery.current) return;
+    if (searchParams.get("invite") !== "1" || !canInvite || !canOpenInvite) return;
+    inviteFromQuery.current = true;
+    setInviteOpen(true);
+  }, [searchParams, canInvite, canOpenInvite]);
   const optionsReady = options !== null;
   const setupIncomplete = Boolean(
     !employeeDirectory && canInvite && optionsReady && (!hasDepartments || !hasJobRoles),
@@ -1472,7 +1512,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             <thead>
                               <tr>
                                 <th className="employee-table-heading-first">Employee</th>
-                                <th>ID</th>
+                                <th>Employee ID</th>
                                 <th>Department</th>
                                 <th>Job title</th>
                                 <th />
@@ -1578,9 +1618,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             <thead>
                               <tr>
                                 {sortHeader("name", "Employee")}
-                                {sortHeader("employeeNumber", "ID")}
-                                {sortHeader("department", "Department")}
-                                {sortHeader("designation", "Job title")}
+                                {sortHeader("employeeNumber", "Employee ID")}
+                                <th>Department</th>
+                                <th>Job title</th>
                                 {roster === "offboarded" ? <th>Last Working Day</th> : null}
                                 {canManagePeople && !employeeDirectory ? (
                                   <th className="people-manager-col">Reporting manager</th>

@@ -1,4 +1,5 @@
 import { localTodayIso } from "./leave";
+import { formatDmy } from "./dates";
 
 /** Matches DEFAULT_REGULARIZATION_WINDOW_DAYS in the API. */
 export const REGULARIZATION_WINDOW_DAYS = 7;
@@ -74,17 +75,7 @@ export const formatClockTime = (iso: string | null | undefined) => {
   return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 };
 
-export const formatWorkDate = (iso: string | null | undefined) => {
-  if (!iso) return "—";
-  const date = new Date(`${iso.slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
+export const formatWorkDate = (iso: string | null | undefined) => formatDmy(iso);
 
 /** "Present · 09:30 AM – 07:00 PM" for a requested or recorded day. */
 export const describeAttendance = (args: {

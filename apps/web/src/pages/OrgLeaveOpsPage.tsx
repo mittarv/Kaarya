@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatDmy } from "../lib/dates";
 import {
   ArrowUpDown,
   Check,
@@ -73,19 +74,11 @@ function parseDateKey(value: string) {
 }
 
 function formatPretty(value: string) {
-  return parseDateKey(value).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDmy(value);
 }
 
 function formatSlashDate(value: string | null | undefined) {
-  if (!value) return "—";
-  const [year, month, day] = value.slice(0, 10).split("-");
-  if (!year || !month || !day) return value;
-  const yy = year.slice(-2);
-  return `${day}/${month}/${yy}`;
+  return formatDmy(value);
 }
 
 function formatBalance(value: string | number | null | undefined) {
@@ -120,11 +113,7 @@ function formatWeekday(value: string) {
 }
 
 function formatLongDay(value: string) {
-  return parseDateKey(value).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  return formatDmy(value);
 }
 
 function formatClock(value: string | null | undefined) {
@@ -2328,17 +2317,23 @@ export default function OrgLeaveOpsPage({
                             onClick={() => setSelectedDay(day)}
                           >
                             <span>{parseDateKey(day).getDate()}</span>
-                            {shown.map((row) => (
-                              <span
-                                key={row.id}
-                                className={`la-cal-badge is-${leaveTone(
-                                  row.leaveType?.name ?? "",
-                                  row.leaveType?.code ?? "",
-                                )}`}
-                              >
-                                {row.membership?.name ?? "Leave"}
-                              </span>
-                            ))}
+                            {shown.map((row) => {
+                              const half =
+                                (day === row.startDate.slice(0, 10) && row.startHalfDay) ||
+                                (day === row.endDate.slice(0, 10) && row.endHalfDay);
+                              return (
+                                <span
+                                  key={row.id}
+                                  className={`la-cal-badge is-${leaveTone(
+                                    row.leaveType?.name ?? "",
+                                    row.leaveType?.code ?? "",
+                                  )}${half ? " is-half" : ""}`}
+                                >
+                                  {row.membership?.name ?? "Leave"}
+                                  {half ? " · Half" : ""}
+                                </span>
+                              );
+                            })}
                             {events.length > shown.length ? (
                               <span className="la-cal-more">+{events.length - shown.length}</span>
                             ) : null}
@@ -2392,6 +2387,10 @@ export default function OrgLeaveOpsPage({
                           {type.code ? ` (${type.code})` : ""}
                         </li>
                       ))}
+                      <li>
+                        <span className="la-dot is-half" />
+                        Half day
+                      </li>
                     </ul>
                   ) : null}
                 </aside>

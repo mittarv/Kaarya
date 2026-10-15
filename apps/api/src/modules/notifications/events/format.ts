@@ -1,15 +1,16 @@
-const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const DATE_FORMAT = (value: Date | string) => {
+  if (typeof value === "string") {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+    if (match) return `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]} ${match[1]}`;
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+};
 
 /** Date-only columns are stored as UTC midnight, so format them in UTC. */
-export const formatDay = (value: Date | string) =>
-  DATE_FORMAT.format(
-    typeof value === "string" ? new Date(`${value.slice(0, 10)}T00:00:00Z`) : value,
-  );
+export const formatDay = (value: Date | string) => DATE_FORMAT(value);
 
 export const formatRange = (start: Date | string, end: Date | string) => {
   const from = formatDay(start);
