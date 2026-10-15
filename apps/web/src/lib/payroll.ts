@@ -144,6 +144,9 @@ export type PayrollRun = {
 
 export type PayrollRunDetail = PayrollRun & {
   periodLocked: boolean;
+  /** Settled and locked on publish; read-only until the period is unlocked. */
+  closed: boolean;
+  closedMessage: string | null;
   payslips: PayslipSummary[];
 };
 

@@ -472,6 +472,19 @@ export const newlyAddedWinners = (
   );
 };
 
+/** Announced picks a correction takes away. */
+export const removedWinners = (
+  previous: ReadonlyArray<{ membershipId: string; awardType: string }>,
+  next: WinnerSelection,
+) => {
+  const keep = new Set(
+    AWARD_TYPES.flatMap((award) => next[award].map((membershipId) => `${award}:${membershipId}`)),
+  );
+  return previous
+    .filter((row) => !keep.has(`${row.awardType}:${row.membershipId}`))
+    .map((row) => ({ awardType: row.awardType as AwardType, membershipId: row.membershipId }));
+};
+
 export const sameWinners = (
   previous: ReadonlyArray<{ membershipId: string; awardType: string }>,
   next: WinnerSelection,

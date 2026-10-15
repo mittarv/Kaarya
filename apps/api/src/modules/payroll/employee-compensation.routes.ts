@@ -10,6 +10,7 @@ import {
 } from "../../lib/employee-access.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { maskCompensationAmounts } from "./compensation-mask.js";
 import { lockOpenCompensations, promoteDueCompensations } from "./compensation-lifecycle.js";
 import { arrearsWarning } from "./arrears.js";
@@ -24,8 +25,9 @@ import { addDays, decimalToNumber, parseDateOnly, toDateOnly } from "./payroll.h
 import { serializeCompensation } from "./serialize-payroll.js";
 
 const router = Router();
-const view = [requireAuth, requirePermission("compensation.view")] as const;
-const assign = [requireAuth, requirePermission("compensation.assign")] as const;
+const payrollOn = requireModuleEnabled("payroll");
+const view = [requireAuth, requirePermission("compensation.view"), payrollOn] as const;
+const assign = [requireAuth, requirePermission("compensation.assign"), payrollOn] as const;
 
 const assignSchema = z.object({
   membershipId: z.string().uuid(),

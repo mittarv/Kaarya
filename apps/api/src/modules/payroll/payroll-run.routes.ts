@@ -9,16 +9,18 @@ import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { emailFinalPayslips, notifyPayslipsPublished } from "../notifications/events/payroll.js";
 import { decimalToNumber } from "./payroll.helpers.js";
 import {
+  assertRunOpen,
   calculateRun,
   applyPayslipAction,
   deleteRun,
   lockPayrollPeriod,
   lockRun,
-  type PayrollRunRow,
+  periodLockActive,
 } from "./payroll-run.service.js";
 import {
   isHalfDayStep,
   PAYSLIP_ACTIONS,
+  payrollClosedMessage,
   periodKey,
   periodLabel,
   periodOpenForPayroll,
@@ -137,19 +139,6 @@ const summarizeRuns = async (entityId: string, runs: Array<{ id: string; currenc
   return byRun;
 };
 
-const periodLocked = async (entityId: string, run: { periodStart: Date; periodEnd: Date }) =>
-  Boolean(
-    await prisma.payrollPeriodLock.findFirst({
-      where: {
-        organizationId: entityId,
-        locked: true,
-        startDate: { lte: run.periodEnd },
-        endDate: { gte: run.periodStart },
-      },
-      select: { id: true },
-    }),
-  );
-
 const runResponse = async (req: AuthedRequest, runId: string) => {
   const run = await prisma.payrollRun.findFirstOrThrow({
     where: { id: runId, entityId: req.organizationId! },
@@ -157,13 +146,20 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
   const [summary, payslips, locked] = await Promise.all([
     summarizeRuns(req.organizationId!, [run]),
     prisma.payslip.findMany({ where: { runId: run.id } }),
-    periodLocked(req.organizationId!, run),
+    periodLockActive(prisma, req.organizationId!, payrollPeriod(run.periodYear, run.periodMonth)),
   ]);
   const entry = summary.get(run.id)!;
   const rows = payslips
     .map(serializePayslipSummary)
     .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
-  return { ...serializeRun(run, entry.counts, entry.totals), periodLocked: locked, payslips: rows };
+  const closed = locked && Boolean(run.closedAt);
+  return {
+    ...serializeRun(run, entry.counts, entry.totals),
+    periodLocked: locked,
+    closed,
+    closedMessage: closed ? payrollClosedMessage(run.periodYear, run.periodMonth) : null,
+    payslips: rows,
+  };
 };
 
 router.get("/", ...view, async (req: AuthedRequest, res) => {
@@ -282,11 +278,17 @@ router.post("/:id/recalculate", ...edit, async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Payroll not found." });
     return;
   }
-  await prisma.$transaction(async (tx) => {
-    await lockRun(tx, run.id);
-    const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
-    await calculateRun(tx, fresh, { actorUserId: req.user!.id });
-  }, RUN_TX);
+  try {
+    await prisma.$transaction(async (tx) => {
+      await lockRun(tx, run.id);
+      const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
+      await assertRunOpen(tx, fresh);
+      await calculateRun(tx, fresh, { actorUserId: req.user!.id });
+    }, RUN_TX);
+  } catch (error) {
+    if (fail(res, error)) return;
+    throw error;
+  }
   await audit(req, {
     action: "UPDATE",
     entityType: "payroll_run",
@@ -328,9 +330,8 @@ router.post("/:id/actions", ...edit, async (req: AuthedRequest, res) => {
   try {
     outcome = await prisma.$transaction(async (tx) => {
       await lockRun(tx, run.id);
-      const fresh = (await tx.payrollRun.findUniqueOrThrow({
-        where: { id: run.id },
-      })) as PayrollRunRow;
+      const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
+      await assertRunOpen(tx, fresh);
       const result = await applyPayslipAction(tx, fresh, {
         action,
         payslipIds,
@@ -493,6 +494,7 @@ const editDraft = async (
   try {
     await prisma.$transaction(async (tx) => {
       await lockRun(tx, run.id);
+      await assertRunOpen(tx, await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } }));
       const payslip = await tx.payslip.findFirst({
         where: { id: paramId(req.params.payslipId), runId: run.id },
         select: { id: true, membershipId: true, status: true },

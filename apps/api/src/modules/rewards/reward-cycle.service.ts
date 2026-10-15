@@ -38,6 +38,7 @@ import {
   periodInTimeZone,
   periodLabel,
   phaseConflictMessage,
+  removedWinners,
   sameWinners,
   suggestedWinners,
   tallyVotes,
@@ -85,7 +86,7 @@ const standingSelect = {
 
 export const personSelect = {
   id: true,
-  user: { select: { firstName: true, lastName: true, email: true, avatarUrl: true } },
+  user: { select: { firstName: true, lastName: true, avatarUrl: true } },
   designation: { select: { name: true } },
   department: { select: { name: true } },
 } satisfies Prisma.MembershipSelect;
@@ -100,9 +101,12 @@ export type RewardPerson = {
   department: string | null;
 };
 
+/** Ballots and winner lists are seen by everyone, so a missing name never falls back to an email. */
+export const UNNAMED_PERSON = "Unnamed colleague";
+
 export const toPerson = (row: PersonRow): RewardPerson => ({
   id: row.id,
-  name: `${row.user.firstName ?? ""} ${row.user.lastName ?? ""}`.trim() || row.user.email,
+  name: `${row.user.firstName ?? ""} ${row.user.lastName ?? ""}`.trim() || UNNAMED_PERSON,
   avatarUrl: row.user.avatarUrl ?? null,
   designation: row.designation?.name ?? null,
   department: row.department?.name ?? null,
@@ -622,13 +626,19 @@ export const closeNominations = (input: PhaseChange) =>
     return updated;
   });
 
+/** Voting can only run on a ballot with nominees whose group citations are up to date. */
+const assertBallotReady = async (tx: Tx, cycle: RewardCycle) => {
+  const active = await activeNomineeIds(tx, cycle.entityId, cycle.id);
+  const ready = checkOpenVoting(active, await citationFreshness(tx, cycle.id));
+  if (!ready.ok) throw conflict(ready.message);
+  return active;
+};
+
 export const openVoting = async (input: PhaseChange & { votingClosesAt: Date }) => {
   const updated = await transition(input, "open_voting", async (tx, cycle, now) => {
     const dateCheck = checkClosingDate(input.votingClosesAt, now, "voting");
     if (!dateCheck.ok) throw badRequest(dateCheck.message);
-    const active = await activeNomineeIds(tx, cycle.entityId, cycle.id);
-    const ready = checkOpenVoting(active, await citationFreshness(tx, cycle.id));
-    if (!ready.ok) throw conflict(ready.message);
+    const active = await assertBallotReady(tx, cycle);
     const row = await tx.rewardCycle.update({
       where: { id: cycle.id },
       data: {
@@ -708,6 +718,7 @@ export const reopenVoting = async (input: PhaseChange & { votingClosesAt: Date }
   const updated = await transition(input, "reopen_voting", async (tx, cycle, now) => {
     const dateCheck = checkClosingDate(input.votingClosesAt, now, "voting");
     if (!dateCheck.ok) throw badRequest(dateCheck.message);
+    await assertBallotReady(tx, cycle);
     const row = await tx.rewardCycle.update({
       where: { id: cycle.id },
       data: { phase: "voting", votingClosesAt: input.votingClosesAt, votingClosedAt: null },
@@ -953,6 +964,7 @@ export const announceWinners = async (
     cycle: outcome.cycle,
     winners: outcome.winners,
     added: picksOf(outcome.winners),
+    removed: [],
     correction: false,
     actorMembershipId: input.actor.membershipId,
   });
@@ -1006,8 +1018,11 @@ export const correctAnnouncement = async (
     if (addedFromBallot.length !== added.length) {
       throw badRequest("Only this month's nominees can win.");
     }
-    const keep = new Set(picksOf(checked.winners).map((p) => `${p.awardType}:${p.membershipId}`));
-    const dropped = previous.filter((row) => !keep.has(`${row.awardType}:${row.membershipId}`));
+    const removed = removedWinners(previous, checked.winners);
+    const removedKeys = new Set(removed.map((pick) => `${pick.awardType}:${pick.membershipId}`));
+    const dropped = previous.filter((row) =>
+      removedKeys.has(`${row.awardType}:${row.membershipId}`),
+    );
     if (dropped.length) {
       await tx.rewardWinner.deleteMany({ where: { id: { in: dropped.map((row) => row.id) } } });
     }
@@ -1020,18 +1035,16 @@ export const correctAnnouncement = async (
       description: `Corrected the winners for ${cycleLabel(cycle)}. ${await describeWinners(tx, cycle.entityId, checked.winners)}`,
       metadata: {
         added: added.length,
-        removed: dropped.map((row) => ({
-          awardType: row.awardType,
-          membershipId: row.membershipId,
-        })),
+        removed,
       },
     });
-    return { cycle, winners: checked.winners, added };
+    return { cycle, winners: checked.winners, added, removed };
   });
   await notifyWinnersAnnounced({
     cycle: outcome.cycle,
     winners: outcome.winners,
     added: outcome.added,
+    removed: outcome.removed,
     correction: true,
     actorMembershipId: input.actor.membershipId,
   });
@@ -1229,6 +1242,9 @@ export const nominationCandidates = async (input: Participant & { now?: Date }) 
     .toSorted((a, b) => a.name.localeCompare(b.name));
 };
 
+const ALREADY_NOMINATED =
+  "You already nominated this colleague this month. Edit that nomination instead.";
+
 export const createNomination = async (
   input: Participant & { nomineeMembershipId: string; citation: string; now?: Date },
 ) => {
@@ -1252,11 +1268,7 @@ export const createNomination = async (
       },
     };
     const existing = await tx.rewardNomination.findUnique({ where: key });
-    if (existing?.status === "active") {
-      throw conflict(
-        "You already nominated this colleague this month. Edit that nomination instead.",
-      );
-    }
+    if (existing?.status === "active") throw conflict(ALREADY_NOMINATED);
     // A withdrawn or removed nomination can be made again while nominations are open.
     const row = existing
       ? await tx.rewardNomination.update({
@@ -1280,6 +1292,11 @@ export const createNomination = async (
           },
         });
     return { ...row, cycle };
+  }).catch((error: unknown) => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw conflict(ALREADY_NOMINATED);
+    }
+    throw error;
   });
 };
 

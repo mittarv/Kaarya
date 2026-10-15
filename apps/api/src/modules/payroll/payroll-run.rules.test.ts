@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canApply,
+  earlierStints,
   fiscalStartMonth,
   isHalfDayStep,
   maskAccountNumber,
@@ -8,9 +9,43 @@ import {
   payStartDate,
   periodHasEnded,
   periodOpenForPayroll,
+  stintForPeriod,
   toCsv,
   unpaidLeaveByDate,
 } from "./payroll-run.rules.js";
+
+describe("employment stints", () => {
+  const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+  it("lists earlier stints oldest first", () => {
+    expect(
+      earlierStints([
+        { startedOn: day("2025-03-01"), endedOn: day("2025-12-31") },
+        { startedOn: null, endedOn: day("2024-06-30") },
+      ]),
+    ).toEqual([
+      { from: null, to: "2024-06-30" },
+      { from: "2025-03-01", to: "2025-12-31" },
+    ]);
+  });
+
+  it("picks the stint a month falls in, latest first", () => {
+    const stints = [
+      { from: "2024-01-01", to: "2026-08-15" },
+      { from: "2026-08-25", to: null },
+    ];
+    expect(stintForPeriod(stints, { start: "2026-07-01", end: "2026-07-31" })?.to).toBe(
+      "2026-08-15",
+    );
+    expect(stintForPeriod(stints, { start: "2026-08-01", end: "2026-08-31" })?.to).toBeNull();
+    expect(
+      stintForPeriod([{ from: "2024-01-01", to: "2025-01-31" }], {
+        start: "2026-03-01",
+        end: "2026-03-31",
+      }),
+    ).toBeNull();
+  });
+});
 
 describe("payslip transitions", () => {
   it("only moves payslips along the allowed paths", () => {
