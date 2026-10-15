@@ -15,9 +15,19 @@ export const REIMBURSEMENT_OPS_PERMISSIONS = [
   "reimbursement.reports.view",
 ] as const;
 
+/** Monthly payroll runs. Own payslips (`payslip.self.view`) are not included. */
+export const PAYROLL_RUN_PERMISSIONS = [
+  "payroll.view",
+  "payroll.create",
+  "payroll.edit",
+  "payroll.delete",
+  "payroll.export",
+] as const;
+
 export const FINANCE_ACCESS_PERMISSIONS = [
   ...SALARY_ACCESS_PERMISSIONS,
   ...REIMBURSEMENT_OPS_PERMISSIONS,
+  ...PAYROLL_RUN_PERMISSIONS,
 ] as const;
 
 const hasAny = (permissions: readonly string[] | undefined, ids: readonly string[]) =>
@@ -29,5 +39,14 @@ export const hasSalaryAccess = (permissions: readonly string[] | undefined) =>
 export const hasReimbursementOpsAccess = (permissions: readonly string[] | undefined) =>
   hasAny(permissions, REIMBURSEMENT_OPS_PERMISSIONS);
 
+export const hasPayrollAccess = (permissions: readonly string[] | undefined) =>
+  hasAny(permissions, PAYROLL_RUN_PERMISSIONS);
+
+/** Payroll runs and payslips disappear when the organization turns the module off. */
+export const payrollModuleEnabled = (modules: ReadonlyArray<{ id: string }> | undefined) =>
+  Boolean(modules?.some((module) => module.id === "payroll"));
+
 export const hasFinanceAccess = (permissions: readonly string[] | undefined) =>
-  hasSalaryAccess(permissions) || hasReimbursementOpsAccess(permissions);
+  hasSalaryAccess(permissions) ||
+  hasReimbursementOpsAccess(permissions) ||
+  hasPayrollAccess(permissions);

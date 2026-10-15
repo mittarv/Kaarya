@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
@@ -87,7 +87,8 @@ export default function StructureCatalog({
 }: Props) {
   const { setNotice, setError } = usePlatform();
   const [rows, setRows] = useState<StructureRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const loadedPath = useRef<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
@@ -110,11 +111,12 @@ export default function StructureCatalog({
   const noun = singular.toLowerCase();
 
   const reload = useCallback(async () => {
-    setLoading(true);
+    if (loadedPath.current !== path) setLoading(true);
     setError("");
     try {
       const body = await api<{ success: true; data: StructureRow[] }>(path);
       setRows(body.data);
+      loadedPath.current = path;
     } catch (err) {
       setRows([]);
       setError(err instanceof Error ? err.message : `Could not load ${title.toLowerCase()}.`);

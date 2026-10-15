@@ -25,7 +25,7 @@ type PendingStatus = {
 export default function DepartmentsSettingsPage({ embedded = false }: { embedded?: boolean }) {
   const { setNotice, setError } = usePlatform();
   const [rows, setRows] = useState<InstanceDepartment[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
@@ -43,7 +43,6 @@ export default function DepartmentsSettingsPage({ embedded = false }: { embedded
   );
 
   const reload = useCallback(async () => {
-    setLoading(true);
     setError("");
     try {
       const body = await api<{ success: true; data: InstanceDepartment[] }>(

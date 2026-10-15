@@ -1,0 +1,555 @@
+import { roundMoney } from "./calculation-engine.js";
+
+/**
+ * Monthly payslip arithmetic. Pure: every input is passed in, so the rules can be
+ * tested without a database.
+ *
+ * - Monthly components pay annual / 12, prorated by paid days over calendar days.
+ * - Paid days = days employed in the month that a salary version covers, less unpaid
+ *   leave and any loss-of-pay days payroll adds by hand.
+ * - Quarterly, half-yearly and yearly components pay in the last month of their
+ *   fiscal-year bucket, prorated by days employed in that bucket. Loss of pay does not
+ *   reduce them. A leaver is paid the share accrued so far in their final month.
+ * - Employer contributions are listed but are not part of net pay.
+ */
+
+export const PAY_FREQUENCY_MONTHS = {
+  monthly: 1,
+  quarterly: 3,
+  half_yearly: 6,
+  yearly: 12,
+} as const;
+
+export type PayFrequency = keyof typeof PAY_FREQUENCY_MONTHS;
+
+export const asPayFrequency = (value: string | null | undefined): PayFrequency =>
+  value === "quarterly" || value === "half_yearly" || value === "yearly" ? value : "monthly";
+
+export type StructureComponentType = "earning" | "deduction" | "employer_contribution";
+
+export type CompensationSliceLine = {
+  componentId: string;
+  name: string;
+  componentType: StructureComponentType;
+  annualAmount: number;
+  taxable: boolean;
+  payFrequency: string;
+  sortOrder: number;
+};
+
+export type CompensationSlice = {
+  compensationId: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  annualCtc: number;
+  currency: string;
+  lines: CompensationSliceLine[];
+};
+
+export type PayslipAdjustmentInput = {
+  id: string;
+  kind: "earning" | "deduction";
+  label: string;
+  amount: number;
+  taxable: boolean;
+};
+
+export type PayslipReimbursementInput = {
+  claimId: string;
+  label: string;
+  amount: number;
+  taxable: boolean;
+};
+
+export type EmploymentStintInput = { from: string | null; to: string };
+
+export type PayslipCalcInput = {
+  year: number;
+  month: number;
+  /** 1–12. */
+  fiscalYearStartMonth: number;
+  /** Start of the current stint: the rejoining date for someone brought back. */
+  joinedOn: string | null;
+  lastWorkingDay: string | null;
+  /** Stints before someone left and was brought back. Days between stints are unpaid. */
+  earlierStints?: EmploymentStintInput[];
+  /** Every salary version overlapping the payout bucket that ends this month. */
+  slices: CompensationSlice[];
+  /** YYYY-MM-DD → 0.5 or 1 day of approved unpaid leave. */
+  unpaidLeave: ReadonlyMap<string, number>;
+  manualLopDays: number;
+  adjustments: PayslipAdjustmentInput[];
+  reimbursements: PayslipReimbursementInput[];
+};
+
+export const PAYSLIP_SECTIONS = [
+  "earning",
+  "deduction",
+  "employer_contribution",
+  "reimbursement",
+] as const;
+
+export type PayslipSection = (typeof PAYSLIP_SECTIONS)[number];
+
+export type PayslipItemDraft = {
+  section: PayslipSection;
+  source: "structure" | "adjustment" | "reimbursement";
+  label: string;
+  componentId: string | null;
+  sourceId: string | null;
+  payFrequency: PayFrequency | null;
+  /** Full amount for one payout before proration. Null for adjustments and claims. */
+  monthlyRate: number | null;
+  amount: number;
+  taxable: boolean;
+  sortOrder: number;
+};
+
+export type PayslipNote = { code: string; message: string };
+
+export type PayslipCalcResult =
+  | {
+      ok: true;
+      currency: string;
+      daysInPeriod: number;
+      employedDays: number;
+      unpaidLeaveDays: number;
+      /** YYYY-MM-DD → unpaid leave counted on that day. */
+      unpaidLeaveByDay: Record<string, number>;
+      manualLopDays: number;
+      unassignedDays: number;
+      paidDays: number;
+      monthlyCtc: number;
+      grossEarnings: number;
+      totalDeductions: number;
+      reimbursementTotal: number;
+      employerContributions: number;
+      lopAmount: number;
+      netPay: number;
+      items: PayslipItemDraft[];
+      notes: PayslipNote[];
+    }
+  | { ok: false; code: "not_employed" | "no_compensation" | "currency_mismatch"; message: string };
+
+const DAY_MS = 86_400_000;
+const pad = (n: number) => String(n).padStart(2, "0");
+
+const dayNumber = (iso: string) =>
+  Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / DAY_MS;
+
+const isoFromDayNumber = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
+
+const isoDate = (year: number, month: number, day: number) => `${year}-${pad(month)}-${pad(day)}`;
+
+export const daysInMonth = (year: number, month: number) =>
+  new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/** First and last calendar day of a payroll month. */
+export const payrollPeriod = (year: number, month: number) => ({
+  start: isoDate(year, month, 1),
+  end: isoDate(year, month, daysInMonth(year, month)),
+  days: daysInMonth(year, month),
+});
+
+/** Months a component waits between payouts, counted from the fiscal year start. */
+export const isPayoutMonth = (
+  frequency: PayFrequency,
+  month: number,
+  fiscalYearStartMonth: number,
+) => {
+  const span = PAY_FREQUENCY_MONTHS[frequency];
+  const monthsIntoYear = (month - fiscalYearStartMonth + 12) % 12;
+  return (monthsIntoYear + 1) % span === 0;
+};
+
+/** The months a periodic payout covers, ending with the payroll month. */
+export const payoutWindow = (frequency: PayFrequency, year: number, month: number) => {
+  const span = PAY_FREQUENCY_MONTHS[frequency];
+  const first = new Date(Date.UTC(year, month - span, 1));
+  return {
+    start: isoDate(first.getUTCFullYear(), first.getUTCMonth() + 1, 1),
+    end: payrollPeriod(year, month).end,
+  };
+};
+
+/** The fiscal-year bucket of a periodic component that contains the payroll month. */
+export const payoutBucket = (
+  frequency: PayFrequency,
+  year: number,
+  month: number,
+  fiscalYearStartMonth: number,
+) => {
+  const span = PAY_FREQUENCY_MONTHS[frequency];
+  const monthsIntoYear = (month - fiscalYearStartMonth + 12) % 12;
+  const remaining = span - 1 - (monthsIntoYear % span);
+  const last = new Date(Date.UTC(year, month - 1 + remaining, 1));
+  return payoutWindow(frequency, last.getUTCFullYear(), last.getUTCMonth() + 1);
+};
+
+/** Earliest date any payout this month can depend on. */
+export const earliestPayoutStart = (year: number, month: number) =>
+  payoutWindow("yearly", year, month).start;
+
+const overlapDays = (aStart: string, aEnd: string, bStart: string, bEnd: string) => {
+  const start = Math.max(dayNumber(aStart), dayNumber(bStart));
+  const end = Math.min(dayNumber(aEnd), dayNumber(bEnd));
+  return end >= start ? end - start + 1 : 0;
+};
+
+const sliceCovering = (slices: CompensationSlice[], date: string) => {
+  let match: CompensationSlice | null = null;
+  for (const slice of slices) {
+    if (slice.effectiveFrom > date) continue;
+    if (slice.effectiveTo && slice.effectiveTo < date) continue;
+    if (!match || slice.effectiveFrom > match.effectiveFrom) match = slice;
+  }
+  return match;
+};
+
+/** Sum money in paise so a long list of two-decimal amounts never drifts. */
+const sumMoney = (values: number[]) =>
+  values.reduce((total, value) => total + Math.round(value * 100), 0) / 100;
+
+const formatDays = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+
+const SECTION_ORDER: Record<PayslipSection, number> = {
+  earning: 0,
+  deduction: 1,
+  employer_contribution: 2,
+  reimbursement: 3,
+};
+
+export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => {
+  const period = payrollPeriod(input.year, input.month);
+  const stints: Array<{ from: string | null; to: string | null }> = [
+    ...(input.earlierStints ?? []),
+    { from: input.joinedOn, to: input.lastWorkingDay },
+  ];
+  const employedOn = (date: string, among: typeof stints) =>
+    among.some((stint) => (!stint.from || stint.from <= date) && (!stint.to || date <= stint.to));
+  const datesBetween = (start: string, end: string, among: typeof stints) => {
+    const dates: string[] = [];
+    for (let day = dayNumber(start); day <= dayNumber(end); day += 1) {
+      const date = isoFromDayNumber(day);
+      if (employedOn(date, among)) dates.push(date);
+    }
+    return dates;
+  };
+  const employedDates = datesBetween(period.start, period.end, stints);
+  if (employedDates.length === 0) {
+    return { ok: false, code: "not_employed", message: "Not employed during this month." };
+  }
+
+  const paying = new Set<CompensationSlice>();
+  for (const date of employedDates) {
+    const slice = sliceCovering(input.slices, date);
+    if (slice) paying.add(slice);
+  }
+  const monthSlices = input.slices.filter((slice) => paying.has(slice));
+  if (monthSlices.length === 0) {
+    return {
+      ok: false,
+      code: "no_compensation",
+      message: "No salary is assigned for this month.",
+    };
+  }
+  const currency = monthSlices[0]!.currency;
+  if (monthSlices.some((slice) => slice.currency !== currency)) {
+    return {
+      ok: false,
+      code: "currency_mismatch",
+      message: "Salary versions in this period use different currencies.",
+    };
+  }
+
+  type SliceDays = { covered: number; lop: number; manual: number };
+  const daysBySlice = new Map<string, SliceDays>();
+  const sliceDays = (slice: CompensationSlice) => {
+    let entry = daysBySlice.get(slice.compensationId);
+    if (!entry) {
+      entry = { covered: 0, lop: 0, manual: 0 };
+      daysBySlice.set(slice.compensationId, entry);
+    }
+    return entry;
+  };
+
+  const employedDays = employedDates.length;
+  let unassignedDays = 0;
+  let unpaidLeaveDays = 0;
+  const unpaidLeaveByDay: Record<string, number> = {};
+  for (const date of employedDates) {
+    const slice = sliceCovering(monthSlices, date);
+    if (!slice) {
+      unassignedDays += 1;
+      continue;
+    }
+    const entry = sliceDays(slice);
+    entry.covered += 1;
+    const lop = Math.min(1, Math.max(0, input.unpaidLeave.get(date) ?? 0));
+    entry.lop += lop;
+    unpaidLeaveDays += lop;
+    if (lop > 0) unpaidLeaveByDay[date] = lop;
+  }
+
+  // Hand-entered loss of pay comes off the most recent salary version first.
+  const requestedManual = Math.max(0, input.manualLopDays);
+  let manualLeft = requestedManual;
+  const newestFirst = [...monthSlices].sort((a, b) =>
+    b.effectiveFrom.localeCompare(a.effectiveFrom),
+  );
+  for (const slice of newestFirst) {
+    if (manualLeft <= 0) break;
+    const entry = daysBySlice.get(slice.compensationId);
+    if (!entry) continue;
+    const take = Math.min(manualLeft, entry.covered - entry.lop);
+    entry.manual += take;
+    manualLeft -= take;
+  }
+  const manualLopDays = requestedManual - manualLeft;
+  const paidDays = employedDays - unassignedDays - unpaidLeaveDays - manualLopDays;
+
+  const latest = newestFirst[0]!;
+  type Accumulated = {
+    section: PayslipSection;
+    label: string;
+    componentId: string;
+    payFrequency: PayFrequency;
+    monthlyRate: number;
+    amount: number;
+    taxable: boolean;
+    sortOrder: number;
+    rateFrom: string;
+  };
+  const lines = new Map<string, Accumulated>();
+  const accumulate = (
+    slice: CompensationSlice,
+    line: CompensationSliceLine,
+    frequency: PayFrequency,
+    rate: number,
+    amount: number,
+  ) => {
+    const key = `${line.componentType}:${line.componentId}`;
+    const existing = lines.get(key);
+    if (!existing) {
+      lines.set(key, {
+        section: line.componentType,
+        label: line.name,
+        componentId: line.componentId,
+        payFrequency: frequency,
+        monthlyRate: rate,
+        amount,
+        taxable: line.taxable,
+        sortOrder: line.sortOrder,
+        rateFrom: slice.effectiveFrom,
+      });
+      return;
+    }
+    existing.amount += amount;
+    if (slice.effectiveFrom >= existing.rateFrom) {
+      existing.label = line.name;
+      existing.monthlyRate = rate;
+      existing.taxable = line.taxable;
+      existing.sortOrder = line.sortOrder;
+      existing.rateFrom = slice.effectiveFrom;
+    }
+  };
+
+  let lopAmount = 0;
+  for (const slice of monthSlices) {
+    const days = daysBySlice.get(slice.compensationId);
+    if (!days) continue;
+    const paid = days.covered - days.lop - days.manual;
+    const lost = days.lop + days.manual;
+    for (const line of slice.lines) {
+      if (asPayFrequency(line.payFrequency) !== "monthly") continue;
+      const rate = line.annualAmount / 12;
+      accumulate(slice, line, "monthly", rate, (rate * paid) / period.days);
+      if (line.componentType === "earning") lopAmount += (rate * lost) / period.days;
+    }
+  }
+
+  const endsThisMonth = (stint: { to: string | null }) =>
+    Boolean(stint.to && stint.to >= period.start && stint.to <= period.end);
+  const leavingThisMonth = stints.some(endsThisMonth);
+  // A stint's periodic share is settled in the month it ends, so a payout month
+  // only counts stints still running into it.
+  const unsettled = stints.filter((stint) => !stint.to || stint.to >= period.start);
+  const sameCurrency = input.slices.filter((slice) => slice.currency === currency);
+  const periodicPaid: string[] = [];
+  const periodicAccrued: string[] = [];
+  let otherCurrencyDays = false;
+  for (const frequency of ["quarterly", "half_yearly", "yearly"] as const) {
+    const payoutMonth = isPayoutMonth(frequency, input.month, input.fiscalYearStartMonth);
+    if (!payoutMonth && !leavingThisMonth) continue;
+    const bucket = payoutBucket(frequency, input.year, input.month, input.fiscalYearStartMonth);
+    const counted = payoutMonth ? unsettled : stints.filter(endsThisMonth);
+    const bucketDates = datesBetween(bucket.start, bucket.end, counted);
+    if (bucketDates.length === 0) continue;
+    const bucketDays = overlapDays(bucket.start, bucket.end, bucket.start, bucket.end);
+    const perYear = 12 / PAY_FREQUENCY_MONTHS[frequency];
+    // One version pays each day, so an older version left open never doubles up.
+    const coveredDays = new Map<CompensationSlice, number>();
+    for (const date of bucketDates) {
+      const slice = sliceCovering(input.slices, date);
+      if (!slice) continue;
+      if (slice.currency !== currency) {
+        otherCurrencyDays = true;
+        continue;
+      }
+      coveredDays.set(slice, (coveredDays.get(slice) ?? 0) + 1);
+    }
+    for (const slice of sameCurrency) {
+      const days = coveredDays.get(slice) ?? 0;
+      if (days === 0) continue;
+      for (const line of slice.lines) {
+        if (asPayFrequency(line.payFrequency) !== frequency) continue;
+        const rate = line.annualAmount / perYear;
+        accumulate(slice, line, frequency, rate, (rate * days) / bucketDays);
+        const names = payoutMonth ? periodicPaid : periodicAccrued;
+        if (!names.includes(line.name)) names.push(line.name);
+      }
+    }
+  }
+
+  const items: PayslipItemDraft[] = [...lines.values()].map((line) => ({
+    section: line.section,
+    source: "structure",
+    label: line.label,
+    componentId: line.componentId,
+    sourceId: null,
+    payFrequency: line.payFrequency,
+    monthlyRate: roundMoney(line.monthlyRate),
+    amount: roundMoney(line.amount),
+    taxable: line.taxable,
+    sortOrder: line.sortOrder,
+  }));
+
+  input.adjustments.forEach((adjustment, index) => {
+    items.push({
+      section: adjustment.kind,
+      source: "adjustment",
+      label: adjustment.label,
+      componentId: null,
+      sourceId: adjustment.id,
+      payFrequency: null,
+      monthlyRate: null,
+      amount: roundMoney(adjustment.amount),
+      taxable: adjustment.kind === "earning" ? adjustment.taxable : false,
+      sortOrder: 10_000 + index,
+    });
+  });
+  input.reimbursements.forEach((claim, index) => {
+    items.push({
+      section: "reimbursement",
+      source: "reimbursement",
+      label: claim.label,
+      componentId: null,
+      sourceId: claim.claimId,
+      payFrequency: null,
+      monthlyRate: null,
+      amount: roundMoney(claim.amount),
+      taxable: claim.taxable,
+      sortOrder: 20_000 + index,
+    });
+  });
+
+  items.sort(
+    (a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section] || a.sortOrder - b.sortOrder,
+  );
+  items.forEach((item, index) => {
+    item.sortOrder = index;
+  });
+
+  const total = (section: PayslipSection) =>
+    sumMoney(items.filter((item) => item.section === section).map((item) => item.amount));
+  const grossEarnings = total("earning");
+  const totalDeductions = total("deduction");
+  const employerContributions = total("employer_contribution");
+  const reimbursementTotal = total("reimbursement");
+  const netPay = sumMoney([grossEarnings, reimbursementTotal, -totalDeductions]);
+
+  const notes: PayslipNote[] = [];
+  stints.forEach((stint, index) => {
+    if (stint.from && stint.from > period.start && stint.from <= period.end) {
+      notes.push({
+        code: "joined_mid_month",
+        message: `${index === 0 ? "Joined" : "Rejoined"} on ${stint.from}; pay is prorated.`,
+      });
+    }
+    if (stint.to && stint.to >= period.start && stint.to < period.end) {
+      notes.push({
+        code: "left_mid_month",
+        message: `Last working day ${stint.to}; pay is prorated.`,
+      });
+    }
+  });
+  if (monthSlices.length > 1) {
+    notes.push({
+      code: "revised_mid_month",
+      message: `Salary changed on ${latest.effectiveFrom}; each version is paid for the days it covers.`,
+    });
+  }
+  if (unassignedDays > 0) {
+    notes.push({
+      code: "unassigned_days",
+      message: `${formatDays(unassignedDays)} day(s) had no salary assigned and are unpaid.`,
+    });
+  }
+  if (unpaidLeaveDays > 0) {
+    notes.push({
+      code: "unpaid_leave",
+      message: `${formatDays(unpaidLeaveDays)} day(s) of approved unpaid leave.`,
+    });
+  }
+  if (manualLopDays < requestedManual) {
+    notes.push({
+      code: "manual_lop_capped",
+      message: `Only ${formatDays(manualLopDays)} of ${formatDays(requestedManual)} extra loss-of-pay day(s) could be applied.`,
+    });
+  }
+  if (periodicPaid.length > 0) {
+    notes.push({
+      code: "periodic_payout",
+      message: `Includes periodic payout: ${periodicPaid.join(", ")}.`,
+    });
+  }
+  if (periodicAccrued.length > 0) {
+    notes.push({
+      code: "periodic_final_share",
+      message: `Includes the share earned up to the last working day of: ${periodicAccrued.join(", ")}.`,
+    });
+  }
+  if (otherCurrencyDays) {
+    notes.push({
+      code: "periodic_other_currency",
+      message: `Days paid in another currency are left out of periodic payouts in ${currency}.`,
+    });
+  }
+  if (netPay < 0) {
+    notes.push({
+      code: "negative_net_pay",
+      message: "Deductions exceed earnings. Net pay is negative and cannot be finalized.",
+    });
+  }
+
+  return {
+    ok: true,
+    currency,
+    daysInPeriod: period.days,
+    employedDays,
+    unpaidLeaveDays,
+    unpaidLeaveByDay,
+    manualLopDays,
+    unassignedDays,
+    paidDays,
+    monthlyCtc: roundMoney(latest.annualCtc / 12),
+    grossEarnings,
+    totalDeductions,
+    reimbursementTotal,
+    employerContributions,
+    lopAmount: roundMoney(lopAmount),
+    netPay,
+    items,
+    notes,
+  };
+};
