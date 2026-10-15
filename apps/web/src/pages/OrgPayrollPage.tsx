@@ -587,7 +587,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
           </div>
         ) : (
           <div className="payrun-table-wrap">
-            <table className="payrun-table">
+            <table className="payrun-table data-table">
               <thead>
                 <tr>
                   <th>Month</th>
@@ -859,7 +859,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
       ) : null}
 
       <div className="payrun-table-wrap">
-        <table className="payrun-table">
+        <table className="payrun-table data-table">
           <thead>
             <tr>
               {canEdit ? (

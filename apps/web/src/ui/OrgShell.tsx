@@ -677,6 +677,23 @@ export default function OrgShell({
             </div>
           ))}
         </nav>
+        <div className="workspace-nav-foot">
+          <button
+            type="button"
+            className="workspace-signout"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={() =>
+              go("/login", () => {
+                logout();
+                navigate("/login", { replace: true });
+              })
+            }
+          >
+            <LogOut size={15} strokeWidth={2.1} aria-hidden />
+            <span>Sign out</span>
+          </button>
+        </div>
       </aside>
 
       <div className="workspace-frame">
@@ -742,23 +759,9 @@ export default function OrgShell({
                       }
                     }}
                   >
-                    Profile
+                    My Profile
                   </NavLink>
                 ) : null}
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="is-signout"
-                  onClick={() =>
-                    go("/login", () => {
-                      logout();
-                      navigate("/login", { replace: true });
-                    })
-                  }
-                >
-                  <LogOut size={14} strokeWidth={2.1} />
-                  Sign out
-                </button>
               </div>
             </div>
           </div>
