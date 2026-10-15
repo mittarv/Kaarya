@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  Search,
   Shield,
   UserPlus,
   Users,
@@ -13,12 +14,19 @@ import {
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
+import { shortDisplayName } from "../lib/display-name";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import { rewriteNavRoute } from "../lib/org-routes";
-import type { AdminOverview, OrgSetupProgress, Workspace } from "../lib/types";
+import type {
+  AdminOverview,
+  AuditEvent,
+  AuditListResponse,
+  OrgSetupProgress,
+  Workspace,
+} from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 
@@ -84,14 +92,29 @@ const welcomeDate = (value: Date) =>
     year: "numeric",
   });
 
+const formatActivityTime = (iso: string) => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (date.toDateString() === now.toDateString()) return time;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return `Yesterday, ${time}`;
+  return formatDmy(date);
+};
+
 export default function OrgOverviewPage({ workspace }: { workspace: Workspace }) {
   const { showError } = useAppSnackbar();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
   const permissions = workspace.permissions || [];
   const isOrgAdmin = workspace.role === "org_admin";
   const seesSetup = isOrgAdmin && canSeeSetup(permissions);
+  const canViewAudit = permissions.includes("audit.view");
   const orgRoute = (href?: string) => (href && slug ? rewriteNavRoute(slug, href) : href);
   const [data, setData] = useState<AdminOverview | null>(null);
+  const [activity, setActivity] = useState<AuditEvent[]>([]);
+  const [activityQuery, setActivityQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
@@ -106,12 +129,24 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     try {
       const body = await api<{ success: true; data: AdminOverview }>("/api/org/dashboard/overview");
       setData(body.data);
+      if (canViewAudit) {
+        try {
+          const logs = await api<{ success: true; data: AuditListResponse }>(
+            "/api/org/audit-logs?page=1&pageSize=8",
+          );
+          setActivity(logs.data.items);
+        } catch {
+          setActivity([]);
+        }
+      } else {
+        setActivity([]);
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Unable to load dashboard data.");
     } finally {
       setLoading(false);
     }
-  }, [showError]);
+  }, [canViewAudit, showError]);
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -158,6 +193,38 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     [incompleteSteps, dismissedReminders],
   );
   const showSetupCard = setupInProgress && visibleReminderSteps.length > 0;
+  const activityCard = data?.cards.activityLogs.available ? data.cards.activityLogs : null;
+  const canSeeActivity =
+    permissions.includes("company.manage") ||
+    permissions.includes("roles.manage") ||
+    permissions.includes("structure.manage") ||
+    permissions.includes("structure.view") ||
+    permissions.includes("people.edit");
+  const showActivity = Boolean(activityCard) || (loading && canSeeActivity);
+  const visibleActivity = useMemo(() => {
+    const needle = activityQuery.trim().toLowerCase();
+    const rows =
+      activity.length > 0
+        ? activity
+        : activityCard?.latest
+          ? [
+              {
+                id: "latest",
+                actorName: activityCard.latest.performedBy,
+                action: activityCard.latest.action,
+                description: activityCard.latest.summary,
+                createdAt: activityCard.latest.timestamp,
+              } as AuditEvent,
+            ]
+          : [];
+    return needle
+      ? rows.filter((row) =>
+          [row.actorName, row.description, row.action].some((value) =>
+            (value || "").toLowerCase().includes(needle),
+          ),
+        )
+      : rows;
+  }, [activity, activityCard, activityQuery]);
 
   const dismissReminder = (stepId: string) => {
     setDismissedReminders((current) => {
@@ -180,14 +247,10 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const joinersCard = cards?.newJoiners?.available ? cards.newJoiners : null;
 
   const canSeeUsers = permissions.includes("people.read");
-  const canSeeLeave =
-    canSeeUsers ||
-    permissions.includes("leave.approve") ||
-    permissions.includes("leave.edit") ||
-    permissions.includes("attendance.approve");
+  const canSeeLeave = canSeeUsers || permissions.includes("leave.approve");
   const canSeeApprovals =
     permissions.includes("leave.approve") || permissions.includes("attendance.approve");
-  const canSeeOnboarding = canSeeUsers || permissions.includes("people.invite");
+  const canSeeOnboarding = permissions.includes("people.invite");
 
   const showUsersCard = Boolean(users) || (loading && canSeeUsers);
   const showLeaveCard = Boolean(leaveCard) || (loading && canSeeLeave);
@@ -383,7 +446,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                           <div className="overview-onboard-progress">
                             <span className="overview-progress-track" aria-hidden>
                               <span
-                                style={{ width: `${Math.min(100, Math.max(person.progress, 8))}%` }}
+                                style={{ width: `${Math.min(100, Math.max(person.progress, 0))}%` }}
                               />
                             </span>
                             <span className="overview-onboard-status">{person.status}</span>
@@ -500,6 +563,61 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
               </div>
             </article>
           ) : null}
+        </section>
+      ) : null}
+
+      {showActivity ? (
+        <section className="overview-split">
+          <article className="overview-panel overview-activity-panel">
+            <div className="overview-panel-head">
+              <div>
+                <h2>Recent activity</h2>
+                <p className="overview-panel-subtitle">Latest updates across the system</p>
+              </div>
+              {canViewAudit ? (
+                <Link className="overview-view-all" to={orgPath(slug, "audit")}>
+                  All activity <ArrowRight size={14} aria-hidden />
+                </Link>
+              ) : null}
+            </div>
+            {canViewAudit || activityCard ? (
+              <label className="overview-search">
+                <Search size={16} aria-hidden />
+                <span className="sr-only">Search activity</span>
+                <input
+                  value={activityQuery}
+                  onChange={(event) => setActivityQuery(event.target.value)}
+                  placeholder="Search activity..."
+                />
+              </label>
+            ) : null}
+            {loading ? (
+              <LoadingMark label="Loading activity" />
+            ) : visibleActivity.length ? (
+              <ul className="overview-activity overview-activity-list">
+                {visibleActivity.map((row) => (
+                  <li key={row.id} className="overview-activity-item">
+                    <div className="overview-activity-item-main">
+                      <span className="overview-activity-avatar" aria-hidden>
+                        {initialsFromName(row.actorName || "User")}
+                      </span>
+                      <p className="overview-activity-desc">
+                        {row.description ||
+                          `${shortDisplayName(row.actorName)} ${row.action?.replace(/[._]/g, " ") || "updated a record"}`}
+                      </p>
+                    </div>
+                    <time className="overview-activity-time" dateTime={row.createdAt}>
+                      {formatActivityTime(row.createdAt)}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint">
+                {activityQuery.trim() ? "No matching activity." : "No recent activity."}
+              </p>
+            )}
+          </article>
         </section>
       ) : null}
     </div>

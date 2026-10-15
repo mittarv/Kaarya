@@ -1,6 +1,12 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
+import {
+  monthStartInTimeZone,
+  startOfDayInTimeZone,
+  todayInTimeZone,
+  toDate,
+} from "../../lib/date-only.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
@@ -13,15 +19,11 @@ import {
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { parseDraft, roleLabel } from "../employees/provision.js";
+import { overviewPermissionVisibility } from "./dashboard-overview.js";
 
 const dashboardRouter = Router();
 const dashboardView = [requireAuth, requirePermission("dashboard.view")] as const;
-
-const startOfUtcDay = (now = new Date()) => {
-  const start = new Date(now);
-  start.setUTCHours(0, 0, 0, 0);
-  return start;
-};
+const DEFAULT_TIMEZONE = "Asia/Kolkata";
 
 const has = (granted: Set<string>, permission: string) => granted.has(permission);
 
@@ -69,16 +71,13 @@ const activitySummary = (row: {
 const personName = (first?: string | null, last?: string | null, fallback = "Employee") =>
   `${first ?? ""} ${last ?? ""}`.trim() || fallback;
 
-const calendarDate = (value: Date) =>
-  new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()));
-
 const onboardingLabel = (input: {
   kind: "invite" | "member";
   documentsCount: number;
   progress: number;
 }) => {
   if (input.kind === "invite") {
-    return { label: "Setup in Progress", progress: Math.max(input.progress, 28) };
+    return { label: "Setup in Progress", progress: input.progress };
   }
   if (input.documentsCount === 0 && input.progress >= 60) {
     return { label: "Documents Pending", progress: input.progress };
@@ -89,7 +88,19 @@ const onboardingLabel = (input: {
 dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
   const granted = new Set(req.permissions ?? []);
-  const todayStart = startOfUtcDay();
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: {
+      timezone: true,
+      onboardingComplete: true,
+      googleLoginEnabled: true,
+      googleClientId: true,
+    },
+  });
+  const timeZone = org?.timezone?.trim() || DEFAULT_TIMEZONE;
+  const now = new Date();
+  const todayStart = startOfDayInTimeZone(todayInTimeZone(timeZone, now), timeZone);
+  const monthStart = monthStartInTimeZone(timeZone, now);
 
   const canUsers = has(granted, "people.read");
   const canPendingAdmin =
@@ -152,7 +163,6 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     : [[], []];
 
   const [
-    org,
     membershipCounts,
     addedThisMonth,
     todayActivityCount,
@@ -163,14 +173,6 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     pendingRegs,
     pendingCompOff,
   ] = await Promise.all([
-    prisma.organization.findUnique({
-      where: { id: organizationId },
-      select: {
-        onboardingComplete: true,
-        googleLoginEnabled: true,
-        googleClientId: true,
-      },
-    }),
     canUsers
       ? prisma.membership.groupBy({
           by: ["employmentStatus"],
@@ -183,7 +185,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           where: {
             ...employedWhere,
             createdAt: {
-              gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+              gte: monthStart.instant,
             },
           },
         })
@@ -268,11 +270,11 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   const totalUsers = active + onLeave;
 
   const canPeople = canUsers;
-  const canLeaveToday = canUsers || canApproveLeave;
-  const canOnboarding = canUsers || has(granted, "people.invite");
-  const localNow = new Date();
-  const todayDate = calendarDate(localNow);
-  const monthStart = new Date(Date.UTC(localNow.getFullYear(), localNow.getMonth(), 1));
+  const overviewVisibility = overviewPermissionVisibility(granted);
+  const canLeaveToday = overviewVisibility.leave;
+  const canOnboarding = overviewVisibility.onboarding;
+  const localNow = now;
+  const todayDate = toDate(todayInTimeZone(timeZone, localNow));
   const rosterWhere: Prisma.MembershipWhereInput = {
     ...employedWhere,
     employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
@@ -302,7 +304,14 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             status: "approved",
             startDate: { lte: todayDate },
             endDate: { gte: todayDate },
-            ...(canUsers ? { membership: rosterWhere } : pendingMembershipFilter(leaveScopeIds)),
+            ...(canUsers
+              ? { membership: rosterWhere }
+              : {
+                  membership: {
+                    employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
+                  },
+                  ...pendingMembershipFilter(leaveScopeIds),
+                }),
           },
           distinct: ["membershipId"],
           select: { membershipId: true },
@@ -333,8 +342,8 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           where: {
             ...rosterWhere,
             OR: [
-              { joinedOn: { gte: monthStart } },
-              { joinedOn: null, createdAt: { gte: monthStart } },
+              { joinedOn: { gte: toDate(monthStart.date) } },
+              { joinedOn: null, createdAt: { gte: monthStart.instant } },
             ],
           },
         })
@@ -344,8 +353,8 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           where: {
             ...rosterWhere,
             OR: [
-              { joinedOn: { gte: monthStart } },
-              { joinedOn: null, createdAt: { gte: monthStart } },
+              { joinedOn: { gte: toDate(monthStart.date) } },
+              { joinedOn: null, createdAt: { gte: monthStart.instant } },
             ],
           },
           orderBy: [{ joinedOn: "desc" }, { createdAt: "desc" }],
