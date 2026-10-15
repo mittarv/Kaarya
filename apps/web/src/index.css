@@ -16647,6 +16647,37 @@ html[data-theme="dark"] .overview-action-desc {
   margin-bottom: var(--gap);
 }
 
+.overview-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--danger, #b42318) 26%, var(--line));
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--danger, #b42318) 5%, var(--surface));
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.overview-load-error button {
+  flex: 0 0 auto;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--primary);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .overview-load-error {
+    align-items: flex-start;
+  }
+}
+
 @media (max-width: 1200px) {
   .overview-lower,
   .overview-split {
