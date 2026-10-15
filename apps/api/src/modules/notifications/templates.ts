@@ -185,6 +185,16 @@ export const mailTemplates = {
       ui.code(vars.code) +
       ui.note("If you did not request this code, you can ignore this email."),
   }),
+  finalPayslip: (vars: MailVars, ui: MailUi): MailContent => ({
+    subject: `Your final payslip for ${vars.periodLabel} · ${vars.orgName}`,
+    title: "Your final payslip",
+    body:
+      ui.p(`Hi ${vars.firstName},`) +
+      ui.p(
+        `Your payslip for ${ui.strong(vars.periodLabel)} from ${vars.orgName} is attached as a PDF. Keep it for your records, since you may no longer be able to sign in to download it.`,
+      ) +
+      ui.note("Reply to your HR team if anything on it looks wrong."),
+  }),
   notification: (vars: MailVars, ui: MailUi): MailContent => ({
     subject: vars.subject,
     title: vars.heading,

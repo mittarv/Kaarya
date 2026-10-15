@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import { ChevronRight, Download, FileText, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Download, FileText, RefreshCw, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
@@ -32,6 +32,8 @@ export default function OrgMyPayslipsPage() {
   const [year, setYear] = useState<number | null>(null);
   const [slip, setSlip] = useState<PayslipDetail | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
   const ticket = useRef(0);
 
   const load = useCallback(
@@ -42,9 +44,11 @@ export default function OrgMyPayslipsPage() {
         );
         setData(res.data);
         setYear(res.data.year);
+        setLoadError(null);
       } catch (err) {
-        showError(err instanceof Error ? err.message : "Could not load payslips.");
-        setData((current) => current ?? { years: [], year: null, payslips: [] });
+        const message = err instanceof Error ? err.message : "Could not load payslips.";
+        showError(message);
+        setLoadError(message);
       }
     },
     [showError],
@@ -91,14 +95,33 @@ export default function OrgMyPayslipsPage() {
   };
 
   const download = async (id: string) => {
+    if (downloading) return;
+    setDownloading(id);
     try {
       await downloadFromApi(`/api/org/me/payslips/${id}/pdf`, "payslip.pdf");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not download payslip.");
+    } finally {
+      setDownloading(null);
     }
   };
 
-  if (!data) return <LoadingMark label="Loading payslips" />;
+  if (!data) {
+    return loadError ? (
+      <div className="payrun-page">
+        <div className="payrun-empty">
+          <AlertTriangle size={28} aria-hidden />
+          <h3>Payslips could not be loaded</h3>
+          <p>{loadError}</p>
+          <Button variant="ghost" onClick={() => void load(null)}>
+            <RefreshCw size={15} aria-hidden /> Try again
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <LoadingMark label="Loading payslips" />
+    );
+  }
 
   return (
     <div className="payrun-page">
@@ -157,6 +180,7 @@ export default function OrgMyPayslipsPage() {
                       type="button"
                       className="payrun-icon-btn"
                       onClick={() => void download(row.id)}
+                      disabled={downloading === row.id}
                       aria-label={`Download ${row.period.label} payslip`}
                       title="Download PDF"
                     >
@@ -191,7 +215,10 @@ export default function OrgMyPayslipsPage() {
                     <span>{slip.period.label}</span>
                   </div>
                   <div className="payrun-drawer-actions">
-                    <Button onClick={() => void download(slip.id)}>
+                    <Button
+                      onClick={() => void download(slip.id)}
+                      disabled={downloading === slip.id}
+                    >
                       <Download size={15} aria-hidden /> Download PDF
                     </Button>
                     <button

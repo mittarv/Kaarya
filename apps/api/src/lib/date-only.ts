@@ -12,6 +12,24 @@ export const todayInTimeZone = (timeZone: string, now: Date = new Date()) =>
     day: "2-digit",
   }).format(now);
 
+const offsetMinutes = (timeZone: string, at: Date) => {
+  const label =
+    new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
+      .formatToParts(at)
+      .find((part) => part.type === "timeZoneName")?.value ?? "GMT";
+  const match = /GMT([+-])(\d{2}):?(\d{2})?/.exec(label);
+  if (!match) return 0;
+  return (match[1] === "-" ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3] ?? 0));
+};
+
+/** The last millisecond of a YYYY-MM-DD calendar day in an IANA timezone. */
+export const endOfDayInTimeZone = (date: string, timeZone: string) => {
+  const nextMidnightUtc = Date.parse(`${date}T00:00:00.000Z`) + 86_400_000;
+  const guess = nextMidnightUtc - offsetMinutes(timeZone, new Date(nextMidnightUtc)) * 60_000;
+  const exact = nextMidnightUtc - offsetMinutes(timeZone, new Date(guess)) * 60_000;
+  return new Date(exact - 1);
+};
+
 export const looksMaskedValue = (value: unknown) =>
   typeof value === "string" && value.includes("*");
 

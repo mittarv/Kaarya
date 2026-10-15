@@ -5,6 +5,7 @@ import { amountInWords } from "./amount-in-words.js";
 import { renderPayslipPdf } from "./payslip-pdf.js";
 import {
   payslipCompany,
+  payslipFrozen,
   payslipIdentity,
   serializePayslipDetail,
   type PayslipDetail,
@@ -57,12 +58,15 @@ export const loadPayslipDetail = async (
   });
   if (!row) return null;
   const policies = viewer.self ? [] : await loadFieldPolicies(viewer.organizationId);
+  // Finalized and published payslips read what was frozen then; drafts and older
+  // payslips without a snapshot read the live profile and company.
+  const frozen = payslipFrozen(row.employee);
   const detail = serializePayslipDetail(row, {
-    identity: payslipIdentity(row.membership.profile, {
+    identity: payslipIdentity(frozen?.identity ?? row.membership.profile, {
       policies,
       reveal: viewer.self || viewer.reveal,
     }),
-    company: payslipCompany(row.entity),
+    company: frozen?.company ?? payslipCompany(row.entity),
   });
   return { ...detail, netPayInWords: amountInWords(detail.netPay, detail.currency) };
 };

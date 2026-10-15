@@ -1137,6 +1137,13 @@ employeesRouter.patch(
       res.status(404).json({ success: false, message: "Pending invite not found." });
       return;
     }
+    if (parsed.data.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS) {
+      res.status(400).json({
+        success: false,
+        message: "Someone who has not joined yet cannot be marked as exited. Revoke the invite.",
+      });
+      return;
+    }
 
     let roleSlug = invite.roleSlug;
     if (parsed.data.roleSlug && parsed.data.roleSlug !== invite.roleSlug) {
@@ -1529,6 +1536,30 @@ employeesRouter.post(
       return;
     }
 
+    const rejoinedOnRaw =
+      req.body && typeof req.body === "object"
+        ? (req.body as { rejoinedOn?: unknown }).rejoinedOn
+        : null;
+    const rejoinedOnIso = typeof rejoinedOnRaw === "string" ? rejoinedOnRaw.trim() : "";
+    if (!isValidIsoDate(rejoinedOnIso)) {
+      res.status(400).json({
+        success: false,
+        message: "Enter the date they rejoin. Pay starts from this date.",
+      });
+      return;
+    }
+    const previousLastDay = membership.lastWorkingDay
+      ? membership.lastWorkingDay.toISOString().slice(0, 10)
+      : null;
+    if (previousLastDay && rejoinedOnIso <= previousLastDay) {
+      res.status(400).json({
+        success: false,
+        message: `The rejoining date must be after their last working day (${previousLastDay}).`,
+      });
+      return;
+    }
+    const rejoinedOn = toDate(rejoinedOnIso);
+
     const access = await ensureMemberAccessible(req, res, membership, "people.edit");
     if (!access) {
       return;
@@ -1538,6 +1569,7 @@ employeesRouter.post(
       employmentStatus: membership.employmentStatus,
       lastWorkingDay: membership.lastWorkingDay,
       offboardNote: membership.offboardNote,
+      rejoinedOn: membership.rejoinedOn,
     };
     await prisma.membership.update({
       where: { id: membership.id },
@@ -1545,6 +1577,7 @@ employeesRouter.post(
         employmentStatus: "active",
         lastWorkingDay: null,
         offboardNote: null,
+        rejoinedOn,
       },
     });
 
@@ -1557,15 +1590,19 @@ employeesRouter.post(
       entityId: membership.id,
       feature: "employee_records",
       description: `Returned ${actorDisplayName(membership.user) || "an employee"} to the active roster.`,
-      changedFields: ["employmentStatus", "lastWorkingDay", "offboardNote"],
+      changedFields: ["employmentStatus", "lastWorkingDay", "offboardNote", "rejoinedOn"],
       previousValues: {
         employmentStatus: before.employmentStatus,
-        lastWorkingDay: before.lastWorkingDay
-          ? before.lastWorkingDay.toISOString().slice(0, 10)
-          : null,
+        lastWorkingDay: previousLastDay,
         offboardNote: before.offboardNote,
+        rejoinedOn: before.rejoinedOn ? before.rejoinedOn.toISOString().slice(0, 10) : null,
       },
-      updatedValues: { employmentStatus: "active", lastWorkingDay: null, offboardNote: null },
+      updatedValues: {
+        employmentStatus: "active",
+        lastWorkingDay: null,
+        offboardNote: null,
+        rejoinedOn: rejoinedOnIso,
+      },
     });
 
     const [modules, departmentTools, policies, customFields] = await Promise.all([
@@ -1584,6 +1621,7 @@ employeesRouter.post(
           employmentStatus: "active",
           lastWorkingDay: null,
           offboardNote: null,
+          rejoinedOn,
         },
         modules,
         departmentTools,
@@ -1788,6 +1826,28 @@ employeesRouter.patch(
     if (!membership) {
       res.status(404).json({ success: false, message: "Person not found." });
       return;
+    }
+
+    // Exits carry a last working day that payroll and access depend on, and
+    // rehires need a rejoining date, so both go through their own flows.
+    const statusChange = parsed.data.employmentStatus;
+    if (statusChange !== undefined && statusChange !== membership.employmentStatus) {
+      if (statusChange === DEACTIVATED_EMPLOYMENT_STATUS) {
+        res.status(409).json({
+          success: false,
+          code: "offboard_use_exit_case",
+          message: "Mark someone as exited from Exit Management so their last working day is set.",
+        });
+        return;
+      }
+      if (membership.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS) {
+        res.status(409).json({
+          success: false,
+          code: "reactivate_required",
+          message: "Use Reactivate to bring back someone who has exited.",
+        });
+        return;
+      }
     }
 
     if (

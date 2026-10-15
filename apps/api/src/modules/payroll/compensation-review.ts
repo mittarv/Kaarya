@@ -36,12 +36,13 @@ export type RevisionPlan =
       /** Close current immediately (status → historical). */
       closeCurrentId: string | null;
       /**
-       * When scheduling a future version, bound the still-current row's
-       * effectiveTo to the day before D so date ranges do not stay open-ended.
-       * Status stays `current` until promoteDueCompensations runs on/after D.
+       * When scheduling a future version, bound the version it follows (the latest
+       * scheduled one that stays, else the current one) to the day before D, so
+       * two versions never claim the same day. Statuses change only when
+       * promoteDueCompensations runs on/after D.
        */
-      boundCurrentId: string | null;
-      boundCurrentEffectiveTo: Date | null;
+      boundPreviousId: string | null;
+      boundPreviousEffectiveTo: Date | null;
       removeScheduledIds: string[];
     };
 
@@ -64,18 +65,22 @@ export const planCompensationRevision = (
   }
 
   const isFuture = effectiveFrom.getTime() > today.getTime();
+  const removeScheduled = versions.filter(
+    (row) => row.status === "scheduled" && row.effectiveFrom.getTime() >= effectiveFrom.getTime(),
+  );
+  const keptScheduled = versions
+    .filter(
+      (row) => row.status === "scheduled" && row.effectiveFrom.getTime() < effectiveFrom.getTime(),
+    )
+    .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
+  const previous = isFuture ? (keptScheduled[0] ?? current) : null;
   return {
     ok: true,
     status: isFuture ? "scheduled" : "current",
     supersedesId: current?.id ?? null,
     closeCurrentId: current && !isFuture ? current.id : null,
-    boundCurrentId: current && isFuture ? current.id : null,
-    boundCurrentEffectiveTo: current && isFuture ? addDays(effectiveFrom, -1) : null,
-    removeScheduledIds: versions
-      .filter(
-        (row) =>
-          row.status === "scheduled" && row.effectiveFrom.getTime() >= effectiveFrom.getTime(),
-      )
-      .map((row) => row.id),
+    boundPreviousId: previous?.id ?? null,
+    boundPreviousEffectiveTo: previous ? addDays(effectiveFrom, -1) : null,
+    removeScheduledIds: removeScheduled.map((row) => row.id),
   };
 };

@@ -12,6 +12,7 @@ import {
   Clock3,
   Timer,
   FileText,
+  Trophy,
   Fingerprint,
   Gauge,
   HandCoins,
@@ -36,6 +37,7 @@ import {
   hasReimbursementOpsAccess,
   hasSalaryAccess,
 } from "../lib/finance-access";
+import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
 import { logout, readUser } from "../lib/auth";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
@@ -53,6 +55,9 @@ type Props = {
   permissions?: string[];
   /** False for an admin who has not onboarded as an employee. */
   isEmployed?: boolean;
+  /** Whether the Rewards & Recognition module is turned on for this organization. */
+  rewardsEnabled?: boolean;
+  payrollEnabled?: boolean;
   orgBase?: string;
   profilePath?: string;
   onNavigate?: (to: string) => boolean;
@@ -99,6 +104,8 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   compensation: Banknote,
   my_reimbursement: Receipt,
   my_payslips: FileText,
+  rewards: Trophy,
+  rewards_admin: Trophy,
   exit: LogOut,
   requests: LifeBuoy,
   overview: Gauge,
@@ -143,7 +150,13 @@ const group = (
   return { kind: "group", id, label, to, children: visible };
 };
 
-const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true): NavBlock[] => {
+const buildSidebar = (
+  orgBase: string,
+  permissions: string[],
+  isEmployed = true,
+  rewardsEnabled = false,
+  payrollEnabled = false,
+): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
@@ -183,11 +196,15 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
     payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
   }
-  if (isEmployed && allows(permissions, "payslip.self.view")) {
+  if (isEmployed && payrollEnabled && allows(permissions, "payslip.self.view")) {
     payChildren.push(link("my_payslips", "My Payslips", path("payslips")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (isEmployed && payGroup) mySpace.push(payGroup);
+
+  if (isEmployed && rewardsEnabled && canParticipateInRewards(permissions)) {
+    mySpace.push(link("rewards", "Rewards & Recognition", path("rewards")));
+  }
 
   const requestChildren: NavItem[] = [];
   const requests = group("requests", "My Requests & Helpdesk", requestChildren);
@@ -233,6 +250,9 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
       link("management_policies", "Policies", `${path("knowledge")}?view=admin`),
     );
   }
+  if (rewardsEnabled && hasRewardsAdminAccess(permissions)) {
+    workforceChildren.push(link("rewards_admin", "Rewards & Recognition", path("rewards-admin")));
+  }
   const workforce = group("management", "Management", workforceChildren);
   if (workforce) management.push(workforce);
 
@@ -243,7 +263,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   if (hasReimbursementOpsAccess(permissions)) {
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
   }
-  if (hasPayrollAccess(permissions)) {
+  if (payrollEnabled && hasPayrollAccess(permissions)) {
     financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
   }
   const finance = group("finance", "Finance", financeChildren);
@@ -269,6 +289,7 @@ const buildSidebar = (orgBase: string, permissions: string[], isEmployed = true)
   if (isEmployed) blocks.push({ id: "employee", items: mySpace });
   const canSeeAdminNav =
     hasFinanceAccess(permissions) ||
+    (rewardsEnabled && hasRewardsAdminAccess(permissions)) ||
     allows(
       permissions,
       "dashboard.view",
@@ -340,6 +361,8 @@ export default function OrgShell({
   userRole,
   permissions = [],
   isEmployed = true,
+  rewardsEnabled = false,
+  payrollEnabled = false,
   orgBase = "",
   profilePath,
   onNavigate,
@@ -362,8 +385,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, isEmployed),
-    [orgBase, permissions, isEmployed],
+    () => buildSidebar(orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled),
+    [orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);

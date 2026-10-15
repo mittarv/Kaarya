@@ -5,7 +5,8 @@ import { todayInTimeZone } from "../../lib/date-only.js";
 import { HttpError } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
-import { notifyPayslipsPublished } from "../notifications/events/payroll.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
+import { emailFinalPayslips, notifyPayslipsPublished } from "../notifications/events/payroll.js";
 import { decimalToNumber } from "./payroll.helpers.js";
 import {
   calculateRun,
@@ -33,11 +34,12 @@ import {
 } from "./serialize-payslip.js";
 
 const router = Router();
-const view = [requireAuth, requirePermission("payroll.view")] as const;
-const create = [requireAuth, requirePermission("payroll.create")] as const;
-const edit = [requireAuth, requirePermission("payroll.edit")] as const;
-const remove = [requireAuth, requirePermission("payroll.delete")] as const;
-const exportCsv = [requireAuth, requirePermission("payroll.export")] as const;
+const payrollOn = requireModuleEnabled("payroll");
+const view = [requireAuth, requirePermission("payroll.view"), payrollOn] as const;
+const create = [requireAuth, requirePermission("payroll.create"), payrollOn] as const;
+const edit = [requireAuth, requirePermission("payroll.edit"), payrollOn] as const;
+const remove = [requireAuth, requirePermission("payroll.delete"), payrollOn] as const;
+const exportCsv = [requireAuth, requirePermission("payroll.export"), payrollOn] as const;
 
 /** Large entities recalculate hundreds of payslips in one go. */
 const RUN_TX = { timeout: 120_000, maxWait: 15_000 } as const;
@@ -71,19 +73,20 @@ const findRun = (req: AuthedRequest) =>
   });
 
 const emptyCounts = (): RunStatusCounts => ({ draft: 0, finalized: 0, published: 0, skipped: 0 });
-const emptyTotals = (): RunTotals => ({
-  employees: 0,
-  grossEarnings: 0,
-  totalDeductions: 0,
-  reimbursementTotal: 0,
-  employerContributions: 0,
-  netPay: 0,
-});
+const emptyTotals = (): RunTotals => ({ employees: 0, paid: 0, byCurrency: [] });
+const MONEY_KEYS = [
+  "grossEarnings",
+  "totalDeductions",
+  "reimbursementTotal",
+  "employerContributions",
+  "netPay",
+] as const;
 
 /** Status counts for every run, and money totals over payslips that will be paid. */
-const summarizeRuns = async (entityId: string, runIds: string[]) => {
+const summarizeRuns = async (entityId: string, runs: Array<{ id: string; currency: string }>) => {
+  const runIds = runs.map((run) => run.id);
   const groups = await prisma.payslip.groupBy({
-    by: ["runId", "status"],
+    by: ["runId", "status", "currency"],
     where: { entityId, runId: { in: runIds } },
     _count: { _all: true },
     _sum: {
@@ -102,19 +105,34 @@ const summarizeRuns = async (entityId: string, runIds: string[]) => {
     const status = group.status as keyof RunStatusCounts;
     if (status in entry.counts) entry.counts[status] += group._count._all;
     if (group.status === "skipped") continue;
-    const add = (value: unknown) => Math.round((decimalToNumber(value as never) ?? 0) * 100);
     const totals = entry.totals;
     totals.employees += group._count._all;
-    totals.grossEarnings =
-      (Math.round(totals.grossEarnings * 100) + add(group._sum.grossEarnings)) / 100;
-    totals.totalDeductions =
-      (Math.round(totals.totalDeductions * 100) + add(group._sum.totalDeductions)) / 100;
-    totals.reimbursementTotal =
-      (Math.round(totals.reimbursementTotal * 100) + add(group._sum.reimbursementTotal)) / 100;
-    totals.employerContributions =
-      (Math.round(totals.employerContributions * 100) + add(group._sum.employerContributions)) /
-      100;
-    totals.netPay = (Math.round(totals.netPay * 100) + add(group._sum.netPay)) / 100;
+    if (group.status === "published") totals.paid += group._count._all;
+    let bucket = totals.byCurrency.find((row) => row.currency === group.currency);
+    if (!bucket) {
+      bucket = {
+        currency: group.currency,
+        grossEarnings: 0,
+        totalDeductions: 0,
+        reimbursementTotal: 0,
+        employerContributions: 0,
+        netPay: 0,
+      };
+      totals.byCurrency.push(bucket);
+    }
+    for (const key of MONEY_KEYS) {
+      const add = Math.round((decimalToNumber(group._sum[key] as never) ?? 0) * 100);
+      bucket[key] = (Math.round(bucket[key] * 100) + add) / 100;
+    }
+  }
+  for (const run of runs) {
+    byRun
+      .get(run.id)!
+      .totals.byCurrency.sort(
+        (a, b) =>
+          Number(b.currency === run.currency) - Number(a.currency === run.currency) ||
+          a.currency.localeCompare(b.currency),
+      );
   }
   return byRun;
 };
@@ -137,7 +155,7 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
     where: { id: runId, entityId: req.organizationId! },
   });
   const [summary, payslips, locked] = await Promise.all([
-    summarizeRuns(req.organizationId!, [run.id]),
+    summarizeRuns(req.organizationId!, [run]),
     prisma.payslip.findMany({ where: { runId: run.id } }),
     periodLocked(req.organizationId!, run),
   ]);
@@ -153,10 +171,7 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
     where: { entityId: req.organizationId! },
     orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
   });
-  const summary = await summarizeRuns(
-    req.organizationId!,
-    runs.map((run) => run.id),
-  );
+  const summary = await summarizeRuns(req.organizationId!, runs);
   const org = await prisma.organization.findUniqueOrThrow({
     where: { id: req.organizationId! },
     select: { timezone: true, currency: true },
@@ -300,6 +315,11 @@ router.post("/:id/actions", ...edit, async (req: AuthedRequest, res) => {
     return;
   }
   const { action, payslipIds, reason, lockPeriod } = parsed.data;
+  const org = await prisma.organization.findUniqueOrThrow({
+    where: { id: req.organizationId! },
+    select: { timezone: true },
+  });
+  const today = todayInTimeZone(org.timezone?.trim() || "Asia/Kolkata");
   let outcome: {
     ids: string[];
     payslips: Array<{ id: string; membershipId: string }>;
@@ -319,7 +339,7 @@ router.post("/:id/actions", ...edit, async (req: AuthedRequest, res) => {
       });
       const locked =
         action === "publish" && lockPeriod
-          ? await lockPayrollPeriod(tx, fresh, req.user!.id)
+          ? await lockPayrollPeriod(tx, fresh, req.user!.id, today)
           : false;
       return { ...result, locked };
     }, RUN_TX);
@@ -340,6 +360,10 @@ router.post("/:id/actions", ...edit, async (req: AuthedRequest, res) => {
       membershipId: req.membershipId ?? null,
       name: actorDisplayName(req.user!),
     });
+    void emailFinalPayslips(
+      { entityId: run.entityId, label, periodEnd: run.periodEnd },
+      outcome.payslips,
+    );
   }
   res.json({ success: true, data: await runResponse(req, run.id) });
 });
@@ -581,10 +605,46 @@ router.delete(
   ...edit,
   async (req: AuthedRequest, res) => {
     const done = await editDraft(req, res, async (tx, payslip) => {
-      const removed = await tx.payslipAdjustment.deleteMany({
-        where: { id: paramId(req.params.adjustmentId), payslipId: payslip.id },
+      const where = { id: paramId(req.params.adjustmentId), payslipId: payslip.id };
+      const adjustment = await tx.payslipAdjustment.findFirst({
+        where,
+        select: { arrearsFor: true },
       });
-      if (removed.count === 0) throw new HttpError(404, "Adjustment not found.");
+      if (!adjustment) throw new HttpError(404, "Adjustment not found.");
+      if (adjustment.arrearsFor) {
+        await tx.payslipAdjustment.updateMany({ where, data: { amount: 0 } });
+      } else {
+        await tx.payslipAdjustment.deleteMany({ where });
+      }
+    });
+    if (done) await respondWithPayslip(req, res);
+  },
+);
+
+router.patch(
+  "/:id/payslips/:payslipId/adjustments/:adjustmentId",
+  ...edit,
+  async (req: AuthedRequest, res) => {
+    const parsed = adjustmentSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Check the adjustment and try again.",
+      });
+      return;
+    }
+    const done = await editDraft(req, res, async (tx, payslip) => {
+      const updated = await tx.payslipAdjustment.updateMany({
+        where: { id: paramId(req.params.adjustmentId), payslipId: payslip.id, amount: { gt: 0 } },
+        data: {
+          kind: parsed.data.kind,
+          label: parsed.data.label,
+          amount: parsed.data.amount,
+          taxable: parsed.data.kind === "earning" ? (parsed.data.taxable ?? true) : false,
+          ...(parsed.data.note !== undefined ? { note: parsed.data.note || null } : {}),
+        },
+      });
+      if (updated.count === 0) throw new HttpError(404, "Adjustment not found.");
     });
     if (done) await respondWithPayslip(req, res);
   },
