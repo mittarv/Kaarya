@@ -2,29 +2,33 @@
 @import "@hrms/config/tailwind/typography.css";
 
 :root {
-  --cream: #f4f6fb;
+  --cream: #f7f8fc;
   --navy: #000f2d;
-  --navy-deep: #2a3878;
-  --teal: #455ac3;
-  --teal-deep: #3f52ac;
-  --magenta: #6574c0;
+  --navy-deep: #202b60;
+  --teal: #2a3878;
+  --teal-deep: #202b60;
+  --magenta: #354796;
   --ink: #000f2d;
-  --muted-ink: #5c6b7a;
-  --line: #d9deee;
-  --bg: #f4f6fb;
+  --muted-ink: #62677b;
+  --line: #e5e7eb;
+  --bg: #f7f8fc;
   --surface: #ffffff;
   --text: var(--ink);
   --muted: var(--muted-ink);
-  --accent: #455ac3;
-  --primary: #3f52ac;
+  --accent: #2a3878;
+  --primary: #2a3878;
+  --primary-hover: #354796;
+  --primary-pressed: #202b60;
+  --primary-disabled: #d0d5dd;
+  --primary-disabled-text: #a1acc5;
   --on-primary: #ffffff;
-  --color-secondary: #6574c0;
-  --on-secondary: #ffffff;
+  --color-secondary: #d1d5e0;
+  --on-secondary: #000f2d;
   --on-surface: var(--text);
-  --link: #3f52ac;
-  --eyebrow: #455ac3;
-  --heading-accent: #3f52ac;
-  --focus: #455ac3;
+  --link: #2a3878;
+  --eyebrow: #2a3878;
+  --heading-accent: #2a3878;
+  --focus: #354796;
   --sans: "Plus Jakarta Sans", sans-serif;
   --heading: "Poppins", sans-serif;
   --page-pad-x: clamp(1rem, 5vw, 4.5rem);
@@ -847,15 +851,21 @@ textarea:focus-visible,
 /* Keep a solid button look; do not restyle on hover. */
 .btn:hover:not(:disabled),
 .btn:focus:not(:disabled) {
-  background: var(--primary);
+  background: var(--primary-hover);
   color: var(--on-primary);
   filter: none;
   opacity: 1;
 }
 
 .btn:disabled {
-  opacity: 0.65;
+  background: var(--primary-disabled);
+  color: var(--primary-disabled-text);
+  opacity: 1;
   cursor: not-allowed;
+}
+
+.btn:active:not(:disabled) {
+  background: var(--primary-pressed);
 }
 
 .btn.is-busy,
@@ -23599,8 +23609,8 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   justify-content: center;
   gap: 0.45rem;
   padding: 0.55rem 1.15rem;
-  background: #033348;
-  color: #ffffff !important;
+  background: var(--primary);
+  color: var(--on-primary) !important;
   font-family: inherit;
   font-size: 0.875rem;
   font-weight: 600;
@@ -23618,7 +23628,7 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 .att-reg-btn:hover,
 .att-modal-submit:hover,
 .la-btn-submit:hover {
-  background: #064562;
+  background: var(--primary-hover);
 }
 
 .la-btn-primary:active,
@@ -23626,15 +23636,17 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 .att-reg-btn:active,
 .att-modal-submit:active,
 .la-btn-submit:active {
-  transform: scale(0.985);
+  background: var(--primary-pressed);
+  transform: none;
 }
 
 .la-btn-primary:disabled,
 .att-btn-primary:disabled,
 .att-modal-submit:disabled,
 .la-btn-submit:disabled {
-  background: #033348;
-  opacity: 0.5;
+  background: var(--primary-disabled);
+  color: var(--primary-disabled-text) !important;
+  opacity: 1;
   cursor: not-allowed;
   transform: none;
 }
@@ -23856,7 +23868,8 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 
 .att-glance-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 15rem));
+  justify-content: space-between;
   gap: 0.85rem;
 }
 
@@ -23865,6 +23878,8 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   border: 1px solid #eef2f6;
   border-radius: 0.75rem;
   padding: 0.85rem 1rem;
+  min-height: 4.25rem;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -25955,7 +25970,8 @@ input.la-team-search-input,
 /* Responsive adjustments */
 @media (max-width: 1024px) {
   .att-glance-cards {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 15rem));
+    justify-content: start;
   }
   .att-middle-grid,
   .la-middle-row,
@@ -32850,6 +32866,7 @@ html[data-theme="dark"] .la-day-card-num {
 }
 
 .hol-filters {
+  --hol-control-height: 2.5rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -32877,7 +32894,9 @@ html[data-theme="dark"] .la-day-card-num {
 
 .hol-search-wrap .hol-search-input {
   width: 100%;
-  height: 2.25rem;
+  height: var(--hol-control-height);
+  min-height: var(--hol-control-height);
+  max-height: var(--hol-control-height);
   padding: 0 0.85rem 0 2.55rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
@@ -32900,8 +32919,9 @@ html[data-theme="dark"] .la-day-card-num {
 }
 
 .custom-select.hol-year .custom-select-trigger {
-  min-height: 2.25rem;
-  height: 2.25rem;
+  min-height: var(--hol-control-height);
+  height: var(--hol-control-height);
+  box-sizing: border-box;
   border-radius: 0.5rem;
   font-size: 0.84rem;
   font-weight: 600;
@@ -48346,6 +48366,8 @@ input[type="week"] {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding-bottom: 1.5rem;
+  box-sizing: border-box;
   min-width: 0;
 }
 
