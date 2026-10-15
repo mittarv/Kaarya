@@ -87,6 +87,7 @@ const onboardingLabel = (input: {
 
 dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
+  const includeAllOnboarding = req.query.includeAllOnboarding === "true";
   const granted = new Set(req.permissions ?? []);
   const org = await prisma.organization.findUnique({
     where: { id: organizationId },
@@ -378,7 +379,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       ? prisma.membership.findMany({
           where: { ...rosterWhere, profileComplete: false },
           orderBy: { updatedAt: "desc" },
-          take: 6,
+          ...(includeAllOnboarding ? {} : { take: 6 }),
           select: {
             id: true,
             joinedOn: true,
@@ -397,7 +398,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       ? prisma.invite.findMany({
           where: openInviteWhere,
           orderBy: { createdAt: "desc" },
-          take: 6,
+          ...(includeAllOnboarding ? {} : { take: 6 }),
           select: {
             id: true,
             email: true,
@@ -500,7 +501,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     }),
   ]
     .toSorted((a, b) => b.sortAt - a.sortAt)
-    .slice(0, 6)
+    .slice(0, includeAllOnboarding ? undefined : 6)
     .map(({ sortAt: _sortAt, ...item }) => item);
 
   const setupProgress = await getOrgSetupProgress(organizationId);

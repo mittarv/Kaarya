@@ -7,9 +7,16 @@ type Props = {
   children: ReactNode;
   onClose: () => void;
   confirmLabel?: string | null;
+  className?: string;
 };
 
-export default function GuideModal({ title, children, onClose, confirmLabel = "Got it" }: Props) {
+export default function GuideModal({
+  title,
+  children,
+  onClose,
+  confirmLabel = "Got it",
+  className,
+}: Props) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -23,7 +30,7 @@ export default function GuideModal({ title, children, onClose, confirmLabel = "G
   return (
     <div className="guide-overlay" role="presentation" onClick={onClose}>
       <div
-        className="guide-modal"
+        className={`guide-modal${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="guide-title"
