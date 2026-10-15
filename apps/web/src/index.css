@@ -50667,6 +50667,96 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   font-size: 0.9rem;
   font-weight: 650;
 }
+
+/* Dashboard and People refinements */
+.bolt-leave-person-link {
+  color: inherit;
+  text-decoration: none;
+}
+.bolt-leave-person-link:hover,
+.bolt-leave-person-link:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.employee-directory-table tbody tr.is-highlighted > td {
+  background: color-mix(in srgb, var(--primary) 13%, var(--surface));
+  transition: background-color 180ms ease;
+}
+.employee-directory-table tbody tr.is-highlighted > td:first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.employee-directory-table thead th,
+.employee-directory-table thead th:nth-child(1),
+.employee-directory-table thead th:nth-child(2),
+.employee-directory-table thead th:nth-child(3),
+.employee-directory-table thead th:nth-child(4) {
+  background: color-mix(in srgb, var(--text) 2.5%, var(--surface));
+}
+.overview-view-all:is(button) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--primary);
+  cursor: pointer;
+}
+.overview-panel:has(.overview-quick-grid) {
+  display: flex;
+  flex-direction: column;
+}
+.overview-quick-grid {
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  align-content: stretch;
+}
+.overview-quick-link {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.att-pending-card,
+.att-roster-side,
+.att-pending-card .att-table-container {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.att-pending-card .att-table-container {
+  overflow-x: hidden;
+}
+.att-pending-card .att-custom-table {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.82rem;
+}
+.att-pending-card .att-custom-table th,
+.att-pending-card .att-custom-table td {
+  padding-inline: 0.55rem;
+}
+.hol-search-icon {
+  left: 1rem;
+}
+.hol-search-wrap .hol-search-input {
+  padding-left: 3.2rem;
+}
+@media (max-width: 640px) {
+  .overview-quick-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .att-pending-card .att-custom-table {
+    font-size: 0.75rem;
+  }
+  .att-pending-card .att-custom-table th,
+  .att-pending-card .att-custom-table td {
+    padding-inline: 0.35rem;
+  }
+  .hol-search-wrap {
+    min-width: min(100%, 14rem);
+  }
+}
 @media (max-width: 560px) {
   .rr-header {
     grid-template-columns: minmax(0, 1fr);
