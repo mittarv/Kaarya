@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { Award, CheckCircle2, Info, PenLine, Trophy, Vote } from "lucide-react";
 import { api } from "../lib/api";
@@ -9,7 +17,7 @@ import {
   formatDate,
   formatDateTime,
   PHASE_LABELS,
-  phaseSteps,
+  visiblePhaseSteps,
   timeLeft,
   type MyRewardsDashboard,
   type RewardBallot,
@@ -70,27 +78,29 @@ export function RewardPersonChip({
 }
 
 export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
-  const steps = phaseSteps(cycle);
+  const steps = visiblePhaseSteps(cycle);
   return (
-    <ol className="rr-stepper" aria-label="Program progress">
-      {steps
-        .filter((step) => step.phase !== "review")
-        .map((step) => (
-          <li key={step.phase} className={`rr-step is-${step.state}`}>
-            <span className="rr-step-dot" aria-hidden>
-              {step.state === "done" ? <CheckCircle2 size={14} /> : null}
-            </span>
-            <span className="rr-step-text">
-              <strong>{step.label}</strong>
-              {step.at ? (
-                <small>
-                  {step.due && step.state !== "done" ? "Closes " : ""}
-                  {formatDateTime(step.at)}
-                </small>
-              ) : null}
-            </span>
-          </li>
-        ))}
+    <ol
+      className="rr-stepper"
+      aria-label="Program progress"
+      style={{ "--rr-step-count": steps.length } as CSSProperties}
+    >
+      {steps.map((step) => (
+        <li key={step.phase} className={`rr-step is-${step.state}`}>
+          <span className="rr-step-dot" aria-hidden>
+            {step.state === "done" ? <CheckCircle2 size={14} /> : null}
+          </span>
+          <span className="rr-step-text">
+            <strong>{step.label}</strong>
+            {step.at ? (
+              <small>
+                {step.due && step.state !== "done" ? "Closes " : ""}
+                {formatDateTime(step.at)}
+              </small>
+            ) : null}
+          </span>
+        </li>
+      ))}
     </ol>
   );
 }

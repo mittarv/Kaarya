@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   announcedSelection,
+  canReopenNominations,
   citationCheck,
   closingIsValid,
   closingWithinLimit,
@@ -11,6 +12,7 @@ import {
   groupCitationDraft,
   offLeaderPicks,
   phaseSteps,
+  nominationCountLabel,
   sameSelection,
   selectionCount,
   startableMonths,
@@ -18,6 +20,7 @@ import {
   toggleWinner,
   toLocalInputValue,
   voteUnchanged,
+  visiblePhaseSteps,
   type AdminNominee,
   type AdminResults,
   type RewardBallot,
@@ -264,6 +267,29 @@ describe("phaseSteps", () => {
       ["done", "done", "skipped", "skipped", "done"],
     );
     assert.equal(steps[4]!.label, "No winners");
+  });
+
+  it("shows four public steps and keeps nominations current during HR review", () => {
+    const steps = visiblePhaseSteps(cycle({ phase: "review" }));
+    assert.deepEqual(
+      steps.map(({ phase, state }) => [phase, state]),
+      [
+        ["nomination", "current"],
+        ["voting", "upcoming"],
+        ["closed", "upcoming"],
+        ["announced", "upcoming"],
+      ],
+    );
+  });
+
+  it("allows reopening nominations only from review", () => {
+    assert.equal(canReopenNominations("review"), true);
+    assert.equal(canReopenNominations("voting"), false);
+  });
+
+  it("uses the active nomination count and correct grammar for its accessible label", () => {
+    assert.equal(nominationCountLabel(1, "Alex"), "View 1 person who nominated Alex");
+    assert.equal(nominationCountLabel(2, "Alex"), "View 2 people who nominated Alex");
   });
 });
 
