@@ -7,6 +7,7 @@ import {
   announcedSelection,
   AWARD_LABELS,
   AWARD_TYPES,
+  canReopenNominations,
   closingIsValid,
   closingWithinLimit,
   countWords,
@@ -16,6 +17,7 @@ import {
   GROUP_CITATION_MAX_WORDS,
   groupCitationDraft,
   MAX_PHASE_DAYS,
+  nominationCountLabel,
   offLeaderPicks,
   PHASE_LABELS,
   REMOVAL_REASON_MAX_CHARS,
@@ -217,27 +219,29 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
       ) : null}
 
       {list && list.cycles.length ? (
-        <div className="rr-admin-layout">
-          <nav className="rr-cycle-list" aria-label="Months">
-            {list.cycles.map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                className={`rr-cycle-item${row.id === activeId ? " is-active" : ""}`}
-                aria-current={row.id === activeId ? "true" : undefined}
-                onClick={() => selectCycle(row.id)}
-              >
-                <strong>{row.label}</strong>
-                <span className={`status-pill rr-phase is-${row.phase}`}>
-                  {row.endedWithoutWinners ? "No winners" : PHASE_LABELS[row.phase]}
-                </span>
-                <small>
-                  {row.counts.nominees} nominee{row.counts.nominees === 1 ? "" : "s"} ·{" "}
-                  {row.counts.nominations} nomination{row.counts.nominations === 1 ? "" : "s"}
-                </small>
-              </button>
-            ))}
-          </nav>
+        <div className={`rr-admin-layout${list.cycles.length === 1 ? " is-single-cycle" : ""}`}>
+          {list.cycles.length > 1 ? (
+            <nav className="rr-cycle-list" aria-label="Months">
+              {list.cycles.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  className={`rr-cycle-item${row.id === activeId ? " is-active" : ""}`}
+                  aria-current={row.id === activeId ? "true" : undefined}
+                  onClick={() => selectCycle(row.id)}
+                >
+                  <strong>{row.label}</strong>
+                  <span className={`status-pill rr-phase is-${row.phase}`}>
+                    {row.endedWithoutWinners ? "No winners" : PHASE_LABELS[row.phase]}
+                  </span>
+                  <small>
+                    {row.counts.nominees} nominee{row.counts.nominees === 1 ? "" : "s"} ·{" "}
+                    {row.counts.nominations} nomination{row.counts.nominations === 1 ? "" : "s"}
+                  </small>
+                </button>
+              ))}
+            </nav>
+          ) : null}
 
           <div className="rr-admin-main">
             {detailError ? (
@@ -495,7 +499,7 @@ function PhaseActions({
         </Button>,
       );
     }
-    if (canManage) {
+    if (canManage && canReopenNominations(cycle.phase)) {
       actions.push(
         <Button
           key="reopen"
@@ -539,15 +543,6 @@ function PhaseActions({
         onClick={() => onDate({ kind: "voting-deadline" })}
       >
         <CalendarClock size={15} aria-hidden /> Change closing date
-      </Button>,
-      <Button
-        key="reopen"
-        type="button"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => onDate({ kind: "reopen-nominations" })}
-      >
-        Reopen nominations
       </Button>,
     );
   }
@@ -685,7 +680,17 @@ function NomineeTable({
                   <RewardPersonChip person={nominee.person} />
                 </td>
                 <td>
-                  {nominee.activeNominations}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={nominationCountLabel(
+                      nominee.activeNominations,
+                      nominee.person?.name ?? "this nominee",
+                    )}
+                    onClick={() => onReview(nominee.membershipId)}
+                  >
+                    {nominee.activeNominations}
+                  </Button>
                   {nominee.nominations.length > nominee.activeNominations ? (
                     <small className="rr-muted">
                       {" "}
