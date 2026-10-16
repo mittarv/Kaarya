@@ -66,6 +66,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
   const canAnnounce = permissions.includes("rewards.announce");
   const { showError, showSuccess } = useAppSnackbar();
   const [params, setParams] = useSearchParams();
+  const [activeView, setActiveView] = useState<"dashboard" | "review">("dashboard");
   const selectedId = params.get("cycle");
   const [list, setList] = useState<AdminCycleList | null>(null);
   const [listError, setListError] = useState("");
@@ -166,6 +167,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
 
   const cycle = detail?.cycle ?? null;
   const openCycle = list?.cycles.find((row) => row.phase !== "announced") ?? null;
+  const cycleOptions = (list?.cycles ?? []).map((row) => ({
+    value: row.id,
+    label: `${row.label} · ${PHASE_LABELS[row.phase]}`,
+  }));
   const reviewNominee = detail?.nominees.find((row) => row.membershipId === reviewing) ?? null;
 
   if (!list && !listError) return <LoadingMark label="Loading Rewards & Recognition" />;
@@ -179,20 +184,6 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
             Run the monthly program, review nominations, and announce winners.
           </p>
         </div>
-        {canManage ? (
-          <div className="page-header-actions">
-            <Button
-              type="button"
-              disabled={Boolean(openCycle) || Boolean(busy) || !list}
-              title={
-                openCycle ? `Finish ${openCycle.label} before starting another month.` : undefined
-              }
-              onClick={() => setDateDialog({ kind: "start" })}
-            >
-              <Plus size={15} aria-hidden /> Start a month
-            </Button>
-          </div>
-        ) : null}
       </header>
 
       {listError ? (
@@ -204,6 +195,44 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
         </div>
       ) : null}
 
+      {list?.cycles.length ? (
+        <div className="rr-admin-toolbar">
+          <div className="segmented" role="tablist" aria-label="Rewards views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "dashboard"}
+              aria-controls="rr-admin-view-panel"
+              className={activeView === "dashboard" ? "active" : ""}
+              onClick={() => setActiveView("dashboard")}
+            >
+              Rewards Dashboard
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "review"}
+              aria-controls="rr-admin-view-panel"
+              className={activeView === "review" ? "active" : ""}
+              onClick={() => setActiveView("review")}
+            >
+              Review Nominations
+            </button>
+          </div>
+          <label className="rr-campaign-picker">
+            <span className="rr-sr">Campaign</span>
+            <Select
+              value={activeId ?? ""}
+              onChange={selectCycle}
+              options={cycleOptions}
+              placeholder="Select a campaign"
+              aria-label="Select campaign"
+              className="rr-campaign-select"
+            />
+          </label>
+        </div>
+      ) : null}
+
       {list && !list.cycles.length ? (
         <section className="rr-card rr-idle">
           <Trophy size={20} aria-hidden />
@@ -211,65 +240,62 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
             <h2>No months yet</h2>
             <p>
               {canManage
-                ? "Start a month to open nominations. Everyone gets notified."
+                ? "Start the nomination phase to open nominations. Everyone gets notified."
                 : "Nobody has started a Rewards & Recognition month yet."}
             </p>
           </div>
+          {canManage ? (
+            <Button
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => setDateDialog({ kind: "start" })}
+            >
+              <Plus size={15} aria-hidden /> Start Nomination Phase
+            </Button>
+          ) : null}
         </section>
       ) : null}
 
       {list && list.cycles.length ? (
-        <div className={`rr-admin-layout${list.cycles.length === 1 ? " is-single-cycle" : ""}`}>
-          {list.cycles.length > 1 ? (
-            <nav className="rr-cycle-list" aria-label="Months">
-              {list.cycles.map((row) => (
-                <button
-                  key={row.id}
-                  type="button"
-                  className={`rr-cycle-item${row.id === activeId ? " is-active" : ""}`}
-                  aria-current={row.id === activeId ? "true" : undefined}
-                  onClick={() => selectCycle(row.id)}
-                >
-                  <strong>{row.label}</strong>
-                  <span className={`status-pill rr-phase is-${row.phase}`}>
-                    {row.endedWithoutWinners ? "No winners" : PHASE_LABELS[row.phase]}
-                  </span>
-                  <small>
-                    {row.counts.nominees} nominee{row.counts.nominees === 1 ? "" : "s"} ·{" "}
-                    {row.counts.nominations} nomination{row.counts.nominations === 1 ? "" : "s"}
-                  </small>
-                </button>
-              ))}
-            </nav>
+        <div
+          className="rr-admin-main"
+          id="rr-admin-view-panel"
+          role="tabpanel"
+          aria-label={activeView === "dashboard" ? "Rewards Dashboard" : "Review Nominations"}
+        >
+          {detailError ? (
+            <div className="rr-error" role="alert">
+              <p>{detailError}</p>
+              <Button type="button" onClick={() => activeId && void loadDetail(activeId)}>
+                Try again
+              </Button>
+            </div>
           ) : null}
+          {!detail && detailLoading ? <LoadingMark label="Loading month" /> : null}
+          {detail && cycle && activeView === "dashboard" ? (
+            <>
+              <section className="rr-card rr-dashboard-progress">
+                <div className="rr-dashboard-progress-title">
+                  <span>Rewards &amp; Recognition for</span>
+                  <h2>{cycle.label}</h2>
+                </div>
+                <RewardStepper cycle={cycle} />
+              </section>
 
-          <div className="rr-admin-main">
-            {detailError ? (
-              <div className="rr-error" role="alert">
-                <p>{detailError}</p>
-                <Button type="button" onClick={() => activeId && void loadDetail(activeId)}>
-                  Try again
-                </Button>
-              </div>
-            ) : null}
-            {!detail && detailLoading ? <LoadingMark label="Loading month" /> : null}
-            {detail && cycle ? (
-              <>
-                <section className="rr-card">
-                  <div className="rr-current-head">
+              <div className="rr-overview-grid">
+                <section className="rr-card rr-overview-panel">
+                  <div className="rr-overview-panel-heading">
                     <div>
                       <p className="rr-kicker">
+                        {cycle.endedWithoutWinners ? "Month status" : "Current phase"}
+                      </p>
+                      <h2>
                         {cycle.endedWithoutWinners
                           ? "Ended without winners"
                           : PHASE_LABELS[cycle.phase]}
-                      </p>
-                      <h2>{cycle.label}</h2>
+                      </h2>
                     </div>
-                    <span className={`status-pill rr-phase is-${cycle.phase}`}>
-                      {PHASE_LABELS[cycle.phase]}
-                    </span>
                   </div>
-                  <RewardStepper cycle={cycle} />
                   <PhaseActions
                     detail={detail}
                     canManage={canManage}
@@ -279,18 +305,66 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                     onConfirm={setConfirm}
                     onAnnounce={setAnnouncing}
                   />
+                  {canManage && !openCycle ? (
+                    <div className="rr-actions">
+                      <Button
+                        type="button"
+                        disabled={Boolean(busy)}
+                        onClick={() => setDateDialog({ kind: "start" })}
+                      >
+                        <Plus size={15} aria-hidden /> Start Nomination Phase
+                      </Button>
+                    </div>
+                  ) : null}
                 </section>
 
-                <NomineeTable
-                  detail={detail}
-                  showVotes={RESULTS_PHASES.has(cycle.phase)}
-                  onReview={(id) => setReviewing(id)}
-                />
+                <section className="rr-card rr-overview-panel rr-overview-winners">
+                  <div className="rr-overview-panel-heading">
+                    <div>
+                      <p className="rr-kicker">Recognition</p>
+                      <h2>Winners</h2>
+                    </div>
+                    <Trophy size={20} aria-hidden />
+                  </div>
+                  {results?.awards.some((award) => award.winners.length) ? (
+                    <div className="rr-announced-winners">
+                      {results.awards.flatMap((award) =>
+                        award.winners.map((winner) => (
+                          <article className="rr-announced-winner" key={winner.id}>
+                            <div>
+                              <strong>{award.label}</strong>
+                              <RewardPersonChip person={winner.person} size="md" />
+                            </div>
+                            <span className="rr-winner-votes">
+                              {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
+                            </span>
+                          </article>
+                        )),
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rr-overview-empty">
+                      <Trophy size={32} aria-hidden />
+                      <p>
+                        {cycle.phase === "announced"
+                          ? "No winners to display for this month."
+                          : "Winners will appear here after they are announced."}
+                      </p>
+                    </div>
+                  )}
+                </section>
+              </div>
 
-                {results ? <ResultsPanel results={results} /> : null}
-              </>
-            ) : null}
-          </div>
+              {results ? <ResultsPanel results={results} /> : null}
+            </>
+          ) : null}
+          {detail && cycle && activeView === "review" ? (
+            <NomineeTable
+              detail={detail}
+              showVotes={RESULTS_PHASES.has(cycle.phase)}
+              onReview={(id) => setReviewing(id)}
+            />
+          ) : null}
         </div>
       ) : null}
 
@@ -365,6 +439,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
       />
 
       <ConfirmDialog
+        className="rr-confirm-dialog"
         open={confirm !== null}
         title={
           confirm === "close-nominations"
@@ -659,13 +734,13 @@ function NomineeTable({
   return (
     <section className="rr-card">
       <h3 className="rr-section-title">Nominees</h3>
-      <div className="rr-table-wrap">
-        <table className="rr-table data-table">
+      <div className="data-table-wrap rr-table-wrap">
+        <table className="data-table rr-table">
           <thead>
             <tr>
               <th scope="col">Nominee</th>
               <th scope="col">Nominations</th>
-              <th scope="col">Group citation</th>
+              <th scope="col">Citation status</th>
               {showVotes ? <th scope="col">Employee's Choice</th> : null}
               {showVotes ? <th scope="col">Leadership</th> : null}
               <th scope="col">
@@ -701,7 +776,7 @@ function NomineeTable({
                 </td>
                 <td>
                   {!nominee.onBallot ? (
-                    <span className="status-pill is-neutral">Not on ballot</span>
+                    <span className="status-pill is-neutral">No active nomination</span>
                   ) : nominee.groupCitationStale ? (
                     <span
                       className="status-pill is-attention"
@@ -712,7 +787,7 @@ function NomineeTable({
                   ) : nominee.groupCitation ? (
                     <span className="status-pill is-success">Ready</span>
                   ) : (
-                    <span className="status-pill is-attention">Needed</span>
+                    <span className="status-pill is-attention">Not submitted</span>
                   )}
                 </td>
                 {showVotes ? <td>{nominee.votes.employee_choice}</td> : null}
@@ -720,10 +795,10 @@ function NomineeTable({
                 <td className="rr-cell-action">
                   <Button
                     type="button"
-                    variant="ghost"
+                    className="rr-review-button"
                     onClick={() => onReview(nominee.membershipId)}
                   >
-                    Review
+                    Review citations
                   </Button>
                 </td>
               </tr>
@@ -738,7 +813,10 @@ function NomineeTable({
 function ResultsPanel({ results }: { results: AdminResults }) {
   return (
     <section className="rr-card">
-      <h3 className="rr-section-title">Results</h3>
+      <div className="rr-results-heading">
+        <h3 className="rr-section-title">Results</h3>
+        <p>{results.cycle.label}</p>
+      </div>
       <p className="rr-muted">Only people with access to this page can see vote counts.</p>
       <div className="rr-results">
         {results.awards.map((award) => (
@@ -834,38 +912,38 @@ function DateDialogModal({
     { title: string; label: string; submit: string; text: string }
   > = {
     start: {
-      title: "Start a month",
-      label: "Nominations close",
+      title: "Start nomination phase",
+      label: "Nomination deadline",
       submit: "Open nominations",
-      text: "Everyone is notified that nominations are open.",
+      text: "Choose the month and deadline. Everyone will be notified when nominations open.",
     },
     "nomination-deadline": {
-      title: "Change nominations closing date",
-      label: "Nominations close",
-      submit: "Save date",
-      text: "Nominations close automatically at this time.",
+      title: "Update nomination deadline",
+      label: "Nomination deadline",
+      submit: "Save deadline",
+      text: "Nominations close automatically at this date and time.",
     },
     "voting-deadline": {
-      title: "Change voting closing date",
-      label: "Voting closes",
-      submit: "Save date",
-      text: "Voting closes automatically at this time.",
+      title: "Update voting deadline",
+      label: "Voting deadline",
+      submit: "Save deadline",
+      text: "Voting closes automatically at this date and time.",
     },
     "open-voting": {
       title: "Open voting",
-      label: "Voting closes",
+      label: "Voting deadline",
       submit: "Open voting",
       text: "Everyone is notified. Leadership pickers get their own message.",
     },
     "reopen-nominations": {
       title: "Reopen nominations",
-      label: "Nominations close",
+      label: "Nomination deadline",
       submit: "Reopen nominations",
       text: "Existing nominations and votes are kept. Voting has to be opened again afterwards. This is recorded in the activity log.",
     },
     "reopen-voting": {
       title: "Reopen voting",
-      label: "Voting closes",
+      label: "Voting deadline",
       submit: "Reopen voting",
       text: "Existing votes are kept and people can change them again. This is recorded in the activity log.",
     },
@@ -884,11 +962,11 @@ function DateDialogModal({
       onSubmit={async () => {
         const iso = fromLocalInputValue(value);
         if (!iso || !closingIsValid(value)) {
-          setError("Choose a closing date and time in the future.");
+          setError("Choose a future date and time.");
           return;
         }
         if (!closingWithinLimit(value)) {
-          setError(`Choose a closing date within ${MAX_PHASE_DAYS} days.`);
+          setError(`Choose a deadline within ${MAX_PHASE_DAYS} days.`);
           return;
         }
         let period = { year: 0, month: 0 };
@@ -920,20 +998,51 @@ function DateDialogModal({
           )}
         </label>
       ) : null}
-      <label className="field rr-date-field">
-        <span>
-          {text.label} <span className="req">*</span>
-        </span>
-        <input
-          type="datetime-local"
-          value={value}
-          min={toLocalInputValue(new Date())}
-          max={toLocalInputValue(new Date(Date.now() + MAX_PHASE_DAYS * 24 * 60 * 60 * 1000))}
-          onChange={(event) => setValue(event.target.value)}
-          required
-        />
-        <small className="rr-muted">Shown in your local time.</small>
-      </label>
+      <div className="field rr-deadline-field">
+        <div className="rr-deadline-label">
+          <span>{text.label}</span>
+          <span className="rr-required" aria-hidden="true">
+            *
+          </span>
+        </div>
+        <div className="rr-deadline-inputs">
+          <label className="field rr-date-part">
+            <span>
+              Date{" "}
+              <span className="req" aria-hidden="true">
+                *
+              </span>
+            </span>
+            <input
+              type="date"
+              value={value.slice(0, 10)}
+              min={toLocalInputValue(new Date()).slice(0, 10)}
+              max={toLocalInputValue(
+                new Date(Date.now() + MAX_PHASE_DAYS * 24 * 60 * 60 * 1000),
+              ).slice(0, 10)}
+              onChange={(event) =>
+                setValue(`${event.target.value}T${value.slice(11, 16) || "17:00"}`)
+              }
+              required
+            />
+          </label>
+          <label className="field rr-date-part">
+            <span>
+              Time{" "}
+              <span className="req" aria-hidden="true">
+                *
+              </span>
+            </span>
+            <input
+              type="time"
+              value={value.slice(11, 16)}
+              onChange={(event) => setValue(`${value.slice(0, 10)}T${event.target.value}`)}
+              required
+            />
+          </label>
+        </div>
+        <small className="rr-muted">Times are shown in your local time.</small>
+      </div>
       {error ? (
         <p className="field-error" role="alert">
           {error}
