@@ -256,7 +256,7 @@ export const visiblePhaseSteps = (cycle: RewardCycle) =>
     .filter((step) => step.phase !== "review")
     .map((step) =>
       cycle.phase === "review" && step.phase === "nomination"
-        ? { ...step, state: "current" as StepState }
+        ? Object.assign({}, step, { state: "current" as StepState })
         : step,
     );
 
