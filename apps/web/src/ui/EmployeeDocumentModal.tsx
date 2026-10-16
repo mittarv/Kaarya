@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
-  ArrowLeft,
   BookOpen,
   Download,
   ExternalLink,
@@ -12,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useBodyScrollLock } from "../lib/useBodyScrollLock";
-import { displayDate, displayLabel } from "../lib/profile-display";
+import { displayDate } from "../lib/profile-display";
 import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
 import LoadingMark from "./LoadingMark";
@@ -25,6 +24,7 @@ export type EmployeeDocumentModalProps = {
   onClose: () => void;
   onDownload: () => void;
   onRetry?: () => void;
+  onOpenInNewTab?: () => void;
 };
 
 const formatFileSize = (bytes?: number | null) => {
@@ -54,6 +54,7 @@ export default function EmployeeDocumentModal({
   onClose,
   onDownload,
   onRetry,
+  onOpenInNewTab,
 }: EmployeeDocumentModalProps) {
   useBodyScrollLock(Boolean(document));
 
@@ -77,6 +78,8 @@ export default function EmployeeDocumentModal({
   const openInNewTab = () => {
     if (blobUrl) {
       window.open(blobUrl, "_blank", "noopener,noreferrer");
+    } else if (onOpenInNewTab) {
+      onOpenInNewTab();
     }
   };
 
@@ -93,52 +96,24 @@ export default function EmployeeDocumentModal({
         aria-labelledby="employee-doc-title"
         onClick={(event) => event.stopPropagation()}
       >
-        {/* Header with Back button and Close cross-mark */}
+        {/* Header with Title, metadata, and sleek toolbar actions */}
         <header className="employee-doc-modal-head">
           <div className="employee-doc-modal-head-left">
-            <button
-              type="button"
-              className="employee-doc-back-btn"
-              onClick={onClose}
-              aria-label="Back to documents"
-              title="Back to documents"
-            >
-              <ArrowLeft size={16} aria-hidden />
-              <span>Back</span>
-            </button>
+            <div className="employee-doc-head-icon" aria-hidden>
+              {document.documentType === "id_proof" ? (
+                <ShieldCheck size={18} />
+              ) : document.documentType === "education_certificate" ? (
+                <BookOpen size={18} />
+              ) : (
+                <FileText size={18} />
+              )}
+            </div>
 
             <div className="employee-doc-head-info">
               <div className="employee-doc-head-title-row">
-                <div className="employee-doc-head-icon" aria-hidden>
-                  {document.documentType === "id_proof" ? (
-                    <ShieldCheck size={18} />
-                  ) : document.documentType === "education_certificate" ? (
-                    <BookOpen size={18} />
-                  ) : (
-                    <FileText size={18} />
-                  )}
-                </div>
                 <h2 id="employee-doc-title" className="employee-doc-head-title">
                   {document.title}
                 </h2>
-                {document.verificationStatus ? (
-                  <span
-                    className={`status-pill ${
-                      document.verificationStatus === "verified"
-                        ? "is-success"
-                        : document.verificationStatus === "rejected"
-                          ? "is-danger"
-                          : "is-attention"
-                    }`}
-                  >
-                    {displayLabel(document.verificationStatus || "unverified", {
-                      unverified: "Unverified",
-                      pending: "Pending",
-                      verified: "Verified",
-                      rejected: "Rejected",
-                    })}
-                  </span>
-                ) : null}
               </div>
 
               <div className="employee-doc-head-meta">
@@ -178,30 +153,27 @@ export default function EmployeeDocumentModal({
           </div>
 
           <div className="employee-doc-modal-head-actions">
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              className="employee-doc-action-btn"
+              className="employee-doc-head-btn"
+              onClick={openInNewTab}
+              title="Open document in new tab"
+            >
+              <ExternalLink size={14} aria-hidden />
+              <span>Open in new tab</span>
+            </button>
+            <button
+              type="button"
+              className="employee-doc-head-btn"
               onClick={onDownload}
               title="Download file"
             >
               <Download size={14} aria-hidden />
-              <span className="employee-doc-btn-text">Download</span>
-            </Button>
-            {blobUrl ? (
-              <button
-                type="button"
-                className="guide-modal-close employee-doc-icon-btn"
-                onClick={openInNewTab}
-                title="Open in new window"
-                aria-label="Open in new window"
-              >
-                <ExternalLink size={15} aria-hidden />
-              </button>
-            ) : null}
+              <span>Download</span>
+            </button>
             <button
               type="button"
-              className="guide-modal-close employee-doc-close-btn"
+              className="employee-doc-head-icon-btn is-close"
               onClick={onClose}
               aria-label="Close document preview"
               title="Close (Esc)"
@@ -231,6 +203,10 @@ export default function EmployeeDocumentModal({
                     <span>Try again</span>
                   </Button>
                 ) : null}
+                <Button type="button" variant="ghost" onClick={openInNewTab}>
+                  <ExternalLink size={14} aria-hidden />
+                  <span>Open in new tab</span>
+                </Button>
                 <Button type="button" variant="primary" onClick={onDownload}>
                   <Download size={14} aria-hidden />
                   <span>Download file</span>
@@ -252,13 +228,19 @@ export default function EmployeeDocumentModal({
               </div>
               <h3>{document.fileName}</h3>
               <p className="hint">
-                Inline preview is not supported for this file format ({ext || "file"}). Download to
-                view it safely on your device.
+                Inline preview is not supported for this file format ({ext || "file"}). Download or
+                open in a new tab to view it safely on your device.
               </p>
-              <Button type="button" variant="primary" onClick={onDownload}>
-                <Download size={14} aria-hidden />
-                <span>Download {document.fileName}</span>
-              </Button>
+              <div className="employee-doc-error-actions">
+                <Button type="button" variant="ghost" onClick={openInNewTab}>
+                  <ExternalLink size={14} aria-hidden />
+                  <span>Open in new tab</span>
+                </Button>
+                <Button type="button" variant="primary" onClick={onDownload}>
+                  <Download size={14} aria-hidden />
+                  <span>Download {document.fileName}</span>
+                </Button>
+              </div>
             </div>
           )}
         </div>

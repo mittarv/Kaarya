@@ -29,9 +29,12 @@ const router = Router({ mergeParams: true });
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
-const loadMembership = async (organizationId: string, userId: string) =>
+const loadMembership = async (organizationId: string, idOrUserId: string) =>
   prisma.membership.findFirst({
-    where: { organizationId, userId },
+    where: {
+      organizationId,
+      OR: [{ userId: idOrUserId }, { id: idOrUserId }],
+    },
     select: {
       id: true,
       userId: true,
@@ -209,11 +212,25 @@ router.get(
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
-    const buffer = await readEmployeeDocumentFile({
-      organizationId: req.organizationId!,
-      membershipId: row.membershipId,
-      storageKey: row.storageKey,
-    });
+    let buffer: Buffer;
+    try {
+      buffer = await readEmployeeDocumentFile({
+        organizationId: req.organizationId!,
+        membershipId: row.membershipId,
+        storageKey: row.storageKey,
+      });
+    } catch (err: unknown) {
+      const errorObj = err as { name?: string; code?: string; $fault?: string };
+      if (
+        errorObj?.name === "NoSuchKey" ||
+        errorObj?.code === "ENOENT" ||
+        errorObj?.$fault === "client"
+      ) {
+        res.status(404).json({ success: false, message: "Document file not found on storage." });
+        return;
+      }
+      throw err;
+    }
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,

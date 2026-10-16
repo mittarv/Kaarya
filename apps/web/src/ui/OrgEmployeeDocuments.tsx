@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   Calendar,
   CheckCircle2,
   Clock,
@@ -15,12 +14,12 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { getToken } from "../lib/auth";
 import { readStoredOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { displayDate, displayLabel } from "../lib/profile-display";
+import { displayDate } from "../lib/profile-display";
 import type { EmployeeDocument, EmployeeDocumentType } from "../lib/types";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -152,10 +151,12 @@ export default function OrgEmployeeDocuments({
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewBlobUrlRef = useRef<string | null>(null);
 
   const closePreview = () => {
-    if (previewBlobUrl) {
-      URL.revokeObjectURL(previewBlobUrl);
+    if (previewBlobUrlRef.current) {
+      URL.revokeObjectURL(previewBlobUrlRef.current);
+      previewBlobUrlRef.current = null;
     }
     setPreviewDoc(null);
     setPreviewBlobUrl(null);
@@ -165,28 +166,16 @@ export default function OrgEmployeeDocuments({
 
   useEffect(() => {
     return () => {
-      if (previewBlobUrl) {
-        URL.revokeObjectURL(previewBlobUrl);
+      if (previewBlobUrlRef.current) {
+        URL.revokeObjectURL(previewBlobUrlRef.current);
+        previewBlobUrlRef.current = null;
       }
     };
-  }, [previewBlobUrl]);
+  }, []);
 
   const publishDocuments = (rows: EmployeeDocument[]) => {
     setDocuments(rows);
     onDocumentsChange?.(rows);
-  };
-
-  const decide = async (documentId: string, decision: "approved" | "rejected") => {
-    try {
-      await api(`${base}/${documentId}/decision`, {
-        method: "POST",
-        body: JSON.stringify({ decision }),
-      });
-      showSuccess(decision === "approved" ? "Document approved." : "Document rejected.");
-      await load();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not update this document.");
-    }
   };
 
   const load = async () => {
@@ -371,7 +360,8 @@ export default function OrgEmployeeDocuments({
   const onDownload = async (row: EmployeeDocument) => {
     try {
       const blob = await fetchBlob(row, false);
-      const url = URL.createObjectURL(blob);
+      const typedBlob = row.mimeType ? new Blob([blob], { type: row.mimeType }) : blob;
+      const url = URL.createObjectURL(typedBlob);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = downloadName(row);
@@ -386,13 +376,16 @@ export default function OrgEmployeeDocuments({
     setPreviewDoc(row);
     setPreviewLoading(true);
     setPreviewError(null);
-    if (previewBlobUrl) {
-      URL.revokeObjectURL(previewBlobUrl);
+    if (previewBlobUrlRef.current) {
+      URL.revokeObjectURL(previewBlobUrlRef.current);
+      previewBlobUrlRef.current = null;
       setPreviewBlobUrl(null);
     }
     try {
       const blob = await fetchBlob(row, true);
-      const url = URL.createObjectURL(blob);
+      const typedBlob = row.mimeType ? new Blob([blob], { type: row.mimeType }) : blob;
+      const url = URL.createObjectURL(typedBlob);
+      previewBlobUrlRef.current = url;
       setPreviewBlobUrl(url);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not preview document.";
@@ -400,6 +393,22 @@ export default function OrgEmployeeDocuments({
       showError(message);
     } finally {
       setPreviewLoading(false);
+    }
+  };
+
+  const onOpenInNewTab = async (row: EmployeeDocument) => {
+    if (previewBlobUrl) {
+      window.open(previewBlobUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    try {
+      const blob = await fetchBlob(row, true);
+      const typedBlob = row.mimeType ? new Blob([blob], { type: row.mimeType }) : blob;
+      const url = URL.createObjectURL(typedBlob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not open document in new tab.");
     }
   };
 
@@ -615,11 +624,7 @@ export default function OrgEmployeeDocuments({
                 </p>
               </div>
             </div>
-            {idDoc ? (
-              <span className="status-pill is-success">
-                <CheckCircle2 size={12} /> Uploaded
-              </span>
-            ) : (
+            {idDoc ? null : (
               <span className="status-pill is-attention">
                 <Clock size={12} /> Action Required
               </span>
@@ -779,11 +784,7 @@ export default function OrgEmployeeDocuments({
                 </p>
               </div>
             </div>
-            {educationDoc ? (
-              <span className="status-pill is-success">
-                <CheckCircle2 size={12} /> Uploaded
-              </span>
-            ) : (
+            {educationDoc ? null : (
               <span className="status-pill is-attention">
                 <Clock size={12} /> Action Required
               </span>
@@ -1004,7 +1005,6 @@ export default function OrgEmployeeDocuments({
                   <th className="th-doc-category">Category</th>
                   <th className="th-doc-uploaded">Uploaded</th>
                   <th className="th-doc-expiry">Expiry</th>
-                  <th className="th-doc-status">Status</th>
                   <th className="th-doc-actions">Actions</th>
                 </tr>
               </thead>
@@ -1060,27 +1060,6 @@ export default function OrgEmployeeDocuments({
                         <span className="doc-no-expiry">No expiry</span>
                       )}
                     </td>
-                    <td className="doc-cell-status">
-                      <span
-                        className={`doc-status-pill is-${row.verificationStatus || "unverified"}`}
-                      >
-                        {row.verificationStatus === "verified" ? (
-                          <CheckCircle2 size={12} aria-hidden />
-                        ) : row.verificationStatus === "rejected" ? (
-                          <AlertCircle size={12} aria-hidden />
-                        ) : (
-                          <Clock size={12} aria-hidden />
-                        )}
-                        <span>
-                          {displayLabel(row.verificationStatus || "unverified", {
-                            unverified: "Unverified",
-                            pending: "Pending",
-                            verified: "Verified",
-                            rejected: "Rejected",
-                          })}
-                        </span>
-                      </span>
-                    </td>
                     <td className="doc-table-actions-cell">
                       <div className="doc-table-actions-group">
                         {canPreview(row.mimeType, row.fileName) ? (
@@ -1113,28 +1092,6 @@ export default function OrgEmployeeDocuments({
                             <Pencil size={13} aria-hidden />
                             <span>Edit</span>
                           </button>
-                        ) : null}
-                        {canEdit && row.verificationStatus === "pending" ? (
-                          <>
-                            <button
-                              type="button"
-                              className="doc-table-btn is-approve"
-                              onClick={() => void decide(row.id, "approved")}
-                              title="Approve document"
-                            >
-                              <CheckCircle2 size={13} aria-hidden />
-                              <span>Approve</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="doc-table-btn is-reject"
-                              onClick={() => void decide(row.id, "rejected")}
-                              title="Reject document"
-                            >
-                              <X size={13} aria-hidden />
-                              <span>Reject</span>
-                            </button>
-                          </>
                         ) : null}
                         {allowDelete ? (
                           <button
@@ -1511,6 +1468,7 @@ export default function OrgEmployeeDocuments({
           onClose={closePreview}
           onDownload={() => void onDownload(previewDoc)}
           onRetry={() => void onPreview(previewDoc)}
+          onOpenInNewTab={() => void onOpenInNewTab(previewDoc)}
         />
       ) : null}
     </>
