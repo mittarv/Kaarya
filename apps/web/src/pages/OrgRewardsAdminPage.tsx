@@ -7,6 +7,7 @@ import {
   announcedSelection,
   AWARD_LABELS,
   AWARD_TYPES,
+  canReopenNominations,
   closingIsValid,
   closingWithinLimit,
   countWords,
@@ -16,6 +17,7 @@ import {
   GROUP_CITATION_MAX_WORDS,
   groupCitationDraft,
   MAX_PHASE_DAYS,
+  nominationCountLabel,
   offLeaderPicks,
   PHASE_LABELS,
   REMOVAL_REASON_MAX_CHARS,
@@ -497,6 +499,19 @@ function PhaseActions({
         </Button>,
       );
     }
+    if (canManage && canReopenNominations(cycle.phase)) {
+      actions.push(
+        <Button
+          key="reopen"
+          type="button"
+          variant="ghost"
+          disabled={disabled}
+          onClick={() => onDate({ kind: "reopen-nominations" })}
+        >
+          Reopen nominations
+        </Button>,
+      );
+    }
     if (canAnnounce && noNominees) {
       actions.push(
         <Button
@@ -668,7 +683,10 @@ function NomineeTable({
                   <Button
                     type="button"
                     variant="ghost"
-                    aria-label={`View ${nominee.nominations.length} people who nominated ${nominee.person?.name ?? "this nominee"}`}
+                    aria-label={nominationCountLabel(
+                      nominee.activeNominations,
+                      nominee.person?.name ?? "this nominee",
+                    )}
                     onClick={() => onReview(nominee.membershipId)}
                   >
                     {nominee.activeNominations}
