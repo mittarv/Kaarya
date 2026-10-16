@@ -7,6 +7,7 @@ import {
   AWARD_LABELS,
   citationCheck,
   formatDate,
+  formatDateTime,
   PHASE_LABELS,
   phaseSteps,
   timeLeft,
@@ -15,6 +16,7 @@ import {
   type RewardCandidate,
   type RewardCycle,
   type RewardPerson,
+  type StepState,
   voteUnchanged,
 } from "../lib/rewards";
 import Button from "../ui/Button";
@@ -72,13 +74,16 @@ export function RewardPersonChip({
 export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
   const steps = phaseSteps(cycle);
   const nomination = steps[0]!;
-  const votingState =
-    cycle.phase === "voting"
+  const nominationState: StepState = cycle.phase === "review" ? "current" : nomination.state;
+  const votingSkipped = Boolean(cycle.endedWithoutWinners && !cycle.votingClosedAt);
+  const votingState: StepState = votingSkipped
+    ? "skipped"
+    : cycle.phase === "voting"
       ? "current"
       : cycle.phase === "closed" || cycle.phase === "announced"
         ? "done"
         : "upcoming";
-  const winnersState = cycle.endedWithoutWinners
+  const winnersState: StepState = cycle.endedWithoutWinners
     ? "skipped"
     : cycle.phase === "announced"
       ? "done"
@@ -88,32 +93,38 @@ export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
   const milestones = [
     {
       label: "Nominations",
-      state: nomination.state,
+      state: nominationState,
       detail:
-        nomination.state === "current"
-          ? `Open until ${formatDate(cycle.nominationClosesAt)}`
+        nominationState === "current"
+          ? cycle.phase === "review"
+            ? cycle.nominationClosedAt
+              ? `Closed ${formatDateTime(cycle.nominationClosedAt)}`
+              : "Under HR review"
+            : `Open until ${formatDateTime(cycle.nominationClosesAt)}`
           : cycle.nominationClosedAt
-            ? `Closed ${formatDate(cycle.nominationClosedAt)}`
-            : `Opens ${formatDate(cycle.nominationOpenedAt)}`,
+            ? `Closed ${formatDateTime(cycle.nominationClosedAt)}`
+            : `Opens ${formatDateTime(cycle.nominationOpenedAt)}`,
     },
     {
       label: "Voting",
       state: votingState,
       detail:
-        votingState === "current"
-          ? `Closes ${formatDate(cycle.votingClosesAt)}`
-          : cycle.votingOpenedAt
-            ? `Opened ${formatDate(cycle.votingOpenedAt)}`
-            : cycle.phase === "review"
-              ? "After HR review"
-              : "After nominations",
+        votingState === "skipped"
+          ? "Voting skipped"
+          : votingState === "current"
+            ? `Closes ${formatDateTime(cycle.votingClosesAt)}`
+            : votingState === "done"
+              ? `Closed ${formatDateTime(cycle.votingClosedAt ?? cycle.votingClosesAt)}`
+              : cycle.phase === "review"
+                ? "After HR review"
+                : "After nominations",
     },
     {
       label: "Winners",
       state: winnersState,
       detail:
         winnersState === "done"
-          ? `Announced ${formatDate(cycle.announcedAt)}`
+          ? `Announced ${formatDateTime(cycle.announcedAt)}`
           : winnersState === "current"
             ? "Ready to announce"
             : winnersState === "skipped"
