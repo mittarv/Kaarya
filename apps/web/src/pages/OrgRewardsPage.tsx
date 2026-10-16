@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Award, CheckCircle2, Info, PenLine, Trophy, Vote } from "lucide-react";
+import { Award, CheckCircle2, Info, PenLine, Trophy, Users, Vote } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
@@ -16,6 +16,7 @@ import {
   type RewardCandidate,
   type RewardCycle,
   type RewardPerson,
+  type StepState,
   voteUnchanged,
 } from "../lib/rewards";
 import Button from "../ui/Button";
@@ -30,7 +31,7 @@ type Tab = "winners" | "nominations" | "awards" | "received";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "winners", label: "Winners" },
-  { id: "nominations", label: "My nominations" },
+  { id: "nominations", label: "Your nominations" },
   { id: "awards", label: "My awards" },
   { id: "received", label: "Citations received" },
 ];
@@ -72,21 +73,83 @@ export function RewardPersonChip({
 
 export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
   const steps = phaseSteps(cycle);
+  const nomination = steps[0]!;
+  const nominationState: StepState = cycle.phase === "review" ? "current" : nomination.state;
+  const votingSkipped = Boolean(cycle.endedWithoutWinners && !cycle.votingClosedAt);
+  const votingState: StepState = votingSkipped
+    ? "skipped"
+    : cycle.phase === "voting"
+      ? "current"
+      : cycle.phase === "closed" || cycle.phase === "announced"
+        ? "done"
+        : "upcoming";
+  const winnersState: StepState = cycle.endedWithoutWinners
+    ? "skipped"
+    : cycle.phase === "announced"
+      ? "done"
+      : cycle.phase === "closed"
+        ? "current"
+        : "upcoming";
+  const milestones = [
+    {
+      label: "Nominations",
+      state: nominationState,
+      detail:
+        nominationState === "current"
+          ? cycle.phase === "review"
+            ? cycle.nominationClosedAt
+              ? `Closed ${formatDateTime(cycle.nominationClosedAt)}`
+              : "Under HR review"
+            : `Open until ${formatDateTime(cycle.nominationClosesAt)}`
+          : cycle.nominationClosedAt
+            ? `Closed ${formatDateTime(cycle.nominationClosedAt)}`
+            : `Opens ${formatDateTime(cycle.nominationOpenedAt)}`,
+    },
+    {
+      label: "Voting",
+      state: votingState,
+      detail:
+        votingState === "skipped"
+          ? "Voting skipped"
+          : votingState === "current"
+            ? `Closes ${formatDateTime(cycle.votingClosesAt)}`
+            : votingState === "done"
+              ? `Closed ${formatDateTime(cycle.votingClosedAt ?? cycle.votingClosesAt)}`
+              : cycle.phase === "review"
+                ? "After HR review"
+                : "After nominations",
+    },
+    {
+      label: "Winners",
+      state: winnersState,
+      detail:
+        winnersState === "done"
+          ? `Announced ${formatDateTime(cycle.announcedAt)}`
+          : winnersState === "current"
+            ? "Ready to announce"
+            : winnersState === "skipped"
+              ? "No winners this month"
+              : "After voting",
+    },
+  ];
   return (
     <ol className="rr-stepper" aria-label="Program progress">
-      {steps.map((step) => (
-        <li key={step.phase} className={`rr-step is-${step.state}`}>
-          <span className="rr-step-dot" aria-hidden>
-            {step.state === "done" ? <CheckCircle2 size={14} /> : null}
+      {milestones.map((step, index) => (
+        <li key={step.label} className={`rr-step is-${step.state}`}>
+          <span className="rr-step-icon" aria-hidden>
+            {step.state === "done" ? (
+              <CheckCircle2 size={19} />
+            ) : index === 0 ? (
+              <Users size={19} />
+            ) : index === 1 ? (
+              <Vote size={19} />
+            ) : (
+              <Trophy size={19} />
+            )}
           </span>
           <span className="rr-step-text">
             <strong>{step.label}</strong>
-            {step.at ? (
-              <small>
-                {step.due && step.state !== "done" ? "Closes " : ""}
-                {formatDateTime(step.at)}
-              </small>
-            ) : null}
+            <small>{step.detail}</small>
           </span>
         </li>
       ))}
@@ -197,26 +260,41 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
         </div>
       ) : null}
 
-      {current ? (
-        <CurrentCycleCard
-          current={current}
-          eligible={data.eligible}
-          isLeadershipPicker={isLeadershipPicker}
-          onNominate={() => setNominateOpen(true)}
-          onVote={() => setBallotOpen(true)}
-          onShowNominations={() =>
-            setQuery({ tab: "nominations", year: String(current.cycle.periodYear) })
-          }
-        />
-      ) : (
-        <section className="rr-card rr-idle">
-          <Trophy size={20} aria-hidden />
-          <div>
-            <h2>No program is running right now</h2>
-            <p>When HR starts nominations for the month, you'll get a notification here.</p>
-          </div>
-        </section>
-      )}
+      <div className="rr-employee-overview">
+        {current ? (
+          <section className="rr-card rr-dashboard-progress">
+            <div className="rr-dashboard-progress-title">
+              <span>Rewards &amp; Recognition for</span>
+              <h2>{current.cycle.label}</h2>
+            </div>
+            <RewardStepper cycle={current.cycle} />
+          </section>
+        ) : null}
+
+        <div className="rr-overview-grid">
+          {current ? (
+            <CurrentCycleCard
+              current={current}
+              eligible={data.eligible}
+              isLeadershipPicker={isLeadershipPicker}
+              onNominate={() => setNominateOpen(true)}
+              onVote={() => setBallotOpen(true)}
+              onShowNominations={() =>
+                setQuery({ tab: "nominations", year: String(current.cycle.periodYear) })
+              }
+            />
+          ) : (
+            <section className="rr-card rr-idle rr-overview-panel">
+              <Trophy size={20} aria-hidden />
+              <div>
+                <h2>No program is running right now</h2>
+                <p>When HR starts nominations for the month, you'll get a notification here.</p>
+              </div>
+            </section>
+          )}
+          <RecentWinnersPanel data={data} onViewAll={() => setQuery({ tab: "winners" })} />
+        </div>
+      </div>
 
       <section className="rr-card">
         <div className="rr-tabs-row">
@@ -284,6 +362,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
       />
 
       <ConfirmDialog
+        className="rr-confirm-dialog"
         open={Boolean(withdrawing)}
         title="Withdraw this nomination?"
         description={
@@ -343,6 +422,60 @@ function RewardsHeader() {
   );
 }
 
+function RecentWinnersPanel({
+  data,
+  onViewAll,
+}: {
+  data: MyRewardsDashboard;
+  onViewAll: () => void;
+}) {
+  const latest = [...data.winners]
+    .filter((month) => month.winners.length > 0)
+    .toSorted(
+      (a, b) =>
+        b.cycle.periodYear * 12 +
+        b.cycle.periodMonth -
+        (a.cycle.periodYear * 12 + a.cycle.periodMonth),
+    )[0];
+
+  return (
+    <section className="rr-card rr-overview-panel rr-overview-winners">
+      <div className="rr-overview-panel-heading">
+        <div>
+          <p className="rr-kicker">Recognition</p>
+          <h2>Past winners</h2>
+        </div>
+        <button type="button" className="rr-link" onClick={onViewAll}>
+          View all
+        </button>
+      </div>
+      {latest ? (
+        <div className="rr-announced-winners">
+          {latest.winners.map((winner) => (
+            <article className="rr-announced-winner" key={winner.id}>
+              <div>
+                <strong>{latest.cycle.label}</strong>
+                <RewardPersonChip person={winner.person} size="md" />
+                <span className={`rr-award is-${winner.awardType}`}>
+                  <Award size={13} aria-hidden /> {AWARD_LABELS[winner.awardType]}
+                </span>
+              </div>
+              <span className="rr-winner-votes">
+                {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
+              </span>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="rr-overview-empty">
+          <Trophy size={32} aria-hidden />
+          <p>No past winners to display.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function CurrentCycleCard({
   current,
   eligible,
@@ -362,18 +495,13 @@ function CurrentCycleCard({
   const leadership = current.voteCategory === "leadership_choice" || isLeadershipPicker;
   const voteNoun = leadership ? "Leadership Choice pick" : "vote";
   return (
-    <section className="rr-card rr-current" aria-labelledby="rr-current-title">
+    <section className="rr-card rr-current rr-overview-panel" aria-labelledby="rr-current-title">
       <div className="rr-current-head">
         <div>
-          <p className="rr-kicker">{PHASE_LABELS[cycle.phase]}</p>
-          <h2 id="rr-current-title">{cycle.label}</h2>
+          <p className="rr-kicker">Current phase</p>
+          <h2 id="rr-current-title">{PHASE_LABELS[cycle.phase]}</h2>
         </div>
-        <span className={`status-pill rr-phase is-${cycle.phase}`}>
-          {PHASE_LABELS[cycle.phase]}
-        </span>
       </div>
-      <RewardStepper cycle={cycle} />
-
       <div className="rr-current-body">
         {cycle.phase === "nomination" ? (
           <>
@@ -736,7 +864,9 @@ function NominateModal({
               {candidatesError}
             </span>
           ) : candidates === null ? (
-            <span className="rr-muted">Loading colleagues…</span>
+            <div className="rr-candidates-loading">
+              <LoadingMark label="Loading colleagues" />
+            </div>
           ) : (
             <Select
               searchable
@@ -753,7 +883,7 @@ function NominateModal({
           {already ? (
             <small className="rr-muted">
               {already} colleague{already === 1 ? " is" : "s are"} hidden because you already
-              nominated them this month. Edit those from My nominations.
+              nominated them this month. Edit those from Your nominations.
             </small>
           ) : null}
         </label>
