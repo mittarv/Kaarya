@@ -49354,6 +49354,10 @@ input[type="week"] {
   align-items: start;
 }
 
+.rr-admin-layout.is-single-cycle {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .rr-cycle-list {
   display: grid;
   gap: 0.4rem;
