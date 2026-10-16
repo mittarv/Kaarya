@@ -250,6 +250,21 @@ export const phaseSteps = (cycle: RewardCycle) => {
   });
 };
 
+/** Employee-facing progress omits the internal HR review stage. */
+export const visiblePhaseSteps = (cycle: RewardCycle) =>
+  phaseSteps(cycle)
+    .filter((step) => step.phase !== "review")
+    .map((step) =>
+      cycle.phase === "review" && step.phase === "nomination"
+        ? Object.assign({}, step, { state: "current" as StepState })
+        : step,
+    );
+
+export const canReopenNominations = (phase: RewardPhase) => phase === "review";
+
+export const nominationCountLabel = (count: number, nomineeName: string) =>
+  `View ${count} ${count === 1 ? "person" : "people"} who nominated ${nomineeName}`;
+
 /* -------------------------------------------------------------------- text */
 
 export const countWords = (value: string) => {
