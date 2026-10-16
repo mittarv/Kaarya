@@ -441,6 +441,9 @@ router.patch(
         organizationId: req.organizationId,
         membershipId: membership.id,
       },
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
     });
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
@@ -468,17 +471,18 @@ router.patch(
           .json({ success: false, message: "Document name must be at least 2 characters." });
         return;
       }
-      newTitle = req.body.title.trim();
-      if (newTitle.length < 2) {
+      const trimmed = req.body.title.trim();
+      if (trimmed.length < 2) {
         res
           .status(400)
           .json({ success: false, message: "Document name must be at least 2 characters." });
         return;
       }
-      if (newTitle.length > 191) {
+      if (trimmed.length > 191) {
         res.status(400).json({ success: false, message: "Document name is too long." });
         return;
       }
+      newTitle = trimmed;
     }
 
     let newDocType: string | undefined;
@@ -487,11 +491,12 @@ router.patch(
         res.status(400).json({ success: false, message: "Select a valid document type." });
         return;
       }
-      newDocType = req.body.documentType.trim();
-      if (!documentTypeKeys.has(newDocType)) {
+      const trimmed = req.body.documentType.trim();
+      if (!documentTypeKeys.has(trimmed)) {
         res.status(400).json({ success: false, message: "Select a valid document type." });
         return;
       }
+      newDocType = trimmed;
     }
 
     const effectiveDocType = newDocType ?? row.documentType;

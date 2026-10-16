@@ -156,7 +156,11 @@ export const replaceEmployeeDocumentFile = async (input: {
   }
   const ext = DOC_TYPES[mime]!;
   const newStorageKey = `${randomUUID()}.${ext}`;
-  const newObjectKey = employeeDocumentObjectKey(input.organizationId, input.membershipId, newStorageKey);
+  const newObjectKey = employeeDocumentObjectKey(
+    input.organizationId,
+    input.membershipId,
+    newStorageKey,
+  );
   await getBlobStorage().putObject(newObjectKey, input.buffer, mime);
 
   const oldStorageKey = row.storageKey;

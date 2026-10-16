@@ -1,0 +1,246 @@
+import type { Request, Response } from "express";
+import { describe, expect, it, vi } from "vitest";
+
+const { mockEmployeeDocument, mockPrisma } = vi.hoisted(() => {
+  const mockEmployeeDocument = {
+    id: "doc-1",
+    organizationId: "org-1",
+    membershipId: "mem-1",
+    documentType: "other",
+    title: "Existing Title",
+    fileName: "doc.pdf",
+    mimeType: "application/pdf",
+    fileSize: 2048,
+    storageKey: "storage-1.pdf",
+    uploadedByUserId: "user-1",
+    expiresOn: null as Date | null,
+    verificationStatus: "unverified",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    uploadedBy: {
+      id: "user-1",
+      firstName: "Alice",
+      lastName: "Smith",
+      email: "alice@example.com",
+    },
+  };
+
+  const mockPrisma = {
+    membership: {
+      findFirst: vi.fn().mockResolvedValue({
+        id: "mem-1",
+        userId: "u-1",
+        departmentId: null,
+        reportsToMembershipId: null,
+      }),
+    },
+    employeeDocument: {
+      findFirst: vi.fn().mockResolvedValue({ ...mockEmployeeDocument }),
+      update: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          ...mockEmployeeDocument,
+          ...data,
+        }),
+      ),
+    },
+  };
+
+  return { mockEmployeeDocument, mockPrisma };
+});
+
+vi.mock("../../lib/prisma.js", () => ({
+  prisma: mockPrisma,
+  Prisma: {},
+}));
+
+vi.mock("../../lib/audit.js", () => ({
+  actorDisplayName: () => "Test Actor",
+  writeAuditLog: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../lib/employee-access.js", () => ({
+  ensureMemberAccessible: vi.fn().mockResolvedValue(true),
+}));
+
+import documentRouter from "./employee-documents.routes.js";
+
+type Layer = {
+  route?: {
+    path: string;
+    methods: Record<string, boolean>;
+    stack: Array<{ handle: (req: Request, res: Response) => unknown }>;
+  };
+};
+
+const patchHandler = (() => {
+  const layer = (documentRouter.stack as Layer[]).find(
+    (row) => row.route?.path === "/:documentId" && row.route.methods.patch,
+  );
+  const stack = layer?.route?.stack ?? [];
+  return stack[stack.length - 1]!.handle;
+})();
+
+const callPatch = async (body: Record<string, unknown>, currentDoc = mockEmployeeDocument) => {
+  mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({ ...currentDoc });
+  const res = {
+    statusCode: 200,
+    body: null as unknown,
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: unknown) {
+      this.body = payload;
+      return this;
+    },
+  };
+  await patchHandler(
+    {
+      body,
+      params: { userId: "u-1", documentId: "doc-1" },
+      organizationId: "org-1",
+      permissions: ["people.edit"],
+      user: { id: "user-1", firstName: "Alice", lastName: "Smith" },
+    } as never,
+    res as never,
+  );
+  return res;
+};
+
+describe("PATCH /:documentId validation", () => {
+  it("rejects titles under 2 characters with 400", async () => {
+    const res = await callPatch({ title: "a" });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Document name must be at least 2 characters.",
+    });
+  });
+
+  it("rejects empty titles with 400", async () => {
+    const res = await callPatch({ title: "   " });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Document name must be at least 2 characters.",
+    });
+  });
+
+  it("rejects unallowlisted document types with 400", async () => {
+    const res = await callPatch({ documentType: "unsupported_type" });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Select a valid document type.",
+    });
+  });
+
+  it("rejects malformed expiry dates with 400", async () => {
+    const res = await callPatch({ expiresOn: "invalid-date" });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Enter a valid expiry date.",
+    });
+  });
+
+  it("rejects missing expiry when changing to an expiry-requiring document type", async () => {
+    const res = await callPatch(
+      { documentType: "id_proof" },
+      { ...mockEmployeeDocument, expiresOn: null },
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Expiry date is required for this document type.",
+    });
+  });
+
+  it("rejects clearing expiry when document type requires expiry", async () => {
+    const res = await callPatch(
+      { expiresOn: null },
+      { ...mockEmployeeDocument, documentType: "id_proof", expiresOn: new Date("2028-01-01") },
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Expiry date is required for this document type.",
+    });
+  });
+
+  it("accepts valid title and valid expiry for expiry-requiring document type", async () => {
+    const res = await callPatch({
+      title: "Passport",
+      documentType: "id_proof",
+      expiresOn: "2029-05-15",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(
+      (res.body as { success: boolean; data: { title: string; expiresOn: string } }).data.title,
+    ).toBe("Passport");
+  });
+});
+
+describe("POST /:documentId/replace", () => {
+  const replaceHandler = (() => {
+    const layer = (documentRouter.stack as Layer[]).find(
+      (row) => row.route?.path === "/:documentId/replace" && row.route.methods.post,
+    );
+    const stack = layer?.route?.stack ?? [];
+    return stack[stack.length - 1]!.handle;
+  })();
+
+  const callReplace = async (
+    upload: Record<string, unknown> | undefined,
+    currentDoc = mockEmployeeDocument,
+  ) => {
+    mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({ ...currentDoc });
+    const res = {
+      statusCode: 200,
+      body: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    };
+    await replaceHandler(
+      {
+        documentUpload: upload,
+        params: { userId: "u-1", documentId: "doc-1" },
+        organizationId: "org-1",
+        permissions: ["people.edit"],
+        user: { id: "user-1", firstName: "Alice", lastName: "Smith" },
+      } as never,
+      res as never,
+    );
+    return res;
+  };
+
+  it("returns 400 when no document upload is attached", async () => {
+    const res = await callReplace(undefined);
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Choose a document file.",
+    });
+  });
+
+  it("returns 400 when expiry is required and missing on replace", async () => {
+    const res = await callReplace({
+      documentType: "id_proof",
+      title: "New ID",
+      fileName: "id.pdf",
+      mime: "application/pdf",
+      buffer: Buffer.from("test-content"),
+      expiresOn: "",
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Expiry date is required for this document type.",
+    });
+  });
+});

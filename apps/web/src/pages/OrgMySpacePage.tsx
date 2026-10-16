@@ -718,6 +718,8 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
+                  <p className="bolt-empty">No employees on leave this week.</p>
+                )}
               </section>
 
               <section className="bolt-card is-fixed">
