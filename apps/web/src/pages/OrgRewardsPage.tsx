@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { Award, CheckCircle2, Info, PenLine, Trophy, Vote } from "lucide-react";
 import { api } from "../lib/api";
@@ -9,7 +17,7 @@ import {
   formatDate,
   formatDateTime,
   PHASE_LABELS,
-  phaseSteps,
+  visiblePhaseSteps,
   timeLeft,
   type MyRewardsDashboard,
   type RewardBallot,
@@ -30,7 +38,7 @@ type Tab = "winners" | "nominations" | "awards" | "received";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "winners", label: "Winners" },
-  { id: "nominations", label: "My nominations" },
+  { id: "nominations", label: "Your nominations" },
   { id: "awards", label: "My awards" },
   { id: "received", label: "Citations received" },
 ];
@@ -71,9 +79,13 @@ export function RewardPersonChip({
 }
 
 export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
-  const steps = phaseSteps(cycle);
+  const steps = visiblePhaseSteps(cycle);
   return (
-    <ol className="rr-stepper" aria-label="Program progress">
+    <ol
+      className="rr-stepper"
+      aria-label="Program progress"
+      style={{ "--rr-step-count": steps.length } as CSSProperties}
+    >
       {steps.map((step) => (
         <li key={step.phase} className={`rr-step is-${step.state}`}>
           <span className="rr-step-dot" aria-hidden>
@@ -753,7 +765,7 @@ function NominateModal({
           {already ? (
             <small className="rr-muted">
               {already} colleague{already === 1 ? " is" : "s are"} hidden because you already
-              nominated them this month. Edit those from My nominations.
+              nominated them this month. Edit those from Your nominations.
             </small>
           ) : null}
         </label>
