@@ -42,6 +42,9 @@ const { mockEmployeeDocument, mockPrisma } = vi.hoisted(() => {
         }),
       ),
     },
+    organization: {
+      findUnique: vi.fn().mockResolvedValue({ name: "Acme Corp" }),
+    },
   };
 
   return { mockEmployeeDocument, mockPrisma };
@@ -50,6 +53,11 @@ const { mockEmployeeDocument, mockPrisma } = vi.hoisted(() => {
 vi.mock("../../lib/prisma.js", () => ({
   prisma: mockPrisma,
   Prisma: {},
+}));
+
+vi.mock("../notifications/in-app.js", () => ({
+  notifyOrgAdmins: vi.fn().mockResolvedValue(undefined),
+  notifyUser: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("../../lib/audit.js", () => ({
@@ -79,7 +87,11 @@ const patchHandler = (() => {
   return stack[stack.length - 1]!.handle;
 })();
 
-const callPatch = async (body: Record<string, unknown>, currentDoc = mockEmployeeDocument) => {
+const callPatch = async (
+  body: Record<string, unknown>,
+  currentDoc = mockEmployeeDocument,
+  permissions = ["people.edit"],
+) => {
   mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({ ...currentDoc });
   const res = {
     statusCode: 200,
@@ -98,7 +110,7 @@ const callPatch = async (body: Record<string, unknown>, currentDoc = mockEmploye
       body,
       params: { userId: "u-1", documentId: "doc-1" },
       organizationId: "org-1",
-      permissions: ["people.edit"],
+      permissions,
       user: { id: "user-1", firstName: "Alice", lastName: "Smith" },
     } as never,
     res as never,
@@ -178,6 +190,39 @@ describe("PATCH /:documentId validation", () => {
       (res.body as { success: boolean; data: { title: string; expiresOn: string } }).data.title,
     ).toBe("Passport");
   });
+
+  it("rejects metadata edit with 403 when user is not admin and didn't upload the document", async () => {
+    const res = await callPatch(
+      { title: "Renamed Letter" },
+      { ...mockEmployeeDocument, uploadedByUserId: "other-user" },
+      [],
+    );
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({
+      success: false,
+      message: "You can only edit documents you uploaded.",
+    });
+  });
+
+  it("resets verification status to pending when employee updates a verified document", async () => {
+    mockPrisma.employeeDocument.update.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      uploadedByUserId: "user-1",
+      verificationStatus: "pending",
+      title: "Updated Passport",
+    });
+    const res = await callPatch(
+      { title: "Updated Passport" },
+      { ...mockEmployeeDocument, uploadedByUserId: "user-1", verificationStatus: "verified" },
+      [],
+    );
+    expect(res.statusCode).toBe(200);
+    expect(mockPrisma.employeeDocument.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "pending" }),
+      }),
+    );
+  });
 });
 
 describe("POST /:documentId/replace", () => {
@@ -192,6 +237,7 @@ describe("POST /:documentId/replace", () => {
   const callReplace = async (
     upload: Record<string, unknown> | undefined,
     currentDoc = mockEmployeeDocument,
+    permissions = ["people.edit"],
   ) => {
     mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({ ...currentDoc });
     const res = {
@@ -211,7 +257,7 @@ describe("POST /:documentId/replace", () => {
         documentUpload: upload,
         params: { userId: "u-1", documentId: "doc-1" },
         organizationId: "org-1",
-        permissions: ["people.edit"],
+        permissions,
         user: { id: "user-1", firstName: "Alice", lastName: "Smith" },
       } as never,
       res as never,
@@ -241,6 +287,25 @@ describe("POST /:documentId/replace", () => {
     expect(res.body).toEqual({
       success: false,
       message: "Expiry date is required for this document type.",
+    });
+  });
+
+  it("returns 403 when non-admin replaces a document uploaded by someone else", async () => {
+    const res = await callReplace(
+      {
+        documentType: "other",
+        title: "Replace Doc",
+        fileName: "doc.pdf",
+        mime: "application/pdf",
+        buffer: Buffer.from("test-content"),
+      },
+      { ...mockEmployeeDocument, uploadedByUserId: "other-user" },
+      [],
+    );
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({
+      success: false,
+      message: "You can only edit documents you uploaded.",
     });
   });
 });

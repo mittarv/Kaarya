@@ -343,6 +343,14 @@ router.post(
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
+    const canManageAll = (req.permissions || []).includes("people.edit");
+    if (!canManageAll && row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only edit documents you uploaded.",
+      });
+      return;
+    }
     const upload = req.documentUpload;
     if (!upload) {
       res.status(400).json({ success: false, message: "Choose a document file." });
@@ -466,6 +474,14 @@ router.patch(
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
+    const canManageAll = (req.permissions || []).includes("people.edit");
+    if (!canManageAll && row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only edit documents you uploaded.",
+      });
+      return;
+    }
 
     const hasTitle = req.body?.title !== undefined;
     const hasDocType = req.body?.documentType !== undefined;
@@ -555,10 +571,19 @@ router.patch(
       }
     }
 
-    const data: { title?: string; documentType?: string; expiresOn?: Date | null } = {};
+    const selfEdit = !canManageAll;
+    const reentersReview = selfEdit && row.verificationStatus === "verified";
+
+    const data: {
+      title?: string;
+      documentType?: string;
+      expiresOn?: Date | null;
+      verificationStatus?: string;
+    } = {};
     if (newTitle !== undefined) data.title = newTitle;
     if (newDocType !== undefined) data.documentType = newDocType;
     if (newExpiresOn !== undefined) data.expiresOn = newExpiresOn;
+    if (reentersReview) data.verificationStatus = "pending";
 
     const updated = await prisma.employeeDocument.update({
       where: { id: row.id },
@@ -582,8 +607,33 @@ router.patch(
         title: updated.title,
         documentType: updated.documentType,
         fileName: updated.fileName,
+        verificationStatus: updated.verificationStatus,
       },
     });
+
+    if (reentersReview) {
+      const employeeName =
+        `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
+        req.user?.email ||
+        "An employee";
+      const org = await prisma.organization.findUnique({
+        where: { id: req.organizationId },
+        select: { name: true },
+      });
+      await notifyOrgAdmins({
+        organizationId: req.organizationId!,
+        title: "Document waiting for approval",
+        body: `${employeeName} updated ${updated.title}. It stays pending until an administrator reviews it.`,
+        mail: {
+          name: "profileChangePending",
+          vars: {
+            orgName: org?.name ?? "your entity",
+            employeeName,
+            section: "document",
+          },
+        },
+      });
+    }
 
     res.json({
       success: true,
@@ -611,6 +661,14 @@ router.delete(
     });
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const canManageAll = (req.permissions || []).includes("people.edit");
+    if (!canManageAll && row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only delete documents you uploaded.",
+      });
       return;
     }
     await deleteEmployeeDocumentFile({

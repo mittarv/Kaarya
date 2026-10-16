@@ -1073,6 +1073,8 @@ workspaceRouter.post(
       /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
         ? new Date(`${upload.expiresOn}T00:00:00.000Z`)
         : null;
+    const selfUpload = !(req.permissions || []).includes("people.edit");
+    const verificationStatus = selfUpload ? "pending" : "unverified";
     try {
       const row = await saveEmployeeDocument({
         organizationId: req.organizationId!,
@@ -1084,7 +1086,7 @@ workspaceRouter.post(
         mimeType: upload.mime,
         buffer: upload.buffer,
         expiresOn,
-        verificationStatus: "unverified",
+        verificationStatus,
       });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -1101,8 +1103,32 @@ workspaceRouter.post(
           membershipId: req.membershipId,
           documentType: meta.documentType,
           title: meta.title,
+          verificationStatus: row.verificationStatus,
         },
       });
+      if (selfUpload) {
+        const employeeName =
+          `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
+          req.user?.email ||
+          "An employee";
+        const org = await prisma.organization.findUnique({
+          where: { id: req.organizationId },
+          select: { name: true },
+        });
+        await notifyOrgAdmins({
+          organizationId: req.organizationId!,
+          title: "Document waiting for approval",
+          body: `${employeeName} uploaded ${meta.title}. It stays pending until an administrator reviews it.`,
+          mail: {
+            name: "profileChangePending",
+            vars: {
+              orgName: org?.name ?? "your entity",
+              employeeName,
+              section: "document",
+            },
+          },
+        });
+      }
       res.status(201).json({
         success: true,
         message: "Document uploaded.",
@@ -1187,6 +1213,14 @@ workspaceRouter.patch(
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
+    const canManageAll = (req.permissions || []).includes("people.edit");
+    if (!canManageAll && row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only edit documents you uploaded.",
+      });
+      return;
+    }
     const hasTitle = req.body?.title !== undefined;
     const hasDocType = req.body?.documentType !== undefined;
     const hasExpiry = req.body?.expiresOn !== undefined;
@@ -1266,10 +1300,19 @@ workspaceRouter.patch(
       }
     }
 
-    const data: { title?: string; documentType?: string; expiresOn?: Date | null } = {};
+    const selfEdit = !canManageAll;
+    const reentersReview = selfEdit && row.verificationStatus === "verified";
+
+    const data: {
+      title?: string;
+      documentType?: string;
+      expiresOn?: Date | null;
+      verificationStatus?: string;
+    } = {};
     if (newTitle !== undefined) data.title = newTitle;
     if (newDocType !== undefined) data.documentType = newDocType;
     if (newExpiresOn !== undefined) data.expiresOn = newExpiresOn;
+    if (reentersReview) data.verificationStatus = "pending";
 
     const updated = await prisma.employeeDocument.update({
       where: { id: row.id },
@@ -1294,8 +1337,33 @@ workspaceRouter.patch(
         membershipId: row.membershipId,
         title: updated.title,
         documentType: updated.documentType,
+        verificationStatus: updated.verificationStatus,
       },
     });
+
+    if (reentersReview) {
+      const employeeName =
+        `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
+        req.user?.email ||
+        "An employee";
+      const org = await prisma.organization.findUnique({
+        where: { id: req.organizationId },
+        select: { name: true },
+      });
+      await notifyOrgAdmins({
+        organizationId: req.organizationId!,
+        title: "Document waiting for approval",
+        body: `${employeeName} updated ${updated.title}. It stays pending until an administrator reviews it.`,
+        mail: {
+          name: "profileChangePending",
+          vars: {
+            orgName: org?.name ?? "your entity",
+            employeeName,
+            section: "document",
+          },
+        },
+      });
+    }
 
     res.json({
       success: true,
@@ -1352,6 +1420,10 @@ workspaceRouter.post(
     }
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
+    const selfUpload = !canManageAll;
+    const verificationStatus = selfUpload
+      ? "pending"
+      : upload.verificationStatus || row.verificationStatus;
 
     try {
       const updated = await replaceEmployeeDocumentFile({
@@ -1364,7 +1436,7 @@ workspaceRouter.post(
         mimeType: upload.mime,
         buffer: upload.buffer,
         expiresOn,
-        verificationStatus: "unverified",
+        verificationStatus,
       });
 
       await writeAuditLog(prisma, {
@@ -1383,8 +1455,33 @@ workspaceRouter.post(
           documentType: meta.documentType,
           title: meta.title,
           fileName: updated.fileName,
+          verificationStatus: updated.verificationStatus,
         },
       });
+
+      if (selfUpload) {
+        const employeeName =
+          `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
+          req.user?.email ||
+          "An employee";
+        const org = await prisma.organization.findUnique({
+          where: { id: req.organizationId },
+          select: { name: true },
+        });
+        await notifyOrgAdmins({
+          organizationId: req.organizationId!,
+          title: "Document waiting for approval",
+          body: `${employeeName} replaced ${meta.title}. It stays pending until an administrator reviews it.`,
+          mail: {
+            name: "profileChangePending",
+            vars: {
+              orgName: org?.name ?? "your entity",
+              employeeName,
+              section: "document",
+            },
+          },
+        });
+      }
 
       res.json({
         success: true,
