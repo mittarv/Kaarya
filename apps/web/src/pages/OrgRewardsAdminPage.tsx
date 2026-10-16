@@ -665,7 +665,7 @@ function NomineeTable({
     <section className="rr-card">
       <h3 className="rr-section-title">Nominees</h3>
       <div className="rr-table-wrap">
-        <table className="rr-table">
+        <table className="rr-table data-table">
           <thead>
             <tr>
               <th scope="col">Nominee</th>
@@ -900,8 +900,10 @@ function DateDialogModal({
       }}
     >
       {dialog.kind === "start" ? (
-        <label className="field">
-          <span>Month</span>
+        <label className="field rr-month-field">
+          <span>
+            Month <span className="req">*</span>
+          </span>
           {months.length ? (
             <Select
               value={month}
@@ -913,8 +915,10 @@ function DateDialogModal({
           )}
         </label>
       ) : null}
-      <label className="field">
-        <span>{text.label}</span>
+      <label className="field rr-date-field">
+        <span>
+          {text.label} <span className="req">*</span>
+        </span>
         <input
           type="datetime-local"
           value={value}

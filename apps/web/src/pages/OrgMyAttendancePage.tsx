@@ -26,6 +26,25 @@ const ATTENDANCE_STATUSES = [
 const orgTodayKey = (value: Date = new Date()) =>
   todayInTimeZone(activeMembership(readUser())?.organization.timezone, value);
 
+const pendingLeaveMonthName = (year: number, month: number) =>
+  new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-GB", {
+    month: "short",
+    timeZone: "UTC",
+  });
+
+const formatPendingLeaveRange = (from: string, to: string) => {
+  if (from === to) return formatDmy(from);
+  const [fromYear, fromMonth, fromDay] = from.slice(0, 10).split("-").map(Number);
+  const [toYear, toMonth, toDay] = to.slice(0, 10).split("-").map(Number);
+  if (fromYear === toYear && fromMonth === toMonth) {
+    return `${fromDay}–${toDay} ${pendingLeaveMonthName(fromYear!, fromMonth!)} ${fromYear}`;
+  }
+  if (fromYear === toYear) {
+    return `${fromDay} ${pendingLeaveMonthName(fromYear!, fromMonth!)}–${toDay} ${pendingLeaveMonthName(toYear!, toMonth!)} ${fromYear}`;
+  }
+  return `${formatDmy(from)} – ${formatDmy(to)}`;
+};
+
 const formatTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
   return new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
@@ -929,11 +948,7 @@ export default function OrgMyAttendancePage({
                               return (
                                 <tr key={row.id}>
                                   <td>{row.leaveType?.name ?? "Leave"}</td>
-                                  <td>
-                                    {from === to
-                                      ? formatDmy(from)
-                                      : `${formatDmy(from)} – ${formatDmy(to)}`}
-                                  </td>
+                                  <td>{formatPendingLeaveRange(from, to)}</td>
                                   <td>{row.dayCount}</td>
                                 </tr>
                               );

@@ -364,6 +364,8 @@ employeesRouter.get(
       typeof req.query.employmentStatus === "string" ? req.query.employmentStatus.trim() : "";
     const employmentType =
       typeof req.query.employmentType === "string" ? req.query.employmentType.trim() : "";
+    const membershipId =
+      typeof req.query.membershipId === "string" ? req.query.membershipId.trim() : "";
     const sortByRaw = typeof req.query.sortBy === "string" ? req.query.sortBy.trim() : "name";
     const sortBy = isDirectorySortField(sortByRaw) ? sortByRaw : "name";
     const sortOrder = req.query.sortOrder === "desc" ? "desc" : "asc";
@@ -403,6 +405,7 @@ employeesRouter.get(
     if (designationId) where.designationId = designationId;
     Object.assign(where, rosterMembershipFilter(roster, employmentStatus));
     if (employmentType && roster !== "onboarding") where.employmentType = employmentType;
+    if (membershipId && roster !== "onboarding") where.id = membershipId;
     const searchFilter = membershipSearchFilter(search, { includePhone: canRevealSensitive });
     if (searchFilter) {
       const currentAnd = where.AND;
