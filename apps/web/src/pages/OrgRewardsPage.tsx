@@ -30,7 +30,7 @@ type Tab = "winners" | "nominations" | "awards" | "received";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "winners", label: "Winners" },
-  { id: "nominations", label: "My nominations" },
+  { id: "nominations", label: "Your nominations" },
   { id: "awards", label: "My awards" },
   { id: "received", label: "Citations received" },
 ];
@@ -74,22 +74,24 @@ export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
   const steps = phaseSteps(cycle);
   return (
     <ol className="rr-stepper" aria-label="Program progress">
-      {steps.map((step) => (
-        <li key={step.phase} className={`rr-step is-${step.state}`}>
-          <span className="rr-step-dot" aria-hidden>
-            {step.state === "done" ? <CheckCircle2 size={14} /> : null}
-          </span>
-          <span className="rr-step-text">
-            <strong>{step.label}</strong>
-            {step.at ? (
-              <small>
-                {step.due && step.state !== "done" ? "Closes " : ""}
-                {formatDateTime(step.at)}
-              </small>
-            ) : null}
-          </span>
-        </li>
-      ))}
+      {steps
+        .filter((step) => step.phase !== "review")
+        .map((step) => (
+          <li key={step.phase} className={`rr-step is-${step.state}`}>
+            <span className="rr-step-dot" aria-hidden>
+              {step.state === "done" ? <CheckCircle2 size={14} /> : null}
+            </span>
+            <span className="rr-step-text">
+              <strong>{step.label}</strong>
+              {step.at ? (
+                <small>
+                  {step.due && step.state !== "done" ? "Closes " : ""}
+                  {formatDateTime(step.at)}
+                </small>
+              ) : null}
+            </span>
+          </li>
+        ))}
     </ol>
   );
 }
@@ -753,7 +755,7 @@ function NominateModal({
           {already ? (
             <small className="rr-muted">
               {already} colleague{already === 1 ? " is" : "s are"} hidden because you already
-              nominated them this month. Edit those from My nominations.
+              nominated them this month. Edit those from Your nominations.
             </small>
           ) : null}
         </label>
