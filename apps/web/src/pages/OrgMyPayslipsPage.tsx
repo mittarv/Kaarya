@@ -151,7 +151,7 @@ export default function OrgMyPayslipsPage() {
         </div>
       ) : (
         <div className="payrun-table-wrap">
-          <table className="payrun-table">
+          <table className="payrun-table data-table">
             <thead>
               <tr>
                 <th>Month</th>

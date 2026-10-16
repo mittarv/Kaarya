@@ -70,6 +70,8 @@ export function createApp(): Express {
     }),
   );
   if (env.nodeEnv !== "production") {
+    corsOrigins.add("http://localhost:3000");
+    corsOrigins.add("http://127.0.0.1:3000");
     corsOrigins.add("http://localhost:3001");
     corsOrigins.add("http://127.0.0.1:3001");
   }
