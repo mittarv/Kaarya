@@ -39,10 +39,12 @@ import {
   deleteEmployeeDocumentFile,
   EMPLOYEE_DOCUMENT_TYPES,
   documentTypeHasExpiry,
+  isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
   saveEmployeeDocument,
   serializeEmployeeDocument,
+  supersedeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
@@ -1069,43 +1071,79 @@ workspaceRouter.post(
       /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
         ? new Date(`${upload.expiresOn}T00:00:00.000Z`)
         : null;
-    try {
-      const row = await saveEmployeeDocument({
-        organizationId: req.organizationId!,
-        membershipId: req.membershipId!,
-        uploadedByUserId: req.user!.id,
-        documentType: meta.documentType,
-        title: meta.title,
-        fileName: upload.fileName,
-        mimeType: upload.mime,
-        buffer: upload.buffer,
-        expiresOn,
-        verificationStatus: "pending",
+    const isRequiredType = isRequiredDocumentType(meta.documentType);
+    const existingRequired = isRequiredType
+      ? await prisma.employeeDocument.findFirst({
+          where: {
+            organizationId: req.organizationId!,
+            membershipId: req.membershipId!,
+            documentType: meta.documentType,
+          },
+          orderBy: { createdAt: "desc" },
+        })
+      : null;
+
+    if (existingRequired && existingRequired.verificationStatus !== "rejected") {
+      res.status(400).json({
+        success: false,
+        message: "Only rejected required documents can be replaced.",
       });
+      return;
+    }
+
+    try {
+      const row = existingRequired
+        ? await supersedeEmployeeDocument({
+            existingDocumentId: existingRequired.id,
+            organizationId: req.organizationId!,
+            membershipId: req.membershipId!,
+            uploadedByUserId: req.user!.id,
+            oldStorageKey: existingRequired.storageKey,
+            title: meta.title,
+            fileName: upload.fileName,
+            mimeType: upload.mime,
+            buffer: upload.buffer,
+            expiresOn,
+          })
+        : await saveEmployeeDocument({
+            organizationId: req.organizationId!,
+            membershipId: req.membershipId!,
+            uploadedByUserId: req.user!.id,
+            documentType: meta.documentType,
+            title: meta.title,
+            fileName: upload.fileName,
+            mimeType: upload.mime,
+            buffer: upload.buffer,
+            expiresOn,
+            verificationStatus: "pending",
+          });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
         actorName: actorDisplayName(req.user),
-        action: "CREATE",
+        action: existingRequired ? "UPDATE" : "CREATE",
         entityType: "employee_document",
         entityId: row.id,
         module: "my_space",
         feature: "my_profile",
         source: "profile",
-        description: `Uploaded document ${meta.title} from Profile.`,
+        description: existingRequired
+          ? `Replaced rejected document ${meta.title} from Profile.`
+          : `Uploaded document ${meta.title} from Profile.`,
         metadata: {
           membershipId: req.membershipId,
           documentType: meta.documentType,
           title: meta.title,
+          superseded: Boolean(existingRequired),
         },
       });
       await notifyDocumentUploaded(row, {
         membershipId: req.membershipId!,
         name: actorDisplayName(req.user),
       });
-      res.status(201).json({
+      res.status(existingRequired ? 200 : 201).json({
         success: true,
-        message: "Document uploaded.",
+        message: existingRequired ? "Document replaced." : "Document uploaded.",
         data: serializeEmployeeDocument(row),
       });
     } catch (err) {
