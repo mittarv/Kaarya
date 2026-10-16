@@ -4,6 +4,7 @@ import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
 import { notifyOrgAdmins } from "../notifications/in-app.js";
+import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import {
   isEmployeeProfileComplete,
@@ -1079,7 +1080,7 @@ workspaceRouter.post(
         mimeType: upload.mime,
         buffer: upload.buffer,
         expiresOn,
-        verificationStatus: "unverified",
+        verificationStatus: "pending",
       });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -1097,6 +1098,10 @@ workspaceRouter.post(
           documentType: meta.documentType,
           title: meta.title,
         },
+      });
+      await notifyDocumentUploaded(row, {
+        membershipId: req.membershipId!,
+        name: actorDisplayName(req.user),
       });
       res.status(201).json({
         success: true,
