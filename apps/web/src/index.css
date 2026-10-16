@@ -49199,7 +49199,7 @@ input[type="week"] {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--rr-step-count, 5), minmax(0, 1fr));
   gap: 0.5rem;
 }
 
@@ -49547,6 +49547,10 @@ input[type="week"] {
   grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
+}
+
+.rr-admin-layout.is-single-cycle {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .rr-cycle-list {
