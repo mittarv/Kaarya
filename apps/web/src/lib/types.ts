@@ -424,6 +424,7 @@ export type EmployeeDocument = {
   uploadedAt: string;
   expiresOn?: string | null;
   verificationStatus?: string;
+  rejectionReason?: string | null;
   uploadedBy: { id: string; name: string; email: string } | null;
 };
 

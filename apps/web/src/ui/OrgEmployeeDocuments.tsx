@@ -553,6 +553,22 @@ export default function OrgEmployeeDocuments({
                     ) : null}
                   </div>
                 </div>
+                {existing.verificationStatus === "rejected" ? (
+                  <div
+                    style={{
+                      marginTop: "0.5rem",
+                      padding: "0.5rem 0.75rem",
+                      background: "rgba(239, 68, 68, 0.08)",
+                      border: "1px solid rgba(239, 68, 68, 0.25)",
+                      borderRadius: "6px",
+                      fontSize: "0.85rem",
+                      color: "var(--danger, #ef4444)",
+                    }}
+                  >
+                    <strong>Rejection reason:</strong>{" "}
+                    {existing.rejectionReason || "No specific reason provided."}
+                  </div>
+                ) : null}
                 {existing.verificationStatus === "rejected" && allowUpload ? (
                   <div
                     style={{
@@ -561,8 +577,8 @@ export default function OrgEmployeeDocuments({
                       paddingTop: "0.75rem",
                     }}
                   >
-                    <p className="hint" style={{ color: "var(--danger)", marginBottom: "0.5rem" }}>
-                      This document was rejected. Upload a replacement below:
+                    <p className="hint" style={{ marginBottom: "0.5rem" }}>
+                      Upload a replacement document:
                     </p>
                     {renderUploadControl(type)}
                   </div>
@@ -678,6 +694,7 @@ export default function OrgEmployeeDocuments({
                             : "is-attention"
                       }`}
                       style={{ fontSize: "0.76rem" }}
+                      title={row.rejectionReason ? `Reason: ${row.rejectionReason}` : undefined}
                     >
                       {displayLabel(row.verificationStatus || "unverified", {
                         unverified: "Unverified",
@@ -686,6 +703,14 @@ export default function OrgEmployeeDocuments({
                         rejected: "Rejected",
                       })}
                     </span>
+                    {row.verificationStatus === "rejected" && row.rejectionReason ? (
+                      <div
+                        className="hint"
+                        style={{ fontSize: "0.72rem", color: "var(--danger)", marginTop: "0.2rem" }}
+                      >
+                        {row.rejectionReason}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="row-actions">
                     {canPreview(row.mimeType) ? (
