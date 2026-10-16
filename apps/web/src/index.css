@@ -47781,7 +47781,7 @@ button.lt-cal-cell:focus-visible {
 
 .payrun-stats {
   display: grid;
-  grid-template-columns: repeat(var(--rr-step-count, 5), minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
@@ -49146,7 +49146,7 @@ input[type="week"] {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--rr-step-count, 5), minmax(0, 1fr));
   gap: 0.5rem;
 }
 
