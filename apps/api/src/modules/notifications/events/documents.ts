@@ -105,7 +105,7 @@ export const notifyDocumentDecision = (
     await notifySafely({
       organizationId: doc.organizationId,
       type: `document.${decision}`,
-      eventKey: `document.${decision}:${doc.id}:${Date.now()}`,
+      eventKey: `document.${decision}:${doc.id}`,
       actorMembershipId: actor.membershipId,
       entityType: "employee_document",
       entityId: doc.id,
