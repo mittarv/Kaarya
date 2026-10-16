@@ -10,6 +10,7 @@ type Props = {
   confirmLabel?: string;
   cancelLabel?: string;
   busy?: boolean;
+  className?: string;
   /** Keeps the confirm button off until the dialog's own fields are filled in. */
   confirmDisabled?: boolean;
   danger?: boolean;
@@ -24,6 +25,7 @@ export default function ConfirmDialog({
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   busy = false,
+  className,
   confirmDisabled = false,
   danger = false,
   onConfirm,
@@ -95,7 +97,7 @@ export default function ConfirmDialog({
     <div className="guide-overlay" role="presentation">
       <div
         ref={dialogRef}
-        className="guide-modal confirm-dialog"
+        className={["guide-modal confirm-dialog", className].filter(Boolean).join(" ")}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
