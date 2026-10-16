@@ -1038,17 +1038,11 @@ export default function OrgEmployeeDocuments({
                     </td>
                     <td className="doc-cell-category">
                       <div className="doc-table-category-cell">
-                        <span className={`doc-category-pill ${categoryTheme(row.category)}`}>
-                          {row.category || "General"}
+                        <span
+                          className={`doc-category-pill ${categoryTheme(row.category || row.documentTypeLabel)}`}
+                        >
+                          {row.documentTypeLabel || row.category || "General"}
                         </span>
-                        {row.documentTypeLabel &&
-                        row.documentTypeLabel.toLowerCase() !==
-                          (row.category || "").toLowerCase() &&
-                        row.documentTypeLabel !== row.title ? (
-                          <span className="doc-type-sublabel" title={row.documentTypeLabel}>
-                            {row.documentTypeLabel}
-                          </span>
-                        ) : null}
                       </div>
                     </td>
                     <td className="doc-cell-uploaded">
@@ -1244,7 +1238,7 @@ export default function OrgEmployeeDocuments({
         <div className="doc-modal-content">
           <div className="doc-modal-field">
             <span className="doc-modal-label">
-              Document category & type <span className="req">*</span>
+              Category <span className="req">*</span>
             </span>
             <Select
               value={documentType}
@@ -1253,7 +1247,7 @@ export default function OrgEmployeeDocuments({
                 .filter((type) => type.key !== "id_proof")
                 .map((type) => ({
                   value: type.key,
-                  label: `${type.label} (${type.category || "General"})`,
+                  label: type.label,
                 }))}
             />
           </div>
@@ -1384,7 +1378,7 @@ export default function OrgEmployeeDocuments({
           <div className="doc-modal-content">
             <div className="doc-modal-field">
               <span className="doc-modal-label">
-                Document category & type <span className="req">*</span>
+                Category <span className="req">*</span>
               </span>
               <Select
                 value={editDocumentType}
@@ -1393,7 +1387,7 @@ export default function OrgEmployeeDocuments({
                   .filter((type) => type.key !== "id_proof" || editDocumentType === "id_proof")
                   .map((type) => ({
                     value: type.key,
-                    label: `${type.label} (${type.category || "General"})`,
+                    label: type.label,
                   }))}
               />
             </div>
