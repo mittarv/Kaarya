@@ -728,7 +728,7 @@ export default function OrgPoliciesPage({
                   <Search size={15} className="hol-search-icon" aria-hidden />
                   <input
                     type="search"
-                    placeholder="Search name or calendar"
+                    placeholder="Search holidays"
                     value={holidaySearch}
                     onChange={(e) => setHolidaySearch(e.target.value)}
                     className="hol-search-input"

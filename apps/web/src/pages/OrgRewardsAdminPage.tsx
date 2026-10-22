@@ -355,7 +355,14 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                 </section>
               </div>
 
-              {results ? <ResultsPanel results={results} /> : null}
+              {results ? (
+                <ResultsPanel
+                  results={results}
+                  canCorrect={canAnnounce}
+                  disabled={Boolean(busy)}
+                  onCorrect={() => setAnnouncing("correct")}
+                />
+              ) : null}
             </>
           ) : null}
           {detail && cycle && activeView === "review" ? (
@@ -660,20 +667,6 @@ function PhaseActions({
       );
     }
   }
-  if (cycle.phase === "announced" && canAnnounce && !cycle.endedWithoutWinners) {
-    actions.push(
-      <Button
-        key="correct"
-        type="button"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => onAnnounce("correct")}
-      >
-        Correct announcement
-      </Button>,
-    );
-  }
-
   return (
     <div className="rr-admin-status">
       {cycle.phase === "nomination" || cycle.phase === "review" ? (
@@ -810,12 +803,27 @@ function NomineeTable({
   );
 }
 
-function ResultsPanel({ results }: { results: AdminResults }) {
+function ResultsPanel({
+  results,
+  canCorrect,
+  disabled,
+  onCorrect,
+}: {
+  results: AdminResults;
+  canCorrect: boolean;
+  disabled: boolean;
+  onCorrect: () => void;
+}) {
   return (
     <section className="rr-card">
       <div className="rr-results-heading">
         <h3 className="rr-section-title">Results</h3>
         <p>{results.cycle.label}</p>
+        {canCorrect && results.cycle.phase === "announced" && !results.cycle.endedWithoutWinners ? (
+          <Button type="button" variant="ghost" disabled={disabled} onClick={onCorrect}>
+            Correct announcement
+          </Button>
+        ) : null}
       </div>
       <p className="rr-muted">Only people with access to this page can see vote counts.</p>
       <div className="rr-results">
@@ -1165,6 +1173,8 @@ function GroupCitationDrawer({
         }
         busy={busy}
         submitLabel={editable ? "Save group citation" : "Close"}
+        hideCancel={!editable}
+        hideCloseButton={!editable}
         className="rr-review"
         onClose={() => (busy ? undefined : onClose())}
         onSubmit={editable ? save : onClose}

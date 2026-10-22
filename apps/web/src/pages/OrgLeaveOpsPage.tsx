@@ -942,13 +942,13 @@ export default function OrgLeaveOpsPage({
 
       {showApprovals && canApprove ? (
         <section className="la-panel">
-          <div className="la-switch la-pill-switch" role="tablist" aria-label="Approval type">
+          <div className="people-tabs-row" role="tablist" aria-label="Approval type">
             {canApproveLeave ? (
               <button
                 type="button"
                 role="tab"
                 aria-selected={approvalPane === "leave"}
-                className={`la-switch-btn${approvalPane === "leave" ? " is-active" : ""}`}
+                className={`people-tab-pill${approvalPane === "leave" ? " is-active" : ""}`}
                 onClick={() => {
                   setApprovalPane("leave");
                   setApprovalPage(1);
@@ -962,7 +962,7 @@ export default function OrgLeaveOpsPage({
                 type="button"
                 role="tab"
                 aria-selected={approvalPane === "exit"}
-                className={`la-switch-btn${approvalPane === "exit" ? " is-active" : ""}`}
+                className={`people-tab-pill${approvalPane === "exit" ? " is-active" : ""}`}
                 onClick={() => setApprovalPane("exit")}
               >
                 Voluntary exit ({voluntaryExits.length})
@@ -973,7 +973,7 @@ export default function OrgLeaveOpsPage({
                 type="button"
                 role="tab"
                 aria-selected={approvalPane === "comp-off"}
-                className={`la-switch-btn${approvalPane === "comp-off" ? " is-active" : ""}`}
+                className={`people-tab-pill${approvalPane === "comp-off" ? " is-active" : ""}`}
                 onClick={() => setApprovalPane("comp-off")}
               >
                 Comp Off({pendingCompOffCount})
@@ -985,7 +985,7 @@ export default function OrgLeaveOpsPage({
                 type="button"
                 role="tab"
                 aria-selected={approvalPane === "regularization"}
-                className={`la-switch-btn${approvalPane === "regularization" ? " is-active" : ""}`}
+                className={`people-tab-pill${approvalPane === "regularization" ? " is-active" : ""}`}
                 onClick={() => {
                   setApprovalPane("regularization");
                   setApprovalPage(1);
@@ -1241,7 +1241,7 @@ export default function OrgLeaveOpsPage({
                                 ) : (
                                   <button
                                     type="button"
-                                    className="la-view-link"
+                                    className="la-view-link view-action"
                                     onClick={() => setViewingLeave(row)}
                                   >
                                     View
@@ -1384,7 +1384,7 @@ export default function OrgLeaveOpsPage({
                                 ) : (
                                   <button
                                     type="button"
-                                    className="la-view-link"
+                                    className="la-view-link view-action"
                                     onClick={() => setViewingReg(row)}
                                   >
                                     View

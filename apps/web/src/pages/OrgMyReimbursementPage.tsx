@@ -901,7 +901,7 @@ export default function OrgMyReimbursementPage() {
                             {row.hasReceipt ? (
                               <button
                                 type="button"
-                                className="myreim-link-btn"
+                                className="myreim-link-btn view-action"
                                 onClick={() =>
                                   void previewClaimReceipt(row.id, row.receiptFileName || "Receipt")
                                 }
