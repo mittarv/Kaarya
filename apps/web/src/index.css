@@ -51334,7 +51334,6 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
 }
 
-
 /* Shared UI consistency refinements */
 .audit-cell-user {
   min-width: 0;
@@ -51491,7 +51490,6 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
 }
 
-
 /* Admin review queue stays within its card without a horizontal scrollbar. */
 .reim-review-table-wrap {
   overflow-x: hidden;
@@ -51507,16 +51505,36 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.reim-review-table th:nth-child(1) { width: 7%; }
-.reim-review-table th:nth-child(2) { width: 15%; }
-.reim-review-table th:nth-child(3) { width: 11%; }
-.reim-review-table th:nth-child(4) { width: 10%; }
-.reim-review-table th:nth-child(5) { width: 17%; }
-.reim-review-table th:nth-child(6) { width: 9%; }
-.reim-review-table th:nth-child(7) { width: 8%; }
-.reim-review-table th:nth-child(8) { width: 11%; }
-.reim-review-table th:nth-child(9) { width: 12%; }
-.reim-review-table .reim-actions-row { flex-wrap: wrap; }
+.reim-review-table th:nth-child(1) {
+  width: 7%;
+}
+.reim-review-table th:nth-child(2) {
+  width: 15%;
+}
+.reim-review-table th:nth-child(3) {
+  width: 11%;
+}
+.reim-review-table th:nth-child(4) {
+  width: 10%;
+}
+.reim-review-table th:nth-child(5) {
+  width: 17%;
+}
+.reim-review-table th:nth-child(6) {
+  width: 9%;
+}
+.reim-review-table th:nth-child(7) {
+  width: 8%;
+}
+.reim-review-table th:nth-child(8) {
+  width: 11%;
+}
+.reim-review-table th:nth-child(9) {
+  width: 12%;
+}
+.reim-review-table .reim-actions-row {
+  flex-wrap: wrap;
+}
 
 /* Keep dashboard announcements and punch status aligned beneath the welcome. */
 .dash-home .dash-top {
@@ -51601,7 +51619,6 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
 }
 
-
 /* Welcome and check-in share one dashboard header row. */
 .dash-home .dash-top {
   align-items: center;
@@ -51659,7 +51676,6 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
 }
 
-
 /* Distinct semantic colors for Overview quick-action modules. */
 .overview-quick-icon {
   width: 2rem;
@@ -51686,7 +51702,6 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 .overview-dept-legend-btn {
   gap: 0.65rem;
 }
-
 
 /* Keep the paired Rewards overview cards equal in height. */
 .rr-employee-overview .rr-overview-grid,
@@ -51716,7 +51731,6 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   margin-top: auto;
 }
 
-
 /* Overview cards fill their row even when only three metrics are available. */
 .overview-metrics {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -51740,7 +51754,6 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   flex: 1 1 auto;
   min-width: 0;
 }
-
 
 /* Match profile completion alerts to the dashboard banner treatment. */
 .app-callout.profile-dashboard-alert {
@@ -51856,10 +51869,18 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
 }
-.reim-review-table th:nth-child(2) { width: 14%; }
-.reim-review-table th:nth-child(5) { width: 16%; }
-.reim-review-table th:nth-child(6) { width: 10%; }
-.reim-review-table th:nth-child(9) { width: 11%; }
+.reim-review-table th:nth-child(2) {
+  width: 14%;
+}
+.reim-review-table th:nth-child(5) {
+  width: 16%;
+}
+.reim-review-table th:nth-child(6) {
+  width: 10%;
+}
+.reim-review-table th:nth-child(9) {
+  width: 11%;
+}
 
 /* Prevent the Holiday search icon from overlapping its placeholder. */
 .hol-search-wrap .hol-search-input {
