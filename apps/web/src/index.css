@@ -7048,7 +7048,7 @@ button.workspace-user:hover,
   }
 
   .workspace-nav:has(.workspace-nav-nest.is-hover)
-    .workspace-nav-nest:not(.is-hover)
+    .workspace-nav-nest:not(.is-hover):not(.is-open)
     > .workspace-nav-children {
     grid-template-rows: 0fr;
   }
@@ -51352,5 +51352,793 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
   .rr-modal .policy-form-fields:has(.rr-month-field) {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Rewards, attendance, holiday search, and reimbursement touch-ups. */
+.rr-overview-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.rr-overview-panel {
+  min-height: 0;
+  border: 1px solid color-mix(in srgb, var(--muted) 24%, var(--line));
+}
+
+.rr-idle {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.rr-months {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  align-items: start;
+}
+
+.rr-admin-toolbar .segmented {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.rr-admin-toolbar .segmented button {
+  border: 1px solid var(--line);
+}
+
+.rr-modal {
+  box-sizing: border-box;
+  width: min(42rem, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+  overflow-x: hidden;
+}
+
+.rr-modal .policy-form-fields:has(.rr-month-field) {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.rr-modal .policy-form-fields:has(.rr-month-field) > *,
+.rr-deadline-field,
+.rr-deadline-inputs,
+.rr-date-part {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rr-date-part input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.rr-citation-full {
+  margin: 0;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.att-pending-card,
+.att-history-card {
+  border: 1px solid color-mix(in srgb, var(--muted) 26%, var(--line));
+}
+
+.att-pending-card:has(> p) > p {
+  min-height: 9rem;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 1rem;
+  text-align: center;
+}
+
+.att-history-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.att-history-pagination .ep-page-number {
+  min-width: 3.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hol-filters {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.hol-search-wrap {
+  flex: 0 1 10rem;
+  width: 10rem;
+  max-width: 10rem;
+  min-width: 8rem;
+}
+
+.hol-search-wrap .hol-search-input {
+  padding-left: 2.35rem;
+  padding-right: 0.55rem;
+}
+
+.hol-search-icon {
+  left: 0.7rem;
+}
+
+.reim-threshold-input-wrap input.reim-threshold-input::placeholder {
+  font-size: 0.75rem;
+  letter-spacing: -0.02em;
+  opacity: 1;
+}
+
+@media (max-width: 640px) {
+  .rr-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-modal {
+    width: min(100%, calc(100vw - 1rem));
+    max-width: calc(100vw - 1rem);
+  }
+
+  .att-history-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .hol-filters {
+    width: 100%;
+  }
+
+  .hol-search-wrap {
+    flex: 1 1 10rem;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+  }
+}
+
+.overview-page .overview-stat-card,
+.overview-page .overview-panel,
+.overview-page .overview-metric-card {
+  border-color: color-mix(in srgb, var(--muted) 24%, var(--line));
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.custom-select.hol-year {
+  width: 10rem;
+  flex: 0 0 10rem;
+}
+
+.rr-overview-panel > .rr-actions {
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .custom-select.hol-year {
+    width: 8rem;
+    flex-basis: 8rem;
+  }
+}
+
+/* Shared UI consistency refinements */
+.audit-cell-user {
+  min-width: 0;
+  align-items: center;
+  white-space: normal;
+}
+.audit-cell-user-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.audit-cell-user-copy strong,
+.audit-event-actor strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.audit-cell-user-copy small,
+.audit-event-actor small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+.audit-event-actor {
+  display: grid;
+  gap: 0.15rem;
+}
+.audit-dropdown-item.is-selected {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+
+.overview-page .dash-title {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.45rem, 2.1vw, 1.85rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+.overview-page .dash-title-name {
+  color: var(--heading-accent);
+}
+.overview-metrics .overview-stat-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 5.75rem;
+  padding: 0.85rem 1rem;
+}
+.overview-stat-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.1rem;
+}
+.overview-stat-label,
+.overview-stat-support {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overview-stat-value {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+.overview-stat-arrow {
+  color: var(--primary);
+}
+.overview-dept {
+  gap: 0.5rem;
+}
+.overview-donut-wrap {
+  width: 10.5rem;
+  height: 10.5rem;
+  flex-basis: 10.5rem;
+}
+
+/* Semantic icon colors stay consistent between overview and employee dashboard. */
+.bolt-kpi-icon.tone-green {
+  background: #e8f8ef;
+  color: #178a55;
+}
+.bolt-kpi-icon.tone-blue {
+  background: #eef2ff;
+  color: #3f52ac;
+}
+.bolt-kpi-icon.tone-amber {
+  background: #fff4e5;
+  color: #c47b12;
+}
+.bolt-rows strong,
+.bolt-rows .bolt-leave-person-link strong {
+  color: var(--text);
+}
+.bolt-view-all {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.bolt-view-all:hover {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.myspace-list-modal .policy-form-fields {
+  max-height: min(58svh, 32rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.myspace-list-dialog-rows li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 0.7rem 0.45rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.myspace-list-dialog-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.myspace-list-dialog-copy small {
+  color: var(--muted);
+}
+
+.access-page-title-row h1 {
+  color: var(--text);
+}
+.access-role-item.is-active {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  border-left-color: var(--primary);
+}
+.access-role-item.is-active .access-role-item-meta {
+  color: var(--primary);
+}
+.view-action {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .overview-donut-wrap {
+    width: 9.5rem;
+    height: 9.5rem;
+    flex-basis: 9.5rem;
+  }
+}
+@media (max-width: 620px) {
+  .overview-metrics .overview-stat-card {
+    gap: 0.55rem;
+    padding: 0.75rem;
+  }
+  .overview-stat-icon {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+  .overview-stat-value {
+    font-size: 1.3rem;
+  }
+}
+
+/* Admin review queue stays within its card without a horizontal scrollbar. */
+.reim-review-table-wrap {
+  overflow-x: hidden;
+}
+.reim-review-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.reim-review-table th,
+.reim-review-table td {
+  padding: 0.7rem 0.55rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.reim-review-table th:nth-child(1) {
+  width: 7%;
+}
+.reim-review-table th:nth-child(2) {
+  width: 15%;
+}
+.reim-review-table th:nth-child(3) {
+  width: 11%;
+}
+.reim-review-table th:nth-child(4) {
+  width: 10%;
+}
+.reim-review-table th:nth-child(5) {
+  width: 17%;
+}
+.reim-review-table th:nth-child(6) {
+  width: 9%;
+}
+.reim-review-table th:nth-child(7) {
+  width: 8%;
+}
+.reim-review-table th:nth-child(8) {
+  width: 11%;
+}
+.reim-review-table th:nth-child(9) {
+  width: 12%;
+}
+.reim-review-table .reim-actions-row {
+  flex-wrap: wrap;
+}
+
+/* Keep dashboard announcements and punch status aligned beneath the welcome. */
+.dash-home .dash-top {
+  align-items: flex-start;
+}
+.dash-home .bolt-profile {
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--navy) 5%, transparent);
+}
+.bolt-quick-icon.tone-green {
+  background: #e8f8ef;
+  color: #178a55;
+}
+.bolt-quick-icon.tone-violet {
+  background: #f3eefe;
+  color: #7542ad;
+}
+.bolt-quick-icon.tone-blue {
+  background: #eef2ff;
+  color: #3f52ac;
+}
+
+/* Onboard Employee dialog uses the same project font, colors, and field rhythm. */
+.people-invite-modal {
+  font-family: var(--sans);
+  gap: 1.15rem !important;
+  padding: 1.6rem !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 20px 44px color-mix(in srgb, var(--navy) 18%, transparent) !important;
+}
+.people-invite-head h2 {
+  color: var(--text) !important;
+  font-family: var(--heading);
+  font-size: 1.3rem !important;
+  letter-spacing: -0.02em !important;
+}
+.people-invite-subtitle {
+  color: var(--muted) !important;
+  font-size: 0.875rem !important;
+  line-height: 1.5 !important;
+}
+.people-invite-form-content {
+  gap: 0.85rem;
+}
+.people-form-row-2 {
+  gap: 0.85rem;
+}
+.people-form-group {
+  gap: 0.35rem;
+}
+.people-field-label {
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.people-field-subtext {
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+.people-invite-modal .people-text-input,
+.people-invite-modal .custom-select-trigger {
+  min-height: 2.65rem;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+}
+.people-modal-actions {
+  gap: 0.65rem;
+  padding-top: 0.25rem;
+}
+@media (max-width: 620px) {
+  .reim-review-table th,
+  .reim-review-table td {
+    padding: 0.55rem 0.35rem;
+    font-size: 0.72rem;
+  }
+  .people-invite-modal {
+    padding: 1.1rem !important;
+  }
+  .people-form-row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Welcome and check-in share one dashboard header row. */
+.dash-home .dash-top {
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.dash-home .dash-top > :last-child {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+@media (max-width: 620px) {
+  .dash-home .dash-top {
+    align-items: flex-start;
+  }
+  .dash-home .dash-top > :last-child {
+    margin-left: 0;
+  }
+}
+
+/* Increase the department chart and keep each legend count beside its label. */
+.overview-dept {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem;
+}
+.overview-donut-wrap {
+  width: 13rem;
+  height: 13rem;
+  flex-basis: 13rem;
+}
+.overview-dept-legend-btn {
+  justify-content: flex-start;
+  gap: 0.4rem;
+}
+.overview-dept-name {
+  flex: 0 1 auto;
+}
+@media (max-width: 900px) {
+  .overview-donut-wrap {
+    width: 11.5rem;
+    height: 11.5rem;
+    flex-basis: 11.5rem;
+  }
+}
+@media (max-width: 640px) {
+  .overview-dept {
+    justify-items: center;
+  }
+  .overview-donut-wrap {
+    width: 13rem;
+    height: 13rem;
+    flex-basis: 13rem;
+  }
+  .overview-dept-legend {
+    width: 100%;
+  }
+}
+
+/* Distinct semantic colors for Overview quick-action modules. */
+.overview-quick-icon {
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 2rem;
+  border-radius: 0.6rem;
+}
+.overview-quick-icon.tone-blue {
+  background: #eef2ff;
+  color: #3f52ac;
+}
+.overview-quick-icon.tone-green {
+  background: #e8f8ef;
+  color: #178a55;
+}
+.overview-quick-icon.tone-violet {
+  background: #f3eefe;
+  color: #7542ad;
+}
+.overview-quick-icon.tone-amber {
+  background: #fff4e5;
+  color: #c47b12;
+}
+.overview-dept-legend-btn {
+  gap: 0.65rem;
+}
+
+/* Keep the paired Rewards overview cards equal in height. */
+.rr-employee-overview .rr-overview-grid,
+.rr-admin .rr-overview-grid {
+  align-items: stretch;
+}
+.rr-employee-overview .rr-overview-grid > .rr-overview-panel,
+.rr-admin .rr-overview-grid > .rr-overview-panel {
+  min-height: 18rem;
+  height: 100%;
+  box-sizing: border-box;
+}
+.rr-employee-overview .rr-overview-winners,
+.rr-admin .rr-overview-winners {
+  display: flex;
+  flex-direction: column;
+}
+.rr-employee-overview .rr-overview-empty,
+.rr-admin .rr-overview-empty {
+  flex: 1 1 auto;
+}
+.rr-admin .rr-overview-panel {
+  display: flex;
+  flex-direction: column;
+}
+.rr-admin .rr-overview-panel > .rr-actions {
+  margin-top: auto;
+}
+
+/* Overview cards fill their row even when only three metrics are available. */
+.overview-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+@media (max-width: 1024px) {
+  .overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .overview-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Use the remaining legend width to separate the department label and count. */
+.overview-dept-legend-btn {
+  gap: 0.65rem;
+}
+.overview-dept-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Match profile completion alerts to the dashboard banner treatment. */
+.app-callout.profile-dashboard-alert {
+  --callout-accent: #455ac3;
+  align-items: center;
+  border-color: var(--line);
+  border-left: 4px solid var(--callout-accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--navy) 7%, transparent);
+}
+.app-callout.profile-dashboard-alert .app-callout-icon {
+  background: color-mix(in srgb, var(--callout-accent) 10%, var(--surface));
+}
+.app-callout.profile-dashboard-alert .app-callout-title {
+  font-size: 0.98rem;
+  font-family: var(--sans);
+}
+.app-callout.profile-dashboard-alert .app-callout-copy {
+  font-size: 0.85rem;
+  font-family: var(--sans);
+}
+
+/* Improve the Rewards guide dialog hierarchy and reading flow. */
+.guide-modal.rr-how-it-works-modal {
+  width: min(38rem, calc(100vw - 2rem));
+  max-height: min(86svh, 46rem);
+  gap: 1.1rem;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.rr-how-it-works-modal .guide-modal-head {
+  align-items: center;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+.rr-how-it-works-modal .guide-modal-head h2 {
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+.rr-how-it-works-modal .guide-modal-body {
+  min-width: 0;
+}
+.rr-howto {
+  display: grid;
+  gap: 1rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.rr-howto-intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.rr-howto-steps {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rr-guide-step;
+}
+.rr-howto-steps li {
+  position: relative;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.8rem 0.9rem 0.8rem 3.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--primary) 3%, var(--surface));
+  counter-increment: rr-guide-step;
+}
+.rr-howto-steps li::before {
+  content: counter(rr-guide-step);
+  position: absolute;
+  top: 0.78rem;
+  left: 0.85rem;
+  display: grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.rr-howto-steps strong {
+  color: var(--text);
+  font-size: 0.9rem;
+}
+.rr-howto-steps p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+/* Keep reimbursement identifiers on one line in the review table. */
+.reim-review-table th:nth-child(1),
+.reim-review-table td:nth-child(1) {
+  width: 9%;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.reim-review-table th:nth-child(2) {
+  width: 14%;
+}
+.reim-review-table th:nth-child(5) {
+  width: 16%;
+}
+.reim-review-table th:nth-child(6) {
+  width: 10%;
+}
+.reim-review-table th:nth-child(9) {
+  width: 11%;
+}
+
+/* Prevent the Holiday search icon from overlapping its placeholder. */
+.hol-search-wrap .hol-search-input {
+  padding-left: 2.65rem !important;
+  text-indent: 0;
+}
+.hol-search-icon {
+  left: 0.85rem;
+}
+
+/* Attendance header and calendar controls. */
+.att-page-head {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.att-page-head .att-hero-buttons {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.att-card-box {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 5%, transparent);
+}
+.att-cal-today-btn {
+  height: 1.8rem;
+  padding: 0 0.6rem;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+}
+.att-cal-nav-btn {
+  width: 2.15rem;
+  height: 2.15rem;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .att-page-head {
+    flex-wrap: wrap;
+  }
+  .att-page-head .att-hero-buttons {
+    margin-left: 0;
   }
 }
