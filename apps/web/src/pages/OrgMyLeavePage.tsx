@@ -726,7 +726,7 @@ export default function OrgMyLeavePage({
                             ) : (
                               <button
                                 type="button"
-                                className="text-btn"
+                                className="text-btn view-action"
                                 style={{ fontSize: "0.8rem" }}
                                 onClick={() => setViewingRequest(row)}
                               >

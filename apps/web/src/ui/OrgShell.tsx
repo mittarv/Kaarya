@@ -502,17 +502,26 @@ export default function OrgShell({
   };
 
   useEffect(() => {
+    const activeGroup =
+      groups.find((group) => group.id === navFocus && groupIsCurrent(group)) ??
+      groups.find(groupIsCurrent);
+    if (!activeGroup) return;
+    setOpenGroups(onlyThisOpen(activeGroup.id));
+    setNavFocus(activeGroup.id);
+  }, [location.pathname, location.search, navBlocks, navFocus]);
+
+  useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
-      setOpenGroups({});
+      setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
       setHoverGroup(null);
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, []);
+  }, [focusedGroupId]);
 
   const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
 
