@@ -197,13 +197,17 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
 
       {list?.cycles.length ? (
         <div className="rr-admin-toolbar">
-          <div className="segmented" role="tablist" aria-label="Rewards views">
+          <div
+            className="people-tabs-row rr-admin-view-toggle"
+            role="tablist"
+            aria-label="Rewards views"
+          >
             <button
               type="button"
               role="tab"
               aria-selected={activeView === "dashboard"}
               aria-controls="rr-admin-view-panel"
-              className={activeView === "dashboard" ? "active" : ""}
+              className={`people-tab-pill${activeView === "dashboard" ? " is-active" : ""}`}
               onClick={() => setActiveView("dashboard")}
             >
               Rewards Dashboard
@@ -213,7 +217,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
               role="tab"
               aria-selected={activeView === "review"}
               aria-controls="rr-admin-view-panel"
-              className={activeView === "review" ? "active" : ""}
+              className={`people-tab-pill${activeView === "review" ? " is-active" : ""}`}
               onClick={() => setActiveView("review")}
             >
               Review Nominations
