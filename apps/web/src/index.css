@@ -8818,10 +8818,19 @@ html[data-theme="dark"] .company-section-edit-btn:hover {
   border-radius: 0.75rem;
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
   margin-bottom: 1rem;
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
+}
+
+.entity-profile-page .settings-fold:has(.logo-menu) {
+  z-index: 25;
+}
+
+.entity-profile-page .logo-menu {
+  z-index: 50;
 }
 
 .entity-profile-page .settings-fold:hover,
@@ -8950,35 +8959,34 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
 }
 
 .entity-profile-page .company-block-with-logo {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2rem;
-  align-items: start;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.75rem;
   border: 0;
-  padding: 1.25rem 0 0;
+  padding: 1.25rem 0 1.25rem;
+  margin: 0;
+}
+
+.entity-profile-page .company-fields-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.entity-profile-page .company-fields-col .grid-2,
+.entity-profile-page .company-fields-col .company-details-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
   margin: 0;
 }
 
 .entity-profile-page .company-logo-col {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+  flex-shrink: 0;
   display: flex;
   justify-content: center;
-}
-
-.entity-profile-page .company-block-with-logo .grid-2 {
-  grid-column: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-}
-
-.entity-profile-page .company-details-row {
-  grid-column: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-  margin-top: 1.25rem;
 }
 
 .entity-profile-page .grid-3 {
@@ -9060,7 +9068,8 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
 
 /* Labels inside company details are uppercase per screenshot 1 */
 .entity-profile-page .company-block-with-logo label,
-.entity-profile-page .company-details-row label {
+.entity-profile-page .company-details-row label,
+.entity-profile-page .company-field-view {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -9071,9 +9080,82 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
   color: #475569;
 }
 
+html[data-theme="dark"] .entity-profile-page .company-block-with-logo label,
+html[data-theme="dark"] .entity-profile-page .company-details-row label,
+html[data-theme="dark"] .entity-profile-page .company-field-view {
+  color: var(--muted);
+}
+
+.entity-profile-page .company-static-value {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #0f172a;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1.5;
+  padding: 0.5rem 0.75rem;
+  min-height: 2.625rem;
+  display: flex;
+  align-items: center;
+  word-break: break-word;
+  box-sizing: border-box;
+}
+
+html[data-theme="dark"] .entity-profile-page .company-static-value {
+  color: var(--text);
+}
+
+.entity-profile-page .company-static-logo-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.entity-profile-page .company-static-logo {
+  width: 9.5rem;
+  height: 8.5rem;
+  min-height: 8.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+html[data-theme="dark"] .entity-profile-page .company-static-logo {
+  background: color-mix(in srgb, var(--surface) 94%, var(--bg));
+  border-color: var(--line);
+}
+
+.entity-profile-page .company-static-logo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
+.entity-profile-page .company-static-logo.is-empty {
+  background: #f8fafc;
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .entity-profile-page .company-static-logo.is-empty {
+  background: color-mix(in srgb, var(--surface) 86%, var(--bg));
+  color: var(--muted);
+}
+
 /* Labels inside Location and Addresses are normal case per screenshot 2 & 3 */
+.entity-profile-page .company-block:not(.company-block-with-logo) label,
+.entity-profile-page .company-block:not(.company-block-with-logo) .company-field-view,
+.entity-profile-page .grid-2 label,
 .entity-profile-page .grid-3 label,
-.entity-profile-page .company-address-block label {
+.entity-profile-page .company-address-block label,
+.entity-profile-page .company-address-block .company-field-view {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -9084,10 +9166,24 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
   color: #334155;
 }
 
+.entity-profile-page .company-block:not(.company-block-with-logo) > .grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.entity-profile-page .company-block:not(.company-block-with-logo) .field-label,
+.entity-profile-page .grid-2 .field-label,
+.entity-profile-page .grid-3 .field-label,
 .entity-profile-page .field-label {
   display: flex;
   align-items: center;
   gap: 0.2rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
 }
 
 .entity-profile-page .req {
@@ -9096,10 +9192,39 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
   margin-left: 0.15rem;
 }
 
+.entity-profile-page .address-mirrored-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #2563eb;
+  background: #eff6ff;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid #bfdbfe;
+}
+
+html[data-theme="dark"] .entity-profile-page .address-mirrored-tag {
+  color: #60a5fa;
+  background: color-mix(in srgb, #2563eb 15%, transparent);
+  border-color: color-mix(in srgb, #2563eb 30%, transparent);
+}
+
 html[data-theme="dark"] .entity-profile-page .company-block-with-logo label,
-html[data-theme="dark"] .entity-profile-page .company-details-row label,
+html[data-theme="dark"] .entity-profile-page .company-details-row label {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .entity-profile-page .company-block:not(.company-block-with-logo) label,
+html[data-theme="dark"]
+  .entity-profile-page
+  .company-block:not(.company-block-with-logo)
+  .company-field-view,
+html[data-theme="dark"] .entity-profile-page .grid-2 label,
 html[data-theme="dark"] .entity-profile-page .grid-3 label,
-html[data-theme="dark"] .entity-profile-page .company-address-block label {
+html[data-theme="dark"] .entity-profile-page .company-address-block label,
+html[data-theme="dark"] .entity-profile-page .company-address-block .company-field-view {
   color: #94a3b8;
 }
 
@@ -9263,6 +9388,13 @@ html[data-theme="dark"] .address-pill-badge {
   width: 100% !important;
   min-width: 0 !important;
   box-sizing: border-box !important;
+}
+
+.entity-profile-page fieldset.company-address-fields {
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: contents !important;
 }
 
 .entity-profile-page
@@ -12253,13 +12385,64 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
 .audit-table-wrap {
   overflow-x: auto;
   margin: 0.5rem 0;
+  min-height: 480px;
+  transition: opacity 120ms ease;
+}
+
+.audit-table-wrap.is-loading {
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .audit-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.8125rem;
   text-align: left;
+}
+
+.audit-table th:nth-child(1),
+.audit-table td:nth-child(1) {
+  width: 13%;
+  min-width: 105px;
+}
+
+.audit-table th:nth-child(2),
+.audit-table td:nth-child(2) {
+  width: 15%;
+  min-width: 130px;
+}
+
+.audit-table th:nth-child(3),
+.audit-table td:nth-child(3) {
+  width: 12%;
+  min-width: 100px;
+}
+
+.audit-table th:nth-child(4),
+.audit-table td:nth-child(4) {
+  width: 13%;
+  min-width: 110px;
+}
+
+.audit-table th:nth-child(5),
+.audit-table td:nth-child(5) {
+  width: 14%;
+  min-width: 120px;
+}
+
+.audit-table th:nth-child(6),
+.audit-table td:nth-child(6) {
+  width: 23%;
+  min-width: 180px;
+  word-break: break-word;
+}
+
+.audit-table th:nth-child(7),
+.audit-table td:nth-child(7) {
+  width: 10%;
+  min-width: 90px;
 }
 
 .audit-table th {
@@ -43751,12 +43934,24 @@ html[data-theme="dark"] .people-btn-submit {
   background: var(--danger-surface);
 }
 
+/* Top Section: Custom Employee Fields Header */
+.settings-custom-fields-header {
+  padding: 16px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
 /* Bottom Toolbar Footer */
 .settings-card-footer {
   padding: 16px 22px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   border-top: 1px solid var(--line);
   background: var(--surface);
   gap: 16px;
@@ -51958,6 +52153,80 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   gap: 0.65rem;
 }
 
+/* Keep Leave Tracker filters together without squeezing the select labels. */
+.lt-page .la-filterbar {
+  display: grid;
+  grid-template-columns: minmax(14rem, 0.8fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.lt-page .la-filterbar > .la-search {
+  width: 100%;
+  max-width: none;
+}
+
+.lt-filter-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.lt-filter-controls .la-select {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.lt-period-filter {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.lt-period-filter .lt-custom-range {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .lt-page .la-filterbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lt-filter-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .lt-filter-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Wrap long campaign timestamps and size the selector to its selected label. */
+.rr-campaign-picker {
+  width: max-content;
+  max-width: 100%;
+}
+
+.rr-campaign-select {
+  width: max-content;
+  min-width: 15rem;
+  max-width: 100%;
+}
+
+.rr-step-text small {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
 /* Keep the paired Rewards overview cards equal in height. */
 .rr-employee-overview .rr-overview-grid,
 .rr-admin .rr-overview-grid {
@@ -52246,6 +52515,161 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus, #4054b2) 16%, transparent);
 }
 
+/* Keep module page titles on the same scale as the Management People heading. */
+.org-stack > header h1,
+.org-stack > .page-header h1,
+.org-stack-compact > .page-header h1,
+.org-stack-compact > header.page-header h1,
+.org-stack-compact > .people-page-head h1,
+.access-page > header .access-page-title-row h1 {
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+/* Match all search text and placeholders to the Management People search. */
+.people-search-pill input,
+.people-search-field .people-filter-control,
+.employee-search-field input,
+.la-search input,
+.la-search-wrap input,
+.hol-search-wrap .hol-search-input,
+.entity-search-box input,
+.job-titles-search-wrap input,
+.job-titles-dept-search input,
+.la-team-search-box input,
+.salary-search-box input,
+.myreim-search-box input,
+.ep-search-wrap input,
+.ep-compliance-search-wrap input,
+.reim-search-box input,
+.compl-search-box input,
+.access-search input,
+.access-copy-search input,
+.payrun-search input,
+.audit-search-field input,
+.not-found-search-field input {
+  font-family: var(--sans);
+  font-size: 0.875rem;
+}
+
+.people-search-pill input::placeholder,
+.people-search-field .people-filter-control::placeholder,
+.employee-search-field input::placeholder,
+.la-search input::placeholder,
+.la-search-wrap input::placeholder,
+.hol-search-wrap .hol-search-input::placeholder,
+.entity-search-box input::placeholder,
+.job-titles-search-wrap input::placeholder,
+.job-titles-dept-search input::placeholder,
+.la-team-search-box input::placeholder,
+.salary-search-box input::placeholder,
+.myreim-search-box input::placeholder,
+.ep-search-wrap input::placeholder,
+.ep-compliance-search-wrap input::placeholder,
+.reim-search-box input::placeholder,
+.compl-search-box input::placeholder,
+.access-search input::placeholder,
+.access-copy-search input::placeholder,
+.payrun-search input::placeholder,
+.audit-search-field input::placeholder,
+.not-found-search-field input::placeholder {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  opacity: 1;
+}
+
+.hol-search-wrap .hol-search-input {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding-left: 2.55rem !important;
+}
+
+.hol-search-icon {
+  left: 0.85rem;
+}
+
+/* Give the no-program message only the height its content needs. */
+.rr-overview-grid.is-no-current {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.rr-overview-grid.is-no-current > .rr-idle,
+.rr-overview-grid.is-no-current > .rr-overview-winners {
+  min-height: 0;
+  height: auto;
+}
+
+.rr-overview-grid.is-no-current > .rr-idle {
+  align-self: start;
+  padding-block: 1rem;
+}
+
+/* Distinguish compensation summaries with the same icon tone system as Overview. */
+.mycomp-stat-icon.tone-blue {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+
+.mycomp-stat-icon.tone-green {
+  background: color-mix(in srgb, var(--success) 11%, var(--surface));
+  color: var(--success);
+}
+
+.mycomp-stat-icon.tone-violet {
+  background: #f1edff;
+  color: #7254c8;
+}
+
+.overview-joiners-empty {
+  display: grid;
+  min-height: 8rem;
+  place-items: center;
+  margin: 0;
+  text-align: center;
+}
+
+.overview-view-all:is(button) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overview-joiners-modal {
+  width: min(42rem, calc(100vw - 2rem));
+}
+
+.overview-joiners-modal .guide-modal-body {
+  max-height: min(60vh, 32rem);
+  overflow-y: auto;
+}
+
+.overview-joiners-modal-list {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0;
+}
+
+.overview-joiners-modal-list .overview-joiner-card {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+
+@media (max-width: 760px) {
+  .rr-overview-grid.is-no-current {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Keep the admin Rewards panels compact and present winner entries in rows. */
 .rr-admin .rr-overview-grid {
   align-items: start;
@@ -52297,5 +52721,89 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
   .att-page-head .att-hero-buttons {
     margin-left: 0;
+  }
+}
+
+/* Keep the admin Rewards cards compact and arrange their contents horizontally. */
+.rr-admin .rr-overview-grid {
+  align-items: start;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel {
+  min-height: 0;
+  height: auto;
+  align-self: start;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-admin-status {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.rr-admin
+  .rr-overview-grid
+  > .rr-overview-panel:not(.rr-overview-winners)
+  > .rr-admin-status:empty {
+  display: none;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-actions {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  margin: 0;
+}
+
+.rr-admin .rr-overview-winners {
+  display: grid;
+  grid-template-columns: minmax(8rem, 0.38fr) minmax(0, 1.62fr);
+  align-items: center;
+  gap: 1rem;
+}
+
+.rr-admin .rr-overview-winners .rr-overview-panel-heading {
+  min-width: 0;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winners {
+  display: flex;
+  flex-flow: row wrap;
+  align-content: center;
+  justify-content: flex-start;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winner {
+  flex: 1 1 17rem;
+  justify-content: flex-start;
+}
+
+.rr-admin .rr-overview-winners .rr-winner-votes {
+  margin-left: auto;
+}
+
+@media (max-width: 900px) {
+  .rr-admin .rr-overview-winners {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-actions {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: center;
   }
 }

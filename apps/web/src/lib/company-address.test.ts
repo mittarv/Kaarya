@@ -33,6 +33,21 @@ describe("company address mirrors", () => {
     assert.notEqual(next.headquarters, hyd);
   });
 
+  it("copies registered office into both when useForBoth is true even if sameAs flags are false", () => {
+    const next = applyRegisteredOfficeMirrors(
+      hyd,
+      {
+        headquarters: emptyAddress(),
+        corporate: emptyAddress(),
+      },
+      { headquarters: false, corporate: false },
+      true,
+    );
+
+    assert.deepEqual(next.headquarters, hyd);
+    assert.deepEqual(next.corporate, hyd);
+  });
+
   it("leaves an unmapped address unchanged", () => {
     const jersey = {
       addressLine: "1 Liberty St",

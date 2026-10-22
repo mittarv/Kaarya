@@ -491,93 +491,97 @@ export default function OrgLeaveTrackerPage({
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <label className="la-select">
-            <span className="sr-only">Period</span>
-            <select
-              value={period}
-              onChange={(e) => {
-                setTile(null);
-                setPeriod(e.target.value as Period);
-              }}
-            >
-              {PERIOD_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {period === "custom" ? (
-            <div className="lt-custom-range">
-              <label>
-                <span className="sr-only">From</span>
-                <input
-                  type="date"
-                  value={custom.from}
-                  max={custom.to || undefined}
+          <div className="lt-filter-controls">
+            <div className="lt-period-filter">
+              <label className="la-select">
+                <span className="sr-only">Period</span>
+                <select
+                  value={period}
                   onChange={(e) => {
                     setTile(null);
-                    setCustom((c) => ({ ...c, from: e.target.value }));
+                    setPeriod(e.target.value as Period);
                   }}
-                />
+                >
+                  {PERIOD_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <span aria-hidden>–</span>
-              <label>
-                <span className="sr-only">To</span>
-                <input
-                  type="date"
-                  value={custom.to}
-                  min={custom.from || undefined}
-                  onChange={(e) => {
-                    setTile(null);
-                    setCustom((c) => ({ ...c, to: e.target.value }));
-                  }}
-                />
-              </label>
+              {period === "custom" ? (
+                <div className="lt-custom-range">
+                  <label>
+                    <span className="sr-only">From</span>
+                    <input
+                      type="date"
+                      value={custom.from}
+                      max={custom.to || undefined}
+                      onChange={(e) => {
+                        setTile(null);
+                        setCustom((c) => ({ ...c, from: e.target.value }));
+                      }}
+                    />
+                  </label>
+                  <span aria-hidden>–</span>
+                  <label>
+                    <span className="sr-only">To</span>
+                    <input
+                      type="date"
+                      value={custom.to}
+                      min={custom.from || undefined}
+                      onChange={(e) => {
+                        setTile(null);
+                        setCustom((c) => ({ ...c, to: e.target.value }));
+                      }}
+                    />
+                  </label>
+                </div>
+              ) : null}
             </div>
-          ) : null}
-          <label className="la-select">
-            <span className="sr-only">Status</span>
-            <select
-              value={status}
-              onChange={(e) => {
-                setTile(null);
-                setStatus(e.target.value as StatusFilter);
-              }}
-            >
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.value === "all" || (status !== "all" && option.value !== status)
-                    ? option.label
-                    : `${option.label} (${statusCounts[option.value] ?? 0})`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="la-select">
-            <span className="sr-only">Leave type</span>
-            <select value={leaveTypeId} onChange={(e) => setLeaveTypeId(e.target.value)}>
-              <option value="">All leave types</option>
-              {typeOrder.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {departments.length ? (
             <label className="la-select">
-              <span className="sr-only">Department</span>
-              <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-                <option value="">All departments</option>
-                {departments.map(([id, name]) => (
+              <span className="sr-only">Status</span>
+              <select
+                value={status}
+                onChange={(e) => {
+                  setTile(null);
+                  setStatus(e.target.value as StatusFilter);
+                }}
+              >
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.value === "all" || (status !== "all" && option.value !== status)
+                      ? option.label
+                      : `${option.label} (${statusCounts[option.value] ?? 0})`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="la-select">
+              <span className="sr-only">Leave type</span>
+              <select value={leaveTypeId} onChange={(e) => setLeaveTypeId(e.target.value)}>
+                <option value="">All leave types</option>
+                {typeOrder.map(([id, name]) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
                 ))}
               </select>
             </label>
-          ) : null}
+            {departments.length ? (
+              <label className="la-select">
+                <span className="sr-only">Department</span>
+                <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+                  <option value="">All departments</option>
+                  {departments.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
         </div>
 
         {hasFilters ? (
