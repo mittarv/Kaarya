@@ -1000,7 +1000,8 @@ export default function OrgReimbursementPage({
                     className="reim-threshold-input"
                     value={thresholdDraft}
                     onChange={(e) => setThresholdDraft(e.target.value)}
-                    placeholder="Enter threshold amount"
+                    placeholder="Amount"
+                    title="Enter threshold amount"
                     inputMode="decimal"
                     readOnly={!thresholdEditing}
                     aria-readonly={!thresholdEditing}
@@ -1288,13 +1289,12 @@ export default function OrgReimbursementPage({
               <p>Submitted reimbursements from your team will appear here.</p>
             </div>
           ) : (
-            <div className="reim-table-wrap">
-              <table className="reim-table">
+            <div className="reim-table-wrap reim-review-table-wrap">
+              <table className="reim-table reim-review-table">
                 <thead>
                   <tr>
                     <th>ID</th>
                     <th>Employee</th>
-                    <th>Date</th>
                     <th>Requested On</th>
                     <th>Type</th>
                     <th>Reason</th>
@@ -1318,7 +1318,6 @@ export default function OrgReimbursementPage({
                           </span>
                         </div>
                       </td>
-                      <td>{formatDate(row.expenseDate)}</td>
                       <td>{formatDate(row.submittedAt || row.createdAt || row.expenseDate)}</td>
                       <td>{row.category?.name || "—"}</td>
                       <td>{row.description}</td>
@@ -1327,7 +1326,7 @@ export default function OrgReimbursementPage({
                         {row.hasReceipt ? (
                           <button
                             type="button"
-                            className="reim-link-action"
+                            className="reim-link-action view-action"
                             onClick={() => void openReceipt(row)}
                           >
                             View
@@ -1603,7 +1602,7 @@ export default function OrgReimbursementPage({
                           <div className="reim-actions-row">
                             <button
                               type="button"
-                              className="reim-link-action is-primary"
+                              className="reim-link-action is-primary view-action"
                               onClick={() => void openViewClaim(row)}
                             >
                               View

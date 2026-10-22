@@ -18,6 +18,7 @@ import { shortDisplayName } from "../lib/display-name";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import Button from "../ui/Button";
 import {
   formatAuditChange,
   labelAuditAction,
@@ -33,6 +34,14 @@ const mapError = (err: unknown, fallback: string) =>
 
 const actorLabel = (name?: string | null) =>
   shortDisplayName(name, readUser()?.memberships?.[0]?.organization.name, name || "User");
+
+const actorDisplay = (value?: string | null) => {
+  const suffix = " (as Organization Superadmin)";
+  if (value?.endsWith(suffix)) {
+    return { name: actorLabel(value.slice(0, -suffix.length)), role: "as Organization Superadmin" };
+  }
+  return { name: actorLabel(value), role: null };
+};
 
 const getAvatarInitials = (name?: string | null) => {
   if (!name) return "U";
@@ -318,13 +327,9 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 }))}
               />
             </div>
-            <button
-              type="button"
-              className="audit-btn-save-retention"
-              onClick={() => void onSaveRetention()}
-            >
+            <Button type="button" onClick={() => void onSaveRetention()}>
               Save retention
-            </button>
+            </Button>
           </div>
         </section>
       ) : null}
@@ -333,10 +338,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         <div className="audit-events-head">
           <h2 className="audit-events-title">Events</h2>
           {canExport ? (
-            <button type="button" className="audit-btn-export" onClick={() => setCsvOpen(true)}>
+            <Button type="button" onClick={() => setCsvOpen(true)}>
               <Download size={14} aria-hidden />
               <span>Export CSV</span>
-            </button>
+            </Button>
           ) : null}
         </div>
 
@@ -422,8 +427,8 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               <tbody>
                 {list.items.map((row) => {
                   const { dateStr, timeStr } = formatAuditDateTime(row.createdAt);
-                  const userName = actorLabel(row.actorName);
-                  const initials = getAvatarInitials(row.actorName);
+                  const actor = actorDisplay(row.actorName);
+                  const initials = getAvatarInitials(actor.name);
                   const isSuccess =
                     row.status?.toLowerCase() === "success" || row.status?.toLowerCase() === "ok";
 
@@ -451,7 +456,10 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                           <span className="audit-avatar" aria-hidden>
                             {initials}
                           </span>
-                          <span>{userName}</span>
+                          <span className="audit-cell-user-copy">
+                            <strong>{actor.name}</strong>
+                            {actor.role ? <small>{actor.role}</small> : null}
+                          </span>
                         </div>
                       </td>
                       <td>{labelAuditModule(row.module)}</td>
@@ -549,7 +557,12 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               </div>
               <div>
                 <dt>Performed by</dt>
-                <dd>{actorLabel(selected.actorName)}</dd>
+                <dd className="audit-event-actor">
+                  <strong>{actorDisplay(selected.actorName).name}</strong>
+                  {actorDisplay(selected.actorName).role ? (
+                    <small>{actorDisplay(selected.actorName).role}</small>
+                  ) : null}
+                </dd>
               </div>
               <div>
                 <dt>Area</dt>

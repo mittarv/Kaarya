@@ -1584,7 +1584,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                       >
                                         {canViewEmployeeDetail ? (
                                           <Link
-                                            className="text-btn"
+                                            className="text-btn view-action"
                                             to={orgPath(orgSlug, `people/invite/${invite.id}`)}
                                           >
                                             View
@@ -1727,7 +1727,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                     {canViewEmployeeDetail && !employeeDirectory ? (
                                       <td>
                                         <Link
-                                          className="text-btn"
+                                          className="text-btn view-action"
                                           to={`${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`}
                                         >
                                           View
