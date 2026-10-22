@@ -801,7 +801,7 @@ function EmployeeDashboard({
                 {loadingHolidays ? (
                   <LoadingMark label="Loading holidays" />
                 ) : holidays.length ? (
-                  <ul className="bolt-rows">
+                  <ul className="bolt-rows bolt-holiday-rows">
                     {holidays.slice(0, 3).map((holiday) => (
                       <li key={holiday.id}>
                         <span>

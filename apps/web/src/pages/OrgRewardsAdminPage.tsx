@@ -817,10 +817,12 @@ function ResultsPanel({
   return (
     <section className="rr-card">
       <div className="rr-results-heading">
-        <h3 className="rr-section-title">Results</h3>
-        <p>{results.cycle.label}</p>
+        <div className="rr-results-title">
+          <h3 className="rr-section-title">Results</h3>
+          <p>{results.cycle.label}</p>
+        </div>
         {canCorrect && results.cycle.phase === "announced" && !results.cycle.endedWithoutWinners ? (
-          <Button type="button" variant="ghost" disabled={disabled} onClick={onCorrect}>
+          <Button type="button" disabled={disabled} onClick={onCorrect}>
             Correct announcement
           </Button>
         ) : null}

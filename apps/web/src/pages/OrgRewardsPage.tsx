@@ -172,6 +172,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
   );
   const [withdrawBusy, setWithdrawBusy] = useState(false);
   const [ballotOpen, setBallotOpen] = useState(false);
+  const [winnersOpen, setWinnersOpen] = useState(false);
   const loadSeq = useRef(0);
 
   const year = Number.isInteger(requestedYear) && requestedYear > 2000 ? requestedYear : null;
@@ -271,7 +272,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           </section>
         ) : null}
 
-        <div className="rr-overview-grid">
+        <div className={`rr-overview-grid${current ? "" : " is-no-current"}`}>
           {current ? (
             <CurrentCycleCard
               current={current}
@@ -292,7 +293,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
               </div>
             </section>
           )}
-          <RecentWinnersPanel data={data} onViewAll={() => setQuery({ tab: "winners" })} />
+          <RecentWinnersPanel data={data} onViewAll={() => setWinnersOpen(true)} />
         </div>
       </div>
 
@@ -360,6 +361,39 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           await load();
         }}
       />
+
+      <FormModal
+        open={winnersOpen}
+        title="Past winners"
+        description="All announced winners and their awards."
+        submitLabel="Close"
+        hideCancel
+        pinned
+        className="rr-modal rr-winners-modal"
+        onClose={() => setWinnersOpen(false)}
+        onSubmit={() => setWinnersOpen(false)}
+      >
+        <div className="rr-winners-list">
+          {data.winners
+            .filter((month) => month.winners.length > 0)
+            .flatMap((month) =>
+              month.winners.map((winner) => (
+                <article className="rr-announced-winner" key={winner.id}>
+                  <div>
+                    <strong>{month.cycle.label}</strong>
+                    <RewardPersonChip person={winner.person} size="md" />
+                    <span className={`rr-award is-${winner.awardType}`}>
+                      <Award size={13} aria-hidden /> {AWARD_LABELS[winner.awardType]}
+                    </span>
+                  </div>
+                  <span className="rr-winner-votes">
+                    {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
+                  </span>
+                </article>
+              )),
+            )}
+        </div>
+      </FormModal>
 
       <ConfirmDialog
         className="rr-confirm-dialog"
@@ -462,7 +496,11 @@ function RecentWinnersPanel({
           <h2>Past winners</h2>
         </div>
         {latest ? (
-          <button type="button" className="rr-link" onClick={onViewAll}>
+          <button
+            type="button"
+            className="overview-view-all rr-overview-view-all"
+            onClick={onViewAll}
+          >
             View all
           </button>
         ) : null}
