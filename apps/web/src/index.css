@@ -52352,6 +52352,125 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   font-size: 1.4rem;
   font-weight: 600;
 }
+
+/* Keep search controls visually consistent across employee and admin modules. */
+:is(
+  .la-search,
+  .la-search-wrap,
+  .people-search-field .people-filter-control,
+  .people-search-pill,
+  .employee-search-field,
+  .audit-search-field input,
+  .hol-search-wrap .hol-search-input,
+  .entity-search-box,
+  .job-titles-search-wrap,
+  .job-titles-dept-search,
+  .la-team-search-box,
+  .salary-search-box,
+  .myreim-search-box,
+  .ep-search-wrap,
+  .ep-compliance-search-wrap,
+  .reim-search-box input,
+  .compl-search-box,
+  .access-search,
+  .access-copy-search,
+  .payrun-search,
+  .not-found-search-field
+) {
+  border-color: var(--line, #dbe2ea);
+  border-radius: 0.625rem;
+  background-color: var(--surface, #fff);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+:is(
+  .la-search,
+  .la-search-wrap,
+  .people-search-field,
+  .people-search-pill,
+  .employee-search-field,
+  .audit-search-field,
+  .hol-search-wrap,
+  .entity-search-box,
+  .job-titles-search-wrap,
+  .job-titles-dept-search,
+  .la-team-search-box,
+  .salary-search-box,
+  .myreim-search-box,
+  .ep-search-wrap,
+  .ep-compliance-search-wrap,
+  .reim-search-box,
+  .compl-search-box,
+  .access-search,
+  .access-copy-search,
+  .payrun-search,
+  .not-found-search-field
+):focus-within {
+  border-color: var(--focus, #4054b2);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus, #4054b2) 16%, transparent);
+}
+
+.people-directory-toolbar > .people-filter-control[type="search"] {
+  border-radius: 0.625rem;
+  border-color: var(--line, #dbe2ea);
+  background-color: var(--surface, #fff);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.people-directory-toolbar > .people-filter-control[type="search"]:focus-visible {
+  border-color: var(--focus, #4054b2);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus, #4054b2) 16%, transparent);
+}
+
+/* Keep the admin Rewards panels compact and present winner entries in rows. */
+.rr-admin .rr-overview-grid {
+  align-items: start;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel {
+  min-height: 0;
+  height: auto;
+}
+
+.rr-admin .rr-overview-panel:has(> .rr-actions) > .rr-actions {
+  align-self: center;
+  margin: 0;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winners {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-content: start;
+  gap: 0.5rem 0.75rem;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winner {
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.rr-admin .rr-overview-empty {
+  min-height: 0;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0;
+}
+
+.rr-admin .rr-overview-empty svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+}
+
 @media (max-width: 640px) {
   .att-page-head {
     flex-wrap: wrap;
