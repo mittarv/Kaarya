@@ -152,6 +152,39 @@ export const supersedeEmployeeDocument = async (input: {
   const storageKey = `${randomUUID()}.${ext}`;
   const objectKey = employeeDocumentObjectKey(input.organizationId, input.membershipId, storageKey);
   await getBlobStorage().putObject(objectKey, input.buffer, mime);
+  const updated = await (async () => {
+    try {
+      return await prisma.employeeDocument.update({
+        where: { id: input.existingDocumentId },
+        data: {
+          title: input.title,
+          fileName: input.fileName,
+          mimeType: mime,
+          fileSize: input.buffer.length,
+          storageKey,
+          uploadedByUserId: input.uploadedByUserId,
+          expiresOn: input.expiresOn ?? null,
+          verificationStatus: "pending",
+          rejectionReason: null,
+          createdAt: new Date(),
+        },
+        include: {
+          uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+        },
+      });
+    } catch (error) {
+      try {
+        await deleteEmployeeDocumentFile({
+          organizationId: input.organizationId,
+          membershipId: input.membershipId,
+          storageKey,
+        });
+      } catch {
+        // Best-effort cleanup of the newly uploaded file after the row update failed.
+      }
+      throw error;
+    }
+  })();
   try {
     await deleteEmployeeDocumentFile({
       organizationId: input.organizationId,
@@ -161,24 +194,7 @@ export const supersedeEmployeeDocument = async (input: {
   } catch {
     // Best-effort cleanup of replaced storage file
   }
-  return prisma.employeeDocument.update({
-    where: { id: input.existingDocumentId },
-    data: {
-      title: input.title,
-      fileName: input.fileName,
-      mimeType: mime,
-      fileSize: input.buffer.length,
-      storageKey,
-      uploadedByUserId: input.uploadedByUserId,
-      expiresOn: input.expiresOn ?? null,
-      verificationStatus: "pending",
-      rejectionReason: null,
-      createdAt: new Date(),
-    },
-    include: {
-      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-    },
-  });
+  return updated;
 };
 
 export const readEmployeeDocumentFile = async (input: {
