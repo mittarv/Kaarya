@@ -4,13 +4,18 @@ import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
   deleteEmployeeDocumentFile,
   documentTypeHasExpiry,
+  isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
   saveEmployeeDocument,
   serializeEmployeeDocument,
+  supersedeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import { prisma } from "../../lib/prisma.js";
-import { notifyOrgAdmins, notifyUser } from "../notifications/in-app.js";
+import {
+  notifyDocumentDecision,
+  notifyDocumentUploaded,
+} from "../notifications/events/documents.js";
 import {
   parseDocumentUpload,
   type DocumentUploadRequest,
@@ -120,62 +125,93 @@ router.post(
     }
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
-    const selfUpload = !(req.permissions || []).includes("people.edit");
+    const isOwner = membership.userId === req.user!.id;
+    const selfUpload = !(req.permissions || []).includes("people.edit") || isOwner;
+
+    // Check for replacement of required document types
+    const isRequiredType = isRequiredDocumentType(meta.documentType);
+    const existingRequired = isRequiredType
+      ? await prisma.employeeDocument.findFirst({
+          where: {
+            organizationId: req.organizationId!,
+            membershipId: membership.id,
+            documentType: meta.documentType,
+          },
+          orderBy: { createdAt: "desc" },
+        })
+      : null;
+
+    if (existingRequired) {
+      if (!isOwner) {
+        res.status(403).json({
+          success: false,
+          message: "Only the employee can replace a rejected document.",
+        });
+        return;
+      }
+      if (existingRequired.verificationStatus !== "rejected") {
+        res.status(400).json({
+          success: false,
+          message: "Only rejected required documents can be replaced.",
+        });
+        return;
+      }
+    }
+
     try {
-      const row = await saveEmployeeDocument({
-        organizationId: req.organizationId!,
-        membershipId: membership.id,
-        uploadedByUserId: req.user!.id,
-        documentType: meta.documentType,
-        title: meta.title,
-        fileName: upload.fileName,
-        mimeType: upload.mime,
-        buffer: upload.buffer,
-        expiresOn,
-        verificationStatus: selfUpload ? "pending" : upload.verificationStatus,
-      });
+      const row = existingRequired
+        ? await supersedeEmployeeDocument({
+            existingDocumentId: existingRequired.id,
+            organizationId: req.organizationId!,
+            membershipId: membership.id,
+            uploadedByUserId: req.user!.id,
+            oldStorageKey: existingRequired.storageKey,
+            title: meta.title,
+            fileName: upload.fileName,
+            mimeType: upload.mime,
+            buffer: upload.buffer,
+            expiresOn,
+          })
+        : await saveEmployeeDocument({
+            organizationId: req.organizationId!,
+            membershipId: membership.id,
+            uploadedByUserId: req.user!.id,
+            documentType: meta.documentType,
+            title: meta.title,
+            fileName: upload.fileName,
+            mimeType: upload.mime,
+            buffer: upload.buffer,
+            expiresOn,
+            verificationStatus: selfUpload ? "pending" : upload.verificationStatus,
+          });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
         actorName: actorDisplayName(req.user!),
-        action: "CREATE",
+        action: existingRequired ? "UPDATE" : "CREATE",
         entityType: "employee_document",
         entityId: row.id,
         feature: "employee_records",
-        description: `Uploaded document ${meta.title}.`,
+        description: existingRequired
+          ? `Replaced rejected document ${meta.title}.`
+          : `Uploaded document ${meta.title}.`,
         metadata: {
           membershipId: membership.id,
           documentType: meta.documentType,
           title: meta.title,
           fileName: row.fileName,
+          superseded: Boolean(existingRequired),
         },
       });
       if (selfUpload) {
-        const employeeName =
-          `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-          req.user?.email ||
-          "An employee";
-        const org = await prisma.organization.findUnique({
-          where: { id: req.organizationId },
-          select: { name: true },
-        });
-        await notifyOrgAdmins({
-          organizationId: req.organizationId!,
-          title: "Document waiting for approval",
-          body: `${employeeName} uploaded ${meta.title}. It stays pending until an administrator reviews it.`,
-          mail: {
-            name: "profileChangePending",
-            vars: {
-              orgName: org?.name ?? "your entity",
-              employeeName,
-              section: "document",
-            },
-          },
+        await notifyDocumentUploaded(row, {
+          membershipId: membership.id,
+          name: actorDisplayName(req.user!),
         });
       }
-      res.status(201).json({
+      res.status(existingRequired ? 200 : 201).json({
         success: true,
-        message: "Document uploaded.",
+        message: existingRequired ? "Document replaced." : "Document uploaded.",
         data: serializeEmployeeDocument(row),
       });
     } catch (err) {
@@ -250,6 +286,22 @@ router.post(
     if (!membership) {
       return;
     }
+    // Block document owner from approving or rejecting their own document
+    if (membership.userId === req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You cannot approve or reject your own document.",
+      });
+      return;
+    }
+    const decision = req.body?.decision;
+    if (decision !== "approved" && decision !== "rejected") {
+      res.status(400).json({
+        success: false,
+        message: "Decision must be 'approved' or 'rejected'.",
+      });
+      return;
+    }
     const row = await prisma.employeeDocument.findFirst({
       where: {
         id: paramId(req.params.documentId),
@@ -261,40 +313,48 @@ router.post(
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
-    const rejected = req.body?.decision === "rejected";
+    if (row.verificationStatus !== "pending") {
+      res.status(400).json({
+        success: false,
+        message: "Only pending documents can be reviewed.",
+      });
+      return;
+    }
+    const rejected = decision === "rejected";
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : null;
     const updated = await prisma.employeeDocument.update({
       where: { id: row.id },
-      data: { verificationStatus: rejected ? "rejected" : "verified" },
+      data: {
+        verificationStatus: rejected ? "rejected" : "verified",
+        rejectionReason: rejected ? reason : null,
+      },
       include: {
         uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
-    const owner = await prisma.user.findUnique({
-      where: { id: membership.userId },
-      select: { email: true, firstName: true },
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "UPDATE",
+      entityType: "employee_document",
+      entityId: row.id,
+      feature: "employee_records",
+      description: `${rejected ? "Rejected" : "Approved"} document ${row.title}.${reason ? ` Reason: ${reason}` : ""}`,
+      metadata: {
+        membershipId: membership.id,
+        title: row.title,
+        documentType: row.documentType,
+        decision,
+        reason,
+      },
     });
-    const org = await prisma.organization.findUnique({
-      where: { id: req.organizationId },
-      select: { name: true },
-    });
-    if (owner) {
-      await notifyUser({
-        organizationId: req.organizationId!,
-        userId: membership.userId,
-        title: rejected ? "Document rejected" : "Document approved",
-        body: `${row.title} was ${rejected ? "rejected" : "approved"}.`,
-        email: owner.email,
-        mail: {
-          name: "profileChangeDecision",
-          vars: {
-            firstName: owner.firstName,
-            orgName: org?.name ?? "your entity",
-            section: "document",
-            status: rejected ? "rejected" : "approved",
-          },
-        },
-      });
-    }
+    await notifyDocumentDecision(
+      updated,
+      decision,
+      { membershipId: req.membershipId ?? null, name: actorDisplayName(req.user!) },
+      reason,
+    );
     res.json({
       success: true,
       message: rejected ? "Document rejected." : "Document approved.",

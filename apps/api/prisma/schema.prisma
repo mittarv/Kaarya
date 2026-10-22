@@ -1199,6 +1199,7 @@ model EmployeeDocument {
   uploadedByUserId   String?
   expiresOn          DateTime? @db.Date
   verificationStatus String    @default("unverified")
+  rejectionReason    String?   @db.Text
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
