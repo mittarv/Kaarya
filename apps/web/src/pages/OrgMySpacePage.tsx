@@ -714,7 +714,7 @@ function EmployeeDashboard({
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Birthdays This Month</h2>
-                  {Boolean(home?.birthdays.length && home.birthdays.length > 3) ? (
+                  {home && home.birthdays.length > 3 ? (
                     <Link
                       className="bolt-view-all"
                       to={rewriteNavRoute(slug, "/app/people?view=directory")}
@@ -777,7 +777,7 @@ function EmployeeDashboard({
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Work Anniversaries</h2>
-                  {Boolean(home?.anniversaries.length && home.anniversaries.length > 3) ? (
+                  {home && home.anniversaries.length > 3 ? (
                     <Link
                       className="bolt-view-all"
                       to={rewriteNavRoute(slug, "/app/people?view=directory")}
