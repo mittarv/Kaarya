@@ -267,6 +267,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           to: orgPath(slug, "people"),
           label: "People",
           icon: Users,
+          tone: "blue" as const,
         }
       : null,
     permissions.includes("leave.approve") ||
@@ -279,6 +280,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           to: orgPath(slug, "leave"),
           label: "Leave & Attendance",
           icon: CalendarDays,
+          tone: "green" as const,
         }
       : null,
     permissions.includes("roles.manage")
@@ -286,6 +288,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           to: orgPath(slug, "access"),
           label: "Access & Permissions",
           icon: Shield,
+          tone: "violet" as const,
         }
       : null,
     permissions.includes("people.invite")
@@ -293,9 +296,19 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           to: `${orgPath(slug, "people")}?invite=1`,
           label: "Onboard Employee",
           icon: UserPlus,
+          tone: "amber" as const,
         }
       : null,
-  ].filter((row): row is { to: string; label: string; icon: typeof Users } => Boolean(row));
+  ].filter(
+    (
+      row,
+    ): row is {
+      to: string;
+      label: string;
+      icon: typeof Users;
+      tone: "blue" | "green" | "violet" | "amber";
+    } => Boolean(row),
+  );
 
   const departmentItems = departmentsCard?.items ?? [];
   const selectedDepartment =
@@ -306,7 +319,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       <header className="overview-page-head">
         <div className="overview-page-title-row">
           <div>
-            <h1>Welcome, {welcomeName}!</h1>
+            <h1 className="dash-title">
+              Welcome, <span className="dash-title-name">{welcomeName}</span>!
+            </h1>
             <p className="overview-page-subtitle">
               Here&apos;s your workforce overview for today. Review employee activity, monitor
               pending approvals and get a quick view of your organisation.
@@ -384,7 +399,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             tone="amber"
             icon={<ClipboardList size={16} />}
             support="Requests awaiting review"
-            showArrow
           />
         ) : null}
       </section>
@@ -555,7 +569,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   const ActionIcon = action.icon;
                   return (
                     <Link key={action.label} className="overview-quick-link" to={action.to}>
-                      <span className="overview-quick-icon" aria-hidden>
+                      <span className={`overview-quick-icon tone-${action.tone}`} aria-hidden>
                         <ActionIcon size={18} />
                       </span>
                       <span className="overview-quick-label">{action.label}</span>
@@ -624,7 +638,6 @@ function StatCard({
   loading,
   tone,
   icon,
-  showArrow = false,
 }: {
   title: string;
   value: number | null;
@@ -633,25 +646,26 @@ function StatCard({
   loading: boolean;
   tone: "blue" | "green" | "amber" | "violet";
   icon: React.ReactNode;
-  showArrow?: boolean;
 }) {
   const body = (
     <>
-      <div className="overview-stat-top">
-        <span className={`overview-stat-icon tone-${tone}`}>{icon}</span>
-        {showArrow && href ? (
-          <ArrowRight size={16} className="overview-stat-arrow" aria-hidden />
-        ) : null}
-      </div>
-      <p className="overview-stat-label">{title}</p>
-      {loading ? (
-        <div className="overview-skeleton" aria-hidden>
-          <span />
-        </div>
-      ) : (
-        <p className="overview-stat-value">{value === null ? "—" : value.toLocaleString()}</p>
-      )}
-      <p className="overview-stat-support">{support}</p>
+      <span className={`overview-stat-icon tone-${tone}`} aria-hidden>
+        {icon}
+      </span>
+      <span className="overview-stat-copy">
+        <span className="overview-stat-label">{title}</span>
+        {loading ? (
+          <span className="overview-skeleton" aria-hidden>
+            <span />
+          </span>
+        ) : (
+          <strong className="overview-stat-value">
+            {value === null ? "—" : value.toLocaleString()}
+          </strong>
+        )}
+        <span className="overview-stat-support">{support}</span>
+      </span>
+      {href ? <ArrowRight size={16} className="overview-stat-arrow" aria-hidden /> : null}
     </>
   );
 

@@ -969,7 +969,7 @@ export default function OrgExitManagementPage({
                 <span className="people-group-count">{filteredCases.length}</span>
               </div>
               <div className="data-table-wrap">
-                <table className="data-table people-directory-table exit-cases-table">
+                <table className="data-table">
                   <thead>
                     <tr>
                       <th>Employee</th>
@@ -1019,7 +1019,7 @@ export default function OrgExitManagementPage({
                           <td>
                             <button
                               type="button"
-                              className="text-btn"
+                              className="text-btn view-action"
                               onClick={() => void loadCaseDetail(c.id)}
                             >
                               View

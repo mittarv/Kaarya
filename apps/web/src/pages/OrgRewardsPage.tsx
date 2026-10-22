@@ -397,22 +397,38 @@ function RewardsHeader() {
         <GuideModal
           title="How Rewards & Recognition works"
           onClose={() => setOpen(false)}
-          confirmLabel={null}
+          confirmLabel="Got it"
+          className="rr-how-it-works-modal"
         >
           <div className="rr-howto">
-            <ol>
+            <p className="rr-howto-intro">
+              A simple monthly cycle helps everyone recognize meaningful contributions.
+            </p>
+            <ol className="rr-howto-steps">
               <li>
-                Nominate any colleague who went above and beyond. Write at least 25 words about what
-                they did. You can nominate several people, but each one only once a month.
+                <strong>Nominate a colleague</strong>
+                <p>
+                  Share what they did and why it mattered in at least 25 words. You can nominate
+                  multiple colleagues, once per person each month.
+                </p>
               </li>
-              <li>HR reviews the nominations and writes one combined citation for each nominee.</li>
               <li>
-                Everyone gets one vote for Employee's Choice and can change it until voting closes.
-                Leadership makes the Leadership Choice pick. Vote counts stay hidden until winners
-                are announced.
+                <strong>Review nominations</strong>
+                <p>HR reviews submissions and prepares one combined citation for each nominee.</p>
               </li>
               <li>
-                Winners get a ₹500 voucher, and ₹1,000 for winning both awards in the same month.
+                <strong>Cast your vote</strong>
+                <p>
+                  Vote for Employee&apos;s Choice before voting closes. Leadership selects the
+                  Leadership Choice winner. Vote counts stay private until results are announced.
+                </p>
+              </li>
+              <li>
+                <strong>Celebrate the winners</strong>
+                <p>
+                  Winners receive a ₹500 voucher, or ₹1,000 if they receive both awards in the same
+                  month.
+                </p>
               </li>
             </ol>
           </div>
@@ -445,9 +461,11 @@ function RecentWinnersPanel({
           <p className="rr-kicker">Recognition</p>
           <h2>Past winners</h2>
         </div>
-        <button type="button" className="rr-link" onClick={onViewAll}>
-          View all
-        </button>
+        {latest ? (
+          <button type="button" className="rr-link" onClick={onViewAll}>
+            View all
+          </button>
+        ) : null}
       </div>
       {latest ? (
         <div className="rr-announced-winners">
@@ -634,21 +652,33 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
 }
 
 function CitationText({ text }: { text: string }) {
-  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
   const long = text.length > 360;
   return (
     <div className="rr-citation">
-      <p>{long && !expanded ? `${text.slice(0, 340).trimEnd()}…` : text}</p>
+      <p>{long ? `${text.slice(0, 340).trimEnd()}…` : text}</p>
       {long ? (
         <button
           type="button"
           className="rr-link"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
         >
-          {expanded ? "Show less" : "Read more"}
+          Read more
         </button>
       ) : null}
+      <FormModal
+        open={open}
+        title="Citation"
+        submitLabel="Close"
+        hideCancel
+        hideCloseButton
+        className="rr-modal rr-citation-modal"
+        onClose={() => setOpen(false)}
+        onSubmit={() => setOpen(false)}
+      >
+        <p className="rr-citation-full">{text}</p>
+      </FormModal>
     </div>
   );
 }
