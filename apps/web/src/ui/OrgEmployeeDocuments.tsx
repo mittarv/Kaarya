@@ -59,6 +59,7 @@ export default function OrgEmployeeDocuments({
   canEdit,
   canUpload,
   canDelete,
+  canVerify: canVerifyProp,
   endpointBase,
   nested = false,
   typesEndpoint = "/api/org/employees/document-types",
@@ -72,6 +73,7 @@ export default function OrgEmployeeDocuments({
   canEdit: boolean;
   canUpload?: boolean;
   canDelete?: boolean;
+  canVerify?: boolean;
   endpointBase?: string;
   nested?: boolean;
   typesEndpoint?: string;
@@ -83,6 +85,7 @@ export default function OrgEmployeeDocuments({
 }) {
   const allowUpload = canUpload ?? canEdit;
   const allowDelete = canDelete ?? canEdit;
+  const allowVerify = canVerifyProp ?? (canEdit && !endpointBase);
   const base = endpointBase || `/api/org/employees/${userId}/documents`;
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
@@ -102,22 +105,32 @@ export default function OrgEmployeeDocuments({
   const [educationVisible, setEducationVisible] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [pendingRejectId, setPendingRejectId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [deciding, setDeciding] = useState(false);
 
   const publishDocuments = (rows: EmployeeDocument[]) => {
     setDocuments(rows);
     onDocumentsChange?.(rows);
   };
 
-  const decide = async (documentId: string, decision: "approved" | "rejected") => {
+  const decide = async (documentId: string, decision: "approved" | "rejected", reason?: string) => {
+    setDeciding(true);
     try {
       await api(`${base}/${documentId}/decision`, {
         method: "POST",
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, reason }),
       });
       showSuccess(decision === "approved" ? "Document approved." : "Document rejected.");
       await load();
+      if (decision === "rejected") {
+        setPendingRejectId(null);
+        setRejectReason("");
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update this document.");
+    } finally {
+      setDeciding(false);
     }
   };
 
@@ -348,12 +361,79 @@ export default function OrgEmployeeDocuments({
     </button>
   ) : null;
 
+  const renderUploadControl = (type: (typeof REQUIRED_DOCUMENT_TYPES)[number]) => {
+    const file = type.key === "id_proof" ? idFile : educationFile;
+    const busy = requiredUploading === type.key;
+    return (
+      <div className="employee-required-doc-form">
+        <div className="employee-required-doc-controls">
+          <div className="custom-file-picker">
+            <label className="custom-file-btn">
+              <Upload size={14} />
+              <span>{file ? "Change file" : "Choose file"}</span>
+              <input
+                type="file"
+                className="sr-only-file-input"
+                accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg"
+                onChange={(event) => {
+                  const next = event.target.files?.[0] ?? null;
+                  if (type.key === "id_proof") setIdFile(next);
+                  else setEducationFile(next);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+            {file ? (
+              <span className="custom-file-selected" title={file.name}>
+                <CheckCircle2 size={13} style={{ color: "var(--success)", flexShrink: 0 }} />
+                <span className="file-name-truncate">{file.name}</span>
+                <button
+                  type="button"
+                  className="clear-file-btn"
+                  onClick={() => {
+                    if (type.key === "id_proof") setIdFile(null);
+                    else setEducationFile(null);
+                  }}
+                  title="Clear selected file"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ) : null}
+          </div>
+
+          {file && type.hasExpiry ? (
+            <div className="custom-doc-date">
+              <input
+                className="employee-doc-expiry"
+                type="date"
+                value={idExpiry}
+                placeholder="Expiry date"
+                title="Document expiry date"
+                onChange={(event) => setIdExpiry(event.target.value)}
+              />
+            </div>
+          ) : null}
+
+          {file ? (
+            <Button
+              type="button"
+              variant="primary"
+              disabled={busy || uploading}
+              onClick={() => void uploadRequired(type.key)}
+            >
+              {busy ? "Uploading…" : `Upload ${type.label}`}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    );
+  };
+
   const requiredFields = (
     <div className="employee-required-docs">
       {REQUIRED_DOCUMENT_TYPES.map((type) => {
         const existing = documents.find((row) => row.documentType === type.key);
-        const file = type.key === "id_proof" ? idFile : educationFile;
-        const busy = requiredUploading === type.key;
         return (
           <div key={type.key} className="employee-required-doc">
             <div className="employee-required-doc-head">
@@ -368,10 +448,28 @@ export default function OrgEmployeeDocuments({
               </div>
               {existing ? (
                 <span
-                  className="status-pill is-success"
+                  className={`status-pill ${
+                    existing.verificationStatus === "verified"
+                      ? "is-success"
+                      : existing.verificationStatus === "rejected"
+                        ? "is-danger"
+                        : "is-attention"
+                  }`}
                   style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}
                 >
-                  <CheckCircle2 size={12} /> Uploaded
+                  {existing.verificationStatus === "verified" ? (
+                    <>
+                      <CheckCircle2 size={12} /> Verified
+                    </>
+                  ) : existing.verificationStatus === "rejected" ? (
+                    <>
+                      <AlertCircle size={12} /> Rejected
+                    </>
+                  ) : (
+                    <>
+                      <AlertCircle size={12} /> Pending review
+                    </>
+                  )}
                 </span>
               ) : (
                 <span
@@ -384,106 +482,110 @@ export default function OrgEmployeeDocuments({
             </div>
 
             {existing ? (
-              <div className="employee-required-doc-file">
-                <div className="doc-file-info">
-                  <div className="doc-file-icon">
-                    <FileCheck size={18} />
+              <>
+                <div className="employee-required-doc-file">
+                  <div className="doc-file-info">
+                    <div className="doc-file-icon">
+                      <FileCheck size={18} />
+                    </div>
+                    <div className="doc-file-details">
+                      <span className="doc-file-title" title={existing.title}>
+                        {existing.title}
+                      </span>
+                      <span className="doc-file-meta">
+                        Uploaded {displayDate(existing.uploadedAt.slice(0, 10))}
+                        {existing.expiresOn ? ` · Expires ${displayDate(existing.expiresOn)}` : ""}
+                      </span>
+                    </div>
                   </div>
-                  <div className="doc-file-details">
-                    <span className="doc-file-title" title={existing.title}>
-                      {existing.title}
-                    </span>
-                    <span className="doc-file-meta">
-                      Uploaded {displayDate(existing.uploadedAt.slice(0, 10))}
-                      {existing.expiresOn ? ` · Expires ${displayDate(existing.expiresOn)}` : ""}
-                    </span>
-                  </div>
-                </div>
-                <div className="doc-file-actions">
-                  {canPreview(existing.mimeType) ? (
+                  <div className="doc-file-actions">
+                    {canPreview(existing.mimeType) ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => void onPreview(existing)}
+                      >
+                        <Eye size={14} /> View
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      onClick={() => void onPreview(existing)}
+                      onClick={() => void onDownload(existing)}
                     >
-                      <Eye size={14} /> View
+                      <Download size={14} /> Download
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => void onDownload(existing)}
-                  >
-                    <Download size={14} /> Download
-                  </button>
-                </div>
-              </div>
-            ) : allowUpload ? (
-              <div className="employee-required-doc-form">
-                <div className="employee-required-doc-controls">
-                  <div className="custom-file-picker">
-                    <label className="custom-file-btn">
-                      <Upload size={14} />
-                      <span>{file ? "Change file" : "Choose file"}</span>
-                      <input
-                        type="file"
-                        className="sr-only-file-input"
-                        accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg"
-                        onChange={(event) => {
-                          const next = event.target.files?.[0] ?? null;
-                          if (type.key === "id_proof") setIdFile(next);
-                          else setEducationFile(next);
-                          event.target.value = "";
-                        }}
-                      />
-                    </label>
-                    {file ? (
-                      <span className="custom-file-selected" title={file.name}>
-                        <CheckCircle2
-                          size={13}
-                          style={{ color: "var(--success)", flexShrink: 0 }}
-                        />
-                        <span className="file-name-truncate">{file.name}</span>
+                    {allowVerify && existing.verificationStatus === "pending" ? (
+                      <>
                         <button
                           type="button"
-                          className="clear-file-btn"
-                          onClick={() => {
-                            if (type.key === "id_proof") setIdFile(null);
-                            else setEducationFile(null);
-                          }}
-                          title="Clear selected file"
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: "var(--success)" }}
+                          disabled={deciding}
+                          onClick={() => void decide(existing.id, "approved")}
                         >
-                          <X size={12} />
+                          <CheckCircle2 size={14} /> Approve
                         </button>
-                      </span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: "var(--danger)" }}
+                          disabled={deciding}
+                          onClick={() => {
+                            setPendingRejectId(existing.id);
+                            setRejectReason("");
+                          }}
+                        >
+                          <X size={14} /> Reject
+                        </button>
+                      </>
+                    ) : null}
+                    {allowDelete ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ color: "var(--danger)" }}
+                        onClick={() => setPendingDeleteId(existing.id)}
+                        title="Delete document"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     ) : null}
                   </div>
-
-                  {file && type.hasExpiry ? (
-                    <div className="custom-doc-date">
-                      <input
-                        className="employee-doc-expiry"
-                        type="date"
-                        value={idExpiry}
-                        placeholder="Expiry date"
-                        title="Document expiry date"
-                        onChange={(event) => setIdExpiry(event.target.value)}
-                      />
-                    </div>
-                  ) : null}
-
-                  {file ? (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      disabled={busy || uploading}
-                      onClick={() => void uploadRequired(type.key)}
-                    >
-                      {busy ? "Uploading…" : `Upload ${type.label}`}
-                    </Button>
-                  ) : null}
                 </div>
-              </div>
+                {existing.verificationStatus === "rejected" ? (
+                  <div
+                    style={{
+                      marginTop: "0.5rem",
+                      padding: "0.5rem 0.75rem",
+                      background: "rgba(239, 68, 68, 0.08)",
+                      border: "1px solid rgba(239, 68, 68, 0.25)",
+                      borderRadius: "6px",
+                      fontSize: "0.85rem",
+                      color: "var(--danger, #ef4444)",
+                    }}
+                  >
+                    <strong>Rejection reason:</strong>{" "}
+                    {existing.rejectionReason || "No specific reason provided."}
+                  </div>
+                ) : null}
+                {existing.verificationStatus === "rejected" && allowUpload ? (
+                  <div
+                    style={{
+                      marginTop: "0.75rem",
+                      borderTop: "1px dashed var(--border)",
+                      paddingTop: "0.75rem",
+                    }}
+                  >
+                    <p className="hint" style={{ marginBottom: "0.5rem" }}>
+                      Upload a replacement document:
+                    </p>
+                    {renderUploadControl(type)}
+                  </div>
+                ) : null}
+              </>
+            ) : allowUpload ? (
+              renderUploadControl(type)
             ) : (
               <p className="hint">Not uploaded yet.</p>
             )}
@@ -592,6 +694,7 @@ export default function OrgEmployeeDocuments({
                             : "is-attention"
                       }`}
                       style={{ fontSize: "0.76rem" }}
+                      title={row.rejectionReason ? `Reason: ${row.rejectionReason}` : undefined}
                     >
                       {displayLabel(row.verificationStatus || "unverified", {
                         unverified: "Unverified",
@@ -600,6 +703,14 @@ export default function OrgEmployeeDocuments({
                         rejected: "Rejected",
                       })}
                     </span>
+                    {row.verificationStatus === "rejected" && row.rejectionReason ? (
+                      <div
+                        className="hint"
+                        style={{ fontSize: "0.72rem", color: "var(--danger)", marginTop: "0.2rem" }}
+                      >
+                        {row.rejectionReason}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="row-actions">
                     {canPreview(row.mimeType) ? (
@@ -621,11 +732,12 @@ export default function OrgEmployeeDocuments({
                       <Download size={13} style={{ display: "inline", verticalAlign: "-2px" }} />{" "}
                       Download
                     </button>
-                    {canEdit && row.verificationStatus === "pending" ? (
+                    {allowVerify && row.verificationStatus === "pending" ? (
                       <>
                         <button
                           type="button"
                           className="text-btn text-success"
+                          disabled={deciding}
                           onClick={() => void decide(row.id, "approved")}
                         >
                           Approve
@@ -633,7 +745,11 @@ export default function OrgEmployeeDocuments({
                         <button
                           type="button"
                           className="text-btn text-danger"
-                          onClick={() => void decide(row.id, "rejected")}
+                          disabled={deciding}
+                          onClick={() => {
+                            setPendingRejectId(row.id);
+                            setRejectReason("");
+                          }}
                         >
                           Reject
                         </button>
@@ -808,6 +924,58 @@ export default function OrgEmployeeDocuments({
         busy={deleting}
         onClose={() => !deleting && setPendingDeleteId(null)}
         onConfirm={() => void onDelete()}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingRejectId)}
+        title="Reject document?"
+        description={
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "0.75rem",
+              marginTop: "0.5rem",
+            }}
+          >
+            <p style={{ margin: 0 }}>
+              The employee will be notified that this document was rejected so they can re-upload.
+            </p>
+            <label
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.35rem",
+                fontSize: "0.85rem",
+                fontWeight: 500,
+              }}
+            >
+              <span>Reason for rejection (optional)</span>
+              <textarea
+                className="doc-modal-input"
+                rows={3}
+                value={rejectReason}
+                maxLength={500}
+                placeholder="e.g. Expired document, blurry text, incorrect file uploaded..."
+                onChange={(event) => setRejectReason(event.target.value)}
+                style={{ resize: "vertical", fontFamily: "inherit" }}
+              />
+            </label>
+          </div>
+        }
+        confirmLabel="Reject document"
+        danger
+        busy={deciding}
+        onClose={() => {
+          if (!deciding) {
+            setPendingRejectId(null);
+            setRejectReason("");
+          }
+        }}
+        onConfirm={() => {
+          if (pendingRejectId) {
+            void decide(pendingRejectId, "rejected", rejectReason.trim() || undefined);
+          }
+        }}
       />
     </>
   );
