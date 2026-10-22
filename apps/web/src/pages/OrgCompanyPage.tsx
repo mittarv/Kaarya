@@ -9,7 +9,6 @@ import { uploadCompanyLogo, uploadOrgLogo } from "../lib/upload-logo";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { countryCatalogFallback } from "../lib/country-catalog-fallback";
 import {
-  addressHasContent,
   applyRegisteredOfficeMirrors,
   copyAddress,
   emptyAddress,
@@ -204,11 +203,13 @@ export default function OrgCompanyPage({
     headquarters: false,
     corporate: false,
   });
+  const useRegisteredForBoth = sameAsRegistered.headquarters && sameAsRegistered.corporate;
   const [editingSection, setEditingSection] = useState<"details" | "location" | "addresses" | null>(
     null,
   );
 
   const confirmRef = useRef<HTMLDivElement>(null);
+  const addressesRef = useRef<HTMLDivElement>(null);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const setupAutoOpenRef = useRef(false);
@@ -339,8 +340,7 @@ export default function OrgCompanyPage({
   useEffect(() => {
     if (editingSection === "addresses") {
       const timer = setTimeout(() => {
-        const addressEl = document.getElementById("entity-addresses-fold");
-        addressEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+        addressesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 100);
       return () => clearTimeout(timer);
     }
@@ -389,15 +389,16 @@ export default function OrgCompanyPage({
     if (!editing) {
       return;
     }
-    // Check dirty before touching state — if dirty, do not exit edit mode until confirmed.
     if (dirty) {
       setPendingCompanyId(null);
       setConfirmClose(true);
       return;
     }
-    // Not dirty — restore form to the saved baseline and exit section edit mode.
     setEditingSection(null);
-    setReadOnly(true);
+    setReadOnly(!canEdit);
+    if (organization) {
+      setOrgForm(companyFormFromOrg(organization));
+    }
     const savedForm = formFromCompany(editing);
     const savedSameAs = {
       headquarters: shouldMirrorRegisteredOffice(
@@ -414,6 +415,8 @@ export default function OrgCompanyPage({
     setForm({ ...savedForm, ...mirrored });
     setSameAsRegistered(savedSameAs);
     setFields({});
+    setConfirmClose(false);
+    setPendingCompanyId(null);
   };
 
   const discardUnsaved = () => {
@@ -456,7 +459,7 @@ export default function OrgCompanyPage({
   };
 
   const onSave = async () => {
-    if (!editing || !form || saving || readOnly) {
+    if (!editing || !form || saving || readOnly || !canEdit) {
       return;
     }
     if ((!editingSection || editingSection === "details") && !orgForm.legalName.trim()) {
@@ -525,13 +528,14 @@ export default function OrgCompanyPage({
           ...body.data,
           name: nextOrgForm.legalName.trim() || body.data.name,
         });
+        const sameAs = {
+          headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
+          corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
+        };
         setEditing(body.data);
         setForm(next);
         setBaseline(snapshot(next, countries));
-        setSameAsRegistered({
-          headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
-          corporate: shouldMirrorRegisteredOffice(next.registeredOffice, next.corporate),
-        });
+        setSameAsRegistered(sameAs);
         setFields({});
         notifyOrgDataChanged();
         await load();
@@ -629,7 +633,9 @@ export default function OrgCompanyPage({
     }
     setSameAsRegistered((current) => ({ ...current, [key]: enabled }));
     if (enabled) {
-      setForm({ ...form, [key]: copyAddress(form.registeredOffice) });
+      setForm((current) =>
+        current ? { ...current, [key]: copyAddress(current.registeredOffice) } : current,
+      );
     }
   };
 
@@ -639,15 +645,17 @@ export default function OrgCompanyPage({
     }
     setSameAsRegistered({ headquarters: enabled, corporate: enabled });
     if (enabled) {
-      setForm({
-        ...form,
-        headquarters: copyAddress(form.registeredOffice),
-        corporate: copyAddress(form.registeredOffice),
-      });
+      setForm((current) =>
+        current
+          ? {
+              ...current,
+              headquarters: copyAddress(current.registeredOffice),
+              corporate: copyAddress(current.registeredOffice),
+            }
+          : current,
+      );
     }
   };
-
-  const allMirrored = sameAsRegistered.headquarters && sameAsRegistered.corporate;
 
   return (
     <section className="company-page entity-profile-page">
@@ -741,9 +749,9 @@ export default function OrgCompanyPage({
             ) : null}
             <CompanyFields
               value={orgForm}
-              readOnly={editingSection === null}
+              readOnly={!canEdit}
               editingSection={editingSection}
-              onStartEdit={startSectionEdit}
+              onStartEdit={canEdit ? startSectionEdit : undefined}
               onCancelEdit={cancelEdit}
               onSave={() => void onSave()}
               saving={saving}
@@ -751,32 +759,22 @@ export default function OrgCompanyPage({
               onError={showError}
               required={["legalName"]}
               showContact={false}
-              detailsExtra={
-                <label>
-                  <span className="field-label">PARENT COMPANY</span>
-                  <input
-                    value={form.parentCompanyName}
-                    onChange={(event) =>
-                      setForm({ ...form, parentCompanyName: event.target.value })
-                    }
-                    placeholder="Optional"
-                    readOnly={editingSection !== "details"}
-                    aria-invalid={Boolean(fields.parentCompanyName)}
-                  />
-                  {fields.parentCompanyName ? (
-                    <span className="field-error">{fields.parentCompanyName}</span>
-                  ) : null}
-                </label>
-              }
+              parentCompanyName={form.parentCompanyName}
+              onParentCompanyChange={(val) => {
+                if (editingSection !== "details" && canEdit) {
+                  startSectionEdit("details");
+                }
+                setForm({ ...form, parentCompanyName: val });
+              }}
             />
-            <div className="company-fields" id="entity-addresses-fold">
+            <div ref={addressesRef} className="company-fields" id="entity-addresses-fold">
               <SettingsFold
                 title="Addresses"
                 subtitle="Managed office, headquarters, and corporate address for this company."
-                hint="Registered office, headquarters, and corporate address for this company."
                 icon={<Home size={20} />}
+                defaultOpen
                 actions={
-                  canEdit && !editingSection ? (
+                  canEdit && editingSection !== "addresses" ? (
                     <button
                       type="button"
                       className="company-section-edit-btn"
@@ -799,32 +797,47 @@ export default function OrgCompanyPage({
                   value={form.registeredOffice}
                   countries={countries}
                   fields={fields}
-                  readOnly={editingSection !== "addresses"}
+                  readOnly={!canEdit}
+                  isMirrored={false}
+                  isEditing={editingSection === "addresses"}
                   highlightMissing={Boolean(entitySetupGap?.length)}
                   onChange={updateRegisteredOffice}
                 />
-                <div className="company-registered-mirror-row">
-                  <label className="checkbox-row company-same-as company-registered-all-mirror">
-                    <input
-                      type="checkbox"
-                      checked={allMirrored}
-                      onChange={(event) => setAllAddressMirrors(event.target.checked)}
-                      disabled={
-                        editingSection !== "addresses" || !addressHasContent(form.registeredOffice)
-                      }
-                    />
-                    Use registered office for headquarters and corporate address
-                  </label>
-                </div>
+                {
+                  <div className="company-registered-mirror-row">
+                    <label className="checkbox-row company-same-as company-registered-all-mirror">
+                      <input
+                        type="checkbox"
+                        checked={useRegisteredForBoth}
+                        onChange={(event) => {
+                          const enabled = event.target.checked;
+                          if (editingSection !== "addresses") {
+                            startSectionEdit("addresses");
+                          }
+                          setAllAddressMirrors(enabled);
+                        }}
+                        disabled={!canEdit}
+                      />
+                      Use registered office for headquarters and corporate address
+                    </label>
+                  </div>
+                }
                 <AddressSection
                   title="Headquarters"
                   prefix="headquarters"
                   value={form.headquarters}
                   countries={countries}
                   fields={fields}
-                  readOnly={editingSection !== "addresses" || sameAsRegistered.headquarters}
+                  readOnly={!canEdit}
+                  isMirrored={sameAsRegistered.headquarters}
                   sameAsRegistered={sameAsRegistered.headquarters}
-                  onSameAsRegisteredChange={(enabled) => setAddressMirror("headquarters", enabled)}
+                  isEditing={editingSection === "addresses"}
+                  onSameAsRegisteredChange={(enabled) => {
+                    if (editingSection !== "addresses") {
+                      startSectionEdit("addresses");
+                    }
+                    setAddressMirror("headquarters", enabled);
+                  }}
                   onChange={(headquarters) => {
                     setSameAsRegistered((current) => ({ ...current, headquarters: false }));
                     setForm({ ...form, headquarters });
@@ -836,9 +849,16 @@ export default function OrgCompanyPage({
                   value={form.corporate}
                   countries={countries}
                   fields={fields}
-                  readOnly={editingSection !== "addresses" || sameAsRegistered.corporate}
+                  readOnly={!canEdit}
+                  isMirrored={sameAsRegistered.corporate}
                   sameAsRegistered={sameAsRegistered.corporate}
-                  onSameAsRegisteredChange={(enabled) => setAddressMirror("corporate", enabled)}
+                  isEditing={editingSection === "addresses"}
+                  onSameAsRegisteredChange={(enabled) => {
+                    if (editingSection !== "addresses") {
+                      startSectionEdit("addresses");
+                    }
+                    setAddressMirror("corporate", enabled);
+                  }}
                   onChange={(corporate) => {
                     setSameAsRegistered((current) => ({ ...current, corporate: false }));
                     setForm({ ...form, corporate });
@@ -907,9 +927,11 @@ function AddressSection({
   value,
   countries,
   fields,
-  readOnly,
+  readOnly = false,
+  isMirrored = false,
   highlightMissing = false,
   sameAsRegistered = false,
+  isEditing = false,
   onSameAsRegisteredChange,
   onChange,
 }: {
@@ -918,9 +940,11 @@ function AddressSection({
   value: AddressForm;
   countries: CountryOption[];
   fields: Record<string, string>;
-  readOnly: boolean;
+  readOnly?: boolean;
+  isMirrored?: boolean;
   highlightMissing?: boolean;
   sameAsRegistered?: boolean;
+  isEditing?: boolean;
   onSameAsRegisteredChange?: (enabled: boolean) => void;
   onChange: (value: AddressForm) => void;
 }) {
@@ -937,9 +961,11 @@ function AddressSection({
       states.unshift({ code: value.state, name: value.state });
     }
   }
+
+  const fieldsLocked = readOnly || isMirrored || !isEditing;
+
   return (
-    <fieldset className="company-address-block" disabled={readOnly}>
-      <legend className="sr-only">{title}</legend>
+    <div className="company-address-block">
       <div className="company-address-head">
         <span
           className={`address-pill-badge ${prefix === "registeredOffice" ? "is-registered" : ""}`}
@@ -952,126 +978,149 @@ function AddressSection({
               type="checkbox"
               checked={sameAsRegistered}
               disabled={readOnly}
-              onChange={(event) => onSameAsRegisteredChange(event.target.checked)}
+              onChange={(event) => {
+                onSameAsRegisteredChange(event.target.checked);
+              }}
             />
             Same as registered office
           </label>
         ) : null}
       </div>
-      <label>
-        <span className="field-label">
-          Complete address
-          {prefix === "registeredOffice" ? (
-            <span className="req" aria-hidden="true">
-              *
-            </span>
-          ) : null}
-        </span>
-        <input
-          value={value.addressLine}
-          onChange={(event) => onChange({ ...value, addressLine: event.target.value })}
-          readOnly={readOnly}
-          required={prefix === "registeredOffice" && !readOnly}
-          aria-invalid={Boolean(error("addressLine"))}
-        />
-        {error("addressLine") ? <span className="field-error">{error("addressLine")}</span> : null}
-      </label>
-      <div className="grid-2">
+      <fieldset className="company-address-fields" disabled={fieldsLocked}>
+        <legend className="sr-only">{title}</legend>
         <label>
           <span className="field-label">
-            {title === "Registered office" ? "Country of Incorporation" : "Country"}
+            Complete address
             {prefix === "registeredOffice" ? (
               <span className="req" aria-hidden="true">
                 *
               </span>
             ) : null}
           </span>
-          <Select
-            value={countrySelectValue}
-            onChange={(next) => onChange({ ...value, country: next, state: "" })}
-            disabled={readOnly}
-            required={prefix === "registeredOffice" && !readOnly}
-            placeholder="Select country"
-            options={[
-              { value: "", label: "Select country" },
-              ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
-              ...countries.map((row) => ({ value: row.code, label: row.name })),
-            ]}
+          <input
+            value={value.addressLine}
+            onChange={(event) => {
+              onChange({ ...value, addressLine: event.target.value });
+            }}
+            readOnly={fieldsLocked}
+            required={prefix === "registeredOffice" && !fieldsLocked}
+            aria-invalid={Boolean(error("addressLine"))}
+            placeholder="Building name, street, area"
           />
-          {error("country") ? <span className="field-error">{error("country")}</span> : null}
+          {error("addressLine") ? (
+            <span className="field-error">{error("addressLine")}</span>
+          ) : null}
         </label>
-        <label>
-          <span className="field-label">
-            State
-            {prefix === "registeredOffice" && stateRequired ? (
-              <span className="req" aria-hidden="true">
-                *
-              </span>
-            ) : null}
-          </span>
-          {stateRequired ? (
+        <div className="grid-2">
+          <label>
+            <span className="field-label">
+              {title === "Registered office" ? "Country of Incorporation" : "Country"}
+              {prefix === "registeredOffice" ? (
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              ) : null}
+            </span>
             <Select
-              value={value.state}
-              onChange={(next) => onChange({ ...value, state: next })}
-              disabled={readOnly}
-              required={prefix === "registeredOffice" && !readOnly}
-              placeholder="Select state"
-              className={
-                highlightMissing && prefix === "registeredOffice" && !value.state.trim()
-                  ? "field-attention"
-                  : undefined
-              }
+              value={countrySelectValue}
+              onChange={(next) => {
+                onChange({ ...value, country: next, state: "" });
+              }}
+              disabled={fieldsLocked}
+              required={prefix === "registeredOffice" && !fieldsLocked}
+              placeholder="Select country"
               options={[
-                { value: "", label: "Select state" },
-                ...states.map((state) => ({ value: state.code, label: state.name })),
+                { value: "", label: "Select country" },
+                ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
+                ...countries.map((row) => ({ value: row.code, label: row.name })),
               ]}
             />
-          ) : (
-            <input
-              value={value.state}
-              onChange={(event) => onChange({ ...value, state: event.target.value })}
-              placeholder="Optional"
-              readOnly={readOnly}
-              aria-invalid={Boolean(error("state"))}
-            />
-          )}
-          {error("state") ? <span className="field-error">{error("state")}</span> : null}
-          {stateRequired && !value.country.trim() ? (
-            <span className="hint">Select a country first to choose a state.</span>
-          ) : null}
-        </label>
-      </div>
-      <div className="grid-2">
-        <label>
-          <span className="field-label">
-            City
-            {prefix === "registeredOffice" ? (
-              <span className="req" aria-hidden="true">
-                *
-              </span>
+            {error("country") ? <span className="field-error">{error("country")}</span> : null}
+          </label>
+          <label>
+            <span className="field-label">
+              State
+              {prefix === "registeredOffice" && stateRequired ? (
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              ) : null}
+            </span>
+            {stateRequired ? (
+              <Select
+                value={value.state}
+                onChange={(next) => {
+                  onChange({ ...value, state: next });
+                }}
+                disabled={fieldsLocked}
+                required={prefix === "registeredOffice" && !fieldsLocked}
+                placeholder="Select state"
+                className={
+                  highlightMissing && prefix === "registeredOffice" && !value.state.trim()
+                    ? "field-attention"
+                    : undefined
+                }
+                options={[
+                  { value: "", label: "Select state" },
+                  ...states.map((state) => ({ value: state.code, label: state.name })),
+                ]}
+              />
+            ) : (
+              <input
+                value={value.state}
+                onChange={(event) => {
+                  onChange({ ...value, state: event.target.value });
+                }}
+                placeholder="Optional"
+                readOnly={fieldsLocked}
+                aria-invalid={Boolean(error("state"))}
+              />
+            )}
+            {error("state") ? <span className="field-error">{error("state")}</span> : null}
+            {stateRequired && !value.country.trim() ? (
+              <span className="hint">Select a country first to choose a state.</span>
             ) : null}
-          </span>
-          <input
-            value={value.city}
-            onChange={(event) => onChange({ ...value, city: event.target.value })}
-            readOnly={readOnly}
-            required={prefix === "registeredOffice" && !readOnly}
-            aria-invalid={Boolean(error("city"))}
-          />
-          {error("city") ? <span className="field-error">{error("city")}</span> : null}
-        </label>
-        <label>
-          <span className="field-label">PIN code</span>
-          <input
-            value={value.postalCode}
-            onChange={(event) => onChange({ ...value, postalCode: event.target.value })}
-            placeholder={country?.postalHint || "PIN code"}
-            readOnly={readOnly}
-            aria-invalid={Boolean(error("postalCode"))}
-          />
-          {error("postalCode") ? <span className="field-error">{error("postalCode")}</span> : null}
-        </label>
-      </div>
-    </fieldset>
+          </label>
+        </div>
+        <div className="grid-2">
+          <label>
+            <span className="field-label">
+              City
+              {prefix === "registeredOffice" ? (
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              ) : null}
+            </span>
+            <input
+              value={value.city}
+              onChange={(event) => {
+                onChange({ ...value, city: event.target.value });
+              }}
+              placeholder="e.g. Mumbai"
+              readOnly={fieldsLocked}
+              required={prefix === "registeredOffice" && !fieldsLocked}
+              aria-invalid={Boolean(error("city"))}
+            />
+            {error("city") ? <span className="field-error">{error("city")}</span> : null}
+          </label>
+          <label>
+            <span className="field-label">PIN code</span>
+            <input
+              value={value.postalCode}
+              onChange={(event) => {
+                onChange({ ...value, postalCode: event.target.value });
+              }}
+              placeholder="e.g. 400001"
+              readOnly={fieldsLocked}
+              aria-invalid={Boolean(error("postalCode"))}
+            />
+            {error("postalCode") ? (
+              <span className="field-error">{error("postalCode")}</span>
+            ) : null}
+          </label>
+        </div>
+      </fieldset>
+    </div>
   );
 }

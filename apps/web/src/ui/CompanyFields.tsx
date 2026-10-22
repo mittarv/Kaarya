@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { Building2, MapPin, SquarePen } from "lucide-react";
+import { Building2, Globe, SquarePen } from "lucide-react";
 import { api } from "../lib/api";
 import {
   COUNTRY_DIAL_CODES,
@@ -29,9 +29,12 @@ type Props = {
   onCancelEdit?: () => void;
   onSave?: () => void;
   saving?: boolean;
+  parentCompanyName?: string;
+  onParentCompanyChange?: (value: string) => void;
   detailsExtra?: ReactNode;
   showFinancial?: boolean;
   showContact?: boolean;
+  detailsDefaultOpen?: boolean;
 };
 
 export default function CompanyFields({
@@ -45,9 +48,12 @@ export default function CompanyFields({
   onCancelEdit,
   onSave,
   saving = false,
+  parentCompanyName,
+  onParentCompanyChange,
   detailsExtra,
   showFinancial = false,
   showContact = true,
+  detailsDefaultOpen = true,
 }: Props) {
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
 
@@ -133,10 +139,10 @@ export default function CompanyFields({
   const countrySelectValue = selectedCountry?.code ?? (value.country.trim() ? value.country : "");
   const orphanCountry = value.country.trim() && !selectedCountry ? value.country.trim() : null;
 
-  const isEditingDetails = editingSection === "details";
-  const detailsReadOnly = editingSection !== undefined ? !isEditingDetails : readOnly;
-  const isEditingLocation = editingSection === "location";
-  const locationReadOnly = editingSection !== undefined ? !isEditingLocation : readOnly;
+  const isEditingDetails = !readOnly && (!onStartEdit || editingSection === "details");
+  const isEditingLocation = !readOnly && (!onStartEdit || editingSection === "location");
+  const detailsReadOnly = readOnly || !isEditingDetails;
+  const locationReadOnly = readOnly || !isEditingLocation;
 
   return (
     <div className={`company-fields ${readOnly ? "is-readonly" : ""}`}>
@@ -145,7 +151,7 @@ export default function CompanyFields({
         subtitle="Basic information about your organization."
         icon={<Building2 size={20} />}
         actions={
-          !editingSection && onStartEdit ? (
+          !readOnly && !isEditingDetails && onStartEdit ? (
             <button
               type="button"
               className="company-section-edit-btn"
@@ -159,84 +165,97 @@ export default function CompanyFields({
             </button>
           ) : null
         }
+        defaultOpen={detailsDefaultOpen}
         openWhen={isEditingDetails}
         nested
       >
-        <fieldset className="company-block company-block-with-logo" disabled={detailsReadOnly}>
-          <legend className="sr-only">Company details</legend>
-          <aside className="company-logo-col">
-            <LogoControl
-              previewUrl={preview}
-              alt="Entity logo"
-              readOnly={detailsReadOnly}
-              caption={requireLogo ? "Entity logo *" : "Entity logo"}
-              emptyLabel="Add logo"
-              hint="PNG/JPG • Max 2MB"
-              showUpdateAction={false}
-              onPicked={(file) => {
-                set({ logoFile: file, logoUrl: null });
-                onError?.("");
-              }}
-              onRemove={detailsReadOnly ? undefined : () => set({ logoFile: null, logoUrl: null })}
-              onError={(message) => onError?.(message)}
-            />
-          </aside>
-          <div className="grid-2">
-            <label>
-              <span className="field-label">
-                ENTITY NAME
-                {requireLegal ? (
-                  <span className="req" aria-hidden="true">
-                    *
+        {
+          <fieldset className="company-block company-block-with-logo" disabled={detailsReadOnly}>
+            <legend className="sr-only">Company details</legend>
+            <div className="company-fields-col">
+              <div className="grid-2">
+                <label>
+                  <span className="field-label">
+                    ENTITY NAME
+                    {requireLegal ? (
+                      <span className="req" aria-hidden="true">
+                        *
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
-              <input
-                value={value.legalName}
-                onChange={(e) => set({ legalName: e.target.value })}
-                placeholder="Entity name"
-                required={!detailsReadOnly && requireLegal}
-                aria-required={!detailsReadOnly && requireLegal}
-                readOnly={detailsReadOnly}
-              />
-            </label>
-            <label>
-              <span className="field-label">
-                CIN
-                {requireCin ? (
-                  <span className="req" aria-hidden="true">
-                    *
+                  <input
+                    value={value.legalName}
+                    onChange={(e) => set({ legalName: e.target.value })}
+                    placeholder="Enter entity name"
+                    required={requireLegal}
+                    aria-required={requireLegal}
+                  />
+                </label>
+                <label>
+                  <span className="field-label">
+                    CIN
+                    {requireCin ? (
+                      <span className="req" aria-hidden="true">
+                        *
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
-              <input
-                value={value.cin}
-                onChange={(e) => set({ cin: e.target.value.toUpperCase() })}
-                placeholder={
-                  isIndiaCountry(value.country)
-                    ? "Optional Corporate Identity Number"
-                    : "Optional registration ID"
-                }
-                required={!detailsReadOnly && requireCin}
-                aria-required={!detailsReadOnly && requireCin}
+                  <input
+                    value={value.cin}
+                    onChange={(e) => set({ cin: e.target.value.toUpperCase() })}
+                    placeholder={
+                      isIndiaCountry(value.country)
+                        ? "e.g. U12345MH2020PTC123456"
+                        : "e.g. Corporate / Registration ID"
+                    }
+                    required={requireCin}
+                    aria-required={requireCin}
+                  />
+                </label>
+              </div>
+              <div className="company-details-row">
+                <label>
+                  <span className="field-label">INDUSTRY</span>
+                  <input
+                    value={value.industry}
+                    onChange={(e) => set({ industry: e.target.value })}
+                    placeholder="e.g. Technology, Retail, Healthcare"
+                  />
+                </label>
+                {parentCompanyName !== undefined ? (
+                  <label>
+                    <span className="field-label">PARENT COMPANY</span>
+                    <input
+                      value={parentCompanyName}
+                      onChange={(e) => onParentCompanyChange?.(e.target.value)}
+                      placeholder="e.g. Parent entity or holding company"
+                    />
+                  </label>
+                ) : (
+                  detailsExtra
+                )}
+              </div>
+            </div>
+            <aside className="company-logo-col">
+              <LogoControl
+                previewUrl={preview}
+                alt="Entity logo"
                 readOnly={detailsReadOnly}
+                caption={requireLogo ? "Entity logo *" : "Entity logo"}
+                emptyLabel="Add logo"
+                hint="PNG/JPG • Max 2MB"
+                showUpdateAction={false}
+                onPicked={(file) => {
+                  set({ logoFile: file, logoUrl: null });
+                  onError?.("");
+                }}
+                onRemove={() => set({ logoFile: null, logoUrl: null })}
+                onError={(message) => onError?.(message)}
               />
-            </label>
-          </div>
-          <div className="company-details-row">
-            <label>
-              <span className="field-label">INDUSTRY</span>
-              <input
-                value={value.industry}
-                onChange={(e) => set({ industry: e.target.value })}
-                placeholder="Industry"
-                readOnly={detailsReadOnly}
-              />
-            </label>
-            {detailsExtra}
-          </div>
-        </fieldset>
-        {isEditingDetails && onSave && onCancelEdit ? (
+            </aside>
+          </fieldset>
+        }
+        {!readOnly && isEditingDetails && onSave && onCancelEdit ? (
           <div className="company-fold-actions">
             <button
               type="button"
@@ -286,9 +305,10 @@ export default function CompanyFields({
       <SettingsFold
         title="Location"
         subtitle="Primary office locations of your organization."
-        icon={<MapPin size={20} />}
+        icon={<Globe size={20} />}
+        defaultOpen
         actions={
-          !editingSection && onStartEdit ? (
+          !readOnly && !isEditingLocation && onStartEdit ? (
             <button
               type="button"
               className="company-section-edit-btn"
@@ -305,104 +325,120 @@ export default function CompanyFields({
         openWhen={isEditingLocation}
         nested
       >
-        <fieldset className="company-block" disabled={locationReadOnly}>
-          <legend className="sr-only">Location</legend>
-          <div className="grid-3">
-            <label>
-              <span className="field-label">
-                Country of Incorporation
-                {!locationReadOnly ? (
-                  <span className="req" aria-hidden="true">
-                    *
-                  </span>
-                ) : null}
-              </span>
-              <Select
-                value={countrySelectValue}
-                onChange={onCountryChange}
-                disabled={locationReadOnly}
-                placeholder="Select country"
-                options={[
-                  { value: "", label: "Select country" },
-                  ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
-                  ...countries.map((country) => ({ value: country.code, label: country.name })),
-                ]}
-              />
-            </label>
-            <label>
-              <span className="field-label">Country of Operation</span>
-              <Select
-                value={value.operatingCountry}
-                onChange={(next) => set({ operatingCountry: next })}
-                disabled={locationReadOnly}
-                placeholder="Select country"
-                options={[
-                  { value: "", label: "Select country" },
-                  ...countries.map((country) => ({ value: country.code, label: country.name })),
-                ]}
-              />
-            </label>
-            <label>
-              <span className="field-label">
-                Timezone
-                {!locationReadOnly && Boolean(value.country) ? (
-                  <span className="req" aria-hidden="true">
-                    *
-                  </span>
-                ) : null}
-              </span>
-              <Select
-                value={value.timezone}
-                onChange={(next) => set({ timezone: next })}
-                disabled={locationReadOnly}
-                placeholder="Select timezone"
-                options={[
-                  { value: "", label: "Select timezone" },
-                  ...timezoneOptions.map((zone) => ({ value: zone, label: zone })),
-                ]}
-              />
-            </label>
-            <label>
-              <span className="field-label">City</span>
-              <input
-                value={value.city}
-                onChange={(e) => set({ city: e.target.value })}
-                placeholder="City"
-                readOnly={locationReadOnly}
-              />
-            </label>
-          </div>
-          <div className="grid-3">
-            <label>
-              <span className="field-label">PIN code</span>
-              <input
-                value={value.postalCode}
-                onChange={(e) => set({ postalCode: e.target.value })}
-                placeholder={selectedCountry?.postalHint || "6 digits"}
-                readOnly={locationReadOnly}
-              />
-            </label>
-            <label>
-              <span className="field-label">Address</span>
-              <input
-                value={value.addressLine1}
-                onChange={(e) => set({ addressLine1: e.target.value })}
-                placeholder="Address"
-                readOnly={locationReadOnly}
-              />
-            </label>
-            <label>
-              <span className="field-label">Address line 2</span>
-              <input
-                value={value.addressLine2}
-                onChange={(e) => set({ addressLine2: e.target.value })}
-                placeholder="Optional"
-                readOnly={locationReadOnly}
-              />
-            </label>
-          </div>
-        </fieldset>
-        {isEditingLocation && onSave && onCancelEdit ? (
+        {
+          <fieldset className="company-block" disabled={locationReadOnly}>
+            <legend className="sr-only">Location</legend>
+            <div className="grid-3">
+              <label>
+                <span className="field-label">
+                  Country of Incorporation
+                  {!readOnly ? (
+                    <span className="req" aria-hidden="true">
+                      *
+                    </span>
+                  ) : null}
+                </span>
+                <Select
+                  value={countrySelectValue}
+                  onChange={onCountryChange}
+                  disabled={locationReadOnly}
+                  placeholder="Select country"
+                  options={[
+                    { value: "", label: "Select country" },
+                    ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
+                    ...countries.map((country) => ({ value: country.code, label: country.name })),
+                  ]}
+                />
+              </label>
+              <label>
+                <span className="field-label">Country of Operation</span>
+                <Select
+                  value={value.operatingCountry}
+                  onChange={(next) => {
+                    set({ operatingCountry: next });
+                  }}
+                  disabled={locationReadOnly}
+                  placeholder="Select country"
+                  options={[
+                    { value: "", label: "Select country" },
+                    ...countries.map((country) => ({ value: country.code, label: country.name })),
+                  ]}
+                />
+              </label>
+              <label>
+                <span className="field-label">
+                  Timezone
+                  {!readOnly && Boolean(value.country) ? (
+                    <span className="req" aria-hidden="true">
+                      *
+                    </span>
+                  ) : null}
+                </span>
+                <Select
+                  value={value.timezone}
+                  onChange={(next) => {
+                    set({ timezone: next });
+                  }}
+                  disabled={locationReadOnly}
+                  placeholder="Select timezone"
+                  options={[
+                    { value: "", label: "Select timezone" },
+                    ...timezoneOptions.map((zone) => ({ value: zone, label: zone })),
+                  ]}
+                />
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                <span className="field-label">City</span>
+                <input
+                  value={value.city}
+                  onChange={(e) => {
+                    set({ city: e.target.value });
+                  }}
+                  placeholder="e.g. Mumbai"
+                  readOnly={locationReadOnly}
+                />
+              </label>
+              <label>
+                <span className="field-label">PIN code</span>
+                <input
+                  value={value.postalCode}
+                  onChange={(e) => {
+                    set({ postalCode: e.target.value });
+                  }}
+                  placeholder="e.g. 400001"
+                  readOnly={locationReadOnly}
+                />
+              </label>
+            </div>
+            <div className="grid-2">
+              <label>
+                <span className="field-label">Address</span>
+                <input
+                  value={value.addressLine1}
+                  onChange={(e) => {
+                    set({ addressLine1: e.target.value });
+                  }}
+                  placeholder="Street address, building, suite"
+                  readOnly={locationReadOnly}
+                />
+              </label>
+              <label>
+                <span className="field-label">Address line 2</span>
+                <input
+                  value={value.addressLine2}
+                  onChange={(e) => {
+                    set({ addressLine2: e.target.value });
+                  }}
+                  placeholder="Apartment, suite, unit (optional)"
+                  readOnly={locationReadOnly}
+                />
+              </label>
+            </div>
+          </fieldset>
+        }
+        {!readOnly && isEditingLocation && onSave && onCancelEdit ? (
           <div className="company-fold-actions">
             <button
               type="button"

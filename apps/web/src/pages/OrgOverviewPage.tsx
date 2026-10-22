@@ -28,6 +28,7 @@ import type {
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
+import GuideModal from "../ui/GuideModal";
 
 const DEPT_COLORS = [
   "#3d4fbf",
@@ -118,6 +119,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [setupOpen, setSetupOpen] = useState(true);
+  const [joinersOpen, setJoinersOpen] = useState(false);
   const [dismissedReminders, setDismissedReminders] = useState(() =>
     readDismissedReminders(workspace.organization.id),
   );
@@ -511,16 +513,15 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   <h2>New Joiners This Month</h2>
                   <span className="overview-count-badge">{joinersCard?.count ?? 0}</span>
                 </div>
-                <Link
-                  className="overview-view-all"
-                  to={
-                    joinersCard?.href
-                      ? orgRoute(joinersCard.href) || orgPath(slug, "people")
-                      : orgPath(slug, "people")
-                  }
-                >
-                  View all <ArrowRight size={14} aria-hidden />
-                </Link>
+                {(joinersCard?.count ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    className="overview-view-all"
+                    onClick={() => setJoinersOpen(true)}
+                  >
+                    View all <ArrowRight size={14} aria-hidden />
+                  </button>
+                ) : null}
               </div>
               {loading && !joinersCard ? (
                 <LoadingMark label="Loading new joiners" />
@@ -550,7 +551,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   ))}
                 </ul>
               ) : (
-                <p className="hint">
+                <p className="hint overview-joiners-empty">
                   {overviewError
                     ? "New joiner data could not be loaded."
                     : "No one joined this month."}
@@ -625,6 +626,41 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             )}
           </article>
         </section>
+      ) : null}
+
+      {joinersOpen && joinersCard?.count ? (
+        <GuideModal
+          title="New Joiners This Month"
+          onClose={() => setJoinersOpen(false)}
+          confirmLabel="Close"
+          className="overview-joiners-modal"
+        >
+          <ul className="overview-joiner-grid overview-joiners-modal-list">
+            {joinersCard.items.map((person) => (
+              <li key={person.id}>
+                <Link
+                  className="overview-joiner-card"
+                  to={orgRoute(person.href) || person.href}
+                  onClick={() => setJoinersOpen(false)}
+                >
+                  <span
+                    className={`overview-person-avatar tone-${avatarTone(person.name)}`}
+                    aria-hidden
+                  >
+                    {initialsFromName(person.name)}
+                  </span>
+                  <span className="overview-joiner-copy">
+                    <span className="overview-person-name">{person.name}</span>
+                    <span className="overview-person-meta">{person.title}</span>
+                    <span className="overview-joiner-date">
+                      Joined {formatDmy(person.joinedOn)}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </GuideModal>
       ) : null}
     </div>
   );
