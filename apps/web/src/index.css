@@ -52153,6 +52153,80 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   gap: 0.65rem;
 }
 
+/* Keep Leave Tracker filters together without squeezing the select labels. */
+.lt-page .la-filterbar {
+  display: grid;
+  grid-template-columns: minmax(14rem, 0.8fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 0.75rem;
+}
+
+.lt-page .la-filterbar > .la-search {
+  width: 100%;
+  max-width: none;
+}
+
+.lt-filter-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.lt-filter-controls .la-select {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.lt-period-filter {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.lt-period-filter .lt-custom-range {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .lt-page .la-filterbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lt-filter-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .lt-filter-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Wrap long campaign timestamps and size the selector to its selected label. */
+.rr-campaign-picker {
+  width: max-content;
+  max-width: 100%;
+}
+
+.rr-campaign-select {
+  width: max-content;
+  min-width: 15rem;
+  max-width: 100%;
+}
+
+.rr-step-text small {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
 /* Keep the paired Rewards overview cards equal in height. */
 .rr-employee-overview .rr-overview-grid,
 .rr-admin .rr-overview-grid {
@@ -52441,6 +52515,161 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus, #4054b2) 16%, transparent);
 }
 
+/* Keep module page titles on the same scale as the Management People heading. */
+.org-stack > header h1,
+.org-stack > .page-header h1,
+.org-stack-compact > .page-header h1,
+.org-stack-compact > header.page-header h1,
+.org-stack-compact > .people-page-head h1,
+.access-page > header .access-page-title-row h1 {
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+/* Match all search text and placeholders to the Management People search. */
+.people-search-pill input,
+.people-search-field .people-filter-control,
+.employee-search-field input,
+.la-search input,
+.la-search-wrap input,
+.hol-search-wrap .hol-search-input,
+.entity-search-box input,
+.job-titles-search-wrap input,
+.job-titles-dept-search input,
+.la-team-search-box input,
+.salary-search-box input,
+.myreim-search-box input,
+.ep-search-wrap input,
+.ep-compliance-search-wrap input,
+.reim-search-box input,
+.compl-search-box input,
+.access-search input,
+.access-copy-search input,
+.payrun-search input,
+.audit-search-field input,
+.not-found-search-field input {
+  font-family: var(--sans);
+  font-size: 0.875rem;
+}
+
+.people-search-pill input::placeholder,
+.people-search-field .people-filter-control::placeholder,
+.employee-search-field input::placeholder,
+.la-search input::placeholder,
+.la-search-wrap input::placeholder,
+.hol-search-wrap .hol-search-input::placeholder,
+.entity-search-box input::placeholder,
+.job-titles-search-wrap input::placeholder,
+.job-titles-dept-search input::placeholder,
+.la-team-search-box input::placeholder,
+.salary-search-box input::placeholder,
+.myreim-search-box input::placeholder,
+.ep-search-wrap input::placeholder,
+.ep-compliance-search-wrap input::placeholder,
+.reim-search-box input::placeholder,
+.compl-search-box input::placeholder,
+.access-search input::placeholder,
+.access-copy-search input::placeholder,
+.payrun-search input::placeholder,
+.audit-search-field input::placeholder,
+.not-found-search-field input::placeholder {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  opacity: 1;
+}
+
+.hol-search-wrap .hol-search-input {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding-left: 2.55rem !important;
+}
+
+.hol-search-icon {
+  left: 0.85rem;
+}
+
+/* Give the no-program message only the height its content needs. */
+.rr-overview-grid.is-no-current {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.rr-overview-grid.is-no-current > .rr-idle,
+.rr-overview-grid.is-no-current > .rr-overview-winners {
+  min-height: 0;
+  height: auto;
+}
+
+.rr-overview-grid.is-no-current > .rr-idle {
+  align-self: start;
+  padding-block: 1rem;
+}
+
+/* Distinguish compensation summaries with the same icon tone system as Overview. */
+.mycomp-stat-icon.tone-blue {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+
+.mycomp-stat-icon.tone-green {
+  background: color-mix(in srgb, var(--success) 11%, var(--surface));
+  color: var(--success);
+}
+
+.mycomp-stat-icon.tone-violet {
+  background: #f1edff;
+  color: #7254c8;
+}
+
+.overview-joiners-empty {
+  display: grid;
+  min-height: 8rem;
+  place-items: center;
+  margin: 0;
+  text-align: center;
+}
+
+.overview-view-all:is(button) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overview-joiners-modal {
+  width: min(42rem, calc(100vw - 2rem));
+}
+
+.overview-joiners-modal .guide-modal-body {
+  max-height: min(60vh, 32rem);
+  overflow-y: auto;
+}
+
+.overview-joiners-modal-list {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0;
+}
+
+.overview-joiners-modal-list .overview-joiner-card {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+
+@media (max-width: 760px) {
+  .rr-overview-grid.is-no-current {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Keep the admin Rewards panels compact and present winner entries in rows. */
 .rr-admin .rr-overview-grid {
   align-items: start;
@@ -52492,5 +52721,86 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
   .att-page-head .att-hero-buttons {
     margin-left: 0;
+  }
+}
+
+/* Keep the admin Rewards cards compact and arrange their contents horizontally. */
+.rr-admin .rr-overview-grid {
+  align-items: start;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel {
+  min-height: 0;
+  height: auto;
+  align-self: start;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-admin-status {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-admin-status:empty {
+  display: none;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-actions {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  margin: 0;
+}
+
+.rr-admin .rr-overview-winners {
+  display: grid;
+  grid-template-columns: minmax(8rem, 0.38fr) minmax(0, 1.62fr);
+  align-items: center;
+  gap: 1rem;
+}
+
+.rr-admin .rr-overview-winners .rr-overview-panel-heading {
+  min-width: 0;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winners {
+  display: flex;
+  flex-flow: row wrap;
+  align-content: center;
+  justify-content: flex-start;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winner {
+  flex: 1 1 17rem;
+  justify-content: flex-start;
+}
+
+.rr-admin .rr-overview-winners .rr-winner-votes {
+  margin-left: auto;
+}
+
+@media (max-width: 900px) {
+  .rr-admin .rr-overview-winners {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-actions {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: center;
   }
 }
