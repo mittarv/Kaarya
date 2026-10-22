@@ -52747,7 +52747,10 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   min-width: 0;
 }
 
-.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-admin-status:empty {
+.rr-admin
+  .rr-overview-grid
+  > .rr-overview-panel:not(.rr-overview-winners)
+  > .rr-admin-status:empty {
   display: none;
 }
 

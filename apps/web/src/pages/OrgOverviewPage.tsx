@@ -652,7 +652,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   <span className="overview-joiner-copy">
                     <span className="overview-person-name">{person.name}</span>
                     <span className="overview-person-meta">{person.title}</span>
-                    <span className="overview-joiner-date">Joined {formatDmy(person.joinedOn)}</span>
+                    <span className="overview-joiner-date">
+                      Joined {formatDmy(person.joinedOn)}
+                    </span>
                   </span>
                 </Link>
               </li>
