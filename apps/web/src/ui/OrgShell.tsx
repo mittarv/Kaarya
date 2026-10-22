@@ -551,19 +551,19 @@ export default function OrgShell({
           hovering ? " is-hover" : ""
         }`}
         onMouseEnter={(event) => {
-          if (!hoverNav()) return;
+          if (!hoverNav() || !sidebarCollapsed) return;
           const rect = event.currentTarget.getBoundingClientRect();
           clearHoverTimer();
           hoverTimer.current = window.setTimeout(() => {
             setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
             setHoverGroup(item.id);
-            setOpenGroups({});
           }, 140);
         }}
         onMouseLeave={() => {
-          if (!hoverNav()) return;
+          if (!hoverNav() || !sidebarCollapsed) return;
           clearHoverTimer();
           setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+          setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
         }}
       >
         <button
@@ -582,7 +582,12 @@ export default function OrgShell({
               const rect = nest.getBoundingClientRect();
               setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
             }
-            setOpenGroups((currentGroups) => (currentGroups[item.id] ? {} : onlyThisOpen(item.id)));
+            setOpenGroups((currentGroups) => {
+              if (current) return onlyThisOpen(item.id);
+              const next = { ...currentGroups, [item.id]: !currentGroups[item.id] };
+              if (focusedGroupId) next[focusedGroupId] = true;
+              return next;
+            });
           }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />
