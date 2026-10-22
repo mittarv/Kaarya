@@ -7196,6 +7196,10 @@ button.workspace-user:hover,
   }
 }
 
+.workspace.is-sidebar-collapsed .workspace-nav-children {
+  display: none !important;
+}
+
 .workspace-avatar {
   width: 1.85rem;
   height: 1.85rem;
@@ -28583,6 +28587,12 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+.la-table .la-approval-date {
+  white-space: nowrap;
 }
 
 .la-date-main {
@@ -49346,11 +49356,13 @@ input[type="week"] {
   display: grid;
   gap: 0.45rem;
   min-width: 0;
+  max-width: 100%;
 }
 
 .rr-winner-votes {
   flex: none;
   padding: 0.25rem 0.55rem;
+  white-space: nowrap;
   border-radius: 999px;
   color: var(--primary);
   background: color-mix(in srgb, var(--primary) 10%, var(--surface));
@@ -49488,6 +49500,7 @@ input[type="week"] {
 .rr-person-text {
   display: grid;
   min-width: 0;
+  max-width: 100%;
 }
 
 .rr-person-text strong {
@@ -49499,6 +49512,8 @@ input[type="week"] {
 .rr-person-text small {
   color: var(--muted);
   font-size: 0.78rem;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .rr-counter {
