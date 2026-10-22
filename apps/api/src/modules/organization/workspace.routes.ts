@@ -889,7 +889,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       where: {
         membershipId: membership.id,
         documentType: { in: ["id_proof", "education_certificate"] },
-        verificationStatus: { notIn: ["pending", "rejected"] },
+        verificationStatus: { not: "rejected" },
       },
       select: { documentType: true },
     });
