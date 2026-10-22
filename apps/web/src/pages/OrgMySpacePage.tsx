@@ -34,6 +34,7 @@ import type {
 } from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
+import FormModal from "../ui/FormModal";
 import { PersonAvatar } from "../ui/PersonAvatar";
 
 const formatHire = (iso: string | null | undefined) => formatDmy(iso);
@@ -55,6 +56,8 @@ type DashHoliday = { id: string; name: string; date: string; holidayType: string
 type DashText = { id: string; text: string };
 
 type DashPerson = { membershipId: string; name: string; label: string; month?: number };
+
+type DashboardListRow = { id: string; name: string; detail: string; date: string };
 
 type DashHome = {
   myUpdates: DashText[];
@@ -392,6 +395,9 @@ function EmployeeDashboard({
   const [homeError, setHomeError] = useState("");
   const [holidays, setHolidays] = useState<DashHoliday[]>([]);
   const [loadingHolidays, setLoadingHolidays] = useState(true);
+  const [listDialog, setListDialog] = useState<{ title: string; rows: DashboardListRow[] } | null>(
+    null,
+  );
   const [stats, setStats] = useState({
     leaveDays: null as number | null,
     attendancePct: null as number | null,
@@ -678,9 +684,23 @@ function EmployeeDashboard({
                 <div className="bolt-card-head">
                   <h2>On Leave This Week</h2>
                   {leavePeople.length > 3 ? (
-                    <Link className="bolt-view-all" to={rewriteNavRoute(slug, "/app/time-leave")}>
+                    <button
+                      type="button"
+                      className="bolt-view-all"
+                      onClick={() =>
+                        setListDialog({
+                          title: "On Leave This Week",
+                          rows: leavePeople.map((row) => ({
+                            id: row.membershipId,
+                            name: row.name,
+                            detail: "On leave",
+                            date: formatLeaveDate(row.date),
+                          })),
+                        })
+                      }
+                    >
                       View all <ChevronRight size={14} aria-hidden />
-                    </Link>
+                    </button>
                   ) : null}
                 </div>
                 {leavePeople.length ? (
@@ -715,12 +735,23 @@ function EmployeeDashboard({
                 <div className="bolt-card-head">
                   <h2>Birthdays This Month</h2>
                   {home && home.birthdays.length > 3 ? (
-                    <Link
+                    <button
+                      type="button"
                       className="bolt-view-all"
-                      to={rewriteNavRoute(slug, "/app/people?view=directory")}
+                      onClick={() =>
+                        setListDialog({
+                          title: "Birthdays This Month",
+                          rows: home.birthdays.map((item) => ({
+                            id: item.membershipId,
+                            name: item.name,
+                            detail: "Birthday",
+                            date: item.label,
+                          })),
+                        })
+                      }
                     >
                       View all <ChevronRight size={14} aria-hidden />
-                    </Link>
+                    </button>
                   ) : null}
                 </div>
                 {home?.birthdays.length ? (
@@ -748,12 +779,23 @@ function EmployeeDashboard({
                 <div className="bolt-card-head">
                   <h2>Upcoming Holidays</h2>
                   {!loadingHolidays && holidays.length > 3 ? (
-                    <Link
+                    <button
+                      type="button"
                       className="bolt-view-all"
-                      to={rewriteNavRoute(slug, "/app/time-leave?pane=holidays")}
+                      onClick={() =>
+                        setListDialog({
+                          title: "Upcoming Holidays",
+                          rows: holidays.map((holiday) => ({
+                            id: holiday.id,
+                            name: holiday.name,
+                            detail: holiday.holidayType,
+                            date: formatLeaveDate(holiday.date),
+                          })),
+                        })
+                      }
                     >
                       View all <ChevronRight size={14} aria-hidden />
-                    </Link>
+                    </button>
                   ) : null}
                 </div>
                 {loadingHolidays ? (
@@ -778,12 +820,23 @@ function EmployeeDashboard({
                 <div className="bolt-card-head">
                   <h2>Work Anniversaries</h2>
                   {home && home.anniversaries.length > 3 ? (
-                    <Link
+                    <button
+                      type="button"
                       className="bolt-view-all"
-                      to={rewriteNavRoute(slug, "/app/people?view=directory")}
+                      onClick={() =>
+                        setListDialog({
+                          title: "Work Anniversaries",
+                          rows: home.anniversaries.map((item) => ({
+                            id: item.membershipId,
+                            name: item.name,
+                            detail: "Work anniversary",
+                            date: item.label,
+                          })),
+                        })
+                      }
                     >
                       View all <ChevronRight size={14} aria-hidden />
-                    </Link>
+                    </button>
                   ) : null}
                 </div>
                 {home?.anniversaries.length ? (
@@ -859,6 +912,32 @@ function EmployeeDashboard({
           </aside>
         </div>
       )}
+      <FormModal
+        open={Boolean(listDialog)}
+        title={listDialog?.title ?? "Dashboard details"}
+        description="Full list"
+        submitLabel="Close"
+        hideCancel
+        pinned
+        className="myspace-list-modal"
+        onClose={() => setListDialog(null)}
+        onSubmit={() => setListDialog(null)}
+      >
+        <ul className="bolt-rows myspace-list-dialog-rows">
+          {listDialog?.rows.map((row) => (
+            <li key={row.id}>
+              <span className="bolt-avatar" aria-hidden>
+                {initials(row.name)}
+              </span>
+              <span className="myspace-list-dialog-copy">
+                <strong>{row.name}</strong>
+                <small>{row.detail}</small>
+              </span>
+              <time>{row.date}</time>
+            </li>
+          ))}
+        </ul>
+      </FormModal>
     </div>
   );
 }

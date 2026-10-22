@@ -7048,7 +7048,7 @@ button.workspace-user:hover,
   }
 
   .workspace-nav:has(.workspace-nav-nest.is-hover)
-    .workspace-nav-nest:not(.is-hover)
+    .workspace-nav-nest:not(.is-hover):not(.is-open)
     > .workspace-nav-children {
     grid-template-rows: 0fr;
   }
@@ -51647,6 +51647,28 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   background: transparent;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.myspace-list-modal .policy-form-fields {
+  max-height: min(58svh, 32rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.myspace-list-dialog-rows li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 0.7rem 0.45rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.myspace-list-dialog-copy {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.myspace-list-dialog-copy small {
+  color: var(--muted);
 }
 
 .access-page-title-row h1 {
