@@ -51686,6 +51686,37 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   text-underline-offset: 2px;
 }
 
+/* Keep module titles and content controls as close as the People and Policies pages. */
+.workspace-content .org-stack > .page-header {
+  margin-bottom: 0;
+}
+
+.people-tabs-row,
+.people-tabs-bar {
+  margin-bottom: 0 !important;
+}
+
+.org-stack-compact > .la-panel:has(> .people-tabs-row) {
+  gap: 0.55rem;
+}
+
+.rr-page {
+  gap: 0.55rem;
+}
+
+.rr-page > .rr-header {
+  margin-bottom: 0;
+}
+
+.rr-admin-toolbar {
+  padding-bottom: 0.45rem;
+}
+
+.rr-admin-toolbar .rr-admin-view-toggle {
+  margin: 0 !important;
+  gap: 0.35rem !important;
+}
+
 /* Consistent module controls and layout refinements. */
 .rr-overview-panel > .rr-actions {
   align-self: center;
