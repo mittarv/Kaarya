@@ -305,9 +305,7 @@ export default function OrgLeaveTrackerPage({
   }, [baseFiltered]);
 
   const filtered = useMemo(() => {
-    const list = baseFiltered.filter((row) =>
-      status === "all" || row.status === status,
-    );
+    const list = baseFiltered.filter((row) => status === "all" || row.status === status);
     const dir = sortDir === "asc" ? 1 : -1;
     return list.toSorted(
       (a, b) =>
