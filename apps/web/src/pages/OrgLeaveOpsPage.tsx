@@ -1203,8 +1203,8 @@ export default function OrgLeaveOpsPage({
                                 </div>
                               </td>
                               <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
-                              <td>{formatSlashDate(row.startDate)}</td>
-                              <td>{formatSlashDate(row.endDate)}</td>
+                              <td className="la-approval-date">{formatSlashDate(row.startDate)}</td>
+                              <td className="la-approval-date">{formatSlashDate(row.endDate)}</td>
                               <td>{formatBalance(row.balanceAtSubmit)}</td>
                               <td className="la-reason-cell" title={row.reason ?? ""}>
                                 {row.reason?.trim() || "—"}
@@ -1214,7 +1214,7 @@ export default function OrgLeaveOpsPage({
                                   {statusLabel(row.status)}
                                 </span>
                               </td>
-                              <td>{formatSlashDate(row.createdAt)}</td>
+                              <td className="la-approval-date">{formatSlashDate(row.createdAt)}</td>
                               <td>
                                 {isPending ? (
                                   <div className="la-action-buttons">
