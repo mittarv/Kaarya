@@ -51491,6 +51491,193 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   text-underline-offset: 2px;
 }
 
+/* Consistent module controls and layout refinements. */
+.rr-overview-panel > .rr-actions {
+  align-self: center;
+  margin-block: auto;
+}
+
+.rr-overview-panel:has(> .rr-actions) {
+  display: flex;
+  flex-direction: column;
+}
+
+.rr-overview-panel:has(> .rr-actions) > .rr-actions {
+  margin: auto;
+}
+
+.rr-results-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 1rem;
+  row-gap: 0.6rem;
+}
+
+.rr-results-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.rr-results-heading .rr-section-title {
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.rr-results-heading .rr-results-title p {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.rr-results-heading > .btn {
+  grid-column: 2;
+  justify-self: end;
+}
+
+.rr-admin-toolbar .segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--text) 3%, var(--surface));
+}
+
+.rr-admin-toolbar .segmented button {
+  border: 0;
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.8rem;
+  color: var(--muted);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rr-admin-toolbar .segmented button.active {
+  color: var(--on-primary);
+  background: var(--primary);
+}
+
+.rr-overview-view-all {
+  white-space: nowrap;
+}
+
+.rr-overview-grid.is-no-current {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rr-overview-grid.is-no-current > .rr-idle {
+  min-height: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-block: 0.85rem;
+}
+
+.rr-overview-grid.is-no-current > .rr-overview-winners {
+  min-height: 0;
+}
+
+.rr-overview-grid.is-no-current .rr-announced-winners {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.rr-winners-list {
+  display: grid;
+  max-height: min(60vh, 34rem);
+  overflow-y: auto;
+}
+
+.policies-hero-copy h1,
+.settings-page-title,
+.access-page-title-row h1 {
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.hol-search-wrap .hol-search-input,
+.ep-table-toolbar .ep-search-input {
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  border-radius: 0.625rem;
+}
+
+.hol-search-wrap .hol-search-input::placeholder,
+.ep-table-toolbar .ep-search-input::placeholder {
+  font-size: 0.75rem;
+  opacity: 1;
+}
+
+.hol-search-wrap .hol-search-input {
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+  padding-left: 2.6rem;
+  padding-right: 0.65rem;
+}
+
+.ep-btn-add,
+.ep-btn-primary,
+.la-filterbar .la-export-btn,
+.mycomp-btn-history {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.ep-btn-add:hover,
+.ep-btn-primary:hover,
+.la-filterbar .la-export-btn:hover,
+.mycomp-btn-history:hover {
+  background: color-mix(in srgb, var(--primary) 88%, black);
+  border-color: color-mix(in srgb, var(--primary) 88%, black);
+  color: var(--on-primary);
+}
+
+.lt-page .data-table-wrap {
+  overscroll-behavior-y: auto;
+}
+
+.bolt-holiday-rows > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+}
+
+.bolt-holiday-rows strong {
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.bolt-holiday-rows time {
+  white-space: nowrap;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .rr-results-heading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-results-heading > .btn {
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .rr-results-title {
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 900px) {
   .overview-donut-wrap {
     width: 9.5rem;
