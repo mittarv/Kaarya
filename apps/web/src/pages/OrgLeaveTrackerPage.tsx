@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CalendarClock,
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
   Download,
   Eye,
   Hourglass,
-  List,
   Search,
   SlidersHorizontal,
   UserRound,
@@ -24,13 +22,11 @@ import {
   formatDay,
   formatDays,
   formatRange,
-  fromIso,
   halfNote,
   monthRange,
   periodRange,
   personName,
   personSub,
-  shiftMonth,
   statusClass,
   statusLabel,
   toIso,
@@ -130,120 +126,6 @@ function StatTile({
   );
 }
 
-function LeaveCalendar({
-  month,
-  rows,
-  today,
-  onSelect,
-}: {
-  month: string;
-  rows: LeaveRequest[];
-  today: string;
-  onSelect: (row: LeaveRequest) => void;
-}) {
-  const { from, to } = monthRange(month);
-  const days = useMemo(() => {
-    const list: string[] = [];
-    for (let d = from; d <= to; d = addDays(d, 1)) list.push(d);
-    return list;
-  }, [from, to]);
-
-  const people = useMemo(() => {
-    const map = new Map<string, { first: LeaveRequest; cells: Map<string, LeaveRequest> }>();
-    for (const row of rows) {
-      const entry = map.get(row.membershipId) ?? { first: row, cells: new Map() };
-      const start = row.startDate > from ? row.startDate : from;
-      const end = row.endDate < to ? row.endDate : to;
-      for (let d = start; d <= end; d = addDays(d, 1)) {
-        if (!entry.cells.has(d)) entry.cells.set(d, row);
-      }
-      map.set(row.membershipId, entry);
-    }
-    return [...map.values()].toSorted((a, b) =>
-      personName(a.first).localeCompare(personName(b.first)),
-    );
-  }, [rows, from, to]);
-
-  const [selectedId, setSelectedId] = useState("");
-  const selected = people.find((person) => person.first.membershipId === selectedId) ?? people[0];
-
-  if (!people.length || !selected) {
-    return <p className="muted la-empty">Nobody matching these filters is on leave this month.</p>;
-  }
-
-  const dayClass = (day: string) => {
-    const dow = fromIso(day).getDay();
-    return `${dow === 0 || dow === 6 ? "is-weekend" : ""}${day === today ? " is-today" : ""}`;
-  };
-
-  const monthStart = fromIso(from);
-  const lead = monthStart.getDay();
-  const cells: Array<string | null> = [...Array.from({ length: lead }, () => null), ...days];
-
-  return (
-    <div className="lt-cal-layout">
-      <div className="lt-cal-people" role="listbox" aria-label="Employees">
-        {people.map(({ first }) => {
-          const active = first.membershipId === selected.first.membershipId;
-          return (
-            <button
-              key={first.membershipId}
-              type="button"
-              role="option"
-              aria-selected={active}
-              className={`lt-cal-person${active ? " is-active" : ""}`}
-              onClick={() => setSelectedId(first.membershipId)}
-            >
-              <Person row={first} compact />
-            </button>
-          );
-        })}
-      </div>
-      <div className="lt-cal-one">
-        <p className="lt-cal-one-name">{personName(selected.first)}</p>
-        <div
-          className="lt-cal-month"
-          role="grid"
-          aria-label={`${personName(selected.first)} leave calendar`}
-        >
-          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label) => (
-            <span key={label} className="lt-cal-dow">
-              {label}
-            </span>
-          ))}
-          {cells.map((day, index) => {
-            if (!day) return <span key={`pad-${index}`} className="lt-cal-day is-empty" />;
-            const row = selected.cells.get(day);
-            const halfPeriod = row
-              ? day === row.startDate && row.startHalfDay
-                ? row.startHalfDay
-                : day === row.endDate
-                  ? row.endHalfDay
-                  : null
-              : null;
-            const half = Boolean(halfPeriod);
-            return row ? (
-              <button
-                key={day}
-                type="button"
-                className={`lt-cal-day is-${row.status}${half ? " is-half" : ""}${halfPeriod === "am" ? " is-half-am" : halfPeriod === "pm" ? " is-half-pm" : ""} ${dayClass(day)}`}
-                title={`${row.leaveType?.name ?? "Leave"} · ${formatRange(row.startDate, row.endDate)} · ${statusLabel(row.status)}`}
-                onClick={() => onSelect(row)}
-              >
-                <span>{Number(day.slice(8))}</span>
-              </button>
-            ) : (
-              <span key={day} className={`lt-cal-day ${dayClass(day)}`}>
-                <span>{Number(day.slice(8))}</span>
-              </span>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function OrgLeaveTrackerPage({
   canApprove,
   canExport,
@@ -259,10 +141,8 @@ export default function OrgLeaveTrackerPage({
   const thisMonth = today.slice(0, 7);
   const defaultCustom = useMemo(() => ({ from: today, to: addDays(today, 30) }), [today]);
 
-  const [view, setView] = useState<"list" | "calendar">("list");
   const [period, setPeriod] = useState<Period>("month");
   const [custom, setCustom] = useState<DateRange>(defaultCustom);
-  const [month, setMonth] = useState(thisMonth);
   const [status, setStatus] = useState<StatusFilter>("all");
   const [leaveTypeId, setLeaveTypeId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
@@ -300,7 +180,7 @@ export default function OrgLeaveTrackerPage({
   const openRow = useCallback((row: LeaveRequest) => setSelected({ row, focusReject: false }), []);
   const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
 
-  const range = view === "calendar" ? monthRange(month) : periodRange(period, today, custom);
+  const range = periodRange(period, today, custom);
   const rangeValid = !range || Boolean(range.from && range.to && range.from <= range.to);
   const rangeFrom = range?.from ?? "";
   const rangeTo = range?.to ?? "";
@@ -359,7 +239,7 @@ export default function OrgLeaveTrackerPage({
 
   useEffect(() => {
     setPage(1);
-  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query, view]);
+  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query]);
 
   const stats = useMemo(() => {
     if (!summary) return null;
@@ -426,16 +306,14 @@ export default function OrgLeaveTrackerPage({
 
   const filtered = useMemo(() => {
     const list = baseFiltered.filter((row) =>
-      status === "all"
-        ? view === "list" || row.status === "approved" || row.status === "pending"
-        : row.status === status,
+      status === "all" || row.status === status,
     );
     const dir = sortDir === "asc" ? 1 : -1;
     return list.toSorted(
       (a, b) =>
         dir * a.startDate.localeCompare(b.startDate) || personName(a).localeCompare(personName(b)),
     );
-  }, [baseFiltered, status, view, sortDir]);
+  }, [baseFiltered, status, sortDir]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -461,7 +339,6 @@ export default function OrgLeaveTrackerPage({
 
   const applyTile = (next: Tile) => {
     clearFilters();
-    setView("list");
     setTile(next);
     if (next === "today") {
       setPeriod("today");
@@ -544,11 +421,6 @@ export default function OrgLeaveTrackerPage({
     setCsvOpen(false);
   };
 
-  const monthLabel = fromIso(`${month}-01`).toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-  });
-
   return (
     <div className="lt-page">
       <div className="la-stat-grid lt-stat-grid">
@@ -593,27 +465,7 @@ export default function OrgLeaveTrackerPage({
             {rows ? <span className="lt-count">{filtered.length}</span> : null}
           </h2>
           <div className="lt-toolbar-actions">
-            <div className="la-pill-switch" role="tablist" aria-label="View">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "list"}
-                className={`la-switch-btn${view === "list" ? " is-active" : ""}`}
-                onClick={() => setView("list")}
-              >
-                <List size={14} aria-hidden /> List
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === "calendar"}
-                className={`la-switch-btn${view === "calendar" ? " is-active" : ""}`}
-                onClick={() => setView("calendar")}
-              >
-                <CalendarDays size={14} aria-hidden /> Calendar
-              </button>
-            </div>
-            {view === "list" && canExport ? (
+            {canExport ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -641,52 +493,23 @@ export default function OrgLeaveTrackerPage({
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          {view === "list" ? (
-            <label className="la-select">
-              <span className="sr-only">Period</span>
-              <select
-                value={period}
-                onChange={(e) => {
-                  setTile(null);
-                  setPeriod(e.target.value as Period);
-                }}
-              >
-                {PERIOD_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <div className="lt-month-nav" aria-label="Month">
-              <button
-                type="button"
-                aria-label="Previous month"
-                onClick={() => setMonth((m) => shiftMonth(m, -1))}
-              >
-                <ChevronLeft size={16} aria-hidden />
-              </button>
-              <strong>{monthLabel}</strong>
-              <button
-                type="button"
-                aria-label="Next month"
-                onClick={() => setMonth((m) => shiftMonth(m, 1))}
-              >
-                <ChevronRight size={16} aria-hidden />
-              </button>
-              {month !== thisMonth ? (
-                <button
-                  type="button"
-                  className="lt-month-today"
-                  onClick={() => setMonth(thisMonth)}
-                >
-                  This month
-                </button>
-              ) : null}
-            </div>
-          )}
-          {view === "list" && period === "custom" ? (
+          <label className="la-select">
+            <span className="sr-only">Period</span>
+            <select
+              value={period}
+              onChange={(e) => {
+                setTile(null);
+                setPeriod(e.target.value as Period);
+              }}
+            >
+              {PERIOD_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {period === "custom" ? (
             <div className="lt-custom-range">
               <label>
                 <span className="sr-only">From</span>
@@ -780,21 +603,6 @@ export default function OrgLeaveTrackerPage({
           <p className="muted la-empty">Choose a start date on or before the end date.</p>
         ) : loadingRows && !rows ? (
           <LoadingMark label="Loading leave" />
-        ) : view === "calendar" ? (
-          <>
-            <LeaveCalendar month={month} rows={filtered} today={today} onSelect={openRow} />
-            <div className="lt-legend" aria-label="Legend">
-              <span>
-                <i className="lt-legend-mark is-approved" aria-hidden /> Approved
-              </span>
-              <span>
-                <i className="lt-legend-mark is-pending" aria-hidden /> Pending
-              </span>
-              <span>
-                <i className="lt-legend-mark is-half" aria-hidden /> Half day
-              </span>
-            </div>
-          </>
         ) : filtered.length ? (
           <>
             <div className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}>
