@@ -241,6 +241,7 @@ export default function OrgMyAttendancePage({
     status: "",
     shiftTypeId: "",
   });
+  const [dateRangeDraft, setDateRangeDraft] = useState({ from: "", to: "" });
   useEffect(() => {
     setHistoryPage(1);
   }, [filters.from, filters.to, filters.status, filters.shiftTypeId]);
@@ -1027,8 +1028,8 @@ export default function OrgMyAttendancePage({
                   <input
                     type="date"
                     className="att-filter-pill-date"
-                    value={filters.from}
-                    onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                    value={dateRangeDraft.from}
+                    onChange={(e) => setDateRangeDraft((c) => ({ ...c, from: e.target.value }))}
                     aria-label="From"
                   />
                 </div>
@@ -1038,11 +1039,35 @@ export default function OrgMyAttendancePage({
                   <input
                     type="date"
                     className="att-filter-pill-date"
-                    value={filters.to}
-                    onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                    value={dateRangeDraft.to}
+                    onChange={(e) => setDateRangeDraft((c) => ({ ...c, to: e.target.value }))}
                     aria-label="To"
                   />
                 </div>
+
+                <button
+                  type="button"
+                  className="att-filter-apply"
+                  disabled={
+                    (dateRangeDraft.from !== "" &&
+                      dateRangeDraft.to !== "" &&
+                      dateRangeDraft.from > dateRangeDraft.to) ||
+                    (dateRangeDraft.from === filters.from && dateRangeDraft.to === filters.to)
+                  }
+                  onClick={() =>
+                    setFilters((current) => {
+                      if (
+                        dateRangeDraft.from !== "" &&
+                        dateRangeDraft.to !== "" &&
+                        dateRangeDraft.from > dateRangeDraft.to
+                      )
+                        return current;
+                      return { ...current, from: dateRangeDraft.from, to: dateRangeDraft.to };
+                    })
+                  }
+                >
+                  Apply
+                </button>
 
                 <select
                   className="att-filter-dropdown"
