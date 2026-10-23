@@ -1770,9 +1770,7 @@ export default function OrgExitManagementPage({
               aria-modal="true"
               aria-labelledby="offboard-initiate-title"
             >
-              <div
-                className="card offboard-initiate-dialog"
-              >
+              <div className="card offboard-initiate-dialog">
                 <div className="offboard-initiate-head">
                   <h3 id="offboard-initiate-title">Initiate Offboarding</h3>
                   <button
