@@ -54102,3 +54102,215 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
     padding: 1rem;
   }
 }
+
+/* Latest dev-specific styles retained while integrating this feature. */
+@media (max-width: 960px) {
+  .workspace.is-sidebar-collapsed .workspace-nav-children {
+    display: none !important;
+  }
+
+/* Attendance punch history: keep the summary and table inside the dialog. */
+.guide-modal.att-punch-history-modal {
+  width: min(60rem, calc(100vw - 2rem));
+  max-height: min(88svh, 56rem);
+  overflow: auto;
+}
+
+.att-punch-history-modal .policy-form-fields,
+.att-punch-history-content,
+.att-punch-history-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.att-punch-history-content {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.att-punch-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.att-punch-summary-grid > .card {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--primary) 3%, var(--surface));
+  box-shadow: none;
+}
+
+.att-punch-summary-grid > .card > strong {
+  color: var(--text);
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+.att-punch-history-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.att-punch-history-table {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+}
+
+.att-punch-history-table th,
+.att-punch-history-table td {
+  white-space: nowrap;
+}
+
+/* Preserve status meaning while keeping the attendance palette softly toned. */
+.la-stat {
+  border-color: color-mix(in srgb, var(--primary) 10%, var(--line));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.la-stat.is-green .la-stat-icon {
+  background: #eaf7f0;
+  color: #18794e;
+}
+.la-stat.is-green span span {
+  color: #18794e;
+}
+.la-stat.is-red .la-stat-icon {
+  background: #fff1f1;
+  color: #b4232f;
+}
+.la-stat.is-red span span {
+  color: #b4232f;
+}
+.la-stat.is-blue .la-stat-icon {
+  background: #edf3ff;
+  color: #3452a5;
+}
+.la-stat.is-blue span span {
+  color: #3452a5;
+}
+.la-stat.is-amber .la-stat-icon {
+  background: #fff6e8;
+  color: #a65a12;
+}
+.la-stat.is-amber span span {
+  color: #a65a12;
+}
+.la-stat.is-violet .la-stat-icon {
+  background: #f2efff;
+  color: #6745a5;
+}
+.la-stat.is-violet span span {
+  color: #6745a5;
+}
+.la-stat.is-teal .la-stat-icon {
+  background: #eaf5f4;
+  color: #26716b;
+}
+.la-stat.is-teal span span {
+  color: #26716b;
+}
+
+.payrun-table.data-table tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.payrun-table.data-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+}
+
+.payrun-table.data-table .payrun-row-actions {
+  width: 3.25rem;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .att-punch-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 961px) {
+  /* Flyouts swap between nested groups. Keep their contents from collapsing
+     through a grid/text transition when the previous group loses hover. */
+  .workspace.is-sidebar-collapsed .workspace-nav-nest > .workspace-nav-children {
+    transition: none !important;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-pop-card {
+    transition: none !important;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-link > span,
+  .workspace.is-sidebar-collapsed .workspace-nav-label,
+  .workspace.is-sidebar-collapsed .workspace-nav-sublabel,
+  .workspace.is-sidebar-collapsed .workspace-nav-section-sep-label {
+    transition: none;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-hover > .workspace-nav-children,
+  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-open > .workspace-nav-children {
+    display: grid !important;
+    transition: none;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-pop-card .workspace-nav-link,
+  .workspace.is-sidebar-collapsed .workspace-nav-pop-card .workspace-nav-link > span {
+    transition: none;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-pop-card .workspace-nav-link > span {
+    max-width: none;
+    opacity: 1;
+    text-overflow: ellipsis;
+  }
+}
+
+.att-filter-apply {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.15rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--primary);
+  border-radius: 0.5rem;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.att-filter-apply:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 88%, black);
+  border-color: color-mix(in srgb, var(--primary) 88%, black);
+}
+
+.att-filter-apply:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 26%, transparent);
+  outline-offset: 2px;
+}
+
+.att-filter-apply:disabled {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+}
