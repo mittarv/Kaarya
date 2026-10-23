@@ -127,10 +127,11 @@ export default function Select({
       const spaceAbove = trigger.top - 12;
       const openAbove = spaceBelow < wanted && spaceAbove > spaceBelow;
       const maxHeight = Math.max(140, Math.min(wanted, openAbove ? spaceAbove : spaceBelow));
-      const width = matchTrigger ? Math.max(trigger.width, 120) : Math.max(trigger.width, 168);
-      const left = matchTrigger
-        ? trigger.left
-        : Math.min(Math.max(8, trigger.left), window.innerWidth - width - 8);
+      const requestedWidth = matchTrigger
+        ? Math.max(trigger.width, 120)
+        : Math.max(trigger.width, 168);
+      const width = Math.min(requestedWidth, Math.max(0, window.innerWidth - 16));
+      const left = Math.min(Math.max(8, trigger.left), Math.max(8, window.innerWidth - width - 8));
       const top = openAbove
         ? Math.max(8, trigger.top - maxHeight - 6)
         : Math.min(trigger.bottom + 6, window.innerHeight - maxHeight - 8);

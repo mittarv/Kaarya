@@ -6934,10 +6934,10 @@ button.workspace-user:hover,
 
   .workspace.is-sidebar-collapsed .workspace-nav-section-sep {
     display: block;
-    width: 1.35rem;
+    width: 1.6rem;
     height: 1px;
-    margin: 0.55rem auto;
-    background: color-mix(in srgb, var(--primary) 22%, transparent);
+    margin: 0.7rem auto;
+    background: color-mix(in srgb, var(--on-secondary, #fff) 48%, transparent);
     gap: 0;
   }
 
@@ -7193,12 +7193,6 @@ button.workspace-user:hover,
     border-radius: 0.8rem;
     background: var(--surface);
     box-shadow: 0 14px 28px color-mix(in srgb, #000 12%, transparent);
-  }
-}
-
-@media (max-width: 960px) {
-  .workspace.is-sidebar-collapsed .workspace-nav-children {
-    display: none !important;
   }
 }
 
@@ -52518,10 +52512,9 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 }
 
 /* Keep module page titles on the same scale as the Management People heading. */
-.org-stack > header h1,
+.org-stack h1,
 .org-stack > .page-header h1,
-.org-stack-compact > .page-header h1,
-.org-stack-compact > header.page-header h1,
+.org-stack-compact h1,
 .org-stack-compact > .people-page-head h1,
 .access-page > header .access-page-title-row h1 {
   color: var(--text);
@@ -52792,6 +52785,281 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   margin-left: auto;
 }
 
+/* Keep module page titles consistent with the 24px Management heading scale. */
+.org-stack > header h1,
+.org-stack > .page-header h1,
+.org-stack-compact > .page-header h1,
+.org-stack-compact > header.page-header h1,
+.org-stack-compact > .people-page-head h1,
+.app-hero h1,
+.page-header h1,
+.company-page-head h1,
+.access-page > header .access-page-title-row h1,
+.policies-hero-copy h1,
+.settings-page-title,
+.access-page-title-row h1,
+.rr-header h1 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+/* Comp-off dialog: isolate it above page tables and keep every field in view. */
+.att-modal-overlay {
+  z-index: 10000;
+}
+
+.comp-off-request-modal {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.comp-off-request-modal .att-modal-header {
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.comp-off-request-modal .att-modal-header h3 {
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.comp-off-request-modal .att-form-grid {
+  gap: 1rem;
+  min-width: 0;
+}
+
+.comp-off-request-modal .att-form-field {
+  min-width: 0;
+  gap: 0.45rem;
+}
+
+.comp-off-request-modal .att-form-label {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.comp-off-request-modal .la-duration-radio-group {
+  grid-template-columns: repeat(2, minmax(0, 12rem));
+  gap: 0.65rem;
+}
+
+.comp-off-request-modal .la-duration-radio-card {
+  justify-content: flex-start;
+  min-height: 3rem;
+  padding-inline: 0.85rem;
+  white-space: normal;
+  text-align: left;
+}
+
+.comp-off-request-modal .att-field-label-row {
+  gap: 0.75rem;
+}
+
+.comp-off-request-modal .att-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.comp-off-request-modal .file-picker {
+  min-width: 0;
+}
+
+.comp-off-request-modal .att-modal-actions {
+  flex: 0 0 auto;
+  padding-top: 0.25rem;
+}
+
+/* Rewards dashboards use compact, content-led cards at every breakpoint. */
+.rr-announcement-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(12rem, auto) auto;
+  align-items: center;
+  gap: 0.85rem 1rem;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+}
+
+.rr-announcement-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+
+.rr-announcement-copy {
+  min-width: 0;
+}
+
+.rr-announcement-copy h2 {
+  margin: 0.1rem 0 0.2rem;
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.rr-announcement-copy > p:last-child {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.rr-announcement-banner > .rr-stepper {
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.55rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--primary) 12%, var(--line));
+}
+
+.rr-announcement-banner > .rr-stepper .rr-step {
+  border: 0;
+  padding: 0.25rem 0.4rem;
+  background: transparent;
+}
+
+.rr-announcement-banner > .rr-stepper .rr-step:not(:last-child)::after {
+  left: calc(100% + 0.05rem);
+  width: 0.45rem;
+}
+
+.rr-announcement-status {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--surface);
+}
+
+.rr-announcement-status small {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.rr-announcement-status strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.rr-announcement-view-all {
+  grid-column: 1 / -1;
+  justify-self: start;
+  white-space: nowrap;
+}
+
+.rr-overview-grid.is-no-current > .rr-idle {
+  min-height: 0;
+  height: auto;
+  padding-block: 1rem;
+}
+
+.rr-overview-grid.has-current-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rr-winners-content {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.rr-award-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-self: start;
+  gap: 0.2rem;
+  max-width: 100%;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+}
+
+.rr-award-filters button {
+  min-height: 2rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.rr-award-filters button.is-active {
+  border-color: color-mix(in srgb, var(--primary) 12%, var(--line));
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 700;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.rr-current-body {
+  min-height: 0;
+}
+
+.rr-employee-overview .rr-overview-grid > .rr-overview-panel,
+.rr-admin .rr-overview-grid > .rr-overview-panel {
+  min-width: 0;
+}
+
+.rr-announced-winner,
+.rr-person-text,
+.rr-person-text strong,
+.rr-person-text small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .rr-announcement-banner {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .rr-announcement-status {
+    grid-column: 1 / -1;
+  }
+
+  .rr-announcement-banner > .rr-stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-announcement-banner > .rr-stepper .rr-step:not(:last-child)::after {
+    display: none;
+  }
+
+  .rr-announcement-view-all {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .comp-off-request-modal {
+    max-height: calc(100dvh - 1rem);
+    padding: 1.1rem;
+  }
+
+  .comp-off-request-modal .la-duration-radio-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .rr-admin .rr-overview-winners {
     grid-template-columns: minmax(0, 1fr);
@@ -52809,6 +53077,1037 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
     justify-self: center;
   }
 }
+
+/* Rewards page layout aligned to the supplied Figma cycle design. */
+.rr-page {
+  gap: 1rem;
+}
+
+.rr-header h1 {
+  font-size: 1.5rem;
+}
+
+.rr-header .page-header-actions {
+  align-self: start;
+}
+
+.rr-cycle-card {
+  gap: 1rem;
+  padding: 1.35rem 1.5rem;
+  border-radius: 1.25rem;
+  background: var(--surface);
+}
+
+.rr-cycle-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 17.625rem);
+  align-items: center;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.rr-cycle-copy {
+  min-width: 0;
+}
+
+.rr-cycle-status {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.55rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.rr-cycle-status > span:first-child {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.rr-cycle-status.is-announced > span:first-child {
+  background: var(--success, #16845b);
+}
+
+.rr-cycle-copy h2 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.rr-cycle-copy > p:last-child {
+  max-width: 52rem;
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.rr-deadline-card {
+  display: grid;
+  align-content: center;
+  gap: 0.35rem;
+  min-width: 0;
+  min-height: 7rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--bg);
+}
+
+.rr-deadline-card small,
+.rr-deadline-card span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.rr-deadline-card strong {
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1.8rem;
+  line-height: 1.1;
+}
+
+.rr-cycle-progress {
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--bg);
+}
+
+.rr-cycle-progress .rr-stepper {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.rr-stepper.is-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.rr-stepper.is-compact .rr-step {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.rr-stepper.is-compact .rr-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 1.05rem;
+  left: calc(100% + 0.2rem);
+  width: calc(1.25rem + 1px);
+  height: 1px;
+  background: var(--line);
+}
+
+.rr-stepper.is-compact .rr-step-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 2.25rem;
+  border: 0;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+}
+
+.rr-stepper.is-compact .rr-step.is-current .rr-step-icon,
+.rr-stepper.is-compact .rr-step.is-done .rr-step-icon {
+  background: var(--primary);
+  color: var(--primary-contrast, #fff);
+}
+
+.rr-stepper.is-compact .rr-step.is-skipped .rr-step-icon,
+.rr-stepper.is-compact .rr-step.is-upcoming .rr-step-icon {
+  background: color-mix(in srgb, var(--muted) 16%, var(--surface));
+  color: var(--muted);
+}
+
+.rr-stepper.is-compact .rr-step-text {
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.rr-stepper.is-compact .rr-step-text strong,
+.rr-stepper.is-compact .rr-step-text small {
+  overflow-wrap: anywhere;
+}
+
+.rr-stepper.is-compact .rr-step-text strong {
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.rr-stepper.is-compact .rr-step-text small {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.rr-current-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1rem;
+  min-height: 0;
+  padding-top: 0.1rem;
+}
+
+.rr-current-body > .rr-actions {
+  width: 100%;
+  margin: 0;
+  justify-content: center;
+}
+
+.rr-current-body > .rr-actions .btn {
+  width: min(100%, 14.5rem);
+  min-height: 2.8rem;
+}
+
+.rr-current-body > .rr-muted,
+.rr-current-body > .rr-voted,
+.rr-current-body > .rr-note,
+.rr-current-body > .rr-cycle-footnote {
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.rr-cycle-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.rr-no-program {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 4.5rem;
+  padding: 0.85rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.rr-no-program > svg {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.rr-no-program strong {
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 0.95rem;
+}
+
+.rr-no-program p {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.rr-results-card {
+  gap: 1rem;
+  padding: 1rem 1.25rem 1.25rem;
+  border-radius: 1.25rem;
+}
+
+.rr-results-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rr-history-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.rr-history-tabs button {
+  min-height: 2.5rem;
+  padding: 0.55rem 0.85rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0.45rem 0.45rem 0 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rr-history-tabs button.active {
+  border-bottom-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  color: var(--primary);
+}
+
+.rr-results-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex: 0 0 auto;
+}
+
+.rr-results-actions .rr-year {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 7rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.rr-winners-content {
+  min-width: 0;
+}
+
+.rr-months {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.rr-month {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.rr-month > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.rr-month > header h3 {
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1rem;
+}
+
+.rr-month > header small {
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.rr-winner-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr-winner {
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface);
+}
+
+.rr-winner-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.55rem;
+}
+
+.rr-winner-head .rr-person {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.rr-winner-head .rr-person-text strong {
+  color: var(--text);
+}
+
+.rr-winner-head .rr-award,
+.rr-winner-votes {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.rr-winner-votes {
+  justify-self: end;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.rr-winner .rr-citation {
+  margin-top: 0.65rem;
+}
+
+.rr-winner .rr-citation p {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.rr-admin .rr-header h1 {
+  font-size: 1.5rem;
+}
+
+.rr-admin .rr-dashboard-progress {
+  grid-template-columns: minmax(12rem, 0.85fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.rr-admin .rr-dashboard-progress-title h2 {
+  font-size: 1.25rem;
+}
+
+.rr-admin .rr-overview-grid {
+  align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 0;
+  padding: 1.1rem 1.25rem;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-actions {
+  margin-top: auto;
+  padding-top: 1rem;
+}
+
+.rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-actions .btn {
+  width: min(100%, 18rem);
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winners {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.7rem;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winner {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winner > div {
+  min-width: 0;
+}
+
+.rr-admin .rr-announcement-banner {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 0;
+  padding: 0.9rem 1rem;
+  border-radius: 0.9rem;
+}
+
+.rr-admin .rr-announcement-status {
+  display: none;
+}
+
+.rr-admin .rr-announcement-banner h2 {
+  font-size: 1rem;
+}
+
+.rr-admin .rr-announcement-banner > .rr-announcement-view-all {
+  grid-column: auto;
+  grid-row: auto;
+}
+
+@media (max-width: 800px) {
+  .rr-cycle-intro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-deadline-card {
+    min-height: 0;
+  }
+
+  .rr-months,
+  .rr-admin .rr-overview-grid,
+  .rr-admin .rr-dashboard-progress {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .rr-cycle-card,
+  .rr-results-card {
+    padding: 0.9rem;
+  }
+
+  .rr-stepper.is-compact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .rr-stepper.is-compact .rr-step:not(:last-child)::after {
+    display: none;
+  }
+
+  .rr-results-navigation {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .rr-results-actions {
+    justify-content: space-between;
+  }
+
+  .rr-winner-list,
+  .rr-admin .rr-overview-winners .rr-announced-winners {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-cycle-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .rr-admin .rr-announcement-banner {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .rr-admin .rr-announcement-banner > .rr-announcement-view-all {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* Nomination phase details and supplied empty-state illustration. */
+.rr-cycle-progress {
+  display: grid;
+  grid-template-columns: minmax(11rem, 0.8fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 1rem;
+  border: 1px solid var(--line);
+}
+
+.rr-cycle-progress-heading {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.rr-cycle-progress-heading span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.rr-cycle-progress-heading strong {
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+
+.rr-cycle-progress > .rr-stepper.is-compact {
+  min-width: 0;
+}
+
+.rr-stepper.is-compact .rr-step {
+  min-height: 3.75rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface);
+}
+
+.rr-stepper.is-compact .rr-step:not(:last-child)::after {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.rr-cycle-status.is-nomination {
+  width: fit-content;
+  padding: 0.28rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--success, #16845b) 24%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--success, #16845b) 9%, var(--surface));
+  color: var(--success-text, var(--text));
+}
+
+.rr-cycle-status.is-nomination > span:first-child {
+  width: 0.42rem;
+  height: 0.42rem;
+  background: var(--success, #16845b);
+}
+
+.rr-current-body.is-nomination {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.rr-current-body.is-nomination > .rr-actions {
+  justify-content: flex-start;
+}
+
+.rr-current-body.is-nomination > .rr-actions .btn {
+  width: fit-content;
+  min-width: min(100%, 14.5rem);
+}
+
+.rr-nomination-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--line));
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+}
+
+.rr-nomination-summary > svg {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.rr-nomination-summary > div {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.rr-nomination-summary strong {
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.rr-nomination-summary span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.rr-nomination-summary .btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.rr-no-winners-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  min-width: 0;
+  min-height: 10rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.rr-no-winners-empty img {
+  display: block;
+  width: min(11.3125rem, 100%);
+  height: auto;
+  object-fit: contain;
+}
+
+.rr-no-winners-empty p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.rr-overview-panel .rr-no-winners-empty {
+  flex: 1;
+  min-height: 8rem;
+}
+
+.rr-howto-icon-button {
+  width: 2.5rem;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  justify-content: center;
+}
+
+.rr-month.is-ended-without-winners {
+  grid-column: 1 / -1;
+}
+
+.rr-month.is-ended-without-winners .rr-no-winners-empty {
+  min-height: 5rem;
+  flex-direction: row;
+  gap: 0.85rem;
+}
+
+.rr-month.is-ended-without-winners .rr-no-winners-empty img {
+  width: min(7rem, 25%);
+}
+
+.rr-empty-award-icon {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+@media (max-width: 800px) {
+  .rr-cycle-progress {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .rr-nomination-summary {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .rr-nomination-summary .btn {
+    margin-left: 2rem;
+  }
+}
+
+/* Cross-module fixes requested for Rewards, People, Offboarding, Leave and Finance. */
+.rr-header .page-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+}
+
+.rr-results-navigation {
+  flex-wrap: nowrap;
+}
+
+.rr-award-filters.people-tabs-row {
+  width: fit-content !important;
+  margin: 0 !important;
+  flex-wrap: wrap !important;
+}
+
+.rr-results-actions .rr-year,
+.rr-results-actions .rr-year .custom-select {
+  min-width: 7rem;
+  max-width: 9rem;
+}
+
+/* Keep reveal controls separate from the native calendar affordance. */
+.employee-view-page form.is-editing .sensitive-field-row.has-reveal:has(input[type="date"]) .sensitive-reveal-btn {
+  right: 2.35rem;
+}
+
+.employee-view-page form.is-editing .sensitive-field-row.has-reveal:has(input[type="date"]) input {
+  padding-right: 4.6rem !important;
+}
+
+.employee-view-page form.is-editing .sensitive-field-row.has-reveal .sensitive-reveal-btn {
+  z-index: 3;
+  pointer-events: auto;
+}
+
+.sensitive-field-wrap {
+  min-width: 0;
+  width: 100%;
+}
+
+.sensitive-field-label {
+  display: block;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.sensitive-field-input,
+.sensitive-field-input > input {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* Offboarding fields use one predictable label/control rhythm. */
+.offboard-initiate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--ink, #0f172a) 48%, transparent);
+}
+
+.offboard-initiate-dialog {
+  width: min(100%, 35rem);
+  max-height: min(90vh, 54rem);
+  min-width: 0;
+  margin: auto;
+  overflow-y: auto;
+  padding: 1.4rem;
+  box-sizing: border-box;
+}
+
+.offboard-initiate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.offboard-initiate-head h3 {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1.15rem;
+}
+
+.offboard-initiate-head button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.offboard-initiate-fields {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.offboard-initiate-field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.offboard-initiate-field > .field-label {
+  display: block;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.offboard-initiate-dialog input:not([type="checkbox"]),
+.offboard-initiate-dialog select,
+.offboard-initiate-dialog textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.55rem;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+.offboard-initiate-dialog textarea {
+  min-height: 5.5rem;
+  resize: vertical;
+}
+
+.offboard-initiate-dialog input:focus,
+.offboard-initiate-dialog select:focus,
+.offboard-initiate-dialog textarea:focus {
+  border-color: var(--primary);
+  outline: 0;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.offboard-initiate-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.offboard-initiate-checkbox input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.offboard-initiate-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.25rem;
+}
+
+/* Salary currency options use the shared viewport-bounded dropdown. */
+.sal-currency-select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.sal-basics-grid > .sal-field {
+  min-width: 0;
+}
+
+/* Keep comp-off dates and credit values aligned without squeezing columns. */
+.comp-off-team-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.comp-off-team-table {
+  min-width: 78rem;
+  table-layout: auto;
+}
+
+.comp-off-team-table th,
+.comp-off-team-table td {
+  vertical-align: middle;
+}
+
+.comp-off-team-table .comp-off-date-column {
+  min-width: 8.5rem;
+  white-space: nowrap;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.comp-off-team-table .comp-off-credit-column {
+  min-width: 7.5rem;
+  white-space: nowrap;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Review and payout queues scroll within their table frame at narrow widths. */
+.reim-review-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.reim-review-table {
+  min-width: 68rem;
+}
+
+.reim-review-table th.reim-review-type-cell,
+.reim-review-table td.reim-review-type-cell {
+  min-width: 7rem;
+  white-space: nowrap;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.reim-payout-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.reim-payout-table {
+  width: 100%;
+  min-width: 68rem;
+  table-layout: fixed;
+}
+
+.reim-payout-table th,
+.reim-payout-table td {
+  vertical-align: middle;
+}
+
+.reim-payout-table th:nth-child(1),
+.reim-payout-table td:nth-child(1) { width: 17%; }
+.reim-payout-table th:nth-child(2),
+.reim-payout-table td:nth-child(2) { width: 13%; }
+.reim-payout-table th:nth-child(3),
+.reim-payout-table td:nth-child(3) { width: 11%; }
+.reim-payout-table th:nth-child(4),
+.reim-payout-table td:nth-child(4) { width: 14%; }
+.reim-payout-table th:nth-child(5),
+.reim-payout-table td:nth-child(5) { width: 12%; }
+.reim-payout-table th:nth-child(6),
+.reim-payout-table td:nth-child(6) { width: 12%; }
+.reim-payout-table th:nth-child(7),
+.reim-payout-table td:nth-child(7) { width: 12%; }
+.reim-payout-table th:nth-child(8),
+.reim-payout-table td:nth-child(8) { width: 9%; }
+
+.reim-payout-table .reim-payout-claim-id,
+.reim-payout-table .reim-payout-cycle,
+.reim-payout-table .reim-payout-status {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.reim-payout-table .reim-actions-row {
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 700px) {
+  .rr-results-navigation {
+    flex-wrap: wrap;
+  }
+
+  .rr-header .page-header-actions {
+    justify-content: flex-start;
+  }
+
+  .offboard-initiate-dialog {
+    padding: 1rem;
+  }
+}
+
+/* Existing beta PR-specific styles retained during UI integration. */
+@media (max-width: 960px) {
+  .workspace.is-sidebar-collapsed .workspace-nav-children {
+    display: none !important;
+  }
 
 /* Attendance punch history: keep the summary and table inside the dialog. */
 .guide-modal.att-punch-history-modal {

@@ -1296,7 +1296,7 @@ export default function OrgReimbursementPage({
                     <th>ID</th>
                     <th>Employee</th>
                     <th>Requested On</th>
-                    <th>Type</th>
+                    <th className="reim-review-type-cell">Type</th>
                     <th>Reason</th>
                     <th>Amount</th>
                     <th>Attachment(s)</th>
@@ -1319,7 +1319,7 @@ export default function OrgReimbursementPage({
                         </div>
                       </td>
                       <td>{formatDate(row.submittedAt || row.createdAt || row.expenseDate)}</td>
-                      <td>{row.category?.name || "—"}</td>
+                      <td className="reim-review-type-cell">{row.category?.name || "—"}</td>
                       <td>{row.description}</td>
                       <td className="reim-cell-bold">{money(row.amountClaimed, row.currency)}</td>
                       <td>
@@ -1560,16 +1560,16 @@ export default function OrgReimbursementPage({
               <p>Approved claims ready for payroll will show here.</p>
             </div>
           ) : (
-            <div className="reim-table-wrap">
-              <table className="reim-table">
+            <div className="reim-table-wrap reim-payout-table-wrap">
+              <table className="reim-table reim-payout-table">
                 <thead>
                   <tr>
                     <th>Employee</th>
                     <th>Category</th>
-                    <th>Claim ID</th>
+                    <th className="reim-payout-claim-id">Claim ID</th>
                     <th>Amount claimed</th>
-                    <th>Payroll Cycle</th>
-                    <th>Status</th>
+                    <th className="reim-payout-cycle">Payroll Cycle</th>
+                    <th className="reim-payout-status">Status</th>
                     <th>Approved On</th>
                     <th>Actions</th>
                   </tr>
@@ -1591,12 +1591,16 @@ export default function OrgReimbursementPage({
                           </div>
                         </td>
                         <td>{row.category?.name || "—"}</td>
-                        <td>{claimCode}</td>
+                        <td className="reim-payout-claim-id">{claimCode}</td>
                         <td className="reim-cell-bold">
                           {money(row.amountApproved || row.amountClaimed, row.currency)}
                         </td>
-                        <td>{formatPayrollCycle(row.payrollCycleId)}</td>
-                        <td>{getDisbursementStatusBadge(row.status)}</td>
+                        <td className="reim-payout-cycle">
+                          {formatPayrollCycle(row.payrollCycleId)}
+                        </td>
+                        <td className="reim-payout-status">
+                          {getDisbursementStatusBadge(row.status)}
+                        </td>
                         <td>{getApprovedDate(row)}</td>
                         <td>
                           <div className="reim-actions-row">
