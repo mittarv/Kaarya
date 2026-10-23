@@ -75,12 +75,12 @@ export default function OrgMyRequestsPage() {
         </div>
       </header>
 
-      <div className="la-switch la-pill-switch" role="tablist" aria-label="Request type">
+      <div className="people-tabs-row" role="tablist" aria-label="Request type">
         <button
           type="button"
           role="tab"
           aria-selected={pane === "leave"}
-          className={`la-switch-btn${pane === "leave" ? " is-active" : ""}`}
+          className={`people-tab-pill${pane === "leave" ? " is-active" : ""}`}
           onClick={() => setPane("leave")}
         >
           Leave ({leaves.length})
@@ -89,7 +89,7 @@ export default function OrgMyRequestsPage() {
           type="button"
           role="tab"
           aria-selected={pane === "comp-off"}
-          className={`la-switch-btn${pane === "comp-off" ? " is-active" : ""}`}
+          className={`people-tab-pill${pane === "comp-off" ? " is-active" : ""}`}
           onClick={() => setPane("comp-off")}
         >
           Comp off ({compOffs.length})

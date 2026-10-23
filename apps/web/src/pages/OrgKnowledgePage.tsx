@@ -1837,7 +1837,7 @@ export default function OrgKnowledgePage({
                                     ) : (
                                       <button
                                         type="button"
-                                        className="ep-btn-table-view"
+                                        className="ep-btn-table-view view-action"
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           setAckAgreed(false);

@@ -17,6 +17,9 @@ type Props = {
   titleAside?: React.ReactNode;
   /** Slide in from the right, matching the apply-leave panel. */
   drawer?: boolean;
+  /** Hide secondary or header close controls when the primary action is the only close control. */
+  hideCancel?: boolean;
+  hideCloseButton?: boolean;
   /** Stay fixed in the viewport with no inner scrollbar. */
   pinned?: boolean;
   onClose: () => void;
@@ -34,6 +37,8 @@ export default function FormModal({
   icon,
   titleAside,
   drawer = false,
+  hideCancel = false,
+  hideCloseButton = false,
   pinned = false,
   onClose,
   onSubmit,
@@ -96,23 +101,27 @@ export default function FormModal({
               {description ? <p className="hint">{description}</p> : null}
             </div>
           </div>
-          <button
-            type="button"
-            className="guide-modal-close"
-            aria-label="Close"
-            disabled={busy}
-            onClick={onClose}
-          >
-            <X size={16} />
-          </button>
+          {hideCloseButton ? null : (
+            <button
+              type="button"
+              className="guide-modal-close"
+              aria-label="Close"
+              disabled={busy}
+              onClick={onClose}
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
         <fieldset className="policy-form-fields" disabled={busy}>
           {children}
         </fieldset>
         <div className="form-save-actions">
-          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
+          {hideCancel ? null : (
+            <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+          )}
           <Button type="submit" disabled={busy}>
             {busy ? "Saving…" : submitLabel}
           </Button>

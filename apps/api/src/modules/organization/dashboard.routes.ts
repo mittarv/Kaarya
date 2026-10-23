@@ -358,7 +358,6 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             ],
           },
           orderBy: [{ joinedOn: "desc" }, { createdAt: "desc" }],
-          take: 4,
           select: {
             id: true,
             joinedOn: true,

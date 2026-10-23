@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Banknote,
+  BookOpen,
   CalendarCheck,
   CalendarDays,
   ChevronRight,
@@ -33,8 +34,8 @@ import type {
 } from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
+import FormModal from "../ui/FormModal";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import GuideModal from "../ui/GuideModal";
 
 const formatHire = (iso: string | null | undefined) => formatDmy(iso);
 
@@ -55,6 +56,8 @@ type DashHoliday = { id: string; name: string; date: string; holidayType: string
 type DashText = { id: string; text: string };
 
 type DashPerson = { membershipId: string; name: string; label: string; month?: number };
+
+type DashboardListRow = { id: string; name: string; detail: string; date: string };
 
 type DashHome = {
   myUpdates: DashText[];
@@ -154,34 +157,38 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         </header>
       )}
 
-      {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
-        <div className="myspace-alerts">
-          <DashAlert
-            label="Profile completion prompt"
-            title="Please complete your profile details"
-            text="Complete your personal and employment details to ensure your employee records, identification, and payroll information remain up to date."
-            action={{
-              label: "Complete Profile",
-              to: rewriteNavRoute(slug, "/app/profile"),
-            }}
-          />
-          {isEmployed ? (
-            <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
-          ) : null}
-        </div>
-      ) : isEmployed ? (
-        <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
-      ) : null}
-      {isEmployed &&
-      rewardsModuleEnabled(workspace.modules) &&
-      canParticipateInRewards(workspace.permissions) ? (
-        <RewardsMySpace slug={slug} />
-      ) : null}
-
       <EmployeeDashboard
         slug={slug}
         showProfile={isEmployed}
         roleLabel={workspace.access?.roleDetail?.name || "Admin"}
+        topContent={
+          <>
+            {workspace.personalProfileComplete === false &&
+            workspace.missingProfileFields?.length ? (
+              <div className="myspace-alerts">
+                <DashAlert
+                  label="Profile completion prompt"
+                  title="Please complete your profile details"
+                  text="Complete your personal and employment details to ensure your employee records, identification, and payroll information remain up to date."
+                  action={{
+                    label: "Complete Profile",
+                    to: rewriteNavRoute(slug, "/app/profile"),
+                  }}
+                />
+                {isEmployed ? (
+                  <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
+                ) : null}
+              </div>
+            ) : isEmployed ? (
+              <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
+            ) : null}
+            {isEmployed &&
+            rewardsModuleEnabled(workspace.modules) &&
+            canParticipateInRewards(workspace.permissions) ? (
+              <RewardsMySpace slug={slug} />
+            ) : null}
+          </>
+        }
       />
 
       {/* Exit / resignation entry points are temporarily hidden from My Space. */}
@@ -241,7 +248,7 @@ function RewardsMySpace({ slug }: { slug: string }) {
           <button
             type="button"
             className="rr-win-dismiss"
-            aria-label="Dismiss"
+            aria-label="Dismiss winners announcement"
             onClick={() => {
               localStorage.setItem(winBannerKey(data.cycle.id), "1");
               setBannerHidden(true);
@@ -374,10 +381,12 @@ function EmployeeDashboard({
   slug,
   showProfile,
   roleLabel,
+  topContent,
 }: {
   slug: string;
   showProfile: boolean;
   roleLabel: string;
+  topContent?: ReactNode;
 }) {
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(showProfile);
@@ -386,10 +395,9 @@ function EmployeeDashboard({
   const [homeError, setHomeError] = useState("");
   const [holidays, setHolidays] = useState<DashHoliday[]>([]);
   const [loadingHolidays, setLoadingHolidays] = useState(true);
-  const [listDialog, setListDialog] = useState<{
-    title: string;
-    rows: Array<{ id: string; name: string; detail: string; date?: string }>;
-  } | null>(null);
+  const [listDialog, setListDialog] = useState<{ title: string; rows: DashboardListRow[] } | null>(
+    null,
+  );
   const [stats, setStats] = useState({
     leaveDays: null as number | null,
     attendancePct: null as number | null,
@@ -574,6 +582,8 @@ function EmployeeDashboard({
         ) : null}
       </header>
 
+      {topContent}
+
       {homeError ? (
         <div className="error" role="alert">
           {homeError}
@@ -588,7 +598,7 @@ function EmployeeDashboard({
             <div className="bolt-kpis">
               <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
                 <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon" aria-hidden>
+                  <span className="bolt-kpi-icon tone-green" aria-hidden>
                     <CalendarDays size={18} />
                   </span>
                   <span className="bolt-kpi-label">Leave balance</span>
@@ -601,7 +611,7 @@ function EmployeeDashboard({
               </Link>
               <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
                 <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon" aria-hidden>
+                  <span className="bolt-kpi-icon tone-blue" aria-hidden>
                     <CalendarCheck size={18} />
                   </span>
                   <span className="bolt-kpi-label">Attendance</span>
@@ -612,7 +622,7 @@ function EmployeeDashboard({
               </Link>
               <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/my-requests")}>
                 <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon" aria-hidden>
+                  <span className="bolt-kpi-icon tone-amber" aria-hidden>
                     <ClipboardList size={18} />
                   </span>
                   <span className="bolt-kpi-label">My pending requests</span>
@@ -634,7 +644,7 @@ function EmployeeDashboard({
                   className="bolt-quick-item"
                   to={rewriteNavRoute(slug, "/app/time-leave?apply=1")}
                 >
-                  <span className="bolt-quick-icon" aria-hidden>
+                  <span className="bolt-quick-icon tone-green" aria-hidden>
                     <CalendarDays size={18} />
                   </span>
                   <span>
@@ -647,8 +657,8 @@ function EmployeeDashboard({
                   className="bolt-quick-item"
                   to={rewriteNavRoute(slug, "/app/knowledge?tab=policies")}
                 >
-                  <span className="bolt-quick-icon" aria-hidden>
-                    <ClipboardList size={18} />
+                  <span className="bolt-quick-icon tone-violet" aria-hidden>
+                    <BookOpen size={18} />
                   </span>
                   <span>
                     <strong>View Policies</strong>
@@ -657,7 +667,7 @@ function EmployeeDashboard({
                   <ChevronRight size={16} aria-hidden />
                 </Link>
                 <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/payslips")}>
-                  <span className="bolt-quick-icon" aria-hidden>
+                  <span className="bolt-quick-icon tone-blue" aria-hidden>
                     <Banknote size={18} />
                   </span>
                   <span>
@@ -677,12 +687,11 @@ function EmployeeDashboard({
                     <button
                       type="button"
                       className="bolt-view-all"
-                      aria-label="View all employees on leave this week"
                       onClick={() =>
                         setListDialog({
                           title: "On Leave This Week",
-                          rows: leavePeople.map((row, index) => ({
-                            id: `${row.name}-${row.date}-${index}`,
+                          rows: leavePeople.map((row) => ({
+                            id: row.membershipId,
                             name: row.name,
                             detail: "On leave",
                             date: formatLeaveDate(row.date),
@@ -690,7 +699,7 @@ function EmployeeDashboard({
                         })
                       }
                     >
-                      <ChevronRight size={18} aria-hidden />
+                      View all <ChevronRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -725,23 +734,23 @@ function EmployeeDashboard({
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Birthdays This Month</h2>
-                  {home?.birthdays.length && home.birthdays.length > 3 ? (
+                  {home && home.birthdays.length > 3 ? (
                     <button
                       type="button"
                       className="bolt-view-all"
-                      aria-label="View all birthdays this month"
                       onClick={() =>
                         setListDialog({
                           title: "Birthdays This Month",
                           rows: home.birthdays.map((item) => ({
                             id: item.membershipId,
                             name: item.name,
-                            detail: item.label,
+                            detail: "Birthday",
+                            date: item.label,
                           })),
                         })
                       }
                     >
-                      <ChevronRight size={18} aria-hidden />
+                      View all <ChevronRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -769,11 +778,10 @@ function EmployeeDashboard({
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Upcoming Holidays</h2>
-                  {holidays.length > 3 ? (
+                  {!loadingHolidays && holidays.length > 3 ? (
                     <button
                       type="button"
                       className="bolt-view-all"
-                      aria-label="View all upcoming holidays"
                       onClick={() =>
                         setListDialog({
                           title: "Upcoming Holidays",
@@ -786,14 +794,14 @@ function EmployeeDashboard({
                         })
                       }
                     >
-                      <ChevronRight size={18} aria-hidden />
+                      View all <ChevronRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
                 {loadingHolidays ? (
                   <LoadingMark label="Loading holidays" />
                 ) : holidays.length ? (
-                  <ul className="bolt-rows">
+                  <ul className="bolt-rows bolt-holiday-rows">
                     {holidays.slice(0, 3).map((holiday) => (
                       <li key={holiday.id}>
                         <span>
@@ -811,23 +819,23 @@ function EmployeeDashboard({
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Work Anniversaries</h2>
-                  {home?.anniversaries.length && home.anniversaries.length > 3 ? (
+                  {home && home.anniversaries.length > 3 ? (
                     <button
                       type="button"
                       className="bolt-view-all"
-                      aria-label="View all work anniversaries"
                       onClick={() =>
                         setListDialog({
                           title: "Work Anniversaries",
                           rows: home.anniversaries.map((item) => ({
                             id: item.membershipId,
                             name: item.name,
-                            detail: item.label,
+                            detail: "Work anniversary",
+                            date: item.label,
                           })),
                         })
                       }
                     >
-                      <ChevronRight size={18} aria-hidden />
+                      View all <ChevronRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -904,28 +912,32 @@ function EmployeeDashboard({
           </aside>
         </div>
       )}
-      {listDialog ? (
-        <GuideModal
-          title={listDialog.title}
-          onClose={() => setListDialog(null)}
-          confirmLabel={null}
-        >
-          <ul className="bolt-all-items">
-            {listDialog.rows.map((row) => (
-              <li key={row.id}>
-                <span className="bolt-avatar" aria-hidden>
-                  {initials(row.name)}
-                </span>
-                <span className="bolt-all-item-copy">
-                  <strong>{row.name}</strong>
-                  <small>{row.detail}</small>
-                </span>
-                {row.date ? <time>{row.date}</time> : null}
-              </li>
-            ))}
-          </ul>
-        </GuideModal>
-      ) : null}
+      <FormModal
+        open={Boolean(listDialog)}
+        title={listDialog?.title ?? "Dashboard details"}
+        description="Full list"
+        submitLabel="Close"
+        hideCancel
+        pinned
+        className="myspace-list-modal"
+        onClose={() => setListDialog(null)}
+        onSubmit={() => setListDialog(null)}
+      >
+        <ul className="bolt-rows myspace-list-dialog-rows">
+          {listDialog?.rows.map((row) => (
+            <li key={row.id}>
+              <span className="bolt-avatar" aria-hidden>
+                {initials(row.name)}
+              </span>
+              <span className="myspace-list-dialog-copy">
+                <strong>{row.name}</strong>
+                <small>{row.detail}</small>
+              </span>
+              <time>{row.date}</time>
+            </li>
+          ))}
+        </ul>
+      </FormModal>
     </div>
   );
 }

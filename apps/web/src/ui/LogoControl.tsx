@@ -140,6 +140,7 @@ export default function LogoControl({
           <button
             type="button"
             role="menuitem"
+            className="view-action"
             onClick={() => {
               setMenuOpen(false);
               setViewOpen(true);

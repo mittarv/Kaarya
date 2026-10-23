@@ -505,18 +505,27 @@ export default function OrgShell({
   };
 
   useEffect(() => {
+    const activeGroup =
+      groups.find((group) => group.id === navFocus && groupIsCurrent(group)) ??
+      groups.find(groupIsCurrent);
+    if (!activeGroup) return;
+    setOpenGroups(onlyThisOpen(activeGroup.id));
+    setNavFocus(activeGroup.id);
+  }, [location.pathname, location.search, navBlocks, navFocus]);
+
+  useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
       clearHoverTimer();
-      setOpenGroups({});
+      setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
       setHoverGroup(null);
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, []);
+  }, [focusedGroupId]);
 
   const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
 
@@ -546,7 +555,7 @@ export default function OrgShell({
           hovering ? " is-hover" : ""
         }`}
         onMouseEnter={(event) => {
-          if (!hoverNav()) return;
+          if (!hoverNav() || !sidebarCollapsed) return;
           const nest = event.currentTarget;
           clearHoverTimer();
           hoverTimer.current = window.setTimeout(() => {
@@ -558,12 +567,12 @@ export default function OrgShell({
           }, 180);
         }}
         onMouseLeave={() => {
-          if (!hoverNav()) return;
+          if (!hoverNav() || !sidebarCollapsed) return;
           clearHoverTimer();
-          // Keep the current flyout alive while the pointer crosses the gap to
-          // another collapsed group. Its mouse-enter handler cancels this timer.
+          // Keep the flyout alive while the pointer crosses to another collapsed group.
           hoverTimer.current = window.setTimeout(() => {
             setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+            setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
             hoverTimer.current = null;
           }, 180);
         }}
@@ -584,7 +593,12 @@ export default function OrgShell({
               const rect = nest.getBoundingClientRect();
               setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
             }
-            setOpenGroups((currentGroups) => (currentGroups[item.id] ? {} : onlyThisOpen(item.id)));
+            setOpenGroups((currentGroups) => {
+              if (current) return onlyThisOpen(item.id);
+              const next = { ...currentGroups, [item.id]: !currentGroups[item.id] };
+              if (focusedGroupId) next[focusedGroupId] = true;
+              return next;
+            });
           }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />
