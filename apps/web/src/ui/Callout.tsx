@@ -13,6 +13,7 @@ type Props = {
   /** Show a small X to dismiss. Defaults to true. */
   dismissible?: boolean;
   onDismiss?: () => void;
+  className?: string;
 };
 
 const ICONS = {
@@ -29,6 +30,7 @@ export default function Callout({
   action,
   dismissible = true,
   onDismiss,
+  className,
 }: Props) {
   const [open, setOpen] = useState(true);
   const Icon = ICONS[tone];
@@ -38,7 +40,7 @@ export default function Callout({
   }
 
   return (
-    <div className={`app-callout is-${tone}`} role="status">
+    <div className={`app-callout is-${tone}${className ? ` ${className}` : ""}`} role="status">
       <span className="app-callout-icon" aria-hidden>
         <Icon size={18} strokeWidth={2.2} />
       </span>

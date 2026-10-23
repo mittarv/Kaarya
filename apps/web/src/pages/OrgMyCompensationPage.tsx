@@ -146,7 +146,7 @@ export default function OrgMyCompensationPage() {
 
       <section className="mycomp-stat-grid" aria-label="Compensation summary">
         <article className="mycomp-stat-card">
-          <span className="mycomp-stat-icon" aria-hidden>
+          <span className="mycomp-stat-icon tone-blue" aria-hidden>
             <Wallet size={18} />
           </span>
           <span className="mycomp-summary-label">Current annual CTC</span>
@@ -154,7 +154,7 @@ export default function OrgMyCompensationPage() {
           <span className="mycomp-summary-period">Per annum</span>
         </article>
         <article className="mycomp-stat-card">
-          <span className="mycomp-stat-icon" aria-hidden>
+          <span className="mycomp-stat-icon tone-green" aria-hidden>
             <FileText size={18} />
           </span>
           <span className="mycomp-summary-label">Monthly gross salary</span>
@@ -164,7 +164,7 @@ export default function OrgMyCompensationPage() {
           <span className="mycomp-summary-period">Before deductions</span>
         </article>
         <article className="mycomp-stat-card">
-          <span className="mycomp-stat-icon" aria-hidden>
+          <span className="mycomp-stat-icon tone-violet" aria-hidden>
             <Calendar size={18} />
           </span>
           <span className="mycomp-summary-label">Effective date</span>

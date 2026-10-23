@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, CalendarOff, LogIn, LogOut, RotateCcw } from "lucide-react";
+import {
+  CalendarOff,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  LogIn,
+  LogOut,
+  RotateCcw,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
   attendanceWorkedMinutes,
@@ -204,6 +212,13 @@ export default function OrgMyAttendancePage({
   const [calendarRecords, setCalendarRecords] = useState<AttendanceRecord[]>([]);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [historyRecords, setHistoryRecords] = useState<AttendanceRecord[]>([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPagination, setHistoryPagination] = useState({
+    page: 1,
+    perPage: 10,
+    total: 0,
+    totalPages: 1,
+  });
   const [shifts, setShifts] = useState<CatalogShift[]>([]);
   const [assignedShift, setAssignedShift] = useState<AssignedShift | null>(null);
   const [holidayDates, setHolidayDates] = useState<Array<{ date: string; name: string }>>([]);
@@ -227,6 +242,9 @@ export default function OrgMyAttendancePage({
     shiftTypeId: "",
   });
   const [dateRangeDraft, setDateRangeDraft] = useState({ from: "", to: "" });
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [filters.from, filters.to, filters.status, filters.shiftTypeId]);
   const [initialDone, setInitialDone] = useState(false);
   const initialDoneRef = useRef(false);
   const bootedRef = useRef({ calendar: false, today: false, history: false, shift: false });
@@ -306,18 +324,20 @@ export default function OrgMyAttendancePage({
 
   const loadHistory = useCallback(
     async (signal?: AbortSignal) => {
-      const params = new URLSearchParams({ perPage: "100" });
+      const params = new URLSearchParams({ page: String(historyPage), perPage: "10" });
       if (filters.from) params.set("from", filters.from);
       if (filters.to) params.set("to", filters.to);
       if (filters.status) params.set("status", filters.status);
       if (filters.shiftTypeId) params.set("shiftTypeId", filters.shiftTypeId);
-      const body = await api<{ success: true; data: AttendanceRecord[] }>(
-        `/api/org/attendance/me?${params}`,
-        { signal },
-      );
+      const body = await api<{
+        success: true;
+        data: AttendanceRecord[];
+        pagination: { page: number; perPage: number; total: number; totalPages: number };
+      }>(`/api/org/attendance/me?${params}`, { signal });
       setHistoryRecords(body.data);
+      setHistoryPagination(body.pagination);
     },
-    [filters],
+    [filters, historyPage],
   );
 
   const loadShiftContext = useCallback(async () => {
@@ -1115,6 +1135,43 @@ export default function OrgMyAttendancePage({
                 </p>
               </div>
             )}
+            {historyPagination.totalPages > 1 ? (
+              <div className="att-history-pagination" aria-label="Attendance history pagination">
+                <span>
+                  Showing {(historyPagination.page - 1) * historyPagination.perPage + 1}–
+                  {Math.min(
+                    historyPagination.page * historyPagination.perPage,
+                    historyPagination.total,
+                  )}{" "}
+                  of {historyPagination.total}
+                </span>
+                <div className="ep-pagination-controls">
+                  <button
+                    type="button"
+                    className="ep-page-btn"
+                    aria-label="Previous page"
+                    disabled={historyPage <= 1}
+                    onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}
+                  >
+                    <ChevronLeft size={16} aria-hidden />
+                  </button>
+                  <span className="ep-page-number">
+                    {historyPage} / {historyPagination.totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="ep-page-btn"
+                    aria-label="Next page"
+                    disabled={historyPage >= historyPagination.totalPages}
+                    onClick={() =>
+                      setHistoryPage((page) => Math.min(historyPagination.totalPages, page + 1))
+                    }
+                  >
+                    <ChevronRight size={16} aria-hidden />
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </section>
 
           {/* Attendance regularization is not in use yet. */}

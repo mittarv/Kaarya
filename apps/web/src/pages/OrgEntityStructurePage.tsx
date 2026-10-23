@@ -2475,7 +2475,7 @@ export default function OrgEntityStructurePage({
                               <div className="entity-actions-wrap">
                                 <button
                                   type="button"
-                                  className="entity-view-btn"
+                                  className="entity-view-btn view-action"
                                   onClick={() => handleViewRow(row)}
                                   title={`View ${row.name} details`}
                                 >

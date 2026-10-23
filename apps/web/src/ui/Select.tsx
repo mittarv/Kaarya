@@ -53,6 +53,8 @@ export default function Select({
   const listId = `${fieldId}-list`;
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
+  const typeaheadBufferRef = useRef("");
+  const typeaheadTimerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({
@@ -67,13 +69,30 @@ export default function Select({
   );
 
   const showSearch = searchable || options.length > 12;
+
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
     if (!term) return options;
-    return options.filter(
-      (option) =>
-        option.label.toLowerCase().includes(term) || option.value.toLowerCase().includes(term),
-    );
+
+    const startsWithMatches: SelectOption[] = [];
+    const wordStartsWithMatches: SelectOption[] = [];
+    const containsMatches: SelectOption[] = [];
+
+    for (const option of options) {
+      if (!option.value && !option.label) continue;
+      const labelLower = option.label.toLowerCase();
+      const valueLower = option.value.toLowerCase();
+
+      if (labelLower.startsWith(term)) {
+        startsWithMatches.push(option);
+      } else if (labelLower.split(/\s+/).some((word) => word.startsWith(term))) {
+        wordStartsWithMatches.push(option);
+      } else if (labelLower.includes(term) || valueLower.includes(term)) {
+        containsMatches.push(option);
+      }
+    }
+
+    return [...startsWithMatches, ...wordStartsWithMatches, ...containsMatches];
   }, [options, query]);
 
   useEffect(() => {
@@ -135,6 +154,12 @@ export default function Select({
     };
   }, [open, visible.length, query, matchTrigger, zIndex]);
 
+  useLayoutEffect(() => {
+    if (!open || query) return;
+    const active = menuRef.current?.querySelector<HTMLButtonElement>("button.is-on");
+    active?.scrollIntoView({ block: "nearest" });
+  }, [open, query]);
+
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: MouseEvent) => {
@@ -154,9 +179,85 @@ export default function Select({
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open || showSearch) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const char = event.key.toLowerCase();
+        const matches = visible.filter(
+          (opt) => opt.value && opt.label.toLowerCase().startsWith(char),
+        );
+        if (matches.length > 0) {
+          const activeIndex = matches.findIndex((opt) => opt.value === value);
+          const next = matches[(activeIndex + 1) % matches.length];
+          if (next) {
+            const btn = menuRef.current?.querySelector<HTMLButtonElement>(
+              `button[data-value="${CSS.escape(next.value)}"]`,
+            );
+            btn?.focus();
+            btn?.scrollIntoView({ block: "nearest" });
+          }
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, showSearch, visible, value]);
+
   const pick = (next: string) => {
     onChange(next);
     setOpen(false);
+  };
+
+  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+      }
+      return;
+    }
+
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const char = event.key.toLowerCase();
+      if (typeaheadTimerRef.current) window.clearTimeout(typeaheadTimerRef.current);
+      typeaheadTimerRef.current = window.setTimeout(() => {
+        typeaheadBufferRef.current = "";
+      }, 700);
+
+      const prevBuffer = typeaheadBufferRef.current;
+      let nextBuffer = prevBuffer + char;
+      typeaheadBufferRef.current = nextBuffer;
+
+      // When the same single character is pressed repeatedly, cycle through matching options
+      if (prevBuffer.length === 1 && prevBuffer === char) {
+        typeaheadBufferRef.current = char;
+        const matches = options.filter(
+          (opt) => opt.value && opt.label.toLowerCase().startsWith(char),
+        );
+        if (matches.length > 0) {
+          const currentIndex = matches.findIndex((opt) => opt.value === value);
+          const nextIndex = (currentIndex + 1) % matches.length;
+          onChange(matches[nextIndex]!.value);
+          return;
+        }
+      }
+
+      let match = options.find(
+        (opt) => opt.value && opt.label.toLowerCase().startsWith(nextBuffer),
+      );
+
+      if (!match && nextBuffer.length > 1) {
+        match = options.find((opt) => opt.value && opt.label.toLowerCase().startsWith(char));
+        typeaheadBufferRef.current = char;
+      }
+
+      if (match) {
+        onChange(match.value);
+      }
+    }
   };
 
   return (
@@ -185,6 +286,7 @@ export default function Select({
         aria-labelledby={ariaLabel ? undefined : fieldId}
         aria-label={ariaLabel}
         disabled={disabled}
+        onKeyDown={handleTriggerKeyDown}
         onClick={() => {
           if (!disabled) setOpen((current) => !current);
         }}
@@ -213,9 +315,24 @@ export default function Select({
                     className="custom-select-search"
                     type="text"
                     value={query}
-                    placeholder="Search"
+                    placeholder="Search…"
                     aria-label="Search options"
                     onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        const firstValid = visible.find((opt) => Boolean(opt.value)) || visible[0];
+                        if (firstValid) {
+                          pick(firstValid.value);
+                        }
+                      } else if (event.key === "ArrowDown") {
+                        event.preventDefault();
+                        const firstBtn = menuRef.current?.querySelector<HTMLButtonElement>(
+                          "button[role='option']:not([disabled])",
+                        );
+                        firstBtn?.focus();
+                      }
+                    }}
                     onMouseDown={(event) => event.stopPropagation()}
                     autoFocus
                   />
@@ -227,6 +344,7 @@ export default function Select({
                     <button
                       type="button"
                       role="option"
+                      data-value={option.value}
                       aria-selected={option.value === value}
                       className={option.value === value ? "is-on" : ""}
                       onClick={() => pick(option.value)}

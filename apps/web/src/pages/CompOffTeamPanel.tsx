@@ -373,7 +373,7 @@ export default function CompOffTeamPanel({
                       {row.proof ? (
                         <button
                           type="button"
-                          className="la-link-btn"
+                          className="la-link-btn view-action"
                           title={row.proof.fileName}
                           onClick={() => {
                             openCompOffProof(row.id).catch((err: unknown) =>
