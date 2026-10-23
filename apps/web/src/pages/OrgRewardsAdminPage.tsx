@@ -169,7 +169,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
   const openCycle = list?.cycles.find((row) => row.phase !== "announced") ?? null;
   const cycleOptions = (list?.cycles ?? []).map((row) => ({
     value: row.id,
-    label: `${row.label} · ${PHASE_LABELS[row.phase]}`,
+    label:
+      row.phase === "announced"
+        ? `${row.label} · Winners announced`
+        : `${row.label} · ${PHASE_LABELS[row.phase]}`,
   }));
   const reviewNominee = detail?.nominees.find((row) => row.membershipId === reviewing) ?? null;
 
