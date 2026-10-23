@@ -554,14 +554,23 @@ export default function OrgAttendancePage({
               <button
                 type="button"
                 className="att-filter-apply"
-                onClick={() =>
-                  setFilters((current) => ({
-                    ...current,
-                    from: dateRangeDraft.from,
-                    to: dateRangeDraft.to,
-                  }))
+                disabled={
+                  (dateRangeDraft.from !== "" &&
+                    dateRangeDraft.to !== "" &&
+                    dateRangeDraft.from > dateRangeDraft.to) ||
+                  (dateRangeDraft.from === filters.from && dateRangeDraft.to === filters.to)
                 }
-                disabled={dateRangeDraft.from === filters.from && dateRangeDraft.to === filters.to}
+                onClick={() =>
+                  setFilters((current) => {
+                    if (
+                      dateRangeDraft.from !== "" &&
+                      dateRangeDraft.to !== "" &&
+                      dateRangeDraft.from > dateRangeDraft.to
+                    )
+                      return current;
+                    return { ...current, from: dateRangeDraft.from, to: dateRangeDraft.to };
+                  })
+                }
               >
                 Apply dates
               </button>

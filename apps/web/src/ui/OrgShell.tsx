@@ -568,7 +568,7 @@ export default function OrgShell({
           clearHoverTimer();
           // Keep the flyout alive while the pointer crosses to another collapsed group.
           hoverTimer.current = window.setTimeout(() => {
-            setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+            setHoverGroup(null);
             setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
             hoverTimer.current = null;
           }, 180);
