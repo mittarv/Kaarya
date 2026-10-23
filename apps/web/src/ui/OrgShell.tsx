@@ -533,6 +533,14 @@ export default function OrgShell({
     }
   };
 
+  const scheduleHoverClose = (groupId: string) => {
+    clearHoverCloseTimer();
+    hoverCloseTimer.current = window.setTimeout(() => {
+      setHoverGroup((currentId) => (currentId === groupId ? null : currentId));
+      hoverCloseTimer.current = null;
+    }, 180);
+  };
+
   useEffect(
     () => () => {
       clearHoverCloseTimer();
@@ -563,13 +571,13 @@ export default function OrgShell({
           setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
           setHoverGroup(item.id);
         }}
-        onMouseLeave={() => {
+        onMouseLeave={(event) => {
           if (!hoverNav() || !sidebarCollapsed) return;
-          clearHoverCloseTimer();
-          hoverCloseTimer.current = window.setTimeout(() => {
-            setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
-            hoverCloseTimer.current = null;
-          }, 120);
+          const nextTarget = event.relatedTarget;
+          // The flyout is positioned outside the rail, but remains a child of
+          // this group. Keep it open while the pointer crosses into that child.
+          if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+          scheduleHoverClose(item.id);
         }}
       >
         <button
@@ -605,6 +613,18 @@ export default function OrgShell({
         {item.children.length ? (
           <div
             className="workspace-nav-children"
+            onMouseEnter={() => {
+              if (!hoverNav() || !sidebarCollapsed) return;
+              clearHoverCloseTimer();
+              setHoverGroup(item.id);
+            }}
+            onMouseLeave={(event) => {
+              if (!hoverNav() || !sidebarCollapsed) return;
+              const nextTarget = event.relatedTarget;
+              const nest = event.currentTarget.closest(".workspace-nav-nest");
+              if (nextTarget instanceof Node && nest?.contains(nextTarget)) return;
+              scheduleHoverClose(item.id);
+            }}
             style={
               sidebarCollapsed && (hovering || open)
                 ? { top: flyoutBox.top, left: flyoutBox.left }
