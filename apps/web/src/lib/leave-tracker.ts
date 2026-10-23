@@ -6,13 +6,13 @@ export type DateRange = { from: string; to: string };
 export type Period = "today" | "week" | "month" | "next30" | "last30" | "year" | "any" | "custom";
 
 export const LEAVE_TYPE_COLORS = [
-  "#2563eb",
+  "#315c9b",
   "#0f766e",
-  "#7c3aed",
-  "#c2410c",
-  "#be185d",
-  "#4d7c0f",
-  "#0369a1",
+  "#6554a4",
+  "#a6532a",
+  "#a33d63",
+  "#627a3a",
+  "#36718f",
 ];
 
 const pad = (n: number) => String(n).padStart(2, "0");

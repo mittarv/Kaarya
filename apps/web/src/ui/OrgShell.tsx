@@ -516,6 +516,7 @@ export default function OrgShell({
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
+      clearHoverTimer();
       setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
       setHoverGroup(null);
     };
@@ -552,18 +553,25 @@ export default function OrgShell({
         }`}
         onMouseEnter={(event) => {
           if (!hoverNav() || !sidebarCollapsed) return;
-          const rect = event.currentTarget.getBoundingClientRect();
+          const nest = event.currentTarget;
           clearHoverTimer();
           hoverTimer.current = window.setTimeout(() => {
+            const rect = nest.getBoundingClientRect();
             setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
             setHoverGroup(item.id);
-          }, 140);
+            setOpenGroups({});
+            hoverTimer.current = null;
+          }, 180);
         }}
         onMouseLeave={() => {
           if (!hoverNav() || !sidebarCollapsed) return;
           clearHoverTimer();
-          setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
-          setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
+          // Keep the flyout alive while the pointer crosses to another collapsed group.
+          hoverTimer.current = window.setTimeout(() => {
+            setHoverGroup(null);
+            setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
+            hoverTimer.current = null;
+          }, 180);
         }}
       >
         <button

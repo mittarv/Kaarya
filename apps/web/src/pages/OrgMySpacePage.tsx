@@ -666,7 +666,7 @@ function EmployeeDashboard({
                   </span>
                   <ChevronRight size={16} aria-hidden />
                 </Link>
-                <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/compensation")}>
+                <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/payslips")}>
                   <span className="bolt-quick-icon tone-blue" aria-hidden>
                     <Banknote size={18} />
                   </span>

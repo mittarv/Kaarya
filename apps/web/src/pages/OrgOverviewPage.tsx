@@ -125,32 +125,37 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   );
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setOverviewError(null);
-    try {
-      const body = await api<{ success: true; data: AdminOverview }>("/api/org/dashboard/overview");
-      setData(body.data);
-      if (canViewAudit) {
-        try {
-          const logs = await api<{ success: true; data: AuditListResponse }>(
-            "/api/org/audit-logs?page=1&pageSize=5",
-          );
-          setActivity(logs.data.items);
-        } catch {
+  const load = useCallback(
+    async ({ showLoader = true }: { showLoader?: boolean } = {}) => {
+      if (showLoader) setLoading(true);
+      setOverviewError(null);
+      try {
+        const body = await api<{ success: true; data: AdminOverview }>(
+          "/api/org/dashboard/overview",
+        );
+        setData(body.data);
+        if (canViewAudit) {
+          try {
+            const logs = await api<{ success: true; data: AuditListResponse }>(
+              "/api/org/audit-logs?page=1&pageSize=5",
+            );
+            setActivity(logs.data.items);
+          } catch {
+            setActivity([]);
+          }
+        } else {
           setActivity([]);
         }
-      } else {
-        setActivity([]);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unable to load dashboard data.";
+        setOverviewError(message);
+        showError(message);
+      } finally {
+        if (showLoader) setLoading(false);
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Unable to load dashboard data.";
-      setOverviewError(message);
-      showError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [canViewAudit, showError]);
+    },
+    [canViewAudit, showError],
+  );
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -174,14 +179,14 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
   useEffect(() => {
     const refresh = () => {
-      void load();
+      void load({ showLoader: false });
       void loadSetup();
     };
-    window.addEventListener(ORG_DATA_EVENT, refresh);
     window.addEventListener("focus", refresh);
+    window.addEventListener(ORG_DATA_EVENT, refresh);
     return () => {
-      window.removeEventListener(ORG_DATA_EVENT, refresh);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(ORG_DATA_EVENT, refresh);
     };
   }, [load, loadSetup]);
 
