@@ -139,6 +139,7 @@ export default function OrgAttendancePage({
     departmentId: "",
     shiftTypeId: "",
   });
+  const [dateRangeDraft, setDateRangeDraft] = useState({ from: "", to: "" });
   const [recordQuery, setRecordQuery] = useState("");
 
   const [lockForm, setLockForm] = useState({
@@ -538,18 +539,32 @@ export default function OrgAttendancePage({
                 <span>From</span>
                 <input
                   type="date"
-                  value={filters.from}
-                  onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                  value={dateRangeDraft.from}
+                  onChange={(e) => setDateRangeDraft((c) => ({ ...c, from: e.target.value }))}
                 />
               </label>
               <label className="la-field">
                 <span>To</span>
                 <input
                   type="date"
-                  value={filters.to}
-                  onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                  value={dateRangeDraft.to}
+                  onChange={(e) => setDateRangeDraft((c) => ({ ...c, to: e.target.value }))}
                 />
               </label>
+              <button
+                type="button"
+                className="att-filter-apply"
+                onClick={() =>
+                  setFilters((current) => ({
+                    ...current,
+                    from: dateRangeDraft.from,
+                    to: dateRangeDraft.to,
+                  }))
+                }
+                disabled={dateRangeDraft.from === filters.from && dateRangeDraft.to === filters.to}
+              >
+                Apply dates
+              </button>
               <label className="la-field">
                 <span className="sr-only">Status</span>
                 <select
@@ -1101,6 +1116,7 @@ export default function OrgAttendancePage({
 
       <FormModal
         open={Boolean(selectedRecord)}
+        className="att-punch-history-modal"
         title={`Punch History: ${selectedRecord?.membership?.name ?? "Employee"} (${selectedRecord?.workDate ?? ""})`}
         description="Detailed record of all check-in and check-out punches for this work day."
         submitLabel="Close"
@@ -1109,8 +1125,8 @@ export default function OrgAttendancePage({
           setSelectedRecord(null);
         }}
       >
-        <div style={{ display: "grid", gap: "1rem" }}>
-          <div className="att-glance-grid" style={{ marginBottom: "0.25rem" }}>
+        <div className="att-punch-history-content">
+          <div className="att-punch-summary-grid">
             <article className="card card-compact">
               <span className="muted">Total Day Hours</span>
               <strong>{selectedRecord ? formatHours(selectedRecord) : "—"}</strong>
@@ -1131,8 +1147,8 @@ export default function OrgAttendancePage({
             </article>
           </div>
 
-          <div className="data-table-wrap">
-            <table className="data-table" style={{ fontSize: "0.875rem" }}>
+          <div className="data-table-wrap att-punch-history-table-wrap">
+            <table className="data-table att-punch-history-table">
               <thead>
                 <tr>
                   <th>#</th>

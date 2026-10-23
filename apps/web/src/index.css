@@ -3296,7 +3296,7 @@ html[data-theme="dark"] .progress-done-pill {
 
 .employee-view-page .settings-fold-body {
   padding: 1rem 1.05rem 1.1rem;
-  border-top: 1px solid var(--line);
+  border-top: 0;
   background: var(--surface);
 }
 
@@ -4372,6 +4372,20 @@ input.auth-input-field:focus {
   border-color: #1b2559 !important;
   background-color: #ffffff !important;
   box-shadow: 0 0 0 3px rgba(27, 37, 89, 0.1) !important;
+}
+
+.auth-screen-fields input.auth-input-field:hover:not(:focus):not(:disabled),
+.auth-input-wrapper input.auth-input-field:hover:not(:focus):not(:disabled),
+input.auth-input-field:hover:not(:focus):not(:disabled) {
+  border-color: #cbd5e1 !important;
+  background-color: #f8fafd !important;
+}
+
+.auth-screen-fields input.auth-input-field:hover::placeholder,
+.auth-input-wrapper input.auth-input-field:hover::placeholder,
+input.auth-input-field:hover::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1 !important;
 }
 
 .auth-screen-fields input.auth-input-field:disabled,
@@ -23318,23 +23332,23 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 }
 
 .la-status.is-approved {
-  color: #047857;
-  background: #d1fae5;
+  color: var(--success-text);
+  background: var(--success-surface);
 }
 
 .la-status.is-pending {
-  color: #b45309;
-  background: #ffedd5;
+  color: var(--warning-text);
+  background: var(--warning-surface);
 }
 
 .la-status.is-rejected {
-  color: #b91c1c;
-  background: #fee2e2;
+  color: var(--danger-text);
+  background: var(--danger-surface);
 }
 
 .la-status.is-muted {
-  color: #475569;
-  background: #e2e8f0;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 12%, var(--surface));
 }
 
 .text-btn.is-danger-text {
@@ -23747,21 +23761,25 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+  padding-inline-end: 0.5rem;
 }
 
 .la-page-head h1 {
   margin: 0;
   font-size: 1.5rem;
-  font-weight: 650;
+  font-weight: 700;
   color: var(--text);
   letter-spacing: -0.03em;
-  font-family: var(--sans);
+  font-family: var(--heading);
 }
 
 .la-page-head .lede {
   margin: 0.25rem 0 0;
   font-size: 0.875rem;
-  color: #64748b;
+  color: var(--muted);
+  line-height: 1.5;
 }
 
 .la-page-head-actions {
@@ -23769,6 +23787,14 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   align-items: center;
   gap: 0.85rem;
   flex-wrap: wrap;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-inline-end: 0.25rem;
+}
+
+.la-page-head-actions > .btn {
+  max-width: 100%;
+  white-space: nowrap;
 }
 
 /* Tabs: Attendance | Leave */
@@ -24817,6 +24843,29 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 
 .att-filter-pill-field:focus-within {
   border-color: #0284c7;
+}
+
+.att-filter-apply {
+  min-height: 2.15rem;
+  padding: 0 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.att-filter-apply:hover:not(:disabled) {
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.att-filter-apply:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .att-filter-pill-label {
@@ -27979,8 +28028,8 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 }
 
 .la-subnav-btn.is-active {
-  background: #eef0fb;
-  color: #3f52ac;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
   box-shadow: none;
 }
 
@@ -46973,15 +47022,15 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-timeline li.is-approved::before {
-  background: #15803d;
+  background: var(--success-text);
 }
 
 .lt-timeline li.is-rejected::before {
-  background: #b91c1c;
+  background: var(--danger-text);
 }
 
 .lt-timeline li.is-pending::before {
-  background: #b45309;
+  background: var(--warning-text);
 }
 
 .lt-timeline strong {
@@ -51352,5 +51401,170 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
   .rr-modal .policy-form-fields:has(.rr-month-field) {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Attendance punch history: keep the summary and table inside the dialog. */
+.guide-modal.att-punch-history-modal {
+  width: min(60rem, calc(100vw - 2rem));
+  max-height: min(88svh, 56rem);
+  overflow: auto;
+}
+
+.att-punch-history-modal .policy-form-fields,
+.att-punch-history-content,
+.att-punch-history-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.att-punch-history-content {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.att-punch-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.att-punch-summary-grid > .card {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--primary) 3%, var(--surface));
+  box-shadow: none;
+}
+
+.att-punch-summary-grid > .card > strong {
+  color: var(--text);
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+.att-punch-history-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.att-punch-history-table {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+}
+
+.att-punch-history-table th,
+.att-punch-history-table td {
+  white-space: nowrap;
+}
+
+/* Preserve status meaning while keeping the attendance palette softly toned. */
+.la-stat {
+  border-color: color-mix(in srgb, var(--primary) 10%, var(--line));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.la-stat.is-green .la-stat-icon {
+  background: #eaf7f0;
+  color: #18794e;
+}
+.la-stat.is-green span span {
+  color: #18794e;
+}
+.la-stat.is-red .la-stat-icon {
+  background: #fff1f1;
+  color: #b4232f;
+}
+.la-stat.is-red span span {
+  color: #b4232f;
+}
+.la-stat.is-blue .la-stat-icon {
+  background: #edf3ff;
+  color: #3452a5;
+}
+.la-stat.is-blue span span {
+  color: #3452a5;
+}
+.la-stat.is-amber .la-stat-icon {
+  background: #fff6e8;
+  color: #a65a12;
+}
+.la-stat.is-amber span span {
+  color: #a65a12;
+}
+.la-stat.is-violet .la-stat-icon {
+  background: #f2efff;
+  color: #6745a5;
+}
+.la-stat.is-violet span span {
+  color: #6745a5;
+}
+.la-stat.is-teal .la-stat-icon {
+  background: #eaf5f4;
+  color: #26716b;
+}
+.la-stat.is-teal span span {
+  color: #26716b;
+}
+
+.payrun-table.data-table tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.payrun-table.data-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+}
+
+.payrun-table.data-table .payrun-row-actions {
+  width: 3.25rem;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .att-punch-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 961px) {
+  /* Flyouts swap between nested groups. Keep their contents from collapsing
+     through a grid/text transition when the previous group loses hover. */
+  .workspace.is-sidebar-collapsed .workspace-nav-nest > .workspace-nav-children {
+    transition: none !important;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-pop-card {
+    transition: none !important;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-link > span,
+  .workspace.is-sidebar-collapsed .workspace-nav-label,
+  .workspace.is-sidebar-collapsed .workspace-nav-sublabel,
+  .workspace.is-sidebar-collapsed .workspace-nav-section-sep-label {
+    transition: none;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-hover > .workspace-nav-children,
+  .workspace.is-sidebar-collapsed .workspace-nav-nest.is-open > .workspace-nav-children {
+    transition: none;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-pop-card .workspace-nav-link,
+  .workspace.is-sidebar-collapsed .workspace-nav-pop-card .workspace-nav-link > span {
+    transition: none;
+  }
+
+  .workspace.is-sidebar-collapsed .workspace-nav-pop-card .workspace-nav-link > span {
+    max-width: none;
+    opacity: 1;
+    text-overflow: ellipsis;
   }
 }

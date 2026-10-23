@@ -9190,7 +9190,7 @@ body.is-instance-admin .admin-btn-danger {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
+  margin: 0;
   color: var(--sa-mute);
   font-size: 13px;
 }
@@ -9414,12 +9414,170 @@ body.is-instance-admin .sa-page > .sa-lay > .admin-card[data-section="danger"] {
   width: 100%;
   height: auto;
   display: block;
+  overflow: visible;
+}
+
+.sa-headcount-chart {
+  min-width: 0;
+}
+
+.sa-chart-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 2px 0 10px;
+}
+
+.sa-chart-summary {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.sa-chart-summary span,
+.sa-chart-summary small {
+  color: var(--sa-mute);
+  font-size: 12px;
+}
+
+.sa-chart-summary strong {
+  color: var(--sa-ink);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.sa-chart-summary small {
+  grid-column: 1 / -1;
+}
+
+.sa-chart-frame {
+  position: relative;
+  min-width: 0;
 }
 
 .sa-chart text {
   fill: var(--sa-mute);
-  font-size: 11px;
   font-family: inherit;
+}
+
+.sa-chart-y-label {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-chart-x-label {
+  font-size: 11px;
+}
+
+.sa-chart-point {
+  fill: var(--sa-panel);
+  stroke: var(--sa-ac);
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+
+.sa-chart-grid {
+  stroke: var(--sa-line);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.sa-chart-line {
+  fill: none;
+  stroke: var(--sa-ac);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.sa-chart-crosshair {
+  stroke: var(--sa-ac);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+}
+
+.sa-chart-hit-area {
+  fill: transparent;
+  stroke: transparent;
+  cursor: crosshair;
+}
+
+.sa-chart-hit-area:focus-visible {
+  outline: none;
+  stroke: var(--sa-ac);
+  stroke-width: 2;
+  fill: var(--sa-panel);
+}
+
+.sa-chart-active-point {
+  fill: var(--sa-panel);
+  stroke: var(--sa-ac);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.sa-chart-tooltip {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  gap: 3px;
+  min-width: max-content;
+  padding: 8px 10px;
+  border: 1px solid var(--sa-line);
+  border-radius: 9px;
+  background: var(--sa-panel);
+  box-shadow: 0 8px 24px rgb(28 36 48 / 12%);
+  transform: translate(-50%, -112%);
+  pointer-events: none;
+}
+
+.sa-chart-tooltip span {
+  color: var(--sa-mute);
+  font-size: 11px;
+}
+
+.sa-chart-tooltip strong {
+  color: var(--sa-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sa-chart-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-height: 230px;
+  align-content: center;
+  color: var(--sa-mute);
+  text-align: center;
+}
+
+.sa-chart-empty strong {
+  color: var(--sa-ink);
+  font-size: 14px;
+}
+
+.sa-chart-empty span:last-child {
+  font-size: 13px;
+}
+
+.sa-chart-empty-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--sa-soft);
+  color: var(--sa-ac);
+  font-size: 21px;
 }
 
 .sa-legend {
@@ -9540,5 +9698,16 @@ body.is-instance-admin .entity-structure-tabs {
 @media (max-width: 600px) {
   .sa-kpis {
     grid-template-columns: 1fr;
+  }
+
+  .sa-chart-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  body.is-instance-admin .sa-chart-filter select {
+    min-width: 0;
+    max-width: min(80vw, 20rem);
   }
 }
