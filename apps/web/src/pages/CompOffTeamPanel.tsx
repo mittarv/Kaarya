@@ -399,9 +399,7 @@ export default function CompOffTeamPanel({
                           </span>
                         </td>
                         <td title={row.decisionNote ?? undefined}>{row.reviewedByName ?? "—"}</td>
-                        <td className="comp-off-date-column">
-                          {formatDay(row.credit?.expiresOn)}
-                        </td>
+                        <td className="comp-off-date-column">{formatDay(row.credit?.expiresOn)}</td>
                         <td className="comp-off-credit-column">
                           {row.credit
                             ? `${formatCompOffDays(row.credit.amount)} / ${formatCompOffDays(row.credit.used)}`
