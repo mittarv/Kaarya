@@ -54108,6 +54108,7 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   .workspace.is-sidebar-collapsed .workspace-nav-children {
     display: none !important;
   }
+}
 
 /* Attendance punch history: keep the summary and table inside the dialog. */
 .guide-modal.att-punch-history-modal {
