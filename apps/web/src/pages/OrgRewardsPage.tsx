@@ -71,7 +71,13 @@ export function RewardPersonChip({
   );
 }
 
-export function NoWinnersEmpty({ message, awardIcon = false }: { message: string; awardIcon?: boolean }) {
+export function NoWinnersEmpty({
+  message,
+  awardIcon = false,
+}: {
+  message: string;
+  awardIcon?: boolean;
+}) {
   return (
     <div className="rr-no-winners-empty" role="status">
       <img src="/rewards-no-winners.svg" alt="" width="181" height="92" />
@@ -208,7 +214,10 @@ function AnnouncementCycleCard({
   announcedAt: string | null;
 }) {
   return (
-    <section className="rr-card rr-cycle-card rr-cycle-announced" aria-labelledby="rr-current-title">
+    <section
+      className="rr-card rr-cycle-card rr-cycle-announced"
+      aria-labelledby="rr-current-title"
+    >
       <div className="rr-cycle-intro">
         <div className="rr-cycle-copy">
           <p className="rr-cycle-status is-announced">
@@ -329,9 +338,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
   return (
     <div className="rr-page">
       <RewardsHeader
-        showNominate={Boolean(
-          current?.cycle.phase === "nomination" && data.eligible,
-        )}
+        showNominate={Boolean(current?.cycle.phase === "nomination" && data.eligible)}
         onNominate={() => setNominateOpen(true)}
       />
 
@@ -405,7 +412,10 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
                 matchTrigger
                 value={String(data.year)}
                 onChange={(value) => setQuery({ year: value })}
-                options={data.years.map((value) => ({ value: String(value), label: String(value) }))}
+                options={data.years.map((value) => ({
+                  value: String(value),
+                  label: String(value),
+                }))}
               />
             </label>
           </div>
@@ -826,7 +836,9 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
           ? month.winners
           : month.winners.filter((winner) => winner.awardType === awardFilter),
     }))
-    .filter((month) => month.winners.length > 0 || (awardFilter === "all" && month.endedWithoutWinners));
+    .filter(
+      (month) => month.winners.length > 0 || (awardFilter === "all" && month.endedWithoutWinners),
+    );
   return (
     <div className="rr-winners-content">
       <div
