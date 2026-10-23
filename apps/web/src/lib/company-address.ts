@@ -45,7 +45,9 @@ export const applyRegisteredOfficeMirrors = (
   registeredOffice: AddressForm,
   current: { headquarters: AddressForm; corporate: AddressForm },
   sameAs: { headquarters: boolean; corporate: boolean },
+  useForBoth: boolean = false,
 ) => ({
-  headquarters: sameAs.headquarters ? copyAddress(registeredOffice) : current.headquarters,
-  corporate: sameAs.corporate ? copyAddress(registeredOffice) : current.corporate,
+  headquarters:
+    useForBoth || sameAs.headquarters ? copyAddress(registeredOffice) : current.headquarters,
+  corporate: useForBoth || sameAs.corporate ? copyAddress(registeredOffice) : current.corporate,
 });

@@ -9,6 +9,7 @@ import { personName, withNote } from "./format.js";
 
 export type EmployeeDocumentNotice = {
   id: string;
+  createdAt: Date;
   organizationId: string;
   membershipId: string;
   title: string;
@@ -52,7 +53,7 @@ export const notifyDocumentUploaded = (doc: EmployeeDocumentNotice, actor: Actor
     await notifySafely({
       organizationId: doc.organizationId,
       type: "document.uploaded",
-      eventKey: `document.uploaded:${doc.id}`,
+      eventKey: `document.uploaded:${doc.id}:${doc.createdAt.getTime()}`,
       actorMembershipId: actor.membershipId,
       entityType: "employee_document",
       entityId: doc.id,
@@ -105,7 +106,7 @@ export const notifyDocumentDecision = (
     await notifySafely({
       organizationId: doc.organizationId,
       type: `document.${decision}`,
-      eventKey: `document.${decision}:${doc.id}`,
+      eventKey: `document.${decision}:${doc.id}:${doc.createdAt.getTime()}`,
       actorMembershipId: actor.membershipId,
       entityType: "employee_document",
       entityId: doc.id,

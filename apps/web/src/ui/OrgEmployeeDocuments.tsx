@@ -502,7 +502,7 @@ export default function OrgEmployeeDocuments({
                     {canPreview(existing.mimeType) ? (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
+                        className="btn btn-ghost btn-sm view-action"
                         onClick={() => void onPreview(existing)}
                       >
                         <Eye size={14} /> View
@@ -716,7 +716,7 @@ export default function OrgEmployeeDocuments({
                     {canPreview(row.mimeType) ? (
                       <button
                         type="button"
-                        className="text-btn"
+                        className="text-btn view-action"
                         onClick={() => void onPreview(row)}
                         title="View document"
                       >

@@ -169,7 +169,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
   const openCycle = list?.cycles.find((row) => row.phase !== "announced") ?? null;
   const cycleOptions = (list?.cycles ?? []).map((row) => ({
     value: row.id,
-    label: `${row.label} · ${PHASE_LABELS[row.phase]}`,
+    label:
+      row.phase === "announced"
+        ? `${row.label} · Winners announced`
+        : `${row.label} · ${PHASE_LABELS[row.phase]}`,
   }));
   const reviewNominee = detail?.nominees.find((row) => row.membershipId === reviewing) ?? null;
 
@@ -197,13 +200,17 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
 
       {list?.cycles.length ? (
         <div className="rr-admin-toolbar">
-          <div className="segmented" role="tablist" aria-label="Rewards views">
+          <div
+            className="people-tabs-row rr-admin-view-toggle"
+            role="tablist"
+            aria-label="Rewards views"
+          >
             <button
               type="button"
               role="tab"
               aria-selected={activeView === "dashboard"}
               aria-controls="rr-admin-view-panel"
-              className={activeView === "dashboard" ? "active" : ""}
+              className={`people-tab-pill${activeView === "dashboard" ? " is-active" : ""}`}
               onClick={() => setActiveView("dashboard")}
             >
               Rewards Dashboard
@@ -213,7 +220,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
               role="tab"
               aria-selected={activeView === "review"}
               aria-controls="rr-admin-view-panel"
-              className={activeView === "review" ? "active" : ""}
+              className={`people-tab-pill${activeView === "review" ? " is-active" : ""}`}
               onClick={() => setActiveView("review")}
             >
               Review Nominations
@@ -355,7 +362,14 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                 </section>
               </div>
 
-              {results ? <ResultsPanel results={results} /> : null}
+              {results ? (
+                <ResultsPanel
+                  results={results}
+                  canCorrect={canAnnounce}
+                  disabled={Boolean(busy)}
+                  onCorrect={() => setAnnouncing("correct")}
+                />
+              ) : null}
             </>
           ) : null}
           {detail && cycle && activeView === "review" ? (
@@ -660,20 +674,6 @@ function PhaseActions({
       );
     }
   }
-  if (cycle.phase === "announced" && canAnnounce && !cycle.endedWithoutWinners) {
-    actions.push(
-      <Button
-        key="correct"
-        type="button"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => onAnnounce("correct")}
-      >
-        Correct announcement
-      </Button>,
-    );
-  }
-
   return (
     <div className="rr-admin-status">
       {cycle.phase === "nomination" || cycle.phase === "review" ? (
@@ -810,12 +810,29 @@ function NomineeTable({
   );
 }
 
-function ResultsPanel({ results }: { results: AdminResults }) {
+function ResultsPanel({
+  results,
+  canCorrect,
+  disabled,
+  onCorrect,
+}: {
+  results: AdminResults;
+  canCorrect: boolean;
+  disabled: boolean;
+  onCorrect: () => void;
+}) {
   return (
     <section className="rr-card">
       <div className="rr-results-heading">
-        <h3 className="rr-section-title">Results</h3>
-        <p>{results.cycle.label}</p>
+        <div className="rr-results-title">
+          <h3 className="rr-section-title">Results</h3>
+          <p>{results.cycle.label}</p>
+        </div>
+        {canCorrect && results.cycle.phase === "announced" && !results.cycle.endedWithoutWinners ? (
+          <Button type="button" disabled={disabled} onClick={onCorrect}>
+            Correct announcement
+          </Button>
+        ) : null}
       </div>
       <p className="rr-muted">Only people with access to this page can see vote counts.</p>
       <div className="rr-results">
@@ -1150,6 +1167,8 @@ function GroupCitationDrawer({
         }
         busy={busy}
         submitLabel={editable ? "Save group citation" : "Close"}
+        hideCancel={!editable}
+        hideCloseButton={!editable}
         className="rr-review"
         onClose={() => (busy ? undefined : onClose())}
         onSubmit={editable ? save : onClose}
