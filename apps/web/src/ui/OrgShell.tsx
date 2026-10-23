@@ -431,6 +431,8 @@ export default function OrgShell({
   const CollapseGlyph = sidebarCollapsed ? ChevronRight : ChevronLeft;
 
   const toggleSidebar = () => {
+    clearHoverTimer();
+    setHoverGroup(null);
     setSidebarCollapsed((current) => {
       const next = !current;
       localStorage.setItem("hrms_sidebar_collapsed", next ? "1" : "0");
@@ -450,6 +452,7 @@ export default function OrgShell({
         title={item.name}
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
+          clearHoverTimer();
           if (groupId) setNavFocus(groupId);
           setOpenGroups({});
           setHoverGroup(null);
@@ -507,6 +510,7 @@ export default function OrgShell({
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
+      clearHoverTimer();
       setOpenGroups({});
       setHoverGroup(null);
     };
@@ -543,18 +547,25 @@ export default function OrgShell({
         }`}
         onMouseEnter={(event) => {
           if (!hoverNav()) return;
-          const rect = event.currentTarget.getBoundingClientRect();
+          const nest = event.currentTarget;
           clearHoverTimer();
           hoverTimer.current = window.setTimeout(() => {
+            const rect = nest.getBoundingClientRect();
             setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
             setHoverGroup(item.id);
             setOpenGroups({});
-          }, 140);
+            hoverTimer.current = null;
+          }, 180);
         }}
         onMouseLeave={() => {
           if (!hoverNav()) return;
           clearHoverTimer();
-          setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+          // Keep the current flyout alive while the pointer crosses the gap to
+          // another collapsed group. Its mouse-enter handler cancels this timer.
+          hoverTimer.current = window.setTimeout(() => {
+            setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+            hoverTimer.current = null;
+          }, 180);
         }}
       >
         <button

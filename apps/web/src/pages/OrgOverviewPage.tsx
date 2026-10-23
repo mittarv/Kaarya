@@ -176,10 +176,8 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       void loadSetup();
     };
     window.addEventListener(ORG_DATA_EVENT, refresh);
-    window.addEventListener("focus", refresh);
     return () => {
       window.removeEventListener(ORG_DATA_EVENT, refresh);
-      window.removeEventListener("focus", refresh);
     };
   }, [load, loadSetup]);
 
