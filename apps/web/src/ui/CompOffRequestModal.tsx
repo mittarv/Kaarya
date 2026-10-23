@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { createPortal } from "react-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { claimableWindow } from "../lib/comp-off";
@@ -112,10 +113,10 @@ export default function CompOffRequestModal({
     }
   };
 
-  return (
+  return createPortal(
     <div className="att-modal-overlay" role="presentation">
       <form
-        className="att-modal-card"
+        className="att-modal-card comp-off-request-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="comp-off-request-title"
@@ -126,7 +127,7 @@ export default function CompOffRequestModal({
       >
         <div className="att-modal-header">
           <div>
-            <h3 id="comp-off-request-title">Request comp off</h3>
+            <h3 id="comp-off-request-title">Request Comp Off</h3>
           </div>
           <button
             type="button"
@@ -248,6 +249,7 @@ export default function CompOffRequestModal({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
