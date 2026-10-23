@@ -588,63 +588,6 @@ function RewardsHeader({
   );
 }
 
-function RecentWinnersPanel({
-  data,
-  onViewAll,
-}: {
-  data: MyRewardsDashboard;
-  onViewAll: () => void;
-}) {
-  const latest = [...data.winners]
-    .filter((month) => month.winners.length > 0)
-    .toSorted(
-      (a, b) =>
-        b.cycle.periodYear * 12 +
-        b.cycle.periodMonth -
-        (a.cycle.periodYear * 12 + a.cycle.periodMonth),
-    )[0];
-
-  return (
-    <section className="rr-card rr-overview-panel rr-overview-winners">
-      <div className="rr-overview-panel-heading">
-        <div>
-          <p className="rr-kicker">Recognition</p>
-          <h2>Past winners</h2>
-        </div>
-        {latest ? (
-          <button
-            type="button"
-            className="overview-view-all rr-overview-view-all"
-            onClick={onViewAll}
-          >
-            View all
-          </button>
-        ) : null}
-      </div>
-      {latest ? (
-        <div className="rr-announced-winners">
-          {latest.winners.map((winner) => (
-            <article className="rr-announced-winner" key={winner.id}>
-              <div>
-                <strong>{latest.cycle.label}</strong>
-                <RewardPersonChip person={winner.person} size="md" />
-                <span className={`rr-award is-${winner.awardType}`}>
-                  <Award size={13} aria-hidden /> {AWARD_LABELS[winner.awardType]}
-                </span>
-              </div>
-              <span className="rr-winner-votes">
-                {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
-              </span>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <NoWinnersEmpty message="No past winners to display." />
-      )}
-    </section>
-  );
-}
-
 function CurrentCycleCard({
   current,
   eligible,
