@@ -36,6 +36,7 @@ import { godPath, GOD_MODE_LOGIN_PATH } from "@/lib/paths";
 import { shouldRedirectFirstVisitToSuperadmin } from "@/lib/first-run";
 import { decideOrgSlugRoute } from "@/lib/org-slug-route";
 import { initTheme } from "@/lib/theme";
+import LoadingMark from "@/ui/LoadingMark";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import InvitePage from "@/pages/InvitePage";
 import LoginPage from "@/pages/LoginPage";
@@ -93,7 +94,26 @@ function SuperadminHandoff() {
   }
 
   return (
-    <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+    <div
+      className="boot-screen is-loading"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 9999,
+        minHeight: "100svh",
+        display: "grid",
+        placeItems: "center",
+        placeContent: "center",
+        textAlign: "center",
+        gap: "0.8rem",
+        padding: "1.5rem",
+        boxSizing: "border-box",
+        background: "var(--bg, #f7f8fc)",
+      }}
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
       <TypingLoader decorative />
       <p>Opening platform Superadmin…</p>
     </div>
@@ -324,7 +344,7 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
   }, [platformEnterToken, orgSlug, searchParams, setSearchParams]);
 
   if (platformEnterState === "exchanging") {
-    return <TypingLoader label="Opening entity as Organization Superadmin…" />;
+    return <LoadingMark label="Opening entity as Organization Superadmin…" fullPage showText />;
   }
   if (platformEnterState === "failed") {
     return (

@@ -1038,7 +1038,7 @@ function DateDialogModal({
                 new Date(Date.now() + MAX_PHASE_DAYS * 24 * 60 * 60 * 1000),
               ).slice(0, 10)}
               onChange={(event) =>
-                setValue(`${event.target.value}T${value.slice(11, 16) || "18:00"}`)
+                setValue(`${event.target.value}T${value.slice(11, 16) || "17:00"}`)
               }
               required
             />
@@ -1053,21 +1053,6 @@ function DateDialogModal({
             <input
               type="time"
               value={value.slice(11, 16)}
-              min={
-                value.slice(0, 10) === toLocalInputValue(new Date()).slice(0, 10)
-                  ? toLocalInputValue(new Date()).slice(11, 16)
-                  : undefined
-              }
-              max={
-                value.slice(0, 10) ===
-                toLocalInputValue(
-                  new Date(Date.now() + MAX_PHASE_DAYS * 24 * 60 * 60 * 1000),
-                ).slice(0, 10)
-                  ? toLocalInputValue(
-                      new Date(Date.now() + MAX_PHASE_DAYS * 24 * 60 * 60 * 1000),
-                    ).slice(11, 16)
-                  : undefined
-              }
               onChange={(event) => setValue(`${value.slice(0, 10)}T${event.target.value}`)}
               required
             />
