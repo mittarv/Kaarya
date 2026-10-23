@@ -226,6 +226,7 @@ export default function OrgMyAttendancePage({
     status: "",
     shiftTypeId: "",
   });
+  const [dateRangeDraft, setDateRangeDraft] = useState({ from: "", to: "" });
   const [initialDone, setInitialDone] = useState(false);
   const initialDoneRef = useRef(false);
   const bootedRef = useRef({ calendar: false, today: false, history: false, shift: false });
@@ -1007,8 +1008,8 @@ export default function OrgMyAttendancePage({
                   <input
                     type="date"
                     className="att-filter-pill-date"
-                    value={filters.from}
-                    onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                    value={dateRangeDraft.from}
+                    onChange={(e) => setDateRangeDraft((c) => ({ ...c, from: e.target.value }))}
                     aria-label="From"
                   />
                 </div>
@@ -1018,11 +1019,28 @@ export default function OrgMyAttendancePage({
                   <input
                     type="date"
                     className="att-filter-pill-date"
-                    value={filters.to}
-                    onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                    value={dateRangeDraft.to}
+                    onChange={(e) => setDateRangeDraft((c) => ({ ...c, to: e.target.value }))}
                     aria-label="To"
                   />
                 </div>
+
+                <button
+                  type="button"
+                  className="att-filter-apply"
+                  onClick={() =>
+                    setFilters((current) => ({
+                      ...current,
+                      from: dateRangeDraft.from,
+                      to: dateRangeDraft.to,
+                    }))
+                  }
+                  disabled={
+                    dateRangeDraft.from === filters.from && dateRangeDraft.to === filters.to
+                  }
+                >
+                  Apply
+                </button>
 
                 <select
                   className="att-filter-dropdown"

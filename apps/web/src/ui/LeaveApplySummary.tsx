@@ -55,11 +55,16 @@ export default function LeaveApplySummary({
       ) : loading ? (
         <p className="la-apply-summary-balance">Checking your balance and the leave rules…</p>
       ) : null}
-      {issues.map((issue) => (
-        <p key={issue} className="la-apply-summary-issue">
-          {issue}
-        </p>
-      ))}
+      {issues.map((issue) => {
+        const isNoWorkingDayIssue = issue.startsWith("You cannot apply this leave on ");
+        return (
+          <p key={issue} className="la-apply-summary-issue">
+            {isNoWorkingDayIssue
+              ? "This range has no working days. Choose a working day to continue."
+              : issue}
+          </p>
+        );
+      })}
     </div>
   );
 }
