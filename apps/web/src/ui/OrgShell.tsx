@@ -389,7 +389,7 @@ export default function OrgShell({
   const [navFocus, setNavFocus] = useState<string | null>(null);
   const [hoverGroup, setHoverGroup] = useState<string | null>(null);
   const [flyoutBox, setFlyoutBox] = useState({ top: 0, left: 0 });
-  const hoverTimer = useRef<number | null>(null);
+  const hoverCloseTimer = useRef<number | null>(null);
 
   useEffect(() => {
     // const onTheme = () => setThemePref(readThemePreference());
@@ -431,6 +431,7 @@ export default function OrgShell({
   const CollapseGlyph = sidebarCollapsed ? ChevronRight : ChevronLeft;
 
   const toggleSidebar = () => {
+    setHoverGroup(null);
     setSidebarCollapsed((current) => {
       const next = !current;
       localStorage.setItem("hrms_sidebar_collapsed", next ? "1" : "0");
@@ -525,14 +526,19 @@ export default function OrgShell({
 
   const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
 
-  const clearHoverTimer = () => {
-    if (hoverTimer.current !== null) {
-      window.clearTimeout(hoverTimer.current);
-      hoverTimer.current = null;
+  const clearHoverCloseTimer = () => {
+    if (hoverCloseTimer.current !== null) {
+      window.clearTimeout(hoverCloseTimer.current);
+      hoverCloseTimer.current = null;
     }
   };
 
-  useEffect(() => () => clearHoverTimer(), []);
+  useEffect(
+    () => () => {
+      clearHoverCloseTimer();
+    },
+    [],
+  );
 
   const renderItem = (
     item: NavItem,
@@ -540,7 +546,7 @@ export default function OrgShell({
     blockId: NavBlock["id"] = "employee",
   ): ReactNode => {
     if (item.kind === "link") return renderLink(item, groupId, blockId);
-    const open = Boolean(openGroups[item.id]);
+    const open = !sidebarCollapsed && Boolean(openGroups[item.id]);
     const current = groupIsCurrent(item);
     const hovering = hoverGroup === item.id;
     const Icon = iconFor(item.id);
@@ -552,36 +558,38 @@ export default function OrgShell({
         }`}
         onMouseEnter={(event) => {
           if (!hoverNav() || !sidebarCollapsed) return;
+          clearHoverCloseTimer();
           const rect = event.currentTarget.getBoundingClientRect();
-          clearHoverTimer();
-          hoverTimer.current = window.setTimeout(() => {
-            setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
-            setHoverGroup(item.id);
-          }, 140);
+          setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+          setHoverGroup(item.id);
         }}
         onMouseLeave={() => {
           if (!hoverNav() || !sidebarCollapsed) return;
-          clearHoverTimer();
-          setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
-          setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
+          clearHoverCloseTimer();
+          hoverCloseTimer.current = window.setTimeout(() => {
+            setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+            hoverCloseTimer.current = null;
+          }, 120);
         }}
       >
         <button
           type="button"
           className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
-            open || current || hovering ? " is-open" : ""
+            open || (!sidebarCollapsed && current) || hovering ? " is-open" : ""
           }`}
           aria-expanded={hovering || open}
           aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
           onClick={(event) => {
-            clearHoverTimer();
-            setHoverGroup(null);
             const nest = event.currentTarget.closest(".workspace-nav-nest");
             if (sidebarCollapsed && nest instanceof HTMLElement) {
               const rect = nest.getBoundingClientRect();
               setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+              setOpenGroups({});
+              setHoverGroup(item.id);
+              return;
             }
+            setHoverGroup(null);
             setOpenGroups((currentGroups) => {
               if (current) return onlyThisOpen(item.id);
               const next = { ...currentGroups, [item.id]: !currentGroups[item.id] };

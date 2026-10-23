@@ -157,6 +157,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       next.add(key);
       return next;
     });
+  const markHidden = (key: string) =>
+    setRevealedFields((current) => {
+      if (!current.has(key)) return current;
+      const next = new Set(current);
+      next.delete(key);
+      return next;
+    });
   const fieldValue = (formKey: string, maskedKey?: string) => {
     if (maskedKey && fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
       return undefined;
@@ -972,6 +979,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                         markRevealed("profile.dateOfBirth");
                         set("dateOfBirth", dateInputValue(value) || value);
                       }}
+                      onHidden={() => {
+                        markHidden("profile.dateOfBirth");
+                        set("dateOfBirth", "");
+                      }}
                     >
                       {(current, editable) => (
                         <input
@@ -1029,6 +1040,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       onRevealed={(value) => {
                         markRevealed("profile.personalEmail");
                         set("personalEmail", value);
+                      }}
+                      onHidden={() => {
+                        markHidden("profile.personalEmail");
+                        set("personalEmail", "");
                       }}
                     >
                       {(current, editable) => (

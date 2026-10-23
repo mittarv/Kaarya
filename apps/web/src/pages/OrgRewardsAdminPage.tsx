@@ -41,7 +41,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
-import { RewardPersonChip, RewardStepper } from "./OrgRewardsPage";
+import { NoWinnersEmpty, RewardPersonChip, RewardStepper } from "./OrgRewardsPage";
 
 const errorText = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -281,6 +281,41 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
           {!detail && detailLoading ? <LoadingMark label="Loading month" /> : null}
           {detail && cycle && activeView === "dashboard" ? (
             <>
+              {cycle.phase === "announced" && !cycle.endedWithoutWinners ? (
+                <section className="rr-announcement-banner" aria-label="Cycle announcement">
+                  <span className="rr-announcement-icon" aria-hidden>
+                    <Trophy size={19} />
+                  </span>
+                  <div className="rr-announcement-copy">
+                    <p className="rr-kicker">
+                      Winners announced <span aria-hidden>·</span> {cycle.label}
+                    </p>
+                    <h2>{cycle.label} cycle is complete</h2>
+                    <p>
+                      {cycle.announcedAt
+                        ? `Winners were announced on ${formatDateTime(cycle.announcedAt)}.`
+                        : "The winners for this cycle have been announced."}
+                    </p>
+                  </div>
+                  <div className="rr-announcement-status">
+                    <small>{cycle.label}</small>
+                    <strong>Completed</strong>
+                    <small>Recognition results are available below.</small>
+                  </div>
+                  <Button
+                    type="button"
+                    className="rr-announcement-view-all"
+                    onClick={() =>
+                      document.getElementById("rr-admin-winners")?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      })
+                    }
+                  >
+                    View announcement
+                  </Button>
+                </section>
+              ) : null}
               <section className="rr-card rr-dashboard-progress">
                 <div className="rr-dashboard-progress-title">
                   <span>Rewards &amp; Recognition for</span>
@@ -325,7 +360,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                   ) : null}
                 </section>
 
-                <section className="rr-card rr-overview-panel rr-overview-winners">
+                <section
+                  className="rr-card rr-overview-panel rr-overview-winners"
+                  id="rr-admin-winners"
+                >
                   <div className="rr-overview-panel-heading">
                     <div>
                       <p className="rr-kicker">Recognition</p>
@@ -350,14 +388,13 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                       )}
                     </div>
                   ) : (
-                    <div className="rr-overview-empty">
-                      <Trophy size={32} aria-hidden />
-                      <p>
-                        {cycle.phase === "announced"
+                    <NoWinnersEmpty
+                      message={
+                        cycle.phase === "announced"
                           ? "No winners to display for this month."
-                          : "Winners will appear here after they are announced."}
-                      </p>
-                    </div>
+                          : "Winners will appear here after they are announced."
+                      }
+                    />
                   )}
                 </section>
               </div>
