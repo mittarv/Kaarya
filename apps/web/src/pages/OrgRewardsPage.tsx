@@ -72,12 +72,15 @@ export function RewardPersonChip({
 export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
   const steps = phaseSteps(cycle);
   const nomination = steps[0]!;
+  const nominationState = cycle.phase === "review" ? "current" : nomination.state;
   const votingState =
-    cycle.phase === "voting"
-      ? "current"
-      : cycle.phase === "closed" || cycle.phase === "announced"
-        ? "done"
-        : "upcoming";
+    cycle.endedWithoutWinners && !cycle.votingClosedAt
+      ? "skipped"
+      : cycle.phase === "voting"
+        ? "current"
+        : (cycle.phase === "closed" || cycle.phase === "announced") && cycle.votingClosedAt
+          ? "done"
+          : "upcoming";
   const winnersState = cycle.endedWithoutWinners
     ? "skipped"
     : cycle.phase === "announced"
@@ -88,10 +91,12 @@ export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
   const milestones = [
     {
       label: "Nominations",
-      state: nomination.state,
+      state: nominationState,
       detail:
-        nomination.state === "current"
-          ? `Open until ${formatDate(cycle.nominationClosesAt)}`
+        nominationState === "current"
+          ? cycle.phase === "review"
+            ? "Under HR review"
+            : `Open until ${formatDate(cycle.nominationClosesAt)}`
           : cycle.nominationClosedAt
             ? `Closed ${formatDate(cycle.nominationClosedAt)}`
             : `Opens ${formatDate(cycle.nominationOpenedAt)}`,
@@ -102,11 +107,15 @@ export function RewardStepper({ cycle }: { cycle: RewardCycle }) {
       detail:
         votingState === "current"
           ? `Closes ${formatDate(cycle.votingClosesAt)}`
-          : cycle.votingOpenedAt
-            ? `Opened ${formatDate(cycle.votingOpenedAt)}`
-            : cycle.phase === "review"
-              ? "After HR review"
-              : "After nominations",
+          : votingState === "done" && cycle.votingClosedAt
+            ? `Closed ${formatDate(cycle.votingClosedAt)}`
+            : votingState === "skipped"
+              ? "No voting this month"
+              : cycle.votingOpenedAt
+                ? `Opened ${formatDate(cycle.votingOpenedAt)}`
+                : cycle.phase === "review"
+                  ? "After HR review"
+                  : "After nominations",
     },
     {
       label: "Winners",
