@@ -165,7 +165,7 @@ model SmtpSettings {
   username  String
   password  String
   fromEmail String
-  fromName  String   @default("Karya HRMS")
+  fromName  String   @default("Kaarya HRMS")
   secure    Boolean  @default(false)
   updatedAt DateTime @updatedAt
 
