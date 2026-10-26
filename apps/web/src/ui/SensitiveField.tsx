@@ -142,13 +142,12 @@ export default function SensitiveField({
     ) : null;
 
   const childControl = children?.(visibleValue, editable);
-  const labelledChildControl =
-    isValidElement(childControl) && childControl.type === "input"
-      ? cloneElement(childControl as ReactElement<{ id?: string; "aria-label"?: string }>, {
-          id: inputId,
-          "aria-label": label,
-        })
-      : childControl;
+  const labelledChildControl = isValidElement(childControl)
+    ? cloneElement(childControl as ReactElement<{ id?: string; "aria-label"?: string }>, {
+        id: inputId,
+        "aria-label": label,
+      })
+    : childControl;
 
   if (compact) {
     return (

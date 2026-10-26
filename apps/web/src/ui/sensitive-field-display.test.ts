@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nextMaskedOriginal, sensitiveVisibleValue } from "./sensitive-field-display.ts";
+import {
+  nextMaskedOriginal,
+  sensitiveEditSurvivesHide,
+  sensitiveVisibleValue,
+} from "./sensitive-field-display.ts";
 
 test("reveal shows the plaintext value", () => {
   const visible = sensitiveVisibleValue({
@@ -43,6 +47,12 @@ test("hide after editing still remasks instead of keeping plaintext", () => {
     }),
     "******2688",
   );
+});
+
+test("hiding keeps an edit that differs from the revealed original", () => {
+  assert.equal(sensitiveEditSurvivesHide("1992-04-03", "1990-01-15"), true);
+  assert.equal(sensitiveEditSurvivesHide("1990-01-15", "1990-01-15"), false);
+  assert.equal(sensitiveEditSurvivesHide("1992-04-03", undefined), false);
 });
 
 test("unmasked fields keep the live form value", () => {
