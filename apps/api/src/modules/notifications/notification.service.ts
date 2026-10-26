@@ -123,7 +123,7 @@ export const notify = async (input: NotifyInput) => {
         firstName: item.recipient.firstName,
         orgName: org.name,
         ctaUrl: entityUrl(org.slug, input.linkPath),
-        ctaLabel: item.content.ctaLabel ?? "Open in Karya",
+        ctaLabel: item.content.ctaLabel ?? "Open in Kaarya",
         footnote: REASON_FOOTNOTE[item.recipient.reason],
       } satisfies Prisma.InputJsonObject,
     }));

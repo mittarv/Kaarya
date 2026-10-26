@@ -64,7 +64,7 @@ const stateChoices = (countries: CountryOption[], countryValue: string) => {
 const countFilled = (form: Record<string, string>, keys: readonly string[]) =>
   keys.filter((key) => filled(form[key])).length;
 
-export default function OrgCompleteProfilePage({ orgName = "Karya" }: { orgName?: string }) {
+export default function OrgCompleteProfilePage({ orgName = "Kaarya" }: { orgName?: string }) {
   const navigate = useNavigate();
   const { showError, showSuccess } = useAppSnackbar();
   const home = userOrgPath(readUser());
