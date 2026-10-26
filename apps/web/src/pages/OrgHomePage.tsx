@@ -373,7 +373,16 @@ export default function OrgHomePage() {
       onNavigate={allowNav}
     >
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
-      {section === "my-requests" ? <OrgMyRequestsPage /> : null}
+      {section === "my-requests" ? (
+        workspace.isEmployed !== false ? (
+          <OrgMyRequestsPage />
+        ) : (
+          <OnboardAsEmployee
+            onDismiss={() => navigate(navTo(""))}
+            onOnboard={() => navigate(navTo("people"))}
+          />
+        )
+      ) : null}
       {section === "profile" ? (
         <OrgProfilePage
           roleName={workspace.access?.roleDetail?.name || workspace.role}
