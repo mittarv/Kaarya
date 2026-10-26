@@ -1765,48 +1765,26 @@ export default function OrgExitManagementPage({
           {/* Initiate Offboarding Modal */}
           {offboardModalOpen && (
             <div
+              className="offboard-initiate-overlay"
               role="dialog"
               aria-modal="true"
-              style={{
-                position: "fixed",
-                inset: 0,
-                backgroundColor: "rgba(0,0,0,0.5)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 1000,
-              }}
+              aria-labelledby="offboard-initiate-title"
             >
-              <div
-                className="card"
-                style={{
-                  width: "100%",
-                  maxWidth: "560px",
-                  maxHeight: "90vh",
-                  overflowY: "auto",
-                  margin: "1rem",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "1rem",
-                  }}
-                >
-                  <h3 style={{ margin: 0 }}>Initiate Offboarding</h3>
+              <div className="card offboard-initiate-dialog">
+                <div className="offboard-initiate-head">
+                  <h3 id="offboard-initiate-title">Initiate Offboarding</h3>
                   <button
                     type="button"
-                    style={{ background: "transparent", border: "none", cursor: "pointer" }}
+                    className="offboard-initiate-close"
                     onClick={() => setOffboardModalOpen(false)}
+                    aria-label="Close"
                   >
                     <X size={20} />
                   </button>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                  <label>
+                <div className="offboard-initiate-fields">
+                  <label className="offboard-initiate-field">
                     <FieldLabel required>Select Employee to Offboard</FieldLabel>
                     <select
                       value={offboardMembershipId}
@@ -1820,7 +1798,7 @@ export default function OrgExitManagementPage({
                     </select>
                   </label>
 
-                  <label>
+                  <label className="offboard-initiate-field">
                     <FieldLabel required>Last Working Day</FieldLabel>
                     <input
                       type="date"
@@ -1830,7 +1808,7 @@ export default function OrgExitManagementPage({
                     />
                   </label>
 
-                  <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <label className="offboard-initiate-checkbox">
                     <input
                       type="checkbox"
                       checked={offboardNoticeApplicable}
@@ -1843,7 +1821,7 @@ export default function OrgExitManagementPage({
                   {offboardFields.map((f) => {
                     const val = offboardFieldValues[f.key];
                     return (
-                      <div key={f.id}>
+                      <div key={f.id} className="offboard-initiate-field">
                         <FieldLabel required={f.required}>{f.label}</FieldLabel>
                         {f.fieldType === "textarea" ? (
                           <textarea
@@ -1875,7 +1853,7 @@ export default function OrgExitManagementPage({
                             ))}
                           </select>
                         ) : f.fieldType === "checkbox" ? (
-                          <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                          <label className="offboard-initiate-checkbox">
                             <input
                               type="checkbox"
                               checked={Boolean(val)}
@@ -1904,14 +1882,7 @@ export default function OrgExitManagementPage({
                     );
                   })}
 
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "flex-end",
-                      gap: "0.5rem",
-                      marginTop: "1rem",
-                    }}
-                  >
+                  <div className="offboard-initiate-actions">
                     <Button
                       type="button"
                       variant="ghost"
