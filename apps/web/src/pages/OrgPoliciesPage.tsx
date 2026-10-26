@@ -130,68 +130,158 @@ const downloadHolidayCalendar = (
   }>,
   year: string,
 ) => {
-  const pdfEscape = (value: string) =>
-    value
-      .normalize("NFKD")
-      .replace(/[^\x20-\x7e]/g, "")
-      .replace(/([\\()])/g, "\\$1");
-  const lines = [
-    `Holiday Calendar${year ? ` - ${year}` : ""}`,
-    "",
-    "Date                 Holiday                         Type                  Calendar",
-    "--------------------------------------------------------------------------------",
-    ...holidays.map((holiday) => {
-      const date = holidayDateParts(holiday.date);
-      const { typeLabel } = holidayTypeMeta(holiday.holidayType);
-      return (
-        `${date.day} ${date.month} ${date.year}`.padEnd(21) +
-        holiday.name.slice(0, 31).padEnd(32) +
-        typeLabel.padEnd(22) +
-        (holiday.calendarName || "Holiday calendar")
-      );
-    }),
-  ];
-  const pageLines: string[][] = [];
-  for (let i = 0; i < lines.length; i += 48) pageLines.push(lines.slice(i, i + 48));
-  if (!pageLines.length)
-    pageLines.push([`Holiday Calendar${year ? ` - ${year}` : ""}`, "No holidays found."]);
-  const objects: string[] = [];
-  const pageRefs = pageLines.map((_, index) => `${4 + index * 2} 0 R`).join(" ");
-  objects.push("<< /Type /Catalog /Pages 2 0 R >>");
-  objects.push(`<< /Type /Pages /Kids [${pageRefs}] /Count ${pageLines.length} >>`);
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-  pageLines.forEach((page, index) => {
-    const pageId = 4 + index * 2;
-    const contentId = pageId + 1;
-    const content = [
-      "BT",
-      "/F1 10 Tf",
-      "50 790 Td",
-      "14 TL",
-      ...page.map((line) => `(${pdfEscape(line)}) Tj T*`),
-      "ET",
-    ].join("\n");
-    objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`,
+  const pageWidth = 1275;
+  const pageHeight = 1650;
+  const margin = 70;
+  const columns = [margin, 205, 605, 850, pageWidth - margin];
+  const pages: HTMLCanvasElement[] = [];
+  let canvas = document.createElement("canvas");
+  let context = canvas.getContext("2d")!;
+  let cursorY = 0;
+
+  const startPage = () => {
+    canvas = document.createElement("canvas");
+    canvas.width = pageWidth;
+    canvas.height = pageHeight;
+    const pageContext = canvas.getContext("2d");
+    if (!pageContext) throw new Error("Could not prepare the holiday calendar PDF.");
+    context = pageContext;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, pageWidth, pageHeight);
+    context.fillStyle = "#101828";
+    context.font = "700 32px system-ui, Arial, sans-serif";
+    context.fillText(`Holiday Calendar${year ? ` · ${year}` : ""}`, margin, 80);
+    context.fillStyle = "#667085";
+    context.font = "18px system-ui, Arial, sans-serif";
+    context.fillText(`${holidays.length} holiday${holidays.length === 1 ? "" : "s"}`, margin, 115);
+    cursorY = 160;
+    context.fillStyle = "#f3f5fa";
+    context.fillRect(margin, cursorY, pageWidth - margin * 2, 54);
+    context.fillStyle = "#27324b";
+    context.font = "600 18px system-ui, Arial, sans-serif";
+    ["Date", "Holiday", "Type", "Calendar"].forEach((label, index) => {
+      context.fillText(label, columns[index] + 12, cursorY + 34);
+    });
+    cursorY += 54;
+    pages.push(canvas);
+  };
+
+  const wrapText = (value: string, width: number) => {
+    const words = value.trim().split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let line = "";
+    for (const word of words) {
+      if (context.measureText(word).width > width) {
+        if (line) lines.push(line);
+        line = "";
+        let segment = "";
+        for (const character of word) {
+          if (segment && context.measureText(segment + character).width > width) {
+            lines.push(segment);
+            segment = character;
+          } else segment += character;
+        }
+        line = segment;
+        continue;
+      }
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && context.measureText(candidate).width > width) {
+        lines.push(line);
+        line = word;
+      } else line = candidate;
+    }
+    if (line) lines.push(line);
+    return lines.length ? lines : [""];
+  };
+
+  startPage();
+  context.font = "16px system-ui, Arial, sans-serif";
+  if (holidays.length === 0) {
+    context.fillStyle = "#475467";
+    context.fillText("No holidays match the selected filters.", margin + 12, cursorY + 36);
+  }
+  for (const holiday of holidays) {
+    const date = holidayDateParts(holiday.date);
+    const { typeLabel } = holidayTypeMeta(holiday.holidayType);
+    const values = [
+      `${date.day} ${date.month} ${date.year}`,
+      holiday.name,
+      typeLabel,
+      holiday.calendarName || "Holiday calendar",
+    ];
+    const wrapped = values.map((value, index) =>
+      wrapText(value, columns[index + 1] - columns[index] - 24),
     );
-    objects.push(
-      `<< /Length ${new TextEncoder().encode(content).length} >>\nstream\n${content}\nendstream`,
+    const rowHeight = Math.max(54, ...wrapped.map((lines) => lines.length * 24 + 24));
+    if (cursorY + rowHeight > pageHeight - margin) {
+      startPage();
+      context.font = "16px system-ui, Arial, sans-serif";
+    }
+    context.strokeStyle = "#e4e7ec";
+    context.beginPath();
+    context.moveTo(margin, cursorY + rowHeight);
+    context.lineTo(pageWidth - margin, cursorY + rowHeight);
+    context.stroke();
+    context.fillStyle = "#1d2939";
+    values.forEach((_, index) => {
+      wrapped[index].forEach((line, lineIndex) => {
+        context.fillText(line, columns[index] + 12, cursorY + 31 + lineIndex * 24);
+      });
+    });
+    cursorY += rowHeight;
+  }
+
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  const appendText = (value: string) => {
+    const bytes = encoder.encode(value);
+    chunks.push(bytes);
+    byteLength += bytes.length;
+  };
+  const appendBytes = (value: Uint8Array) => {
+    chunks.push(value);
+    byteLength += value.length;
+  };
+  const objectOffsets: number[] = [0];
+  appendText("%PDF-1.4\n");
+  const objectCount = 2 + pages.length * 3;
+  const pageRefs = pages.map((_, index) => `${3 + index * 3} 0 R`).join(" ");
+  objectOffsets[1] = byteLength;
+  appendText("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  objectOffsets[2] = byteLength;
+  appendText(`2 0 obj\n<< /Type /Pages /Kids [${pageRefs}] /Count ${pages.length} >>\nendobj\n`);
+  pages.forEach((page, index) => {
+    const pageId = 3 + index * 3;
+    const imageId = pageId + 1;
+    const contentId = pageId + 2;
+    const base64 = page.toDataURL("image/jpeg", 0.94).split(",")[1] || "";
+    const imageBytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    const content = "q\n612 0 0 792 0 0 cm\n/Im0 Do\nQ";
+    objectOffsets[pageId] = byteLength;
+    appendText(
+      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`,
+    );
+    objectOffsets[imageId] = byteLength;
+    appendText(
+      `${imageId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pageWidth} /Height ${pageHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imageBytes.length} >>\nstream\n`,
+    );
+    appendBytes(imageBytes);
+    appendText("\nendstream\nendobj\n");
+    objectOffsets[contentId] = byteLength;
+    appendText(
+      `${contentId} 0 obj\n<< /Length ${encoder.encode(content).length} >>\nstream\n${content}\nendstream\nendobj\n`,
     );
   });
-  let pdf = "%PDF-1.4\n";
-  const offsets = [0];
-  objects.forEach((object, index) => {
-    offsets.push(new TextEncoder().encode(pdf).length);
-    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
-  });
-  const xrefOffset = new TextEncoder().encode(pdf).length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets
-    .slice(1)
-    .map((offset) => `${String(offset).padStart(10, "0")} 00000 n `)
-    .join(
-      "\n",
-    )}\ntrailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-  const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
+  const xrefOffset = byteLength;
+  appendText(`xref\n0 ${objectCount + 1}\n0000000000 65535 f \n`);
+  for (let id = 1; id <= objectCount; id += 1) {
+    appendText(`${String(objectOffsets[id]).padStart(10, "0")} 00000 n \n`);
+  }
+  appendText(
+    `trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`,
+  );
+  const url = URL.createObjectURL(new Blob(chunks as BlobPart[], { type: "application/pdf" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = `holidays-${year || "all-years"}.pdf`;
@@ -848,14 +938,7 @@ export default function OrgPoliciesPage({
                 <Button
                   type="button"
                   className="hol-download-button"
-                  onClick={() =>
-                    downloadHolidayCalendar(
-                      flatEmployeeHolidaysAll.filter(
-                        (holiday) => !holidayYear || holiday.date.startsWith(holidayYear),
-                      ),
-                      holidayYear,
-                    )
-                  }
+                  onClick={() => downloadHolidayCalendar(flatEmployeeHolidays, holidayYear)}
                 >
                   <Download size={15} aria-hidden />
                   Download PDF

@@ -30,6 +30,7 @@ export const parseReceiptUploads = (
   let tooLarge = false;
   let tooMany = false;
   let rejected = false;
+  let parserErrored = false;
   busboy.on("filesLimit", () => {
     tooMany = true;
   });
@@ -55,10 +56,14 @@ export const parseReceiptUploads = (
       }
     });
   });
-  busboy.on("error", () =>
-    res.status(400).json({ success: false, message: "Could not read receipt upload." }),
-  );
+  busboy.on("error", () => {
+    parserErrored = true;
+    if (!res.headersSent) {
+      res.status(400).json({ success: false, message: "Could not read receipt upload." });
+    }
+  });
   busboy.on("finish", () => {
+    if (parserErrored || res.headersSent) return;
     if (tooLarge) {
       res.status(400).json({ success: false, message: "Each receipt must be 5 MB or smaller." });
       return;

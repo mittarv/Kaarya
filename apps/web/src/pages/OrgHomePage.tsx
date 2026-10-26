@@ -52,6 +52,7 @@ import OrgCompanyPage from "./OrgCompanyPage";
 import OrgCompleteProfilePage from "./OrgCompleteProfilePage";
 import OrgEmployeePage from "./OrgEmployeePage";
 import OrgMySpacePage from "./OrgMySpacePage";
+import OrgMyRequestsPage from "./OrgMyRequestsPage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
@@ -88,6 +89,7 @@ const KNOWN_SECTIONS = new Set([
   "profile",
   "compensation",
   "my-reimbursement",
+  "my-requests",
   "reimbursement",
   "payslips",
   "payroll-runs",
@@ -371,6 +373,7 @@ export default function OrgHomePage() {
       onNavigate={allowNav}
     >
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
+      {section === "my-requests" ? <OrgMyRequestsPage /> : null}
       {section === "profile" ? (
         <OrgProfilePage
           roleName={workspace.access?.roleDetail?.name || workspace.role}

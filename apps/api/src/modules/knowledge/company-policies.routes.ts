@@ -315,8 +315,7 @@ router.get(
     const categoryParam = typeof req.query.category === "string" ? req.query.category.trim() : "";
     const viewParam = typeof req.query.view === "string" ? req.query.view.trim().toLowerCase() : "";
     const normalizeCategory = (value: string | null | undefined) => {
-      const normalized = value?.trim().toLowerCase() ?? "";
-      return normalized === "comapny policies" ? "company policies" : normalized;
+      return value?.trim().toLowerCase() ?? "";
     };
 
     const filtered = rawList.filter((item) => {

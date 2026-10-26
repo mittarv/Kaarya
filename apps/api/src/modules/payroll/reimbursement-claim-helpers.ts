@@ -16,6 +16,16 @@ export const claimInclude = {
   attachments: { orderBy: { createdAt: "asc" as const } },
 };
 
+export const inlineFileDisposition = (fileName: string) => {
+  const cleanName = fileName.replace(/[\u0000-\u001f\u007f]/g, "").trim() || "receipt";
+  const asciiFallback = cleanName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  const encodedName = encodeURIComponent(cleanName).replace(
+    /[!'()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`;
+};
+
 export const appendEvent = async (
   tx: Pick<typeof prisma, "reimbursementClaimEvent">,
   input: {

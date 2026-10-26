@@ -102,8 +102,12 @@ export default function PolicyDocumentModal({ document, onClose }: Props) {
             <div className="policy-document-fallback">
               <p>
                 Inline preview is not available for this file type
-                {document.fileName ? ` (${document.fileName})` : ""}. Download to open it locally.
+                {document.fileName ? ` (${document.fileName})` : ""}. Download the file to open it
+                locally.
               </p>
+              <a href={document.blobUrl} download={document.fileName || "policy-document"}>
+                Download policy document
+              </a>
             </div>
           ) : null}
         </div>

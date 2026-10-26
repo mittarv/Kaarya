@@ -206,7 +206,7 @@ const buildSidebar = (
     mySpace.push(link("rewards", "Rewards & Recognition", path("rewards")));
   }
 
-  // My Requests is temporarily hidden while this module is being revised.
+  // My Requests stays routable for saved links while its navigation item is hidden.
 
   const management: NavItem[] = [];
   if (allows(permissions, "dashboard.view")) {

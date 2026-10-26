@@ -1410,18 +1410,8 @@ export default function OrgKnowledgePage({
       policySummary.categories && policySummary.categories.length > 0
         ? policySummary.categories
         : ackSourcePolicies.map((policy) => policy.category);
-    const normalizedCategories = sourceCategories
-      .map((category) => {
-        const trimmed = category.trim();
-        if (/^comapny policies$/i.test(trimmed) || /^company policies$/i.test(trimmed)) {
-          return "Company Policies";
-        }
-        if (/^entity policies$/i.test(trimmed)) return "Entity Policies";
-        return trimmed;
-      })
-      .filter(Boolean);
     return Array.from(
-      new Set([...normalizedCategories, "Company Policies", "Entity Policies"]),
+      new Set(sourceCategories.map((category) => category.trim()).filter(Boolean)),
     ).sort((a, b) => a.localeCompare(b));
   }, [policySummary.categories, ackSourcePolicies]);
 
