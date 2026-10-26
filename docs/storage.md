@@ -62,7 +62,7 @@ Object keys mirror the local layout:
 - `orgs/{organizationId}/logo.{ext}`
 - `orgs/{organizationId}/companies/{companyId}/logo.{ext}`
 
-### Google Cloud Storage (Karya production)
+### Google Cloud Storage (Kaarya production)
 
 1. Create a bucket, for example `karya-hrms-uploads`.
 2. In GCS → **Interoperability**, create **HMAC keys** for S3-compatible access.

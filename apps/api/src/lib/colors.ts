@@ -39,7 +39,7 @@ export const COLOR_PRESETS: { id: string; name: string; values: Record<string, s
   },
   {
     id: "karya-blue",
-    name: "Karya Blue",
+    name: "Kaarya Blue",
     values: {
       primary: "#3f52ac",
       secondary: "#6574c0",
