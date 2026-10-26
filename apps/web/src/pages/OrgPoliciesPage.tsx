@@ -6,8 +6,10 @@ import {
   CalendarDays,
   CalendarOff,
   CircleCheck,
+  Download,
   ClipboardList,
   Clock3,
+  Info,
   Pencil,
   Plus,
   Search,
@@ -111,11 +113,92 @@ const holidayTypeMeta = (holidayType: string) => {
       : typeLower === "regional"
         ? "Regional"
         : isPublic
-          ? "Public"
+          ? "Public Holiday"
           : typeLower === "optional"
-            ? "Optional"
+            ? "Optional Holiday"
             : "Company";
   return { isPublic, typeLabel };
+};
+
+const downloadHolidayCalendar = (
+  holidays: Array<{
+    id: string;
+    name: string;
+    date: string;
+    holidayType: string;
+    calendarName: string;
+  }>,
+  year: string,
+) => {
+  const pdfEscape = (value: string) =>
+    value
+      .normalize("NFKD")
+      .replace(/[^\x20-\x7e]/g, "")
+      .replace(/([\\()])/g, "\\$1");
+  const lines = [
+    `Holiday Calendar${year ? ` - ${year}` : ""}`,
+    "",
+    "Date                 Holiday                         Type                  Calendar",
+    "--------------------------------------------------------------------------------",
+    ...holidays.map((holiday) => {
+      const date = holidayDateParts(holiday.date);
+      const { typeLabel } = holidayTypeMeta(holiday.holidayType);
+      return (
+        `${date.day} ${date.month} ${date.year}`.padEnd(21) +
+        holiday.name.slice(0, 31).padEnd(32) +
+        typeLabel.padEnd(22) +
+        (holiday.calendarName || "Holiday calendar")
+      );
+    }),
+  ];
+  const pageLines: string[][] = [];
+  for (let i = 0; i < lines.length; i += 48) pageLines.push(lines.slice(i, i + 48));
+  if (!pageLines.length)
+    pageLines.push([`Holiday Calendar${year ? ` - ${year}` : ""}`, "No holidays found."]);
+  const objects: string[] = [];
+  const pageRefs = pageLines.map((_, index) => `${4 + index * 2} 0 R`).join(" ");
+  objects.push("<< /Type /Catalog /Pages 2 0 R >>");
+  objects.push(`<< /Type /Pages /Kids [${pageRefs}] /Count ${pageLines.length} >>`);
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  pageLines.forEach((page, index) => {
+    const pageId = 4 + index * 2;
+    const contentId = pageId + 1;
+    const content = [
+      "BT",
+      "/F1 10 Tf",
+      "50 790 Td",
+      "14 TL",
+      ...page.map((line) => `(${pdfEscape(line)}) Tj T*`),
+      "ET",
+    ].join("\n");
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`,
+    );
+    objects.push(
+      `<< /Length ${new TextEncoder().encode(content).length} >>\nstream\n${content}\nendstream`,
+    );
+  });
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(new TextEncoder().encode(pdf).length);
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = new TextEncoder().encode(pdf).length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets
+    .slice(1)
+    .map((offset) => `${String(offset).padStart(10, "0")} 00000 n `)
+    .join(
+      "\n",
+    )}\ntrailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `holidays-${year || "all-years"}.pdf`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 };
 
 const holidayDateParts = (isoDate: string) => {
@@ -136,7 +219,9 @@ const allowanceLabel = (row: LeaveType) =>
     ? `Comp off (valid ${row.compOffValidityDays ?? 90} days)`
     : row.annualAllowance > 0
       ? `${row.annualAllowance} days`
-      : "—";
+      : !row.paid
+        ? "0 days"
+        : "—";
 
 const carryForwardLabel = (row: LeaveType) => {
   if (!row.carryForward) return "No";
@@ -711,7 +796,24 @@ export default function OrgPoliciesPage({
         <section className="hol-page" aria-label="Holidays">
           <header className="hol-toolbar">
             <div className="hol-toolbar-copy">
-              <h1>Holidays</h1>
+              <div className="hol-title-row">
+                <h1>Holidays</h1>
+                <details className="hol-help">
+                  <summary aria-label="Holiday type information" title="Holiday type information">
+                    <Info size={15} aria-hidden />
+                  </summary>
+                  <div className="hol-help-popover">
+                    <strong>Holiday types</strong>
+                    <p>
+                      <b>Public Holiday:</b> A day observed as a holiday across the organization.
+                    </p>
+                    <p>
+                      <b>Optional Holiday:</b> An eligible day employees may choose to observe,
+                      subject to the organization’s policy.
+                    </p>
+                  </div>
+                </details>
+              </div>
               <p>
                 {loading
                   ? "Loading the calendar for this entity."
@@ -728,7 +830,7 @@ export default function OrgPoliciesPage({
                   <Search size={15} className="hol-search-icon" aria-hidden />
                   <input
                     type="search"
-                    placeholder="Search holidays"
+                    placeholder="Search holidays…"
                     value={holidaySearch}
                     onChange={(e) => setHolidaySearch(e.target.value)}
                     className="hol-search-input"
@@ -743,6 +845,21 @@ export default function OrgPoliciesPage({
                   onChange={setHolidayYear}
                   options={availableHolidayYears.map((y) => ({ value: y, label: y }))}
                 />
+                <Button
+                  type="button"
+                  className="hol-download-button"
+                  onClick={() =>
+                    downloadHolidayCalendar(
+                      flatEmployeeHolidaysAll.filter(
+                        (holiday) => !holidayYear || holiday.date.startsWith(holidayYear),
+                      ),
+                      holidayYear,
+                    )
+                  }
+                >
+                  <Download size={15} aria-hidden />
+                  Download PDF
+                </Button>
               </div>
             ) : null}
           </header>

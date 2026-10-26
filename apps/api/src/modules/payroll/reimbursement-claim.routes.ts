@@ -282,6 +282,43 @@ router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
   }
 });
 
+router.get("/:id/receipts/:attachmentId", ...anyOpsRead, async (req: AuthedRequest, res) => {
+  const claim = await prisma.reimbursementClaim.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    select: {
+      id: true,
+      membership: {
+        select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+      },
+    },
+  });
+  if (!claim) {
+    res.status(404).json({ success: false, message: "Claim not found." });
+    return;
+  }
+  if (!(await ensureOpsClaimAccessible(req, res, claim.membership))) return;
+  const attachment = await prisma.reimbursementClaimAttachment.findFirst({
+    where: { id: paramId(req.params.attachmentId), claimId: claim.id },
+  });
+  if (!attachment) {
+    res.status(404).json({ success: false, message: "Receipt not found." });
+    return;
+  }
+  try {
+    const blob = await getBlobStorage().getObject(
+      reimbursementReceiptObjectKey(req.organizationId!, claim.id, attachment.storageKey),
+    );
+    res.setHeader("Content-Type", attachment.mimeType);
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="${attachment.fileName.replace(/"/g, "")}"`,
+    );
+    res.send(blob);
+  } catch {
+    res.status(404).json({ success: false, message: "Receipt file missing." });
+  }
+});
+
 const reviewSchema = z.object({
   action: z.enum(["approve", "partial", "reject"]),
   amountApproved: z.number().positive().optional(),

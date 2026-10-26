@@ -513,10 +513,6 @@ export default function LoginPage() {
 
             {methods?.otp ? (
               <>
-                <div className="auth-divider" role="separator">
-                  <span>OR</span>
-                </div>
-
                 <Button
                   type="button"
                   className="btn-auth-get-otp"

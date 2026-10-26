@@ -526,7 +526,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           >
             <div className="employee-progress-ring-inner">
               <span className="ring-percent">{completionPercent}%</span>
-              <span className="ring-sub">DONE</span>
             </div>
           </div>
           <div className="employee-progress-text-block">

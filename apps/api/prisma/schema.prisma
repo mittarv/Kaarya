@@ -2184,6 +2184,7 @@ model ReimbursementClaim {
   membershipId       String
   categoryId         String
   status             String    @db.VarChar(32)
+  title              String    @default("") @db.VarChar(160)
   expenseDate        DateTime  @db.Date
   description        String    @db.VarChar(1000)
   currency           String    @db.Char(3)
@@ -2210,12 +2211,28 @@ model ReimbursementClaim {
   resubmittedFrom ReimbursementClaim?       @relation("ClaimResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
   resubmissions   ReimbursementClaim[]      @relation("ClaimResubmit")
   events          ReimbursementClaimEvent[]
+  attachments     ReimbursementClaimAttachment[]
 
   @@index([entityId, status], map: "hrms_ce_reimb_claim_entity_status_idx")
   @@index([entityId, membershipId, expenseDate], map: "hrms_ce_reimb_claim_member_date_idx")
   @@index([entityId, categoryId, expenseDate], map: "hrms_ce_reimb_claim_cat_date_idx")
   @@index([membershipId, status], map: "hrms_ce_reimb_claim_member_status_idx")
   @@map("hrms_ce_reimbursement_claims")
+}
+
+model ReimbursementClaimAttachment {
+  id         String   @id @default(uuid())
+  claimId    String
+  storageKey String   @db.VarChar(191)
+  fileName   String   @db.VarChar(255)
+  mimeType   String   @db.VarChar(120)
+  fileSize   Int
+  createdAt  DateTime @default(now())
+
+  claim ReimbursementClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId, createdAt], map: "hrms_ce_reimb_attachment_claim_idx")
+  @@map("hrms_ce_reimbursement_claim_attachments")
 }
 
 model ReimbursementClaimEvent {

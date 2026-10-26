@@ -12,6 +12,7 @@ import {
 import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
 import {
   parseReceiptUpload,
+  parseReceiptUploads,
   receiptStorageKeyFor,
   type ReceiptUploadRequest,
 } from "./parse-receipt-upload.js";
@@ -31,6 +32,7 @@ const submit = [requireAuth, requirePermission("reimbursement.self.submit")] as 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
 const claimBodySchema = z.object({
+  title: z.string().trim().min(1).max(160).optional(),
   categoryId: z.string().uuid(),
   expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   description: z.string().trim().max(500),
@@ -113,6 +115,39 @@ router.get("/:id/receipt", ...view, async (req: AuthedRequest, res) => {
   }
 });
 
+router.get("/:id/receipts/:attachmentId", ...view, async (req: AuthedRequest, res) => {
+  const membershipId = requireMembership(req, res);
+  if (!membershipId) return;
+  const attachment = await prisma.reimbursementClaimAttachment.findFirst({
+    where: {
+      id: paramId(req.params.attachmentId),
+      claimId: paramId(req.params.id),
+      claim: { entityId: req.organizationId!, membershipId },
+    },
+  });
+  if (!attachment) {
+    res.status(404).json({ success: false, message: "Receipt not found." });
+    return;
+  }
+  try {
+    const blob = await getBlobStorage().getObject(
+      reimbursementReceiptObjectKey(
+        req.organizationId!,
+        paramId(req.params.id),
+        attachment.storageKey,
+      ),
+    );
+    res.setHeader("Content-Type", attachment.mimeType);
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="${attachment.fileName.replace(/"/g, "")}"`,
+    );
+    res.send(blob);
+  } catch {
+    res.status(404).json({ success: false, message: "Receipt file missing." });
+  }
+});
+
 const createOrUpdateClaim = async (
   req: AuthedRequest,
   res: Response,
@@ -133,7 +168,7 @@ const createOrUpdateClaim = async (
   if (existingId) {
     existing = await prisma.reimbursementClaim.findFirst({
       where: { id: existingId, entityId: req.organizationId!, membershipId },
-      include: { category: true },
+      include: { category: true, attachments: { select: { id: true } } },
     });
     if (!existing) {
       res.status(404).json({ success: false, message: "Claim not found." });
@@ -171,6 +206,7 @@ const createOrUpdateClaim = async (
 
   const amountClaimed = parsed.data.amountClaimed ?? decimalToNumber(existing?.amountClaimed) ?? 0;
   const description = parsed.data.description ?? existing?.description ?? "";
+  const title = parsed.data.title ?? existing?.title ?? description.slice(0, 160);
   const org = await prisma.organization.findUnique({
     where: { id: req.organizationId! },
     select: { currency: true },
@@ -215,7 +251,12 @@ const createOrUpdateClaim = async (
       category,
       amount: amountClaimed,
       monthOtherTotal: monthTotal,
-      hasReceipt: Boolean(existing?.receiptStorageKey),
+      hasReceipt:
+        Boolean(existing?.receiptStorageKey) ||
+        Boolean(
+          existing &&
+          (await prisma.reimbursementClaimAttachment.count({ where: { claimId: existing.id } })),
+        ),
     });
     if (!limit.ok) {
       res.status(400).json({ success: false, code: limit.code, message: limit.message });
@@ -255,6 +296,7 @@ const createOrUpdateClaim = async (
   const row = await prisma.$transaction(async (tx) => {
     const data = {
       categoryId,
+      title,
       expenseDate,
       description,
       currency,
@@ -461,6 +503,92 @@ router.post(
   },
 );
 
+router.post(
+  "/:id/receipts",
+  ...submit,
+  parseReceiptUploads,
+  async (req: ReceiptUploadRequest & AuthedRequest, res) => {
+    const membershipId = requireMembership(req, res);
+    if (!membershipId) return;
+    const claim = await prisma.reimbursementClaim.findFirst({
+      where: { id: paramId(req.params.id), entityId: req.organizationId!, membershipId },
+    });
+    if (!claim) {
+      res.status(404).json({ success: false, message: "Claim not found." });
+      return;
+    }
+    if (!["draft", "submitted"].includes(claim.status)) {
+      res.status(409).json({
+        success: false,
+        message: "Receipts can only be attached to draft/submitted claims.",
+      });
+      return;
+    }
+    const uploads = req.receiptUploads ?? [];
+    const storage = getBlobStorage();
+    const records = await Promise.all(
+      uploads.map(async (upload) => {
+        const storageKey = receiptStorageKeyFor(upload.fileName);
+        await storage.putObject(
+          reimbursementReceiptObjectKey(req.organizationId!, claim.id, storageKey),
+          upload.buffer,
+          upload.mime,
+        );
+        return {
+          claimId: claim.id,
+          storageKey,
+          fileName: upload.fileName,
+          mimeType: upload.mime,
+          fileSize: upload.buffer.length,
+        };
+      }),
+    );
+    await prisma.reimbursementClaimAttachment.createMany({ data: records });
+    const updated = await prisma.reimbursementClaim.findUnique({
+      where: { id: claim.id },
+      include: claimInclude,
+    });
+    if (!updated) {
+      res.status(404).json({ success: false, message: "Claim not found." });
+      return;
+    }
+    await appendEvent(prisma, {
+      claimId: claim.id,
+      actorUserId: req.user!.id,
+      action: "receipt_upload",
+      fromStatus: claim.status,
+      toStatus: claim.status,
+    });
+    res.json({ success: true, data: serializeReimbursementClaim(updated) });
+  },
+);
+
+router.get("/:id/receipts/:attachmentId", ...view, async (req: AuthedRequest, res) => {
+  const membershipId = requireMembership(req, res);
+  if (!membershipId) return;
+  const row = await prisma.reimbursementClaimAttachment.findFirst({
+    where: {
+      id: paramId(req.params.attachmentId),
+      claimId: paramId(req.params.id),
+      claim: { entityId: req.organizationId!, membershipId },
+    },
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Receipt not found." });
+    return;
+  }
+  try {
+    const blob = await getBlobStorage().getObject(
+      reimbursementReceiptObjectKey(req.organizationId!, paramId(req.params.id), row.storageKey),
+    );
+    res.setHeader("Content-Type", row.mimeType);
+    res.setHeader("Content-Disposition", `inline; filename="${row.fileName.replace(/"/g, "")}"`);
+    res.send(blob);
+  } catch {
+    res.status(404).json({ success: false, message: "Receipt file missing." });
+  }
+});
+
 router.delete("/:id/receipt", ...submit, async (req: AuthedRequest, res) => {
   const membershipId = requireMembership(req, res);
   if (!membershipId) return;
@@ -493,6 +621,21 @@ router.delete("/:id/receipt", ...submit, async (req: AuthedRequest, res) => {
       /* ignore missing file */
     }
   }
+  const attachments = await prisma.reimbursementClaimAttachment.findMany({
+    where: { claimId: claim.id },
+  });
+  await Promise.all(
+    attachments.map(async (attachment) => {
+      try {
+        await getBlobStorage().deleteObject(
+          reimbursementReceiptObjectKey(req.organizationId!, claim.id, attachment.storageKey),
+        );
+      } catch {
+        /* ignore missing object */
+      }
+    }),
+  );
+  await prisma.reimbursementClaimAttachment.deleteMany({ where: { claimId: claim.id } });
 
   const updated = await prisma.reimbursementClaim.update({
     where: { id: claim.id },

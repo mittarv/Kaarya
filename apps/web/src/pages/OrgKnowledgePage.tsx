@@ -740,14 +740,6 @@ export default function OrgKnowledgePage({
     });
   };
 
-  const downloadPreviewFile = () => {
-    if (!documentPreview?.blobUrl) return;
-    const link = document.createElement("a");
-    link.href = documentPreview.blobUrl;
-    link.download = documentPreview.fileName || "policy";
-    link.click();
-  };
-
   const openVersionDocument = async (
     versionId: string,
     meta?: {
@@ -1414,12 +1406,23 @@ export default function OrgKnowledgePage({
     return list;
   }, [acks, ackSourcePolicies]);
   const categories = useMemo(() => {
-    if (policySummary.categories && policySummary.categories.length > 0) {
-      return policySummary.categories;
-    }
+    const sourceCategories =
+      policySummary.categories && policySummary.categories.length > 0
+        ? policySummary.categories
+        : ackSourcePolicies.map((policy) => policy.category);
+    const normalizedCategories = sourceCategories
+      .map((category) => {
+        const trimmed = category.trim();
+        if (/^comapny policies$/i.test(trimmed) || /^company policies$/i.test(trimmed)) {
+          return "Company Policies";
+        }
+        if (/^entity policies$/i.test(trimmed)) return "Entity Policies";
+        return trimmed;
+      })
+      .filter(Boolean);
     return Array.from(
-      new Set(ackSourcePolicies.map((policy) => policy.category.trim()).filter(Boolean)),
-    ).toSorted((a, b) => a.localeCompare(b));
+      new Set([...normalizedCategories, "Company Policies", "Entity Policies"]),
+    ).sort((a, b) => a.localeCompare(b));
   }, [policySummary.categories, ackSourcePolicies]);
 
   useEffect(() => {
@@ -1507,11 +1510,7 @@ export default function OrgKnowledgePage({
             }}
           />
           {documentPreview ? (
-            <PolicyDocumentModal
-              document={documentPreview}
-              onClose={closeDocumentPreview}
-              onDownload={downloadPreviewFile}
-            />
+            <PolicyDocumentModal document={documentPreview} onClose={closeDocumentPreview} />
           ) : null}
         </div>
       );
@@ -1927,7 +1926,15 @@ export default function OrgKnowledgePage({
                             <h2 className="ep-detail-title">{selectedPolicy.title}</h2>
                           </div>
                           <p className="ep-detail-subtitle">
-                            {selectedPolicy.category.trim() || "Company policies"}
+                            {/^(comapny|company) policies$/i.test(selectedPolicy.category.trim())
+                              ? "Company Policies"
+                              : categories.find(
+                                  (category) =>
+                                    category.toLowerCase() ===
+                                    selectedPolicy.category.trim().toLowerCase(),
+                                ) ||
+                                selectedPolicy.category.trim() ||
+                                "Company Policies"}
                             {!policyNeedsAck(selectedPolicy, acks, isEmployed) &&
                             selectedPolicy.currentVersion?.versionLabel
                               ? ` • ${getVersionLabel(selectedPolicy)}`
@@ -3346,11 +3353,7 @@ export default function OrgKnowledgePage({
       </section>
 
       {documentPreview ? (
-        <PolicyDocumentModal
-          document={documentPreview}
-          onClose={closeDocumentPreview}
-          onDownload={downloadPreviewFile}
-        />
+        <PolicyDocumentModal document={documentPreview} onClose={closeDocumentPreview} />
       ) : null}
 
       {isAdminView ? (

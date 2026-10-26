@@ -13,6 +13,7 @@ export const claimInclude = {
     },
   },
   events: { orderBy: { createdAt: "asc" as const } },
+  attachments: { orderBy: { createdAt: "asc" as const } },
 };
 
 export const appendEvent = async (

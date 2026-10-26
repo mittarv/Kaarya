@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import Button from "./Button";
 import { useBodyScrollLock } from "../lib/useBodyScrollLock";
 
 export type PolicyDocumentPreview = {
@@ -16,7 +15,6 @@ export type PolicyDocumentPreview = {
 type Props = {
   document: PolicyDocumentPreview;
   onClose: () => void;
-  onDownload: () => void;
 };
 
 const canInlinePreview = (mimeType: string | null, fileName: string | null) => {
@@ -29,7 +27,7 @@ const canInlinePreview = (mimeType: string | null, fileName: string | null) => {
   return false;
 };
 
-export default function PolicyDocumentModal({ document, onClose, onDownload }: Props) {
+export default function PolicyDocumentModal({ document, onClose }: Props) {
   useBodyScrollLock(Boolean(document));
 
   useEffect(() => {
@@ -108,24 +106,6 @@ export default function PolicyDocumentModal({ document, onClose, onDownload }: P
               </p>
             </div>
           ) : null}
-        </div>
-
-        <div className="form-save-actions">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-          {document.externalUrl ? (
-            <Button
-              type="button"
-              onClick={() => window.open(document.externalUrl!, "_blank", "noopener,noreferrer")}
-            >
-              Open link
-            </Button>
-          ) : (
-            <Button type="button" onClick={onDownload}>
-              Download
-            </Button>
-          )}
         </div>
       </div>
     </div>,
