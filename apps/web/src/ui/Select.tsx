@@ -270,7 +270,7 @@ export default function Select({
     >
       <input
         className="sr-only"
-        id={fieldId}
+        id={`${fieldId}-value`}
         name={name}
         value={value}
         required={required}
@@ -280,11 +280,11 @@ export default function Select({
       />
       <button
         type="button"
+        id={fieldId}
         className="custom-select-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        aria-labelledby={ariaLabel ? undefined : fieldId}
         aria-label={ariaLabel}
         disabled={disabled}
         onKeyDown={handleTriggerKeyDown}
