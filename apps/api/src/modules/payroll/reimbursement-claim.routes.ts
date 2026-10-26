@@ -22,6 +22,7 @@ import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
 import {
   appendEvent,
   claimInclude,
+  inlineFileDisposition,
   validateDisbursementPaidAt,
 } from "./reimbursement-claim-helpers.js";
 import {
@@ -272,10 +273,41 @@ router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
   try {
     const blob = await getBlobStorage().getObject(objectKey);
     res.setHeader("Content-Type", row.receiptMimeType || "application/octet-stream");
-    res.setHeader(
-      "Content-Disposition",
-      `inline; filename="${(row.receiptFileName || "receipt").replace(/"/g, "")}"`,
+    res.setHeader("Content-Disposition", inlineFileDisposition(row.receiptFileName || "receipt"));
+    res.send(blob);
+  } catch {
+    res.status(404).json({ success: false, message: "Receipt file missing." });
+  }
+});
+
+router.get("/:id/receipts/:attachmentId", ...anyOpsRead, async (req: AuthedRequest, res) => {
+  const claim = await prisma.reimbursementClaim.findFirst({
+    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    select: {
+      id: true,
+      membership: {
+        select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+      },
+    },
+  });
+  if (!claim) {
+    res.status(404).json({ success: false, message: "Claim not found." });
+    return;
+  }
+  if (!(await ensureOpsClaimAccessible(req, res, claim.membership))) return;
+  const attachment = await prisma.reimbursementClaimAttachment.findFirst({
+    where: { id: paramId(req.params.attachmentId), claimId: claim.id },
+  });
+  if (!attachment) {
+    res.status(404).json({ success: false, message: "Receipt not found." });
+    return;
+  }
+  try {
+    const blob = await getBlobStorage().getObject(
+      reimbursementReceiptObjectKey(req.organizationId!, claim.id, attachment.storageKey),
     );
+    res.setHeader("Content-Type", attachment.mimeType);
+    res.setHeader("Content-Disposition", inlineFileDisposition(attachment.fileName));
     res.send(blob);
   } catch {
     res.status(404).json({ success: false, message: "Receipt file missing." });

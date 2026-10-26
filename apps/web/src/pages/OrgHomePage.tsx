@@ -52,6 +52,7 @@ import OrgCompanyPage from "./OrgCompanyPage";
 import OrgCompleteProfilePage from "./OrgCompleteProfilePage";
 import OrgEmployeePage from "./OrgEmployeePage";
 import OrgMySpacePage from "./OrgMySpacePage";
+import OrgMyRequestsPage from "./OrgMyRequestsPage";
 import OrgOverviewPage from "./OrgOverviewPage";
 import OrgProfilePage from "./OrgProfilePage";
 import OrgPoliciesPage from "./OrgPoliciesPage";
@@ -61,7 +62,6 @@ import OrgAttendancePage from "./OrgAttendancePage";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
-import OrgMyRequestsPage from "./OrgMyRequestsPage";
 import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
@@ -89,6 +89,7 @@ const KNOWN_SECTIONS = new Set([
   "profile",
   "compensation",
   "my-reimbursement",
+  "my-requests",
   "reimbursement",
   "payslips",
   "payroll-runs",
@@ -101,7 +102,6 @@ const KNOWN_SECTIONS = new Set([
   "my-leave",
   "my-attendance",
   "time-leave",
-  "my-requests",
   "approvals",
   "payroll",
   "compliance",
@@ -373,6 +373,16 @@ export default function OrgHomePage() {
       onNavigate={allowNav}
     >
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
+      {section === "my-requests" ? (
+        workspace.isEmployed !== false ? (
+          <OrgMyRequestsPage />
+        ) : (
+          <OnboardAsEmployee
+            onDismiss={() => navigate(navTo(""))}
+            onOnboard={() => navigate(navTo("people"))}
+          />
+        )
+      ) : null}
       {section === "profile" ? (
         <OrgProfilePage
           roleName={workspace.access?.roleDetail?.name || workspace.role}
@@ -484,16 +494,6 @@ export default function OrgHomePage() {
           mode="approvals"
           isEmployed={workspace.isEmployed !== false}
         />
-      ) : null}
-      {section === "my-requests" ? (
-        workspace.isEmployed !== false ? (
-          <OrgMyRequestsPage />
-        ) : (
-          <OnboardAsEmployee
-            onDismiss={() => navigate(navTo(""))}
-            onOnboard={() => navigate(navTo("people"))}
-          />
-        )
       ) : null}
       {section === "knowledge" ? (
         <OrgKnowledgePage
@@ -893,6 +893,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [directoryBusy, setDirectoryBusy] = useState(false);
   const [inviteReady, setInviteReady] = useState<boolean | null>(null);
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
+  const [filterDepartmentId, setFilterDepartmentId] = useState(
+    () => searchParams.get("departmentId") ?? "",
+  );
+  const [filterDesignationId, setFilterDesignationId] = useState(
+    () => searchParams.get("designationId") ?? "",
+  );
   const [highlightId, setHighlightId] = useState(() => searchParams.get("highlight") ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState(() =>
     (searchParams.get("search") ?? "").trim(),
@@ -1049,6 +1055,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       }
     } else {
       if (debouncedSearch) next.set("search", debouncedSearch);
+      if (filterDepartmentId) next.set("departmentId", filterDepartmentId);
+      if (filterDesignationId) next.set("designationId", filterDesignationId);
       if (sortBy !== "name") next.set("sortBy", sortBy);
       if (sortOrder !== "asc") next.set("sortOrder", sortOrder);
       if (!directoryView && roster !== "onboarded") next.set("roster", roster);
@@ -1064,6 +1072,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     offboardMembershipId,
     exitRoster,
     debouncedSearch,
+    filterDepartmentId,
+    filterDesignationId,
     sortBy,
     sortOrder,
     page,
@@ -1088,6 +1098,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     const { signal } = controller;
     const params = new URLSearchParams();
     if (debouncedSearch) params.set("search", debouncedSearch);
+    if (filterDepartmentId) params.set("departmentId", filterDepartmentId);
+    if (filterDesignationId) params.set("designationId", filterDesignationId);
     params.set("sortBy", sortBy);
     params.set("sortOrder", sortOrder);
     params.set("roster", roster);
@@ -1182,7 +1194,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         setDirectoryBusy(false);
       });
     return () => loadAbort.current?.abort();
-  }, [showError, debouncedSearch, sortBy, sortOrder, page, roster, highlightId]);
+  }, [
+    showError,
+    debouncedSearch,
+    filterDepartmentId,
+    filterDesignationId,
+    sortBy,
+    sortOrder,
+    page,
+    roster,
+    highlightId,
+  ]);
 
   const onSubmit = submitHandler(async () => {
     setInviting(true);
@@ -1455,6 +1477,58 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         }}
                       />
                     </label>
+                    {options && roster !== "onboarding" ? (
+                      <>
+                        <Select
+                          compact
+                          className="people-directory-filter"
+                          aria-label="Filter by department"
+                          value={filterDepartmentId}
+                          onChange={(value) => {
+                            setPage(1);
+                            setFilterDepartmentId(value);
+                            if (
+                              filterDesignationId &&
+                              !options.designations.some(
+                                (row) =>
+                                  row.id === filterDesignationId &&
+                                  (!value || !row.departmentId || row.departmentId === value),
+                              )
+                            ) {
+                              setFilterDesignationId("");
+                            }
+                          }}
+                          options={[
+                            { value: "", label: "All departments" },
+                            ...options.departments.map((row) => ({
+                              value: row.id,
+                              label: row.name,
+                            })),
+                          ]}
+                        />
+                        <Select
+                          compact
+                          className="people-directory-filter"
+                          aria-label="Filter by job title"
+                          value={filterDesignationId}
+                          onChange={(value) => {
+                            setPage(1);
+                            setFilterDesignationId(value);
+                          }}
+                          options={[
+                            { value: "", label: "All job titles" },
+                            ...options.designations
+                              .filter(
+                                (row) =>
+                                  !filterDepartmentId ||
+                                  !row.departmentId ||
+                                  row.departmentId === filterDepartmentId,
+                              )
+                              .map((row) => ({ value: row.id, label: row.name })),
+                          ]}
+                        />
+                      </>
+                    ) : null}
                     {!employeeDirectory &&
                     canInvite &&
                     (roster === "onboarded" || roster === "onboarding") ? (
