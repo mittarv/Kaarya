@@ -7,7 +7,7 @@ describe("smtpFromEnvironment", () => {
     user: "",
     pass: "",
     fromEmail: "",
-    fromName: "Karya",
+    fromName: "Kaarya",
   };
 
   it("uses env when SMTP_HOST is set even without credentials", () => {
@@ -17,7 +17,7 @@ describe("smtpFromEnvironment", () => {
       username: "",
       password: "",
       fromEmail: "",
-      fromName: "Karya",
+      fromName: "Kaarya",
     });
   });
 

@@ -149,7 +149,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
                 <span className="landing-status-dot" />
                 Instance ready · self-hosted
               </p>
-              <p className="landing-kicker">Open-source Karya</p>
+              <p className="landing-kicker">Open-source Kaarya</p>
               <h1>HR infrastructure you actually own.</h1>
               <p className="landing-lede">
                 Self-hosted, modular, AGPL-3.0. Runs on your box, on your terms.
@@ -175,7 +175,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
                   <span />
                   <span />
                   <span />
-                  <code>Karya</code>
+                  <code>Kaarya</code>
                 </div>
                 <div className="landing-browser-body">
                   <div className="landing-browser-main">
@@ -358,7 +358,7 @@ export default function IntroPage({ setupDone = false, isSuperadmin = false }: P
       </main>
 
       <footer className="landing-foot">
-        <p>A Karya product</p>
+        <p>A Kaarya product</p>
         <p>AGPL-3.0-or-later</p>
       </footer>
     </div>

@@ -678,7 +678,7 @@ export default function OrgShell({
           )}
           <div className="workspace-brand-copy">
             <strong title={orgName}>{orgName}</strong>
-            <span>Karya</span>
+            <span>Kaarya</span>
           </div>
           <button
             type="button"
