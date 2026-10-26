@@ -241,7 +241,6 @@ export default function OrgMyAttendancePage({
     status: "",
     shiftTypeId: "",
   });
-  const [dateRangeDraft, setDateRangeDraft] = useState({ from: "", to: "" });
   useEffect(() => {
     setHistoryPage(1);
   }, [filters.from, filters.to, filters.status, filters.shiftTypeId]);
@@ -726,7 +725,7 @@ export default function OrgMyAttendancePage({
                   <CalendarOff size={18} />
                 </div>
                 <div className="att-glance-copy">
-                  <span className="att-glance-label">Weekly offs</span>
+                  <span className="att-glance-label">Week off</span>
                   <strong className="att-glance-value">
                     {weeklyOffLabels.length ? weeklyOffLabels.join(", ") : "None"}
                   </strong>
@@ -810,7 +809,7 @@ export default function OrgMyAttendancePage({
                     }}
                   >
                     <RotateCcw size={14} aria-hidden />
-                    Today
+                    Reset
                   </button>
                   <button
                     type="button"
@@ -823,7 +822,7 @@ export default function OrgMyAttendancePage({
                       })
                     }
                   >
-                    ‹
+                    <ChevronLeft size={16} aria-hidden />
                   </button>
                   <button
                     type="button"
@@ -836,7 +835,7 @@ export default function OrgMyAttendancePage({
                       })
                     }
                   >
-                    ›
+                    <ChevronRight size={16} aria-hidden />
                   </button>
                 </div>
               </div>
@@ -948,8 +947,11 @@ export default function OrgMyAttendancePage({
 
             {canLeave ? (
               <div className="att-roster-side">
-                <section className="att-card-box att-pending-card" aria-label="Pending leave">
-                  <h3>Pending leave</h3>
+                <section
+                  className="att-card-box att-pending-card"
+                  aria-label="Pending leave requests"
+                >
+                  <h3>Pending leave requests</h3>
                   {leaveRequests.some((row) => row.status === "pending") ? (
                     <div className="att-table-container">
                       <table className="att-custom-table">
@@ -978,7 +980,11 @@ export default function OrgMyAttendancePage({
                       </table>
                     </div>
                   ) : (
-                    <p>No leave requests are waiting for approval.</p>
+                    <div className="att-pending-empty">
+                      <img src="/images/pending-leave-empty.png" alt="" aria-hidden="true" />
+                      <strong>All caught up!</strong>
+                      <p>You have no pending leave requests at the moment.</p>
+                    </div>
                   )}
                 </section>
               </div>
@@ -1028,8 +1034,11 @@ export default function OrgMyAttendancePage({
                   <input
                     type="date"
                     className="att-filter-pill-date"
-                    value={dateRangeDraft.from}
-                    onChange={(e) => setDateRangeDraft((c) => ({ ...c, from: e.target.value }))}
+                    value={filters.from}
+                    max={filters.to || undefined}
+                    onChange={(e) =>
+                      setFilters((current) => ({ ...current, from: e.target.value }))
+                    }
                     aria-label="From"
                   />
                 </div>
@@ -1039,35 +1048,12 @@ export default function OrgMyAttendancePage({
                   <input
                     type="date"
                     className="att-filter-pill-date"
-                    value={dateRangeDraft.to}
-                    onChange={(e) => setDateRangeDraft((c) => ({ ...c, to: e.target.value }))}
+                    value={filters.to}
+                    min={filters.from || undefined}
+                    onChange={(e) => setFilters((current) => ({ ...current, to: e.target.value }))}
                     aria-label="To"
                   />
                 </div>
-
-                <button
-                  type="button"
-                  className="att-filter-apply"
-                  disabled={
-                    (dateRangeDraft.from !== "" &&
-                      dateRangeDraft.to !== "" &&
-                      dateRangeDraft.from > dateRangeDraft.to) ||
-                    (dateRangeDraft.from === filters.from && dateRangeDraft.to === filters.to)
-                  }
-                  onClick={() =>
-                    setFilters((current) => {
-                      if (
-                        dateRangeDraft.from !== "" &&
-                        dateRangeDraft.to !== "" &&
-                        dateRangeDraft.from > dateRangeDraft.to
-                      )
-                        return current;
-                      return { ...current, from: dateRangeDraft.from, to: dateRangeDraft.to };
-                    })
-                  }
-                >
-                  Apply
-                </button>
 
                 <select
                   className="att-filter-dropdown"
