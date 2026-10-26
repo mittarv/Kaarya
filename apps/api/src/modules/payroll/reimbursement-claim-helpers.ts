@@ -17,7 +17,14 @@ export const claimInclude = {
 };
 
 export const inlineFileDisposition = (fileName: string) => {
-  const cleanName = fileName.replace(/[\u0000-\u001f\u007f]/g, "").trim() || "receipt";
+  const cleanName =
+    Array.from(fileName)
+      .filter((character) => {
+        const codePoint = character.codePointAt(0) ?? 0;
+        return codePoint > 0x1f && codePoint !== 0x7f;
+      })
+      .join("")
+      .trim() || "receipt";
   const asciiFallback = cleanName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
   const encodedName = encodeURIComponent(cleanName).replace(
     /[!'()*]/g,
