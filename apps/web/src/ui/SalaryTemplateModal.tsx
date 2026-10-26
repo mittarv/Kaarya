@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Info, Sparkles, Trash2, X } from "lucide-r
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { currencySelectOptions } from "../lib/country-options";
+import Select from "./Select";
 import {
   amountInWords,
   breakupTotals,
@@ -531,17 +532,18 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                 </label>
                 <label className="sal-field">
                   <span className="sal-label">Currency</span>
-                  <select
-                    className="salary-form-select"
+                  <Select
+                    className="sal-currency-select"
                     value={currency}
-                    onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                  >
-                    {currencyOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label} ({option.value})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(value) => setCurrency(value.toUpperCase())}
+                    options={currencyOptions.map((option) => ({
+                      value: option.value,
+                      label: `${option.label} (${option.value})`,
+                    }))}
+                    searchable
+                    matchTrigger
+                    aria-label="Currency"
+                  />
                 </label>
               </div>
             </section>

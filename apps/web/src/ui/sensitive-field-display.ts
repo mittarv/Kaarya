@@ -1,5 +1,10 @@
 export const looksMaskedText = (value: string) => value.includes("*");
 
+/** An in-progress edit must stay in the save payload after the field is masked again. */
+export function sensitiveEditSurvivesHide(current: string, revealedOriginal: string | undefined) {
+  return revealedOriginal !== undefined && current !== revealedOriginal;
+}
+
 export function sensitiveVisibleValue({
   masked,
   revealed,

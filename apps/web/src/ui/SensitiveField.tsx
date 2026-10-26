@@ -1,5 +1,13 @@
 import { Eye, EyeOff } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useId,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { nextMaskedOriginal, sensitiveVisibleValue } from "./sensitive-field-display";
@@ -36,6 +44,7 @@ export default function SensitiveField({
   children,
   compact = false,
 }: Props) {
+  const inputId = `sensitive-field-${useId()}`;
   const { showError, showSuccess } = useAppSnackbar();
   const [revealed, setRevealed] = useState(false);
   const [plainValue, setPlainValue] = useState<string | null>(null);
@@ -132,6 +141,14 @@ export default function SensitiveField({
       </button>
     ) : null;
 
+  const childControl = children?.(visibleValue, editable);
+  const labelledChildControl = isValidElement(childControl)
+    ? cloneElement(childControl as ReactElement<{ id?: string; "aria-label"?: string }>, {
+        id: inputId,
+        "aria-label": label,
+      })
+    : childControl;
+
   if (compact) {
     return (
       <span className="sensitive-field-compact">
@@ -143,21 +160,26 @@ export default function SensitiveField({
 
   if (children) {
     return (
-      <label className="sensitive-field-wrap">
-        <span className="sensitive-field-label">{label}</span>
+      <div className="sensitive-field-wrap">
+        <label className="sensitive-field-label" htmlFor={inputId}>
+          {label}
+        </label>
         <div className={`sensitive-field-row${actionButtons ? " has-reveal" : ""}`}>
-          <div className="sensitive-field-input">{children(visibleValue, editable)}</div>
+          <div className="sensitive-field-input">{labelledChildControl}</div>
           {actionButtons}
         </div>
-      </label>
+      </div>
     );
   }
 
   return (
-    <label className="sensitive-field-wrap">
-      <span className="sensitive-field-label">{label}</span>
+    <div className="sensitive-field-wrap">
+      <label className="sensitive-field-label" htmlFor={inputId}>
+        {label}
+      </label>
       <div className={`sensitive-field-row${actionButtons ? " has-reveal" : ""}`}>
         <input
+          id={inputId}
           className="sensitive-field-input"
           value={visibleValue}
           disabled={!editable}
@@ -166,7 +188,7 @@ export default function SensitiveField({
         />
         {actionButtons}
       </div>
-    </label>
+    </div>
   );
 }
 

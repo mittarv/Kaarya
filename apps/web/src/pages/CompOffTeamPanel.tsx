@@ -287,8 +287,8 @@ export default function CompOffTeamPanel({
       {loading ? (
         <LoadingMark label="Loading comp-off requests" />
       ) : visible.length ? (
-        <div className="data-table-wrap">
-          <table className="data-table la-table">
+        <div className="data-table-wrap comp-off-team-table-wrap">
+          <table className="data-table la-table comp-off-team-table">
             <thead>
               <tr>
                 {showSelection ? (
@@ -309,13 +309,13 @@ export default function CompOffTeamPanel({
                 <th>Attendance</th>
                 <th>Remarks</th>
                 <th>Proof</th>
-                <th>Requested on</th>
+                <th className="comp-off-date-column">Requested on</th>
                 {showReview ? (
                   <>
                     <th>Approval</th>
                     <th>Reviewed by</th>
-                    <th>Valid till</th>
-                    <th>Credit / used</th>
+                    <th className="comp-off-date-column">Valid till</th>
+                    <th className="comp-off-credit-column">Credit / used</th>
                     <th>Status</th>
                   </>
                 ) : null}
@@ -390,7 +390,7 @@ export default function CompOffTeamPanel({
                         <span className="la-date-sub">—</span>
                       )}
                     </td>
-                    <td>{formatDay(row.createdAt)}</td>
+                    <td className="comp-off-date-column">{formatDay(row.createdAt)}</td>
                     {showReview ? (
                       <>
                         <td>
@@ -399,8 +399,8 @@ export default function CompOffTeamPanel({
                           </span>
                         </td>
                         <td title={row.decisionNote ?? undefined}>{row.reviewedByName ?? "—"}</td>
-                        <td>{formatDay(row.credit?.expiresOn)}</td>
-                        <td>
+                        <td className="comp-off-date-column">{formatDay(row.credit?.expiresOn)}</td>
+                        <td className="comp-off-credit-column">
                           {row.credit
                             ? `${formatCompOffDays(row.credit.amount)} / ${formatCompOffDays(row.credit.used)}`
                             : "—"}
