@@ -1037,11 +1037,26 @@ export default function OrgLeaveOpsPage({
           ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
             <>
               <div className="la-empty-state">
-                <p className="la-empty-message">
-                  {approvalPane === "leave"
-                    ? "No leave requests found."
-                    : "No attendance regularizations found."}
-                </p>
+                {approvalPane === "leave" ? (
+                  <>
+                    <img
+                      className="la-empty-illustration"
+                      src="/images/pending-leave-empty.png"
+                      alt=""
+                      aria-hidden="true"
+                    />
+                    <strong className="la-empty-title">
+                      {approvalStatus === "pending" ? "All caught up!" : "No requests found"}
+                    </strong>
+                    <p className="la-empty-message">
+                      {approvalStatus === "pending"
+                        ? "There are no pending leave requests to review."
+                        : `There are no ${approvalStatus === "all" ? "" : `${approvalStatus} `}leave requests to display.`}
+                    </p>
+                  </>
+                ) : (
+                  <p className="la-empty-message">No attendance regularizations found.</p>
+                )}
               </div>
               <footer className="la-table-foot">
                 <span>Showing 0–0 of 0</span>

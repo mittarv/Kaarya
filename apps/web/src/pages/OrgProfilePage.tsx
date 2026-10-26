@@ -919,7 +919,6 @@ export default function OrgProfilePage({
                 <div className="profile-completion-ring-inner">
                   <div>
                     <strong>{profileCompletionPercent}%</strong>
-                    <span>DONE</span>
                   </div>
                 </div>
               </div>

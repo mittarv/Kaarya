@@ -12,7 +12,7 @@ import { ChevronDown } from "lucide-react";
 
 const SELECT_OPEN_EVENT = "hrms-select-open";
 
-export type SelectOption = { value: string; label: string };
+export type SelectOption = { value: string; label: string; description?: string };
 
 type Props = {
   value: string;
@@ -81,13 +81,22 @@ export default function Select({
     for (const option of options) {
       if (!option.value && !option.label) continue;
       const labelLower = option.label.toLowerCase();
+      const descriptionLower = option.description?.toLowerCase() ?? "";
       const valueLower = option.value.toLowerCase();
 
       if (labelLower.startsWith(term)) {
         startsWithMatches.push(option);
-      } else if (labelLower.split(/\s+/).some((word) => word.startsWith(term))) {
+      } else if (
+        [labelLower, descriptionLower].some((text) =>
+          text.split(/\s+/).some((word) => word.startsWith(term)),
+        )
+      ) {
         wordStartsWithMatches.push(option);
-      } else if (labelLower.includes(term) || valueLower.includes(term)) {
+      } else if (
+        labelLower.includes(term) ||
+        descriptionLower.includes(term) ||
+        valueLower.includes(term)
+      ) {
         containsMatches.push(option);
       }
     }
@@ -350,7 +359,14 @@ export default function Select({
                       className={option.value === value ? "is-on" : ""}
                       onClick={() => pick(option.value)}
                     >
-                      {option.label}
+                      <span className="custom-select-option-content">
+                        <span className="custom-select-option-label">{option.label}</span>
+                        {option.description ? (
+                          <small className="custom-select-option-description">
+                            {option.description}
+                          </small>
+                        ) : null}
+                      </span>
                     </button>
                   </li>
                 ))
