@@ -62,7 +62,7 @@ export default function App() {
     return (
       <div className="boot-screen" role="status" aria-live="polite" aria-busy="true">
         <TypingLoader decorative />
-        <p>Loading Karya Superadmin…</p>
+        <p>Loading Kaarya Superadmin…</p>
       </div>
     );
   }
