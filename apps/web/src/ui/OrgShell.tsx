@@ -389,7 +389,7 @@ export default function OrgShell({
   const [navFocus, setNavFocus] = useState<string | null>(null);
   const [hoverGroup, setHoverGroup] = useState<string | null>(null);
   const [flyoutBox, setFlyoutBox] = useState({ top: 0, left: 0 });
-  const hoverTimer = useRef<number | null>(null);
+  const hoverCloseTimer = useRef<number | null>(null);
 
   useEffect(() => {
     // const onTheme = () => setThemePref(readThemePreference());
@@ -431,7 +431,6 @@ export default function OrgShell({
   const CollapseGlyph = sidebarCollapsed ? ChevronRight : ChevronLeft;
 
   const toggleSidebar = () => {
-    clearHoverTimer();
     setHoverGroup(null);
     setSidebarCollapsed((current) => {
       const next = !current;
@@ -452,7 +451,6 @@ export default function OrgShell({
         title={item.name}
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
-          clearHoverTimer();
           if (groupId) setNavFocus(groupId);
           setOpenGroups({});
           setHoverGroup(null);
@@ -519,7 +517,6 @@ export default function OrgShell({
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
-      clearHoverTimer();
       setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
       setHoverGroup(null);
     };
@@ -529,14 +526,27 @@ export default function OrgShell({
 
   const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
 
-  const clearHoverTimer = () => {
-    if (hoverTimer.current !== null) {
-      window.clearTimeout(hoverTimer.current);
-      hoverTimer.current = null;
+  const clearHoverCloseTimer = () => {
+    if (hoverCloseTimer.current !== null) {
+      window.clearTimeout(hoverCloseTimer.current);
+      hoverCloseTimer.current = null;
     }
   };
 
-  useEffect(() => () => clearHoverTimer(), []);
+  const scheduleHoverClose = (groupId: string) => {
+    clearHoverCloseTimer();
+    hoverCloseTimer.current = window.setTimeout(() => {
+      setHoverGroup((currentId) => (currentId === groupId ? null : currentId));
+      hoverCloseTimer.current = null;
+    }, 180);
+  };
+
+  useEffect(
+    () => () => {
+      clearHoverCloseTimer();
+    },
+    [],
+  );
 
   const renderItem = (
     item: NavItem,
@@ -544,7 +554,7 @@ export default function OrgShell({
     blockId: NavBlock["id"] = "employee",
   ): ReactNode => {
     if (item.kind === "link") return renderLink(item, groupId, blockId);
-    const open = Boolean(openGroups[item.id]);
+    const open = !sidebarCollapsed && Boolean(openGroups[item.id]);
     const current = groupIsCurrent(item);
     const hovering = hoverGroup === item.id;
     const Icon = iconFor(item.id);
@@ -556,43 +566,38 @@ export default function OrgShell({
         }`}
         onMouseEnter={(event) => {
           if (!hoverNav() || !sidebarCollapsed) return;
-          const nest = event.currentTarget;
-          clearHoverTimer();
-          hoverTimer.current = window.setTimeout(() => {
-            const rect = nest.getBoundingClientRect();
-            setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
-            setHoverGroup(item.id);
-            setOpenGroups({});
-            hoverTimer.current = null;
-          }, 180);
+          clearHoverCloseTimer();
+          const rect = event.currentTarget.getBoundingClientRect();
+          setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+          setHoverGroup(item.id);
         }}
-        onMouseLeave={() => {
+        onMouseLeave={(event) => {
           if (!hoverNav() || !sidebarCollapsed) return;
-          clearHoverTimer();
-          // Keep the flyout alive while the pointer crosses to another collapsed group.
-          hoverTimer.current = window.setTimeout(() => {
-            setHoverGroup(null);
-            setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
-            hoverTimer.current = null;
-          }, 180);
+          const nextTarget = event.relatedTarget;
+          // The flyout is positioned outside the rail, but remains a child of
+          // this group. Keep it open while the pointer crosses into that child.
+          if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+          scheduleHoverClose(item.id);
         }}
       >
         <button
           type="button"
           className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
-            open || current || hovering ? " is-open" : ""
+            open || (!sidebarCollapsed && current) || hovering ? " is-open" : ""
           }`}
           aria-expanded={hovering || open}
           aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
           onClick={(event) => {
-            clearHoverTimer();
-            setHoverGroup(null);
             const nest = event.currentTarget.closest(".workspace-nav-nest");
             if (sidebarCollapsed && nest instanceof HTMLElement) {
               const rect = nest.getBoundingClientRect();
               setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+              setOpenGroups({});
+              setHoverGroup(item.id);
+              return;
             }
+            setHoverGroup(null);
             setOpenGroups((currentGroups) => {
               if (current) return onlyThisOpen(item.id);
               const next = { ...currentGroups, [item.id]: !currentGroups[item.id] };
@@ -608,6 +613,18 @@ export default function OrgShell({
         {item.children.length ? (
           <div
             className="workspace-nav-children"
+            onMouseEnter={() => {
+              if (!hoverNav() || !sidebarCollapsed) return;
+              clearHoverCloseTimer();
+              setHoverGroup(item.id);
+            }}
+            onMouseLeave={(event) => {
+              if (!hoverNav() || !sidebarCollapsed) return;
+              const nextTarget = event.relatedTarget;
+              const nest = event.currentTarget.closest(".workspace-nav-nest");
+              if (nextTarget instanceof Node && nest?.contains(nextTarget)) return;
+              scheduleHoverClose(item.id);
+            }}
             style={
               sidebarCollapsed && (hovering || open)
                 ? { top: flyoutBox.top, left: flyoutBox.left }
