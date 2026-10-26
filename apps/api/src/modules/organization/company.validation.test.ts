@@ -3,7 +3,7 @@ import { COMPANY_MESSAGES, validateAddress, validateCompanyUpdate } from "./comp
 
 describe("validateCompanyUpdate", () => {
   const valid = {
-    name: "  Karya Labs  ",
+    name: "  Kaarya Labs  ",
     parentCompanyName: null,
     registeredOffice: null,
     headquarters: null,
@@ -13,7 +13,7 @@ describe("validateCompanyUpdate", () => {
   it("trims the company name", () => {
     const result = validateCompanyUpdate(valid);
     expect(result.fields).toEqual({});
-    expect(result.values?.name).toBe("Karya Labs");
+    expect(result.values?.name).toBe("Kaarya Labs");
   });
 
   it("rejects a blank or whitespace name", () => {
@@ -106,7 +106,7 @@ describe("validateCompanyUpdate", () => {
   });
 
   it("leaves omitted address keys untouched", () => {
-    const result = validateCompanyUpdate({ name: "Karya Labs" });
+    const result = validateCompanyUpdate({ name: "Kaarya Labs" });
     expect(result.fields).toEqual({});
     expect(result.values?.registeredOffice).toEqual({ omitted: true });
     expect(result.values?.headquarters).toEqual({ omitted: true });
@@ -116,7 +116,7 @@ describe("validateCompanyUpdate", () => {
 
   it("clears an address when the key is explicitly null", () => {
     const result = validateCompanyUpdate({
-      name: "Karya Labs",
+      name: "Kaarya Labs",
       registeredOffice: null,
     });
     expect(result.values?.registeredOffice).toEqual({ omitted: false, address: null });
@@ -124,12 +124,12 @@ describe("validateCompanyUpdate", () => {
 
   it("stores parent company as a free-text label", () => {
     const result = validateCompanyUpdate({
-      name: "Karya Labs",
-      parentCompanyName: "  Karya Holdings  ",
+      name: "Kaarya Labs",
+      parentCompanyName: "  Kaarya Holdings  ",
     });
     expect(result.values?.parentCompanyName).toEqual({
       omitted: false,
-      value: "Karya Holdings",
+      value: "Kaarya Holdings",
     });
   });
 });

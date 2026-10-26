@@ -77,7 +77,7 @@ const notifyAudience = async (
         title: args.title(recipient),
         body: args.body,
         ctaLabel:
-          args.ctaLabel ?? (linkPath === "leave?tab=approvals" ? "Review request" : "Open Karya"),
+          args.ctaLabel ?? (linkPath === "leave?tab=approvals" ? "Review request" : "Open Kaarya"),
       }),
     });
   }

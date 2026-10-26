@@ -331,7 +331,7 @@ export default function OrgHomePage() {
     return (
       <OrgCompleteProfilePage
         orgName={
-          workspace.organization.name || user?.memberships?.[0]?.organization.name || "Karya"
+          workspace.organization.name || user?.memberships?.[0]?.organization.name || "Kaarya"
         }
       />
     );

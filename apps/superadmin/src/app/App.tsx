@@ -81,7 +81,7 @@ export default function App() {
         aria-busy="true"
       >
         <TypingLoader decorative />
-        <p>Loading Karya Superadmin…</p>
+        <p>Loading Kaarya Superadmin…</p>
       </div>
     );
   }
