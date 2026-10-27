@@ -52804,11 +52804,40 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 }
 
 .overview-joiners-empty {
-  display: grid;
-  min-height: 8rem;
-  place-items: center;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 12rem;
   margin: 0;
+  padding: 0.5rem 1rem 1.25rem;
   text-align: center;
+}
+
+.overview-joiners-art {
+  width: min(16.5rem, 100%);
+  height: auto;
+  margin-bottom: 0.85rem;
+}
+
+.overview-joiners-empty h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.overview-joiners-empty p {
+  margin: 0.3rem 0 0;
+  color: #94a3b8;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+html[data-theme="dark"] .overview-joiners-empty h3 {
+  color: #f8fafc;
 }
 
 .overview-view-all:is(button) {
