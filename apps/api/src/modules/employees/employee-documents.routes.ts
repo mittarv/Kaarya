@@ -24,8 +24,8 @@ import {
 } from "../../middleware/parse-document-upload.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
 import {
-  requireAuth,
   requireAnyPermission,
+  requireAuth,
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
