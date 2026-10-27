@@ -283,22 +283,25 @@ export const notifyNominationRemoved = (input: {
 export const notifyWinnersAnnounced = (input: {
   cycle: RewardCycle;
   winners: WinnerSelection;
+  categoryLabels?: Readonly<Record<string, string>>;
   added: Array<{ awardType: AwardType; membershipId: string }>;
   removed: Array<{ awardType: AwardType; membershipId: string }>;
   correction: boolean;
   actorMembershipId: string | null;
 }) =>
   notifyAfter("rewards.winners_announced", async () => {
-    const allIds = AWARD_TYPES.flatMap((award) => input.winners[award]);
+    const labels = input.categoryLabels ?? AWARD_LABELS;
+    const allIds = Object.values(input.winners).flat();
     const nameById = await names(input.cycle.entityId, allIds);
     const period = label(input.cycle);
     const stamp = Date.now();
 
     if (!input.correction) {
-      const summary = AWARD_TYPES.filter((award) => input.winners[award].length)
+      const summary = Object.entries(input.winners)
+        .filter(([, ids]) => ids.length)
         .map(
-          (award) =>
-            `${joinNames(input.winners[award].map((id) => nameById.get(id) ?? "A colleague"))} won ${AWARD_LABELS[award]}`,
+          ([award, ids]) =>
+            `${joinNames(ids.map((id) => nameById.get(id) ?? "A colleague"))} won ${labels[award] ?? award}`,
         )
         .join(" and ");
       const winnerIds = new Set(allIds);
@@ -323,14 +326,14 @@ export const notifyWinnersAnnounced = (input: {
       });
     }
 
-    const byWinner = new Map<string, AwardType[]>();
+    const byWinner = new Map<string, string[]>();
     for (const pick of input.added) {
       byWinner.set(pick.membershipId, [...(byWinner.get(pick.membershipId) ?? []), pick.awardType]);
     }
     for (const [membershipId, awards] of byWinner) {
       const recipient = await loadMemberRecipient(prisma, input.cycle.entityId, membershipId);
       if (!recipient) continue;
-      const awardText = joinNames(awards.map((award) => AWARD_LABELS[award]));
+      const awardText = joinNames(awards.map((award) => labels[award] ?? award));
       await notifySafely({
         organizationId: input.cycle.entityId,
         type: "rewards.you_won",
@@ -349,7 +352,7 @@ export const notifyWinnersAnnounced = (input: {
       });
     }
 
-    const removedFrom = new Map<string, AwardType[]>();
+    const removedFrom = new Map<string, string[]>();
     for (const pick of input.removed) {
       removedFrom.set(pick.membershipId, [
         ...(removedFrom.get(pick.membershipId) ?? []),
@@ -359,7 +362,7 @@ export const notifyWinnersAnnounced = (input: {
     for (const [membershipId, awards] of removedFrom) {
       const recipient = await loadMemberRecipient(prisma, input.cycle.entityId, membershipId);
       if (!recipient) continue;
-      const awardText = joinNames(awards.map((award) => AWARD_LABELS[award]));
+      const awardText = joinNames(awards.map((award) => labels[award] ?? award));
       await notifySafely({
         organizationId: input.cycle.entityId,
         type: "rewards.win_withdrawn",

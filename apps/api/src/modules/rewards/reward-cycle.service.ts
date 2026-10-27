@@ -69,6 +69,117 @@ export const REWARD_MESSAGES = {
   notEmployee: "Only current employees can take part in Rewards & Recognition.",
 } as const;
 
+export type RewardAwardCategory = {
+  key: string;
+  label: string;
+  description: string;
+  builtIn: boolean;
+};
+const DEFAULT_AWARD_CATEGORIES: RewardAwardCategory[] = AWARD_TYPES.map((key) => ({
+  key,
+  label: AWARD_LABELS[key],
+  description:
+    key === "employee_choice"
+      ? "Peer-recognised employee achievements"
+      : "Recognition for leadership and impact",
+  builtIn: true,
+}));
+
+export const listAwardCategories = async (entityId: string) => {
+  const custom = await prisma.rewardAwardCategory.findMany({
+    where: { entityId },
+    orderBy: { createdAt: "asc" },
+  });
+  return [
+    ...DEFAULT_AWARD_CATEGORIES,
+    ...custom.map((row) => ({
+      key: row.key,
+      label: row.name,
+      description: row.description,
+      builtIn: false,
+    })),
+  ];
+};
+
+export const createAwardCategory = async (input: {
+  entityId: string;
+  name: string;
+  description: string;
+  actor: RewardActor;
+}) => {
+  const name = input.name.trim();
+  const description = input.description.trim();
+  if (name.length < 3 || name.length > 80)
+    throw badRequest("Category name must be between 3 and 80 characters.");
+  if (description.length < 3 || description.length > 240)
+    throw badRequest("Add a short description of this award category.");
+  const existing = await prisma.rewardAwardCategory.findMany({
+    where: { entityId: input.entityId },
+    select: { key: true, name: true },
+  });
+  if (
+    DEFAULT_AWARD_CATEGORIES.some(
+      (row) => row.label.toLocaleLowerCase() === name.toLocaleLowerCase(),
+    ) ||
+    existing.some((row) => row.name.toLocaleLowerCase() === name.toLocaleLowerCase())
+  )
+    throw conflict("An award category with this name already exists.");
+  if (existing.length >= 8) throw badRequest("You can add up to 8 custom award categories.");
+  const base =
+    name
+      .toLocaleLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "")
+      .slice(0, 20) || "award";
+  let key = `custom_${base}`.slice(0, 24);
+  let suffix = 2;
+  while (
+    AWARD_TYPES.includes(key as (typeof AWARD_TYPES)[number]) ||
+    existing.some((row) => row.key === key)
+  ) {
+    const tail = `_${suffix++}`;
+    key = `${`custom_${base}`.slice(0, 24 - tail.length)}${tail}`;
+  }
+  const row = await prisma.rewardAwardCategory.create({
+    data: { entityId: input.entityId, key, name, description },
+  });
+  await writeAuditLog(prisma, {
+    organizationId: input.entityId,
+    actorUserId: input.actor.userId,
+    actorName: input.actor.name ?? "Unknown",
+    actorType: "USER",
+    action: "CREATE",
+    module: "engagement",
+    feature: "rewards_admin",
+    entityType: "reward_award_category",
+    entityId: row.id,
+    description: `Added Rewards & Recognition category: ${name}`,
+  });
+  return {
+    key: row.key,
+    label: row.name,
+    description: row.description,
+    builtIn: false,
+  } satisfies RewardAwardCategory;
+};
+
+const awardCategoriesFor = async (db: Db, entityId: string) => {
+  const custom = await db.rewardAwardCategory.findMany({
+    where: { entityId },
+    orderBy: { createdAt: "asc" },
+  });
+  return [
+    ...DEFAULT_AWARD_CATEGORIES,
+    ...custom.map((row) => ({
+      key: row.key,
+      label: row.name,
+      description: row.description,
+      builtIn: false,
+    })),
+  ];
+};
+
 /* ------------------------------------------------------------------ people */
 
 const eligibleMemberWhere = (entityId: string): Prisma.MembershipWhereInput => ({
@@ -464,19 +575,19 @@ export const getCycle = async (entityId: string, cycleId: string, now = new Date
 export const cycleDetail = async (entityId: string, cycleId: string, now = new Date()) => {
   const cycle = await getCycle(entityId, cycleId, now);
   const pickers = await leadershipPickerIds(prisma, entityId);
-  const [nominations, groupCitations, votes, active, winners, eligibleVoters] = await Promise.all([
-    prisma.rewardNomination.findMany({
-      where: { cycleId, entityId },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.rewardGroupCitation.findMany({ where: { cycleId } }),
-    countedVotes(prisma, entityId, cycleId, pickers),
-    activeNomineeIds(prisma, entityId, cycleId),
-    prisma.rewardWinner.findMany({ where: { cycleId }, orderBy: { createdAt: "asc" } }),
-    prisma.membership.count({
-      where: { ...eligibleMemberWhere(entityId), id: { notIn: [...pickers] } },
-    }),
-  ]);
+  const [nominations, groupCitations, votes, active, winners, eligibleVoters, awardCategories] =
+    await Promise.all([
+      prisma.rewardNomination.findMany({
+        where: { cycleId, entityId },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.rewardGroupCitation.findMany({ where: { cycleId } }),
+      countedVotes(prisma, entityId, cycleId, pickers),
+      activeNomineeIds(prisma, entityId, cycleId),
+      prisma.rewardWinner.findMany({ where: { cycleId }, orderBy: { createdAt: "asc" } }),
+      prisma.membership.count({ where: eligibleMemberWhere(entityId) }),
+      awardCategoriesFor(prisma, entityId),
+    ]);
   const people = await loadPeople(prisma, entityId, [
     ...nominations.flatMap((row) => [
       row.nomineeMembershipId,
@@ -497,11 +608,11 @@ export const cycleDetail = async (entityId: string, cycleId: string, now = new D
       ballotVotes.filter((vote) => vote.category === award).map((vote) => vote.voterMembershipId),
     ).size;
   const tallies = Object.fromEntries(
-    AWARD_TYPES.map((award) => [
-      award,
-      new Map(tallyVotes(votes, award, active).map((row) => [row.membershipId, row.votes])),
+    awardCategories.map(({ key }) => [
+      key,
+      new Map(tallyVotes(votes, key, active).map((row) => [row.membershipId, row.votes])),
     ]),
-  ) as Record<AwardType, Map<string, number>>;
+  ) as Record<string, Map<string, number>>;
 
   const nomineeIds = [...new Set(nominations.map((row) => row.nomineeMembershipId))];
   const nominees = nomineeIds
@@ -521,10 +632,9 @@ export const cycleDetail = async (entityId: string, cycleId: string, now = new D
         })),
         groupCitation: citationByNominee.get(nomineeId) ?? null,
         groupCitationStale: activeSet.has(nomineeId) && isCitationStale(freshness, nomineeId),
-        votes: {
-          employee_choice: tallies.employee_choice.get(nomineeId) ?? 0,
-          leadership_choice: tallies.leadership_choice.get(nomineeId) ?? 0,
-        },
+        votes: Object.fromEntries(
+          awardCategories.map(({ key }) => [key, tallies[key]?.get(nomineeId) ?? 0]),
+        ),
       };
     })
     .toSorted(
@@ -538,28 +648,29 @@ export const cycleDetail = async (entityId: string, cycleId: string, now = new D
     cycle,
     nominees,
     readiness: groupCitationReadiness(active, freshness),
-    voters: {
-      employee_choice: votersIn("employee_choice"),
-      leadership_choice: votersIn("leadership_choice"),
-      eligible: eligibleVoters,
-    },
+    categories: awardCategories,
+    voters: Object.fromEntries([
+      ...awardCategories.map(({ key }) => [key, votersIn(key)] as const),
+      ["eligible", eligibleVoters],
+    ]),
     winners: winners.map((row) => ({ ...row, person: people.get(row.membershipId) ?? null })),
   };
 };
 
 export const results = async (entityId: string, cycleId: string, now = new Date()) => {
   const cycle = await getCycle(entityId, cycleId, now);
-  const [active, votes, winners] = await Promise.all([
+  const [active, votes, winners, awardCategories] = await Promise.all([
     activeNomineeIds(prisma, entityId, cycleId),
     countedVotes(prisma, entityId, cycleId),
     prisma.rewardWinner.findMany({ where: { cycleId } }),
+    awardCategoriesFor(prisma, entityId),
   ]);
   const people = await loadPeople(prisma, entityId, [
     ...active,
     ...winners.map((row) => row.membershipId),
   ]);
   const activeSet = new Set(active);
-  const awards = AWARD_TYPES.map((award) => {
+  const awards = awardCategories.map(({ key: award, label }) => {
     const tally = tallyVotes(votes, award, active);
     const lead = leaders(tally);
     // Earlier winners who have since left stay listed so a correction can untick them.
@@ -573,7 +684,7 @@ export const results = async (entityId: string, cycleId: string, now = new Date(
       }));
     return {
       award,
-      label: AWARD_LABELS[award],
+      label,
       tally: [
         ...tally.map((row) => ({
           ...row,
@@ -889,12 +1000,13 @@ const winnerRows = async (
       select: { nomineeMembershipId: true, citation: true },
     }),
   ]);
+  const categories = await awardCategoriesFor(tx, cycle.entityId);
   const tallies = Object.fromEntries(
-    AWARD_TYPES.map((award) => [
-      award,
-      new Map(tallyVotes(votes, award, active).map((row) => [row.membershipId, row.votes])),
+    categories.map(({ key }) => [
+      key,
+      new Map(tallyVotes(votes, key, active).map((row) => [row.membershipId, row.votes])),
     ]),
-  ) as Record<AwardType, Map<string, number>>;
+  ) as Record<string, Map<string, number>>;
   const citationFor = (membershipId: string) =>
     citations.find((row) => row.nomineeMembershipId === membershipId)?.text ??
     nominations
@@ -916,8 +1028,8 @@ const winnerRows = async (
 };
 
 const picksOf = (winners: WinnerSelection) =>
-  AWARD_TYPES.flatMap((award) =>
-    winners[award].map((membershipId) => ({ awardType: award, membershipId })),
+  Object.entries(winners).flatMap(([awardType, memberships]) =>
+    memberships.map((membershipId) => ({ awardType, membershipId })),
   );
 
 const describeWinners = async (db: Db, entityId: string, winners: WinnerSelection) => {
@@ -926,10 +1038,14 @@ const describeWinners = async (db: Db, entityId: string, winners: WinnerSelectio
     entityId,
     picksOf(winners).map((pick) => pick.membershipId),
   );
-  return AWARD_TYPES.filter((award) => winners[award].length)
+  const labels = Object.fromEntries(
+    (await awardCategoriesFor(db, entityId)).map(({ key, label }) => [key, label]),
+  );
+  return Object.entries(winners)
+    .filter(([, ids]) => ids.length)
     .map(
-      (award) =>
-        `${AWARD_LABELS[award]}: ${winners[award].map((id) => people.get(id)?.name ?? "a member").join(", ")}`,
+      ([award, ids]) =>
+        `${labels[award] ?? award}: ${ids.map((id) => people.get(id)?.name ?? "a member").join(", ")}`,
     )
     .join("; ");
 };
@@ -939,7 +1055,13 @@ export const announceWinners = async (
 ) => {
   const outcome = await transition(input, "announce", async (tx, cycle, now) => {
     const active = await activeNomineeIds(tx, cycle.entityId, cycle.id);
-    const checked = checkAnnouncement(input.winners, active);
+    const categories = await awardCategoriesFor(tx, cycle.entityId);
+    const checked = checkAnnouncement(
+      input.winners,
+      active,
+      categories.map(({ key }) => key),
+      Object.fromEntries(categories.map(({ key, label }) => [key, label])),
+    );
     if (!checked.ok) throw badRequest(checked.message);
     await winnerRows(tx, cycle, picksOf(checked.winners), input.actor, now);
     const updated = await tx.rewardCycle.update({
@@ -963,6 +1085,9 @@ export const announceWinners = async (
   await notifyWinnersAnnounced({
     cycle: outcome.cycle,
     winners: outcome.winners,
+    categoryLabels: Object.fromEntries(
+      (await listAwardCategories(input.entityId)).map(({ key, label }) => [key, label]),
+    ),
     added: picksOf(outcome.winners),
     removed: [],
     correction: false,
@@ -1008,7 +1133,13 @@ export const correctAnnouncement = async (
     const previous = await tx.rewardWinner.findMany({ where: { cycleId: cycle.id } });
     // Someone who has since left can stay a winner, but cannot be newly added.
     const allowed = [...new Set([...active, ...previous.map((row) => row.membershipId)])];
-    const checked = checkAnnouncement(input.winners, allowed);
+    const categories = await awardCategoriesFor(tx, cycle.entityId);
+    const checked = checkAnnouncement(
+      input.winners,
+      allowed,
+      categories.map(({ key }) => key),
+      Object.fromEntries(categories.map(({ key, label }) => [key, label])),
+    );
     if (!checked.ok) throw badRequest(checked.message);
     if (sameWinners(previous, checked.winners)) {
       throw conflict("These are already the announced winners.");
@@ -1043,6 +1174,9 @@ export const correctAnnouncement = async (
   await notifyWinnersAnnounced({
     cycle: outcome.cycle,
     winners: outcome.winners,
+    categoryLabels: Object.fromEntries(
+      (await listAwardCategories(input.entityId)).map(({ key, label }) => [key, label]),
+    ),
     added: outcome.added,
     removed: outcome.removed,
     correction: true,
@@ -1079,9 +1213,13 @@ const myVoteIn = async (cycleId: string, me: string, category: AwardType, active
     select: { nomineeMembershipId: true, category: true, updatedAt: true },
   });
   const vote = rows.find((row) => row.category === category) ?? null;
+  const builtIn = new Set<string>(AWARD_TYPES);
+  // Only a vote in the other built-in pool is stale. Custom-category votes stay valid on their own.
   return {
     myVote: vote ? { ...vote, onBallot: active.includes(vote.nomineeMembershipId) } : null,
-    otherCategoryVote: rows.some((row) => row.category !== category),
+    otherCategoryVote:
+      builtIn.has(category) &&
+      rows.some((row) => builtIn.has(row.category) && row.category !== category),
   };
 };
 
@@ -1171,6 +1309,7 @@ export const myDashboard = async (input: Participant & { year: number; now?: Dat
   return {
     eligible,
     current,
+    categories: await listAwardCategories(input.entityId),
     years: [...yearSet].toSorted((a, b) => b - a),
     year: input.year,
     winners: announced.map((cycle) => ({
@@ -1205,12 +1344,14 @@ export const latestHighlights = async (entityId: string, membershipId: string | 
     entityId,
     cycle.winners.map((row) => row.membershipId),
   );
+  const categories = await listAwardCategories(entityId);
   return {
     cycle,
     winners: cycle.winners.map((row) => ({ ...row, person: people.get(row.membershipId) ?? null })),
     myAwards: cycle.winners
       .filter((row) => membershipId && row.membershipId === membershipId)
       .map((row) => row.awardType),
+    categoryLabels: Object.fromEntries(categories.map(({ key, label }) => [key, label])),
   };
 };
 
@@ -1361,13 +1502,31 @@ export const withdrawNomination = async (
 };
 
 /** Voting ballot: nominees with their group citations only. No counts, no nominators. */
-export const myBallot = async (input: Participant & { now?: Date }) => {
+export const myBallot = async (input: Participant & { category?: string; now?: Date }) => {
   const now = input.now ?? new Date();
   await promoteDueCycles(input.entityId, now);
   const open = await findOpenCycle(prisma, input.entityId);
-  const category = voteCategoryFor(input.permissions);
+  const customCategories = (await listAwardCategories(input.entityId)).filter(
+    (row) => !row.builtIn,
+  );
+  const defaultCategory = voteCategoryFor(input.permissions);
+  const requested = input.category?.trim();
+  const category =
+    requested && requested === defaultCategory
+      ? requested
+      : requested && customCategories.some((row) => row.key === requested)
+        ? requested
+        : defaultCategory;
   if (!open || open.phase !== "voting") {
-    return { cycle: open, category, nominees: [], myVote: null, otherCategoryVote: false };
+    return {
+      cycle: open,
+      category,
+      defaultCategory,
+      categories: customCategories,
+      nominees: [],
+      myVote: null,
+      otherCategoryVote: false,
+    };
   }
   const active = await activeNomineeIds(prisma, input.entityId, open.id);
   const [citations, mine, people] = await Promise.all([
@@ -1381,6 +1540,8 @@ export const myBallot = async (input: Participant & { now?: Date }) => {
   return {
     cycle: open,
     category,
+    defaultCategory,
+    categories: customCategories,
     nominees: active
       .map((id) => ({
         person: people.get(id) ?? null,
@@ -1394,9 +1555,9 @@ export const myBallot = async (input: Participant & { now?: Date }) => {
   };
 };
 
-/** Cast or change my single vote. Repeating the same vote changes nothing. */
+/** Save one vote in the current built-in award or any custom award. */
 export const castVote = async (
-  input: Participant & { nomineeMembershipId: string; now?: Date },
+  input: Participant & { nomineeMembershipId: string; category?: string; now?: Date },
 ) => {
   const now = input.now ?? new Date();
   return cycleTransaction(async (tx) => {
@@ -1411,10 +1572,31 @@ export const castVote = async (
       activeNomineeIds: new Set(active),
     });
     if (!allowed.ok) throw badRequest(allowed.message);
-    const category = voteCategoryFor(input.permissions);
-    await tx.rewardVote.deleteMany({
-      where: { cycleId: cycle.id, voterMembershipId: voter!.id, category: { not: category } },
-    });
+    const requestedCategory = input.category?.trim();
+    const custom =
+      requestedCategory && !(AWARD_TYPES as readonly string[]).includes(requestedCategory)
+        ? await tx.rewardAwardCategory.findFirst({
+            where: { entityId: input.entityId, key: requestedCategory },
+          })
+        : null;
+    if (
+      requestedCategory &&
+      !(AWARD_TYPES as readonly string[]).includes(requestedCategory) &&
+      !custom
+    )
+      throw badRequest("Choose a valid award category.");
+    const category = custom ? custom.key : voteCategoryFor(input.permissions);
+    if (!custom && requestedCategory && requestedCategory !== category)
+      throw forbidden("You cannot vote in that award category.");
+    // Built-in ballots retain their separate eligibility pools. Custom categories are open to every eligible member.
+    if (!custom)
+      await tx.rewardVote.deleteMany({
+        where: {
+          cycleId: cycle.id,
+          voterMembershipId: voter!.id,
+          category: { in: [...AWARD_TYPES].filter((item) => item !== category) },
+        },
+      });
     const vote = await tx.rewardVote.upsert({
       where: {
         cycleId_voterMembershipId_category: {
@@ -1436,14 +1618,19 @@ export const castVote = async (
   });
 };
 
-export const removeVote = async (input: Participant & { now?: Date }) => {
+export const removeVote = async (input: Participant & { category?: string; now?: Date }) => {
   const now = input.now ?? new Date();
   return cycleTransaction(async (tx) => {
     const cycle = await openCycleOrThrow(tx, input.entityId, now);
     if (phaseOf(cycle) !== "voting") throw conflict(REWARD_MESSAGES.votingClosed);
     await requireParticipant(tx, input);
+    const category = input.category?.trim();
     await tx.rewardVote.deleteMany({
-      where: { cycleId: cycle.id, voterMembershipId: input.membershipId! },
+      where: {
+        cycleId: cycle.id,
+        voterMembershipId: input.membershipId!,
+        ...(category ? { category } : { category: { in: [...AWARD_TYPES] } }),
+      },
     });
     return { cycle };
   });

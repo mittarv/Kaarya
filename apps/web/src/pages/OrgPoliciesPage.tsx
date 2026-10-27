@@ -335,10 +335,14 @@ export default function OrgPoliciesPage({
   const { showError, showSuccess } = useAppSnackbar();
   const canEdit =
     !employeeHolidaysOnly &&
-    (permissions.includes("leave.edit") || permissions.includes("policies.configure"));
+    (permissions.includes("leave.edit") ||
+      permissions.includes("policies.configure") ||
+      permissions.includes("knowledge.configure"));
   const canEditShifts =
     !employeeHolidaysOnly &&
-    (permissions.includes("attendance.configure") || permissions.includes("policies.configure"));
+    (permissions.includes("attendance.configure") ||
+      permissions.includes("policies.configure") ||
+      permissions.includes("knowledge.configure"));
   const visibleTabs: typeof TABS = employeeHolidaysOnly
     ? [TABS[1]!]
     : view === "all"
@@ -1151,6 +1155,7 @@ export default function OrgPoliciesPage({
 
       <FormModal
         drawer
+        className="leave-type-modal"
         open={leaveModal}
         title={editingLeaveId ? "Edit leave type" : "Add leave type"}
         description="Employees will request leave against these types."
