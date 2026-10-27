@@ -15,6 +15,7 @@ type Props = {
   confirmDisabled?: boolean;
   danger?: boolean;
   icon?: ReactNode;
+  confirmIcon?: ReactNode;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 };
@@ -30,6 +31,7 @@ export default function ConfirmDialog({
   confirmDisabled = false,
   danger = false,
   icon,
+  confirmIcon,
   onConfirm,
   onClose,
 }: Props) {
@@ -37,6 +39,14 @@ export default function ConfirmDialog({
   const confirmingRef = useRef(false);
   const wasBusyRef = useRef(false);
   const isTopLayer = useModalLayer(open);
+
+  const isDelete = danger && /delete|remove|destroy/i.test(`${confirmLabel} ${title}`);
+  const resolvedConfirmIcon =
+    confirmIcon !== undefined ? (
+      confirmIcon
+    ) : isDelete && !busy ? (
+      <Trash2 size={14} aria-hidden />
+    ) : null;
 
   useEffect(() => {
     if (!open) {
@@ -120,7 +130,11 @@ export default function ConfirmDialog({
           <div className="confirm-dialog-icon-wrapper">
             <div className={`confirm-dialog-icon ${danger ? "is-danger" : "is-info"}`}>
               {icon ??
-                (danger ? <Trash2 size={20} aria-hidden /> : <AlertCircle size={20} aria-hidden />)}
+                (danger && isDelete ? (
+                  <Trash2 size={20} aria-hidden />
+                ) : (
+                  <AlertCircle size={20} aria-hidden />
+                ))}
             </div>
           </div>
 
@@ -159,7 +173,7 @@ export default function ConfirmDialog({
             disabled={busy || confirmDisabled}
             onClick={handleConfirm}
           >
-            {danger && !busy ? <Trash2 size={14} aria-hidden /> : null}
+            {resolvedConfirmIcon}
             <span>{busy ? "Working…" : confirmLabel}</span>
           </Button>
         </div>

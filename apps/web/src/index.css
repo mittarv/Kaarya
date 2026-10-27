@@ -16701,6 +16701,12 @@ html[data-theme="dark"] .overview-action-desc {
   border: 1px solid var(--success-line);
 }
 
+.status-pill.is-danger {
+  background: var(--danger-surface);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-line);
+}
+
 .status-pill.is-neutral {
   background: color-mix(in srgb, var(--line) 30%, var(--surface));
   color: var(--muted);
@@ -46096,6 +46102,8 @@ html[data-theme="dark"] .badge.is-info,
   border-color: color-mix(in srgb, var(--teal) 32%, var(--line));
 }
 
+html[data-theme="dark"] .status-pill.is-danger,
+[data-theme="dark"] .status-pill.is-danger,
 html[data-theme="dark"] .badge.is-danger,
 [data-theme="dark"] .badge.is-danger {
   background: color-mix(in srgb, var(--danger) 16%, var(--surface));

@@ -565,7 +565,13 @@ export default function OrgEmployeeDocuments({
           : documents;
 
   const completedMandatoryCount = (idDoc ? 1 : 0) + (educationDoc ? 1 : 0);
-  const allMandatoryCompleted = completedMandatoryCount === 2;
+  const allMandatorySubmitted = completedMandatoryCount === 2;
+  const allMandatoryVerified =
+    allMandatorySubmitted &&
+    idDoc?.verificationStatus === "verified" &&
+    educationDoc?.verificationStatus === "verified";
+  const hasMandatoryRejected =
+    idDoc?.verificationStatus === "rejected" || educationDoc?.verificationStatus === "rejected";
 
   const wrapBody = (body: ReactNode) =>
     nested ? (
@@ -588,29 +594,55 @@ export default function OrgEmployeeDocuments({
     <div className="employee-docs-container">
       {/* 1. Header Hero Banner: Compliance & Status Summary */}
       <div
-        className={`employee-docs-hero-card ${allMandatoryCompleted ? "is-complete" : "is-pending"}`}
+        className={`employee-docs-hero-card ${allMandatoryVerified ? "is-complete" : "is-pending"}`}
       >
         <div className="docs-hero-left">
           <div className="docs-hero-icon-badge" aria-hidden>
-            {allMandatoryCompleted ? <CheckCircle2 size={24} /> : <ShieldCheck size={24} />}
+            {allMandatoryVerified ? (
+              <CheckCircle2 size={24} />
+            ) : hasMandatoryRejected ? (
+              <AlertCircle size={24} />
+            ) : allMandatorySubmitted ? (
+              <Clock size={24} />
+            ) : (
+              <ShieldCheck size={24} />
+            )}
           </div>
           <div className="docs-hero-copy">
             <div className="docs-hero-title-row">
               <h3>
-                {allMandatoryCompleted
+                {allMandatoryVerified
                   ? "Mandatory Verification Complete"
-                  : "Required Verification Records"}
+                  : hasMandatoryRejected
+                    ? "Mandatory Records Need Attention"
+                    : allMandatorySubmitted
+                      ? "Mandatory Records Awaiting Review"
+                      : "Required Verification Records"}
               </h3>
               <span
-                className={`status-pill ${allMandatoryCompleted ? "is-success" : "is-attention"}`}
+                className={`status-pill ${
+                  allMandatoryVerified
+                    ? "is-success"
+                    : hasMandatoryRejected
+                      ? "is-danger"
+                      : "is-attention"
+                }`}
               >
-                {completedMandatoryCount} of 2 Submitted
+                {allMandatoryVerified
+                  ? "2 of 2 Verified"
+                  : hasMandatoryRejected
+                    ? "Action Required"
+                    : `${completedMandatoryCount} of 2 Submitted`}
               </span>
             </div>
             <p className="docs-hero-desc">
-              {allMandatoryCompleted
+              {allMandatoryVerified
                 ? "All mandatory employee records (Government ID and Educational Certificate) are verified and on file."
-                : "Government ID proof and highest educational certificate are required before this employee record is complete."}
+                : hasMandatoryRejected
+                  ? "One or more mandatory records were rejected. Please replace the rejected document(s) for verification."
+                  : allMandatorySubmitted
+                    ? "Both mandatory employee records (Government ID and Educational Certificate) are submitted and awaiting review."
+                    : "Government ID proof and highest educational certificate are required before this employee record is complete."}
             </p>
           </div>
         </div>
@@ -628,9 +660,13 @@ export default function OrgEmployeeDocuments({
             />
           </div>
           <span className="docs-hero-progress-text">
-            {allMandatoryCompleted
-              ? "100% Complete"
-              : `${(completedMandatoryCount / 2) * 100}% Complete`}
+            {allMandatoryVerified
+              ? "100% Verified"
+              : hasMandatoryRejected
+                ? "Action Required"
+                : allMandatorySubmitted
+                  ? "Submitted (Pending Review)"
+                  : `${(completedMandatoryCount / 2) * 100}% Complete`}
           </span>
         </div>
       </div>

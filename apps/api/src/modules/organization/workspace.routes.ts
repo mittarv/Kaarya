@@ -1318,19 +1318,24 @@ workspaceRouter.patch(
       }
     }
 
-    const selfEdit = !canManageAll;
-    const reentersReview = selfEdit && row.verificationStatus === "verified";
+    const selfEdit = true;
+    const reentersReview =
+      selfEdit && (row.verificationStatus === "verified" || row.verificationStatus === "rejected");
 
     const data: {
       title?: string;
       documentType?: string;
       expiresOn?: Date | null;
       verificationStatus?: string;
+      rejectionReason?: string | null;
     } = {};
     if (newTitle !== undefined) data.title = newTitle;
     if (newDocType !== undefined) data.documentType = newDocType;
     if (newExpiresOn !== undefined) data.expiresOn = newExpiresOn;
-    if (reentersReview) data.verificationStatus = "pending";
+    if (reentersReview) {
+      data.verificationStatus = "pending";
+      data.rejectionReason = null;
+    }
 
     const updated = await prisma.employeeDocument.update({
       where: { id: row.id },
@@ -1438,10 +1443,8 @@ workspaceRouter.post(
     }
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
-    const selfUpload = !canManageAll;
-    const verificationStatus = selfUpload
-      ? "pending"
-      : upload.verificationStatus || row.verificationStatus;
+    const selfUpload = true;
+    const verificationStatus = "pending";
 
     try {
       const updated = await replaceEmployeeDocumentFile({

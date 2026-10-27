@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 
-const { mockEmployeeDocument, mockPrisma } = vi.hoisted(() => {
+const mocks = vi.hoisted(() => {
   const mockEmployeeDocument = {
     id: "doc-1",
     organizationId: "org-1",
@@ -47,13 +47,30 @@ const { mockEmployeeDocument, mockPrisma } = vi.hoisted(() => {
     },
   };
 
-  return { mockEmployeeDocument, mockPrisma };
+  const mockReplaceFile = vi.fn().mockImplementation((input: { verificationStatus?: string }) =>
+    Promise.resolve({
+      ...mockEmployeeDocument,
+      verificationStatus: input.verificationStatus ?? "pending",
+    }),
+  );
+
+  return { mockEmployeeDocument, mockPrisma, mockReplaceFile };
 });
 
+const { mockEmployeeDocument, mockPrisma, mockReplaceFile } = mocks;
+
 vi.mock("../../lib/prisma.js", () => ({
-  prisma: mockPrisma,
+  prisma: mocks.mockPrisma,
   Prisma: {},
 }));
+
+vi.mock("../../lib/employee-documents.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/employee-documents.js")>();
+  return {
+    ...actual,
+    replaceEmployeeDocumentFile: mocks.mockReplaceFile,
+  };
+});
 
 vi.mock("../notifications/in-app.js", () => ({
   notifyOrgAdmins: vi.fn().mockResolvedValue(undefined),
@@ -223,6 +240,60 @@ describe("PATCH /:documentId validation", () => {
       }),
     );
   });
+  it("resets verification status to pending and clears rejection reason when employee updates a rejected document", async () => {
+    mockPrisma.employeeDocument.update.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      uploadedByUserId: "user-1",
+      verificationStatus: "pending",
+      rejectionReason: null,
+      title: "Fixed Passport",
+    });
+    const res = await callPatch(
+      { title: "Fixed Passport" },
+      {
+        ...mockEmployeeDocument,
+        uploadedByUserId: "user-1",
+        verificationStatus: "rejected",
+        rejectionReason: "Blurry image",
+      },
+      [],
+    );
+    expect(res.statusCode).toBe(200);
+    expect(mockPrisma.employeeDocument.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          verificationStatus: "pending",
+          rejectionReason: null,
+        }),
+      }),
+    );
+  });
+
+  it("resets verification status to pending when admin updates their own verified document", async () => {
+    mockPrisma.membership.findFirst.mockResolvedValueOnce({
+      id: "mem-1",
+      userId: "user-1",
+      departmentId: null,
+      reportsToMembershipId: null,
+    });
+    mockPrisma.employeeDocument.update.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      uploadedByUserId: "user-1",
+      verificationStatus: "pending",
+      title: "Admin Own Doc",
+    });
+    const res = await callPatch(
+      { title: "Admin Own Doc" },
+      { ...mockEmployeeDocument, uploadedByUserId: "user-1", verificationStatus: "verified" },
+      ["people.edit"],
+    );
+    expect(res.statusCode).toBe(200);
+    expect(mockPrisma.employeeDocument.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "pending" }),
+      }),
+    );
+  });
 });
 
 describe("POST /:documentId/replace", () => {
@@ -238,7 +309,14 @@ describe("POST /:documentId/replace", () => {
     upload: Record<string, unknown> | undefined,
     currentDoc = mockEmployeeDocument,
     permissions = ["people.edit"],
+    membershipUserId = "u-1",
   ) => {
+    mockPrisma.membership.findFirst.mockResolvedValueOnce({
+      id: "mem-1",
+      userId: membershipUserId,
+      departmentId: null,
+      reportsToMembershipId: null,
+    });
     mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({ ...currentDoc });
     const res = {
       statusCode: 200,
@@ -307,5 +385,26 @@ describe("POST /:documentId/replace", () => {
       success: false,
       message: "You can only edit documents you uploaded.",
     });
+  });
+
+  it("sets verification status to pending when admin replaces their own verified document", async () => {
+    const res = await callReplace(
+      {
+        documentType: "other",
+        title: "Replace Own Doc",
+        fileName: "doc.pdf",
+        mime: "application/pdf",
+        buffer: Buffer.from("test-content"),
+      },
+      { ...mockEmployeeDocument, uploadedByUserId: "user-1", verificationStatus: "verified" },
+      ["people.edit"],
+      "user-1",
+    );
+    expect(res.statusCode).toBe(200);
+    expect(mockReplaceFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        verificationStatus: "pending",
+      }),
+    );
   });
 });
