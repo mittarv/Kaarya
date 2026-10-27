@@ -8,7 +8,6 @@ import {
 import { prisma } from "../../../lib/prisma.js";
 import {
   AWARD_LABELS,
-  AWARD_TYPES,
   periodLabel,
   type AwardType,
   type WinnerSelection,
