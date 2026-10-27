@@ -449,12 +449,16 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                     />
                   ))}
                 </ul>
-              ) : (
+              ) : overviewError ? (
                 <p className="hint">
-                  {overviewError
-                    ? "New joiner records are unavailable until the overview data loads."
-                    : "No employees joined this month."}
+                  New joiner records are unavailable until the overview data loads.
                 </p>
+              ) : (
+                <div className="overview-joiners-empty">
+                  <JoinersEmptyArt />
+                  <h3>No new employees joined this month.</h3>
+                  <p>When new employees join, they’ll appear here.</p>
+                </div>
               )}
             </article>
           ) : null}
@@ -505,6 +509,39 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
         </GuideModal>
       ) : null}
     </div>
+  );
+}
+
+function JoinersEmptyArt() {
+  return (
+    <svg className="overview-joiners-art" viewBox="0 0 280 150" fill="none" aria-hidden="true">
+      <ellipse cx="132" cy="88" rx="88" ry="56" fill="#EEF1FB" />
+      <path d="M54 132h156" stroke="#E3E8F4" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M58 130c-1-18 12-24 20-12-9 1-16 7-20 12Z" fill="#C7CEE6" />
+      <path d="M72 134c7-15 20-13 17 3-9-1-15 0-17-3Z" fill="#B4C0DC" />
+      <path d="M188 126c3-20 18-22 22-6-11 0-18 4-22 6Z" fill="#C9D1E8" />
+      <path d="M202 134c9-17 24-13 17 5-9-2-15 0-17-5Z" fill="#B7C3DE" />
+      <rect x="98" y="40" width="70" height="92" rx="12" fill="#F8F9FE" stroke="#E3E8F6" />
+      <rect x="123" y="30" width="20" height="16" rx="5" fill="#5C6FE0" />
+      <circle cx="133" cy="34.5" r="2.6" fill="#EEF1FB" />
+      <rect x="111" y="54" width="44" height="36" rx="8" fill="#EEF1FC" />
+      <circle cx="133" cy="66" r="7" fill="#8D9BE6" />
+      <path d="M117 88c2.2-10 8-14 16-14s13.8 4 16 14" fill="#8D9BE6" />
+      <rect x="111" y="100" width="44" height="5" rx="2.5" fill="#E3E8F6" />
+      <rect x="111" y="110" width="30" height="5" rx="2.5" fill="#E7EBF8" />
+      <path d="M78 50l7-12" stroke="#D4DAEE" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M90 42l3-10" stroke="#D4DAEE" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M84 60l10-2" stroke="#D4DAEE" strokeWidth="2.2" strokeLinecap="round" />
+      <path
+        d="M170 50c20-10 32 10 52-8"
+        stroke="#C9D0E6"
+        strokeWidth="1.6"
+        strokeDasharray="3 4"
+        strokeLinecap="round"
+      />
+      <path d="M220 30l30-12-20 28 7-14Z" fill="#7E90E8" />
+      <path d="M230 32l12 5" stroke="#F4F6FD" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
   );
 }
 
