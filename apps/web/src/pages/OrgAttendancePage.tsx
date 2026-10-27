@@ -3,10 +3,8 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   Info,
   LogIn,
-  LogOut,
   Search,
   UserCheck,
   UserX,
@@ -35,24 +33,13 @@ import FormModal from "../ui/FormModal";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 
-type Tab = "team" | "regularizations" | "locks";
+type Tab = "team" | "regularizations";
 
 type Pagination = {
   page: number;
   perPage: number;
   total: number;
   totalPages: number;
-};
-
-type PayrollLock = {
-  id: string;
-  periodName: string;
-  startDate: string;
-  endDate: string;
-  locked: boolean;
-  lockedAt: string;
-  unlockReason: string | null;
-  unlockedAt: string | null;
 };
 
 const ATTENDANCE_STATUSES = [
@@ -99,7 +86,6 @@ export default function OrgAttendancePage({
   onOpenLeave?: () => void;
   /** @deprecated Personal attendance lives under My Space; kept for call-site compat. */
   opsOnly?: boolean;
-  /** Leave & Attendance already shows Payroll Locks as its own tab. */
   hideSectionTabs?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -108,22 +94,12 @@ export default function OrgAttendancePage({
   const canView = permissions.includes("attendance.view");
   const canApprove = permissions.includes("attendance.approve");
   const canExport = permissions.includes("attendance.export");
-  const canManageLocks =
-    permissions.includes("attendance.payroll_exception") ||
-    permissions.includes("leave.payroll_exception") ||
-    permissions.includes("payroll.edit") ||
-    permissions.includes("policies.configure");
 
-  // Attendance regularization is not in use yet.
-  // const defaultTab: Tab =
-  //   initialTab ?? (canView ? "team" : canApprove ? "regularizations" : "locks");
-  const defaultTab: Tab =
-    initialTab && initialTab !== "regularizations" ? initialTab : canView ? "team" : "locks";
+  const defaultTab: Tab = initialTab && initialTab !== "regularizations" ? initialTab : "team";
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
-  const [locks, setLocks] = useState<PayrollLock[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     perPage: 20,
@@ -142,22 +118,13 @@ export default function OrgAttendancePage({
   const [dateRangeDraft, setDateRangeDraft] = useState({ from: "", to: "" });
   const [recordQuery, setRecordQuery] = useState("");
 
-  const [lockForm, setLockForm] = useState({
-    periodName: "",
-    startDate: "",
-    endDate: "",
-  });
-  const [lockSaving, setLockSaving] = useState(false);
-  const [unlockTarget, setUnlockTarget] = useState<PayrollLock | null>(null);
-  const [unlockReason, setUnlockReason] = useState("");
-  const [unlockingId, setUnlockingId] = useState<string | null>(null);
   const [decision, setDecision] = useState<{
     reg: AttendanceRegularization;
     action: "approve" | "reject";
   } | null>(null);
   const [decisionNote, setDecisionNote] = useState("");
   const [decidingId, setDecidingId] = useState<string | null>(null);
-  const [guide, setGuide] = useState<"regularizations" | "locks" | null>(null);
+  const [guide, setGuide] = useState<"regularizations" | null>(null);
 
   const [regModal, setRegModal] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -210,20 +177,9 @@ export default function OrgAttendancePage({
     setPendingRegs(body.data);
   }, [canApprove]);
 
-  const loadLocks = useCallback(async () => {
-    if (!canManageLocks) {
-      setLocks([]);
-      return;
-    }
-    const body = await api<{ success: true; data: PayrollLock[] }>(
-      "/api/org/attendance/payroll-locks",
-    );
-    setLocks(body.data);
-  }, [canManageLocks]);
-
   const load = useCallback(async () => {
-    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadPending(), loadLocks()]);
-  }, [canView, loadTeam, loadPending, loadLocks]);
+    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadPending()]);
+  }, [canView, loadTeam, loadPending]);
 
   useEffect(() => {
     let cancelled = false;
@@ -261,59 +217,6 @@ export default function OrgAttendancePage({
       cancelled = true;
     };
   }, [filterKey, canView, loadTeam, showError]);
-
-  const createLock = async () => {
-    if (!lockForm.periodName.trim() || !lockForm.startDate || !lockForm.endDate) {
-      showError("Period name, start date, and end date are required.");
-      return;
-    }
-    setLockSaving(true);
-    try {
-      await api("/api/org/attendance/payroll-locks", {
-        method: "POST",
-        body: JSON.stringify({
-          periodName: lockForm.periodName.trim(),
-          startDate: lockForm.startDate,
-          endDate: lockForm.endDate,
-        }),
-      });
-      showSuccess("Payroll period locked.");
-      setLockForm({ periodName: "", startDate: "", endDate: "" });
-      await loadLocks();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not lock period.");
-    } finally {
-      setLockSaving(false);
-    }
-  };
-
-  const openUnlock = (row: PayrollLock) => {
-    setUnlockReason("");
-    setUnlockTarget(row);
-  };
-
-  const unlockPeriod = async () => {
-    if (!unlockTarget) return;
-    const reason = unlockReason.trim();
-    if (!reason) {
-      showError("An unlock reason is required.");
-      return;
-    }
-    setUnlockingId(unlockTarget.id);
-    try {
-      await api(`/api/org/attendance/payroll-locks/${unlockTarget.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ unlockReason: reason }),
-      });
-      await loadLocks();
-      setUnlockTarget(null);
-      showSuccess(`${unlockTarget.periodName} unlocked.`);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not unlock period.");
-    } finally {
-      setUnlockingId(null);
-    }
-  };
 
   const openDecision = (reg: AttendanceRegularization, action: "approve" | "reject") => {
     setDecisionNote("");
@@ -429,7 +332,6 @@ export default function OrgAttendancePage({
         tone: "blue",
         icon: CalendarDays,
       },
-      { key: "late", label: "Late", value: count("late"), tone: "amber", icon: Clock3 },
       {
         key: "in",
         label: "Not Checked In",
@@ -437,24 +339,14 @@ export default function OrgAttendancePage({
         tone: "violet",
         icon: LogIn,
       },
-      {
-        key: "out",
-        label: "Checked Out",
-        value: visibleRecords.filter((row) => Boolean(row.checkOut)).length,
-        tone: "teal",
-        icon: LogOut,
-      },
     ];
   }, [visibleRecords]);
 
   const visibleTabs = useMemo(() => {
     const tabs: Array<{ id: Tab; label: string }> = [];
     if (canView) tabs.push({ id: "team", label: "Team attendance" });
-    // Attendance regularization is not in use yet.
-    // if (canApprove) tabs.push({ id: "regularizations", label: "Regularizations" });
-    if (canManageLocks) tabs.push({ id: "locks", label: "Payroll locks" });
     return tabs;
-  }, [canView, canApprove, canManageLocks]);
+  }, [canView]);
 
   if (loading) {
     return <LoadingMark label="Loading attendance" />;
@@ -523,7 +415,7 @@ export default function OrgAttendancePage({
           </div>
           <section className="la-panel">
             <div className="la-panel-toolbar">
-              <h2>Attendance Records ({pagination.total})</h2>
+              <h2>Attendance History ({pagination.total})</h2>
               <label className="la-search">
                 <Search size={14} aria-hidden />
                 <span className="sr-only">Search employees</span>
@@ -540,7 +432,13 @@ export default function OrgAttendancePage({
                 <input
                   type="date"
                   value={dateRangeDraft.from}
-                  onChange={(e) => setDateRangeDraft((c) => ({ ...c, from: e.target.value }))}
+                  onChange={(e) => {
+                    const next = { ...dateRangeDraft, from: e.target.value };
+                    setDateRangeDraft(next);
+                    if (!next.from || !next.to || next.from <= next.to) {
+                      setFilters((current) => ({ ...current, from: next.from, to: next.to }));
+                    }
+                  }}
                 />
               </label>
               <label className="la-field">
@@ -548,32 +446,15 @@ export default function OrgAttendancePage({
                 <input
                   type="date"
                   value={dateRangeDraft.to}
-                  onChange={(e) => setDateRangeDraft((c) => ({ ...c, to: e.target.value }))}
+                  onChange={(e) => {
+                    const next = { ...dateRangeDraft, to: e.target.value };
+                    setDateRangeDraft(next);
+                    if (!next.from || !next.to || next.from <= next.to) {
+                      setFilters((current) => ({ ...current, from: next.from, to: next.to }));
+                    }
+                  }}
                 />
               </label>
-              <button
-                type="button"
-                className="att-filter-apply"
-                disabled={
-                  (dateRangeDraft.from !== "" &&
-                    dateRangeDraft.to !== "" &&
-                    dateRangeDraft.from > dateRangeDraft.to) ||
-                  (dateRangeDraft.from === filters.from && dateRangeDraft.to === filters.to)
-                }
-                onClick={() =>
-                  setFilters((current) => {
-                    if (
-                      dateRangeDraft.from !== "" &&
-                      dateRangeDraft.to !== "" &&
-                      dateRangeDraft.from > dateRangeDraft.to
-                    )
-                      return current;
-                    return { ...current, from: dateRangeDraft.from, to: dateRangeDraft.to };
-                  })
-                }
-              >
-                Apply dates
-              </button>
               <label className="la-field">
                 <span className="sr-only">Status</span>
                 <select
@@ -632,7 +513,7 @@ export default function OrgAttendancePage({
                       <th>Date</th>
                       <th>Check In</th>
                       <th>Check Out</th>
-                      <th>Sessions</th>
+                      <th>Clock-ins</th>
                       <th>Total Hours</th>
                       <th>Status</th>
                       <th>Shift</th>
@@ -654,7 +535,7 @@ export default function OrgAttendancePage({
                               style={{ fontWeight: 600 }}
                               onClick={() => setSelectedRecord(row)}
                             >
-                              {row.segments.length} punches (View)
+                              {row.segments.length} clock-ins (View)
                             </button>
                           ) : row.checkIn ? (
                             <button
@@ -662,7 +543,7 @@ export default function OrgAttendancePage({
                               className="text-btn"
                               onClick={() => setSelectedRecord(row)}
                             >
-                              1 punch (View)
+                              1 clock-in (View)
                             </button>
                           ) : (
                             <span className="muted">—</span>
@@ -798,114 +679,6 @@ export default function OrgAttendancePage({
         </section>
       ) : null}
 
-      {tab === "locks" && canManageLocks ? (
-        <section className="att-lock-card">
-          <div className="att-lock-intro">
-            <span className="att-lock-icon" aria-hidden>
-              <CalendarDays size={18} />
-            </span>
-            <div>
-              <h2>
-                Payroll Period Locks
-                <button
-                  type="button"
-                  className="att-info-btn"
-                  aria-label="What are payroll locks?"
-                  onClick={() => setGuide("locks")}
-                >
-                  <Info size={15} aria-hidden />
-                </button>
-              </h2>
-              <p>
-                Locked periods prevent leave and attendance changes unless an authorised exception
-                applies.
-              </p>
-            </div>
-          </div>
-          <div className="att-lock-form">
-            <label className="att-lock-name">
-              Period name
-              <input
-                value={lockForm.periodName}
-                onChange={(e) => setLockForm((c) => ({ ...c, periodName: e.target.value }))}
-                placeholder="e.g. October 2026 Payroll"
-              />
-            </label>
-            <label>
-              Start date
-              <input
-                type="date"
-                value={lockForm.startDate}
-                onChange={(e) => setLockForm((c) => ({ ...c, startDate: e.target.value }))}
-              />
-            </label>
-            <label>
-              End date
-              <input
-                type="date"
-                value={lockForm.endDate}
-                onChange={(e) => setLockForm((c) => ({ ...c, endDate: e.target.value }))}
-              />
-            </label>
-            <Button
-              type="button"
-              className="att-lock-submit"
-              disabled={lockSaving}
-              onClick={() => void createLock()}
-            >
-              {lockSaving ? "Locking…" : "Lock Period"}
-            </Button>
-          </div>
-          <h3 className="att-lock-list-title">Locked periods</h3>
-          {locks.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table la-table">
-                <thead>
-                  <tr>
-                    <th>Period name</th>
-                    <th>Start date</th>
-                    <th>End date</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {locks.map((row) => (
-                    <tr key={row.id}>
-                      <td className="is-strong">{row.periodName}</td>
-                      <td>{formatWorkDate(row.startDate)}</td>
-                      <td>{formatWorkDate(row.endDate)}</td>
-                      <td>
-                        <span className="att-lock-status">
-                          <span
-                            className={`la-status-pill ${row.locked ? "is-cancelled" : "is-approved"}`}
-                          >
-                            {row.locked ? "Locked" : "Unlocked"}
-                          </span>
-                          {row.locked ? (
-                            <button
-                              type="button"
-                              className="text-btn"
-                              disabled={unlockingId === row.id}
-                              onClick={() => openUnlock(row)}
-                            >
-                              {unlockingId === row.id ? "Unlocking…" : "Unlock"}
-                            </button>
-                          ) : row.unlockReason ? (
-                            <span className="muted">{row.unlockReason}</span>
-                          ) : null}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="muted">No payroll periods locked yet.</p>
-          )}
-        </section>
-      ) : null}
-
       <FormModal
         open={decision !== null}
         title={decision?.action === "reject" ? "Reject correction" : "Approve correction"}
@@ -967,30 +740,6 @@ export default function OrgAttendancePage({
         </label>
       </FormModal>
 
-      <FormModal
-        open={unlockTarget !== null}
-        title={`Unlock ${unlockTarget?.periodName ?? "payroll period"}`}
-        description={
-          unlockTarget
-            ? `Leave and attendance between ${formatWorkDate(unlockTarget.startDate)} and ${formatWorkDate(unlockTarget.endDate)} can be changed again. The reason is kept in the audit log.`
-            : undefined
-        }
-        busy={unlockingId !== null}
-        submitLabel="Unlock"
-        onClose={() => setUnlockTarget(null)}
-        onSubmit={unlockPeriod}
-      >
-        <label>
-          Reason for unlocking
-          <textarea
-            rows={3}
-            value={unlockReason}
-            onChange={(e) => setUnlockReason(e.target.value)}
-            required
-          />
-        </label>
-      </FormModal>
-
       {guide === "regularizations" ? (
         <GuideModal title="Regularizations" onClose={() => setGuide(null)}>
           <ol className="guide-steps">
@@ -1022,35 +771,6 @@ export default function OrgAttendancePage({
               <p>
                 Give a reason. The employee sees it next to their request and the day stays as
                 recorded.
-              </p>
-            </li>
-          </ol>
-        </GuideModal>
-      ) : null}
-
-      {guide === "locks" ? (
-        <GuideModal title="Payroll locks" onClose={() => setGuide(null)}>
-          <ol className="guide-steps">
-            <li>
-              <h3>What it is</h3>
-              <p>
-                A payroll lock freezes leave and attendance for a date range once payroll for that
-                period has been run, so the numbers payroll used cannot change underneath it.
-              </p>
-            </li>
-            <li>
-              <h3>What is blocked</h3>
-              <p>
-                While a period is locked, nobody can apply, approve or withdraw leave, punch, or
-                approve corrections for dates inside it. Only people with a payroll exception
-                permission can make changes, and they must give a reason.
-              </p>
-            </li>
-            <li>
-              <h3>Unlocking</h3>
-              <p>
-                Unlock a period if something has to be fixed after payroll. The reason is kept in
-                the audit log. Lock it again once the fix is done.
               </p>
             </li>
           </ol>
@@ -1126,8 +846,8 @@ export default function OrgAttendancePage({
       <FormModal
         open={Boolean(selectedRecord)}
         className="att-punch-history-modal"
-        title={`Punch History: ${selectedRecord?.membership?.name ?? "Employee"} (${selectedRecord?.workDate ?? ""})`}
-        description="Detailed record of all check-in and check-out punches for this work day."
+        title={`Clock-in Details: ${selectedRecord?.membership?.name ?? "Employee"} (${selectedRecord?.workDate ?? ""})`}
+        description="Detailed check-in and check-out times for this work day."
         submitLabel="Close"
         onClose={() => setSelectedRecord(null)}
         onSubmit={() => {
@@ -1149,7 +869,7 @@ export default function OrgAttendancePage({
               </strong>
             </article>
             <article className="card card-compact">
-              <span className="muted">Total Sessions</span>
+              <span className="muted">Total Clock-ins</span>
               <strong>
                 {selectedRecord?.segments?.length ?? (selectedRecord?.checkIn ? 1 : 0)}
               </strong>

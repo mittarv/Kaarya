@@ -10,9 +10,7 @@ import {
   LogIn,
   LogOut,
   Mail,
-  PartyPopper,
   User,
-  Trophy,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -23,8 +21,9 @@ import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import { AWARD_LABELS, type RewardHighlights } from "../lib/rewards";
+import { awardLabel, type RewardHighlights } from "../lib/rewards";
 import { canParticipateInRewards, rewardsModuleEnabled } from "../lib/rewards-access";
+import { RewardTrophyMark } from "../ui/RewardMarks";
 import type {
   AttendanceRecord,
   LeaveBalance,
@@ -232,13 +231,15 @@ function RewardsMySpace({ slug }: { slug: string }) {
 
   if (!data || !data.winners.length) return null;
   const rewardsPath = rewriteNavRoute(slug, "/app/rewards");
-  const myAwards = data.myAwards.map((award) => AWARD_LABELS[award]).join(" and ");
+  const myAwards = data.myAwards
+    .map((award) => awardLabel(award, data.categoryLabels))
+    .join(" and ");
 
   return (
     <div className="rr-myspace">
       {data.myAwards.length && !bannerHidden ? (
         <section className="rr-win-banner" role="region" aria-label="Your award">
-          <PartyPopper size={22} aria-hidden />
+          <RewardTrophyMark />
           <div>
             <h3>Congratulations!</h3>
             <p>
@@ -261,7 +262,7 @@ function RewardsMySpace({ slug }: { slug: string }) {
       <section className="bolt-card rr-myspace-card">
         <div className="bolt-card-head">
           <h2>
-            <Trophy size={16} aria-hidden /> {data.cycle.label} winners
+            <RewardTrophyMark className="rr-inline-mark" /> {data.cycle.label} winners
           </h2>
           <Link to={`${rewardsPath}?tab=winners`}>View all</Link>
         </div>
@@ -275,7 +276,7 @@ function RewardsMySpace({ slug }: { slug: string }) {
               />
               <span>
                 <strong>{winner.person?.name ?? "Former employee"}</strong>
-                <small>{AWARD_LABELS[winner.awardType]}</small>
+                <small>{awardLabel(winner.awardType, data.categoryLabels)}</small>
               </span>
             </li>
           ))}

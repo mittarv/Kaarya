@@ -2020,12 +2020,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         ) : null}
       </form>
 
-      {!pending && personId ? (
+      {!pending && personId && permissions.includes("documents.read") ? (
         <OrgEmployeeDocuments
           userId={personId}
           canEdit={canEdit}
-          canUpload={canEdit || permissions.includes("documents.upload")}
-          canDelete={canEdit || permissions.includes("documents.delete")}
+          canUpload={permissions.includes("documents.upload")}
+          canDelete={permissions.includes("documents.delete")}
         />
       ) : null}
       {!pending && personId ? (

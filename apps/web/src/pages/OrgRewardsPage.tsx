@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Award, CheckCircle2, Info, PenLine, Trophy, Users, Vote } from "lucide-react";
+import { Award, CheckCircle2, Info, PenLine, Vote } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
-  AWARD_LABELS,
+  awardLabel,
   citationCheck,
   formatDate,
   formatDateTime,
@@ -12,7 +12,6 @@ import {
   phaseSteps,
   timeLeft,
   type MyRewardsDashboard,
-  type AwardType,
   type RewardBallot,
   type RewardCandidate,
   type RewardCycle,
@@ -26,6 +25,7 @@ import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
 import GuideModal from "../ui/GuideModal";
+import { RewardStepMark, RewardTrophyMark } from "../ui/RewardMarks";
 
 type Tab = "winners" | "nominations" | "awards" | "received";
 
@@ -80,7 +80,7 @@ export function NoWinnersEmpty({
 }) {
   return (
     <div className="rr-no-winners-empty" role="status">
-      <img src="/rewards-no-winners.svg" alt="" width="181" height="92" />
+      <img src="/rewards-no-winners.svg" alt="" width="239" height="121" />
       {awardIcon ? <Award className="rr-empty-award-icon" size={22} aria-hidden /> : null}
       <p>{message}</p>
     </div>
@@ -159,15 +159,7 @@ export function RewardStepper({
       {milestones.map((step, index) => (
         <li key={step.label} className={`rr-step is-${step.state}`}>
           <span className="rr-step-icon" aria-hidden>
-            {step.state === "done" ? (
-              <CheckCircle2 size={19} />
-            ) : index === 0 ? (
-              <Users size={19} />
-            ) : index === 1 ? (
-              <Vote size={19} />
-            ) : (
-              <Trophy size={19} />
-            )}
+            <RewardStepMark index={index} />
           </span>
           <span className="rr-step-text">
             <strong>{step.label}</strong>
@@ -191,10 +183,10 @@ function AnnouncementProgress({ announcedAt }: { announcedAt: string | null }) {
 
   return (
     <ol className="rr-stepper is-compact rr-announcement-steps" aria-label="Program progress">
-      {steps.map((step) => (
+      {steps.map((step, index) => (
         <li key={step.label} className="rr-step is-done">
           <span className="rr-step-icon" aria-hidden>
-            <CheckCircle2 size={19} />
+            <RewardStepMark index={index} />
           </span>
           <span className="rr-step-text">
             <strong>{step.label}</strong>
@@ -227,6 +219,7 @@ function AnnouncementCycleCard({
           <p>See the colleagues recognized by your team in this monthly cycle.</p>
         </div>
         <aside className="rr-deadline-card" aria-label="Winners announcement">
+          <img src="/rewards-no-winners.svg" alt="" width="239" height="121" />
           <small>Winners announced</small>
           <strong>Complete</strong>
           <span>{announcedAt ? formatDateTime(announcedAt) : cycle.label}</span>
@@ -375,7 +368,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
         />
       ) : (
         <section className="rr-no-program" role="status">
-          <Trophy size={20} aria-hidden />
+          <RewardTrophyMark />
           <div>
             <strong>No program is running right now</strong>
             <p>When HR opens nominations, you’ll see the cycle here.</p>
@@ -480,7 +473,8 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
                     <strong>{month.cycle.label}</strong>
                     <RewardPersonChip person={winner.person} size="md" />
                     <span className={`rr-award is-${winner.awardType}`}>
-                      <Award size={13} aria-hidden /> {AWARD_LABELS[winner.awardType]}
+                      <RewardTrophyMark className="rr-inline-mark" />
+                      {awardLabel(winner.awardType, data.categories)}
                     </span>
                   </div>
                   <span className="rr-winner-votes">
@@ -766,8 +760,25 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 function WinnersTab({ data }: { data: MyRewardsDashboard }) {
-  const [awardFilter, setAwardFilter] = useState<"all" | AwardType>("all");
+  const [awardFilter, setAwardFilter] = useState<"all" | string>("all");
   const months = data.winners.filter((row) => row.winners.length || row.endedWithoutWinners);
+  const filters = useMemo(() => {
+    const rows = [...data.categories];
+    const seen = new Set(rows.map((row) => row.key));
+    for (const month of data.winners) {
+      for (const winner of month.winners) {
+        if (seen.has(winner.awardType)) continue;
+        seen.add(winner.awardType);
+        rows.push({
+          key: winner.awardType,
+          label: awardLabel(winner.awardType),
+          description: "",
+          builtIn: false,
+        });
+      }
+    }
+    return rows;
+  }, [data.categories, data.winners]);
   if (!months.length) {
     return <NoWinnersEmpty message={`No winners were announced in ${data.year}.`} />;
   }
@@ -782,6 +793,7 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
     .filter(
       (month) => month.winners.length > 0 || (awardFilter === "all" && month.endedWithoutWinners),
     );
+  const filterLabel = filters.find((row) => row.key === awardFilter)?.label ?? "winners";
   return (
     <div className="rr-winners-content">
       <div
@@ -797,15 +809,15 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
         >
           All winners
         </button>
-        {(["employee_choice", "leadership_choice"] as const).map((award) => (
+        {filters.map((award) => (
           <button
-            key={award}
+            key={award.key}
             type="button"
-            className={`people-tab-pill${awardFilter === award ? " is-active" : ""}`}
-            aria-pressed={awardFilter === award}
-            onClick={() => setAwardFilter(award)}
+            className={`people-tab-pill${awardFilter === award.key ? " is-active" : ""}`}
+            aria-pressed={awardFilter === award.key}
+            onClick={() => setAwardFilter(award.key)}
           >
-            {AWARD_LABELS[award]}
+            {award.label}
           </button>
         ))}
       </div>
@@ -831,7 +843,8 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
                       <div className="rr-winner-head">
                         <RewardPersonChip person={winner.person} size="md" />
                         <span className={`rr-award is-${winner.awardType}`}>
-                          <Award size={13} aria-hidden /> {AWARD_LABELS[winner.awardType]}
+                          <RewardTrophyMark className="rr-inline-mark" />
+                          {awardLabel(winner.awardType, data.categories)}
                         </span>
                         <span className="rr-winner-votes">
                           {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
@@ -847,7 +860,7 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
         </div>
       ) : (
         <NoWinnersEmpty
-          message={`No ${awardFilter === "all" ? "winners" : AWARD_LABELS[awardFilter].toLowerCase()} were announced in ${data.year}.`}
+          message={`No ${awardFilter === "all" ? "winners" : filterLabel.toLowerCase()} were announced in ${data.year}.`}
         />
       )}
     </div>
@@ -948,7 +961,8 @@ function AwardsTab({ data }: { data: MyRewardsDashboard }) {
         <li key={row.id} className="rr-list-item">
           <div className="rr-list-head">
             <span className={`rr-award is-${row.awardType}`}>
-              <Trophy size={13} aria-hidden /> {AWARD_LABELS[row.awardType]}
+              <RewardTrophyMark className="rr-inline-mark" />{" "}
+              {awardLabel(row.awardType, data.categories)}
             </span>
             <small>{row.cycle.label}</small>
           </div>
@@ -1160,10 +1174,13 @@ function BallotDrawer({
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (category?: string) => {
     setError("");
     try {
-      const body = await api<{ success: true; data: RewardBallot }>("/api/org/me/rewards/ballot");
+      const query = category ? `?category=${encodeURIComponent(category)}` : "";
+      const body = await api<{ success: true; data: RewardBallot }>(
+        `/api/org/me/rewards/ballot${query}`,
+      );
       setBallot(body.data);
       setChoice(body.data.myVote?.onBallot ? body.data.myVote.nomineeMembershipId : "");
     } catch (err) {
@@ -1191,7 +1208,7 @@ function BallotDrawer({
     try {
       await api("/api/org/me/rewards/vote", {
         method: "PUT",
-        body: JSON.stringify({ nomineeMembershipId: choice }),
+        body: JSON.stringify({ nomineeMembershipId: choice, category: ballot?.category }),
       });
       onClose();
       await onChanged(
@@ -1203,7 +1220,7 @@ function BallotDrawer({
       );
     } catch (err) {
       showError(errorText(err, "Could not save your vote."));
-      await load();
+      await load(ballot?.category);
     } finally {
       setBusy(false);
     }
@@ -1213,7 +1230,8 @@ function BallotDrawer({
     if (busy) return;
     setBusy(true);
     try {
-      await api("/api/org/me/rewards/vote", { method: "DELETE" });
+      const query = ballot?.category ? `?category=${encodeURIComponent(ballot.category)}` : "";
+      await api(`/api/org/me/rewards/vote${query}`, { method: "DELETE" });
       onClose();
       await onChanged("Your vote was removed.");
     } catch (err) {
@@ -1227,10 +1245,10 @@ function BallotDrawer({
     <FormModal
       open={open}
       drawer
-      title={leadership ? "Leadership Choice" : "Employee's Choice"}
+      title={awardLabel(ballot?.category ?? "employee_choice", ballot?.categories)}
       description={
         ballot?.cycle
-          ? `${ballot.cycle.label} · ${leadership ? "Pick one nominee." : "One vote. You can change it until voting closes."}`
+          ? `${ballot.cycle.label} · One vote per category. You can change it until voting closes.`
           : undefined
       }
       busy={busy}
@@ -1242,12 +1260,29 @@ function BallotDrawer({
       {error ? (
         <div className="rr-error is-inline" role="alert">
           <p>{error}</p>
-          <Button type="button" variant="ghost" onClick={() => void load()}>
+          <Button type="button" variant="ghost" onClick={() => void load(ballot?.category)}>
             Retry
           </Button>
         </div>
       ) : null}
       {!ballot && !error ? <LoadingMark label="Loading ballot" /> : null}
+      {ballot && ballot.categories.length ? (
+        <label className="field rr-ballot-category">
+          <span>Award category</span>
+          <select
+            value={ballot.category}
+            disabled={busy}
+            onChange={(event) => void load(event.target.value)}
+          >
+            <option value={ballot.defaultCategory}>{awardLabel(ballot.defaultCategory)}</option>
+            {ballot.categories.map((category) => (
+              <option key={category.key} value={category.key}>
+                {category.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       {ballot && !votingOpen ? <p className="rr-muted">Voting is not open right now.</p> : null}
       {ballot && votingOpen && ballot.myVote && !ballot.myVote.onBallot ? (
         <p className="rr-note" role="note">

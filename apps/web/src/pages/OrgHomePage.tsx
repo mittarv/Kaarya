@@ -21,6 +21,7 @@ import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import {
   hasPayrollAccess,
+  hasPayrollLockAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
   payrollModuleEnabled,
@@ -77,6 +78,7 @@ const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
 const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
 const OrgPayrollPage = lazy(() => import("./OrgPayrollPage"));
+const OrgPayrollLocksPage = lazy(() => import("./OrgPayrollLocksPage"));
 const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 const OrgRewardsPage = lazy(() => import("./OrgRewardsPage"));
@@ -92,6 +94,7 @@ const KNOWN_SECTIONS = new Set([
   "reimbursement",
   "payslips",
   "payroll-runs",
+  "payroll-locks",
   "complete-profile",
   "overview",
   "access",
@@ -278,6 +281,9 @@ export default function OrgHomePage() {
   }
   const payrollOn = payrollModuleEnabled(workspace.modules);
   if (section === "payroll-runs" && !(payrollOn && hasPayrollAccess(permissions))) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "payroll-locks" && !hasPayrollLockAccess(permissions)) {
     return <Navigate to={navTo("")} replace />;
   }
   if (
@@ -529,6 +535,11 @@ export default function OrgHomePage() {
           <OrgPayrollPage permissions={permissions} />
         </Suspense>
       ) : null}
+      {section === "payroll-locks" ? (
+        <Suspense fallback={<LoadingMark label="Loading payroll locks" />}>
+          <OrgPayrollLocksPage />
+        </Suspense>
+      ) : null}
       {section === "payslips" ? (
         workspace.isEmployed !== false ? (
           <Suspense fallback={<LoadingMark label="Loading payslips" />}>
@@ -707,6 +718,7 @@ function LeaveSection({
   const canConfigure =
     effectivePermissions.includes("leave.edit") ||
     effectivePermissions.includes("policies.configure") ||
+    effectivePermissions.includes("knowledge.configure") ||
     effectivePermissions.includes("attendance.configure");
   const canPersonal = Boolean(isEmployed);
   const canRecordLeave =
@@ -714,24 +726,23 @@ function LeaveSection({
   const [recordOpen, setRecordOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-
-  const canManageLocks =
-    effectivePermissions.includes("attendance.payroll_exception") ||
-    effectivePermissions.includes("leave.payroll_exception") ||
-    effectivePermissions.includes("payroll.edit") ||
-    effectivePermissions.includes("policies.configure");
-  type OpsTab =
-    "leave-tracker" | "attendance-tracker" | "comp-off" | "payroll-locks" | "configuration";
+  type OpsTab = "leave-tracker" | "attendance-tracker" | "comp-off" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
-    { id: "attendance-tracker", label: "Attendance Tracker", show: true },
+    {
+      id: "attendance-tracker",
+      label: "Attendance Tracker",
+      show: effectivePermissions.includes("attendance.view"),
+    },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
-    { id: "payroll-locks", label: "Payroll Locks", show: canManageLocks },
     { id: "configuration", label: "Configuration", show: canConfigure },
   ];
   const visible = tabs.filter((item) => item.show);
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
+  if (requestedTab === "payroll-locks" && hasPayrollLockAccess(effectivePermissions)) {
+    return <Navigate to={orgPath(orgSlug, "payroll-locks")} replace />;
+  }
   const tab: OpsTab =
     visible.find((item) => item.id === requestedTab)?.id ?? visible[0]?.id ?? "leave-tracker";
   const setTab = (next: OpsTab) =>
@@ -812,16 +823,6 @@ function LeaveSection({
           permissions={effectivePermissions}
           isEmployed={isEmployed}
           initialTab="team"
-          opsOnly
-          hideSectionTabs
-        />
-      ) : null}
-      {tab === "payroll-locks" && canManageLocks ? (
-        <OrgAttendancePage
-          key={`locks-${refreshKey}`}
-          permissions={effectivePermissions}
-          isEmployed={isEmployed}
-          initialTab="locks"
           opsOnly
           hideSectionTabs
         />
