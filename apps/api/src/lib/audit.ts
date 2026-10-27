@@ -201,6 +201,13 @@ export const writeAuditLog = async (
   input: AuditInput,
 ) => {
   const changedFields = input.changedFields ?? [];
+  const action = input.action.toUpperCase();
+  const isUpdate =
+    action === "UPDATE" || action === "CONFIGURATION_CHANGE" || action.endsWith("_UPDATED");
+  // Do not create audit noise for update requests that did not change persisted data.
+  if (isUpdate && changedFields.length === 0) {
+    return null;
+  }
   if (!changedFields.length && !input.description) {
     return null;
   }

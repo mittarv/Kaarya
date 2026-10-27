@@ -98,14 +98,18 @@ router.post("/nominations/:id/withdraw", ...participate, async (req: AuthedReque
 
 /** GET /api/org/me/rewards/ballot — nominees and group citations. Never vote counts. */
 router.get("/ballot", ...participate, async (req: AuthedRequest, res) => {
-  const data = await rewards.myBallot(participant(req));
+  const category = typeof req.query.category === "string" ? req.query.category : undefined;
+  const data = await rewards.myBallot({ ...participant(req), category });
   res.json({ success: true, data: serializeBallot(data) });
 });
 
 /** PUT /api/org/me/rewards/vote — cast or change my one vote. */
 router.put("/vote", ...participate, async (req: AuthedRequest, res) => {
   const body = parse(
-    z.object({ nomineeMembershipId: z.string().trim().min(1).max(191) }),
+    z.object({
+      nomineeMembershipId: z.string().trim().min(1).max(191),
+      category: z.string().trim().min(1).max(24).optional(),
+    }),
     req.body,
     res,
   );
@@ -115,7 +119,8 @@ router.put("/vote", ...participate, async (req: AuthedRequest, res) => {
 });
 
 router.delete("/vote", ...participate, async (req: AuthedRequest, res) => {
-  const { cycle } = await rewards.removeVote(participant(req));
+  const category = typeof req.query.category === "string" ? req.query.category : undefined;
+  const { cycle } = await rewards.removeVote({ ...participant(req), category });
   res.json({ success: true, data: serializeVoteResult({ cycle, vote: null }) });
 });
 

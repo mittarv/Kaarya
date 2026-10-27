@@ -42,6 +42,17 @@ export const hasReimbursementOpsAccess = (permissions: readonly string[] | undef
 export const hasPayrollAccess = (permissions: readonly string[] | undefined) =>
   hasAny(permissions, PAYROLL_RUN_PERMISSIONS);
 
+/** Who can freeze or reopen a payroll period. */
+export const PAYROLL_LOCK_PERMISSIONS = [
+  "attendance.payroll_exception",
+  "leave.payroll_exception",
+  "payroll.edit",
+  "policies.configure",
+] as const;
+
+export const hasPayrollLockAccess = (permissions: readonly string[] | undefined) =>
+  hasAny(permissions, PAYROLL_LOCK_PERMISSIONS);
+
 /** Payroll runs and payslips disappear when the organization turns the module off. */
 export const payrollModuleEnabled = (modules: ReadonlyArray<{ id: string }> | undefined) =>
   Boolean(modules?.some((module) => module.id === "payroll"));
