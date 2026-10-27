@@ -734,7 +734,9 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
             >
               <header>
                 <h3>{month.cycle.label}</h3>
-                {month.announcedAt ? <small>Announced {formatDate(month.announcedAt)}</small> : null}
+                {month.announcedAt ? (
+                  <small>Announced {formatDate(month.announcedAt)}</small>
+                ) : null}
               </header>
               {month.endedWithoutWinners ? (
                 <NoWinnersEmpty message="This month ended without winners." />

@@ -442,7 +442,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                       person={person}
                       href={orgRoute(person.href)}
                       className={
-                        visibleJoiners !== null && index >= visibleJoiners ? "is-clipped" : undefined
+                        visibleJoiners !== null && index >= visibleJoiners
+                          ? "is-clipped"
+                          : undefined
                       }
                     />
                   ))}
