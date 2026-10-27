@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Paperclip, Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { openCompOffProof } from "../lib/comp-off-proof";
 import {
-  COMP_OFF_STATE_LABELS,
   COMP_OFF_STATUS_LABELS,
   compOffDurationLabel,
   filterCompOffRequests,
@@ -308,15 +306,13 @@ export default function CompOffTeamPanel({
                 <th>Duration</th>
                 <th>Attendance</th>
                 <th>Remarks</th>
-                <th>Proof</th>
                 <th className="comp-off-date-column">Requested on</th>
                 {showReview ? (
                   <>
                     <th>Approval</th>
-                    <th>Reviewed by</th>
+                    <th>Decision by</th>
                     <th className="comp-off-date-column">Valid till</th>
                     <th className="comp-off-credit-column">Credit / used</th>
-                    <th>Status</th>
                   </>
                 ) : null}
                 <th>Actions</th>
@@ -342,11 +338,6 @@ export default function CompOffTeamPanel({
                     <td>
                       <div className="la-employee-cell">
                         <strong className="la-employee-name">{row.membership?.name ?? "—"}</strong>
-                        <span className="la-employee-dept">
-                          {[row.membership?.employeeNumber, row.membership?.departmentName]
-                            .filter(Boolean)
-                            .join(" · ") || "—"}
-                        </span>
                       </div>
                     </td>
                     <td>
@@ -369,27 +360,6 @@ export default function CompOffTeamPanel({
                     <td className="la-reason-cell" title={row.reason}>
                       {row.reason}
                     </td>
-                    <td>
-                      {row.proof ? (
-                        <button
-                          type="button"
-                          className="la-link-btn view-action"
-                          title={row.proof.fileName}
-                          onClick={() => {
-                            openCompOffProof(row.id).catch((err: unknown) =>
-                              showError(
-                                err instanceof Error ? err.message : "Could not open the proof.",
-                              ),
-                            );
-                          }}
-                        >
-                          <Paperclip size={14} aria-hidden />
-                          View
-                        </button>
-                      ) : (
-                        <span className="la-date-sub">—</span>
-                      )}
-                    </td>
                     <td className="comp-off-date-column">{formatDay(row.createdAt)}</td>
                     {showReview ? (
                       <>
@@ -404,15 +374,6 @@ export default function CompOffTeamPanel({
                           {row.credit
                             ? `${formatCompOffDays(row.credit.amount)} / ${formatCompOffDays(row.credit.used)}`
                             : "—"}
-                        </td>
-                        <td>
-                          {row.credit?.state ? (
-                            <span className={`la-status-badge is-${row.credit.state}`}>
-                              {COMP_OFF_STATE_LABELS[row.credit.state]}
-                            </span>
-                          ) : (
-                            "—"
-                          )}
                         </td>
                       </>
                     ) : null}

@@ -17,6 +17,7 @@ import {
   Gauge,
   HandCoins,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   // Moon,
@@ -32,6 +33,7 @@ import {
 import { shortDisplayName } from "../lib/display-name";
 import {
   hasPayrollAccess,
+  hasPayrollLockAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
 } from "../lib/finance-access";
@@ -120,6 +122,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   salary: Banknote,
   reimbursement: Receipt,
   payroll_runs: HandCoins,
+  payroll_locks: Lock,
   entity: Building2,
   access: Shield,
   audit: Fingerprint,
@@ -226,6 +229,7 @@ const buildSidebar = (
       "attendance.approve",
       "attendance.correct",
       "attendance.configure",
+      "attendance.view",
       "policies.configure",
     )
   ) {
@@ -255,14 +259,17 @@ const buildSidebar = (
   if (workforce) management.push(workforce);
 
   const financeChildren: NavItem[] = [];
+  if (payrollEnabled && hasPayrollAccess(permissions)) {
+    financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
+  }
+  if (hasPayrollLockAccess(permissions)) {
+    financeChildren.push(link("payroll_locks", "Payroll Locks", path("payroll-locks")));
+  }
   if (payrollEnabled && hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));
   }
   if (hasReimbursementOpsAccess(permissions)) {
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
-  }
-  if (payrollEnabled && hasPayrollAccess(permissions)) {
-    financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
   }
   const finance = group("finance", "Finance", financeChildren);
   if (finance) management.push(finance);
@@ -299,11 +306,15 @@ const buildSidebar = (
       "leave.edit",
       "leave.adjust",
       "attendance.approve",
+      "attendance.view",
       "attendance.correct",
       "attendance.configure",
+      "attendance.payroll_exception",
+      "leave.payroll_exception",
+      "payroll.edit",
       "policies.configure",
-      "knowledge.upload",
       "knowledge.configure",
+      "knowledge.upload",
       "knowledge.archive",
       "knowledge.compliance",
       "announcements.create",
