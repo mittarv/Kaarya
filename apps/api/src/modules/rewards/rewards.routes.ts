@@ -10,6 +10,7 @@ import {
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import * as rewards from "./reward-cycle.service.js";
 import {
+  serializeAwardCategory,
   serializeCycle,
   serializeCycleDetail,
   serializeCycleList,
@@ -50,10 +51,7 @@ const instant = z
   .transform((value) => new Date(value));
 
 const winnersSchema = z.object({
-  winners: z.object({
-    employee_choice: z.array(z.string().trim().min(1).max(191)).max(20).default([]),
-    leadership_choice: z.array(z.string().trim().min(1).max(191)).max(20).default([]),
-  }),
+  winners: z.record(z.string().min(1).max(24), z.array(z.string().trim().min(1).max(191)).max(20)),
 });
 
 const parse = <T extends z.ZodType>(schema: T, body: unknown, res: Response) => {
@@ -73,6 +71,29 @@ const parse = <T extends z.ZodType>(schema: T, body: unknown, res: Response) => 
 router.get("/", ...view, async (req: AuthedRequest, res) => {
   const data = await rewards.listCycles(req.organizationId!);
   res.json({ success: true, data: serializeCycleList(data) });
+});
+
+router.get("/categories", ...view, async (req: AuthedRequest, res) => {
+  const data = await rewards.listAwardCategories(req.organizationId!);
+  res.json({ success: true, data: data.map(serializeAwardCategory) });
+});
+
+router.post("/categories", ...manage, async (req: AuthedRequest, res) => {
+  const body = parse(
+    z.object({
+      name: z.string().trim().min(3).max(80),
+      description: z.string().trim().min(3).max(240),
+    }),
+    req.body,
+    res,
+  );
+  if (!body) return;
+  const data = await rewards.createAwardCategory({
+    entityId: req.organizationId!,
+    actor: actorOf(req),
+    ...body,
+  });
+  res.status(201).json({ success: true, data: serializeAwardCategory(data) });
 });
 
 /** POST /api/org/rewards — start nominations for a month. */

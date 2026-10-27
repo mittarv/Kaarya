@@ -28,7 +28,6 @@ import {
   labelAuditFeature,
   labelAuditField,
   labelAuditModule,
-  labelAuditStatus,
 } from "../lib/audit-labels";
 
 const mapError = (err: unknown, fallback: string) =>
@@ -157,7 +156,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   const [module, setModule] = useState("");
   const [feature, setFeature] = useState("");
   const [action, setAction] = useState("");
-  const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [retentionYears, setRetentionYears] = useState(1);
   const [retentionBanner, setRetentionBanner] = useState<{
@@ -173,7 +171,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     if (module) params.set("module", module);
     if (feature) params.set("feature", feature);
     if (action) params.set("action", action);
-    if (status) params.set("status", status);
     return params.toString();
   };
 
@@ -208,7 +205,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
   useEffect(() => {
     void load().catch((err) => showError(mapError(err, "Could not load audit trail.")));
-  }, [canView, page, module, feature, action, status, showError]);
+  }, [canView, page, module, feature, action, showError]);
 
   if (!canView) {
     return <p className="error">You don't have permission to view the audit trail.</p>;
@@ -415,20 +412,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
               label: labelAuditAction(row),
             }))}
           />
-
-          <AuditDropdownFilter
-            label="STATUS"
-            value={status}
-            onChange={(val) => {
-              setPage(1);
-              setStatus(val);
-            }}
-            allLabel="All"
-            options={(options?.statuses || []).map((row) => ({
-              value: row,
-              label: labelAuditStatus(row),
-            }))}
-          />
         </div>
 
         {loading && !list ? <LoadingMark label="Loading activity" /> : null}
@@ -447,7 +430,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                   <th>Feature</th>
                   <th>Action</th>
                   <th>Description</th>
-                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -455,9 +437,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                   const { dateStr, timeStr } = formatAuditDateTime(row.createdAt);
                   const actor = actorDisplay(row.actorName);
                   const initials = getAvatarInitials(actor.name);
-                  const isSuccess =
-                    row.status?.toLowerCase() === "success" || row.status?.toLowerCase() === "ok";
-
                   return (
                     <tr
                       key={row.id}
@@ -492,14 +471,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                       <td>{labelAuditFeature(row.feature)}</td>
                       <td className="audit-cell-action">{labelAuditAction(row.action)}</td>
                       <td>{row.description}</td>
-                      <td>
-                        <span
-                          className={`audit-status-badge ${isSuccess ? "is-success" : "is-failed"}`}
-                        >
-                          <span className="audit-status-dot" aria-hidden />
-                          <span>{labelAuditStatus(row.status)}</span>
-                        </span>
-                      </td>
                     </tr>
                   );
                 })}
@@ -628,10 +599,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 <dd>
                   <span>{labelAuditEntity(selected.entityType)}</span>
                 </dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd>{labelAuditStatus(selected.status)}</dd>
               </div>
             </dl>
             {selected.description ? (

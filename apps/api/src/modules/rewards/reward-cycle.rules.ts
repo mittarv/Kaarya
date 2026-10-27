@@ -4,7 +4,7 @@ export const REWARD_PHASES = ["nomination", "review", "voting", "closed", "annou
 export type RewardPhase = (typeof REWARD_PHASES)[number];
 
 export const AWARD_TYPES = ["employee_choice", "leadership_choice"] as const;
-export type AwardType = (typeof AWARD_TYPES)[number];
+export type AwardType = string;
 
 export const AWARD_LABELS: Record<AwardType, string> = {
   employee_choice: "Employee's Choice",
@@ -375,8 +375,9 @@ export const votesInCurrentCategory = <T extends { voterMembershipId: string; ca
 ) =>
   votes.filter(
     (vote) =>
+      !(AWARD_TYPES as readonly string[]).includes(vote.category) ||
       vote.category ===
-      (leadershipPickerIds.has(vote.voterMembershipId) ? "leadership_choice" : "employee_choice"),
+        (leadershipPickerIds.has(vote.voterMembershipId) ? "leadership_choice" : "employee_choice"),
   );
 
 export type TallyRow = { membershipId: string; votes: number };
@@ -419,6 +420,8 @@ export type AnnounceCheck = { ok: true; winners: WinnerSelection } | { ok: false
 export const checkAnnouncement = (
   selection: Partial<Record<AwardType, readonly string[]>>,
   activeNomineeIds: readonly string[],
+  awardTypes: readonly AwardType[] = AWARD_TYPES,
+  labels: Readonly<Record<string, string>> = AWARD_LABELS,
 ): AnnounceCheck => {
   const nominees = new Set(activeNomineeIds);
   if (!nominees.size) {
@@ -428,16 +431,16 @@ export const checkAnnouncement = (
     };
   }
   const winners = {} as WinnerSelection;
-  for (const award of AWARD_TYPES) {
+  for (const award of awardTypes) {
     const ids = selection[award] ?? [];
     const unique = [...new Set(ids)];
     if (unique.length !== ids.length) {
-      return { ok: false, message: `${AWARD_LABELS[award]} lists the same person twice.` };
+      return { ok: false, message: `${labels[award] ?? award} lists the same person twice.` };
     }
     if (unique.length > MAX_WINNERS_PER_AWARD) {
       return {
         ok: false,
-        message: `${AWARD_LABELS[award]} can have at most ${MAX_WINNERS_PER_AWARD} winners.`,
+        message: `${labels[award] ?? award} can have at most ${MAX_WINNERS_PER_AWARD} winners.`,
       };
     }
     if (unique.some((id) => !nominees.has(id))) {
@@ -445,7 +448,7 @@ export const checkAnnouncement = (
     }
     winners[award] = unique;
   }
-  if (!AWARD_TYPES.some((award) => winners[award].length)) {
+  if (!awardTypes.some((award) => winners[award].length)) {
     return { ok: false, message: "Choose at least one winner." };
   }
   return { ok: true, winners };
@@ -465,8 +468,8 @@ export const newlyAddedWinners = (
   next: WinnerSelection,
 ) => {
   const had = new Set(previous.map((row) => `${row.awardType}:${row.membershipId}`));
-  return AWARD_TYPES.flatMap((award) =>
-    next[award]
+  return Object.entries(next).flatMap(([award, ids]) =>
+    ids
       .filter((membershipId) => !had.has(`${award}:${membershipId}`))
       .map((membershipId) => ({ awardType: award, membershipId })),
   );
@@ -478,7 +481,9 @@ export const removedWinners = (
   next: WinnerSelection,
 ) => {
   const keep = new Set(
-    AWARD_TYPES.flatMap((award) => next[award].map((membershipId) => `${award}:${membershipId}`)),
+    Object.entries(next).flatMap(([award, ids]) =>
+      ids.map((membershipId) => `${award}:${membershipId}`),
+    ),
   );
   return previous
     .filter((row) => !keep.has(`${row.awardType}:${row.membershipId}`))
@@ -490,6 +495,8 @@ export const sameWinners = (
   next: WinnerSelection,
 ) => {
   const a = previous.map((row) => `${row.awardType}:${row.membershipId}`).toSorted();
-  const b = AWARD_TYPES.flatMap((award) => next[award].map((id) => `${award}:${id}`)).toSorted();
+  const b = Object.entries(next)
+    .flatMap(([award, ids]) => ids.map((id) => `${award}:${id}`))
+    .toSorted();
   return a.length === b.length && a.every((key, index) => key === b[index]);
 };

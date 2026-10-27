@@ -350,6 +350,7 @@ model Organization {
   notifications                    Notification[]
   notificationEmails               NotificationEmail[]
   rewardCycles                     RewardCycle[]
+  rewardAwardCategories            RewardAwardCategory[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -2438,6 +2439,25 @@ model AppNotification {
   @@map("hrms_ce_app_notifications")
 }
 
+
+/// Organization-defined recognition awards. Custom categories apply to current
+/// and future reward cycles and are voted on by all eligible employees.
+model RewardAwardCategory {
+  id             String   @id @default(uuid(7)) @db.Char(36)
+  entityId       String
+  key            String   @db.VarChar(24)
+  name           String   @db.VarChar(80)
+  description    String   @db.VarChar(240)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@unique([entityId, key], map: "hrms_ce_reward_award_categories_entity_key")
+  @@unique([entityId, name], map: "hrms_ce_reward_award_categories_entity_name")
+  @@map("hrms_ce_reward_award_categories")
+}
+
 /// One monthly rewards program: nominations, HR review, voting, then winners.
 model RewardCycle {
   id                      String    @id @default(uuid(7)) @db.Char(36)
@@ -2519,15 +2539,16 @@ model RewardGroupCitation {
   @@map("hrms_ce_reward_group_citations")
 }
 
-/// One vote per voter per category. The service keeps a single category per voter
-/// (Leadership pickers vote Leadership Choice instead of Employee's Choice).
+/// One vote per voter per category. The two built-in categories stay mutually
+/// exclusive (Leadership pickers vote Leadership Choice instead of Employee's
+/// Choice). Custom category votes are independent of that pool.
 model RewardVote {
   id                  String   @id @default(uuid(7)) @db.Char(36)
   cycleId             String   @db.Char(36)
   entityId            String
   voterMembershipId   String
   nomineeMembershipId String
-  /// employee_choice | leadership_choice
+  /// employee_choice | leadership_choice | a custom category key
   category            String   @db.VarChar(24)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -2546,7 +2567,7 @@ model RewardWinner {
   cycleId                 String   @db.Char(36)
   entityId                String
   membershipId            String
-  /// employee_choice | leadership_choice
+  /// employee_choice | leadership_choice | a custom category key
   awardType               String   @db.VarChar(24)
   voteCount               Int
   finalCitation           String   @db.Text
