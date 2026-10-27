@@ -156,7 +156,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
         body: JSON.stringify({ name: categoryName, description: categoryDescription }),
       });
       showSuccess(
-        "Award category added. Eligible employees can vote in it during the next voting phase.",
+        "Award category added. It is on the ballot immediately, including a voting phase that is already open.",
       );
       setCategoryOpen(false);
       setCategoryName("");
@@ -482,7 +482,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
               <div className="rr-admin-stat-grid">
                 <article className="rr-card rr-admin-stat">
                   <div>
-                    <span>Eligible employees</span>
+                    <span>All eligible employees</span>
                     <strong>{detail.voters.eligible}</strong>
                   </div>
                   <RewardPeopleMark />
@@ -513,7 +513,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                 <div className="rr-admin-category-head">
                   <div>
                     <h2>Voting by Award Category</h2>
-                    <p className="rr-muted">Track participation for each category</p>
+                    <p className="rr-muted">
+                      Employee's Choice excludes leadership voters. Custom categories include every
+                      eligible employee.
+                    </p>
                   </div>
                   {canManage ? (
                     <Button type="button" onClick={() => setCategoryOpen(true)}>
@@ -532,8 +535,8 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                         {award.description ? <small>{award.description}</small> : null}
                       </span>
                       <span className="rr-muted">
-                        {detail.voters[award.key] ?? 0} vote
-                        {(detail.voters[award.key] ?? 0) === 1 ? "" : "s"}
+                        {detail.voters[award.key] ?? 0} of{" "}
+                        {detail.eligibleByCategory[award.key] ?? detail.voters.eligible} voted
                       </span>
                     </div>
                   ))}
