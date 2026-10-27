@@ -126,6 +126,7 @@ export const serializeCycleDetail = (data: ServiceResult<typeof cycleDetail>) =>
   readiness: data.readiness,
   categories: data.categories.map(serializeAwardCategory),
   voters: data.voters,
+  eligibleByCategory: data.eligibleByCategory,
   winners: data.winners.map(serializeWinner),
 });
 

@@ -575,19 +575,32 @@ export const getCycle = async (entityId: string, cycleId: string, now = new Date
 export const cycleDetail = async (entityId: string, cycleId: string, now = new Date()) => {
   const cycle = await getCycle(entityId, cycleId, now);
   const pickers = await leadershipPickerIds(prisma, entityId);
-  const [nominations, groupCitations, votes, active, winners, eligibleVoters, awardCategories] =
-    await Promise.all([
-      prisma.rewardNomination.findMany({
-        where: { cycleId, entityId },
-        orderBy: { createdAt: "asc" },
-      }),
-      prisma.rewardGroupCitation.findMany({ where: { cycleId } }),
-      countedVotes(prisma, entityId, cycleId, pickers),
-      activeNomineeIds(prisma, entityId, cycleId),
-      prisma.rewardWinner.findMany({ where: { cycleId }, orderBy: { createdAt: "asc" } }),
-      prisma.membership.count({ where: eligibleMemberWhere(entityId) }),
-      awardCategoriesFor(prisma, entityId),
-    ]);
+  const [
+    nominations,
+    groupCitations,
+    votes,
+    active,
+    winners,
+    eligibleVoters,
+    leadershipEligible,
+    awardCategories,
+  ] = await Promise.all([
+    prisma.rewardNomination.findMany({
+      where: { cycleId, entityId },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.rewardGroupCitation.findMany({ where: { cycleId } }),
+    countedVotes(prisma, entityId, cycleId, pickers),
+    activeNomineeIds(prisma, entityId, cycleId),
+    prisma.rewardWinner.findMany({ where: { cycleId }, orderBy: { createdAt: "asc" } }),
+    prisma.membership.count({ where: eligibleMemberWhere(entityId) }),
+    pickers.size
+      ? prisma.membership.count({
+          where: { ...eligibleMemberWhere(entityId), id: { in: [...pickers] } },
+        })
+      : Promise.resolve(0),
+    awardCategoriesFor(prisma, entityId),
+  ]);
   const people = await loadPeople(prisma, entityId, [
     ...nominations.flatMap((row) => [
       row.nomineeMembershipId,
@@ -644,6 +657,7 @@ export const cycleDetail = async (entityId: string, cycleId: string, now = new D
         (a.person?.name ?? "").localeCompare(b.person?.name ?? ""),
     );
 
+  const employeeChoiceEligible = Math.max(0, eligibleVoters - leadershipEligible);
   return {
     cycle,
     nominees,
@@ -653,6 +667,16 @@ export const cycleDetail = async (entityId: string, cycleId: string, now = new D
       ...awardCategories.map(({ key }) => [key, votersIn(key)] as const),
       ["eligible", eligibleVoters],
     ]),
+    eligibleByCategory: Object.fromEntries(
+      awardCategories.map(({ key, builtIn }) => [
+        key,
+        !builtIn
+          ? eligibleVoters
+          : key === "leadership_choice"
+            ? leadershipEligible
+            : employeeChoiceEligible,
+      ]),
+    ),
     winners: winners.map((row) => ({ ...row, person: people.get(row.membershipId) ?? null })),
   };
 };
