@@ -4,6 +4,7 @@ import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
 import { notifyOrgAdmins } from "../notifications/in-app.js";
+import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import {
   isEmployeeProfileComplete,
@@ -39,11 +40,13 @@ import {
   EMPLOYEE_DOCUMENT_TYPES,
   documentTypeHasExpiry,
   documentTypeKeys,
+  isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
   replaceEmployeeDocumentFile,
   saveEmployeeDocument,
   serializeEmployeeDocument,
+  supersedeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
@@ -888,7 +891,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       where: {
         membershipId: membership.id,
         documentType: { in: ["id_proof", "education_certificate"] },
-        verificationStatus: { notIn: ["pending", "rejected"] },
+        verificationStatus: { not: "rejected" },
       },
       select: { documentType: true },
     });
@@ -1073,65 +1076,80 @@ workspaceRouter.post(
       /^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)
         ? new Date(`${upload.expiresOn}T00:00:00.000Z`)
         : null;
-    const selfUpload = !(req.permissions || []).includes("people.edit");
-    const verificationStatus = selfUpload ? "pending" : "unverified";
-    try {
-      const row = await saveEmployeeDocument({
-        organizationId: req.organizationId!,
-        membershipId: req.membershipId!,
-        uploadedByUserId: req.user!.id,
-        documentType: meta.documentType,
-        title: meta.title,
-        fileName: upload.fileName,
-        mimeType: upload.mime,
-        buffer: upload.buffer,
-        expiresOn,
-        verificationStatus,
+    const isRequiredType = isRequiredDocumentType(meta.documentType);
+    const existingRequired = isRequiredType
+      ? await prisma.employeeDocument.findFirst({
+          where: {
+            organizationId: req.organizationId!,
+            membershipId: req.membershipId!,
+            documentType: meta.documentType,
+          },
+          orderBy: { createdAt: "desc" },
+        })
+      : null;
+
+    if (existingRequired && existingRequired.verificationStatus !== "rejected") {
+      res.status(400).json({
+        success: false,
+        message: "Only rejected required documents can be replaced.",
       });
+      return;
+    }
+
+    try {
+      const row = existingRequired
+        ? await supersedeEmployeeDocument({
+            existingDocumentId: existingRequired.id,
+            organizationId: req.organizationId!,
+            membershipId: req.membershipId!,
+            uploadedByUserId: req.user!.id,
+            oldStorageKey: existingRequired.storageKey,
+            title: meta.title,
+            fileName: upload.fileName,
+            mimeType: upload.mime,
+            buffer: upload.buffer,
+            expiresOn,
+          })
+        : await saveEmployeeDocument({
+            organizationId: req.organizationId!,
+            membershipId: req.membershipId!,
+            uploadedByUserId: req.user!.id,
+            documentType: meta.documentType,
+            title: meta.title,
+            fileName: upload.fileName,
+            mimeType: upload.mime,
+            buffer: upload.buffer,
+            expiresOn,
+            verificationStatus: "pending",
+          });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
         actorName: actorDisplayName(req.user),
-        action: "CREATE",
+        action: existingRequired ? "UPDATE" : "CREATE",
         entityType: "employee_document",
         entityId: row.id,
         module: "my_space",
         feature: "my_profile",
         source: "profile",
-        description: `Uploaded document ${meta.title} from Profile.`,
+        description: existingRequired
+          ? `Replaced rejected document ${meta.title} from Profile.`
+          : `Uploaded document ${meta.title} from Profile.`,
         metadata: {
           membershipId: req.membershipId,
           documentType: meta.documentType,
           title: meta.title,
           verificationStatus: row.verificationStatus,
+          superseded: Boolean(existingRequired),
         },
       });
-      if (selfUpload) {
-        const employeeName =
-          `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-          req.user?.email ||
-          "An employee";
-        const org = await prisma.organization.findUnique({
-          where: { id: req.organizationId },
-          select: { name: true },
-        });
-        await notifyOrgAdmins({
-          organizationId: req.organizationId!,
-          title: "Document waiting for approval",
-          body: `${employeeName} uploaded ${meta.title}. It stays pending until an administrator reviews it.`,
-          mail: {
-            name: "profileChangePending",
-            vars: {
-              orgName: org?.name ?? "your entity",
-              employeeName,
-              section: "document",
-            },
-          },
-        });
-      }
-      res.status(201).json({
+      await notifyDocumentUploaded(row, {
+        membershipId: req.membershipId!,
+        name: actorDisplayName(req.user),
+      });
+      res.status(existingRequired ? 200 : 201).json({
         success: true,
-        message: "Document uploaded.",
+        message: existingRequired ? "Document replaced." : "Document uploaded.",
         data: serializeEmployeeDocument(row),
       });
     } catch (err) {

@@ -28,6 +28,7 @@ import type {
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
+import GuideModal from "../ui/GuideModal";
 
 const DEPT_COLORS = [
   "#3d4fbf",
@@ -118,37 +119,43 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
   const [setupLoaded, setSetupLoaded] = useState(!seesSetup);
   const [setupOpen, setSetupOpen] = useState(true);
+  const [joinersOpen, setJoinersOpen] = useState(false);
   const [dismissedReminders, setDismissedReminders] = useState(() =>
     readDismissedReminders(workspace.organization.id),
   );
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setOverviewError(null);
-    try {
-      const body = await api<{ success: true; data: AdminOverview }>("/api/org/dashboard/overview");
-      setData(body.data);
-      if (canViewAudit) {
-        try {
-          const logs = await api<{ success: true; data: AuditListResponse }>(
-            "/api/org/audit-logs?page=1&pageSize=5",
-          );
-          setActivity(logs.data.items);
-        } catch {
+  const load = useCallback(
+    async ({ showLoader = true }: { showLoader?: boolean } = {}) => {
+      if (showLoader) setLoading(true);
+      setOverviewError(null);
+      try {
+        const body = await api<{ success: true; data: AdminOverview }>(
+          "/api/org/dashboard/overview",
+        );
+        setData(body.data);
+        if (canViewAudit) {
+          try {
+            const logs = await api<{ success: true; data: AuditListResponse }>(
+              "/api/org/audit-logs?page=1&pageSize=5",
+            );
+            setActivity(logs.data.items);
+          } catch {
+            setActivity([]);
+          }
+        } else {
           setActivity([]);
         }
-      } else {
-        setActivity([]);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unable to load dashboard data.";
+        setOverviewError(message);
+        showError(message);
+      } finally {
+        if (showLoader) setLoading(false);
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Unable to load dashboard data.";
-      setOverviewError(message);
-      showError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [canViewAudit, showError]);
+    },
+    [canViewAudit, showError],
+  );
 
   const loadSetup = useCallback(async () => {
     if (!seesSetup) {
@@ -172,14 +179,14 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
   useEffect(() => {
     const refresh = () => {
-      void load();
+      void load({ showLoader: false });
       void loadSetup();
     };
-    window.addEventListener(ORG_DATA_EVENT, refresh);
     window.addEventListener("focus", refresh);
+    window.addEventListener(ORG_DATA_EVENT, refresh);
     return () => {
-      window.removeEventListener(ORG_DATA_EVENT, refresh);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(ORG_DATA_EVENT, refresh);
     };
   }, [load, loadSetup]);
 
@@ -267,6 +274,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           to: orgPath(slug, "people"),
           label: "People",
           icon: Users,
+          tone: "blue" as const,
         }
       : null,
     permissions.includes("leave.approve") ||
@@ -279,6 +287,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           to: orgPath(slug, "leave"),
           label: "Leave & Attendance",
           icon: CalendarDays,
+          tone: "green" as const,
         }
       : null,
     permissions.includes("roles.manage")
@@ -286,6 +295,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           to: orgPath(slug, "access"),
           label: "Access & Permissions",
           icon: Shield,
+          tone: "violet" as const,
         }
       : null,
     permissions.includes("people.invite")
@@ -293,9 +303,19 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           to: `${orgPath(slug, "people")}?invite=1`,
           label: "Onboard Employee",
           icon: UserPlus,
+          tone: "amber" as const,
         }
       : null,
-  ].filter((row): row is { to: string; label: string; icon: typeof Users } => Boolean(row));
+  ].filter(
+    (
+      row,
+    ): row is {
+      to: string;
+      label: string;
+      icon: typeof Users;
+      tone: "blue" | "green" | "violet" | "amber";
+    } => Boolean(row),
+  );
 
   const departmentItems = departmentsCard?.items ?? [];
   const selectedDepartment =
@@ -306,7 +326,9 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       <header className="overview-page-head">
         <div className="overview-page-title-row">
           <div>
-            <h1>Welcome, {welcomeName}!</h1>
+            <h1 className="dash-title">
+              Welcome, <span className="dash-title-name">{welcomeName}</span>!
+            </h1>
             <p className="overview-page-subtitle">
               Here&apos;s your workforce overview for today. Review employee activity, monitor
               pending approvals and get a quick view of your organisation.
@@ -384,7 +406,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
             tone="amber"
             icon={<ClipboardList size={16} />}
             support="Requests awaiting review"
-            showArrow
           />
         ) : null}
       </section>
@@ -497,16 +518,15 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   <h2>New Joiners This Month</h2>
                   <span className="overview-count-badge">{joinersCard?.count ?? 0}</span>
                 </div>
-                <Link
-                  className="overview-view-all"
-                  to={
-                    joinersCard?.href
-                      ? orgRoute(joinersCard.href) || orgPath(slug, "people")
-                      : orgPath(slug, "people")
-                  }
-                >
-                  View all <ArrowRight size={14} aria-hidden />
-                </Link>
+                {(joinersCard?.count ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    className="overview-view-all"
+                    onClick={() => setJoinersOpen(true)}
+                  >
+                    View all <ArrowRight size={14} aria-hidden />
+                  </button>
+                ) : null}
               </div>
               {loading && !joinersCard ? (
                 <LoadingMark label="Loading new joiners" />
@@ -536,7 +556,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   ))}
                 </ul>
               ) : (
-                <p className="hint">
+                <p className="hint overview-joiners-empty">
                   {overviewError
                     ? "New joiner data could not be loaded."
                     : "No one joined this month."}
@@ -555,7 +575,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
                   const ActionIcon = action.icon;
                   return (
                     <Link key={action.label} className="overview-quick-link" to={action.to}>
-                      <span className="overview-quick-icon" aria-hidden>
+                      <span className={`overview-quick-icon tone-${action.tone}`} aria-hidden>
                         <ActionIcon size={18} />
                       </span>
                       <span className="overview-quick-label">{action.label}</span>
@@ -612,6 +632,41 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           </article>
         </section>
       ) : null}
+
+      {joinersOpen && joinersCard?.count ? (
+        <GuideModal
+          title="New Joiners This Month"
+          onClose={() => setJoinersOpen(false)}
+          confirmLabel="Close"
+          className="overview-joiners-modal"
+        >
+          <ul className="overview-joiner-grid overview-joiners-modal-list">
+            {joinersCard.items.map((person) => (
+              <li key={person.id}>
+                <Link
+                  className="overview-joiner-card"
+                  to={orgRoute(person.href) || person.href}
+                  onClick={() => setJoinersOpen(false)}
+                >
+                  <span
+                    className={`overview-person-avatar tone-${avatarTone(person.name)}`}
+                    aria-hidden
+                  >
+                    {initialsFromName(person.name)}
+                  </span>
+                  <span className="overview-joiner-copy">
+                    <span className="overview-person-name">{person.name}</span>
+                    <span className="overview-person-meta">{person.title}</span>
+                    <span className="overview-joiner-date">
+                      Joined {formatDmy(person.joinedOn)}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </GuideModal>
+      ) : null}
     </div>
   );
 }
@@ -624,7 +679,6 @@ function StatCard({
   loading,
   tone,
   icon,
-  showArrow = false,
 }: {
   title: string;
   value: number | null;
@@ -633,25 +687,26 @@ function StatCard({
   loading: boolean;
   tone: "blue" | "green" | "amber" | "violet";
   icon: React.ReactNode;
-  showArrow?: boolean;
 }) {
   const body = (
     <>
-      <div className="overview-stat-top">
-        <span className={`overview-stat-icon tone-${tone}`}>{icon}</span>
-        {showArrow && href ? (
-          <ArrowRight size={16} className="overview-stat-arrow" aria-hidden />
-        ) : null}
-      </div>
-      <p className="overview-stat-label">{title}</p>
-      {loading ? (
-        <div className="overview-skeleton" aria-hidden>
-          <span />
-        </div>
-      ) : (
-        <p className="overview-stat-value">{value === null ? "—" : value.toLocaleString()}</p>
-      )}
-      <p className="overview-stat-support">{support}</p>
+      <span className={`overview-stat-icon tone-${tone}`} aria-hidden>
+        {icon}
+      </span>
+      <span className="overview-stat-copy">
+        <span className="overview-stat-label">{title}</span>
+        {loading ? (
+          <span className="overview-skeleton" aria-hidden>
+            <span />
+          </span>
+        ) : (
+          <strong className="overview-stat-value">
+            {value === null ? "—" : value.toLocaleString()}
+          </strong>
+        )}
+        <span className="overview-stat-support">{support}</span>
+      </span>
+      {href ? <ArrowRight size={16} className="overview-stat-arrow" aria-hidden /> : null}
     </>
   );
 

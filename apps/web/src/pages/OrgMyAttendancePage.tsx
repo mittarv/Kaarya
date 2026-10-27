@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, CalendarOff, LogIn, LogOut, RotateCcw } from "lucide-react";
+import {
+  CalendarOff,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  LogIn,
+  LogOut,
+  RotateCcw,
+} from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
   attendanceWorkedMinutes,
@@ -204,6 +212,13 @@ export default function OrgMyAttendancePage({
   const [calendarRecords, setCalendarRecords] = useState<AttendanceRecord[]>([]);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [historyRecords, setHistoryRecords] = useState<AttendanceRecord[]>([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPagination, setHistoryPagination] = useState({
+    page: 1,
+    perPage: 10,
+    total: 0,
+    totalPages: 1,
+  });
   const [shifts, setShifts] = useState<CatalogShift[]>([]);
   const [assignedShift, setAssignedShift] = useState<AssignedShift | null>(null);
   const [holidayDates, setHolidayDates] = useState<Array<{ date: string; name: string }>>([]);
@@ -226,6 +241,9 @@ export default function OrgMyAttendancePage({
     status: "",
     shiftTypeId: "",
   });
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [filters.from, filters.to, filters.status, filters.shiftTypeId]);
   const [initialDone, setInitialDone] = useState(false);
   const initialDoneRef = useRef(false);
   const bootedRef = useRef({ calendar: false, today: false, history: false, shift: false });
@@ -305,18 +323,20 @@ export default function OrgMyAttendancePage({
 
   const loadHistory = useCallback(
     async (signal?: AbortSignal) => {
-      const params = new URLSearchParams({ perPage: "100" });
+      const params = new URLSearchParams({ page: String(historyPage), perPage: "10" });
       if (filters.from) params.set("from", filters.from);
       if (filters.to) params.set("to", filters.to);
       if (filters.status) params.set("status", filters.status);
       if (filters.shiftTypeId) params.set("shiftTypeId", filters.shiftTypeId);
-      const body = await api<{ success: true; data: AttendanceRecord[] }>(
-        `/api/org/attendance/me?${params}`,
-        { signal },
-      );
+      const body = await api<{
+        success: true;
+        data: AttendanceRecord[];
+        pagination: { page: number; perPage: number; total: number; totalPages: number };
+      }>(`/api/org/attendance/me?${params}`, { signal });
       setHistoryRecords(body.data);
+      setHistoryPagination(body.pagination);
     },
-    [filters],
+    [filters, historyPage],
   );
 
   const loadShiftContext = useCallback(async () => {
@@ -705,7 +725,7 @@ export default function OrgMyAttendancePage({
                   <CalendarOff size={18} />
                 </div>
                 <div className="att-glance-copy">
-                  <span className="att-glance-label">Weekly offs</span>
+                  <span className="att-glance-label">Week off</span>
                   <strong className="att-glance-value">
                     {weeklyOffLabels.length ? weeklyOffLabels.join(", ") : "None"}
                   </strong>
@@ -789,7 +809,7 @@ export default function OrgMyAttendancePage({
                     }}
                   >
                     <RotateCcw size={14} aria-hidden />
-                    Today
+                    Reset
                   </button>
                   <button
                     type="button"
@@ -802,7 +822,7 @@ export default function OrgMyAttendancePage({
                       })
                     }
                   >
-                    ‹
+                    <ChevronLeft size={16} aria-hidden />
                   </button>
                   <button
                     type="button"
@@ -815,7 +835,7 @@ export default function OrgMyAttendancePage({
                       })
                     }
                   >
-                    ›
+                    <ChevronRight size={16} aria-hidden />
                   </button>
                 </div>
               </div>
@@ -927,8 +947,11 @@ export default function OrgMyAttendancePage({
 
             {canLeave ? (
               <div className="att-roster-side">
-                <section className="att-card-box att-pending-card" aria-label="Pending leave">
-                  <h3>Pending leave</h3>
+                <section
+                  className="att-card-box att-pending-card"
+                  aria-label="Pending leave requests"
+                >
+                  <h3>Pending leave requests</h3>
                   {leaveRequests.some((row) => row.status === "pending") ? (
                     <div className="att-table-container">
                       <table className="att-custom-table">
@@ -957,7 +980,11 @@ export default function OrgMyAttendancePage({
                       </table>
                     </div>
                   ) : (
-                    <p>No leave requests are waiting for approval.</p>
+                    <div className="att-pending-empty">
+                      <img src="/images/pending-leave-empty.png" alt="" aria-hidden="true" />
+                      <strong>All caught up!</strong>
+                      <p>You have no pending leave requests at the moment.</p>
+                    </div>
                   )}
                 </section>
               </div>
@@ -1008,7 +1035,10 @@ export default function OrgMyAttendancePage({
                     type="date"
                     className="att-filter-pill-date"
                     value={filters.from}
-                    onChange={(e) => setFilters((c) => ({ ...c, from: e.target.value }))}
+                    max={filters.to || undefined}
+                    onChange={(e) =>
+                      setFilters((current) => ({ ...current, from: e.target.value }))
+                    }
                     aria-label="From"
                   />
                 </div>
@@ -1019,7 +1049,8 @@ export default function OrgMyAttendancePage({
                     type="date"
                     className="att-filter-pill-date"
                     value={filters.to}
-                    onChange={(e) => setFilters((c) => ({ ...c, to: e.target.value }))}
+                    min={filters.from || undefined}
+                    onChange={(e) => setFilters((current) => ({ ...current, to: e.target.value }))}
                     aria-label="To"
                   />
                 </div>
@@ -1097,6 +1128,43 @@ export default function OrgMyAttendancePage({
                 </p>
               </div>
             )}
+            {historyPagination.totalPages > 1 ? (
+              <div className="att-history-pagination" aria-label="Attendance history pagination">
+                <span>
+                  Showing {(historyPagination.page - 1) * historyPagination.perPage + 1}–
+                  {Math.min(
+                    historyPagination.page * historyPagination.perPage,
+                    historyPagination.total,
+                  )}{" "}
+                  of {historyPagination.total}
+                </span>
+                <div className="ep-pagination-controls">
+                  <button
+                    type="button"
+                    className="ep-page-btn"
+                    aria-label="Previous page"
+                    disabled={historyPage <= 1}
+                    onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}
+                  >
+                    <ChevronLeft size={16} aria-hidden />
+                  </button>
+                  <span className="ep-page-number">
+                    {historyPage} / {historyPagination.totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="ep-page-btn"
+                    aria-label="Next page"
+                    disabled={historyPage >= historyPagination.totalPages}
+                    onClick={() =>
+                      setHistoryPage((page) => Math.min(historyPagination.totalPages, page + 1))
+                    }
+                  >
+                    <ChevronRight size={16} aria-hidden />
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </section>
 
           {/* Attendance regularization is not in use yet. */}

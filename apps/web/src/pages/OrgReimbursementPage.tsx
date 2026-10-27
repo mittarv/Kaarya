@@ -56,12 +56,14 @@ type Claim = {
   status: string;
   expenseDate: string;
   description: string;
+  title?: string;
   currency: string;
   amountClaimed: string;
   amountApproved: string | null;
   exceededLimit: boolean;
   hasReceipt: boolean;
   receiptFileName: string | null;
+  attachments?: Array<{ id: string; fileName: string; mimeType: string; fileSize: number }>;
   receiptFileSize?: number | null;
   receiptMimeType?: string | null;
   reviewerComment: string | null;
@@ -163,8 +165,6 @@ const getCategoryIcon = (categoryName?: string) => {
   }
   return <Receipt size={14} />;
 };
-
-const getClaimCode = (claim: Claim) => `R-${claim.id.replace(/-/g, "").slice(-7).toUpperCase()}`;
 
 const getApprovedDate = (claim: Claim) => {
   const approveEvent = claim.events?.find(
@@ -428,7 +428,7 @@ export default function OrgReimbursementPage({
           (c.category?.name && c.category.name.toLowerCase().includes(q)) ||
           (c.description && c.description.toLowerCase().includes(q)) ||
           c.id.toLowerCase().includes(q) ||
-          getClaimCode(c).toLowerCase().includes(q),
+          (c.title || "").toLowerCase().includes(q),
       );
     }
     if (reviewCategoryFilter !== "all") {
@@ -489,7 +489,7 @@ export default function OrgReimbursementPage({
           (c.membership?.employeeNumber && c.membership.employeeNumber.toLowerCase().includes(q)) ||
           (c.category?.name && c.category.name.toLowerCase().includes(q)) ||
           c.id.toLowerCase().includes(q) ||
-          getClaimCode(c).toLowerCase().includes(q),
+          (c.title || "").toLowerCase().includes(q),
       );
     }
     if (disburseCategoryFilter !== "all") {
@@ -704,13 +704,15 @@ export default function OrgReimbursementPage({
     }
   };
 
-  const fetchReceipt = async (claim: Claim) => {
+  const fetchReceipt = async (claim: Claim, attachmentId?: string) => {
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
     const organizationId = readStoredOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
-    const path = `/api/org/payroll/reimbursement-claims/${claim.id}/receipt`;
+    const path = attachmentId
+      ? `/api/org/payroll/reimbursement-claims/${claim.id}/receipts/${attachmentId}`
+      : `/api/org/payroll/reimbursement-claims/${claim.id}/receipt`;
     const res = await fetch(path, { headers });
     if (!res.ok) {
       let message = "Could not load receipt.";
@@ -731,22 +733,29 @@ export default function OrgReimbursementPage({
     setReceiptPreview(null);
   };
 
-  const openReceipt = async (claim: Claim) => {
-    const cached = receiptCache.current.get(claim.id);
+  const openReceipt = async (claim: Claim, attachmentId?: string, fileName?: string) => {
+    const firstAttachment = claim.attachments?.[0];
+    const resolvedId =
+      attachmentId ??
+      (firstAttachment?.id && firstAttachment.id !== "legacy" ? firstAttachment.id : undefined);
+    const resolvedName =
+      fileName ?? firstAttachment?.fileName ?? claim.receiptFileName ?? "Receipt";
+    const cacheKey = resolvedId ? `${claim.id}:${resolvedId}` : claim.id;
+    const cached = receiptCache.current.get(cacheKey);
     if (cached) {
       setReceiptPreview(cached);
       return;
     }
     const ticket = ++previewTicket.current;
-    const name = claim.receiptFileName || "Receipt";
+    const name = resolvedName;
     setReceiptPreview({ url: "", name, mime: "", loading: true });
     try {
-      const { blob, mime } = await fetchReceipt(claim);
+      const { blob, mime } = await fetchReceipt(claim, resolvedId);
       const url = URL.createObjectURL(blob);
       const next = { url, name, mime };
       const cache = receiptCache.current;
-      cache.delete(claim.id);
-      cache.set(claim.id, next);
+      cache.delete(cacheKey);
+      cache.set(cacheKey, next);
       while (cache.size > 8) {
         const oldest = cache.keys().next().value;
         if (!oldest) break;
@@ -763,13 +772,17 @@ export default function OrgReimbursementPage({
     }
   };
 
-  const downloadReceipt = async (claim: Claim) => {
+  const downloadReceipt = async (claim: Claim, attachmentId?: string, fileName?: string) => {
     try {
-      const { blob } = await fetchReceipt(claim);
+      const firstAttachment = claim.attachments?.[0];
+      const resolvedId =
+        attachmentId ??
+        (firstAttachment?.id && firstAttachment.id !== "legacy" ? firstAttachment.id : undefined);
+      const { blob } = await fetchReceipt(claim, resolvedId);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = claim.receiptFileName || `receipt-${claim.id}`;
+      a.download = fileName || firstAttachment?.fileName || claim.receiptFileName || "receipt";
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1000,7 +1013,8 @@ export default function OrgReimbursementPage({
                     className="reim-threshold-input"
                     value={thresholdDraft}
                     onChange={(e) => setThresholdDraft(e.target.value)}
-                    placeholder="Enter threshold amount"
+                    placeholder="Amount"
+                    title="Enter threshold amount"
                     inputMode="decimal"
                     readOnly={!thresholdEditing}
                     aria-readonly={!thresholdEditing}
@@ -1288,15 +1302,14 @@ export default function OrgReimbursementPage({
               <p>Submitted reimbursements from your team will appear here.</p>
             </div>
           ) : (
-            <div className="reim-table-wrap">
-              <table className="reim-table">
+            <div className="reim-table-wrap reim-review-table-wrap">
+              <table className="reim-table reim-review-table">
                 <thead>
                   <tr>
-                    <th>ID</th>
+                    <th>Title</th>
                     <th>Employee</th>
-                    <th>Date</th>
                     <th>Requested On</th>
-                    <th>Type</th>
+                    <th className="reim-review-type-cell">Type</th>
                     <th>Reason</th>
                     <th>Amount</th>
                     <th>Attachment(s)</th>
@@ -1307,7 +1320,7 @@ export default function OrgReimbursementPage({
                 <tbody>
                   {paginatedReviewClaims.map((row) => (
                     <tr key={row.id}>
-                      <td>{getClaimCode(row)}</td>
+                      <td>{row.title || "—"}</td>
                       <td>
                         <div className="reim-cell-employee">
                           <span className="reim-employee-name">
@@ -1318,16 +1331,15 @@ export default function OrgReimbursementPage({
                           </span>
                         </div>
                       </td>
-                      <td>{formatDate(row.expenseDate)}</td>
                       <td>{formatDate(row.submittedAt || row.createdAt || row.expenseDate)}</td>
-                      <td>{row.category?.name || "—"}</td>
+                      <td className="reim-review-type-cell">{row.category?.name || "—"}</td>
                       <td>{row.description}</td>
                       <td className="reim-cell-bold">{money(row.amountClaimed, row.currency)}</td>
                       <td>
                         {row.hasReceipt ? (
                           <button
                             type="button"
-                            className="reim-link-action"
+                            className="reim-link-action view-action"
                             onClick={() => void openReceipt(row)}
                           >
                             View
@@ -1561,23 +1573,21 @@ export default function OrgReimbursementPage({
               <p>Approved claims ready for payroll will show here.</p>
             </div>
           ) : (
-            <div className="reim-table-wrap">
-              <table className="reim-table">
+            <div className="reim-table-wrap reim-payout-table-wrap">
+              <table className="reim-table reim-payout-table">
                 <thead>
                   <tr>
                     <th>Employee</th>
                     <th>Category</th>
-                    <th>Claim ID</th>
                     <th>Amount claimed</th>
-                    <th>Payroll Cycle</th>
-                    <th>Status</th>
+                    <th className="reim-payout-cycle">Payroll Cycle</th>
+                    <th className="reim-payout-status">Status</th>
                     <th>Approved On</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedDisbursementClaims.map((row) => {
-                    const claimCode = getClaimCode(row);
                     return (
                       <tr key={row.id}>
                         <td>
@@ -1592,18 +1602,21 @@ export default function OrgReimbursementPage({
                           </div>
                         </td>
                         <td>{row.category?.name || "—"}</td>
-                        <td>{claimCode}</td>
                         <td className="reim-cell-bold">
                           {money(row.amountApproved || row.amountClaimed, row.currency)}
                         </td>
-                        <td>{formatPayrollCycle(row.payrollCycleId)}</td>
-                        <td>{getDisbursementStatusBadge(row.status)}</td>
+                        <td className="reim-payout-cycle">
+                          {formatPayrollCycle(row.payrollCycleId)}
+                        </td>
+                        <td className="reim-payout-status">
+                          {getDisbursementStatusBadge(row.status)}
+                        </td>
                         <td>{getApprovedDate(row)}</td>
                         <td>
                           <div className="reim-actions-row">
                             <button
                               type="button"
-                              className="reim-link-action is-primary"
+                              className="reim-link-action is-primary view-action"
                               onClick={() => void openViewClaim(row)}
                             >
                               View
@@ -2119,11 +2132,11 @@ export default function OrgReimbursementPage({
                 {/* Left Column */}
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
                   <div className="reim-detail-row">
-                    <span className="reim-detail-label">Claim ID</span>
-                    <span className="reim-detail-val">{getClaimCode(viewClaim)}</span>
+                    <span className="reim-detail-label">Title</span>
+                    <span className="reim-detail-val">{viewClaim.title || "—"}</span>
                   </div>
                   <div className="reim-detail-row">
-                    <span className="reim-detail-label">Category</span>
+                    <span className="reim-detail-label">Type of reimbursement</span>
                     <span className="reim-detail-val">
                       {getCategoryIcon(viewClaim.category?.name)}
                       <span>{viewClaim.category?.name || "—"}</span>
@@ -2208,40 +2221,59 @@ export default function OrgReimbursementPage({
             <div className="reim-receipt-section">
               <h4 className="reim-receipt-heading">Receipt</h4>
               {viewClaim.hasReceipt ? (
-                <div className="reim-receipt-card">
-                  <div className="reim-receipt-file-wrap">
-                    <div className="reim-receipt-file-icon">
-                      <FileText size={20} />
-                    </div>
-                    <div className="reim-receipt-meta-wrap">
-                      <span className="reim-receipt-filename">
-                        {viewClaim.receiptFileName || "receipt_attachment"}
-                      </span>
-                      <span className="reim-receipt-filesize">
-                        {formatFileSize(viewClaim.receiptFileSize)
-                          ? `${formatFileSize(viewClaim.receiptFileSize)} • `
-                          : ""}
-                        Uploaded on {formatDate(viewClaim.createdAt || viewClaim.expenseDate)}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="reim-receipt-actions">
-                    <button
-                      type="button"
-                      className="reim-btn-receipt-view"
-                      onClick={() => void openReceipt(viewClaim)}
-                    >
-                      <Eye size={15} /> Preview
-                    </button>
-                    <button
-                      type="button"
-                      className="reim-btn-receipt-download"
-                      title="Download receipt"
-                      onClick={() => void downloadReceipt(viewClaim)}
-                    >
-                      <Download size={15} />
-                    </button>
-                  </div>
+                <div className="reim-receipt-list">
+                  {(viewClaim.attachments?.length
+                    ? viewClaim.attachments
+                    : [
+                        {
+                          id: "legacy",
+                          fileName: viewClaim.receiptFileName || "receipt_attachment",
+                          mimeType: viewClaim.receiptMimeType || "application/octet-stream",
+                          fileSize: viewClaim.receiptFileSize || 0,
+                        },
+                      ]
+                  ).map((attachment) => {
+                    const attachmentId = attachment.id === "legacy" ? undefined : attachment.id;
+                    return (
+                      <div className="reim-receipt-card" key={attachment.id}>
+                        <div className="reim-receipt-file-wrap">
+                          <div className="reim-receipt-file-icon">
+                            <FileText size={20} />
+                          </div>
+                          <div className="reim-receipt-meta-wrap">
+                            <span className="reim-receipt-filename">{attachment.fileName}</span>
+                            <span className="reim-receipt-filesize">
+                              {formatFileSize(attachment.fileSize)
+                                ? `${formatFileSize(attachment.fileSize)} • `
+                                : ""}
+                              Uploaded on {formatDate(viewClaim.createdAt || viewClaim.expenseDate)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="reim-receipt-actions">
+                          <button
+                            type="button"
+                            className="reim-btn-receipt-view"
+                            onClick={() =>
+                              void openReceipt(viewClaim, attachmentId, attachment.fileName)
+                            }
+                          >
+                            <Eye size={15} /> Preview
+                          </button>
+                          <button
+                            type="button"
+                            className="reim-btn-receipt-download"
+                            title="Download receipt"
+                            onClick={() =>
+                              void downloadReceipt(viewClaim, attachmentId, attachment.fileName)
+                            }
+                          >
+                            <Download size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div
@@ -2258,13 +2290,6 @@ export default function OrgReimbursementPage({
             </div>
 
             <footer className="reim-modal-footer">
-              <button
-                type="button"
-                className="reim-btn-modal-cancel"
-                onClick={() => setViewClaim(null)}
-              >
-                Cancel
-              </button>
               {canDisburse &&
               (viewClaim.status === "ready_for_payout" ||
                 viewClaim.status === "queued_for_payroll") ? (
@@ -2335,10 +2360,6 @@ export default function OrgReimbursementPage({
               </div>
 
               <div className="reim-paid-stats-list">
-                <div className="reim-paid-stat-item">
-                  <span className="reim-paid-stat-label">Claim ID</span>
-                  <span className="reim-paid-stat-value">{getClaimCode(payingClaim)}</span>
-                </div>
                 <div className="reim-paid-stat-item">
                   <span className="reim-paid-stat-label">Category</span>
                   <span className="reim-paid-stat-value">

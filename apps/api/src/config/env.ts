@@ -89,7 +89,7 @@ export const env = {
     user: smtpUser,
     pass: smtpPass,
     fromEmail: data.SMTP_FROM_EMAIL || smtpUser,
-    fromName: data.SMTP_FROM_NAME ?? "Karya",
+    fromName: data.SMTP_FROM_NAME ?? "Kaarya",
   },
   google: {
     clientId: data.GOOGLE_CLIENT_ID?.trim() || "",

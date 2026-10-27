@@ -64,7 +64,26 @@ function PlatformOutlet() {
 
   if (loading) {
     return (
-      <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">
+      <div
+        className="boot-screen is-loading"
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 9999,
+          minHeight: "100svh",
+          display: "grid",
+          placeItems: "center",
+          placeContent: "center",
+          textAlign: "center",
+          gap: "0.8rem",
+          padding: "1.5rem",
+          boxSizing: "border-box",
+          background: "var(--bg, #f7f8fc)",
+        }}
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+      >
         <TypingLoader decorative />
         <p>Loading organization settings…</p>
       </div>

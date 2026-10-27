@@ -12,6 +12,8 @@ export default function PhoneDialField({
   suggestedDial,
   placeholder = "98765 43210",
   className = "",
+  id,
+  "aria-label": ariaLabel,
 }: {
   value: string;
   onChange: (next: string) => void;
@@ -20,6 +22,8 @@ export default function PhoneDialField({
   suggestedDial?: string | null;
   placeholder?: string;
   className?: string;
+  id?: string;
+  "aria-label"?: string;
 }) {
   const fallback = suggestedDial || "+91";
   const parsed = splitPhone(value, fallback);
@@ -44,9 +48,11 @@ export default function PhoneDialField({
         ))}
       </select>
       <input
+        id={id}
         type="tel"
         inputMode="tel"
         autoComplete="tel"
+        aria-label={ariaLabel}
         value={parsed.national}
         placeholder={placeholder}
         required={required}

@@ -55,11 +55,9 @@ type PlatformOverview = {
 
 const RANGE_OPTIONS: Array<{ id: OverviewRange; label: string }> = [
   { id: "7d", label: "7 days" },
-  { id: "30d", label: "30 days" },
-  { id: "year", label: "This year" },
+  { id: "30d", label: "Past 30 days" },
+  { id: "year", label: "Year to date · monthly" },
 ];
-
-const BAR_COLORS = ["#2a9d8f", "#8a6fb5", "#2f5d86", "#d97706", "#db2777", "#0891b2"];
 
 export default function PlatformOverviewPage() {
   const { orgs, smtp, google, instanceGoogleConfigured, setError } = usePlatform();
@@ -198,7 +196,12 @@ export default function PlatformOverviewPage() {
                 }}
               >
                 <div>
-                  <h2>Headcount by entity</h2>
+                  <h2>Employee headcount</h2>
+                  <p>
+                    {range === "year"
+                      ? "Monthly headcount from January to today."
+                      : `Daily headcount over the past ${range === "7d" ? "7" : "30"} days. A flat line means the count stayed the same.`}
+                  </p>
                 </div>
                 <div className="sa-seg" role="group" aria-label="Range">
                   {RANGE_OPTIONS.map((option) => (
@@ -352,87 +355,164 @@ function HeadcountChart({
   entityId: string;
   onEntity: (id: string) => void;
 }) {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   if (loading) return <p className="admin-loading">Loading activity…</p>;
   const timeline = series[0]?.points ?? [];
   if (!timeline.length || !series.length) {
-    return <p className="sa-mute">No entities yet. Add an entity to see employee headcount.</p>;
+    return (
+      <div className="sa-chart-empty">
+        <span className="sa-chart-empty-icon" aria-hidden="true">
+          ↗
+        </span>
+        <strong>No headcount activity yet</strong>
+        <span>Add an entity and invite employees to see the trend here.</span>
+      </div>
+    );
   }
 
-  const visible = entityId === "all" ? series : series.filter((row) => row.id === entityId);
+  const activeEntityId = series.some((row) => row.id === entityId) ? entityId : "all";
+  const visible =
+    activeEntityId === "all" ? series : series.filter((row) => row.id === activeEntityId);
   const totals = timeline.map((_, index) =>
     visible.reduce((sum, row) => sum + (row.points[index]?.employees ?? 0), 0),
   );
-  const max = Math.max(2, ...totals);
-  const top = Math.ceil(max / 2) * 2;
-  const W = 640;
-  const H = 230;
-  const L = 28;
-  const B = 24;
-  const T = 8;
-  const R = 6;
-  const bw = (W - L - R) / timeline.length;
-  const g = Math.min(14, bw * 0.3);
+  const top = niceHeadcountMax(Math.max(1, ...totals));
+  const W = 720;
+  const H = 300;
+  const L = 52;
+  const B = 34;
+  const T = 18;
+  const R = 16;
+  const plotWidth = W - L - R;
+  const plotHeight = H - T - B;
+  const xFor = (index: number) =>
+    L + (timeline.length === 1 ? plotWidth / 2 : (index / (timeline.length - 1)) * plotWidth);
+  const yFor = (value: number) => T + plotHeight - (value / top) * plotHeight;
+  const linePath = totals
+    .map((value, index) => {
+      if (index === 0) return `M${xFor(index)},${yFor(value)}`;
+      return `L${xFor(index)},${yFor(totals[index - 1])} L${xFor(index)},${yFor(value)}`;
+    })
+    .join(" ");
   const labelStep = Math.max(1, Math.ceil(timeline.length / 6));
+  const selectedIndex = activeIndex !== null && activeIndex < timeline.length ? activeIndex : null;
+  const activePoint = selectedIndex === null ? null : timeline[selectedIndex];
+  const activeValue = selectedIndex === null ? null : totals[selectedIndex];
+  const tooltipLeft = selectedIndex === null ? 50 : (xFor(selectedIndex) / W) * 100;
+  const tooltipTop =
+    selectedIndex === null ? 0 : Math.max(8, (yFor(totals[selectedIndex]) / H) * 100);
 
   return (
-    <>
-      <svg
-        className="sa-chart"
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
-        aria-label="Stacked bar chart of headcount by entity"
-      >
-        {[0, top / 2, top].map((value) => {
-          const y = H - B - ((H - B - T) * value) / top;
-          return (
-            <g key={value}>
-              <line x1={L} x2={W - R} y1={y} y2={y} stroke="var(--sa-line)" />
-              <text x={L - 6} y={y + 4} textAnchor="end">
-                {value}
-              </text>
-            </g>
-          );
-        })}
-        {timeline.map((point, index) => {
-          let y = H - B;
-          const x = L + index * bw + g / 2;
-          return (
+    <div className="sa-headcount-chart">
+      <div className="sa-chart-toolbar">
+        <div className="sa-chart-summary">
+          <span>{activeEntityId === "all" ? "Total employees" : "Employees"}</span>
+          <strong>{totals[totals.length - 1].toLocaleString()}</strong>
+          <small>{timeline[timeline.length - 1]?.label ?? "Latest"}</small>
+        </div>
+        <label className="sa-chart-filter">
+          <span>Entity</span>
+          <select
+            aria-label="Entity"
+            value={activeEntityId}
+            onChange={(event) => onEntity(event.target.value)}
+          >
+            <option value="all">All entities</option>
+            {series.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="sa-chart-frame">
+        <svg
+          className="sa-chart"
+          viewBox={`0 0 ${W} ${H}`}
+          role="group"
+          aria-label={`${activeEntityId === "all" ? "Total" : visible[0]?.name} employee headcount trend`}
+        >
+          {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+            const value = top * fraction;
+            const y = yFor(value);
+            return (
+              <g key={fraction}>
+                <line className="sa-chart-grid" x1={L} x2={W - R} y1={y} y2={y} />
+                <text className="sa-chart-y-label" x={L - 12} y={y + 4} textAnchor="end">
+                  {Math.round(value).toLocaleString()}
+                </text>
+              </g>
+            );
+          })}
+          <path className="sa-chart-line" d={linePath} />
+          {selectedIndex !== null ? (
+            <line
+              className="sa-chart-crosshair"
+              x1={xFor(selectedIndex)}
+              x2={xFor(selectedIndex)}
+              y1={T}
+              y2={T + plotHeight}
+            />
+          ) : null}
+          {timeline.map((point, index) => (
             <g key={point.date}>
-              {visible.map((row) => {
-                const value = row.points[index]?.employees ?? 0;
-                const h = ((H - B - T) * value) / top;
-                if (h <= 0) return null;
-                y -= h;
-                const color =
-                  BAR_COLORS[series.findIndex((item) => item.id === row.id) % BAR_COLORS.length];
-                return (
-                  <rect key={row.id} x={x} y={y} width={bw - g} height={h} rx={2} fill={color} />
-                );
-              })}
               {index % labelStep === 0 || index === timeline.length - 1 ? (
-                <text x={x + (bw - g) / 2} y={H - 6} textAnchor="middle">
+                <text className="sa-chart-x-label" x={xFor(index)} y={H - 8} textAnchor="middle">
                   {point.label}
                 </text>
               ) : null}
+              {index % labelStep === 0 || index === timeline.length - 1 ? (
+                <circle
+                  className="sa-chart-point"
+                  cx={xFor(index)}
+                  cy={yFor(totals[index])}
+                  r={4}
+                />
+              ) : null}
+              <circle
+                className="sa-chart-hit-area"
+                cx={xFor(index)}
+                cy={yFor(totals[index])}
+                r={12}
+                tabIndex={0}
+                role="img"
+                aria-label={`${point.label}: ${totals[index].toLocaleString()} employees`}
+                onFocus={() => setActiveIndex(index)}
+                onBlur={() => setActiveIndex(null)}
+                onPointerEnter={() => setActiveIndex(index)}
+                onPointerLeave={() => setActiveIndex(null)}
+              />
+              {activeIndex === index ? (
+                <circle
+                  className="sa-chart-active-point"
+                  cx={xFor(index)}
+                  cy={yFor(totals[index])}
+                  r={5}
+                />
+              ) : null}
             </g>
-          );
-        })}
-      </svg>
-      <label className="sa-chart-filter">
-        Entity
-        <select
-          aria-label="Entity"
-          value={series.some((row) => row.id === entityId) ? entityId : "all"}
-          onChange={(event) => onEntity(event.target.value)}
-        >
-          <option value="all">All entities</option>
-          {series.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
-            </option>
           ))}
-        </select>
-      </label>
-    </>
+        </svg>
+        {activePoint && activeValue !== null ? (
+          <div
+            className="sa-chart-tooltip"
+            style={{ left: `${Math.min(86, Math.max(14, tooltipLeft))}%`, top: `${tooltipTop}%` }}
+            role="status"
+          >
+            <span>{activePoint.label}</span>
+            <strong>{activeValue.toLocaleString()} employees</strong>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
+}
+
+function niceHeadcountMax(value: number) {
+  const stepSize = Math.max(1, value / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(stepSize));
+  const normalized = stepSize / magnitude;
+  const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+  return step * magnitude * 4;
 }

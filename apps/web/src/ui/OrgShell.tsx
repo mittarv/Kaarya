@@ -39,6 +39,7 @@ import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-a
 import { logout, readUser } from "../lib/auth";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
+import ConfirmDialog from "./ConfirmDialog";
 // import {
 //   applyThemePreference,
 //   readThemePreference,
@@ -188,15 +189,15 @@ const buildSidebar = (
   if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
+  if (isEmployed && payrollEnabled && allows(permissions, "payslip.self.view")) {
+    payChildren.push(link("my_payslips", "My Payslips", path("payslips")));
+  }
   if (payrollEnabled && allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   // Own reimbursement is employed self-service. Claim administration stays under Finance.
   if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
-    payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
-  }
-  if (isEmployed && payrollEnabled && allows(permissions, "payslip.self.view")) {
-    payChildren.push(link("my_payslips", "My Payslips", path("payslips")));
+    payChildren.push(link("my_reimbursement", "My Reimbursements", path("my-reimbursement")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (isEmployed && payGroup) mySpace.push(payGroup);
@@ -205,7 +206,7 @@ const buildSidebar = (
     mySpace.push(link("rewards", "Rewards & Recognition", path("rewards")));
   }
 
-  if (isEmployed) mySpace.push(link("my_requests", "My Requests", path("my-requests")));
+  // My Requests stays routable for saved links while its navigation item is hidden.
 
   const management: NavItem[] = [];
   if (allows(permissions, "dashboard.view")) {
@@ -375,6 +376,7 @@ export default function OrgShell({
   // Dark mode disabled:
   // const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
   const [logoFailed, setLogoFailed] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   // const themeResolved = resolvedTheme(themePref);
 
   useEffect(() => {
@@ -389,7 +391,7 @@ export default function OrgShell({
   const [navFocus, setNavFocus] = useState<string | null>(null);
   const [hoverGroup, setHoverGroup] = useState<string | null>(null);
   const [flyoutBox, setFlyoutBox] = useState({ top: 0, left: 0 });
-  const hoverTimer = useRef<number | null>(null);
+  const hoverCloseTimer = useRef<number | null>(null);
 
   useEffect(() => {
     // const onTheme = () => setThemePref(readThemePreference());
@@ -431,6 +433,7 @@ export default function OrgShell({
   const CollapseGlyph = sidebarCollapsed ? ChevronRight : ChevronLeft;
 
   const toggleSidebar = () => {
+    setHoverGroup(null);
     setSidebarCollapsed((current) => {
       const next = !current;
       localStorage.setItem("hrms_sidebar_collapsed", next ? "1" : "0");
@@ -502,28 +505,50 @@ export default function OrgShell({
   };
 
   useEffect(() => {
+    const activeGroup =
+      groups.find((group) => group.id === navFocus && groupIsCurrent(group)) ??
+      groups.find(groupIsCurrent);
+    if (!activeGroup) return;
+    setOpenGroups(onlyThisOpen(activeGroup.id));
+    setNavFocus(activeGroup.id);
+  }, [location.pathname, location.search, navBlocks, navFocus]);
+
+  useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
-      setOpenGroups({});
+      setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
       setHoverGroup(null);
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, []);
+  }, [focusedGroupId]);
 
   const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
 
-  const clearHoverTimer = () => {
-    if (hoverTimer.current !== null) {
-      window.clearTimeout(hoverTimer.current);
-      hoverTimer.current = null;
+  const clearHoverCloseTimer = () => {
+    if (hoverCloseTimer.current !== null) {
+      window.clearTimeout(hoverCloseTimer.current);
+      hoverCloseTimer.current = null;
     }
   };
 
-  useEffect(() => () => clearHoverTimer(), []);
+  const scheduleHoverClose = (groupId: string) => {
+    clearHoverCloseTimer();
+    hoverCloseTimer.current = window.setTimeout(() => {
+      setHoverGroup((currentId) => (currentId === groupId ? null : currentId));
+      hoverCloseTimer.current = null;
+    }, 180);
+  };
+
+  useEffect(
+    () => () => {
+      clearHoverCloseTimer();
+    },
+    [],
+  );
 
   const renderItem = (
     item: NavItem,
@@ -531,7 +556,7 @@ export default function OrgShell({
     blockId: NavBlock["id"] = "employee",
   ): ReactNode => {
     if (item.kind === "link") return renderLink(item, groupId, blockId);
-    const open = Boolean(openGroups[item.id]);
+    const open = !sidebarCollapsed && Boolean(openGroups[item.id]);
     const current = groupIsCurrent(item);
     const hovering = hoverGroup === item.id;
     const Icon = iconFor(item.id);
@@ -542,38 +567,45 @@ export default function OrgShell({
           hovering ? " is-hover" : ""
         }`}
         onMouseEnter={(event) => {
-          if (!hoverNav()) return;
+          if (!hoverNav() || !sidebarCollapsed) return;
+          clearHoverCloseTimer();
           const rect = event.currentTarget.getBoundingClientRect();
-          clearHoverTimer();
-          hoverTimer.current = window.setTimeout(() => {
-            setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
-            setHoverGroup(item.id);
-            setOpenGroups({});
-          }, 140);
+          setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+          setHoverGroup(item.id);
         }}
-        onMouseLeave={() => {
-          if (!hoverNav()) return;
-          clearHoverTimer();
-          setHoverGroup((currentId) => (currentId === item.id ? null : currentId));
+        onMouseLeave={(event) => {
+          if (!hoverNav() || !sidebarCollapsed) return;
+          const nextTarget = event.relatedTarget;
+          // The flyout is positioned outside the rail, but remains a child of
+          // this group. Keep it open while the pointer crosses into that child.
+          if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+          scheduleHoverClose(item.id);
         }}
       >
         <button
           type="button"
           className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
-            open || current || hovering ? " is-open" : ""
+            open || (!sidebarCollapsed && current) || hovering ? " is-open" : ""
           }`}
           aria-expanded={hovering || open}
           aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
           onClick={(event) => {
-            clearHoverTimer();
-            setHoverGroup(null);
             const nest = event.currentTarget.closest(".workspace-nav-nest");
             if (sidebarCollapsed && nest instanceof HTMLElement) {
               const rect = nest.getBoundingClientRect();
               setFlyoutBox({ top: rect.top + rect.height / 2, left: rect.right });
+              setOpenGroups({});
+              setHoverGroup(item.id);
+              return;
             }
-            setOpenGroups((currentGroups) => (currentGroups[item.id] ? {} : onlyThisOpen(item.id)));
+            setHoverGroup(null);
+            setOpenGroups((currentGroups) => {
+              if (current) return onlyThisOpen(item.id);
+              const next = { ...currentGroups, [item.id]: !currentGroups[item.id] };
+              if (focusedGroupId) next[focusedGroupId] = true;
+              return next;
+            });
           }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />
@@ -583,6 +615,18 @@ export default function OrgShell({
         {item.children.length ? (
           <div
             className="workspace-nav-children"
+            onMouseEnter={() => {
+              if (!hoverNav() || !sidebarCollapsed) return;
+              clearHoverCloseTimer();
+              setHoverGroup(item.id);
+            }}
+            onMouseLeave={(event) => {
+              if (!hoverNav() || !sidebarCollapsed) return;
+              const nextTarget = event.relatedTarget;
+              const nest = event.currentTarget.closest(".workspace-nav-nest");
+              if (nextTarget instanceof Node && nest?.contains(nextTarget)) return;
+              scheduleHoverClose(item.id);
+            }}
             style={
               sidebarCollapsed && (hovering || open)
                 ? { top: flyoutBox.top, left: flyoutBox.left }
@@ -634,7 +678,7 @@ export default function OrgShell({
           )}
           <div className="workspace-brand-copy">
             <strong title={orgName}>{orgName}</strong>
-            <span>Karya</span>
+            <span>Kaarya</span>
           </div>
           <button
             type="button"
@@ -683,12 +727,7 @@ export default function OrgShell({
             className="workspace-signout"
             aria-label="Sign out"
             title="Sign out"
-            onClick={() =>
-              go("/login", () => {
-                logout();
-                navigate("/login", { replace: true });
-              })
-            }
+            onClick={() => setConfirmSignOut(true)}
           >
             <LogOut size={15} strokeWidth={2.1} aria-hidden />
             <span>Sign out</span>
@@ -729,9 +768,11 @@ export default function OrgShell({
               <button
                 type="button"
                 className="workspace-user"
-                aria-label={shownName ? `${shownName} menu` : "Account menu"}
-                aria-haspopup="menu"
-                title={shownName ? `${shownName}${userRole ? ` · ${userRole}` : ""}` : "Account"}
+                aria-label="Open My Profile"
+                title={shownName ? `${shownName}${userRole ? ` · ${userRole}` : ""}` : "My Profile"}
+                onClick={() => {
+                  if (profilePath) go(profilePath, () => navigate(profilePath));
+                }}
               >
                 <PersonAvatar
                   firstName={sessionUser?.firstName}
@@ -748,27 +789,26 @@ export default function OrgShell({
                   </span>
                 ) : null}
               </button>
-              <div className="workspace-account-menu" role="menu" aria-label="Account">
-                {profilePath ? (
-                  <NavLink
-                    to={profilePath}
-                    role="menuitem"
-                    onClick={(event) => {
-                      if (onNavigate && !onNavigate(profilePath)) {
-                        event.preventDefault();
-                      }
-                    }}
-                  >
-                    My Profile
-                  </NavLink>
-                ) : null}
-              </div>
             </div>
           </div>
         </header>
 
         <main className="workspace-content">{children}</main>
       </div>
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out?"
+        description="Are you sure you want to sign out of your account?"
+        confirmLabel="Sign out"
+        danger
+        onClose={() => setConfirmSignOut(false)}
+        onConfirm={() =>
+          go("/login", () => {
+            logout();
+            navigate("/login", { replace: true });
+          })
+        }
+      />
     </div>
   );
 }

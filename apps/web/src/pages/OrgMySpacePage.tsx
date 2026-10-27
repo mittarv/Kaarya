@@ -1,18 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Banknote,
+  BookOpen,
+  ArrowRight,
   CalendarCheck,
   CalendarDays,
   ChevronRight,
-  ClipboardList,
   LogIn,
   LogOut,
   Mail,
-  PartyPopper,
   User,
-  Trophy,
-  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
@@ -22,19 +20,11 @@ import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import { AWARD_LABELS, type RewardHighlights } from "../lib/rewards";
-import { canParticipateInRewards, rewardsModuleEnabled } from "../lib/rewards-access";
-import type {
-  AttendanceRecord,
-  LeaveBalance,
-  LeaveRequest,
-  OrgSetupProgress,
-  Workspace,
-} from "../lib/types";
+import type { AttendanceRecord, LeaveBalance, OrgSetupProgress, Workspace } from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
+import FormModal from "../ui/FormModal";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import GuideModal from "../ui/GuideModal";
 
 const formatHire = (iso: string | null | undefined) => formatDmy(iso);
 
@@ -55,6 +45,17 @@ type DashHoliday = { id: string; name: string; date: string; holidayType: string
 type DashText = { id: string; text: string };
 
 type DashPerson = { membershipId: string; name: string; label: string; month?: number };
+
+type DashboardListRow = { id: string; name: string; detail: string; date: string };
+
+function DashboardEmptyState({ image, message }: { image: string; message: string }) {
+  return (
+    <div className="bolt-empty-state">
+      <img className="bolt-empty-illustration" src={image} alt="" aria-hidden="true" />
+      <p>{message}</p>
+    </div>
+  );
+}
 
 type DashHome = {
   myUpdates: DashText[];
@@ -154,34 +155,33 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
         </header>
       )}
 
-      {workspace.personalProfileComplete === false && workspace.missingProfileFields?.length ? (
-        <div className="myspace-alerts">
-          <DashAlert
-            label="Profile completion prompt"
-            title="Please complete your profile details"
-            text="Complete your personal and employment details to ensure your employee records, identification, and payroll information remain up to date."
-            action={{
-              label: "Complete Profile",
-              to: rewriteNavRoute(slug, "/app/profile"),
-            }}
-          />
-          {isEmployed ? (
-            <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
-          ) : null}
-        </div>
-      ) : isEmployed ? (
-        <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
-      ) : null}
-      {isEmployed &&
-      rewardsModuleEnabled(workspace.modules) &&
-      canParticipateInRewards(workspace.permissions) ? (
-        <RewardsMySpace slug={slug} />
-      ) : null}
-
       <EmployeeDashboard
         slug={slug}
         showProfile={isEmployed}
         roleLabel={workspace.access?.roleDetail?.name || "Admin"}
+        topContent={
+          <>
+            {workspace.personalProfileComplete === false &&
+            workspace.missingProfileFields?.length ? (
+              <div className="myspace-alerts">
+                <DashAlert
+                  label="Profile completion prompt"
+                  title="Please complete your profile details"
+                  text="Complete your personal and employment details to ensure your employee records, identification, and payroll information remain up to date."
+                  action={{
+                    label: "Complete Profile",
+                    to: rewriteNavRoute(slug, "/app/profile"),
+                  }}
+                />
+                {isEmployed ? (
+                  <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
+                ) : null}
+              </div>
+            ) : isEmployed ? (
+              <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
+            ) : null}
+          </>
+        }
       />
 
       {/* Exit / resignation entry points are temporarily hidden from My Space. */}
@@ -194,86 +194,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           onDismissStep={() => undefined}
         />
       ) : null}
-    </div>
-  );
-}
-
-const winBannerKey = (cycleId: string) => `hrms_rewards_win_seen:${cycleId}`;
-
-/** Latest announced winners, plus a dismissible note when the viewer is one of them. */
-function RewardsMySpace({ slug }: { slug: string }) {
-  const [data, setData] = useState<RewardHighlights>(null);
-  const [bannerHidden, setBannerHidden] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void api<{ success: true; data: RewardHighlights }>("/api/org/me/rewards/highlights")
-      .then((body) => {
-        if (cancelled) return;
-        setData(body.data);
-        if (body.data) {
-          setBannerHidden(localStorage.getItem(winBannerKey(body.data.cycle.id)) === "1");
-        }
-      })
-      .catch(() => {
-        /* the winners card is best-effort */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!data || !data.winners.length) return null;
-  const rewardsPath = rewriteNavRoute(slug, "/app/rewards");
-  const myAwards = data.myAwards.map((award) => AWARD_LABELS[award]).join(" and ");
-
-  return (
-    <div className="rr-myspace">
-      {data.myAwards.length && !bannerHidden ? (
-        <section className="rr-win-banner" role="region" aria-label="Your award">
-          <PartyPopper size={22} aria-hidden />
-          <div>
-            <h3>Congratulations!</h3>
-            <p>
-              You won {myAwards} for {data.cycle.label}.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="rr-win-dismiss"
-            aria-label="Dismiss"
-            onClick={() => {
-              localStorage.setItem(winBannerKey(data.cycle.id), "1");
-              setBannerHidden(true);
-            }}
-          >
-            <X size={16} aria-hidden />
-          </button>
-        </section>
-      ) : null}
-      <section className="bolt-card rr-myspace-card">
-        <div className="bolt-card-head">
-          <h2>
-            <Trophy size={16} aria-hidden /> {data.cycle.label} winners
-          </h2>
-          <Link to={`${rewardsPath}?tab=winners`}>View all</Link>
-        </div>
-        <ul className="rr-myspace-winners">
-          {data.winners.map((winner) => (
-            <li key={winner.id}>
-              <PersonAvatar
-                firstName={winner.person?.name ?? "?"}
-                avatarUrl={winner.person?.avatarUrl}
-                size="sm"
-              />
-              <span>
-                <strong>{winner.person?.name ?? "Former employee"}</strong>
-                <small>{AWARD_LABELS[winner.awardType]}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }
@@ -374,10 +294,12 @@ function EmployeeDashboard({
   slug,
   showProfile,
   roleLabel,
+  topContent,
 }: {
   slug: string;
   showProfile: boolean;
   roleLabel: string;
+  topContent?: ReactNode;
 }) {
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(showProfile);
@@ -386,14 +308,12 @@ function EmployeeDashboard({
   const [homeError, setHomeError] = useState("");
   const [holidays, setHolidays] = useState<DashHoliday[]>([]);
   const [loadingHolidays, setLoadingHolidays] = useState(true);
-  const [listDialog, setListDialog] = useState<{
-    title: string;
-    rows: Array<{ id: string; name: string; detail: string; date?: string }>;
-  } | null>(null);
+  const [listDialog, setListDialog] = useState<{ title: string; rows: DashboardListRow[] } | null>(
+    null,
+  );
   const [stats, setStats] = useState({
     leaveDays: null as number | null,
     attendancePct: null as number | null,
-    pendingRequests: 0,
   });
   const anniversaryMonth = new Date().getMonth() + 1;
 
@@ -495,13 +415,10 @@ function EmployeeDashboard({
         success: true as const,
         data: [] as LeaveBalance[],
       })),
-      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true").catch(
-        () => ({ success: true as const, data: [] as LeaveRequest[] }),
-      ),
       api<{ success: true; data: AttendanceRecord[] }>(
         `/api/org/attendance/me?perPage=100&from=${from}&to=${to}`,
       ).catch(() => ({ success: true as const, data: [] as AttendanceRecord[] })),
-    ]).then(([balances, requests, attendance]) => {
+    ]).then(([balances, attendance]) => {
       if (cancelled) return;
       const leaveDays = balances.data.reduce((sum, row) => {
         if (row.status && row.status !== "active") return sum;
@@ -520,7 +437,6 @@ function EmployeeDashboard({
       setStats({
         leaveDays: Number.isFinite(leaveDays) ? leaveDays : null,
         attendancePct: counted.length ? Math.round((present.length / counted.length) * 100) : null,
-        pendingRequests: requests.data.filter((row) => row.status === "pending").length,
       });
     });
     return () => {
@@ -574,6 +490,8 @@ function EmployeeDashboard({
         ) : null}
       </header>
 
+      {topContent}
+
       {homeError ? (
         <div className="error" role="alert">
           {homeError}
@@ -585,10 +503,10 @@ function EmployeeDashboard({
       ) : (
         <div className="bolt-layout">
           <div className="bolt-main">
-            <div className="bolt-kpis">
+            <div className="bolt-kpis bolt-kpis-two">
               <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
                 <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon" aria-hidden>
+                  <span className="bolt-kpi-icon tone-green" aria-hidden>
                     <CalendarDays size={18} />
                   </span>
                   <span className="bolt-kpi-label">Leave balance</span>
@@ -601,7 +519,7 @@ function EmployeeDashboard({
               </Link>
               <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
                 <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon" aria-hidden>
+                  <span className="bolt-kpi-icon tone-blue" aria-hidden>
                     <CalendarCheck size={18} />
                   </span>
                   <span className="bolt-kpi-label">Attendance</span>
@@ -609,19 +527,6 @@ function EmployeeDashboard({
                 </span>
                 <strong>{stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}</strong>
                 <span>Attendance this month</span>
-              </Link>
-              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/my-requests")}>
-                <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon" aria-hidden>
-                    <ClipboardList size={18} />
-                  </span>
-                  <span className="bolt-kpi-label">My pending requests</span>
-                  <ChevronRight size={16} />
-                </span>
-                <strong>
-                  {stats.pendingRequests} <small>pending</small>
-                </strong>
-                <span>Requests awaiting action</span>
               </Link>
             </div>
 
@@ -634,7 +539,7 @@ function EmployeeDashboard({
                   className="bolt-quick-item"
                   to={rewriteNavRoute(slug, "/app/time-leave?apply=1")}
                 >
-                  <span className="bolt-quick-icon" aria-hidden>
+                  <span className="bolt-quick-icon tone-green" aria-hidden>
                     <CalendarDays size={18} />
                   </span>
                   <span>
@@ -647,8 +552,8 @@ function EmployeeDashboard({
                   className="bolt-quick-item"
                   to={rewriteNavRoute(slug, "/app/knowledge?tab=policies")}
                 >
-                  <span className="bolt-quick-icon" aria-hidden>
-                    <ClipboardList size={18} />
+                  <span className="bolt-quick-icon tone-violet" aria-hidden>
+                    <BookOpen size={18} />
                   </span>
                   <span>
                     <strong>View Policies</strong>
@@ -656,8 +561,8 @@ function EmployeeDashboard({
                   </span>
                   <ChevronRight size={16} aria-hidden />
                 </Link>
-                <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/compensation")}>
-                  <span className="bolt-quick-icon" aria-hidden>
+                <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/payslips")}>
+                  <span className="bolt-quick-icon tone-blue" aria-hidden>
                     <Banknote size={18} />
                   </span>
                   <span>
@@ -676,13 +581,12 @@ function EmployeeDashboard({
                   {leavePeople.length > 3 ? (
                     <button
                       type="button"
-                      className="bolt-view-all"
-                      aria-label="View all employees on leave this week"
+                      className="overview-view-all"
                       onClick={() =>
                         setListDialog({
                           title: "On Leave This Week",
-                          rows: leavePeople.map((row, index) => ({
-                            id: `${row.name}-${row.date}-${index}`,
+                          rows: leavePeople.map((row) => ({
+                            id: row.membershipId,
                             name: row.name,
                             detail: "On leave",
                             date: formatLeaveDate(row.date),
@@ -690,7 +594,7 @@ function EmployeeDashboard({
                         })
                       }
                     >
-                      <ChevronRight size={18} aria-hidden />
+                      View all <ArrowRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -718,30 +622,33 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="bolt-empty">No employees on leave this week.</p>
+                  <DashboardEmptyState
+                    image="/images/dashboard/dashboard-no-leave.png"
+                    message="No one is on leave this week."
+                  />
                 )}
               </section>
 
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Birthdays This Month</h2>
-                  {home?.birthdays.length && home.birthdays.length > 3 ? (
+                  {home && home.birthdays.length > 3 ? (
                     <button
                       type="button"
-                      className="bolt-view-all"
-                      aria-label="View all birthdays this month"
+                      className="overview-view-all"
                       onClick={() =>
                         setListDialog({
                           title: "Birthdays This Month",
                           rows: home.birthdays.map((item) => ({
                             id: item.membershipId,
                             name: item.name,
-                            detail: item.label,
+                            detail: "Birthday",
+                            date: item.label,
                           })),
                         })
                       }
                     >
-                      <ChevronRight size={18} aria-hidden />
+                      View all <ArrowRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -760,7 +667,10 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="bolt-empty">No birthdays this month.</p>
+                  <DashboardEmptyState
+                    image="/images/dashboard/dashboard-no-birthdays.png"
+                    message="No birthdays this month."
+                  />
                 )}
               </section>
             </div>
@@ -769,11 +679,10 @@ function EmployeeDashboard({
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Upcoming Holidays</h2>
-                  {holidays.length > 3 ? (
+                  {!loadingHolidays && holidays.length > 3 ? (
                     <button
                       type="button"
-                      className="bolt-view-all"
-                      aria-label="View all upcoming holidays"
+                      className="overview-view-all"
                       onClick={() =>
                         setListDialog({
                           title: "Upcoming Holidays",
@@ -786,14 +695,14 @@ function EmployeeDashboard({
                         })
                       }
                     >
-                      <ChevronRight size={18} aria-hidden />
+                      View all <ArrowRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
                 {loadingHolidays ? (
                   <LoadingMark label="Loading holidays" />
                 ) : holidays.length ? (
-                  <ul className="bolt-rows">
+                  <ul className="bolt-rows bolt-holiday-rows">
                     {holidays.slice(0, 3).map((holiday) => (
                       <li key={holiday.id}>
                         <span>
@@ -804,30 +713,33 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="bolt-empty">No upcoming holidays.</p>
+                  <DashboardEmptyState
+                    image="/images/dashboard/dashboard-no-holidays.png"
+                    message="No upcoming holidays."
+                  />
                 )}
               </section>
 
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Work Anniversaries</h2>
-                  {home?.anniversaries.length && home.anniversaries.length > 3 ? (
+                  {home && home.anniversaries.length > 3 ? (
                     <button
                       type="button"
-                      className="bolt-view-all"
-                      aria-label="View all work anniversaries"
+                      className="overview-view-all"
                       onClick={() =>
                         setListDialog({
                           title: "Work Anniversaries",
                           rows: home.anniversaries.map((item) => ({
                             id: item.membershipId,
                             name: item.name,
-                            detail: item.label,
+                            detail: "Work anniversary",
+                            date: item.label,
                           })),
                         })
                       }
                     >
-                      <ChevronRight size={18} aria-hidden />
+                      View all <ArrowRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -846,7 +758,10 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="bolt-empty">No work anniversaries this month.</p>
+                  <DashboardEmptyState
+                    image="/images/dashboard/dashboard-no-anniversaries.png"
+                    message="No work anniversaries this month."
+                  />
                 )}
               </section>
             </div>
@@ -904,28 +819,32 @@ function EmployeeDashboard({
           </aside>
         </div>
       )}
-      {listDialog ? (
-        <GuideModal
-          title={listDialog.title}
-          onClose={() => setListDialog(null)}
-          confirmLabel={null}
-        >
-          <ul className="bolt-all-items">
-            {listDialog.rows.map((row) => (
-              <li key={row.id}>
-                <span className="bolt-avatar" aria-hidden>
-                  {initials(row.name)}
-                </span>
-                <span className="bolt-all-item-copy">
-                  <strong>{row.name}</strong>
-                  <small>{row.detail}</small>
-                </span>
-                {row.date ? <time>{row.date}</time> : null}
-              </li>
-            ))}
-          </ul>
-        </GuideModal>
-      ) : null}
+      <FormModal
+        open={Boolean(listDialog)}
+        title={listDialog?.title ?? "Dashboard details"}
+        description="Full list"
+        submitLabel="Close"
+        hideCancel
+        pinned
+        className="myspace-list-modal"
+        onClose={() => setListDialog(null)}
+        onSubmit={() => setListDialog(null)}
+      >
+        <ul className="bolt-rows myspace-list-dialog-rows">
+          {listDialog?.rows.map((row) => (
+            <li key={row.id}>
+              <span className="bolt-avatar" aria-hidden>
+                {initials(row.name)}
+              </span>
+              <span className="myspace-list-dialog-copy">
+                <strong>{row.name}</strong>
+                <small>{row.detail}</small>
+              </span>
+              <time>{row.date}</time>
+            </li>
+          ))}
+        </ul>
+      </FormModal>
     </div>
   );
 }

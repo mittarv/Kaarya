@@ -82,6 +82,11 @@ export const normalizeDocumentMeta = (input: { documentType?: string; title?: st
   return { ok: true as const, documentType, title };
 };
 
+export const REQUIRED_EMPLOYEE_DOCUMENT_TYPES = ["id_proof", "education_certificate"] as const;
+
+export const isRequiredDocumentType = (type: string) =>
+  (REQUIRED_EMPLOYEE_DOCUMENT_TYPES as readonly string[]).includes(type);
+
 export const saveEmployeeDocument = async (input: {
   organizationId: string;
   membershipId: string;
@@ -93,6 +98,7 @@ export const saveEmployeeDocument = async (input: {
   buffer: Buffer;
   expiresOn?: Date | null;
   verificationStatus?: string;
+  rejectionReason?: string | null;
 }) => {
   const mime = input.mimeType.toLowerCase();
   if (!allowedDocumentMime(mime)) {
@@ -118,6 +124,7 @@ export const saveEmployeeDocument = async (input: {
       uploadedByUserId: input.uploadedByUserId,
       expiresOn: input.expiresOn ?? null,
       verificationStatus: normalizeVerificationStatus(input.verificationStatus),
+      rejectionReason: input.rejectionReason ?? null,
     },
     include: {
       uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -174,6 +181,7 @@ export const replaceEmployeeDocumentFile = async (input: {
     documentType?: string;
     expiresOn?: Date | null;
     verificationStatus?: string;
+    rejectionReason?: string | null;
   } = {
     storageKey: newStorageKey,
     fileName: input.fileName,
@@ -186,15 +194,32 @@ export const replaceEmployeeDocumentFile = async (input: {
   if (input.expiresOn !== undefined) updateData.expiresOn = input.expiresOn;
   if (input.verificationStatus !== undefined) {
     updateData.verificationStatus = normalizeVerificationStatus(input.verificationStatus);
+    if (updateData.verificationStatus === "pending") {
+      updateData.rejectionReason = null;
+    }
   }
 
-  const updated = await prisma.employeeDocument.update({
-    where: { id: row.id },
-    data: updateData,
-    include: {
-      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-    },
-  });
+  let updated;
+  try {
+    updated = await prisma.employeeDocument.update({
+      where: { id: row.id },
+      data: updateData,
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+    });
+  } catch (error) {
+    try {
+      await deleteEmployeeDocumentFile({
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        storageKey: newStorageKey,
+      });
+    } catch {
+      // Best-effort cleanup of newly uploaded file if DB update fails
+    }
+    throw error;
+  }
 
   try {
     await deleteEmployeeDocumentFile({
@@ -206,6 +231,74 @@ export const replaceEmployeeDocumentFile = async (input: {
     // Silently ignore if old file removal fails; new file and DB record are intact
   }
 
+  return updated;
+};
+
+export const supersedeEmployeeDocument = async (input: {
+  existingDocumentId: string;
+  organizationId: string;
+  membershipId: string;
+  uploadedByUserId: string | null;
+  oldStorageKey: string;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  buffer: Buffer;
+  expiresOn?: Date | null;
+}) => {
+  const mime = input.mimeType.toLowerCase();
+  if (!allowedDocumentMime(mime)) {
+    throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
+  }
+  if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
+    throw new Error(`Document must be ${documentSizeRangeLabel}.`);
+  }
+  const ext = DOC_TYPES[mime]!;
+  const storageKey = `${randomUUID()}.${ext}`;
+  const objectKey = employeeDocumentObjectKey(input.organizationId, input.membershipId, storageKey);
+  await getBlobStorage().putObject(objectKey, input.buffer, mime);
+  const updated = await (async () => {
+    try {
+      return await prisma.employeeDocument.update({
+        where: { id: input.existingDocumentId },
+        data: {
+          title: input.title,
+          fileName: input.fileName,
+          mimeType: mime,
+          fileSize: input.buffer.length,
+          storageKey,
+          uploadedByUserId: input.uploadedByUserId,
+          expiresOn: input.expiresOn ?? null,
+          verificationStatus: "pending",
+          rejectionReason: null,
+          createdAt: new Date(),
+        },
+        include: {
+          uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+        },
+      });
+    } catch (error) {
+      try {
+        await deleteEmployeeDocumentFile({
+          organizationId: input.organizationId,
+          membershipId: input.membershipId,
+          storageKey,
+        });
+      } catch {
+        // Best-effort cleanup of the newly uploaded file after the row update failed.
+      }
+      throw error;
+    }
+  })();
+  try {
+    await deleteEmployeeDocumentFile({
+      organizationId: input.organizationId,
+      membershipId: input.membershipId,
+      storageKey: input.oldStorageKey,
+    });
+  } catch {
+    // Best-effort cleanup of replaced storage file
+  }
   return updated;
 };
 
@@ -237,6 +330,7 @@ export const serializeEmployeeDocument = (row: {
   createdAt: Date;
   expiresOn?: Date | null;
   verificationStatus?: string | null;
+  rejectionReason?: string | null;
   uploadedBy: { id: string; firstName: string; lastName: string; email: string } | null;
 }) => ({
   id: row.id,
@@ -250,6 +344,7 @@ export const serializeEmployeeDocument = (row: {
   uploadedAt: row.createdAt.toISOString(),
   expiresOn: row.expiresOn ? row.expiresOn.toISOString().slice(0, 10) : null,
   verificationStatus: normalizeVerificationStatus(row.verificationStatus),
+  rejectionReason: row.rejectionReason ?? null,
   uploadedBy: row.uploadedBy
     ? {
         id: row.uploadedBy.id,

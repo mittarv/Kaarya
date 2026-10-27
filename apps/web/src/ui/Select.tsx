@@ -12,7 +12,7 @@ import { ChevronDown } from "lucide-react";
 
 const SELECT_OPEN_EVENT = "hrms-select-open";
 
-export type SelectOption = { value: string; label: string };
+export type SelectOption = { value: string; label: string; description?: string };
 
 type Props = {
   value: string;
@@ -81,13 +81,22 @@ export default function Select({
     for (const option of options) {
       if (!option.value && !option.label) continue;
       const labelLower = option.label.toLowerCase();
+      const descriptionLower = option.description?.toLowerCase() ?? "";
       const valueLower = option.value.toLowerCase();
 
       if (labelLower.startsWith(term)) {
         startsWithMatches.push(option);
-      } else if (labelLower.split(/\s+/).some((word) => word.startsWith(term))) {
+      } else if (
+        [labelLower, descriptionLower].some((text) =>
+          text.split(/\s+/).some((word) => word.startsWith(term)),
+        )
+      ) {
         wordStartsWithMatches.push(option);
-      } else if (labelLower.includes(term) || valueLower.includes(term)) {
+      } else if (
+        labelLower.includes(term) ||
+        descriptionLower.includes(term) ||
+        valueLower.includes(term)
+      ) {
         containsMatches.push(option);
       }
     }
@@ -127,10 +136,11 @@ export default function Select({
       const spaceAbove = trigger.top - 12;
       const openAbove = spaceBelow < wanted && spaceAbove > spaceBelow;
       const maxHeight = Math.max(140, Math.min(wanted, openAbove ? spaceAbove : spaceBelow));
-      const width = matchTrigger ? Math.max(trigger.width, 120) : Math.max(trigger.width, 168);
-      const left = matchTrigger
-        ? trigger.left
-        : Math.min(Math.max(8, trigger.left), window.innerWidth - width - 8);
+      const requestedWidth = matchTrigger
+        ? Math.max(trigger.width, 120)
+        : Math.max(trigger.width, 168);
+      const width = Math.min(requestedWidth, Math.max(0, window.innerWidth - 16));
+      const left = Math.min(Math.max(8, trigger.left), Math.max(8, window.innerWidth - width - 8));
       const top = openAbove
         ? Math.max(8, trigger.top - maxHeight - 6)
         : Math.min(trigger.bottom + 6, window.innerHeight - maxHeight - 8);
@@ -269,7 +279,7 @@ export default function Select({
     >
       <input
         className="sr-only"
-        id={fieldId}
+        id={`${fieldId}-value`}
         name={name}
         value={value}
         required={required}
@@ -279,11 +289,11 @@ export default function Select({
       />
       <button
         type="button"
+        id={fieldId}
         className="custom-select-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        aria-labelledby={ariaLabel ? undefined : fieldId}
         aria-label={ariaLabel}
         disabled={disabled}
         onKeyDown={handleTriggerKeyDown}
@@ -349,7 +359,14 @@ export default function Select({
                       className={option.value === value ? "is-on" : ""}
                       onClick={() => pick(option.value)}
                     >
-                      {option.label}
+                      <span className="custom-select-option-content">
+                        <span className="custom-select-option-label">{option.label}</span>
+                        {option.description ? (
+                          <small className="custom-select-option-description">
+                            {option.description}
+                          </small>
+                        ) : null}
+                      </span>
                     </button>
                   </li>
                 ))

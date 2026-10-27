@@ -41,7 +41,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
-import { RewardPersonChip, RewardStepper } from "./OrgRewardsPage";
+import { NoWinnersEmpty, RewardPersonChip, RewardStepper } from "./OrgRewardsPage";
 
 const errorText = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -169,7 +169,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
   const openCycle = list?.cycles.find((row) => row.phase !== "announced") ?? null;
   const cycleOptions = (list?.cycles ?? []).map((row) => ({
     value: row.id,
-    label: `${row.label} · ${PHASE_LABELS[row.phase]}`,
+    label:
+      row.phase === "announced"
+        ? `${row.label} · Winners announced`
+        : `${row.label} · ${PHASE_LABELS[row.phase]}`,
   }));
   const reviewNominee = detail?.nominees.find((row) => row.membershipId === reviewing) ?? null;
 
@@ -197,13 +200,17 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
 
       {list?.cycles.length ? (
         <div className="rr-admin-toolbar">
-          <div className="segmented" role="tablist" aria-label="Rewards views">
+          <div
+            className="people-tabs-row rr-admin-view-toggle"
+            role="tablist"
+            aria-label="Rewards views"
+          >
             <button
               type="button"
               role="tab"
               aria-selected={activeView === "dashboard"}
               aria-controls="rr-admin-view-panel"
-              className={activeView === "dashboard" ? "active" : ""}
+              className={`people-tab-pill${activeView === "dashboard" ? " is-active" : ""}`}
               onClick={() => setActiveView("dashboard")}
             >
               Rewards Dashboard
@@ -213,7 +220,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
               role="tab"
               aria-selected={activeView === "review"}
               aria-controls="rr-admin-view-panel"
-              className={activeView === "review" ? "active" : ""}
+              className={`people-tab-pill${activeView === "review" ? " is-active" : ""}`}
               onClick={() => setActiveView("review")}
             >
               Review Nominations
@@ -274,6 +281,41 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
           {!detail && detailLoading ? <LoadingMark label="Loading month" /> : null}
           {detail && cycle && activeView === "dashboard" ? (
             <>
+              {cycle.phase === "announced" && !cycle.endedWithoutWinners ? (
+                <section className="rr-announcement-banner" aria-label="Cycle announcement">
+                  <span className="rr-announcement-icon" aria-hidden>
+                    <Trophy size={19} />
+                  </span>
+                  <div className="rr-announcement-copy">
+                    <p className="rr-kicker">
+                      Winners announced <span aria-hidden>·</span> {cycle.label}
+                    </p>
+                    <h2>{cycle.label} cycle is complete</h2>
+                    <p>
+                      {cycle.announcedAt
+                        ? `Winners were announced on ${formatDateTime(cycle.announcedAt)}.`
+                        : "The winners for this cycle have been announced."}
+                    </p>
+                  </div>
+                  <div className="rr-announcement-status">
+                    <small>{cycle.label}</small>
+                    <strong>Completed</strong>
+                    <small>Recognition results are available below.</small>
+                  </div>
+                  <Button
+                    type="button"
+                    className="rr-announcement-view-all"
+                    onClick={() =>
+                      document.getElementById("rr-admin-winners")?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                      })
+                    }
+                  >
+                    View announcement
+                  </Button>
+                </section>
+              ) : null}
               <section className="rr-card rr-dashboard-progress">
                 <div className="rr-dashboard-progress-title">
                   <span>Rewards &amp; Recognition for</span>
@@ -318,7 +360,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                   ) : null}
                 </section>
 
-                <section className="rr-card rr-overview-panel rr-overview-winners">
+                <section
+                  className="rr-card rr-overview-panel rr-overview-winners"
+                  id="rr-admin-winners"
+                >
                   <div className="rr-overview-panel-heading">
                     <div>
                       <p className="rr-kicker">Recognition</p>
@@ -343,19 +388,25 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                       )}
                     </div>
                   ) : (
-                    <div className="rr-overview-empty">
-                      <Trophy size={32} aria-hidden />
-                      <p>
-                        {cycle.phase === "announced"
+                    <NoWinnersEmpty
+                      message={
+                        cycle.phase === "announced"
                           ? "No winners to display for this month."
-                          : "Winners will appear here after they are announced."}
-                      </p>
-                    </div>
+                          : "Winners will appear here after they are announced."
+                      }
+                    />
                   )}
                 </section>
               </div>
 
-              {results ? <ResultsPanel results={results} /> : null}
+              {results ? (
+                <ResultsPanel
+                  results={results}
+                  canCorrect={canAnnounce}
+                  disabled={Boolean(busy)}
+                  onCorrect={() => setAnnouncing("correct")}
+                />
+              ) : null}
             </>
           ) : null}
           {detail && cycle && activeView === "review" ? (
@@ -660,20 +711,6 @@ function PhaseActions({
       );
     }
   }
-  if (cycle.phase === "announced" && canAnnounce && !cycle.endedWithoutWinners) {
-    actions.push(
-      <Button
-        key="correct"
-        type="button"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() => onAnnounce("correct")}
-      >
-        Correct announcement
-      </Button>,
-    );
-  }
-
   return (
     <div className="rr-admin-status">
       {cycle.phase === "nomination" || cycle.phase === "review" ? (
@@ -810,12 +847,29 @@ function NomineeTable({
   );
 }
 
-function ResultsPanel({ results }: { results: AdminResults }) {
+function ResultsPanel({
+  results,
+  canCorrect,
+  disabled,
+  onCorrect,
+}: {
+  results: AdminResults;
+  canCorrect: boolean;
+  disabled: boolean;
+  onCorrect: () => void;
+}) {
   return (
     <section className="rr-card">
       <div className="rr-results-heading">
-        <h3 className="rr-section-title">Results</h3>
-        <p>{results.cycle.label}</p>
+        <div className="rr-results-title">
+          <h3 className="rr-section-title">Results</h3>
+          <p>{results.cycle.label}</p>
+        </div>
+        {canCorrect && results.cycle.phase === "announced" && !results.cycle.endedWithoutWinners ? (
+          <Button type="button" disabled={disabled} onClick={onCorrect}>
+            Correct announcement
+          </Button>
+        ) : null}
       </div>
       <p className="rr-muted">Only people with access to this page can see vote counts.</p>
       <div className="rr-results">
@@ -1021,7 +1075,7 @@ function DateDialogModal({
                 new Date(Date.now() + MAX_PHASE_DAYS * 24 * 60 * 60 * 1000),
               ).slice(0, 10)}
               onChange={(event) =>
-                setValue(`${event.target.value}T${value.slice(11, 16) || "18:00"}`)
+                setValue(`${event.target.value}T${value.slice(11, 16) || "17:00"}`)
               }
               required
             />
@@ -1036,21 +1090,6 @@ function DateDialogModal({
             <input
               type="time"
               value={value.slice(11, 16)}
-              min={
-                value.slice(0, 10) === toLocalInputValue(new Date()).slice(0, 10)
-                  ? toLocalInputValue(new Date()).slice(11, 16)
-                  : undefined
-              }
-              max={
-                value.slice(0, 10) ===
-                toLocalInputValue(
-                  new Date(Date.now() + MAX_PHASE_DAYS * 24 * 60 * 60 * 1000),
-                ).slice(0, 10)
-                  ? toLocalInputValue(
-                      new Date(Date.now() + MAX_PHASE_DAYS * 24 * 60 * 60 * 1000),
-                    ).slice(11, 16)
-                  : undefined
-              }
               onChange={(event) => setValue(`${value.slice(0, 10)}T${event.target.value}`)}
               required
             />
@@ -1165,6 +1204,8 @@ function GroupCitationDrawer({
         }
         busy={busy}
         submitLabel={editable ? "Save group citation" : "Close"}
+        hideCancel={!editable}
+        hideCloseButton={!editable}
         className="rr-review"
         onClose={() => (busy ? undefined : onClose())}
         onSubmit={editable ? save : onClose}

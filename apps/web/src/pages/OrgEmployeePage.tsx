@@ -11,7 +11,7 @@ import {
   User,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
@@ -23,6 +23,7 @@ import { submitHandler } from "../lib/catalog";
 import { dialCodeForCountry } from "../lib/country-options";
 import { personDisplayName } from "../lib/display-name";
 import SensitiveField, { fieldIsMasked } from "../ui/SensitiveField";
+import { sensitiveEditSurvivesHide } from "../ui/sensitive-field-display";
 import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
@@ -102,6 +103,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const [inviteBusy, setInviteBusy] = useState(false);
   const [confirmCancelInvite, setConfirmCancelInvite] = useState(false);
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
+  const revealedOriginals = useRef<Record<string, string>>({});
+  const formRef = useRef(form);
+  formRef.current = form;
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
   const joiningDateRequired = !pending && person?.isEmployed !== false;
@@ -123,6 +127,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     setSameAsResidential(permanentMatchesResidential(next));
     setEditing(false);
     setRevealedFields(new Set());
+    revealedOriginals.current = {};
     setOptions(optionsBody.data);
   };
 
@@ -155,6 +160,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       }
       const next = new Set(current);
       next.add(key);
+      return next;
+    });
+  const markHidden = (key: string) =>
+    setRevealedFields((current) => {
+      if (!current.has(key)) return current;
+      const next = new Set(current);
+      next.delete(key);
       return next;
     });
   const fieldValue = (formKey: string, maskedKey?: string) => {
@@ -275,6 +287,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       setSameAsResidential(permanentMatchesResidential(next));
       setEditing(false);
       setRevealedFields(new Set());
+      revealedOriginals.current = {};
       showSuccess(body.message);
     } finally {
       setSaving(false);
@@ -309,7 +322,26 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     setSameAsResidential(permanentMatchesResidential(snapshot));
     setEditing(false);
     setRevealedFields(new Set());
+    revealedOriginals.current = {};
     setConfirmClose(false);
+  };
+
+  const revealSensitive = (formKey: string, maskedKey: string, next: string) => {
+    markRevealed(maskedKey);
+    const baseline = revealedOriginals.current[formKey];
+    const current = formRef.current[formKey] ?? "";
+    if (baseline !== undefined && current !== baseline) {
+      return;
+    }
+    revealedOriginals.current[formKey] = next;
+    set(formKey, next);
+  };
+
+  const hideSensitive = (formKey: string, maskedKey: string) => {
+    const current = formRef.current[formKey] ?? "";
+    if (!sensitiveEditSurvivesHide(current, revealedOriginals.current[formKey])) {
+      markHidden(maskedKey);
+    }
   };
 
   const dirty = editing && JSON.stringify(form) !== JSON.stringify(snapshot);
@@ -499,7 +531,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           >
             <div className="employee-progress-ring-inner">
               <span className="ring-percent">{completionPercent}%</span>
-              <span className="ring-sub">DONE</span>
             </div>
           </div>
           <div className="employee-progress-text-block">
@@ -974,9 +1005,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       canReveal={canReveal}
                       disabled={locked}
                       onRevealed={(value) => {
-                        markRevealed("profile.dateOfBirth");
-                        set("dateOfBirth", dateInputValue(value) || value);
+                        revealSensitive(
+                          "dateOfBirth",
+                          "profile.dateOfBirth",
+                          dateInputValue(value) || value,
+                        );
                       }}
+                      onHidden={() => hideSensitive("dateOfBirth", "profile.dateOfBirth")}
                     >
                       {(current, editable) => (
                         <input
@@ -1032,9 +1067,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       canReveal={canReveal}
                       disabled={locked}
                       onRevealed={(value) => {
-                        markRevealed("profile.personalEmail");
-                        set("personalEmail", value);
+                        revealSensitive("personalEmail", "profile.personalEmail", value);
                       }}
+                      onHidden={() => hideSensitive("personalEmail", "profile.personalEmail")}
                     >
                       {(current, editable) => (
                         <input

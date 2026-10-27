@@ -368,7 +368,7 @@ export default function LoginPage() {
         ) : (
           <>
             <span className="auth-hero-welcome">Welcome back to</span>
-            <span className="auth-hero-brand">Karya</span>
+            <span className="auth-hero-brand">Kaarya</span>
           </>
         )
       }
@@ -392,7 +392,7 @@ export default function LoginPage() {
         {isEmailStep ? (
           <>
             <div className="auth-card-header">
-              <h2 className="auth-card-title">Sign in to Karya</h2>
+              <h2 className="auth-card-title">Sign in to Kaarya</h2>
               <p className="auth-card-subtitle">Access your HRMS account</p>
             </div>
 
@@ -513,10 +513,6 @@ export default function LoginPage() {
 
             {methods?.otp ? (
               <>
-                <div className="auth-divider" role="separator">
-                  <span>OR</span>
-                </div>
-
                 <Button
                   type="button"
                   className="btn-auth-get-otp"

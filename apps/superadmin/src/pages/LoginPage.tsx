@@ -61,7 +61,7 @@ export default function LoginPage() {
     <>
       <Snackbar message={snackbar} />
       <AuthScreen
-        title="Manage your Karya platform"
+        title="Manage your Kaarya platform"
         subtitle="Sign in with Google as an organization administrator."
         productLabel={organizationName}
       >

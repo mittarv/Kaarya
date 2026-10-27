@@ -845,7 +845,7 @@ export default function OrgProfilePage({
           ) : null}
 
           {meta.profileComplete === false && meta.missingFields?.length ? (
-            <Callout tone="info" title="Complete your profile">
+            <Callout className="profile-dashboard-alert" tone="info" title="Complete your profile">
               A few required details are still empty. Click any incomplete section below to complete
               them.
             </Callout>
@@ -920,7 +920,6 @@ export default function OrgProfilePage({
                 <div className="profile-completion-ring-inner">
                   <div>
                     <strong>{profileCompletionPercent}%</strong>
-                    <span>DONE</span>
                   </div>
                 </div>
               </div>
@@ -1468,7 +1467,11 @@ export default function OrgProfilePage({
             )}
 
             {!viewingSection && meta.profileComplete === false && meta.missingFields?.length ? (
-              <Callout tone="info" title="Complete your profile">
+              <Callout
+                className="profile-dashboard-alert"
+                tone="info"
+                title="Complete your profile"
+              >
                 {editingSection
                   ? "Fill these required fields, then save."
                   : "A few required details are still empty. Open the section to continue and complete them."}

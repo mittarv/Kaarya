@@ -314,6 +314,9 @@ router.get(
       typeof req.query.status === "string" ? req.query.status.trim().toLowerCase() : "all";
     const categoryParam = typeof req.query.category === "string" ? req.query.category.trim() : "";
     const viewParam = typeof req.query.view === "string" ? req.query.view.trim().toLowerCase() : "";
+    const normalizeCategory = (value: string | null | undefined) => {
+      return value?.trim().toLowerCase() ?? "";
+    };
 
     const filtered = rawList.filter((item) => {
       if (searchQuery) {
@@ -321,7 +324,7 @@ router.get(
         const matchesCategory = item.category?.toLowerCase().includes(searchQuery);
         if (!matchesTitle && !matchesCategory) return false;
       }
-      if (categoryParam && item.category !== categoryParam) {
+      if (categoryParam && normalizeCategory(item.category) !== normalizeCategory(categoryParam)) {
         return false;
       }
       // Status filtering by employee acknowledgement applies ONLY to employee view, NEVER to admin management view

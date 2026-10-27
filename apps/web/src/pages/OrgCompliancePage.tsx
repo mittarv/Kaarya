@@ -1061,7 +1061,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 )}
                 <span className="compl-form-help">
                   {entityModal === "create"
-                    ? "E.g. Karya Technologies Pvt. Ltd."
+                    ? "E.g. Kaarya Technologies Pvt. Ltd."
                     : "Enter the legal entity name."}
                 </span>
               </div>

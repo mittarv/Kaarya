@@ -106,7 +106,7 @@ export default function OrgMyCompensationPage() {
       <div className="mycomp-page">
         <header className="page-header mycomp-header">
           <div>
-            <h1 className="mycomp-page-title">Compensation</h1>
+            <h1 className="mycomp-page-title">My Compensation</h1>
           </div>
         </header>
         <div className="structure-empty">
@@ -123,6 +123,9 @@ export default function OrgMyCompensationPage() {
   const sym = getCurrencySymbol(data.currency);
   const totals = breakupTotals(lines);
   const monthlyGross = totals ? totals.monthly.earnings : null;
+  const previousHistory = (history ?? []).filter(
+    (row) => row.id !== data.id && row.status.trim().toLowerCase() !== "current",
+  );
   const monthlyAmount = (annual: string, frequency?: string) => {
     const amount = Number(annual);
     if (!Number.isFinite(amount)) return "—";
@@ -134,7 +137,7 @@ export default function OrgMyCompensationPage() {
     <div className="mycomp-page">
       <header className="page-header mycomp-header">
         <div>
-          <h1 className="mycomp-page-title">Compensation</h1>
+          <h1 className="mycomp-page-title">My Compensation</h1>
         </div>
         <div className="page-header-actions">
           <button type="button" className="mycomp-btn-history" onClick={() => void loadHistory()}>
@@ -146,7 +149,7 @@ export default function OrgMyCompensationPage() {
 
       <section className="mycomp-stat-grid" aria-label="Compensation summary">
         <article className="mycomp-stat-card">
-          <span className="mycomp-stat-icon" aria-hidden>
+          <span className="mycomp-stat-icon tone-blue" aria-hidden>
             <Wallet size={18} />
           </span>
           <span className="mycomp-summary-label">Current annual CTC</span>
@@ -154,7 +157,7 @@ export default function OrgMyCompensationPage() {
           <span className="mycomp-summary-period">Per annum</span>
         </article>
         <article className="mycomp-stat-card">
-          <span className="mycomp-stat-icon" aria-hidden>
+          <span className="mycomp-stat-icon tone-green" aria-hidden>
             <FileText size={18} />
           </span>
           <span className="mycomp-summary-label">Monthly gross salary</span>
@@ -164,7 +167,7 @@ export default function OrgMyCompensationPage() {
           <span className="mycomp-summary-period">Before deductions</span>
         </article>
         <article className="mycomp-stat-card">
-          <span className="mycomp-stat-icon" aria-hidden>
+          <span className="mycomp-stat-icon tone-violet" aria-hidden>
             <Calendar size={18} />
           </span>
           <span className="mycomp-summary-label">Effective date</span>
@@ -247,8 +250,8 @@ export default function OrgMyCompensationPage() {
               <div className="mycomp-modal-loading">
                 <LoadingMark />
               </div>
-            ) : history.length === 0 ? (
-              <p className="mycomp-modal-empty">No compensation history recorded yet.</p>
+            ) : previousHistory.length === 0 ? (
+              <p className="mycomp-modal-empty">No previous compensation records are available.</p>
             ) : (
               <div className="mycomp-table-wrap mycomp-modal-table-wrap">
                 <table className="mycomp-table">
@@ -261,7 +264,7 @@ export default function OrgMyCompensationPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {history.map((row) => {
+                    {previousHistory.map((row) => {
                       return (
                         <tr key={row.id}>
                           <td>
@@ -288,6 +291,26 @@ export default function OrgMyCompensationPage() {
                               <Layers size={13} aria-hidden />
                               {row.templateName}
                             </span>
+                            {row.lines?.length ? (
+                              <details className="mycomp-history-breakdown">
+                                <summary>View breakdown</summary>
+                                <ul>
+                                  {row.lines.map((line, index) => (
+                                    <li key={`${row.id}-${line.componentName}-${index}`}>
+                                      <span>
+                                        <strong>{line.componentName}</strong>
+                                        <small>
+                                          {capitalize(line.componentType.replace(/_/g, " "))}
+                                        </small>
+                                      </span>
+                                      <strong>
+                                        {row.currency} {money(line.annualAmount)} / yr
+                                      </strong>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </details>
+                            ) : null}
                           </td>
                         </tr>
                       );

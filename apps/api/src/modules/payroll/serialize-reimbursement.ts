@@ -75,6 +75,7 @@ export const serializeReimbursementClaim = (
     membershipId: string;
     categoryId: string;
     status: string;
+    title?: string;
     expenseDate: Date;
     description: string;
     currency: string;
@@ -85,6 +86,12 @@ export const serializeReimbursementClaim = (
     receiptFileName: string | null;
     receiptMimeType: string | null;
     receiptFileSize: number | null;
+    attachments?: Array<{
+      id: string;
+      fileName: string;
+      mimeType: string;
+      fileSize: number;
+    }>;
     reviewerComment: string | null;
     resubmittedFromId: string | null;
     payrollCycleId: string | null;
@@ -103,16 +110,35 @@ export const serializeReimbursementClaim = (
   membershipId: row.membershipId,
   categoryId: row.categoryId,
   status: row.status,
+  title: row.title ?? "",
   expenseDate: toDateOnly(row.expenseDate),
   description: row.description,
   currency: row.currency,
   amountClaimed: decimalToString(row.amountClaimed)!,
   amountApproved: decimalToString(row.amountApproved),
   exceededLimit: row.exceededLimit,
-  hasReceipt: Boolean(row.receiptStorageKey),
+  hasReceipt: Boolean(row.receiptStorageKey) || Boolean(row.attachments?.length),
   receiptFileName: row.receiptFileName,
   receiptMimeType: row.receiptMimeType,
   receiptFileSize: row.receiptFileSize,
+  attachments: [
+    ...(row.receiptStorageKey && row.receiptFileName
+      ? [
+          {
+            id: "legacy",
+            fileName: row.receiptFileName,
+            mimeType: row.receiptMimeType || "application/octet-stream",
+            fileSize: row.receiptFileSize ?? 0,
+          },
+        ]
+      : []),
+    ...(row.attachments ?? []).map((attachment) => ({
+      id: attachment.id,
+      fileName: attachment.fileName,
+      mimeType: attachment.mimeType,
+      fileSize: attachment.fileSize,
+    })),
+  ],
   reviewerComment: row.reviewerComment,
   resubmittedFromId: row.resubmittedFromId,
   payrollCycleId: row.payrollCycleId,
