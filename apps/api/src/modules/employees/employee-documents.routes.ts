@@ -21,12 +21,7 @@ import {
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
-import {
-  requireAuth,
-  requireAnyPermission,
-  requirePermission,
-  type AuthedRequest,
-} from "../../middleware/auth.js";
+import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 
 const router = Router({ mergeParams: true });
 
@@ -72,9 +67,9 @@ const ensureDocumentAccess = async (
 router.get(
   "/",
   requireAuth,
-  requireAnyPermission("documents.read", "people.read"),
+  requirePermission("documents.read"),
   async (req: AuthedRequest, res) => {
-    const membership = await ensureDocumentAccess(req, res, "documents.read", "people.read");
+    const membership = await ensureDocumentAccess(req, res, "documents.read", "documents.read");
     if (!membership) {
       return;
     }
@@ -92,10 +87,10 @@ router.get(
 router.post(
   "/",
   requireAuth,
-  requireAnyPermission("documents.upload", "people.edit"),
+  requirePermission("documents.upload"),
   parseDocumentUpload,
   async (req: DocumentUploadRequest & AuthedRequest, res) => {
-    const membership = await ensureDocumentAccess(req, res, "documents.upload", "people.edit");
+    const membership = await ensureDocumentAccess(req, res, "documents.upload", "documents.upload");
     if (!membership) {
       return;
     }
@@ -226,9 +221,9 @@ router.post(
 router.get(
   "/:documentId/download",
   requireAuth,
-  requireAnyPermission("documents.read", "people.read"),
+  requirePermission("documents.read"),
   async (req: AuthedRequest, res) => {
-    const membership = await ensureDocumentAccess(req, res, "documents.read", "people.read");
+    const membership = await ensureDocumentAccess(req, res, "documents.read", "documents.read");
     if (!membership) {
       return;
     }
@@ -366,9 +361,9 @@ router.post(
 router.delete(
   "/:documentId",
   requireAuth,
-  requireAnyPermission("documents.delete", "people.edit"),
+  requirePermission("documents.delete"),
   async (req: AuthedRequest, res) => {
-    const membership = await ensureDocumentAccess(req, res, "documents.delete", "people.edit");
+    const membership = await ensureDocumentAccess(req, res, "documents.delete", "documents.delete");
     if (!membership) {
       return;
     }

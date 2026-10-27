@@ -83,8 +83,8 @@ export default function OrgEmployeeDocuments({
   onBindUpload?: (open: () => void) => void;
   onDocumentsChange?: (documents: EmployeeDocument[]) => void;
 }) {
-  const allowUpload = canUpload ?? canEdit;
-  const allowDelete = canDelete ?? canEdit;
+  const allowUpload = canUpload ?? false;
+  const allowDelete = canDelete ?? false;
   const allowVerify = canVerifyProp ?? (canEdit && !endpointBase);
   const base = endpointBase || `/api/org/employees/${userId}/documents`;
   const { showError, showSuccess } = useAppSnackbar();

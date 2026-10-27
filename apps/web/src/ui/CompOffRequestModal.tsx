@@ -6,11 +6,6 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { claimableWindow } from "../lib/comp-off";
 import { localTodayIso } from "../lib/leave";
 import type { CompOffRequest } from "../lib/types";
-import FilePicker from "./FilePicker";
-
-const MAX_PROOF_BYTES = 10 * 1024 * 1024;
-const PROOF_MIME = new Set(["application/pdf", "image/jpeg", "image/png"]);
-const PROOF_ACCEPT = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";
 
 type Form = { workDate: string; dayPortion: "" | "full" | "half"; reason: string };
 
@@ -31,7 +26,6 @@ export default function CompOffRequestModal({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [form, setForm] = useState<Form>(emptyForm);
-  const [proof, setProof] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const today = localTodayIso();
@@ -40,7 +34,6 @@ export default function CompOffRequestModal({
   useEffect(() => {
     if (open) {
       setForm(emptyForm());
-      setProof(null);
       setError(null);
     }
   }, [open]);
@@ -51,18 +44,6 @@ export default function CompOffRequestModal({
     Boolean(form.workDate) && (form.workDate > claimable.max || form.workDate < claimable.min);
   const canSubmit =
     Boolean(form.workDate && form.dayPortion && form.reason.trim()) && !outOfWindow && !saving;
-
-  const pickProof = (file: File | null) => {
-    if (file && !PROOF_MIME.has(file.type) && !/\.(pdf|jpe?g|png)$/i.test(file.name)) {
-      showError("Proof must be a PDF, JPG, or PNG.");
-      return;
-    }
-    if (file && file.size > MAX_PROOF_BYTES) {
-      showError("Proof must be under 10 MB.");
-      return;
-    }
-    setProof(file);
-  };
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -80,27 +61,7 @@ export default function CompOffRequestModal({
           }),
         },
       );
-      let row = body.data;
-      if (proof) {
-        try {
-          const upload = new FormData();
-          upload.append("proof", proof);
-          const uploaded = await api<{ success: true; data: CompOffRequest }>(
-            `/api/org/leave/comp-off/requests/${row.id}/proof`,
-            { method: "POST", body: upload },
-          );
-          row = uploaded.data;
-        } catch (err) {
-          showError(
-            `Comp-off request sent, but the proof couldn't be attached: ${
-              err instanceof Error ? err.message : "upload failed"
-            }`,
-          );
-          onSubmitted(row);
-          onClose();
-          return;
-        }
-      }
+      const row = body.data;
       showSuccess("Comp-off request sent for approval.");
       onSubmitted(row);
       onClose();
@@ -199,27 +160,6 @@ export default function CompOffRequestModal({
               placeholder="Add remarks for your approver"
               required
             />
-          </div>
-
-          <div className="att-form-field">
-            <span className="att-form-label">Attach proof (optional)</span>
-            <FilePicker
-              accept={PROOF_ACCEPT}
-              file={proof}
-              label="Choose file"
-              hint="PDF, JPG or PNG · Max 10 MB"
-              onChange={pickProof}
-            />
-            {proof ? (
-              <button
-                type="button"
-                className="la-link-btn"
-                disabled={saving}
-                onClick={() => setProof(null)}
-              >
-                Remove attachment
-              </button>
-            ) : null}
           </div>
 
           <div className={`la-apply-summary${error || outOfWindow ? " has-issues" : ""}`}>

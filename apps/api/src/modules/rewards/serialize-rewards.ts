@@ -31,6 +31,18 @@ export const serializePerson = (person: RewardPerson | null) =>
       }
     : null;
 
+export const serializeAwardCategory = (row: {
+  key: string;
+  label: string;
+  description: string;
+  builtIn: boolean;
+}) => ({
+  key: row.key,
+  label: row.label,
+  description: row.description,
+  builtIn: row.builtIn,
+});
+
 export const serializeCycle = (cycle: RewardCycle) => ({
   id: cycle.id,
   periodYear: cycle.periodYear,
@@ -112,6 +124,7 @@ export const serializeCycleDetail = (data: ServiceResult<typeof cycleDetail>) =>
     votes: nominee.votes,
   })),
   readiness: data.readiness,
+  categories: data.categories.map(serializeAwardCategory),
   voters: data.voters,
   winners: data.winners.map(serializeWinner),
 });
@@ -164,6 +177,7 @@ export const serializeMyDashboard = (data: ServiceResult<typeof myDashboard>) =>
         otherCategoryVote: data.current.otherCategoryVote,
       }
     : null,
+  categories: data.categories.map(serializeAwardCategory),
   years: data.years,
   year: data.year,
   winners: data.winners.map((row) => ({
@@ -207,6 +221,7 @@ export const serializeHighlights = (data: ServiceResult<typeof latestHighlights>
         announcedAt: iso(data.cycle.announcedAt),
         winners: data.winners.map(serializeWinner),
         myAwards: data.myAwards,
+        categoryLabels: data.categoryLabels,
       }
     : null;
 
@@ -226,6 +241,8 @@ export const serializeMyNomination = (row: RewardNomination & { cycle: RewardCyc
 export const serializeBallot = (data: ServiceResult<typeof myBallot>) => ({
   cycle: data.cycle ? serializeCycle(data.cycle) : null,
   category: data.category,
+  defaultCategory: data.defaultCategory,
+  categories: data.categories.map(serializeAwardCategory),
   nominees: data.nominees.map((row) => ({
     membershipId: row.membershipId,
     person: serializePerson(row.person),

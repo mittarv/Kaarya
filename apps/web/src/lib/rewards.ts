@@ -1,11 +1,42 @@
 export type RewardPhase = "nomination" | "review" | "voting" | "closed" | "announced";
-export type AwardType = "employee_choice" | "leadership_choice";
+export type AwardType = string;
 
 export const AWARD_TYPES: AwardType[] = ["employee_choice", "leadership_choice"];
 
-export const AWARD_LABELS: Record<AwardType, string> = {
+export const AWARD_LABELS: Record<string, string> = {
   employee_choice: "Employee's Choice",
   leadership_choice: "Leadership Choice",
+};
+
+export type AwardCategory = {
+  key: string;
+  label: string;
+  description: string;
+  builtIn: boolean;
+};
+
+/** Prefer a stored name. Built-in keys and custom_slugs never render as raw ids. */
+const isCategoryList = (
+  value: ReadonlyArray<Pick<AwardCategory, "key" | "label">> | Readonly<Record<string, string>>,
+): value is ReadonlyArray<Pick<AwardCategory, "key" | "label">> => Array.isArray(value);
+
+export const awardLabel = (
+  key: string,
+  categories?:
+    ReadonlyArray<Pick<AwardCategory, "key" | "label">> | Readonly<Record<string, string>>,
+) => {
+  const named = !categories
+    ? undefined
+    : isCategoryList(categories)
+      ? categories.find((row) => row.key === key)?.label
+      : categories[key];
+  if (named) return named;
+  if (AWARD_LABELS[key]) return AWARD_LABELS[key];
+  const words = key
+    .replace(/^custom_/, "")
+    .replaceAll("_", " ")
+    .trim();
+  return words ? words.replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Award";
 };
 
 export const CITATION_MIN_WORDS = 25;
@@ -60,6 +91,7 @@ export type MyRewardsDashboard = {
     myVote: { category: AwardType; nominee: RewardPerson | null; onBallot: boolean } | null;
     otherCategoryVote: boolean;
   } | null;
+  categories: AwardCategory[];
   years: number[];
   year: number;
   winners: Array<{
@@ -101,6 +133,8 @@ export type RewardCandidate = RewardPerson & { alreadyNominated: boolean };
 export type RewardBallot = {
   cycle: RewardCycle | null;
   category: AwardType;
+  defaultCategory: AwardType;
+  categories: Array<{ key: string; label: string; description: string; builtIn: boolean }>;
   nominees: Array<{
     membershipId: string;
     person: RewardPerson | null;
@@ -130,6 +164,7 @@ export type RewardHighlights = {
   announcedAt: string | null;
   winners: RewardWinner[];
   myAwards: AwardType[];
+  categoryLabels: Record<string, string>;
 } | null;
 
 export type AdminCycleRow = RewardCycle & {
@@ -162,14 +197,15 @@ export type AdminNominee = {
   groupCitation: { text: string; updatedAt: string | null } | null;
   /** Saved before the newest nomination came in or was edited. */
   groupCitationStale: boolean;
-  votes: Record<AwardType, number>;
+  votes: Record<string, number>;
 };
 
 export type AdminCycleDetail = {
   cycle: RewardCycle;
   nominees: AdminNominee[];
   readiness: { total: number; ready: number; missing: string[]; stale: string[] };
-  voters: { employee_choice: number; leadership_choice: number; eligible: number };
+  categories: Array<{ key: string; label: string; description: string; builtIn: boolean }>;
+  voters: Record<string, number> & { eligible: number };
   winners: RewardWinner[];
 };
 
@@ -410,23 +446,21 @@ export const startableMonths = (
 
 /* ----------------------------------------------------------------- announce */
 
-export type WinnerSelection = Record<AwardType, string[]>;
+export type WinnerSelection = Record<string, string[]>;
 
-export const emptySelection = (): WinnerSelection => ({
-  employee_choice: [],
-  leadership_choice: [],
-});
+export const emptySelection = (awardTypes: readonly string[] = AWARD_TYPES): WinnerSelection =>
+  Object.fromEntries(awardTypes.map((award) => [award, []]));
 
 /** First-announcement defaults: a clear leader per award, nobody when tied. */
 export const suggestedSelection = (results: AdminResults): WinnerSelection => {
-  const selection = emptySelection();
+  const selection = emptySelection(results.awards.map((award) => award.award));
   for (const award of results.awards) selection[award.award] = [...award.suggested];
   return selection;
 };
 
 /** Correction defaults: the winners already announced. */
 export const announcedSelection = (results: AdminResults): WinnerSelection => {
-  const selection = emptySelection();
+  const selection = emptySelection(results.awards.map((award) => award.award));
   for (const award of results.awards) {
     selection[award.award] = award.winners.map((row) => row.membershipId);
   }
@@ -438,28 +472,31 @@ export const toggleWinner = (
   award: AwardType,
   membershipId: string,
 ): WinnerSelection => {
-  const has = selection[award].includes(membershipId);
+  const current = selection[award] ?? [];
+  const has = current.includes(membershipId);
   return {
     ...selection,
-    [award]: has
-      ? selection[award].filter((id) => id !== membershipId)
-      : [...selection[award], membershipId],
+    [award]: has ? current.filter((id) => id !== membershipId) : [...current, membershipId],
   };
 };
 
 export const selectionCount = (selection: WinnerSelection) =>
-  AWARD_TYPES.reduce((sum, award) => sum + selection[award].length, 0);
+  Object.values(selection).reduce((sum, nominees) => sum + nominees.length, 0);
 
-export const sameSelection = (a: WinnerSelection, b: WinnerSelection) =>
-  AWARD_TYPES.every(
-    (award) => a[award].length === b[award].length && a[award].every((id) => b[award].includes(id)),
-  );
+export const sameSelection = (a: WinnerSelection, b: WinnerSelection) => {
+  const awards = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...awards].every((award) => {
+    const left = a[award] ?? [];
+    const right = b[award] ?? [];
+    return left.length === right.length && left.every((id) => right.includes(id));
+  });
+};
 
 /** Picks that are not the top vote-getter, so the dialog can ask HR to confirm them. */
 export const offLeaderPicks = (results: AdminResults, selection: WinnerSelection) =>
   results.awards.flatMap((award) => {
     const left = new Set(award.tally.filter((row) => row.left).map((row) => row.membershipId));
-    return selection[award.award]
+    return (selection[award.award] ?? [])
       .filter((id) => !award.leaderIds.includes(id) && !left.has(id))
       .map((id) => ({ award: award.award, membershipId: id }));
   });
