@@ -11,7 +11,6 @@ import {
   LogOut,
   Mail,
   User,
-  Trophy,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
@@ -21,8 +20,6 @@ import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import { AWARD_LABELS, type RewardHighlights } from "../lib/rewards";
-import { canParticipateInRewards, rewardsModuleEnabled } from "../lib/rewards-access";
 import type { AttendanceRecord, LeaveBalance, OrgSetupProgress, Workspace } from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
@@ -183,11 +180,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
             ) : isEmployed ? (
               <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
             ) : null}
-            {isEmployed &&
-            rewardsModuleEnabled(workspace.modules) &&
-            canParticipateInRewards(workspace.permissions) ? (
-              <RewardsMySpace slug={slug} />
-            ) : null}
           </>
         }
       />
@@ -202,47 +194,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           onDismissStep={() => undefined}
         />
       ) : null}
-    </div>
-  );
-}
-
-/** A compact notice directs employees to the rewards page for winner details. */
-function RewardsMySpace({ slug }: { slug: string }) {
-  const [data, setData] = useState<RewardHighlights>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void api<{ success: true; data: RewardHighlights }>("/api/org/me/rewards/highlights")
-      .then((body) => {
-        if (!cancelled) setData(body.data);
-      })
-      .catch(() => {
-        /* the announcement is best-effort */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!data || !data.winners.length) return null;
-  const rewardsPath = rewriteNavRoute(slug, "/app/rewards");
-  const awards = [...new Set(data.winners.map((winner) => AWARD_LABELS[winner.awardType]))];
-  const awardNames = awards.join(" and ");
-
-  return (
-    <div className="rr-myspace">
-      <section className="rr-win-banner" role="status" aria-label="Rewards announcement">
-        <Trophy size={20} aria-hidden />
-        <div>
-          <h3>{data.cycle.label} winners are out</h3>
-          <p>
-            {awardNames} {awards.length === 1 ? "winner has" : "winners have"} been announced.
-          </p>
-        </div>
-        <Link className="rr-win-link" to={`${rewardsPath}?tab=winners`}>
-          View winners <ChevronRight size={15} aria-hidden />
-        </Link>
-      </section>
     </div>
   );
 }
