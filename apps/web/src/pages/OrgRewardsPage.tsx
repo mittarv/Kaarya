@@ -250,9 +250,6 @@ function AnnouncementCycleCard({
     >
       <div className="rr-cycle-intro">
         <div className="rr-cycle-copy">
-          <p className="rr-cycle-status is-announced">
-            <span aria-hidden /> Winners announced <span aria-hidden>·</span> {cycle.label}
-          </p>
           <h2 id="rr-current-title">Congratulations to {monthOf(cycle.label)}&apos;s winners!</h2>
           <p>
             Thank you to everyone who nominated and voted. Here are the colleagues your team chose
