@@ -54957,3 +54957,47 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 .rr-voting-panel .rr-row-actions {
   justify-content: flex-end;
 }
+
+/* Keep the completed cycle progress bar full-width instead of limiting it to
+   the first implicit grid column used by active-cycle progress. */
+.rr-page:not(.rr-admin) .rr-cycle-announced .rr-cycle-progress {
+  display: block;
+  width: 100%;
+}
+
+.rr-page:not(.rr-admin) .rr-cycle-announced .rr-stepper.is-numbered {
+  box-sizing: border-box;
+  width: 100%;
+  gap: clamp(0.5rem, 2vw, 1.25rem);
+  padding: 0.9rem clamp(0.75rem, 2vw, 1.25rem);
+}
+
+.rr-page:not(.rr-admin) .rr-cycle-announced .rr-stepper.is-numbered .rr-step,
+.rr-page:not(.rr-admin) .rr-cycle-announced .rr-stepper.is-numbered .rr-step:last-child {
+  flex: 1 1 0;
+}
+
+.rr-page:not(.rr-admin) .rr-year .custom-select {
+  flex: 0 0 5.5rem;
+  width: 5.5rem;
+  min-width: 0;
+}
+
+.rr-page:not(.rr-admin) .rr-year .custom-select-trigger {
+  padding-right: 2.25rem;
+}
+
+@media (max-width: 560px) {
+  .rr-page:not(.rr-admin) .rr-cycle-announced .rr-stepper.is-numbered {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .rr-page:not(.rr-admin) .rr-cycle-announced .rr-stepper.is-numbered .rr-step {
+    flex: 1 1 40%;
+  }
+
+  .rr-page:not(.rr-admin) .rr-cycle-announced .rr-stepper.is-numbered .rr-step::after {
+    display: none;
+  }
+}
