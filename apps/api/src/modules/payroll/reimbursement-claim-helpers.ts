@@ -13,6 +13,24 @@ export const claimInclude = {
     },
   },
   events: { orderBy: { createdAt: "asc" as const } },
+  attachments: { orderBy: { createdAt: "asc" as const } },
+};
+
+export const inlineFileDisposition = (fileName: string) => {
+  const cleanName =
+    Array.from(fileName)
+      .filter((character) => {
+        const codePoint = character.codePointAt(0) ?? 0;
+        return codePoint > 0x1f && codePoint !== 0x7f;
+      })
+      .join("")
+      .trim() || "receipt";
+  const asciiFallback = cleanName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  const encodedName = encodeURIComponent(cleanName).replace(
+    /[!'()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`;
 };
 
 export const appendEvent = async (

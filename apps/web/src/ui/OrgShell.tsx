@@ -41,6 +41,7 @@ import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-a
 import { logout, readUser } from "../lib/auth";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
+import ConfirmDialog from "./ConfirmDialog";
 // import {
 //   applyThemePreference,
 //   readThemePreference,
@@ -191,15 +192,15 @@ const buildSidebar = (
   if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
+  if (isEmployed && payrollEnabled && allows(permissions, "payslip.self.view")) {
+    payChildren.push(link("my_payslips", "My Payslips", path("payslips")));
+  }
   if (payrollEnabled && allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   // Own reimbursement is employed self-service. Claim administration stays under Finance.
   if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
-    payChildren.push(link("my_reimbursement", "My Reimbursement", path("my-reimbursement")));
-  }
-  if (isEmployed && payrollEnabled && allows(permissions, "payslip.self.view")) {
-    payChildren.push(link("my_payslips", "My Payslips", path("payslips")));
+    payChildren.push(link("my_reimbursement", "My Reimbursements", path("my-reimbursement")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (isEmployed && payGroup) mySpace.push(payGroup);
@@ -208,7 +209,7 @@ const buildSidebar = (
     mySpace.push(link("rewards", "Rewards & Recognition", path("rewards")));
   }
 
-  if (isEmployed) mySpace.push(link("my_requests", "My Requests", path("my-requests")));
+  // My Requests stays routable for saved links while its navigation item is hidden.
 
   const management: NavItem[] = [];
   if (allows(permissions, "dashboard.view")) {
@@ -386,6 +387,7 @@ export default function OrgShell({
   // Dark mode disabled:
   // const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
   const [logoFailed, setLogoFailed] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   // const themeResolved = resolvedTheme(themePref);
 
   useEffect(() => {
@@ -736,12 +738,7 @@ export default function OrgShell({
             className="workspace-signout"
             aria-label="Sign out"
             title="Sign out"
-            onClick={() =>
-              go("/login", () => {
-                logout();
-                navigate("/login", { replace: true });
-              })
-            }
+            onClick={() => setConfirmSignOut(true)}
           >
             <LogOut size={15} strokeWidth={2.1} aria-hidden />
             <span>Sign out</span>
@@ -782,9 +779,11 @@ export default function OrgShell({
               <button
                 type="button"
                 className="workspace-user"
-                aria-label={shownName ? `${shownName} menu` : "Account menu"}
-                aria-haspopup="menu"
-                title={shownName ? `${shownName}${userRole ? ` · ${userRole}` : ""}` : "Account"}
+                aria-label="Open My Profile"
+                title={shownName ? `${shownName}${userRole ? ` · ${userRole}` : ""}` : "My Profile"}
+                onClick={() => {
+                  if (profilePath) go(profilePath, () => navigate(profilePath));
+                }}
               >
                 <PersonAvatar
                   firstName={sessionUser?.firstName}
@@ -801,27 +800,26 @@ export default function OrgShell({
                   </span>
                 ) : null}
               </button>
-              <div className="workspace-account-menu" role="menu" aria-label="Account">
-                {profilePath ? (
-                  <NavLink
-                    to={profilePath}
-                    role="menuitem"
-                    onClick={(event) => {
-                      if (onNavigate && !onNavigate(profilePath)) {
-                        event.preventDefault();
-                      }
-                    }}
-                  >
-                    My Profile
-                  </NavLink>
-                ) : null}
-              </div>
             </div>
           </div>
         </header>
 
         <main className="workspace-content">{children}</main>
       </div>
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out?"
+        description="Are you sure you want to sign out of your account?"
+        confirmLabel="Sign out"
+        danger
+        onClose={() => setConfirmSignOut(false)}
+        onConfirm={() =>
+          go("/login", () => {
+            logout();
+            navigate("/login", { replace: true });
+          })
+        }
+      />
     </div>
   );
 }

@@ -3,15 +3,14 @@ import { Link, useLocation } from "react-router-dom";
 import {
   Banknote,
   BookOpen,
+  ArrowRight,
   CalendarCheck,
   CalendarDays,
   ChevronRight,
-  ClipboardList,
   LogIn,
   LogOut,
   Mail,
   User,
-  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
@@ -21,16 +20,7 @@ import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
-import { awardLabel, type RewardHighlights } from "../lib/rewards";
-import { canParticipateInRewards, rewardsModuleEnabled } from "../lib/rewards-access";
-import { RewardTrophyMark } from "../ui/RewardMarks";
-import type {
-  AttendanceRecord,
-  LeaveBalance,
-  LeaveRequest,
-  OrgSetupProgress,
-  Workspace,
-} from "../lib/types";
+import type { AttendanceRecord, LeaveBalance, OrgSetupProgress, Workspace } from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import FormModal from "../ui/FormModal";
@@ -57,6 +47,15 @@ type DashText = { id: string; text: string };
 type DashPerson = { membershipId: string; name: string; label: string; month?: number };
 
 type DashboardListRow = { id: string; name: string; detail: string; date: string };
+
+function DashboardEmptyState({ image, message }: { image: string; message: string }) {
+  return (
+    <div className="bolt-empty-state">
+      <img className="bolt-empty-illustration" src={image} alt="" aria-hidden="true" />
+      <p>{message}</p>
+    </div>
+  );
+}
 
 type DashHome = {
   myUpdates: DashText[];
@@ -181,11 +180,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
             ) : isEmployed ? (
               <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
             ) : null}
-            {isEmployed &&
-            rewardsModuleEnabled(workspace.modules) &&
-            canParticipateInRewards(workspace.permissions) ? (
-              <RewardsMySpace slug={slug} />
-            ) : null}
           </>
         }
       />
@@ -200,88 +194,6 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
           onDismissStep={() => undefined}
         />
       ) : null}
-    </div>
-  );
-}
-
-const winBannerKey = (cycleId: string) => `hrms_rewards_win_seen:${cycleId}`;
-
-/** Latest announced winners, plus a dismissible note when the viewer is one of them. */
-function RewardsMySpace({ slug }: { slug: string }) {
-  const [data, setData] = useState<RewardHighlights>(null);
-  const [bannerHidden, setBannerHidden] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void api<{ success: true; data: RewardHighlights }>("/api/org/me/rewards/highlights")
-      .then((body) => {
-        if (cancelled) return;
-        setData(body.data);
-        if (body.data) {
-          setBannerHidden(localStorage.getItem(winBannerKey(body.data.cycle.id)) === "1");
-        }
-      })
-      .catch(() => {
-        /* the winners card is best-effort */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!data || !data.winners.length) return null;
-  const rewardsPath = rewriteNavRoute(slug, "/app/rewards");
-  const myAwards = data.myAwards
-    .map((award) => awardLabel(award, data.categoryLabels))
-    .join(" and ");
-
-  return (
-    <div className="rr-myspace">
-      {data.myAwards.length && !bannerHidden ? (
-        <section className="rr-win-banner" role="region" aria-label="Your award">
-          <RewardTrophyMark />
-          <div>
-            <h3>Congratulations!</h3>
-            <p>
-              You won {myAwards} for {data.cycle.label}.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="rr-win-dismiss"
-            aria-label="Dismiss winners announcement"
-            onClick={() => {
-              localStorage.setItem(winBannerKey(data.cycle.id), "1");
-              setBannerHidden(true);
-            }}
-          >
-            <X size={16} aria-hidden />
-          </button>
-        </section>
-      ) : null}
-      <section className="bolt-card rr-myspace-card">
-        <div className="bolt-card-head">
-          <h2>
-            <RewardTrophyMark className="rr-inline-mark" /> {data.cycle.label} winners
-          </h2>
-          <Link to={`${rewardsPath}?tab=winners`}>View all</Link>
-        </div>
-        <ul className="rr-myspace-winners">
-          {data.winners.map((winner) => (
-            <li key={winner.id}>
-              <PersonAvatar
-                firstName={winner.person?.name ?? "?"}
-                avatarUrl={winner.person?.avatarUrl}
-                size="sm"
-              />
-              <span>
-                <strong>{winner.person?.name ?? "Former employee"}</strong>
-                <small>{awardLabel(winner.awardType, data.categoryLabels)}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }
@@ -402,7 +314,6 @@ function EmployeeDashboard({
   const [stats, setStats] = useState({
     leaveDays: null as number | null,
     attendancePct: null as number | null,
-    pendingRequests: 0,
   });
   const anniversaryMonth = new Date().getMonth() + 1;
 
@@ -504,13 +415,10 @@ function EmployeeDashboard({
         success: true as const,
         data: [] as LeaveBalance[],
       })),
-      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true").catch(
-        () => ({ success: true as const, data: [] as LeaveRequest[] }),
-      ),
       api<{ success: true; data: AttendanceRecord[] }>(
         `/api/org/attendance/me?perPage=100&from=${from}&to=${to}`,
       ).catch(() => ({ success: true as const, data: [] as AttendanceRecord[] })),
-    ]).then(([balances, requests, attendance]) => {
+    ]).then(([balances, attendance]) => {
       if (cancelled) return;
       const leaveDays = balances.data.reduce((sum, row) => {
         if (row.status && row.status !== "active") return sum;
@@ -529,7 +437,6 @@ function EmployeeDashboard({
       setStats({
         leaveDays: Number.isFinite(leaveDays) ? leaveDays : null,
         attendancePct: counted.length ? Math.round((present.length / counted.length) * 100) : null,
-        pendingRequests: requests.data.filter((row) => row.status === "pending").length,
       });
     });
     return () => {
@@ -596,7 +503,7 @@ function EmployeeDashboard({
       ) : (
         <div className="bolt-layout">
           <div className="bolt-main">
-            <div className="bolt-kpis">
+            <div className="bolt-kpis bolt-kpis-two">
               <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
                 <span className="bolt-kpi-top">
                   <span className="bolt-kpi-icon tone-green" aria-hidden>
@@ -620,19 +527,6 @@ function EmployeeDashboard({
                 </span>
                 <strong>{stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}</strong>
                 <span>Attendance this month</span>
-              </Link>
-              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/my-requests")}>
-                <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon tone-amber" aria-hidden>
-                    <ClipboardList size={18} />
-                  </span>
-                  <span className="bolt-kpi-label">My pending requests</span>
-                  <ChevronRight size={16} />
-                </span>
-                <strong>
-                  {stats.pendingRequests} <small>pending</small>
-                </strong>
-                <span>Requests awaiting action</span>
               </Link>
             </div>
 
@@ -687,7 +581,7 @@ function EmployeeDashboard({
                   {leavePeople.length > 3 ? (
                     <button
                       type="button"
-                      className="bolt-view-all"
+                      className="overview-view-all"
                       onClick={() =>
                         setListDialog({
                           title: "On Leave This Week",
@@ -700,7 +594,7 @@ function EmployeeDashboard({
                         })
                       }
                     >
-                      View all <ChevronRight size={14} aria-hidden />
+                      View all <ArrowRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -728,7 +622,10 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="bolt-empty">No employees on leave this week.</p>
+                  <DashboardEmptyState
+                    image="/images/dashboard/dashboard-no-leave.png"
+                    message="No one is on leave this week."
+                  />
                 )}
               </section>
 
@@ -738,7 +635,7 @@ function EmployeeDashboard({
                   {home && home.birthdays.length > 3 ? (
                     <button
                       type="button"
-                      className="bolt-view-all"
+                      className="overview-view-all"
                       onClick={() =>
                         setListDialog({
                           title: "Birthdays This Month",
@@ -751,7 +648,7 @@ function EmployeeDashboard({
                         })
                       }
                     >
-                      View all <ChevronRight size={14} aria-hidden />
+                      View all <ArrowRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -770,7 +667,10 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="bolt-empty">No birthdays this month.</p>
+                  <DashboardEmptyState
+                    image="/images/dashboard/dashboard-no-birthdays.png"
+                    message="No birthdays this month."
+                  />
                 )}
               </section>
             </div>
@@ -782,7 +682,7 @@ function EmployeeDashboard({
                   {!loadingHolidays && holidays.length > 3 ? (
                     <button
                       type="button"
-                      className="bolt-view-all"
+                      className="overview-view-all"
                       onClick={() =>
                         setListDialog({
                           title: "Upcoming Holidays",
@@ -795,7 +695,7 @@ function EmployeeDashboard({
                         })
                       }
                     >
-                      View all <ChevronRight size={14} aria-hidden />
+                      View all <ArrowRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -813,7 +713,10 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="bolt-empty">No upcoming holidays.</p>
+                  <DashboardEmptyState
+                    image="/images/dashboard/dashboard-no-holidays.png"
+                    message="No upcoming holidays."
+                  />
                 )}
               </section>
 
@@ -823,7 +726,7 @@ function EmployeeDashboard({
                   {home && home.anniversaries.length > 3 ? (
                     <button
                       type="button"
-                      className="bolt-view-all"
+                      className="overview-view-all"
                       onClick={() =>
                         setListDialog({
                           title: "Work Anniversaries",
@@ -836,7 +739,7 @@ function EmployeeDashboard({
                         })
                       }
                     >
-                      View all <ChevronRight size={14} aria-hidden />
+                      View all <ArrowRight size={14} aria-hidden />
                     </button>
                   ) : null}
                 </div>
@@ -855,7 +758,10 @@ function EmployeeDashboard({
                     ))}
                   </ul>
                 ) : (
-                  <p className="bolt-empty">No work anniversaries this month.</p>
+                  <DashboardEmptyState
+                    image="/images/dashboard/dashboard-no-anniversaries.png"
+                    message="No work anniversaries this month."
+                  />
                 )}
               </section>
             </div>

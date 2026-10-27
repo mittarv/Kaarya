@@ -6,8 +6,10 @@ import {
   CalendarDays,
   CalendarOff,
   CircleCheck,
+  Download,
   ClipboardList,
   Clock3,
+  Info,
   Pencil,
   Plus,
   Search,
@@ -111,11 +113,182 @@ const holidayTypeMeta = (holidayType: string) => {
       : typeLower === "regional"
         ? "Regional"
         : isPublic
-          ? "Public"
+          ? "Public Holiday"
           : typeLower === "optional"
-            ? "Optional"
+            ? "Optional Holiday"
             : "Company";
   return { isPublic, typeLabel };
+};
+
+const downloadHolidayCalendar = (
+  holidays: Array<{
+    id: string;
+    name: string;
+    date: string;
+    holidayType: string;
+    calendarName: string;
+  }>,
+  year: string,
+) => {
+  const pageWidth = 1275;
+  const pageHeight = 1650;
+  const margin = 70;
+  const columns = [margin, 205, 605, 850, pageWidth - margin];
+  const pages: HTMLCanvasElement[] = [];
+  let canvas = document.createElement("canvas");
+  let context = canvas.getContext("2d")!;
+  let cursorY = 0;
+
+  const startPage = () => {
+    canvas = document.createElement("canvas");
+    canvas.width = pageWidth;
+    canvas.height = pageHeight;
+    const pageContext = canvas.getContext("2d");
+    if (!pageContext) throw new Error("Could not prepare the holiday calendar PDF.");
+    context = pageContext;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, pageWidth, pageHeight);
+    context.fillStyle = "#101828";
+    context.font = "700 32px system-ui, Arial, sans-serif";
+    context.fillText(`Holiday Calendar${year ? ` · ${year}` : ""}`, margin, 80);
+    context.fillStyle = "#667085";
+    context.font = "18px system-ui, Arial, sans-serif";
+    context.fillText(`${holidays.length} holiday${holidays.length === 1 ? "" : "s"}`, margin, 115);
+    cursorY = 160;
+    context.fillStyle = "#f3f5fa";
+    context.fillRect(margin, cursorY, pageWidth - margin * 2, 54);
+    context.fillStyle = "#27324b";
+    context.font = "600 18px system-ui, Arial, sans-serif";
+    ["Date", "Holiday", "Type", "Calendar"].forEach((label, index) => {
+      context.fillText(label, columns[index] + 12, cursorY + 34);
+    });
+    cursorY += 54;
+    pages.push(canvas);
+  };
+
+  const wrapText = (value: string, width: number) => {
+    const words = value.trim().split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let line = "";
+    for (const word of words) {
+      if (context.measureText(word).width > width) {
+        if (line) lines.push(line);
+        line = "";
+        let segment = "";
+        for (const character of word) {
+          if (segment && context.measureText(segment + character).width > width) {
+            lines.push(segment);
+            segment = character;
+          } else segment += character;
+        }
+        line = segment;
+        continue;
+      }
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && context.measureText(candidate).width > width) {
+        lines.push(line);
+        line = word;
+      } else line = candidate;
+    }
+    if (line) lines.push(line);
+    return lines.length ? lines : [""];
+  };
+
+  startPage();
+  context.font = "16px system-ui, Arial, sans-serif";
+  if (holidays.length === 0) {
+    context.fillStyle = "#475467";
+    context.fillText("No holidays match the selected filters.", margin + 12, cursorY + 36);
+  }
+  for (const holiday of holidays) {
+    const date = holidayDateParts(holiday.date);
+    const { typeLabel } = holidayTypeMeta(holiday.holidayType);
+    const values = [
+      `${date.day} ${date.month} ${date.year}`,
+      holiday.name,
+      typeLabel,
+      holiday.calendarName || "Holiday calendar",
+    ];
+    const wrapped = values.map((value, index) =>
+      wrapText(value, columns[index + 1] - columns[index] - 24),
+    );
+    const rowHeight = Math.max(54, ...wrapped.map((lines) => lines.length * 24 + 24));
+    if (cursorY + rowHeight > pageHeight - margin) {
+      startPage();
+      context.font = "16px system-ui, Arial, sans-serif";
+    }
+    context.strokeStyle = "#e4e7ec";
+    context.beginPath();
+    context.moveTo(margin, cursorY + rowHeight);
+    context.lineTo(pageWidth - margin, cursorY + rowHeight);
+    context.stroke();
+    context.fillStyle = "#1d2939";
+    values.forEach((_, index) => {
+      wrapped[index].forEach((line, lineIndex) => {
+        context.fillText(line, columns[index] + 12, cursorY + 31 + lineIndex * 24);
+      });
+    });
+    cursorY += rowHeight;
+  }
+
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  const appendText = (value: string) => {
+    const bytes = encoder.encode(value);
+    chunks.push(bytes);
+    byteLength += bytes.length;
+  };
+  const appendBytes = (value: Uint8Array) => {
+    chunks.push(value);
+    byteLength += value.length;
+  };
+  const objectOffsets: number[] = [0];
+  appendText("%PDF-1.4\n");
+  const objectCount = 2 + pages.length * 3;
+  const pageRefs = pages.map((_, index) => `${3 + index * 3} 0 R`).join(" ");
+  objectOffsets[1] = byteLength;
+  appendText("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  objectOffsets[2] = byteLength;
+  appendText(`2 0 obj\n<< /Type /Pages /Kids [${pageRefs}] /Count ${pages.length} >>\nendobj\n`);
+  pages.forEach((page, index) => {
+    const pageId = 3 + index * 3;
+    const imageId = pageId + 1;
+    const contentId = pageId + 2;
+    const base64 = page.toDataURL("image/jpeg", 0.94).split(",")[1] || "";
+    const imageBytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    const content = "q\n612 0 0 792 0 0 cm\n/Im0 Do\nQ";
+    objectOffsets[pageId] = byteLength;
+    appendText(
+      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`,
+    );
+    objectOffsets[imageId] = byteLength;
+    appendText(
+      `${imageId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pageWidth} /Height ${pageHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imageBytes.length} >>\nstream\n`,
+    );
+    appendBytes(imageBytes);
+    appendText("\nendstream\nendobj\n");
+    objectOffsets[contentId] = byteLength;
+    appendText(
+      `${contentId} 0 obj\n<< /Length ${encoder.encode(content).length} >>\nstream\n${content}\nendstream\nendobj\n`,
+    );
+  });
+  const xrefOffset = byteLength;
+  appendText(`xref\n0 ${objectCount + 1}\n0000000000 65535 f \n`);
+  for (let id = 1; id <= objectCount; id += 1) {
+    appendText(`${String(objectOffsets[id]).padStart(10, "0")} 00000 n \n`);
+  }
+  appendText(
+    `trailer\n<< /Size ${objectCount + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`,
+  );
+  const url = URL.createObjectURL(new Blob(chunks as BlobPart[], { type: "application/pdf" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `holidays-${year || "all-years"}.pdf`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 };
 
 const holidayDateParts = (isoDate: string) => {
@@ -136,7 +309,9 @@ const allowanceLabel = (row: LeaveType) =>
     ? `Comp off (valid ${row.compOffValidityDays ?? 90} days)`
     : row.annualAllowance > 0
       ? `${row.annualAllowance} days`
-      : "—";
+      : !row.paid
+        ? "0 days"
+        : "—";
 
 const carryForwardLabel = (row: LeaveType) => {
   if (!row.carryForward) return "No";
@@ -715,7 +890,24 @@ export default function OrgPoliciesPage({
         <section className="hol-page" aria-label="Holidays">
           <header className="hol-toolbar">
             <div className="hol-toolbar-copy">
-              <h1>Holidays</h1>
+              <div className="hol-title-row">
+                <h1>Holidays</h1>
+                <details className="hol-help">
+                  <summary aria-label="Holiday type information" title="Holiday type information">
+                    <Info size={15} aria-hidden />
+                  </summary>
+                  <div className="hol-help-popover">
+                    <strong>Holiday types</strong>
+                    <p>
+                      <b>Public Holiday:</b> A day observed as a holiday across the organization.
+                    </p>
+                    <p>
+                      <b>Optional Holiday:</b> An eligible day employees may choose to observe,
+                      subject to the organization’s policy.
+                    </p>
+                  </div>
+                </details>
+              </div>
               <p>
                 {loading
                   ? "Loading the calendar for this entity."
@@ -732,7 +924,7 @@ export default function OrgPoliciesPage({
                   <Search size={15} className="hol-search-icon" aria-hidden />
                   <input
                     type="search"
-                    placeholder="Search holidays"
+                    placeholder="Search holidays…"
                     value={holidaySearch}
                     onChange={(e) => setHolidaySearch(e.target.value)}
                     className="hol-search-input"
@@ -747,6 +939,14 @@ export default function OrgPoliciesPage({
                   onChange={setHolidayYear}
                   options={availableHolidayYears.map((y) => ({ value: y, label: y }))}
                 />
+                <Button
+                  type="button"
+                  className="hol-download-button"
+                  onClick={() => downloadHolidayCalendar(flatEmployeeHolidays, holidayYear)}
+                >
+                  <Download size={15} aria-hidden />
+                  Download PDF
+                </Button>
               </div>
             ) : null}
           </header>

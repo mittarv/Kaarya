@@ -38,10 +38,11 @@ export const singleDocumentUpload =
   <R extends Request>(options: {
     fieldNames: string[];
     noun: string;
+    maxBytes?: number;
     attach: (req: R, upload: SingleDocumentUpload) => void;
   }) =>
   (req: R, res: Response, next: NextFunction) => {
-    const { fieldNames, noun, attach } = options;
+    const { fieldNames, noun, attach, maxBytes = maxDocumentBytes } = options;
     const Noun = noun.charAt(0).toUpperCase() + noun.slice(1);
     const contentType = req.headers["content-type"] || "";
     if (!contentType.toLowerCase().includes("multipart/form-data")) {
@@ -51,7 +52,7 @@ export const singleDocumentUpload =
 
     const busboy = Busboy({
       headers: req.headers,
-      limits: { files: 1, fileSize: maxDocumentBytes },
+      limits: { files: 1, fileSize: maxBytes },
     });
 
     let upload: SingleDocumentUpload | undefined;
@@ -91,7 +92,10 @@ export const singleDocumentUpload =
 
     busboy.on("finish", () => {
       if (tooLarge) {
-        res.status(400).json({ success: false, message: `${Noun} must be under 10 MB.` });
+        res.status(400).json({
+          success: false,
+          message: `${Noun} must be no larger than ${Math.floor(maxBytes / (1024 * 1024))} MB.`,
+        });
         return;
       }
       if (rejected) {

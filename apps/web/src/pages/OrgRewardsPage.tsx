@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Award, CheckCircle2, Info, PenLine, Vote } from "lucide-react";
+import { Award, Check, CheckCircle2, Info, Trophy, Users, Vote } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   awardLabel,
   citationCheck,
   formatDate,
-  formatDateTime,
-  PHASE_LABELS,
   phaseSteps,
   timeLeft,
   type MyRewardsDashboard,
@@ -24,16 +22,16 @@ import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
-import GuideModal from "../ui/GuideModal";
 import { RewardStepMark, RewardTrophyMark } from "../ui/RewardMarks";
 
-type Tab = "winners" | "nominations" | "awards" | "received";
+type Tab = "winners" | "nominations" | "voting" | "awards" | "received";
 
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: "winners", label: "Winners" },
-  { id: "nominations", label: "Your nominations" },
-  { id: "awards", label: "My awards" },
-  { id: "received", label: "Citations received" },
+const TABS: Array<{ id: Tab; label: string; icon: typeof Trophy }> = [
+  { id: "winners", label: "Winners", icon: Trophy },
+  { id: "nominations", label: "Nominations", icon: Users },
+  { id: "voting", label: "Voting", icon: Vote },
+  { id: "awards", label: "My awards", icon: Award },
+  { id: "received", label: "Citations received", icon: Award },
 ];
 
 const isTab = (value: string | null): value is Tab => TABS.some((tab) => tab.id === value);
@@ -73,9 +71,11 @@ export function RewardPersonChip({
 
 export function NoWinnersEmpty({
   message,
+  detail,
   awardIcon = false,
 }: {
   message: string;
+  detail?: string;
   awardIcon?: boolean;
 }) {
   return (
@@ -83,16 +83,29 @@ export function NoWinnersEmpty({
       <img src="/rewards-no-winners.svg" alt="" width="239" height="121" />
       {awardIcon ? <Award className="rr-empty-award-icon" size={22} aria-hidden /> : null}
       <p>{message}</p>
+      {detail ? <p className="rr-empty-detail">{detail}</p> : null}
     </div>
   );
 }
 
+const monthOf = (label: string) => label.replace(/\s+\d{4}$/, "") || label;
+
+const countdownValue = (iso: string | null) => {
+  const left = timeLeft(iso);
+  if (!left || left === "closing now") return "Now";
+  if (left.startsWith("closes in ")) return left.slice("closes in ".length);
+  if (left.startsWith("closes ")) return left.slice("closes ".length);
+  return left;
+};
+
 export function RewardStepper({
   cycle,
   compact = false,
+  numbered = false,
 }: {
   cycle: RewardCycle;
   compact?: boolean;
+  numbered?: boolean;
 }) {
   const steps = phaseSteps(cycle);
   const nomination = steps[0]!;
@@ -154,6 +167,32 @@ export function RewardStepper({
               : "After voting",
     },
   ];
+  if (numbered) {
+    const shown = milestones.map((step, index) =>
+      index === milestones.length - 1 &&
+      step.state === "done" &&
+      cycle.phase === "announced" &&
+      !cycle.endedWithoutWinners
+        ? { ...step, state: "current" as const }
+        : step,
+    );
+    return (
+      <ol className="rr-stepper is-numbered" aria-label="Program progress">
+        {shown.map((step, index) => (
+          <li key={step.label} className={`rr-step is-${step.state}`}>
+            <span className="rr-step-marker" aria-hidden>
+              {step.state === "done" ? (
+                <Check size={16} />
+              ) : step.state === "current" ? null : (
+                index + 1
+              )}
+            </span>
+            <span className="rr-step-label">{step.label}</span>
+          </li>
+        ))}
+      </ol>
+    );
+  }
   return (
     <ol className={`rr-stepper${compact ? " is-compact" : ""}`} aria-label="Program progress">
       {milestones.map((step, index) => (
@@ -171,27 +210,21 @@ export function RewardStepper({
   );
 }
 
-function AnnouncementProgress({ announcedAt }: { announcedAt: string | null }) {
+function AnnouncementProgress() {
   const steps = [
-    { label: "Nominations", detail: "Completed" },
-    { label: "Voting", detail: "Completed" },
-    {
-      label: "Winners",
-      detail: announcedAt ? `Announced ${formatDateTime(announcedAt)}` : "Announced",
-    },
+    { label: "Nominations", state: "done" },
+    { label: "Voting", state: "done" },
+    { label: "Winners", state: "current" },
   ];
 
   return (
-    <ol className="rr-stepper is-compact rr-announcement-steps" aria-label="Program progress">
-      {steps.map((step, index) => (
-        <li key={step.label} className="rr-step is-done">
-          <span className="rr-step-icon" aria-hidden>
-            <RewardStepMark index={index} />
+    <ol className="rr-stepper is-numbered" aria-label="Program progress">
+      {steps.map((step) => (
+        <li key={step.label} className={`rr-step is-${step.state}`}>
+          <span className="rr-step-marker" aria-hidden>
+            {step.state === "done" ? <Check size={16} /> : null}
           </span>
-          <span className="rr-step-text">
-            <strong>{step.label}</strong>
-            <small>{step.detail}</small>
-          </span>
+          <span className="rr-step-label">{step.label}</span>
         </li>
       ))}
     </ol>
@@ -200,10 +233,8 @@ function AnnouncementProgress({ announcedAt }: { announcedAt: string | null }) {
 
 function AnnouncementCycleCard({
   cycle,
-  announcedAt,
 }: {
   cycle: MyRewardsDashboard["winners"][number]["cycle"];
-  announcedAt: string | null;
 }) {
   return (
     <section
@@ -212,25 +243,20 @@ function AnnouncementCycleCard({
     >
       <div className="rr-cycle-intro">
         <div className="rr-cycle-copy">
-          <p className="rr-cycle-status is-announced">
-            <span aria-hidden /> Cycle complete <span aria-hidden>·</span> {cycle.label}
+          <h2 id="rr-current-title">Congratulations to {monthOf(cycle.label)}&apos;s winners!</h2>
+          <p>
+            Thank you to everyone who nominated and voted. Here are the colleagues your team chose
+            to recognize this month.
           </p>
-          <h2 id="rr-current-title">{cycle.label} recognition results</h2>
-          <p>See the colleagues recognized by your team in this monthly cycle.</p>
         </div>
-        <aside className="rr-deadline-card" aria-label="Winners announcement">
+        <aside className="rr-deadline-card is-complete" aria-label="Winners announcement">
           <img src="/rewards-no-winners.svg" alt="" width="239" height="121" />
-          <small>Winners announced</small>
-          <strong>Complete</strong>
-          <span>{announcedAt ? formatDateTime(announcedAt) : cycle.label}</span>
+          <small>{cycle.label}</small>
+          <strong>Completed</strong>
         </aside>
       </div>
       <div className="rr-cycle-progress">
-        <div className="rr-cycle-progress-heading">
-          <span>Rewards &amp; Recognition for</span>
-          <strong>{cycle.label}</strong>
-        </div>
-        <AnnouncementProgress announcedAt={announcedAt} />
+        <AnnouncementProgress />
       </div>
     </section>
   );
@@ -250,8 +276,6 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
     null,
   );
   const [withdrawBusy, setWithdrawBusy] = useState(false);
-  const [ballotOpen, setBallotOpen] = useState(false);
-  const [winnersOpen, setWinnersOpen] = useState(false);
   const loadSeq = useRef(0);
 
   const year = Number.isInteger(requestedYear) && requestedYear > 2000 ? requestedYear : null;
@@ -356,16 +380,10 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           current={current}
           eligible={data.eligible}
           isLeadershipPicker={isLeadershipPicker}
-          onVote={() => setBallotOpen(true)}
-          onShowNominations={() =>
-            setQuery({ tab: "nominations", year: String(current.cycle.periodYear) })
-          }
+          onVote={() => setQuery({ tab: "voting" })}
         />
       ) : latestAnnounced ? (
-        <AnnouncementCycleCard
-          cycle={latestAnnounced.cycle}
-          announcedAt={latestAnnounced.announcedAt}
-        />
+        <AnnouncementCycleCard cycle={latestAnnounced.cycle} />
       ) : (
         <section className="rr-no-program" role="status">
           <RewardTrophyMark />
@@ -376,56 +394,64 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
         </section>
       )}
 
-      <section className="rr-card rr-results-card">
+      <div className="rr-results">
         <div className="rr-results-navigation">
           <div className="rr-history-tabs" role="tablist" aria-label="Rewards history">
-            {TABS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                className={tab === item.id ? "active" : ""}
-                onClick={() => setQuery({ tab: item.id === "winners" ? null : item.id })}
-              >
-                {item.label}
-              </button>
-            ))}
+            {TABS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  className={tab === item.id ? "active" : ""}
+                  onClick={() => setQuery({ tab: item.id === "winners" ? null : item.id })}
+                >
+                  <Icon size={18} aria-hidden />
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
-          <div className="rr-results-actions">
-            {data.winners.some((month) => month.winners.length > 0) ? (
-              <Button type="button" variant="ghost" onClick={() => setWinnersOpen(true)}>
-                View all
-              </Button>
-            ) : null}
-            <label className="rr-year">
-              <span>Year</span>
-              <Select
-                compact
-                matchTrigger
-                value={String(data.year)}
-                onChange={(value) => setQuery({ year: value })}
-                options={data.years.map((value) => ({
-                  value: String(value),
-                  label: String(value),
-                }))}
-              />
-            </label>
-          </div>
+          <label className="rr-year">
+            <span>Year</span>
+            <Select
+              compact
+              matchTrigger
+              value={String(data.year)}
+              onChange={(value) => setQuery({ year: value })}
+              options={data.years.map((value) => ({
+                value: String(value),
+                label: String(value),
+              }))}
+            />
+          </label>
         </div>
 
-        {loading ? <LoadingMark label="Loading" /> : null}
-        {!loading && tab === "winners" ? <WinnersTab data={data} /> : null}
-        {!loading && tab === "nominations" ? (
-          <NominationsTab
-            data={data}
-            onEdit={(row) => setEditing(row)}
-            onWithdraw={(row) => setWithdrawing(row)}
-          />
-        ) : null}
-        {!loading && tab === "awards" ? <AwardsTab data={data} /> : null}
-        {!loading && tab === "received" ? <ReceivedTab data={data} /> : null}
-      </section>
+        <section className="rr-card rr-results-card">
+          {loading ? <LoadingMark label="Loading" /> : null}
+          {!loading && tab === "winners" ? <WinnersTab data={data} /> : null}
+          {!loading && tab === "nominations" ? (
+            <NominationsTab
+              data={data}
+              onEdit={(row) => setEditing(row)}
+              onWithdraw={(row) => setWithdrawing(row)}
+            />
+          ) : null}
+          {!loading && tab === "voting" ? (
+            <BallotPanel
+              open
+              onChanged={async (message) => {
+                showSuccess(message);
+                await load();
+              }}
+            />
+          ) : null}
+          {!loading && tab === "awards" ? <AwardsTab data={data} /> : null}
+          {!loading && tab === "received" ? <ReceivedTab data={data} /> : null}
+        </section>
+      </div>
 
       <NominateModal
         open={nominateOpen || Boolean(editing)}
@@ -442,49 +468,6 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           await load();
         }}
       />
-
-      <BallotDrawer
-        open={ballotOpen}
-        onClose={() => setBallotOpen(false)}
-        onChanged={async (message) => {
-          showSuccess(message);
-          await load();
-        }}
-      />
-
-      <FormModal
-        open={winnersOpen}
-        title="Past winners"
-        description="All announced winners and their awards."
-        submitLabel="Close"
-        hideCancel
-        pinned
-        className="rr-modal rr-winners-modal"
-        onClose={() => setWinnersOpen(false)}
-        onSubmit={() => setWinnersOpen(false)}
-      >
-        <div className="rr-winners-list">
-          {data.winners
-            .filter((month) => month.winners.length > 0)
-            .flatMap((month) =>
-              month.winners.map((winner) => (
-                <article className="rr-announced-winner" key={winner.id}>
-                  <div>
-                    <strong>{month.cycle.label}</strong>
-                    <RewardPersonChip person={winner.person} size="md" />
-                    <span className={`rr-award is-${winner.awardType}`}>
-                      <RewardTrophyMark className="rr-inline-mark" />
-                      {awardLabel(winner.awardType, data.categories)}
-                    </span>
-                  </div>
-                  <span className="rr-winner-votes">
-                    {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
-                  </span>
-                </article>
-              )),
-            )}
-        </div>
-      </FormModal>
 
       <ConfirmDialog
         className="rr-confirm-dialog"
@@ -512,71 +495,18 @@ function RewardsHeader({
   showNominate: boolean;
   onNominate: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
     <header className="page-header rr-header">
       <div>
         <h1>Rewards &amp; Recognition</h1>
         <p className="rr-subtitle">Going above and beyond. Recognize a colleague every month.</p>
       </div>
-      <div className="page-header-actions">
-        {showNominate ? (
-          <Button type="button" onClick={onNominate}>
-            <PenLine size={15} aria-hidden /> Nominate a colleague
+      {showNominate ? (
+        <div className="page-header-actions">
+          <Button type="button" className="rr-nominate-btn" onClick={onNominate}>
+            Nominate a colleague
           </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          className="rr-howto-icon-button"
-          aria-label="How it works"
-          title="How it works"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <Info size={18} aria-hidden />
-        </Button>
-      </div>
-      {open ? (
-        <GuideModal
-          title="How Rewards & Recognition works"
-          onClose={() => setOpen(false)}
-          confirmLabel="Got it"
-          className="rr-how-it-works-modal"
-        >
-          <div className="rr-howto">
-            <p className="rr-howto-intro">
-              A simple monthly cycle helps everyone recognize meaningful contributions.
-            </p>
-            <ol className="rr-howto-steps">
-              <li>
-                <strong>Nominate a colleague</strong>
-                <p>
-                  Share what they did and why it mattered in at least 25 words. You can nominate
-                  multiple colleagues, once per person each month.
-                </p>
-              </li>
-              <li>
-                <strong>Review nominations</strong>
-                <p>HR reviews submissions and prepares one combined citation for each nominee.</p>
-              </li>
-              <li>
-                <strong>Cast your vote</strong>
-                <p>
-                  Vote for Employee&apos;s Choice before voting closes. Leadership selects the
-                  Leadership Choice winner. Vote counts stay private until results are announced.
-                </p>
-              </li>
-              <li>
-                <strong>Celebrate the winners</strong>
-                <p>
-                  Winners receive a ₹500 voucher, or ₹1,000 if they receive both awards in the same
-                  month.
-                </p>
-              </li>
-            </ol>
-          </div>
-        </GuideModal>
+        </div>
       ) : null}
     </header>
   );
@@ -587,59 +517,39 @@ function CurrentCycleCard({
   eligible,
   isLeadershipPicker,
   onVote,
-  onShowNominations,
 }: {
   current: NonNullable<MyRewardsDashboard["current"]>;
   eligible: boolean;
   isLeadershipPicker: boolean;
   onVote: () => void;
-  onShowNominations: () => void;
 }) {
   const { cycle } = current;
   const leadership = current.voteCategory === "leadership_choice" || isLeadershipPicker;
   const voteNoun = leadership ? "Leadership Choice pick" : "vote";
-  const deadline =
+  const month = monthOf(cycle.label);
+  const status =
     cycle.phase === "nomination"
-      ? cycle.nominationClosesAt
+      ? "Nominations open"
       : cycle.phase === "voting"
-        ? cycle.votingClosesAt
+        ? "Voting open"
         : cycle.phase === "review"
-          ? cycle.nominationClosedAt
+          ? "In review"
           : cycle.phase === "closed"
-            ? cycle.votingClosedAt
-            : cycle.announcedAt;
-  const phaseLabel =
-    cycle.phase === "nomination"
-      ? "Nominations"
-      : cycle.phase === "voting"
-        ? "Voting"
-        : cycle.phase === "review"
-          ? "Nominations"
-          : cycle.phase === "closed"
-            ? "Voting"
-            : "Winners";
-  const countdown =
-    cycle.phase === "nomination" || cycle.phase === "voting" ? timeLeft(deadline) : null;
-  const countdownSummary = countdown
-    ? countdown === "closing now"
-      ? "Closes now"
-      : countdown.startsWith("closes in ")
-        ? `Closes in ${countdown.slice("closes in ".length)}`
-        : countdown.charAt(0).toUpperCase() + countdown.slice(1)
-    : null;
+            ? "Voting closed"
+            : "Winners announced";
   const title =
     cycle.phase === "nomination"
-      ? `Recognize a colleague in ${cycle.label}`
+      ? `Who made your ${month} better?`
       : cycle.phase === "review"
-        ? `${cycle.label} nominations are under review`
+        ? `${month} nominations are under review`
         : cycle.phase === "voting"
-          ? `Vote for ${cycle.label} recognition`
+          ? `Vote for ${month} recognition`
           : cycle.phase === "closed"
-            ? `${cycle.label} voting is complete`
-            : `Congratulations to ${cycle.label} winners`;
+            ? `${month} voting is complete`
+            : `Congratulations to ${month}'s winners!`;
   const description =
     cycle.phase === "nomination"
-      ? "Celebrate someone who has gone above and beyond. Share a specific example of their impact."
+      ? "Nominate a peer who went above and beyond and deserves recognition. It takes a minute and means a lot."
       : cycle.phase === "review"
         ? "Nominations are closed. HR is reviewing submissions before voting opens."
         : cycle.phase === "voting"
@@ -648,29 +558,36 @@ function CurrentCycleCard({
             : "Read the nominees’ citations and vote for this month’s Employee’s Choice."
           : cycle.phase === "closed"
             ? "Voting has closed. The results will be announced soon."
-            : "Here are the colleagues your team recognized this month.";
+            : "Thank you to everyone who nominated and voted. Here are the colleagues your team chose to recognize this month.";
+  const counting = cycle.phase === "nomination" || cycle.phase === "voting";
+  const deadlineLabel = counting
+    ? cycle.phase === "nomination"
+      ? "Nominations close in"
+      : "Voting closes in"
+    : cycle.label;
+  const deadlineValue = counting
+    ? countdownValue(cycle.phase === "nomination" ? cycle.nominationClosesAt : cycle.votingClosesAt)
+    : cycle.phase === "announced"
+      ? "Completed"
+      : cycle.phase === "review"
+        ? "In review"
+        : "Soon";
   return (
     <section className="rr-card rr-current rr-cycle-card" aria-labelledby="rr-current-title">
       <div className="rr-cycle-intro">
         <div className="rr-cycle-copy">
           <p className={`rr-cycle-status is-${cycle.phase}`}>
-            <span aria-hidden /> {cycle.phase === "nomination" ? "Open" : PHASE_LABELS[cycle.phase]}{" "}
-            <span aria-hidden>·</span> {cycle.label}
+            <span aria-hidden /> {status} <span aria-hidden>·</span> {cycle.label}
           </p>
           <h2 id="rr-current-title">{title}</h2>
           <p>{description}</p>
         </div>
-        <aside className="rr-deadline-card" aria-label={`${phaseLabel} phase status`}>
-          <small>{phaseLabel}</small>
-          <strong>
-            {cycle.phase === "nomination" || cycle.phase === "voting"
-              ? "Open"
-              : PHASE_LABELS[cycle.phase]}
-          </strong>
-          <span>
-            {countdownSummary ?? (deadline ? formatDateTime(deadline) : "Date to be confirmed")}
-            {countdownSummary && deadline ? ` · ${formatDateTime(deadline)}` : ""}
-          </span>
+        <aside
+          className={`rr-deadline-card${counting ? "" : " is-complete"}`}
+          aria-label={deadlineLabel}
+        >
+          <small>{deadlineLabel}</small>
+          <strong>{deadlineValue}</strong>
         </aside>
       </div>
       <div className="rr-cycle-progress">
@@ -680,27 +597,7 @@ function CurrentCycleCard({
         </div>
         <RewardStepper cycle={cycle} compact />
       </div>
-      <div className={`rr-current-body${cycle.phase === "nomination" ? " is-nomination" : ""}`}>
-        {cycle.phase === "nomination" ? (
-          <>
-            {current.myNominations ? (
-              <div className="rr-nomination-summary">
-                <CheckCircle2 size={19} aria-hidden />
-                <div>
-                  <strong>
-                    You’ve nominated {current.myNominations} colleague
-                    {current.myNominations === 1 ? "" : "s"} this month
-                  </strong>
-                  <span>Your nomination has been submitted for this cycle.</span>
-                </div>
-                <Button type="button" variant="ghost" onClick={onShowNominations}>
-                  See nominations
-                </Button>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-
+      <div className="rr-current-body">
         {cycle.phase === "review" ? (
           <p className="rr-cycle-footnote">Voting will open once HR completes its review.</p>
         ) : null}
@@ -780,7 +677,14 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
     return rows;
   }, [data.categories, data.winners]);
   if (!months.length) {
-    return <NoWinnersEmpty message={`No winners were announced in ${data.year}.`} />;
+    return (
+      <NoWinnersEmpty
+        message={`No winners announced in ${data.year} yet`}
+        detail={
+          "Winners appear here after the voting and results stages.\nNominate someone to get this month’s cycle moving."
+        }
+      />
+    );
   }
   const filteredMonths = months
     .map((month) => ({
@@ -830,9 +734,7 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
             >
               <header>
                 <h3>{month.cycle.label}</h3>
-                {month.announcedAt ? (
-                  <small>Announced {formatDate(month.announcedAt)}</small>
-                ) : null}
+                {month.announcedAt ? <small>Announced {formatDate(month.announcedAt)}</small> : null}
               </header>
               {month.endedWithoutWinners ? (
                 <NoWinnersEmpty message="This month ended without winners." />
@@ -1099,8 +1001,8 @@ function NominateModal({
           : `${cycleLabel}: tell everyone how they went above and beyond.`
       }
       busy={busy}
-      submitLabel={editing ? "Save changes" : "Submit nomination"}
-      className="rr-modal"
+      submitLabel={editing ? "Save changes" : "Submit Nominations"}
+      className="rr-modal rr-nomination-modal"
       onClose={() => (busy ? undefined : onClose())}
       onSubmit={submit}
     >
@@ -1120,18 +1022,19 @@ function NominateModal({
               searchable
               value={nomineeId}
               onChange={setNomineeId}
-              placeholder={available.length ? "Search by name" : "Nobody left to nominate"}
+              placeholder={available.length ? "Search Colleague" : "Nobody left to nominate"}
               disabled={!available.length}
               options={available.map((row) => ({
                 value: row.id,
-                label: [row.name, row.designation].filter(Boolean).join(" · "),
+                label: row.name,
+                ...(row.designation ? { description: row.designation } : {}),
               }))}
             />
           )}
           {already ? (
             <small className="rr-muted">
               {already} colleague{already === 1 ? " is" : "s are"} hidden because you already
-              nominated them this month. Edit those from Your nominations.
+              nominated them this month. Edit those from Nominations.
             </small>
           ) : null}
         </label>
@@ -1139,7 +1042,7 @@ function NominateModal({
       <label className="field">
         <span>Citation</span>
         <textarea
-          rows={8}
+          rows={5}
           value={citation}
           onChange={(event) => setCitation(event.target.value)}
           placeholder="What did they do, and what difference did it make? At least 25 words."
@@ -1159,13 +1062,11 @@ function NominateModal({
   );
 }
 
-function BallotDrawer({
+function BallotPanel({
   open,
-  onClose,
   onChanged,
 }: {
   open: boolean;
-  onClose: () => void;
   onChanged: (message: string) => Promise<void>;
 }) {
   const { showError } = useAppSnackbar();
@@ -1200,17 +1101,13 @@ function BallotDrawer({
 
   const cast = async () => {
     if (busy || !choice || !votingOpen) return;
-    if (voteUnchanged(ballot, choice)) {
-      onClose();
-      return;
-    }
+    if (voteUnchanged(ballot, choice)) return;
     setBusy(true);
     try {
       await api("/api/org/me/rewards/vote", {
         method: "PUT",
         body: JSON.stringify({ nomineeMembershipId: choice, category: ballot?.category }),
       });
-      onClose();
       await onChanged(
         counted
           ? "Your vote was changed."
@@ -1232,7 +1129,6 @@ function BallotDrawer({
     try {
       const query = ballot?.category ? `?category=${encodeURIComponent(ballot.category)}` : "";
       await api(`/api/org/me/rewards/vote${query}`, { method: "DELETE" });
-      onClose();
       await onChanged("Your vote was removed.");
     } catch (err) {
       showError(errorText(err, "Could not remove your vote."));
@@ -1241,22 +1137,18 @@ function BallotDrawer({
     }
   };
 
+  const submitLabel = counted ? "Change vote" : leadership ? "Save pick" : "Cast vote";
+
   return (
-    <FormModal
-      open={open}
-      drawer
-      title={awardLabel(ballot?.category ?? "employee_choice", ballot?.categories)}
-      description={
-        ballot?.cycle
-          ? `${ballot.cycle.label} · One vote per category. You can change it until voting closes.`
-          : undefined
-      }
-      busy={busy}
-      submitLabel={counted ? "Change vote" : leadership ? "Save pick" : "Cast vote"}
-      className="rr-ballot"
-      onClose={() => (busy ? undefined : onClose())}
-      onSubmit={cast}
-    >
+    <div className="rr-voting-panel">
+      {ballot?.cycle ? (
+        <p className="rr-voting-intro">
+          {ballot.cycle.label} ·{" "}
+          {leadership
+            ? "Pick one nominee."
+            : "One vote per category. You can change it until voting closes."}
+        </p>
+      ) : null}
       {error ? (
         <div className="rr-error is-inline" role="alert">
           <p>{error}</p>
@@ -1324,13 +1216,18 @@ function BallotDrawer({
           ))}
         </fieldset>
       ) : null}
-      {ballot?.myVote && votingOpen ? (
+      {votingOpen && ballot?.nominees.length ? (
         <div className="rr-row-actions">
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => void removeVote()}>
-            Remove my vote
+          {ballot.myVote ? (
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => void removeVote()}>
+              Remove my vote
+            </Button>
+          ) : null}
+          <Button type="button" disabled={busy || !choice} onClick={() => void cast()}>
+            {submitLabel}
           </Button>
         </div>
       ) : null}
-    </FormModal>
+    </div>
   );
 }
