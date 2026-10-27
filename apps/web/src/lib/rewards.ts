@@ -206,6 +206,8 @@ export type AdminCycleDetail = {
   readiness: { total: number; ready: number; missing: string[]; stale: string[] };
   categories: Array<{ key: string; label: string; description: string; builtIn: boolean }>;
   voters: Record<string, number> & { eligible: number };
+  /** Pool size for each category. Built-in awards split leadership pickers from everyone else. */
+  eligibleByCategory: Record<string, number>;
   winners: RewardWinner[];
 };
 
