@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import type { HrmsModule } from "../../lib/types";
@@ -54,6 +54,20 @@ export default function OnboardOrgModal({
     holidayCalendarIds: [] as string[],
     auth: emptyAuth(),
   });
+
+  useEffect(() => {
+    if (modules.length > 0) {
+      setForm((prev) => {
+        if (prev.moduleIds.length === 0) {
+          return {
+            ...prev,
+            moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
+          };
+        }
+        return prev;
+      });
+    }
+  }, [modules]);
 
   const onSubmit = submitHandler(async () => {
     setSaving(true);
