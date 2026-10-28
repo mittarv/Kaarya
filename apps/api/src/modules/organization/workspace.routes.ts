@@ -155,14 +155,20 @@ const publicOrg = <T extends { googleClientSecret?: string | null }>(organizatio
 const withCatalog = (
   rows: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
 ) => {
-  const enabled = new Map(rows.map((row) => [row.moduleId, row]));
+  const map = new Map(rows.map((row) => [row.moduleId, row]));
   return getModuleCatalog()
-    .filter((module) => enabled.get(module.id)?.enabled)
-    .map((module) => ({
-      ...module,
-      employeeAccess: enabled.get(module.id)?.employeeAccess ?? module.employeeDefault,
-      employeeLocked: EMPLOYEE_LOCKED_MODULE_IDS.has(module.id),
-    }));
+    .filter((module) => {
+      const entry = map.get(module.id);
+      return entry ? entry.enabled : module.core || module.defaultEnabled;
+    })
+    .map((module) => {
+      const entry = map.get(module.id);
+      return {
+        ...module,
+        employeeAccess: entry ? entry.employeeAccess : module.employeeDefault,
+        employeeLocked: EMPLOYEE_LOCKED_MODULE_IDS.has(module.id),
+      };
+    });
 };
 
 workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => {

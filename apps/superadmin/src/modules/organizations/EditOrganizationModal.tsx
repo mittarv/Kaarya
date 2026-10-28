@@ -33,7 +33,10 @@ type Props = {
 
 const moduleIdsFromOrg = (org: OrgRow, catalog: HrmsModule[]) => {
   if (org.modules && org.modules.length > 0) {
-    return org.modules.filter((m) => m.enabled).map((m) => m.moduleId);
+    const orgMap = new Map(org.modules.map((m) => [m.moduleId, m.enabled]));
+    return catalog
+      .filter((m) => (orgMap.has(m.id) ? orgMap.get(m.id) : m.core || m.defaultEnabled))
+      .map((m) => m.id);
   }
   return catalog.filter((m) => m.core || m.defaultEnabled).map((m) => m.id);
 };
@@ -70,6 +73,12 @@ export default function EditOrganizationModal({
   const [logoUrl, setLogoUrl] = useState<string | null>(org.logoUrl ?? null);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [selectedModuleIds, setSelectedModuleIds] = useState(() => moduleIdsFromOrg(org, modules));
+
+  useEffect(() => {
+    if (modules.length > 0) {
+      setSelectedModuleIds((prev) => (prev.length === 0 ? moduleIdsFromOrg(org, modules) : prev));
+    }
+  }, [modules, org]);
   const [auth, setAuth] = useState(() => authFromOrg(org));
   const [savedAuth, setSavedAuth] = useState(() => authFromOrg(org));
   const [guide, setGuide] = useState<"google" | null>(null);
