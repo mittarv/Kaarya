@@ -1823,8 +1823,12 @@ employeesRouter.get(
   requireAuth,
   requirePermission("people.read"),
   async (req: AuthedRequest, res) => {
+    const idParam = String(req.params.id);
     const membership = await prisma.membership.findFirst({
-      where: { organizationId: req.organizationId, userId: String(req.params.id) },
+      where: {
+        organizationId: req.organizationId,
+        OR: [{ userId: idParam }, { id: idParam }],
+      },
       include: memberInclude,
     });
     if (!membership) {

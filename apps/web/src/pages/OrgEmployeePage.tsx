@@ -426,12 +426,17 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     <div className="org-stack employee-view-page">
       <div className="employee-view-topbar">
         {onClose ? (
-          <button type="button" className="employee-view-back" onClick={requestClose}>
-            <ArrowLeft size={14} aria-hidden /> Back
+          <button
+            type="button"
+            className="employee-view-back"
+            onClick={requestClose}
+            aria-label="Back"
+          >
+            <ArrowLeft size={16} strokeWidth={2.2} aria-hidden />
           </button>
         ) : (
-          <Link className="employee-view-back" to={peoplePath}>
-            <ArrowLeft size={14} aria-hidden /> Back
+          <Link className="employee-view-back" to={peoplePath} aria-label="Back">
+            <ArrowLeft size={16} strokeWidth={2.2} aria-hidden />
           </Link>
         )}
       </div>

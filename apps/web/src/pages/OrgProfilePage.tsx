@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
+  ChevronRight,
   CircleAlert,
   Eye,
   FileText,
@@ -1119,8 +1120,8 @@ export default function OrgProfilePage({
                         openSection();
                       }}
                     >
-                      {rowActionLabel}
-                      <span aria-hidden>›</span>
+                      <span>{rowActionLabel}</span>
+                      <ChevronRight size={15} strokeWidth={2.4} aria-hidden />
                     </button>
                   </div>
                 </div>
