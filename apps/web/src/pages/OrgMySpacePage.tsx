@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Banknote,
@@ -308,6 +308,8 @@ function EmployeeDashboard({
   const [homeError, setHomeError] = useState("");
   const [holidays, setHolidays] = useState<DashHoliday[]>([]);
   const [loadingHolidays, setLoadingHolidays] = useState(true);
+  const [visibleHolidays, setVisibleHolidays] = useState<number | null>(null);
+  const holidaysListRef = useRef<HTMLUListElement>(null);
   const [listDialog, setListDialog] = useState<{ title: string; rows: DashboardListRow[] } | null>(
     null,
   );
@@ -403,6 +405,39 @@ function EmployeeDashboard({
       cancelled = true;
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const list = holidaysListRef.current;
+    if (!list || holidays.length === 0) {
+      setVisibleHolidays(null);
+      return;
+    }
+    const measure = () => {
+      list.classList.add("is-measuring");
+      const items = [...list.children] as HTMLElement[];
+      const available = list.clientHeight;
+      const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
+      let used = 0;
+      let fit = items.length;
+      for (let index = 0; index < items.length; index += 1) {
+        const height = items[index]?.offsetHeight ?? 0;
+        const next = used + height + (index > 0 ? gap : 0);
+        if (next > available + 1) {
+          fit = index;
+          break;
+        }
+        used = next;
+      }
+      list.classList.remove("is-measuring");
+      const next = fit < items.length ? Math.max(fit, 1) : null;
+      setVisibleHolidays((current) => (current === next ? current : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    if (list.parentElement) observer.observe(list.parentElement);
+    return () => observer.disconnect();
+  }, [holidays.length, loadingHolidays]);
 
   useEffect(() => {
     let cancelled = false;
@@ -679,7 +714,7 @@ function EmployeeDashboard({
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
                   <h2>Upcoming Holidays</h2>
-                  {!loadingHolidays && holidays.length > 3 ? (
+                  {!loadingHolidays && visibleHolidays !== null ? (
                     <button
                       type="button"
                       className="overview-view-all"
@@ -702,9 +737,16 @@ function EmployeeDashboard({
                 {loadingHolidays ? (
                   <LoadingMark label="Loading holidays" />
                 ) : holidays.length ? (
-                  <ul className="bolt-rows bolt-holiday-rows">
-                    {holidays.slice(0, 3).map((holiday) => (
-                      <li key={holiday.id}>
+                  <ul ref={holidaysListRef} className="bolt-rows bolt-holiday-rows">
+                    {holidays.map((holiday, index) => (
+                      <li
+                        key={holiday.id}
+                        className={
+                          visibleHolidays !== null && index >= visibleHolidays
+                            ? "is-clipped"
+                            : undefined
+                        }
+                      >
                         <span>
                           <strong>{holiday.name}</strong>
                         </span>
