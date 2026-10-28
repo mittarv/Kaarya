@@ -1601,6 +1601,7 @@ function GroupCitationDrawer({
 
       <FormModal
         open={Boolean(removing)}
+        pinned
         title="Remove this nomination?"
         description={`${removing?.nominator?.name ?? "The nominator"} will be notified with your reason. They can nominate this colleague again while nominations are open. The group citation is cleared so you can rewrite it without this text.`}
         busy={busy}

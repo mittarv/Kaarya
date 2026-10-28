@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import {
   Ban,
   BriefcaseBusiness,
@@ -16,7 +17,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { readUser } from "../lib/auth";
 import { formatDmy } from "../lib/dates";
+import { membershipBySlug } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
@@ -129,6 +132,7 @@ const downloadHolidayCalendar = (
     calendarName: string;
   }>,
   year: string,
+  entityName: string,
 ) => {
   const pageWidth = 1275;
   const pageHeight = 1650;
@@ -148,13 +152,30 @@ const downloadHolidayCalendar = (
     context = pageContext;
     context.fillStyle = "#ffffff";
     context.fillRect(0, 0, pageWidth, pageHeight);
+    let headingY = 72;
+    const entity = entityName.trim();
+    if (entity) {
+      context.fillStyle = "#2A3878";
+      context.font = "700 30px system-ui, Arial, sans-serif";
+      const nameLines = wrapText(entity, pageWidth - margin * 2).slice(0, 2);
+      for (const line of nameLines) {
+        context.fillText(line, margin, headingY);
+        headingY += 38;
+      }
+      headingY += 6;
+    }
     context.fillStyle = "#101828";
-    context.font = "700 32px system-ui, Arial, sans-serif";
-    context.fillText(`Holiday Calendar${year ? ` · ${year}` : ""}`, margin, 80);
+    context.font = "700 26px system-ui, Arial, sans-serif";
+    context.fillText(`Holiday Calendar${year ? ` · ${year}` : ""}`, margin, headingY);
+    headingY += 34;
     context.fillStyle = "#667085";
     context.font = "18px system-ui, Arial, sans-serif";
-    context.fillText(`${holidays.length} holiday${holidays.length === 1 ? "" : "s"}`, margin, 115);
-    cursorY = 160;
+    context.fillText(
+      `${holidays.length} holiday${holidays.length === 1 ? "" : "s"}`,
+      margin,
+      headingY,
+    );
+    cursorY = headingY + 28;
     context.fillStyle = "#f3f5fa";
     context.fillRect(margin, cursorY, pageWidth - margin * 2, 54);
     context.fillStyle = "#27324b";
@@ -332,6 +353,12 @@ export default function OrgPoliciesPage({
   /** Hide page hero when nested under another screen (e.g. Leave & Attendance Overview). */
   embedded?: boolean;
 }) {
+  const location = useLocation();
+  const entityName =
+    membershipBySlug(
+      readUser(),
+      location.pathname.split("/").filter(Boolean)[0],
+    )?.organization.name?.trim() ?? "";
   const { showError, showSuccess } = useAppSnackbar();
   const canEdit =
     !employeeHolidaysOnly &&
@@ -891,7 +918,7 @@ export default function OrgPoliciesPage({
           <header className="hol-toolbar">
             <div className="hol-toolbar-copy">
               <div className="hol-title-row">
-                <h1>Holidays</h1>
+                <h1>Holiday Calendar</h1>
                 <details className="hol-help">
                   <summary aria-label="Holiday type information" title="Holiday type information">
                     <Info size={15} aria-hidden />
@@ -942,7 +969,9 @@ export default function OrgPoliciesPage({
                 <Button
                   type="button"
                   className="hol-download-button"
-                  onClick={() => downloadHolidayCalendar(flatEmployeeHolidays, holidayYear)}
+                  onClick={() =>
+                    downloadHolidayCalendar(flatEmployeeHolidays, holidayYear, entityName)
+                  }
                 >
                   <Download size={15} aria-hidden />
                   Download PDF

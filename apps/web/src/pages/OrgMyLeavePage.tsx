@@ -939,7 +939,6 @@ export default function OrgMyLeavePage({
                   }}
                   options={leaveTypeOptions}
                   disabled={loading && leaveTypeOptions.length <= 1}
-                  zIndex={9999}
                 />
                 {leaveTypeMissing ? (
                   <span className="la-field-error" role="alert">

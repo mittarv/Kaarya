@@ -1,4 +1,4 @@
-import { FileText, Send, UserMinus, UserPlus } from "lucide-react";
+import { FileText, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
@@ -255,19 +255,19 @@ export default function OrgEmployeeOffboard({
       ) : (
         <div className="profile-exit-card profile-exit-initial-card">
           <div>
-            <h3 className="profile-exit-title">Resignation &amp; Exit</h3>
+            <h3 className="profile-exit-title">Offboard</h3>
             <p className="profile-exit-subtitle">
-              Submit a voluntary resignation request, view your notice period policy, or track your
-              exit handover status.
+              Start offboarding for this employee and track the handover until their last working
+              day.
             </p>
           </div>
           <Link
             to={exitHref}
-            className="profile-exit-action-btn"
+            className="profile-exit-action-btn is-danger"
             style={{ textDecoration: "none" }}
           >
-            <Send size={15} />
-            Exit Request &amp; Handover
+            <UserMinus size={15} />
+            Offboard
           </Link>
         </div>
       )}

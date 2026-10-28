@@ -29,7 +29,6 @@ type Props = {
   "aria-label"?: string;
   name?: string;
   className?: string;
-  zIndex?: number;
 };
 
 export default function Select({
@@ -46,7 +45,6 @@ export default function Select({
   "aria-label": ariaLabel,
   name,
   className,
-  zIndex = 400,
 }: Props) {
   const generatedId = useId();
   const fieldId = id || generatedId;
@@ -60,7 +58,6 @@ export default function Select({
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({
     position: "fixed",
     visibility: "hidden",
-    zIndex,
   });
 
   const selected = useMemo(
@@ -144,30 +141,52 @@ export default function Select({
       const top = openAbove
         ? Math.max(8, trigger.top - maxHeight - 6)
         : Math.min(trigger.bottom + 6, window.innerHeight - maxHeight - 8);
-      setMenuStyle({
-        position: "fixed",
-        top,
-        left,
-        width,
-        maxHeight,
-        right: "auto",
-        zIndex,
-        visibility: "visible",
+      setMenuStyle((prev) => {
+        if (
+          prev.top === top &&
+          prev.left === left &&
+          prev.width === width &&
+          prev.maxHeight === maxHeight &&
+          prev.visibility === "visible"
+        ) {
+          return prev;
+        }
+        return {
+          position: "fixed",
+          top,
+          left,
+          width,
+          maxHeight,
+          right: "auto",
+          visibility: "visible",
+        };
       });
+    };
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      place();
     };
     place();
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, visible.length, query, matchTrigger, zIndex]);
+  }, [open, visible.length, query, matchTrigger]);
 
   useLayoutEffect(() => {
     if (!open || query) return;
-    const active = menuRef.current?.querySelector<HTMLButtonElement>("button.is-on");
-    active?.scrollIntoView({ block: "nearest" });
+    const menu = menuRef.current;
+    const active = menu?.querySelector<HTMLButtonElement>("button.is-on");
+    if (!menu || !active) return;
+    const top = active.offsetTop;
+    const bottom = top + active.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = top;
+    else if (bottom > menu.scrollTop + menu.clientHeight) {
+      menu.scrollTop = bottom - menu.clientHeight;
+    }
   }, [open, query]);
 
   useEffect(() => {

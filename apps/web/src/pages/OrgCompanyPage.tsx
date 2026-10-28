@@ -661,7 +661,7 @@ export default function OrgCompanyPage({
     <section className="company-page entity-profile-page">
       <div className="company-page-head">
         <div>
-          <h1>Entity Profile</h1>
+          <h1>Entity</h1>
           <p className="company-page-subtitle">
             Manage your organization&apos;s basic information, locations and addresses.
           </p>
