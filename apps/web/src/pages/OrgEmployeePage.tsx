@@ -28,7 +28,8 @@ import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
-import OrgEmployeeDocuments from "../ui/OrgEmployeeDocuments";
+import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
+import OrgNamedDocuments from "../ui/OrgNamedDocuments";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
@@ -38,9 +39,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import SettingsFold from "../ui/SettingsFold";
 import {
   BANK_ACCOUNT_TYPE_OPTIONS,
-  IDENTITY_DOCUMENT_OPTIONS,
   VERIFICATION_STATUS_OPTIONS,
-  identityExpiryRule,
 } from "../lib/profile-display";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
@@ -195,14 +194,15 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           departmentId: form.departmentId || null,
           designationId: form.designationId || null,
           salaryGradeId: form.salaryGradeId || null,
-          shiftTypeId: form.shiftTypeId || null,
           reportsToMembershipId: form.reportsToMembershipId || null,
           employmentType: form.employmentType || null,
           employmentStatus: form.employmentStatus,
           joinedOn: toDateOnly(form.joinedOn),
           confirmedOn: toDateOnly(form.confirmedOn),
-          workLocation: form.workLocation || null,
-          preferredName: form.preferredName || null,
+          workType: form.workType || null,
+          primaryWorkLocation: form.primaryWorkLocation || null,
+          secondaryWorkLocation: form.secondaryWorkLocation || null,
+          workLocation: form.primaryWorkLocation || null,
           alternatePhone: fieldValue("alternatePhone", "profile.alternatePhone"),
           dateOfBirth: toDateOnly(fieldValue("dateOfBirth", "profile.dateOfBirth")),
           gender: form.gender || null,
@@ -229,13 +229,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           permanentState: form.permanentState || null,
           permanentPostalCode: form.permanentPostalCode || null,
           permanentCountry: form.permanentCountry || null,
-          identityDocumentType: form.identityDocumentType || null,
-          identityIssuingCountry: form.identityIssuingCountry || null,
-          identityExpiresOn:
-            identityExpiryRule(form.identityDocumentType) === "none"
-              ? null
-              : toDateOnly(form.identityExpiresOn),
-          identityVerificationStatus: form.identityVerificationStatus || null,
           bankAccountHolderName: form.bankAccountHolderName || null,
           bankName: form.bankName || null,
           bankCode: fieldValue("bankCode", "profile.bankCode"),
@@ -243,7 +236,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           bankAccountType: form.bankAccountType || null,
           bankVerificationStatus: form.bankVerificationStatus || null,
           bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
-          governmentId: fieldValue("governmentId", "profile.governmentId"),
           taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
           uan: fieldValue("uan", "profile.uan"),
           pfNumber: fieldValue("pfNumber", "profile.pfNumber"),
@@ -423,9 +415,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     person.employmentStatus === "offboarded" || person.employmentStatus === "deactivated";
   const isActive = person.employmentStatus === "active";
 
-  const completionSections = employeeCompletionSections(person).filter(
-    (section) => section.label !== "Bank Details",
-  );
+  const completionSections = employeeCompletionSections(person);
   const completedSectionCount = completionSections.filter((section) => section.complete).length;
   const completionPercent = completionSections.length
     ? Math.round((completedSectionCount / completionSections.length) * 100)
@@ -501,7 +491,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               <div className="preview-bar-divider" />
               <div className="preview-bar-cell">
                 <span className="preview-bar-label">Work Location</span>
-                <span className="preview-bar-val">{person.workLocation || "Not provided"}</span>
+                <span className="preview-bar-val">
+                  {person.primaryWorkLocation || person.workLocation || "Not provided"}
+                </span>
               </div>
               <div className="preview-bar-divider" />
               <div className="preview-bar-cell">
@@ -611,23 +603,27 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         >
           {editing ? (
             <div className="employee-edit-grid">
-              <label>
-                <FieldLabel required>First name</FieldLabel>
-                <input
-                  value={form.firstName}
-                  onChange={(e) => set("firstName", e.target.value)}
-                  disabled={locked}
-                  required
-                />
-              </label>
-              <label>
-                <FieldLabel>Last name</FieldLabel>
-                <input
-                  value={form.lastName}
-                  onChange={(e) => set("lastName", e.target.value)}
-                  disabled={locked}
-                />
-              </label>
+              {pending ? (
+                <>
+                  <label>
+                    <FieldLabel required>First name</FieldLabel>
+                    <input
+                      value={form.firstName}
+                      onChange={(e) => set("firstName", e.target.value)}
+                      disabled={locked}
+                      required
+                    />
+                  </label>
+                  <label>
+                    <FieldLabel>Last name</FieldLabel>
+                    <input
+                      value={form.lastName}
+                      onChange={(e) => set("lastName", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                </>
+              ) : null}
               <label>
                 <FieldLabel required>Employee ID</FieldLabel>
                 <input
@@ -763,22 +759,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       )
                     }
                   </SensitiveField>
-                  <label>
-                    Shift
-                    <Select
-                      value={form.shiftTypeId}
-                      onChange={(next) => set("shiftTypeId", next)}
-                      placeholder="Unassigned"
-                      disabled={locked}
-                      options={[
-                        { value: "", label: "Standard / Default shift" },
-                        ...(options?.shiftTypes || []).map((s) => ({
-                          value: s.id,
-                          label: `${s.name} (${s.startTime} - ${s.endTime})`,
-                        })),
-                      ]}
-                    />
-                  </label>
                   {canAssignLegalEntity && !pending ? (
                     <label>
                       Legal entity
@@ -873,10 +853,32 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                     />
                   </label>
                   <label>
-                    Work location
+                    Work type
+                    <Select
+                      value={form.workType}
+                      onChange={(next) => set("workType", next)}
+                      disabled={locked}
+                      placeholder="Select work type"
+                      options={[
+                        { value: "", label: "Select work type" },
+                        { value: "onsite", label: "Onsite" },
+                        { value: "offsite", label: "Offsite" },
+                      ]}
+                    />
+                  </label>
+                  <label>
+                    Primary work location
                     <input
-                      value={form.workLocation}
-                      onChange={(e) => set("workLocation", e.target.value)}
+                      value={form.primaryWorkLocation}
+                      onChange={(e) => set("primaryWorkLocation", e.target.value)}
+                      disabled={locked}
+                    />
+                  </label>
+                  <label>
+                    Secondary work location
+                    <input
+                      value={form.secondaryWorkLocation}
+                      onChange={(e) => set("secondaryWorkLocation", e.target.value)}
                       disabled={locked}
                     />
                   </label>
@@ -885,8 +887,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             </div>
           ) : (
             <div className="employee-read-grid">
-              <ReadField label="First name" value={person.firstName} />
-              <ReadField label="Last name" value={person.lastName} />
               <ReadField label="Employee ID" value={person.employeeNumber} />
               <ReadField label="Work email" value={person.email} />
               <ReadField
@@ -939,16 +939,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   }}
                 />
               </ReadField>
-              <ReadField
-                label="Shift"
-                value={
-                  person.shift?.name
-                    ? `${person.shift.name} (${person.shift.startTime} - ${person.shift.endTime})`
-                    : options?.shiftTypes?.find((s) => s.id === form.shiftTypeId)
-                      ? `${options.shiftTypes.find((s) => s.id === form.shiftTypeId)!.name} (${options.shiftTypes.find((s) => s.id === form.shiftTypeId)!.startTime} - ${options.shiftTypes.find((s) => s.id === form.shiftTypeId)!.endTime})`
-                      : "Standard / Default shift"
-                }
-              />
               {canAssignLegalEntity ? (
                 <ReadField
                   label="Legal entity"
@@ -963,7 +953,18 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               <ReadField label="Status" value={person.employmentStatus} />
               <ReadField label="Joining date" value={displayDate(person.joinedOn)} />
               <ReadField label="Reporting manager" value={person.reportsTo?.name} />
-              <ReadField label="Work location" value={person.workLocation} />
+              <ReadField
+                label="Work type"
+                value={
+                  person.workType === "onsite"
+                    ? "Onsite"
+                    : person.workType === "offsite"
+                      ? "Offsite"
+                      : ""
+                }
+              />
+              <ReadField label="Primary work location" value={person.primaryWorkLocation || person.workLocation} />
+              <ReadField label="Secondary work location" value={person.secondaryWorkLocation} />
               {person.lastWorkingDay ? (
                 <ReadField label="Last working day" value={displayDate(person.lastWorkingDay)} />
               ) : null}
@@ -991,6 +992,23 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               {editing ? (
                 <>
                   <div className="employee-edit-grid">
+                    <label>
+                      <FieldLabel required>First name</FieldLabel>
+                      <input
+                        value={form.firstName}
+                        onChange={(e) => set("firstName", e.target.value)}
+                        disabled={locked}
+                        required
+                      />
+                    </label>
+                    <label>
+                      <FieldLabel>Last name</FieldLabel>
+                      <input
+                        value={form.lastName}
+                        onChange={(e) => set("lastName", e.target.value)}
+                        disabled={locked}
+                      />
+                    </label>
                     <SensitiveField
                       fieldKey="profile.dateOfBirth"
                       label="Date of birth"
@@ -1319,6 +1337,8 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               ) : (
                 <>
                   <div className="employee-read-grid">
+                    <ReadField label="First name" value={person.firstName} />
+                    <ReadField label="Last name" value={person.lastName} />
                     <ReadField label="Date of birth">
                       <SensitiveField
                         fieldKey="profile.dateOfBirth"
@@ -1367,7 +1387,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       />
                     </ReadField>
                     <ReadField label="Blood group" value={form.bloodGroup} />
-                    <ReadField label="Preferred name" value={form.preferredName} />
                     <ReadField label="Alternate phone" value={form.alternatePhone} />
                   </div>
 
@@ -1482,130 +1501,16 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             <SettingsFold
               title="Identity"
               icon={<ShieldCheck size={17} />}
-              openWhen={editing}
-              actions={
-                canEdit && !editing ? (
-                  <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
-                    Edit
-                  </Button>
-                ) : null
-              }
+              defaultOpen
             >
-              {editing ? (
-                <div className="employee-edit-grid">
-                  <label>
-                    Document type
-                    <Select
-                      value={form.identityDocumentType}
-                      onChange={(next) => set("identityDocumentType", next)}
-                      disabled={locked}
-                      placeholder="Select document"
-                      options={IDENTITY_DOCUMENT_OPTIONS}
-                    />
-                  </label>
-                  <SensitiveField
-                    fieldKey="profile.governmentId"
-                    label="Document number"
-                    value={form.governmentId}
-                    masked={fieldIsMasked(masked, "profile.governmentId")}
-                    userId={person.id}
-                    canReveal={canReveal}
-                    disabled={locked}
-                    onRevealed={(value) => {
-                      markRevealed("profile.governmentId");
-                      set("governmentId", value);
-                    }}
-                  >
-                    {(current, editable) => (
-                      <input
-                        value={current}
-                        onChange={(e) => set("governmentId", e.target.value)}
-                        disabled={!editable}
-                      />
-                    )}
-                  </SensitiveField>
-                  <label>
-                    Issuing country
-                    <CountrySelect
-                      value={form.identityIssuingCountry}
-                      onChange={(next) => set("identityIssuingCountry", next)}
-                      disabled={locked}
-                    />
-                  </label>
-                  <label>
-                    <FieldLabel
-                      required={
-                        editing && identityExpiryRule(form.identityDocumentType) === "required"
-                      }
-                    >
-                      Expiry date
-                    </FieldLabel>
-                    <input
-                      type="date"
-                      value={
-                        identityExpiryRule(form.identityDocumentType) === "none"
-                          ? ""
-                          : form.identityExpiresOn
-                      }
-                      onChange={(e) => set("identityExpiresOn", e.target.value)}
-                      disabled={locked || identityExpiryRule(form.identityDocumentType) === "none"}
-                      required={
-                        editing && identityExpiryRule(form.identityDocumentType) === "required"
-                      }
-                    />
-                  </label>
-                  <label>
-                    Verification status
-                    <Select
-                      value={form.identityVerificationStatus}
-                      onChange={(next) => set("identityVerificationStatus", next)}
-                      disabled={locked}
-                      placeholder="Select status"
-                      options={VERIFICATION_STATUS_OPTIONS}
-                    />
-                  </label>
-                </div>
-              ) : (
-                <div className="employee-read-grid">
-                  <ReadField
-                    label="Document type"
-                    value={
-                      IDENTITY_DOCUMENT_OPTIONS.find((r) => r.value === form.identityDocumentType)
-                        ?.label || form.identityDocumentType
-                    }
-                  />
-                  <ReadField label="Document number">
-                    <SensitiveField
-                      fieldKey="profile.governmentId"
-                      label="Document number"
-                      value={form.governmentId}
-                      masked={fieldIsMasked(masked, "profile.governmentId")}
-                      userId={person.id}
-                      canReveal={canReveal}
-                      disabled
-                      compact
-                      onRevealed={(value) => {
-                        markRevealed("profile.governmentId");
-                        set("governmentId", value);
-                      }}
-                    />
-                  </ReadField>
-                  <ReadField label="Issuing country" value={form.identityIssuingCountry} />
-                  <ReadField label="Expiry date" value={displayDate(form.identityExpiresOn)} />
-                  <ReadField
-                    label="Verification status"
-                    value={
-                      VERIFICATION_STATUS_OPTIONS.find(
-                        (r) => r.value === form.identityVerificationStatus,
-                      )?.label || form.identityVerificationStatus
-                    }
-                  />
-                </div>
-              )}
+              <OrgIdentityDocuments
+                endpoint={`/api/org/employees/${person.id}/identity-documents`}
+                canEdit={canEdit && !pending}
+              />
             </SettingsFold>
 
             <SettingsFold
-              title="Bank details"
+              title="Bank and social security details"
               icon={<Landmark size={17} />}
               openWhen={editing}
               actions={
@@ -1758,11 +1663,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   />
                 </div>
               )}
-            </SettingsFold>
-
             <SettingsFold
-              title="Statutory details"
+              title="Social security details"
               icon={<FileText size={17} />}
+              nested
               openWhen={editing}
               actions={
                 canEdit && !editing ? (
@@ -1929,6 +1833,15 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 </div>
               )}
             </SettingsFold>
+              <OrgNamedDocuments
+                endpoint={`/api/org/employees/${person.id}/documents`}
+                canEdit={canEdit && !pending}
+                documentType="bank_statutory"
+                includeTypes={["bank_statutory", "tax_form"]}
+                title="Related documents"
+                hint="Add bank or social security documents with a name and a file."
+              />
+            </SettingsFold>
 
             {sensitivityPolicies.some((row) => row.custom) ? (
               <SettingsFold
@@ -2020,11 +1933,11 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       </form>
 
       {!pending && personId ? (
-        <OrgEmployeeDocuments
-          userId={personId}
-          canEdit={canEdit}
-          canUpload={canEdit || permissions.includes("documents.upload")}
-          canDelete={canEdit || permissions.includes("documents.delete")}
+        <OrgNamedDocuments
+          endpoint={`/api/org/employees/${personId}/documents`}
+          canEdit={canEdit || permissions.includes("documents.upload")}
+          title="Other Documents"
+          hint="Add other documents with a name and a file. Identity, bank, and social security files stay in their own sections."
         />
       ) : null}
       {!pending && personId ? (
@@ -2104,7 +2017,10 @@ function formFrom(person: PersonRecord): Record<string, string> {
     employmentStatus: person.employmentStatus || "active",
     joinedOn: dateInputValue(person.joinedOn),
     confirmedOn: dateInputValue(person.confirmedOn),
-    workLocation: blank(person.workLocation),
+    workLocation: blank(person.primaryWorkLocation || person.workLocation),
+    workType: blank(person.workType),
+    primaryWorkLocation: blank(person.primaryWorkLocation || person.workLocation),
+    secondaryWorkLocation: blank(person.secondaryWorkLocation),
     preferredName: blank(person.profile.preferredName),
     alternatePhone: blank(person.profile.alternatePhone),
     dateOfBirth: looksMasked(person.profile.dateOfBirth)

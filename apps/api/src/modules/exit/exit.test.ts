@@ -116,7 +116,7 @@ describe("Exit Field Definition Validation", () => {
 describe("Voluntary Case Payload Validation", () => {
   it("accepts valid voluntary exit submission", () => {
     const result = parseCreateVoluntaryCase({
-      lastWorkingDay: "2026-10-31",
+      noticeStartsOn: "2026-10-01",
       values: {
         reason_detail: "Pursuing higher education",
         personal_email: "test@example.com",
@@ -125,20 +125,20 @@ describe("Voluntary Case Payload Validation", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.data.lastWorkingDay).toBe("2026-10-31");
+      expect(result.data.noticeStartsOn).toBe("2026-10-01");
       expect(result.data.values.reason_detail).toBe("Pursuing higher education");
     }
   });
 
-  it("rejects invalid last working day format", () => {
+  it("rejects invalid notice start date format", () => {
     const result = parseCreateVoluntaryCase({
-      lastWorkingDay: "31-10-2026",
+      noticeStartsOn: "31-10-2026",
       values: {},
     });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.message).toContain("Proposed last working day (YYYY-MM-DD) is required");
+      expect(result.message).toContain("Notice start date (YYYY-MM-DD) is required");
     }
   });
 });

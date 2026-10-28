@@ -50,7 +50,8 @@ import Callout from "../ui/Callout";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
-import OrgEmployeeDocuments from "../ui/OrgEmployeeDocuments";
+import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
+import OrgNamedDocuments from "../ui/OrgNamedDocuments";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select, { GENDER_OPTIONS } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
@@ -79,6 +80,13 @@ type SelfProfile = PersonRecord & {
     section: string;
     createdAt: string;
   } | null;
+};
+
+const addNoticeDays = (iso: string, days: number) => {
+  const date = new Date(`${iso}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return iso;
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 };
 
 const MARITAL_OPTIONS = [
@@ -238,6 +246,7 @@ export default function OrgProfilePage({
 
   // Voluntary Exit Form State
   const [proposedLwd, setProposedLwd] = useState("");
+  const [noticeDays, setNoticeDays] = useState(30);
   const [exitReason, setExitReason] = useState("");
   const [personalEmail, setPersonalEmail] = useState("");
   const [contactNumber, setContactNumber] = useState("");
@@ -267,14 +276,15 @@ export default function OrgProfilePage({
         success: true;
         data: { applicableNoticeDays: number; earliestRelievingDate: string };
       }>("/api/org/exit/notice-preview");
-      if (previewRes.data?.earliestRelievingDate) {
-        setProposedLwd(previewRes.data.earliestRelievingDate);
+      if (previewRes.data?.applicableNoticeDays) {
+        setNoticeDays(previewRes.data.applicableNoticeDays);
+      }
+      if (!proposedLwd) {
+        setProposedLwd(new Date().toISOString().slice(0, 10));
       }
     } catch {
       if (!proposedLwd) {
-        const d = new Date();
-        d.setDate(d.getDate() + 30);
-        setProposedLwd(d.toISOString().slice(0, 10));
+        setProposedLwd(new Date().toISOString().slice(0, 10));
       }
     }
     setShowExitModal(true);
@@ -283,7 +293,7 @@ export default function OrgProfilePage({
   const handleExitSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!proposedLwd) {
-      showError("Please specify your proposed last working day.");
+      showError("Please choose the date you want to start serving notice.");
       return;
     }
     if (!exitReason) {
@@ -298,7 +308,7 @@ export default function OrgProfilePage({
         {
           method: "POST",
           body: JSON.stringify({
-            lastWorkingDay: proposedLwd,
+            noticeStartsOn: proposedLwd,
             values: {
               reason_for_leaving: exitReason,
               personal_email: personalEmail,
@@ -485,6 +495,10 @@ export default function OrgProfilePage({
               bankBranch: form.bankBranch || null,
               bankAccountType: form.bankAccountType || null,
               bankAccountNumber: fieldValue("bankAccountNumber", "profile.bankAccountNumber"),
+              taxIdentifier: fieldValue("taxIdentifier", "profile.taxIdentifier"),
+              uan: fieldValue("uan", "profile.uan"),
+              pfNumber: fieldValue("pfNumber", "profile.pfNumber"),
+              esicNumber: fieldValue("esicNumber", "profile.esicNumber"),
             }
           : editingSection === "statutory"
             ? {
@@ -499,7 +513,6 @@ export default function OrgProfilePage({
                 firstName: form.firstName,
                 lastName: form.lastName,
                 phone: form.phone,
-                preferredName: form.preferredName || null,
                 alternatePhone: form.alternatePhone || null,
                 dateOfBirth: form.dateOfBirth,
                 gender: form.gender,
@@ -602,7 +615,6 @@ export default function OrgProfilePage({
 
   const shownPhoto = photoRemoved ? null : photoPreview || meta.avatarUrl || null;
   const name = fullName(meta.firstName, meta.lastName) || meta.email;
-  const preferred = meta.profile.preferredName?.trim();
   const status = displayLabel(meta.employmentStatus, EMPLOYMENT_STATUS_LABELS);
   const role = meta.designation?.name || meta.roleName || roleName || EMPTY_VALUE;
   const department = meta.department?.name || EMPTY_VALUE;
@@ -773,28 +785,33 @@ export default function OrgProfilePage({
     {
       key: "identity",
       title: "Identity Details",
-      description: "Provide your identity documents details and other KYC information.",
+      description: "Select each identity document, enter its details, and upload the file.",
       isComplete: Boolean(form.identityDocumentType && form.governmentId),
     },
     {
       key: "bank",
-      title: "Bank Details",
-      description: "Add your bank account information for salary processing.",
+      title: "Bank and social security details",
+      description: "Add bank account details, social security details, and related documents.",
       isComplete: Boolean(
-        form.bankAccountHolderName && form.bankName && form.bankCode && form.bankAccountNumber,
+        (form.bankAccountHolderName && form.bankName && form.bankCode && form.bankAccountNumber) ||
+          form.taxIdentifier ||
+          form.uan ||
+          form.pfNumber ||
+          form.esicNumber,
       ),
     },
     {
-      key: "statutory",
-      title: "Statutory Details",
-      description: "Provide your tax and statutory information.",
-      isComplete: Boolean(form.taxIdentifier || form.uan || form.pfNumber || form.esicNumber),
-    },
-    {
       key: "documents",
-      title: "Documents",
-      description: "Upload your required documents.",
-      isComplete: Boolean(meta.documents?.length),
+      title: "Other Documents",
+      description: "Upload other documents with a name and a file.",
+      isComplete: Boolean(
+        meta.documents?.some(
+          (row) =>
+            !["id_proof", "address_proof", "identity_document", "bank_statutory", "tax_form"].includes(
+              row.documentType,
+            ),
+        ),
+      ),
     },
   ] as const;
 
@@ -895,8 +912,8 @@ export default function OrgProfilePage({
                   <strong>{department}</strong>
                 </span>
                 <span>
-                  <small>Work Location</small>
-                  <strong>{workLocation || EMPTY_VALUE}</strong>
+                  <small>Primary work location</small>
+                  <strong>{meta.primaryWorkLocation || workLocation || EMPTY_VALUE}</strong>
                 </span>
                 <span>
                   <small>Type</small>
@@ -981,7 +998,24 @@ export default function OrgProfilePage({
                   <ReadField label="Employment type" value={employmentType} />
                   <ReadField label="Reporting manager" value={manager} />
                   <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
-                  <ReadField label="Work location" value={displayValue(meta.workLocation)} />
+                  <ReadField
+                    label="Work type"
+                    value={
+                      meta.workType === "onsite"
+                        ? "Onsite"
+                        : meta.workType === "offsite"
+                          ? "Offsite"
+                          : EMPTY_VALUE
+                    }
+                  />
+                  <ReadField
+                    label="Primary work location"
+                    value={displayValue(meta.primaryWorkLocation || meta.workLocation)}
+                  />
+                  <ReadField
+                    label="Secondary work location"
+                    value={displayValue(meta.secondaryWorkLocation)}
+                  />
                 </div>
               </div>
             </div>
@@ -1069,7 +1103,7 @@ export default function OrgProfilePage({
           {activeExitCase ? (
             <div className="profile-exit-card">
               <div className="profile-exit-card-header">
-                <h3 className="profile-exit-title">Exit Request &amp; Handover</h3>
+                <h3 className="profile-exit-title">Notice Period request</h3>
                 <p className="profile-exit-subtitle">
                   Track the status of your exit request and complete pending handover activities.
                 </p>
@@ -1080,7 +1114,7 @@ export default function OrgProfilePage({
                     <FileText size={22} />
                   </div>
                   <div className="profile-exit-status-content">
-                    <h4 className="profile-exit-request-title">Voluntary Exit Request</h4>
+                    <h4 className="profile-exit-request-title">Notice Period request</h4>
                     <p className="profile-exit-request-desc">
                       Your exit request has been submitted and is awaiting approval.
                     </p>
@@ -1119,19 +1153,19 @@ export default function OrgProfilePage({
           ) : (
             <div className="profile-exit-card profile-exit-initial-card">
               <div>
-                <h3 className="profile-exit-title">Resignation &amp; Exit</h3>
+                <h3 className="profile-exit-title">Notice Period request</h3>
                 <p className="profile-exit-subtitle">
-                  Submit a voluntary resignation request, view your notice period policy, or track
-                  your exit handover status.
+                  Propose the date you want to start serving your notice period, and track the
+                  request here.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => void openExitModal()}
-                className="profile-exit-action-btn"
+                className="profile-exit-action-btn is-notice"
               >
                 <Send size={15} />
-                Exit Request &amp; Handover
+                Notice Period request
               </button>
             </div>
           )}
@@ -1153,7 +1187,7 @@ export default function OrgProfilePage({
                 <div className="profile-exit-modal-head">
                   <div className="profile-exit-modal-title-row">
                     <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
-                      Voluntary Exit Details
+                      Notice period request
                     </h2>
                     <button
                       type="button"
@@ -1172,7 +1206,7 @@ export default function OrgProfilePage({
                 <form onSubmit={handleExitSubmit} className="profile-exit-modal-form">
                   <div className="profile-exit-form-group">
                     <label htmlFor="exit-lwd" className="profile-exit-label">
-                      Proposed Last Working Day <span className="profile-exit-req">*</span>
+                      Notice start date <span className="profile-exit-req">*</span>
                     </label>
                     <input
                       id="exit-lwd"
@@ -1183,7 +1217,10 @@ export default function OrgProfilePage({
                       className="profile-exit-input"
                     />
                     <span className="profile-exit-help">
-                      Select your expected last working day.
+                      Choose the date you want to start serving notice.
+                      {proposedLwd && noticeDays
+                        ? ` Your last working day will be ${formatDmy(addNoticeDays(proposedLwd, noticeDays))}.`
+                        : ""}
                     </span>
                   </div>
 
@@ -1312,7 +1349,7 @@ export default function OrgProfilePage({
                       onClick={() => setShowExitModal(false)}
                       disabled={exitSubmitting}
                     >
-                      Cancel
+                      Back to profile
                     </button>
                     <button
                       type="submit"
@@ -1355,12 +1392,11 @@ export default function OrgProfilePage({
                 </div>
 
                 <h2 id="profile-exit-success-title" className="profile-exit-success-title">
-                  Exit Request Submitted
+                  Notice Period request submitted
                 </h2>
                 <p className="profile-exit-success-desc">
                   Your voluntary exit request has been submitted successfully. Your request will be
-                  reviewed by your manager/HR. You can track the status from Exit Request &amp;
-                  Handover.
+                  reviewed by your manager/HR. You can track the status from Notice Period request.
                 </p>
 
                 <div className="profile-exit-success-box">
@@ -1500,9 +1536,6 @@ export default function OrgProfilePage({
                         <span className="profile-chip">{employmentType}</span>
                       ) : null}
                     </div>
-                    {preferred ? (
-                      <p className="profile-preferred">Preferred name · {preferred}</p>
-                    ) : null}
                     <p className="profile-summary-contact">
                       {workLocation ? (
                         <span>
@@ -1566,7 +1599,24 @@ export default function OrgProfilePage({
                   <ReadField label="Employment type" value={employmentType} />
                   <ReadField label="Reporting manager" value={manager} />
                   <ReadField label="Entity / company" value={displayValue(meta.company?.name)} />
-                  <ReadField label="Work location" value={displayValue(meta.workLocation)} />
+                  <ReadField
+                    label="Work type"
+                    value={
+                      meta.workType === "onsite"
+                        ? "Onsite"
+                        : meta.workType === "offsite"
+                          ? "Offsite"
+                          : EMPTY_VALUE
+                    }
+                  />
+                  <ReadField
+                    label="Primary work location"
+                    value={displayValue(meta.primaryWorkLocation || meta.workLocation)}
+                  />
+                  <ReadField
+                    label="Secondary work location"
+                    value={displayValue(meta.secondaryWorkLocation)}
+                  />
                 </div>
               </SettingsFold>
             ) : null}
@@ -1636,14 +1686,6 @@ export default function OrgProfilePage({
                                   onChange={(e) => set("lastName", e.target.value)}
                                   maxLength={100}
                                   required
-                                />
-                              </label>
-                              <label>
-                                Preferred name
-                                <input
-                                  value={form.preferredName || ""}
-                                  onChange={(e) => set("preferredName", e.target.value)}
-                                  maxLength={100}
                                 />
                               </label>
                               <label>
@@ -1849,12 +1891,6 @@ export default function OrgProfilePage({
                         <div className="profile-read-grid-inner">
                           <ReadField label="Full name" value={displayValue(name)} />
                           <ReadField
-                            label="Preferred name"
-                            value={displayValue(meta.profile.preferredName)}
-                            badge={!meta.profile.preferredName ? "Action needed" : undefined}
-                            badgeTone="amber"
-                          />
-                          <ReadField
                             label="Date of birth"
                             value={displayDate(meta.profile.dateOfBirth)}
                           />
@@ -1960,140 +1996,11 @@ export default function OrgProfilePage({
               </form>
             ) : null}
 
-            {!viewingSection || viewingSection === "identity" ? (
-              <form
-                className={`profile-personal-form${editingSection === "identity" ? " is-editing" : " is-readonly"}`}
-                onSubmit={(event) => {
-                  if (editingSection !== "identity") {
-                    event.preventDefault();
-                    return;
-                  }
-                  void onSave(event);
-                }}
-              >
-                <SettingsFold
-                  title={viewingSection ? "" : "Identity details"}
-                  openWhen={editingSection === "identity" || viewingSection === "identity"}
-                >
-                  {editingSection === "identity" ? (
-                    <div className="profile-details-fields">
-                      <div className="profile-section-verify-row">
-                        <h3>Identity details</h3>
-                        <VerificationHint status={meta.profile.identityVerificationStatus} />
-                      </div>
-                      <div className="grid-2">
-                        <label>
-                          Document type
-                          <Select
-                            value={form.identityDocumentType || ""}
-                            onChange={(next) => {
-                              set("identityDocumentType", next);
-                              if (identityExpiryRule(next) === "none") {
-                                set("identityExpiresOn", "");
-                              }
-                            }}
-                            options={IDENTITY_DOCUMENT_OPTIONS}
-                          />
-                        </label>
-                        <SensitiveField
-                          fieldKey="profile.governmentId"
-                          label="Document number"
-                          value={form.governmentId || ""}
-                          masked={
-                            fieldIsMasked(masked, "profile.governmentId") &&
-                            !revealedFields.has("profile.governmentId")
-                          }
-                          userId={meta.id}
-                          canReveal={canReveal}
-                          revealPath={revealPath}
-                          emptyLabel={EMPTY_VALUE}
-                          onRevealed={(value) => {
-                            markRevealed("profile.governmentId");
-                            set("governmentId", value);
-                          }}
-                        >
-                          {(current, editable) => (
-                            <input
-                              value={current}
-                              onChange={(e) => set("governmentId", e.target.value)}
-                              maxLength={50}
-                              disabled={!editable}
-                            />
-                          )}
-                        </SensitiveField>
-                      </div>
-                      <div className="grid-2">
-                        <label>
-                          Issuing country
-                          <CountrySelect
-                            value={form.identityIssuingCountry || ""}
-                            onChange={(next) => set("identityIssuingCountry", next)}
-                          />
-                        </label>
-                        <div style={{ display: "grid", gap: "0.35rem" }}>
-                          <label>
-                            Expiry date
-                            <input
-                              type="date"
-                              value={form.identityExpiresOn || ""}
-                              onChange={(e) => set("identityExpiresOn", e.target.value)}
-                              disabled={identityExpiryDisabled}
-                              aria-disabled={identityExpiryDisabled}
-                              required={identityExpiry === "required"}
-                            />
-                          </label>
-                          {identityExpiryDisabled ? (
-                            <small
-                              style={{
-                                color: "#64748b",
-                                display: "block",
-                                fontSize: "0.8rem",
-                                lineHeight: 1.4,
-                              }}
-                            >
-                              Expiry is not required for this document type.
-                            </small>
-                          ) : null}
-                        </div>
-                      </div>
-                      {sectionFooterActions("identity", canEditIdentity)}
-                    </div>
-                  ) : (
-                    <div className="profile-read-grid">
-                      <div className="profile-read-section">
-                        <h3>
-                          <span className="profile-section-icon" aria-hidden="true">
-                            <ShieldCheck size={13} strokeWidth={2.2} />
-                          </span>
-                          Identity details
-                          <VerificationHint status={meta.profile.identityVerificationStatus} />
-                        </h3>
-                        <div className="profile-read-grid-inner">
-                          <ReadField label="Document type" value={identityType} />
-                          <ReadField
-                            label="Document number"
-                            alert={missing(meta.profile.governmentId)}
-                          >
-                            {sensitive(
-                              "profile.governmentId",
-                              "Document number",
-                              meta.profile.governmentId,
-                            )}
-                          </ReadField>
-                          <ReadField
-                            label="Issuing country"
-                            value={displayValue(meta.profile.identityIssuingCountry)}
-                          />
-                          <ReadField
-                            label="Expiry date"
-                            value={displayDate(meta.profile.identityExpiresOn)}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </SettingsFold>
-              </form>
+            {viewingSection === "identity" ? (
+              <OrgIdentityDocuments
+                endpoint="/api/org/me/profile/identity-documents"
+                canEdit={canEditIdentity}
+              />
             ) : null}
 
             {!viewingSection || viewingSection === "bank" ? (
@@ -2264,11 +2171,12 @@ export default function OrgProfilePage({
               </form>
             ) : null}
 
-            {!viewingSection || viewingSection === "statutory" ? (
+            {viewingSection === "bank" ? (
+              <>
               <form
-                className={`profile-personal-form${editingSection === "statutory" ? " is-editing" : " is-readonly"}`}
+                className={`profile-personal-form${editingSection === "bank" ? " is-editing" : " is-readonly"}`}
                 onSubmit={(event) => {
-                  if (editingSection !== "statutory") {
+                  if (editingSection !== "bank") {
                     event.preventDefault();
                     return;
                   }
@@ -2276,10 +2184,10 @@ export default function OrgProfilePage({
                 }}
               >
                 <SettingsFold
-                  title={viewingSection ? "" : "Statutory details"}
-                  openWhen={editingSection === "statutory" || viewingSection === "statutory"}
+                  title="Social security details"
+                  openWhen={viewingSection === "bank"}
                 >
-                  {editingSection === "statutory" ? (
+                  {editingSection === "bank" ? (
                     <div className="profile-details-fields">
                       <div className="grid-2">
                         <SensitiveField
@@ -2389,7 +2297,7 @@ export default function OrgProfilePage({
                           )}
                         </SensitiveField>
                       </div>
-                      {sectionFooterActions("statutory", canEditStatutory)}
+                      {sectionFooterActions("bank", canEditBank || canEditStatutory)}
                     </div>
                   ) : (
                     <div className="profile-read-grid">
@@ -2431,18 +2339,24 @@ export default function OrgProfilePage({
                   )}
                 </SettingsFold>
               </form>
+              <OrgNamedDocuments
+                endpoint="/api/org/me/profile/documents"
+                canEdit={canEditBank || canEditStatutory}
+                documentType="bank_statutory"
+                includeTypes={["bank_statutory", "tax_form"]}
+                title="Related documents"
+                hint="Add bank or social security documents with a name and a file."
+              />
+              </>
             ) : null}
 
             {viewingSection === "documents" ? (
               <div className="profile-documents-page">
-                <OrgEmployeeDocuments
-                  nested
-                  showToolbar
-                  emptyLabel={EMPTY_VALUE}
+                <OrgNamedDocuments
+                  endpoint="/api/org/me/profile/documents"
                   canEdit={canManageDocuments}
-                  endpointBase="/api/org/me/profile/documents"
-                  initialTypes={meta.documentTypes}
-                  onDocumentsChange={onDocumentsChange}
+                  title="Other Documents"
+                  hint="Add other documents with a name and a file."
                 />
                 <div className="profile-form-footer-actions profile-documents-footer">
                   <Button
@@ -2456,15 +2370,12 @@ export default function OrgProfilePage({
                 </div>
               </div>
             ) : !viewingSection ? (
-              <SettingsFold title="Documents">
-                <OrgEmployeeDocuments
-                  nested
-                  showToolbar
-                  emptyLabel={EMPTY_VALUE}
+              <SettingsFold title="Other Documents">
+                <OrgNamedDocuments
+                  endpoint="/api/org/me/profile/documents"
                   canEdit={canManageDocuments}
-                  endpointBase="/api/org/me/profile/documents"
-                  initialTypes={meta.documentTypes}
-                  onDocumentsChange={onDocumentsChange}
+                  title="Other Documents"
+                  hint="Add other documents with a name and a file."
                 />
               </SettingsFold>
             ) : null}

@@ -63,9 +63,8 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
     person.profile?.bankAccountType,
     person.profile?.bankVerificationStatus,
     person.profile?.bankAccountNumber,
+    person.profile?.taxIdentifier,
   );
-
-  const statutory = sectionProgress(person.profile?.governmentId, person.profile?.taxIdentifier);
   const documents = sectionProgress(
     Array.isArray(person.documents) && person.documents.length > 0 ? "uploaded" : undefined,
   );
@@ -73,9 +72,8 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
   return [
     { label: "Personal Details", ...personal },
     { label: "Identity Details", ...identity },
-    { label: "Bank Details", ...bank },
-    { label: "Statutory Detail", ...statutory },
-    { label: "Documents", ...documents },
+    { label: "Bank and social security details", ...bank },
+    { label: "Other Documents", ...documents },
   ] as const;
 };
 

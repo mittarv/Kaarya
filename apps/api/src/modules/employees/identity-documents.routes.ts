@@ -1,0 +1,338 @@
+import { Router } from "express";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import {
+  deleteEmployeeDocumentFile,
+  IDENTITY_FILE_TYPE,
+  saveEmployeeDocument,
+  serializeEmployeeDocument,
+} from "../../lib/employee-documents.js";
+import { maskValue } from "../../lib/field-sensitivity.js";
+import { prisma } from "../../lib/prisma.js";
+import { ensureMemberAccessible } from "../../lib/employee-access.js";
+import {
+  parseDocumentUpload,
+  type DocumentUploadRequest,
+} from "../../middleware/parse-document-upload.js";
+import {
+  requireAnyPermission,
+  requireAuth,
+  requireOrgMember,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+
+const IDENTITY_TYPES = new Set([
+  "aadhaar",
+  "passport",
+  "national_id",
+  "driving_license",
+  "voter_id",
+  "other",
+]);
+
+const identityExpiryRule = (documentType: string): "none" | "required" | "optional" => {
+  switch (documentType) {
+    case "aadhaar":
+    case "voter_id":
+      return "none";
+    case "driving_license":
+    case "passport":
+      return "required";
+    default:
+      return "optional";
+  }
+};
+
+const IDENTITY_LABELS: Record<string, string> = {
+  aadhaar: "Aadhaar",
+  passport: "Passport",
+  national_id: "National ID",
+  driving_license: "Driving licence",
+  voter_id: "Voter ID",
+  other: "Other",
+};
+
+const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const dateOnly = (value: Date | null | undefined) =>
+  value ? value.toISOString().slice(0, 10) : null;
+
+const syncProfileIdentity = async (membershipId: string) => {
+  const latest = await prisma.employeeIdentityDocument.findFirst({
+    where: { membershipId },
+    orderBy: { createdAt: "desc" },
+  });
+  await prisma.employeeProfile.upsert({
+    where: { membershipId },
+    create: {
+      membershipId,
+      identityDocumentType: latest?.documentType ?? null,
+      governmentId: latest?.documentNumber ?? null,
+      identityIssuingCountry: latest?.issuingCountry ?? null,
+      identityExpiresOn: latest?.expiresOn ?? null,
+      identityVerificationStatus: latest?.verificationStatus ?? null,
+    },
+    update: {
+      identityDocumentType: latest?.documentType ?? null,
+      governmentId: latest?.documentNumber ?? null,
+      identityIssuingCountry: latest?.issuingCountry ?? null,
+      identityExpiresOn: latest?.expiresOn ?? null,
+      identityVerificationStatus: latest?.verificationStatus ?? null,
+    },
+  });
+};
+
+const serializeIdentity = (
+  row: {
+    id: string;
+    documentType: string;
+    documentNumber: string | null;
+    issuingCountry: string | null;
+    expiresOn: Date | null;
+    verificationStatus: string;
+    createdAt: Date;
+    document: {
+      id: string;
+      documentType: string;
+      title: string;
+      fileName: string;
+      mimeType: string;
+      fileSize: number;
+      createdAt: Date;
+      expiresOn: Date | null;
+      verificationStatus: string | null;
+      rejectionReason: string | null;
+      uploadedBy: { id: string; firstName: string; lastName: string; email: string } | null;
+    } | null;
+  },
+  canSeeFullNumber: boolean,
+) => ({
+  id: row.id,
+  documentType: row.documentType,
+  documentTypeLabel: IDENTITY_LABELS[row.documentType] ?? row.documentType,
+  documentNumber: canSeeFullNumber
+    ? row.documentNumber
+    : maskValue(row.documentNumber, "last4"),
+  issuingCountry: row.issuingCountry,
+  expiresOn: dateOnly(row.expiresOn),
+  verificationStatus: row.verificationStatus,
+  createdAt: row.createdAt.toISOString(),
+  file: row.document ? serializeEmployeeDocument(row.document) : null,
+});
+
+const loadTarget = async (req: AuthedRequest, res: import("express").Response) => {
+  const userId = paramId(req.params.userId);
+  if (userId && userId !== "undefined") {
+    const membership = await prisma.membership.findFirst({
+      where: { organizationId: req.organizationId, userId },
+      select: {
+        id: true,
+        userId: true,
+        departmentId: true,
+        reportsToMembershipId: true,
+      },
+    });
+    if (!membership) {
+      res.status(404).json({ success: false, message: "Employee not found." });
+      return null;
+    }
+    const permission = (req.permissions || []).includes("people.edit")
+      ? "people.edit"
+      : "people.read";
+    const access = await ensureMemberAccessible(req, res, membership, permission);
+    if (!access) return null;
+    return membership;
+  }
+
+  if (!req.membershipId) {
+    res.status(403).json({ success: false, message: "Employee profile not found." });
+    return null;
+  }
+  const membership = await prisma.membership.findFirst({
+    where: { id: req.membershipId, organizationId: req.organizationId },
+    select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+  });
+  if (!membership) {
+    res.status(404).json({ success: false, message: "Employee profile not found." });
+    return null;
+  }
+  return membership;
+};
+
+const router = Router({ mergeParams: true });
+
+router.use(requireAuth, requireOrgMember);
+
+router.get("/", async (req: AuthedRequest, res) => {
+    const membership = await loadTarget(req, res);
+    if (!membership) return;
+    const canRead =
+      membership.userId === req.user!.id ||
+      (req.permissions || []).some((permission) =>
+        ["people.read", "people.edit", "documents.read", "profile.edit"].includes(permission),
+      );
+    if (!canRead) {
+      res.status(403).json({ success: false, message: "You cannot view identity documents." });
+      return;
+    }
+    const canSeeFullNumber =
+      membership.userId === req.user!.id || (req.permissions || []).includes("people.edit");
+    const rows = await prisma.employeeIdentityDocument.findMany({
+      where: { organizationId: req.organizationId!, membershipId: membership.id },
+      include: {
+        document: {
+          include: {
+            uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json({ success: true, data: rows.map((row) => serializeIdentity(row, canSeeFullNumber)) });
+  },
+);
+
+router.post(
+  "/",
+  requireAnyPermission("people.edit", "profile.edit"),
+  parseDocumentUpload,
+  async (req: DocumentUploadRequest & AuthedRequest, res) => {
+    const membership = await loadTarget(req, res);
+    if (!membership) return;
+    const canEdit =
+      membership.userId === req.user!.id
+        ? (req.permissions || []).includes("profile.edit") ||
+          (req.permissions || []).includes("people.edit")
+        : (req.permissions || []).includes("people.edit");
+    if (!canEdit) {
+      res.status(403).json({ success: false, message: "You cannot add identity documents." });
+      return;
+    }
+    const upload = req.documentUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a document file." });
+      return;
+    }
+    const documentType = (upload.identityDocumentType || upload.documentType || "").trim();
+    if (!IDENTITY_TYPES.has(documentType)) {
+      res.status(400).json({ success: false, message: "Select an identity document type." });
+      return;
+    }
+    const documentNumber = upload.documentNumber.trim();
+    if (documentNumber.length < 3) {
+      res.status(400).json({ success: false, message: "Enter the document number." });
+      return;
+    }
+    const issuingCountry = upload.issuingCountry.trim();
+    if (!issuingCountry) {
+      res.status(400).json({ success: false, message: "Select the issuing country." });
+      return;
+    }
+    const expiryRule = identityExpiryRule(documentType);
+    const expiresOnRaw = upload.expiresOn.trim();
+    if (expiryRule === "required" && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOnRaw)) {
+      res.status(400).json({ success: false, message: "Expiry date is required for this document." });
+      return;
+    }
+    if (expiresOnRaw && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOnRaw)) {
+      res.status(400).json({ success: false, message: "Enter a valid expiry date." });
+      return;
+    }
+    const expiresOn =
+      expiryRule !== "none" && expiresOnRaw ? new Date(`${expiresOnRaw}T00:00:00.000Z`) : null;
+    const label = IDENTITY_LABELS[documentType] ?? "Identity document";
+
+    try {
+      const file = await saveEmployeeDocument({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        uploadedByUserId: req.user!.id,
+        documentType: IDENTITY_FILE_TYPE,
+        title: label,
+        fileName: upload.fileName,
+        mimeType: upload.mime,
+        buffer: upload.buffer,
+        expiresOn,
+        verificationStatus: membership.userId === req.user!.id ? "pending" : "unverified",
+      });
+      const created = await prisma.employeeIdentityDocument.create({
+        data: {
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          documentType,
+          documentNumber,
+          issuingCountry,
+          expiresOn,
+          documentId: file.id,
+        },
+        include: {
+          document: {
+            include: {
+              uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+            },
+          },
+        },
+      });
+      await syncProfileIdentity(membership.id);
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "CREATE",
+        entityType: "employee_identity_document",
+        entityId: created.id,
+        feature: "employee_records",
+        description: `Added identity document ${label}.`,
+        metadata: { membershipId: membership.id, documentType },
+      });
+      res.status(201).json({ success: true, data: serializeIdentity(created, true) });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message: error instanceof Error ? error.message : "Could not save identity document.",
+      });
+    }
+  },
+);
+
+router.delete(
+  "/:identityId",
+  requireAnyPermission("people.edit", "profile.edit"),
+  async (req: AuthedRequest, res) => {
+    const membership = await loadTarget(req, res);
+    if (!membership) return;
+    const canEdit =
+      membership.userId === req.user!.id
+        ? (req.permissions || []).includes("profile.edit") ||
+          (req.permissions || []).includes("people.edit")
+        : (req.permissions || []).includes("people.edit");
+    if (!canEdit) {
+      res.status(403).json({ success: false, message: "You cannot remove identity documents." });
+      return;
+    }
+    const row = await prisma.employeeIdentityDocument.findFirst({
+      where: {
+        id: paramId(req.params.identityId),
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+      },
+      include: { document: true },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Identity document not found." });
+      return;
+    }
+    await prisma.employeeIdentityDocument.delete({ where: { id: row.id } });
+    if (row.document) {
+      await deleteEmployeeDocumentFile({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        storageKey: row.document.storageKey,
+      }).catch(() => undefined);
+      await prisma.employeeDocument.delete({ where: { id: row.document.id } }).catch(() => undefined);
+    }
+    await syncProfileIdentity(membership.id);
+    res.json({ success: true });
+  },
+);
+
+export default router;

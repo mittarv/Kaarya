@@ -885,7 +885,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [designationId, setDesignationId] = useState("");
   const [employmentType, setEmploymentType] = useState("");
   const [salaryGradeId, setSalaryGradeId] = useState("");
-  const [shiftTypeId, setShiftTypeId] = useState("");
   const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [joinedOn, setJoinedOn] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
@@ -1089,7 +1088,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     }
     setInviteOpen(false);
     setInviteSuccess(null);
-    setShiftTypeId("");
   };
 
   const load = async () => {
@@ -1151,9 +1149,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               return !curr || lower === "user" || lower === "employee" ? def.name : curr;
             });
           }
-        }
-        if (optionsBody.data.shiftTypes?.length) {
-          setShiftTypeId((curr) => curr || optionsBody.data.shiftTypes![0]?.id || "");
         }
       }
     } catch (err) {
@@ -1227,7 +1222,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           designationId,
           employmentType: employmentType.trim() || null,
           salaryGradeId: salaryGradeId || null,
-          shiftTypeId: shiftTypeId || null,
           reportsToMembershipId: reportsToMembershipId || null,
           joinedOn,
         }),
@@ -1250,7 +1244,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setLastName("");
       setEmployeeNumber("");
       setSalaryGradeId("");
-      setShiftTypeId("");
       setReportsToMembershipId("");
       setJoinedOn("");
       void load().catch(() => undefined);
@@ -1431,7 +1424,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   className={`people-tab-pill ${moduleTab === "exit" ? "is-active" : ""}`}
                   onClick={() => openExitTab()}
                 >
-                  Exit &amp; Offboarding
+                  Initiate Offboarding
                 </button>
               ) : null}
             </div>
@@ -2102,24 +2095,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       />
                       <span className="people-field-subtext">
                         Leave renews every year on this date.
-                      </span>
-                    </div>
-                    <div className="people-form-group">
-                      <span className="people-field-label">Shift</span>
-                      <Select
-                        value={shiftTypeId}
-                        onChange={setShiftTypeId}
-                        placeholder="Select shift (optional)"
-                        options={[
-                          { value: "", label: "Standard / Default shift" },
-                          ...(options?.shiftTypes || []).map((s) => ({
-                            value: s.id,
-                            label: `${s.name} (${s.startTime} - ${s.endTime})`,
-                          })),
-                        ]}
-                      />
-                      <span className="people-field-subtext">
-                        Work schedule and attendance tracking shift.
                       </span>
                     </div>
                   </div>

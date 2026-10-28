@@ -1,5 +1,8 @@
-import { AlertCircle, CheckCircle2, Clock, Info, Send } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Info, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { orgSlugFromUser, readUser } from "../lib/auth";
+import { orgPath } from "../lib/paths";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -34,6 +37,7 @@ export default function OrgVoluntaryExitPage() {
 
   // Form state
   const [lastWorkingDay, setLastWorkingDay] = useState("");
+  const [noticeDays, setNoticeDays] = useState(30);
   const [formValues, setFormValues] = useState<Record<string, unknown>>({});
   const [fileValues, setFileValues] = useState<Record<string, File | null>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -62,7 +66,8 @@ export default function OrgVoluntaryExitPage() {
           ),
         ]);
         setNoticePreview(previewRes.data);
-        setLastWorkingDay(previewRes.data.earliestRelievingDate);
+        setNoticeDays(previewRes.data.applicableNoticeDays || 30);
+        setLastWorkingDay(new Date().toISOString().slice(0, 10));
         const empFields = (fieldsRes.data || []).filter(
           (f) => !f.isLocked && (f.visibility === "employee" || f.visibility === "both"),
         );
@@ -82,7 +87,7 @@ export default function OrgVoluntaryExitPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lastWorkingDay) {
-      showError("Please specify your proposed last working day.");
+      showError("Please choose the date you want to start serving notice.");
       return;
     }
 
@@ -131,7 +136,7 @@ export default function OrgVoluntaryExitPage() {
         {
           method: "POST",
           body: JSON.stringify({
-            lastWorkingDay,
+            noticeStartsOn: lastWorkingDay,
             values: Object.fromEntries(
               Object.entries(formValues).filter(
                 ([key]) => fields.find((field) => field.key === key)?.fieldType !== "file",
@@ -456,7 +461,10 @@ export default function OrgVoluntaryExitPage() {
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <h1>Submit Voluntary Exit</h1>
+        <Link to={orgPath(orgSlugFromUser(readUser()) || "", "profile")} className="profile-view-back">
+          <ArrowLeft size={15} /> Back to profile
+        </Link>
+        <h1>Notice period request</h1>
       </header>
 
       {noticePreview && (
@@ -497,13 +505,27 @@ export default function OrgVoluntaryExitPage() {
         </div>
 
         <div className="exit-form-field">
-          <FieldLabel required>Proposed Last Working Day</FieldLabel>
+          <FieldLabel required>Notice start date</FieldLabel>
           <input
             type="date"
             required
             value={lastWorkingDay}
             onChange={(e) => setLastWorkingDay(e.target.value)}
           />
+          {lastWorkingDay ? (
+            <p className="hint">
+              Your last working day will be{" "}
+              {formatDmy(
+                new Date(
+                  new Date(`${lastWorkingDay}T00:00:00.000Z`).getTime() +
+                    noticeDays * 24 * 60 * 60 * 1000,
+                )
+                  .toISOString()
+                  .slice(0, 10),
+              )}
+              .
+            </p>
+          ) : null}
         </div>
 
         {/* Dynamic Fields */}
@@ -667,9 +689,9 @@ export default function OrgVoluntaryExitPage() {
                     color: "var(--muted)",
                   }}
                 >
-                  Are you sure you want to submit your voluntary resignation with proposed last
-                  working day <strong>{formatDmy(lastWorkingDay)}</strong>? Once submitted, an exit
-                  case will be opened and forwarded to HR and management.
+                  Are you sure you want to start notice on{" "}
+                  <strong>{formatDmy(lastWorkingDay)}</strong>? Once submitted, the request is sent
+                  to HR.
                 </p>
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
                   <Button type="button" variant="ghost" onClick={() => setConfirmOpen(false)}>

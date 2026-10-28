@@ -199,7 +199,7 @@ export default function OrgEmployeeOffboard({
       {activeExitCase ? (
         <div className="profile-exit-card">
           <div className="profile-exit-card-header">
-            <h3 className="profile-exit-title">Exit Request &amp; Handover</h3>
+            <h3 className="profile-exit-title">Initiate Offboarding</h3>
             <p className="profile-exit-subtitle">
               Track the status of your exit request and complete pending handover activities.
             </p>
@@ -255,10 +255,9 @@ export default function OrgEmployeeOffboard({
       ) : (
         <div className="profile-exit-card profile-exit-initial-card">
           <div>
-            <h3 className="profile-exit-title">Resignation &amp; Exit</h3>
+            <h3 className="profile-exit-title">Initiate Offboarding</h3>
             <p className="profile-exit-subtitle">
-              Submit a voluntary resignation request, view your notice period policy, or track your
-              exit handover status.
+              Start offboarding for this employee, set the last working day, and track the handover.
             </p>
           </div>
           <Link
@@ -267,7 +266,7 @@ export default function OrgEmployeeOffboard({
             style={{ textDecoration: "none" }}
           >
             <Send size={15} />
-            Exit Request &amp; Handover
+            Initiate Offboarding
           </Link>
         </div>
       )}

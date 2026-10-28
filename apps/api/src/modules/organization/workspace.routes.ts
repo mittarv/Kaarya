@@ -5,6 +5,7 @@ import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.j
 import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
 import { notifyOrgAdmins } from "../notifications/in-app.js";
 import { notifyDocumentUploaded } from "../notifications/events/documents.js";
+import identityDocumentsRouter from "../employees/identity-documents.routes.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import {
   isEmployeeProfileComplete,
@@ -755,7 +756,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     maritalStatus: values.maritalStatus ?? null,
     personalEmail: values.personalEmail ?? null,
     bloodGroup: values.bloodGroup ?? null,
-    preferredName: values.preferredName ?? null,
+    ...(values.preferredName !== undefined ? { preferredName: values.preferredName } : {}),
     alternatePhone: values.alternatePhone ?? null,
     emergencyContactName: values.emergencyContactName,
     emergencyContactPhone: values.emergencyContactPhone,
@@ -799,7 +800,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     section === "identity"
       ? identityUpdate
       : section === "bank"
-        ? bankUpdate
+        ? { ...bankUpdate, ...statutoryUpdate }
         : section === "statutory"
           ? statutoryUpdate
           : personalUpdate;
@@ -885,16 +886,12 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       where: { membershipId: membership.id },
     });
     const userRow = await tx.user.findUnique({ where: { id: membership.userId } });
-    const requiredDocs = await tx.employeeDocument.findMany({
-      where: {
-        membershipId: membership.id,
-        documentType: { in: ["id_proof", "education_certificate"] },
-        verificationStatus: { not: "rejected" },
-      },
-      select: { documentType: true },
+    const identityCount = await tx.employeeIdentityDocument.count({
+      where: { membershipId: membership.id },
     });
-    const hasIdProof = requiredDocs.some((row) => row.documentType === "id_proof");
-    const hasEducation = requiredDocs.some((row) => row.documentType === "education_certificate");
+    const hasIdentity =
+      identityCount > 0 ||
+      Boolean(profileRow?.identityDocumentType?.trim() && profileRow?.governmentId?.trim());
     const profileComplete =
       membership.roleSlug === "org_admin" ||
       (isEmployeeProfileComplete({
@@ -908,8 +905,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         emergencyContactPhone: profileRow?.emergencyContactPhone,
       }) &&
         Boolean(profileRow?.taxIdentifier?.trim()) &&
-        hasIdProof &&
-        hasEducation);
+        hasIdentity);
     await tx.membership.update({
       where: { id: membership.id },
       data: { profileComplete },
@@ -1026,6 +1022,8 @@ const ownDocument = async (req: AuthedRequest, documentId: string) =>
         },
       })
     : null;
+
+workspaceRouter.use("/me/profile/identity-documents", identityDocumentsRouter);
 
 workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedRequest, res) => {
   if (rejectWithoutMembership(req, res)) return;

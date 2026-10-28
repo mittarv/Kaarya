@@ -84,6 +84,7 @@ import {
   type InviteDraft,
 } from "./provision.js";
 import employeeDocumentsRouter from "./employee-documents.routes.js";
+import identityDocumentsRouter from "./identity-documents.routes.js";
 import assignmentRouter from "../centers/assignment.routes.js";
 import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.routes.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
@@ -179,6 +180,9 @@ const updateSchema = z.object({
   employmentStatus: z.enum(["active", "on_leave", "exited"]).optional(),
   joinedOn: dateOnly,
   workLocation: optionalText,
+  workType: z.enum(["onsite", "offsite"]).optional().nullable(),
+  primaryWorkLocation: optionalText,
+  secondaryWorkLocation: optionalText,
   confirmedOn: dateOnly,
   dateOfBirth: dateOnly,
   gender: optionalText,
@@ -1458,6 +1462,7 @@ employeesRouter.get(
 );
 
 employeesRouter.use("/:userId/documents", employeeDocumentsRouter);
+employeesRouter.use("/:userId/identity-documents", identityDocumentsRouter);
 
 const offboardBodySchema = z.object({
   lastWorkingDay: z
@@ -2094,8 +2099,23 @@ employeesRouter.patch(
             joinedOn: nextIsEmployed ? nextJoinedOn : null,
             confirmedOn:
               parsed.data.confirmedOn === undefined ? undefined : toDate(parsed.data.confirmedOn),
+            workType: parsed.data.workType === undefined ? undefined : parsed.data.workType,
+            primaryWorkLocation:
+              parsed.data.primaryWorkLocation === undefined
+                ? parsed.data.workLocation === undefined
+                  ? undefined
+                  : parsed.data.workLocation
+                : parsed.data.primaryWorkLocation,
+            secondaryWorkLocation:
+              parsed.data.secondaryWorkLocation === undefined
+                ? undefined
+                : parsed.data.secondaryWorkLocation,
             workLocation:
-              parsed.data.workLocation === undefined ? undefined : parsed.data.workLocation,
+              parsed.data.primaryWorkLocation !== undefined
+                ? parsed.data.primaryWorkLocation
+                : parsed.data.workLocation === undefined
+                  ? undefined
+                  : parsed.data.workLocation,
           },
         });
         await tx.employeeProfile.upsert({
