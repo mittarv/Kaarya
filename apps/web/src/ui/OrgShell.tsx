@@ -697,9 +697,6 @@ export default function OrgShell({
             onClick={toggleSidebar}
           >
             <CollapseGlyph size={16} strokeWidth={2.3} />
-            <span className="workspace-collapse-label">
-              {sidebarCollapsed ? "Expand" : "Collapse"}
-            </span>
           </button>
         </div>
 

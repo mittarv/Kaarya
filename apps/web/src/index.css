@@ -6116,26 +6116,23 @@ input.auth-input-field:disabled {
 .workspace-collapse-btn {
   position: absolute;
   top: 50%;
-  right: 0.35rem;
-  transform: translateY(-50%);
+  right: -0.55rem;
+  transform: translate(50%, -50%);
   z-index: 6;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
-  width: auto;
-  height: 1.85rem;
+  width: 1.7rem;
+  height: 1.7rem;
   margin: 0;
-  padding: 0 0.6rem 0 0.4rem;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
   box-shadow: 0 1px 6px color-mix(in srgb, var(--navy) 14%, transparent);
   appearance: none;
-  color: var(--navy);
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1;
+  color: var(--muted);
+  line-height: 0;
   cursor: pointer;
   backface-visibility: hidden;
   transition:
@@ -6155,7 +6152,7 @@ input.auth-input-field:disabled {
   max-width: 100%;
   min-height: var(--workspace-chrome-height);
   height: auto;
-  padding: 0.7rem 6.4rem 0.7rem 0.35rem;
+  padding: 0.7rem 1.15rem 0.7rem 0.35rem;
   border-bottom: 1px solid color-mix(in srgb, var(--on-secondary, #fff) 18%, transparent);
   overflow: visible;
   transition:
@@ -6211,11 +6208,12 @@ input.auth-input-field:disabled {
 .workspace-brand-copy {
   display: grid;
   gap: 0.05rem;
+  flex: 1 1 auto;
   min-width: 0;
   width: auto;
   overflow: hidden;
   opacity: 1;
-  max-width: 13rem;
+  max-width: none;
   white-space: normal;
   transition:
     opacity 0.28s ease,
@@ -6239,8 +6237,8 @@ input.auth-input-field:disabled {
   color: var(--on-secondary, #fff);
   overflow: visible;
   white-space: normal;
-  word-break: normal;
-  overflow-wrap: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .workspace-brand-copy span {
@@ -6296,10 +6294,6 @@ input.auth-input-field:disabled {
 
 .workspace-nav-nest.is-open > .workspace-nav-children {
   display: grid;
-}
-
-.workspace-collapse-label {
-  display: inline;
 }
 
 .workspace-nav-children .workspace-nav-link {
@@ -6992,12 +6986,7 @@ button.workspace-user:hover {
     width: 1.4rem;
     height: 1.4rem;
     padding: 0;
-    gap: 0;
     transform: translate(50%, -50%);
-  }
-
-  .workspace.is-sidebar-collapsed .workspace-collapse-label {
-    display: none;
   }
 
   .workspace.is-sidebar-collapsed .workspace-collapse-btn svg {
