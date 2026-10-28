@@ -51019,7 +51019,7 @@ input[type="week"] {
   overflow: hidden;
 }
 .overview-onboarding-panel .overview-onboard-list:not(.is-measuring) {
-  justify-content: space-evenly;
+  justify-content: flex-start;
 }
 .overview-onboarding-panel .overview-onboard-list li {
   display: flex;
@@ -52024,7 +52024,7 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 
 .bolt-holiday-rows strong {
   color: var(--text);
-  font-size: 0.9rem;
+  font-size: 14px;
 }
 
 .bolt-holiday-rows time {
@@ -52061,22 +52061,30 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 .bolt-holiday-rows {
   display: flex;
   flex-direction: column;
-  justify-content: space-evenly;
+  justify-content: flex-start;
   gap: 0.25rem;
   padding-block: 0.25rem;
 }
 
 .bolt-holiday-rows > li {
-  flex: 1;
+  flex: 0 0 auto;
   padding: 0.55rem 0.4rem;
 }
 
+.bolt-holiday-rows > li.is-clipped {
+  display: none;
+}
+
+.bolt-holiday-rows.is-measuring > li.is-clipped {
+  display: grid;
+}
+
 .bolt-holiday-rows strong {
-  font-size: 0.95rem;
+  font-size: 14px;
 }
 
 .bolt-holiday-rows time {
-  font-size: 0.84rem;
+  font-size: 12px;
 }
 
 @media (max-width: 640px) {
