@@ -1564,7 +1564,7 @@ export default function OrgKnowledgePage({
               ? "Announcements"
               : tab === "acknowledgements"
                 ? "Policy Acknowledgement"
-                : "Entity Policies"}
+                : "Policies"}
           </h1>
           {isAdminView || surface === "announcements" ? (
             <p className="ep-subtitle">
