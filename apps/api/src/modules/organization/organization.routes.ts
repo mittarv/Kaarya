@@ -27,7 +27,7 @@ import {
   requireSuperadmin,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { getModuleCatalog, resolveEnabledModules } from "../registry.js";
+import { HRMS_MODULES, getModuleCatalog, resolveEnabledModules } from "../registry.js";
 import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { provisionInstanceDepartmentsForOrganization } from "../../lib/instance-departments.js";
 import { provisionInstanceStructureForOrganization } from "../../lib/instance-structure.js";
@@ -74,15 +74,18 @@ const updateOrgSchema = z
     logoUrl: z.string().nullable().optional(),
     holidayCalendarIds: z.array(z.string().min(1)).optional(),
     handbookPolicyIds: z.array(z.string().min(1)).optional(),
+    moduleIds: z.array(z.string()).optional(),
   })
   .refine(
     (data) =>
       data.name !== undefined ||
       data.logoUrl !== undefined ||
       data.holidayCalendarIds !== undefined ||
-      data.handbookPolicyIds !== undefined,
+      data.handbookPolicyIds !== undefined ||
+      data.moduleIds !== undefined,
     {
-      message: "Provide a name, logo, holiday calendars, and/or handbook policies.",
+      message:
+        "Provide a name, logo, holiday calendars, handbook policies, and/or enabled features.",
     },
   );
 
@@ -295,11 +298,14 @@ organizationRouter.post(
                 ? encryptSecret(parsed.data.googleClientSecret.trim())
                 : null,
             modules: {
-              create: modules.map((module) => ({
-                moduleId: module.id,
-                enabled: true,
-                employeeAccess: module.employeeDefault,
-              })),
+              create: HRMS_MODULES.map((module) => {
+                const isEnabled = module.core || modules.some((m) => m.id === module.id);
+                return {
+                  moduleId: module.id,
+                  enabled: isEnabled,
+                  employeeAccess: module.employeeDefault,
+                };
+              }),
             },
             logoUrl:
               parsed.data.logoUrl && !parsed.data.logoUrl.startsWith("data:")
@@ -605,6 +611,30 @@ organizationRouter.patch(
           }
         }
 
+        if (parsed.data.moduleIds !== undefined) {
+          const selectedSet = new Set(parsed.data.moduleIds);
+          for (const module of HRMS_MODULES) {
+            const isEnabled = module.core || selectedSet.has(module.id);
+            await tx.organizationModule.upsert({
+              where: {
+                organizationId_moduleId: {
+                  organizationId: existing.id,
+                  moduleId: module.id,
+                },
+              },
+              create: {
+                organizationId: existing.id,
+                moduleId: module.id,
+                enabled: isEnabled,
+                employeeAccess: module.employeeDefault,
+              },
+              update: {
+                enabled: isEnabled,
+              },
+            });
+          }
+        }
+
         let resolvedLogoUrl = parsed.data.logoUrl;
         if (resolvedLogoUrl && resolvedLogoUrl.startsWith("data:")) {
           try {
@@ -628,7 +658,7 @@ organizationRouter.patch(
               : {}),
             ...(parsed.data.logoUrl !== undefined ? { logoUrl: resolvedLogoUrl } : {}),
           },
-          include: orgAttachmentInclude,
+          include: { ...orgAttachmentInclude, modules: true },
         });
       });
 
@@ -636,6 +666,7 @@ organizationRouter.patch(
       res.json({
         success: true,
         message:
+          parsed.data.moduleIds !== undefined ||
           parsed.data.holidayCalendarIds !== undefined ||
           parsed.data.handbookPolicyIds !== undefined ||
           parsed.data.logoUrl !== undefined

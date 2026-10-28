@@ -10,6 +10,7 @@ import { readLogoFile } from "../../lib/org";
 import { type EntityAdmin } from "../admin/utils";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
+import EntityModulesSelector from "./EntityModulesSelector";
 
 const emptyAuth = (): AuthMethodValue => ({
   googleLoginEnabled: false,
@@ -215,6 +216,15 @@ export default function OnboardOrgModal({
             <HolidayCalendarMultiSelect
               selectedIds={form.holidayCalendarIds}
               onChange={(holidayCalendarIds) => setForm({ ...form, holidayCalendarIds })}
+            />
+          </section>
+
+          <section className="onboard-section onboard-section-wide">
+            <EntityModulesSelector
+              modules={modules}
+              selectedIds={form.moduleIds}
+              onChange={(moduleIds) => setForm({ ...form, moduleIds })}
+              disabled={saving}
             />
           </section>
 

@@ -32,6 +32,7 @@ import {
   isLeadershipPicker,
   rewardsModuleEnabled,
 } from "../lib/rewards-access";
+import { isModuleEnabled } from "../lib/module-access";
 import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
@@ -280,6 +281,28 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   const payrollOn = payrollModuleEnabled(workspace.modules);
+  const rewardsOn = rewardsModuleEnabled(workspace.modules);
+  const accessOn = isModuleEnabled(workspace.modules, "access");
+  const attendanceOn = isModuleEnabled(workspace.modules, "attendance");
+  const leaveOn = isModuleEnabled(workspace.modules, "leave");
+  const knowledgeOn = isModuleEnabled(workspace.modules, "knowledge");
+  const employeesOn = isModuleEnabled(workspace.modules, "employees");
+
+  if (section === "access" && !accessOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "time-leave" && !attendanceOn && !leaveOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "leave" && !leaveOn && !attendanceOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "knowledge" && !knowledgeOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "people" && !employeesOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (section === "payroll-runs" && !(payrollOn && hasPayrollAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -292,7 +315,6 @@ export default function OrgHomePage() {
   ) {
     return <Navigate to={navTo("")} replace />;
   }
-  const rewardsOn = rewardsModuleEnabled(workspace.modules);
   if (section === "rewards" && !(rewardsOn && canParticipateInRewards(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -301,7 +323,7 @@ export default function OrgHomePage() {
   }
   const canOpenApprovals =
     can(permissions, "leave.approve") || can(permissions, "attendance.approve");
-  if (section === "approvals" && !canOpenApprovals) {
+  if (section === "approvals" && (!canOpenApprovals || (!attendanceOn && !leaveOn))) {
     return <Navigate to={navTo("")} replace />;
   }
   if (
@@ -372,6 +394,7 @@ export default function OrgHomePage() {
       isEmployed={workspace.isEmployed !== false}
       rewardsEnabled={rewardsOn}
       payrollEnabled={payrollOn}
+      modules={workspace.modules}
       orgBase={navTo("")}
       profilePath={
         membership?.accessMode === "organization_superadmin" ? undefined : navTo("profile")

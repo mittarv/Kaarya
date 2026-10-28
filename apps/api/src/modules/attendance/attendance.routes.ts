@@ -11,6 +11,7 @@ import {
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import * as attendanceService from "./attendance.service.js";
 import {
   serializeAttendanceRecord,
@@ -28,6 +29,7 @@ import {
 } from "./attendance.validation.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("attendance"));
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
