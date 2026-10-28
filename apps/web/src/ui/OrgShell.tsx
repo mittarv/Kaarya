@@ -463,7 +463,7 @@ export default function OrgShell({
         end={item.end}
         title={item.name}
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
-          onClick={(event) => {
+        onClick={(event) => {
           if (groupId) setNavFocus(groupId);
           setOpenGroups({});
           setHoverGroup(null);
