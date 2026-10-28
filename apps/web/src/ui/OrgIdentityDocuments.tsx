@@ -111,8 +111,8 @@ export default function OrgIdentityDocuments({
   };
 
   return (
-    <div className="employee-edit-grid">
-      <div className="is-wide">
+    <div className="identity-documents">
+      <div>
         <h3>Identity documents</h3>
         <p className="hint">
           Select the document type, enter its details, and upload the file. You can add more than
@@ -121,14 +121,14 @@ export default function OrgIdentityDocuments({
       </div>
       {loading ? <p className="hint">Loading identity documents…</p> : null}
       {rows.map((row) => (
-        <div key={row.id} className="is-wide profile-read-grid-inner">
-          <p>
+        <div key={row.id} className="identity-documents-row">
+          <div>
             <strong>{row.documentTypeLabel}</strong>
-          </p>
-          <p>Number · {row.documentNumber || "Not provided"}</p>
-          <p>Issuing country · {row.issuingCountry || "Not provided"}</p>
-          <p>Expiry · {row.expiresOn || "Not provided"}</p>
-          <p>File · {row.file?.fileName || "Not uploaded"}</p>
+            <p>Number · {row.documentNumber || "Not provided"}</p>
+            <p>Issuing country · {row.issuingCountry || "Not provided"}</p>
+            <p>Expiry · {row.expiresOn || "Not provided"}</p>
+            <p>File · {row.file?.fileName || "Not uploaded"}</p>
+          </div>
           {canEdit ? (
             <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
               <Trash2 size={14} /> Remove
@@ -138,7 +138,7 @@ export default function OrgIdentityDocuments({
       ))}
       {!loading && rows.length === 0 ? <p className="hint">No identity documents yet.</p> : null}
       {canEdit ? (
-        <>
+        <div className="identity-documents-form">
           <label>
             Document type
             <Select
@@ -169,7 +169,7 @@ export default function OrgIdentityDocuments({
               onChange={(event) => setExpiresOn(event.target.value)}
             />
           </label>
-          <div className="is-wide">
+          <div className="identity-documents-upload">
             <FilePicker
               accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
               file={file}
@@ -177,12 +177,12 @@ export default function OrgIdentityDocuments({
               label="Upload identity document"
             />
           </div>
-          <div>
+          <div className="identity-documents-actions">
             <Button type="button" onClick={() => void add()} disabled={saving}>
               {saving ? "Saving…" : "Add identity document"}
             </Button>
           </div>
-        </>
+        </div>
       ) : null}
     </div>
   );

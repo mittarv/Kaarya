@@ -1833,14 +1833,16 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 </div>
               )}
             </SettingsFold>
-              <OrgNamedDocuments
-                endpoint={`/api/org/employees/${person.id}/documents`}
-                canEdit={canEdit && !pending}
-                documentType="bank_statutory"
-                includeTypes={["bank_statutory", "tax_form"]}
-                title="Related documents"
-                hint="Add bank or social security documents with a name and a file."
-              />
+              <section className="named-documents-panel">
+                <OrgNamedDocuments
+                  endpoint={`/api/org/employees/${person.id}/documents`}
+                  canEdit={canEdit && !pending}
+                  documentType="bank_statutory"
+                  includeTypes={["bank_statutory", "tax_form"]}
+                  title="Related documents"
+                  hint="Add bank or social security documents with a name and a file."
+                />
+              </section>
             </SettingsFold>
 
             {sensitivityPolicies.some((row) => row.custom) ? (

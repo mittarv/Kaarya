@@ -42,7 +42,9 @@ export default function OrgNamedDocuments({
       const rows = body.data || [];
       setDocuments(
         rows.filter((row) =>
-          includeTypes ? includeTypes.includes(row.documentType) : !HIDDEN_TYPES.has(row.documentType),
+          includeTypes
+            ? includeTypes.includes(row.documentType)
+            : !HIDDEN_TYPES.has(row.documentType),
         ),
       );
     } catch (error) {
@@ -94,16 +96,18 @@ export default function OrgNamedDocuments({
   };
 
   return (
-    <div className="employee-edit-grid">
-      <div className="is-wide">
+    <div className="named-documents">
+      <div>
         <h3>{title}</h3>
         <p className="hint">{hint}</p>
       </div>
       {loading ? <p className="hint">Loading documents…</p> : null}
       {documents.map((row) => (
-        <div key={row.id} className="profile-exit-meta-cell is-wide">
-          <span className="profile-exit-meta-label">{row.title}</span>
-          <span className="profile-exit-meta-value">{row.fileName}</span>
+        <div key={row.id} className="named-documents-row">
+          <span className="named-documents-row-copy">
+            <strong>{row.title}</strong>
+            <span>{row.fileName}</span>
+          </span>
           {canEdit ? (
             <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
               <Trash2 size={14} /> Remove
@@ -113,12 +117,18 @@ export default function OrgNamedDocuments({
       ))}
       {!loading && documents.length === 0 ? <p className="hint">No documents yet.</p> : null}
       {canEdit ? (
-        <>
-          <label>
+        <div className="named-documents-form">
+          <label className="named-documents-field">
             Document name
-            <input value={name} onChange={(event) => setName(event.target.value)} maxLength={191} />
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={191}
+              placeholder="Enter document name"
+            />
           </label>
-          <div>
+          <div className="named-documents-field">
+            <span>File</span>
             <FilePicker
               accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
               file={file}
@@ -126,12 +136,12 @@ export default function OrgNamedDocuments({
               label="Upload file"
             />
           </div>
-          <div>
+          <div className="named-documents-actions">
             <Button type="button" onClick={() => void upload()} disabled={uploading}>
               <Upload size={14} /> {uploading ? "Uploading…" : "Add document"}
             </Button>
           </div>
-        </>
+        </div>
       ) : null}
     </div>
   );
