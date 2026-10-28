@@ -4,9 +4,11 @@ import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
   deleteEmployeeDocumentFile,
   documentTypeHasExpiry,
+  documentTypeKeys,
   isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
+  replaceEmployeeDocumentFile,
   saveEmployeeDocument,
   serializeEmployeeDocument,
   supersedeEmployeeDocument,
@@ -32,9 +34,12 @@ const router = Router({ mergeParams: true });
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
-const loadMembership = async (organizationId: string, userId: string) =>
+const loadMembership = async (organizationId: string, idOrUserId: string) =>
   prisma.membership.findFirst({
-    where: { organizationId, userId },
+    where: {
+      organizationId,
+      OR: [{ userId: idOrUserId }, { id: idOrUserId }],
+    },
     select: {
       id: true,
       userId: true,
@@ -243,11 +248,25 @@ router.get(
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
-    const buffer = await readEmployeeDocumentFile({
-      organizationId: req.organizationId!,
-      membershipId: row.membershipId,
-      storageKey: row.storageKey,
-    });
+    let buffer: Buffer;
+    try {
+      buffer = await readEmployeeDocumentFile({
+        organizationId: req.organizationId!,
+        membershipId: row.membershipId,
+        storageKey: row.storageKey,
+      });
+    } catch (err: unknown) {
+      const errorObj = err as { name?: string; code?: string; $fault?: string };
+      if (
+        errorObj?.name === "NoSuchKey" ||
+        errorObj?.code === "ENOENT" ||
+        errorObj?.$fault === "client"
+      ) {
+        res.status(404).json({ success: false, message: "Document file not found on storage." });
+        return;
+      }
+      throw err;
+    }
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
@@ -363,6 +382,300 @@ router.post(
   },
 );
 
+router.post(
+  "/:documentId/replace",
+  requireAuth,
+  requireAnyPermission("documents.upload", "people.edit"),
+  parseDocumentUpload,
+  async (req: DocumentUploadRequest & AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "documents.upload", "people.edit");
+    if (!membership) {
+      return;
+    }
+    const row = await prisma.employeeDocument.findFirst({
+      where: {
+        id: paramId(req.params.documentId),
+        organizationId: req.organizationId,
+        membershipId: membership.id,
+      },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const canManageAll = (req.permissions || []).includes("people.edit");
+    if (!canManageAll && row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only edit documents you uploaded.",
+      });
+      return;
+    }
+    const upload = req.documentUpload;
+    if (!upload) {
+      res.status(400).json({ success: false, message: "Choose a document file." });
+      return;
+    }
+    const meta = normalizeDocumentMeta({
+      documentType: upload.documentType || row.documentType,
+      title: upload.title || row.title,
+    });
+    if (!meta.ok) {
+      res.status(400).json({ success: false, message: meta.message });
+      return;
+    }
+    const needsExpiry = documentTypeHasExpiry(meta.documentType);
+    if (needsExpiry && !upload.expiresOn) {
+      res
+        .status(400)
+        .json({ success: false, message: "Expiry date is required for this document type." });
+      return;
+    }
+    if (upload.expiresOn && !/^\d{4}-\d{2}-\d{2}$/.test(upload.expiresOn)) {
+      res.status(400).json({ success: false, message: "Enter a valid expiry date." });
+      return;
+    }
+    const expiresOn =
+      needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
+    const isOwner = membership.userId === req.user!.id;
+    const selfUpload = !(req.permissions || []).includes("people.edit") || isOwner;
+    const verificationStatus = selfUpload
+      ? "pending"
+      : upload.verificationStatus || row.verificationStatus;
+
+    try {
+      const updated = await replaceEmployeeDocumentFile({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        documentId: row.id,
+        documentType: meta.documentType,
+        title: meta.title,
+        fileName: upload.fileName,
+        mimeType: upload.mime,
+        buffer: upload.buffer,
+        expiresOn,
+        verificationStatus,
+      });
+
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "UPDATE",
+        entityType: "employee_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `Replaced file for document ${meta.title}.`,
+        metadata: {
+          membershipId: membership.id,
+          documentType: meta.documentType,
+          title: meta.title,
+          fileName: updated.fileName,
+        },
+      });
+
+      if (selfUpload) {
+        await notifyDocumentUploaded(updated, {
+          membershipId: membership.id,
+          name: actorDisplayName(req.user!),
+        });
+      }
+
+      res.json({
+        success: true,
+        message: "Document replaced.",
+        data: serializeEmployeeDocument(updated),
+      });
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not replace document.",
+      });
+    }
+  },
+);
+
+router.patch(
+  "/:documentId",
+  requireAuth,
+  requireAnyPermission("documents.upload", "people.edit"),
+  async (req: AuthedRequest, res) => {
+    const membership = await ensureDocumentAccess(req, res, "documents.upload", "people.edit");
+    if (!membership) {
+      return;
+    }
+    const row = await prisma.employeeDocument.findFirst({
+      where: {
+        id: paramId(req.params.documentId),
+        organizationId: req.organizationId,
+        membershipId: membership.id,
+      },
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const canManageAll = (req.permissions || []).includes("people.edit");
+    if (!canManageAll && row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only edit documents you uploaded.",
+      });
+      return;
+    }
+
+    const hasTitle = req.body?.title !== undefined;
+    const hasDocType = req.body?.documentType !== undefined;
+    const hasExpiry = req.body?.expiresOn !== undefined;
+
+    if (!hasTitle && !hasDocType && !hasExpiry) {
+      res.json({
+        success: true,
+        message: "Document updated.",
+        data: serializeEmployeeDocument(row),
+      });
+      return;
+    }
+
+    let newTitle: string | undefined;
+    if (hasTitle) {
+      if (typeof req.body.title !== "string") {
+        res
+          .status(400)
+          .json({ success: false, message: "Document name must be at least 2 characters." });
+        return;
+      }
+      const trimmed = req.body.title.trim();
+      if (trimmed.length < 2) {
+        res
+          .status(400)
+          .json({ success: false, message: "Document name must be at least 2 characters." });
+        return;
+      }
+      if (trimmed.length > 191) {
+        res.status(400).json({ success: false, message: "Document name is too long." });
+        return;
+      }
+      newTitle = trimmed;
+    }
+
+    let newDocType: string | undefined;
+    if (hasDocType) {
+      if (typeof req.body.documentType !== "string") {
+        res.status(400).json({ success: false, message: "Select a valid document type." });
+        return;
+      }
+      const trimmed = req.body.documentType.trim();
+      if (!documentTypeKeys.has(trimmed)) {
+        res.status(400).json({ success: false, message: "Select a valid document type." });
+        return;
+      }
+      newDocType = trimmed;
+    }
+
+    const effectiveDocType = newDocType ?? row.documentType;
+    const needsExpiry = documentTypeHasExpiry(effectiveDocType);
+
+    let newExpiresOn: Date | null | undefined;
+    if (hasExpiry) {
+      const raw = req.body.expiresOn;
+      if (raw === null || raw === "") {
+        if (needsExpiry) {
+          res.status(400).json({
+            success: false,
+            message: "Expiry date is required for this document type.",
+          });
+          return;
+        }
+        newExpiresOn = null;
+      } else if (typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+        const parsed = new Date(`${raw.trim()}T00:00:00.000Z`);
+        if (Number.isNaN(parsed.getTime())) {
+          res.status(400).json({ success: false, message: "Enter a valid expiry date." });
+          return;
+        }
+        newExpiresOn = parsed;
+      } else {
+        res.status(400).json({ success: false, message: "Enter a valid expiry date." });
+        return;
+      }
+    } else if (hasDocType) {
+      if (needsExpiry && !row.expiresOn) {
+        res.status(400).json({
+          success: false,
+          message: "Expiry date is required for this document type.",
+        });
+        return;
+      }
+      if (!needsExpiry && row.expiresOn) {
+        newExpiresOn = null;
+      }
+    }
+
+    const isOwner = membership.userId === req.user!.id;
+    const selfEdit = !canManageAll || isOwner;
+    const reentersReview =
+      selfEdit && (row.verificationStatus === "verified" || row.verificationStatus === "rejected");
+
+    const data: {
+      title?: string;
+      documentType?: string;
+      expiresOn?: Date | null;
+      verificationStatus?: string;
+      rejectionReason?: string | null;
+    } = {};
+    if (newTitle !== undefined) data.title = newTitle;
+    if (newDocType !== undefined) data.documentType = newDocType;
+    if (newExpiresOn !== undefined) data.expiresOn = newExpiresOn;
+    if (reentersReview) {
+      data.verificationStatus = "pending";
+      data.rejectionReason = null;
+    }
+
+    const updated = await prisma.employeeDocument.update({
+      where: { id: row.id },
+      data,
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+    });
+
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "UPDATE",
+      entityType: "employee_document",
+      entityId: row.id,
+      feature: "employee_records",
+      description: `Updated document ${updated.title}.`,
+      metadata: {
+        membershipId: row.membershipId,
+        title: updated.title,
+        documentType: updated.documentType,
+        fileName: updated.fileName,
+        verificationStatus: updated.verificationStatus,
+      },
+    });
+
+    if (reentersReview) {
+      await notifyDocumentUploaded(updated, {
+        membershipId: membership.id,
+        name: actorDisplayName(req.user!),
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Document updated.",
+      data: serializeEmployeeDocument(updated),
+    });
+  },
+);
+
 router.delete(
   "/:documentId",
   requireAuth,
@@ -381,6 +694,14 @@ router.delete(
     });
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
+      return;
+    }
+    const canManageAll = (req.permissions || []).includes("people.edit");
+    if (!canManageAll && row.uploadedByUserId !== req.user!.id) {
+      res.status(403).json({
+        success: false,
+        message: "You can only delete documents you uploaded.",
+      });
       return;
     }
     await deleteEmployeeDocumentFile({
