@@ -1,8 +1,7 @@
 import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
-  ArrowLeft,
   Check,
   ChevronDown,
   ChevronRight,
@@ -17,7 +16,6 @@ import {
   PencilLine,
   RotateCcw,
   Send,
-  ShieldCheck,
   Trash2,
   UserRound,
   UsersRound,
@@ -40,7 +38,6 @@ import {
   EMPLOYMENT_STATUS_LABELS,
   fullName,
   GENDER_LABELS,
-  IDENTITY_DOCUMENT_OPTIONS,
   identityExpiryRule,
   VERIFICATION_STATUS_OPTIONS,
 } from "../lib/profile-display";
@@ -266,9 +263,6 @@ export default function OrgProfilePage({
   const [photoRemoved, setPhotoRemoved] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
-  const onDocumentsChange = useCallback((docs: EmployeeDocument[]) => {
-    setMeta((current) => (current ? { ...current, documents: docs } : current));
-  }, []);
   const user = readUser();
   const slug = orgSlugFromUser(user);
   const orgName = user?.memberships?.[0]?.organization.name;
@@ -693,7 +687,6 @@ export default function OrgProfilePage({
   ]
     .filter(Boolean)
     .join(", ");
-  const identityType = optionLabel(meta.profile.identityDocumentType, IDENTITY_DOCUMENT_OPTIONS);
   const countryName =
     findCountryOption(countries, meta.profile.country)?.name ||
     displayValue(meta.profile.country === "IN" ? "India" : meta.profile.country);
@@ -881,8 +874,6 @@ export default function OrgProfilePage({
   const completedSections = profileSections.filter((section) => section.isComplete).length;
   const remainingSections = Math.max(profileSections.length - completedSections, 0);
   const profileCompletionPercent = Math.round((completedSections / profileSections.length) * 100);
-  const identityExpiry = identityExpiryRule(form.identityDocumentType);
-  const identityExpiryDisabled = identityExpiry === "none";
 
   return (
     <div className="org-stack profile-page">
