@@ -160,6 +160,7 @@ export default function OrgMyPayslipsPage() {
                 <th className="num">Net pay</th>
                 <th>Published</th>
                 <th aria-label="Actions" />
+                <th aria-label="Open payslip" />
               </tr>
             </thead>
             <tbody>
@@ -185,6 +186,8 @@ export default function OrgMyPayslipsPage() {
                     >
                       <Download size={16} />
                     </button>
+                  </td>
+                  <td className="payrun-chevron">
                     {openingId === row.id ? (
                       <span className="payrun-spinner" aria-label="Opening" />
                     ) : (

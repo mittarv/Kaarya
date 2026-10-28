@@ -230,6 +230,8 @@ export default function OrgMyAttendancePage({
     return { year: n.getFullYear(), month: n.getMonth() };
   });
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [calTip, setCalTip] = useState<{ text: string; left: number } | null>(null);
+  const calLaneRef = useRef<HTMLDivElement>(null);
   const [filters, setFilters] = useState<{
     from: string;
     to: string;
@@ -806,6 +808,7 @@ export default function OrgMyAttendancePage({
                       const n = new Date();
                       setCalMonth({ year: n.getFullYear(), month: n.getMonth() });
                       setSelectedDay(todayKey);
+                      setCalTip(null);
                     }}
                   >
                     <RotateCcw size={14} aria-hidden />
@@ -815,12 +818,13 @@ export default function OrgMyAttendancePage({
                     type="button"
                     className="att-cal-nav-btn"
                     aria-label="Previous month"
-                    onClick={() =>
+                    onClick={() => {
+                      setCalTip(null);
                       setCalMonth((c) => {
                         const d = new Date(c.year, c.month - 1, 1);
                         return { year: d.getFullYear(), month: d.getMonth() };
-                      })
-                    }
+                      });
+                    }}
                   >
                     <ChevronLeft size={16} aria-hidden />
                   </button>
@@ -828,22 +832,35 @@ export default function OrgMyAttendancePage({
                     type="button"
                     className="att-cal-nav-btn"
                     aria-label="Next month"
-                    onClick={() =>
+                    onClick={() => {
+                      setCalTip(null);
                       setCalMonth((c) => {
                         const d = new Date(c.year, c.month + 1, 1);
                         return { year: d.getFullYear(), month: d.getMonth() };
-                      })
-                    }
+                      });
+                    }}
                   >
                     <ChevronRight size={16} aria-hidden />
                   </button>
                 </div>
               </div>
 
-              <div className="att-cal-grid-new">
+              <div className="att-cal-tip-lane" ref={calLaneRef}>
+                {calTip ? (
+                  <div className="att-cal-tip is-open" style={{ left: calTip.left }} role="tooltip">
+                    {calTip.text}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="att-cal-grid-new" onMouseLeave={() => setCalTip(null)}>
                 {/* Weekday column headers */}
                 {["S", "M", "T", "W", "T", "F", "S"].map((dow, idx) => (
-                  <div key={`dow-${idx}`} className="att-cal-dow">
+                  <div
+                    key={`dow-${idx}`}
+                    className="att-cal-dow"
+                    onMouseEnter={() => setCalTip(null)}
+                  >
                     {dow}
                   </div>
                 ))}
@@ -852,7 +869,11 @@ export default function OrgMyAttendancePage({
                 {Array.from({ length: firstWeekday }).map((_, i) => {
                   const dayNum = prevMonthDaysCount - firstWeekday + 1 + i;
                   return (
-                    <div key={`prev-${dayNum}`} className="att-cal-cell is-other-month">
+                    <div
+                      key={`prev-${dayNum}`}
+                      className="att-cal-cell is-other-month"
+                      onMouseEnter={() => setCalTip(null)}
+                    >
                       <span>{dayNum}</span>
                     </div>
                   );
@@ -870,6 +891,13 @@ export default function OrgMyAttendancePage({
                   const isToday = iso === todayKey;
                   const selected = iso === selectedDay;
 
+                  const tipText = facts.events
+                    .map((event) =>
+                      event.value && event.value !== event.label
+                        ? `${event.label}: ${event.value}`
+                        : event.value || event.label,
+                    )
+                    .join(" · ");
                   return (
                     <button
                       key={iso}
@@ -877,18 +905,26 @@ export default function OrgMyAttendancePage({
                       className={`att-cal-cell${facts.mark ? ` ${facts.mark}` : ""}${isToday ? " is-today" : ""}${selected ? " is-selected" : ""}`}
                       aria-pressed={selected}
                       onClick={() => setSelectedDay(iso)}
+                      onMouseEnter={(event) => {
+                        if (!tipText || !calLaneRef.current) {
+                          setCalTip(null);
+                          return;
+                        }
+                        const lane = calLaneRef.current.getBoundingClientRect();
+                        const cell = event.currentTarget.getBoundingClientRect();
+                        const center = cell.left + cell.width / 2 - lane.left;
+                        const half = Math.min(
+                          lane.width / 2 - 8,
+                          Math.max(48, tipText.length * 3.6),
+                        );
+                        const left = Math.min(
+                          Math.max(center, half),
+                          Math.max(half, lane.width - half),
+                        );
+                        setCalTip({ text: tipText, left });
+                      }}
                     >
                       <span className="att-cal-num">{day}</span>
-                      {facts.events.length ? (
-                        <span className="att-cal-tip">
-                          {facts.events.map((event) => (
-                            <span className="att-cal-tip-row" key={event.label}>
-                              <span>{event.label}</span>
-                              <strong>{event.value}</strong>
-                            </span>
-                          ))}
-                        </span>
-                      ) : null}
                     </button>
                   );
                 })}
@@ -897,7 +933,11 @@ export default function OrgMyAttendancePage({
                 {Array.from({
                   length: (7 - ((firstWeekday + daysInMonth) % 7)) % 7,
                 }).map((_, i) => (
-                  <div key={`next-${i + 1}`} className="att-cal-cell is-other-month">
+                  <div
+                    key={`next-${i + 1}`}
+                    className="att-cal-cell is-other-month"
+                    onMouseEnter={() => setCalTip(null)}
+                  >
                     <span>{i + 1}</span>
                   </div>
                 ))}
@@ -1177,6 +1217,7 @@ export default function OrgMyAttendancePage({
               combined
               initialApplyOpen={applyOpen}
               onClearInitialApply={() => setApplyOpen(false)}
+              onChanged={() => loadCalendar()}
             />
           ) : null}
         </div>

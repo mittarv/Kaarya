@@ -60,10 +60,14 @@ export default function RecordLeaveModal({
   open,
   onClose,
   onRecorded,
+  initialMembershipId = "",
+  initialDate = "",
 }: {
   open: boolean;
   onClose: () => void;
   onRecorded?: () => void;
+  initialMembershipId?: string;
+  initialDate?: string;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [form, setForm] = useState<RecordForm>(emptyForm);
@@ -74,7 +78,12 @@ export default function RecordLeaveModal({
 
   useEffect(() => {
     if (!open) return;
-    setForm(emptyForm());
+    setForm({
+      ...emptyForm(),
+      membershipId: initialMembershipId,
+      startDate: initialDate,
+      endDate: initialDate,
+    });
     setBalances(null);
     let cancelled = false;
     void Promise.all([
@@ -94,7 +103,7 @@ export default function RecordLeaveModal({
     return () => {
       cancelled = true;
     };
-  }, [open, showError]);
+  }, [open, initialMembershipId, initialDate, showError]);
 
   useEffect(() => {
     if (!form.membershipId) {

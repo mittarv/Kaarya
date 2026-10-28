@@ -1,5 +1,5 @@
 import type { Response } from "express";
-import { loadFieldPolicies } from "../../lib/field-sensitivity.js";
+import { loadFieldPolicies, seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { amountInWords } from "./amount-in-words.js";
 import { renderPayslipPdf } from "./payslip-pdf.js";
@@ -50,21 +50,32 @@ const detailInclude = {
  */
 export const loadPayslipDetail = async (
   where: Prisma.PayslipWhereInput,
-  viewer: { organizationId: string; self: boolean; reveal: boolean },
+  viewer: {
+    organizationId: string;
+    self: boolean;
+    reveal: boolean;
+    membershipRole?: string | null;
+    platformEntityAccess?: boolean;
+  },
 ) => {
   const row = await prisma.payslip.findFirst({
     where: { ...where, entityId: viewer.organizationId },
     include: detailInclude,
   });
   if (!row) return null;
-  const policies = viewer.self ? [] : await loadFieldPolicies(viewer.organizationId);
+  const plain = seesSensitiveValuesPlain({
+    membershipRole: viewer.membershipRole,
+    platformEntityAccess: viewer.platformEntityAccess,
+  });
+  const reveal = viewer.self || viewer.reveal || plain;
+  const policies = reveal ? [] : await loadFieldPolicies(viewer.organizationId);
   // Finalized and published payslips read what was frozen then; drafts and older
   // payslips without a snapshot read the live profile and company.
   const frozen = payslipFrozen(row.employee);
   const detail = serializePayslipDetail(row, {
     identity: payslipIdentity(frozen?.identity ?? row.membership.profile, {
       policies,
-      reveal: viewer.self || viewer.reveal,
+      reveal,
     }),
     company: frozen?.company ?? payslipCompany(row.entity),
   });

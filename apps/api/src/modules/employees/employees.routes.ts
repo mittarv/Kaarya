@@ -48,6 +48,8 @@ import {
   loadCustomFieldValues,
   loadFieldPolicies,
   readFieldValue,
+  seesSensitiveValuesPlain,
+  type ResolvedFieldPolicy,
 } from "../../lib/field-sensitivity.js";
 import {
   activeEmploymentFilter,
@@ -93,6 +95,22 @@ import { emptyProfile, memberInclude, serializeMember } from "./serialize-member
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 
 const employeesRouter = Router();
+
+/** Sensitivity policies to apply, or none when this viewer may see the subject in full. */
+const sensitivityForViewer = (
+  req: AuthedRequest,
+  subjectUserId: string,
+  policies: ResolvedFieldPolicy[],
+) =>
+  seesSensitiveValuesPlain({
+    viewerUserId: req.user?.id,
+    subjectUserId,
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  })
+    ? undefined
+    : { policies };
+
 employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
@@ -400,6 +418,10 @@ employeesRouter.get(
     );
     const scopeFilter = await directoryScopeFilter(req.organizationId!, directoryScope, viewer);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
+    const directoryPlain = seesSensitiveValuesPlain({
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+    });
     const operatorExclusion = orgAdminExclusion();
 
     const where: Prisma.MembershipWhereInput = scopeFilter
@@ -410,7 +432,9 @@ employeesRouter.get(
     Object.assign(where, rosterMembershipFilter(roster, employmentStatus));
     if (employmentType && roster !== "onboarding") where.employmentType = employmentType;
     if (membershipId && roster !== "onboarding") where.id = membershipId;
-    const searchFilter = membershipSearchFilter(search, { includePhone: canRevealSensitive });
+    const searchFilter = membershipSearchFilter(search, {
+      includePhone: canRevealSensitive || directoryPlain,
+    });
     if (searchFilter) {
       const currentAnd = where.AND;
       const andList = Array.isArray(currentAnd) ? currentAnd : currentAnd ? [currentAnd] : [];
@@ -568,7 +592,15 @@ employeesRouter.get(
               documentsCount: membership._count?.documents ?? 0,
             }),
           };
-          const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
+          const plain = seesSensitiveValuesPlain({
+            viewerUserId: req.user?.id,
+            subjectUserId: membership.user.id,
+            membershipRole: req.membershipRole,
+            platformEntityAccess: req.platformEntityAccessActive,
+          });
+          const maskedFields = plain
+            ? []
+            : applyFieldMasking(row as Record<string, unknown>, policies);
           return { ...row, maskedFields };
         }),
         pendingInvites,
@@ -1679,7 +1711,7 @@ employeesRouter.post(
         },
         modules,
         departmentTools,
-        { policies },
+        sensitivityForViewer(req, membership.userId, policies),
         customFields,
       ),
     });
@@ -1716,21 +1748,6 @@ employeesRouter.post(
     const policies = await loadFieldPolicies(req.organizationId!);
     const policy = policies.find((row) => row.key === parsed.data.fieldKey);
     if (!policy?.sensitive) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "REVEAL_DENIED",
-        entityType: "employee_field",
-        entityId: `${membership.id}:${parsed.data.fieldKey}`,
-        feature: "employee_records",
-        description: `Reveal denied for ${parsed.data.fieldKey} (not sensitive).`,
-        metadata: {
-          membershipId: membership.id,
-          fieldKey: parsed.data.fieldKey,
-          reason: parsed.data.reason?.trim() ?? null,
-        },
-      });
       res.status(400).json({ success: false, message: "That field is not marked sensitive." });
       return;
     }
@@ -1748,22 +1765,6 @@ employeesRouter.post(
       customFields,
     ) as Record<string, unknown>;
     const value = readFieldValue(record, parsed.data.fieldKey);
-
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "REVEAL",
-      entityType: "employee_field",
-      entityId: `${membership.id}:${parsed.data.fieldKey}`,
-      feature: "employee_records",
-      description: `Revealed sensitive field ${parsed.data.fieldKey}.`,
-      metadata: {
-        membershipId: membership.id,
-        fieldKey: parsed.data.fieldKey,
-        reason: parsed.data.reason?.trim() ?? null,
-      },
-    });
 
     res.json({
       success: true,
@@ -1851,10 +1852,23 @@ employeesRouter.get(
         loadCurrentLegalEntity(req.organizationId!, membership.id),
       ]);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
+    const plain = seesSensitiveValuesPlain({
+      viewerUserId: req.user?.id,
+      subjectUserId: membership.userId,
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+    });
     res.json({
       success: true,
       data: {
-        ...serializeMember(membership, modules, departmentTools, { policies }, customFields),
+        ...serializeMember(
+          membership,
+          modules,
+          departmentTools,
+          plain ? undefined : { policies },
+          customFields,
+        ),
+        ...(plain ? { maskedFields: [] as string[] } : {}),
         ...centers,
         currentLegalEntity,
         canRevealSensitive,
@@ -2248,7 +2262,13 @@ employeesRouter.patch(
     res.json({
       success: true,
       message: "Employee saved.",
-      data: serializeMember(refreshed, modules, departmentTools, { policies }, customFields),
+      data: serializeMember(
+        refreshed,
+        modules,
+        departmentTools,
+        sensitivityForViewer(req, refreshed.user.id, policies),
+        customFields,
+      ),
     });
   },
 );
