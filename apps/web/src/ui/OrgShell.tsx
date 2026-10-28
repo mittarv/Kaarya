@@ -463,8 +463,9 @@ export default function OrgShell({
         end={item.end}
         title={item.name}
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
-        onClick={(event) => {
+          onClick={(event) => {
           if (groupId) setNavFocus(groupId);
+          setOpenGroups({});
           setHoverGroup(null);
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
@@ -504,15 +505,23 @@ export default function OrgShell({
     );
   };
 
+  const onlyThisOpen = (groupId: string) => {
+    const next: Record<string, boolean> = {};
+    for (const block of navBlocks) {
+      for (const item of block.items) {
+        if (item.kind === "group") next[item.id] = item.id === groupId;
+      }
+    }
+    return next;
+  };
+
   useEffect(() => {
     const activeGroup =
       groups.find((group) => group.id === navFocus && groupIsCurrent(group)) ??
       groups.find(groupIsCurrent);
     if (!activeGroup) return;
-    setOpenGroups((current) =>
-      current[activeGroup.id] ? current : { ...current, [activeGroup.id]: true },
-    );
-    setNavFocus((current) => (current === activeGroup.id ? current : activeGroup.id));
+    setOpenGroups(onlyThisOpen(activeGroup.id));
+    setNavFocus(activeGroup.id);
   }, [location.pathname, location.search, navBlocks, navFocus]);
 
   useEffect(() => {
@@ -521,12 +530,12 @@ export default function OrgShell({
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
+      setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
       setHoverGroup(null);
-      if (sidebarCollapsed) setOpenGroups({});
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [sidebarCollapsed]);
+  }, [focusedGroupId]);
 
   const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
 
@@ -586,9 +595,9 @@ export default function OrgShell({
       >
         <button
           type="button"
-          className={`workspace-nav-link workspace-nav-toggle${
-            current && sidebarCollapsed ? " is-active" : ""
-          }${open || hovering ? " is-open" : ""}`}
+          className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
+            open || (!sidebarCollapsed && current) || hovering ? " is-open" : ""
+          }`}
           aria-expanded={hovering || open}
           aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
@@ -602,10 +611,12 @@ export default function OrgShell({
               return;
             }
             setHoverGroup(null);
-            setOpenGroups((currentGroups) => ({
-              ...currentGroups,
-              [item.id]: !currentGroups[item.id],
-            }));
+            setOpenGroups((currentGroups) => {
+              if (current) return onlyThisOpen(item.id);
+              const next = { ...currentGroups, [item.id]: !currentGroups[item.id] };
+              if (focusedGroupId) next[focusedGroupId] = true;
+              return next;
+            });
           }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />
