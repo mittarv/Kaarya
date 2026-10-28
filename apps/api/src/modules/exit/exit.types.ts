@@ -56,6 +56,7 @@ export type ExitCaseRecord = {
   exitType: ExitType;
   status: ExitCaseStatus;
   lastWorkingDay: Date | null;
+  noticeStartsOn?: Date | null;
   noticeApplicable: boolean;
   noticeDays: number | null;
   initiatedByMembershipId: string | null;

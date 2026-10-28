@@ -5,6 +5,7 @@ import {
   deleteEmployeeDocumentFile,
   documentTypeHasExpiry,
   documentTypeKeys,
+  IDENTITY_FILE_TYPE,
   isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
@@ -23,6 +24,7 @@ import {
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
+import { syncProfileIdentity } from "./identity-documents.routes.js";
 import {
   requireAnyPermission,
   requireAuth,
@@ -351,6 +353,13 @@ router.post(
         uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
+    if (updated.documentType === IDENTITY_FILE_TYPE) {
+      await prisma.employeeIdentityDocument.updateMany({
+        where: { documentId: updated.id, organizationId: req.organizationId! },
+        data: { verificationStatus: updated.verificationStatus },
+      });
+      await syncProfileIdentity(membership.id);
+    }
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,

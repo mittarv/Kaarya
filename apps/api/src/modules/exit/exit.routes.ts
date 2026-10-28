@@ -764,11 +764,11 @@ exitRouter.post(
         entityId: created.id,
         module: "operations",
         feature: "exit_management",
-        description: `Submitted voluntary resignation (proposed LWD: ${parsed.data.lastWorkingDay})`,
+        description: `Submitted notice period request (starts ${parsed.data.noticeStartsOn})`,
         updatedValues: {
           exitType: "voluntary",
           status: "draft",
-          lastWorkingDay: parsed.data.lastWorkingDay,
+          noticeStartsOn: parsed.data.noticeStartsOn,
         },
       });
 
