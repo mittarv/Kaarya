@@ -196,7 +196,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
 
   const cards = data?.cards;
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
-  const setupPending = seesSetup && !setupLoaded;
   const incompleteSteps = useMemo(
     () => (setup?.steps || []).filter((step) => !step.complete),
     [setup],
@@ -214,10 +213,6 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
       return next;
     });
   };
-
-  if (setupPending) {
-    return <LoadingMark label="Loading admin overview…" fullPage showText />;
-  }
 
   const users = cards?.totalUsers.available ? cards.totalUsers : null;
   const approvalsCard = cards?.pendingApprovals?.available ? cards.pendingApprovals : null;

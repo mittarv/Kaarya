@@ -393,6 +393,8 @@ export default function OrgHomePage() {
         <OrgProfilePage
           roleName={workspace.access?.roleDetail?.name || workspace.role}
           permissions={permissions}
+          isEmployed={workspace.isEmployed !== false}
+          canManageOnboarding={canOpenPeopleDirectory(permissions)}
           onUserNameChange={setDisplayName}
           onDirtyChange={setProfileDirty}
         />
@@ -1337,9 +1339,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     <div className="org-stack people-page">
       <header className="people-page-head">
         <div>
-          <h1>People</h1>
+          <h1>{employeeDirectory ? "People directory" : "Employees"}</h1>
           {isDataLoading && !employeeDirectory ? (
-            <p className="lede">Loading people…</p>
+            <p className="lede">Loading employees…</p>
           ) : setupIncomplete || employeeDirectory ? null : moduleTab === "exit" ? (
             <p className="lede">Manage resignations, company offboarding, and exit cases</p>
           ) : (
@@ -1363,7 +1365,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       ) : null}
 
       {isDataLoading ? (
-        <LoadingMark label="Loading People" />
+        <LoadingMark label={employeeDirectory ? "Loading People directory" : "Loading Employees"} />
       ) : setupIncomplete ? (
         <section className="people-setup-gate" aria-label="People setup required">
           <div className="struct-empty-panel is-setup-gate">

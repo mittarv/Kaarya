@@ -591,7 +591,7 @@ export default function OrgMyAttendancePage({
       {canLeave ? null : (
         <header className="la-page-head">
           <div>
-            <h1>Attendance</h1>
+            <h1>Attendance & Leave</h1>
           </div>
         </header>
       )}
