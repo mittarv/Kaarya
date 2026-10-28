@@ -183,7 +183,7 @@ const buildSidebar = (
     isEmployed &&
     allows(permissions, "people.read", "people.invite", "people.edit", "people.reveal_sensitive")
   ) {
-    entityChildren.push(link("people", "People", `${path("people")}?view=directory`));
+    entityChildren.push(link("people", "People directory", `${path("people")}?view=directory`));
   }
   if (isEmployed && allows(permissions, "knowledge.view")) {
     entityChildren.push(link("policies", "Policies", path("knowledge")));
@@ -218,7 +218,7 @@ const buildSidebar = (
 
   const workforceChildren: NavItem[] = [];
   if (canManagePeople) {
-    workforceChildren.push(link("people_ops", "People", path("people")));
+    workforceChildren.push(link("people_ops", "Employees", path("people")));
   }
   if (
     allows(
@@ -417,7 +417,7 @@ export default function OrgShell({
 
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     if (!mobileOpen) return;
