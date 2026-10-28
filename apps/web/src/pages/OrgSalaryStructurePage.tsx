@@ -1199,7 +1199,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.componentType}
                     aria-label="Type"
-                    zIndex={1100}
                     matchTrigger
                     options={COMPONENT_TAB_ORDER.map((type) => ({
                       value: type,
@@ -1225,7 +1224,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.payFrequency}
                     aria-label="Paid"
-                    zIndex={1100}
                     matchTrigger
                     options={PAY_FREQUENCY_ORDER.map((frequency) => ({
                       value: frequency,
