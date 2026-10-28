@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   Check,
+  ChevronRight,
   CircleAlert,
   Eye,
   FileText,
@@ -1066,8 +1067,8 @@ export default function OrgProfilePage({
                           openSection();
                         }}
                       >
-                        {rowActionLabel}
-                        <span aria-hidden>›</span>
+                        <span>{rowActionLabel}</span>
+                        <ChevronRight size={15} strokeWidth={2.4} aria-hidden />
                       </button>
                     </div>
                   </div>
@@ -1440,32 +1441,35 @@ export default function OrgProfilePage({
           <div className={viewingSection ? "profile-view-shell" : "profile-edit-shell"}>
             {(viewingSection || editingSection) && (
               <header className="app-hero profile-page-head profile-view-header">
-                <div className="profile-view-topbar">
-                  <button
-                    type="button"
-                    className="profile-fold-action profile-view-back"
-                    aria-label="Back"
-                    onClick={() => {
-                      setViewingSection(null);
-                      setEditingSection(null);
-                    }}
-                  >
-                    <ArrowLeft size={15} strokeWidth={2.2} aria-hidden="true" />
-                    <span>Back</span>
-                  </button>
-                </div>
-
                 <div className="profile-view-hero">
                   <div className="profile-view-heading-copy">
-                    {viewingSection ? (
+                    {viewingSection || editingSection ? (
                       <>
-                        <h1>
-                          {profileSections.find((section) => section.key === viewingSection)?.title}
-                        </h1>
+                        <div className="profile-view-title-row">
+                          <button
+                            type="button"
+                            className="profile-view-back"
+                            aria-label="Back"
+                            onClick={() => {
+                              setViewingSection(null);
+                              setEditingSection(null);
+                            }}
+                          >
+                            <ArrowLeft size={16} strokeWidth={2.2} aria-hidden="true" />
+                          </button>
+                          <h1>
+                            {
+                              profileSections.find(
+                                (section) => section.key === (viewingSection || editingSection),
+                              )?.title
+                            }
+                          </h1>
+                        </div>
                         <p className="profile-view-description">
                           {
-                            profileSections.find((section) => section.key === viewingSection)
-                              ?.description
+                            profileSections.find(
+                              (section) => section.key === (viewingSection || editingSection),
+                            )?.description
                           }
                         </p>
                       </>
@@ -2483,14 +2487,16 @@ export default function OrgProfilePage({
                   onDocumentsChange={onDocumentsChange}
                 />
                 <div className="profile-form-footer-actions profile-documents-footer">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="profile-fold-action profile-cancel-button"
-                    onClick={() => setViewingSection(null)}
-                  >
-                    Done
-                  </Button>
+                  <div className="profile-form-footer-end">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="profile-fold-action profile-cancel-button"
+                      onClick={() => setViewingSection(null)}
+                    >
+                      Done
+                    </Button>
+                  </div>
                 </div>
               </div>
             ) : !viewingSection ? (
