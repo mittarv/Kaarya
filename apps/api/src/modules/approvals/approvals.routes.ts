@@ -1,6 +1,9 @@
 import { Router, type NextFunction, type Response } from "express";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
-import { serializePendingVerification } from "../../lib/employee-documents.js";
+import {
+  pendingVerificationWhere,
+  serializePendingVerification,
+} from "../../lib/employee-documents.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -24,7 +27,7 @@ const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
-  permission: "leave.approve" | "attendance.approve" | "people.edit",
+  permission: "leave.approve" | "attendance.approve" | "documents.verify",
 ) => {
   const viewer = await viewerFromReq(req);
   if (!viewer) return { membershipIds: [] as string[] };
@@ -45,7 +48,7 @@ const membershipIdsForScope = async (
 router.get(
   "/pending",
   requireAuth,
-  requireAnyPermission("leave.approve", "attendance.approve", "people.edit"),
+  requireAnyPermission("leave.approve", "attendance.approve", "documents.verify"),
   runAsync(async (req, res) => {
     const granted = new Set(req.permissions ?? []);
     const leavePromise = granted.has("leave.approve")
@@ -82,16 +85,15 @@ router.get(
         })()
       : Promise.resolve([]);
 
-    const documentsPromise = granted.has("people.edit")
+    const documentsPromise = granted.has("documents.verify")
       ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "people.edit");
+          const { membershipIds } = await membershipIdsForScope(req, "documents.verify");
           const rows = await prisma.employeeDocument.findMany({
-            where: {
+            where: pendingVerificationWhere({
               organizationId: req.organizationId!,
-              verificationStatus: "pending",
-              ...(membershipIds === null ? {} : { membershipId: { in: membershipIds } }),
-              ...(req.user?.id ? { membership: { userId: { not: req.user.id } } } : {}),
-            },
+              membershipIds,
+              viewerUserId: req.user?.id,
+            }),
             include: {
               uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
               membership: {

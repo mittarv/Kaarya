@@ -294,3 +294,60 @@ export const snapshotDiff = (before: Record<string, unknown>, after: Record<stri
   }
   return { changedFields, previousValues, updatedValues };
 };
+
+/**
+ * Records that someone other than the subject read sensitive values.
+ * The log stores field keys, never the values. An owner reading their own record is skipped.
+ */
+export const logSensitiveRead = (
+  db: Pick<Prisma.TransactionClient, "auditLog">,
+  input: {
+    organizationId: string;
+    actorUserId: string;
+    actorName?: string | null;
+    viewerUserId?: string | null;
+    subjectUserId?: string | null;
+    viewerMembershipId?: string | null;
+    subjectMembershipId?: string | null;
+    source: "directory" | "profile" | "reveal" | "compensation" | "payslip";
+    entityType: string;
+    entityId: string;
+    fieldKeys: string[];
+    membershipIds?: string[];
+    reason?: string | null;
+    action?: string;
+    description: string;
+    module?: string;
+    feature?: string;
+  },
+) => {
+  const ownUser =
+    Boolean(input.viewerUserId) &&
+    Boolean(input.subjectUserId) &&
+    input.viewerUserId === input.subjectUserId;
+  const ownMembership =
+    Boolean(input.viewerMembershipId) &&
+    Boolean(input.subjectMembershipId) &&
+    input.viewerMembershipId === input.subjectMembershipId;
+  if (ownUser || ownMembership) {
+    return Promise.resolve(null);
+  }
+  return writeAuditLog(db, {
+    organizationId: input.organizationId,
+    actorUserId: input.actorUserId,
+    actorName: input.actorName,
+    action: input.action ?? "REVEAL",
+    entityType: input.entityType,
+    entityId: input.entityId,
+    module: input.module,
+    feature: input.feature,
+    description: input.description,
+    changedFields: input.fieldKeys,
+    metadata: {
+      source: input.source,
+      fieldKeys: input.fieldKeys,
+      membershipIds: input.membershipIds ?? null,
+      reason: input.reason ?? null,
+    },
+  });
+};

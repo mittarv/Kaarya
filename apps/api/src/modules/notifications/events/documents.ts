@@ -37,7 +37,7 @@ export const notifyDocumentUploaded = (doc: EmployeeDocumentNotice, actor: Actor
     const audience = await resolveSubjectAudience(prisma, {
       organizationId: doc.organizationId,
       subjectMembershipId: doc.membershipId,
-      permissions: ["people.edit"],
+      permissions: ["documents.verify"],
       includeManager: false,
       includeDepartmentHead: false,
     });

@@ -225,7 +225,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const canSeeApprovals =
     permissions.includes("leave.approve") ||
     permissions.includes("attendance.approve") ||
-    permissions.includes("people.edit");
+    permissions.includes("documents.verify");
   const showUsersCard = Boolean(users) || canSeeUsers;
   const showLeaveCard = Boolean(leaveCard) || canSeeLeave;
   const showApprovalsCard = Boolean(approvalsCard) || canSeeApprovals;

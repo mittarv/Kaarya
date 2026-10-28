@@ -7,8 +7,10 @@ import { attendanceStatusLabel } from "../lib/regularization";
 import {
   addDays,
   formatDay,
+  formatDays,
   formatNumber,
   formatWeekday,
+  halfNote,
   fromIso,
   monthRange,
   personName,
@@ -237,7 +239,7 @@ export default function LeaveRequestModal({
   const [history, setHistory] = useState<LeaveRequest[] | null>(null);
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
   const [month, setMonth] = useState(request.startDate.slice(0, 7));
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(request.startDate);
   const [attendance, setAttendance] = useState<AttendanceRecord[] | null>(null);
   const [attendanceError, setAttendanceError] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
@@ -255,7 +257,7 @@ export default function LeaveRequestModal({
 
   useEffect(() => {
     setMonth(request.startDate.slice(0, 7));
-    setPicked(null);
+    setPicked(request.startDate);
     setRecordOpen(false);
   }, [request.id, request.startDate]);
 
@@ -354,13 +356,13 @@ export default function LeaveRequestModal({
 
   const dayLeaves = useMemo(() => {
     if (!picked) return [];
-    return (history ?? []).filter(
-      (item) =>
-        item.startDate <= picked &&
-        item.endDate >= picked &&
-        (item.status === "approved" || item.status === "pending"),
-    );
-  }, [history, picked]);
+    const covers = (item: LeaveRequest) => item.startDate <= picked && item.endDate >= picked;
+    const fromHistory = (history ?? []).filter(covers);
+    if (covers(row) && !fromHistory.some((item) => item.id === row.id)) {
+      return [row, ...fromHistory];
+    }
+    return fromHistory;
+  }, [history, picked, row]);
 
   const decide = async (action: "approve" | "reject") => {
     const trimmed = note.trim();
@@ -432,6 +434,45 @@ export default function LeaveRequestModal({
         </header>
 
         <div className="lt-modal-body" ref={bodyRef}>
+          <section className="lt-card lt-summary">
+            <div className="lt-summary-head">
+              <span
+                className="lt-summary-type"
+                style={{ ["--lt-type" as string]: colorFor(row.leaveTypeId) }}
+              >
+                {row.leaveType?.name ?? "Leave"}
+              </span>
+              <span className={`la-status ${statusClass(row.status)}`}>
+                {statusLabel(row.status)}
+              </span>
+            </div>
+            <p className="lt-summary-range">
+              {row.startDate === row.endDate
+                ? formatDay(row.startDate)
+                : `${formatDay(row.startDate)} – ${formatDay(row.endDate)}`}
+            </p>
+            {halfNote(row) ? <p className="lt-summary-half">{halfNote(row)}</p> : null}
+            <dl className="lt-facts">
+              <div>
+                <dt>Duration</dt>
+                <dd>{formatDays(row.dayCount)}</dd>
+              </div>
+              <div>
+                <dt>Balance at submit</dt>
+                <dd>{formatDays(row.balanceAtSubmit)}</dd>
+              </div>
+              <div>
+                <dt>Reason</dt>
+                <dd>{row.reason?.trim() || "No reason given"}</dd>
+              </div>
+              {row.decisionNote ? (
+                <div>
+                  <dt>Decision note</dt>
+                  <dd>{row.decisionNote}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </section>
           <div className="lt-cal-stack">
             <section className="lt-card lt-calendar-card">
               <h3 className="lt-card-title is-large">Leave Calendar</h3>
