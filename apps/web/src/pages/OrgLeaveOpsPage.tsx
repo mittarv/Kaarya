@@ -357,7 +357,7 @@ export default function OrgLeaveOpsPage({
   const canCreate = isEmployed && permissions.includes("leave.create");
   const canApproveLeave = permissions.includes("leave.approve");
   const canApproveAttendance = permissions.includes("attendance.approve");
-  const canReviewDocuments = permissions.includes("people.edit");
+  const canReviewDocuments = permissions.includes("documents.verify");
   const canApprove = canApproveLeave || canApproveAttendance;
   const canOpenApprovalQueue = canApprove || canReviewDocuments;
   const showApprovals = mode === "approvals" || mode === "inbox";
@@ -431,6 +431,7 @@ export default function OrgLeaveOpsPage({
   const [documentPreviewLoading, setDocumentPreviewLoading] = useState(false);
   const [documentPreviewError, setDocumentPreviewError] = useState<string | null>(null);
   const documentBlobRef = useRef<string | null>(null);
+  const previewRequestRef = useRef(0);
   const [decidingDocumentId, setDecidingDocumentId] = useState<string | null>(null);
   const [rejectingDocument, setRejectingDocument] = useState<PendingDocumentVerification | null>(
     null,
@@ -615,35 +616,41 @@ export default function OrgLeaveOpsPage({
   );
 
   const previewDocument = async (row: PendingDocumentVerification) => {
+    const requestId = previewRequestRef.current + 1;
+    previewRequestRef.current = requestId;
     setViewingDocument(row);
     setDocumentPreviewLoading(true);
     setDocumentPreviewError(null);
-    if (documentBlobRef.current) {
-      URL.revokeObjectURL(documentBlobRef.current);
-      documentBlobRef.current = null;
-      setDocumentBlobUrl(null);
-    }
+    setDocumentBlobUrl(null);
     try {
       const response = await fetch(
         `/api/org/employees/${row.userId}/documents/${row.id}/download?inline=1`,
         { headers: documentAuthHeaders(), credentials: "include", cache: "no-store" },
       );
+      if (requestId !== previewRequestRef.current) return;
       const contentType = response.headers.get("content-type") || "";
       if (!response.ok || contentType.includes("application/json")) {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
         throw new Error(body?.message || "Could not preview document.");
       }
       const blob = await response.blob();
+      if (requestId !== previewRequestRef.current) return;
       const typed = row.mimeType ? new Blob([blob], { type: row.mimeType }) : blob;
       const url = URL.createObjectURL(typed);
+      if (requestId !== previewRequestRef.current) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      if (documentBlobRef.current) URL.revokeObjectURL(documentBlobRef.current);
       documentBlobRef.current = url;
       setDocumentBlobUrl(url);
     } catch (err) {
+      if (requestId !== previewRequestRef.current) return;
       const message = err instanceof Error ? err.message : "Could not preview document.";
       setDocumentPreviewError(message);
       showError(message);
     } finally {
-      setDocumentPreviewLoading(false);
+      if (requestId === previewRequestRef.current) setDocumentPreviewLoading(false);
     }
   };
 

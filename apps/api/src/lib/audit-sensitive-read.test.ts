@@ -1,0 +1,38 @@
+import { describe, expect, it, vi } from "vitest";
+import { logSensitiveRead } from "./audit.js";
+
+const input = {
+  organizationId: "org",
+  actorUserId: "admin",
+  source: "reveal" as const,
+  entityType: "employee_field",
+  entityId: "m1:profile.uan",
+  fieldKeys: ["profile.uan"],
+  description: "Revealed sensitive field profile.uan.",
+};
+
+describe("logSensitiveRead", () => {
+  it("does not audit an owner reading their own record", async () => {
+    const create = vi.fn();
+    await logSensitiveRead({ auditLog: { create } } as never, {
+      ...input,
+      viewerUserId: "u1",
+      subjectUserId: "u1",
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("records a non-owner read without the field value", async () => {
+    const create = vi.fn().mockResolvedValue({ id: "log" });
+    await logSensitiveRead({ auditLog: { create } } as never, {
+      ...input,
+      viewerUserId: "admin",
+      subjectUserId: "employee",
+    });
+    expect(create).toHaveBeenCalledOnce();
+    const data = create.mock.calls[0]?.[0].data as { action: string; changedFields: string[] };
+    expect(data.action).toBe("REVEAL");
+    expect(data.changedFields).toEqual(["profile.uan"]);
+    expect(JSON.stringify(data)).not.toContain("secret-value");
+  });
+});
