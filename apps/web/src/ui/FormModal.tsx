@@ -1,4 +1,4 @@
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import Button from "./Button";
@@ -46,6 +46,7 @@ export default function FormModal({
 }: Props) {
   const titleId = useId();
   const isTopLayer = useModalLayer(open);
+  const submitLock = useRef(false);
 
   useEffect(() => {
     if (!open) {
@@ -85,9 +86,42 @@ export default function FormModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing || busy || event.repeat) {
+            return;
+          }
+          const target = event.target;
+          if (!(target instanceof HTMLInputElement)) return;
+          const textLike = new Set([
+            "text",
+            "search",
+            "url",
+            "tel",
+            "email",
+            "password",
+            "number",
+            "date",
+            "time",
+            "datetime-local",
+            "month",
+            "week",
+          ]);
+          if (!textLike.has(target.type)) return;
+          event.preventDefault();
+          const form = event.currentTarget;
+          if (!form.reportValidity()) {
+            form.querySelector<HTMLElement>(":invalid")?.scrollIntoView({ block: "center" });
+            return;
+          }
+          form.requestSubmit();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
-          void onSubmit();
+          if (submitLock.current || busy) return;
+          submitLock.current = true;
+          void Promise.resolve(onSubmit()).finally(() => {
+            submitLock.current = false;
+          });
         }}
       >
         <div className="guide-modal-head">

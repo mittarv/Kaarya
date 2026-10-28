@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import { loadFieldPolicies } from "../../lib/field-sensitivity.js";
+import { loadFieldPolicies, seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import {
   directoryScopeFilter,
   ensureMemberAccessible,
@@ -40,13 +40,20 @@ const assignSchema = z.object({
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
+const compensationReveal = (req: AuthedRequest) =>
+  (req.permissions ?? []).includes("people.reveal_sensitive") ||
+  seesSensitiveValuesPlain({
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  });
+
 const presentCompensation = async (
   req: AuthedRequest,
   row: Parameters<typeof serializeCompensation>[0],
 ) => {
   const serialized = serializeCompensation(row);
   const policies = await loadFieldPolicies(req.organizationId!);
-  const reveal = (req.permissions ?? []).includes("people.reveal_sensitive");
+  const reveal = compensationReveal(req);
   const self = req.membershipId === row.membershipId;
   return maskCompensationAmounts(serialized, policies, { self, reveal });
 };
@@ -231,7 +238,7 @@ router.get("/for-period", ...view, async (req: AuthedRequest, res) => {
   });
 
   const policies = await loadFieldPolicies(req.organizationId!);
-  const reveal = (req.permissions ?? []).includes("people.reveal_sensitive");
+  const reveal = compensationReveal(req);
   const self = req.membershipId === membershipId;
 
   res.json({

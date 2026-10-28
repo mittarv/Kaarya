@@ -74,17 +74,6 @@ const authHeaders = () => {
   return headers;
 };
 
-const canPreview = (mime?: string | null, fileName?: string | null) => {
-  const m = (mime || "").toLowerCase();
-  const f = (fileName || "").toLowerCase();
-  return (
-    m.startsWith("image/") ||
-    m === "application/pdf" ||
-    m.startsWith("text/") ||
-    /\.(png|jpe?g|gif|webp|svg|pdf|txt)$/i.test(f)
-  );
-};
-
 export default function OrgEmployeeDocuments({
   userId,
   canEdit,
@@ -117,6 +106,8 @@ export default function OrgEmployeeDocuments({
   const allowUpload = canUpload ?? canEdit;
   const allowDelete = canDelete ?? canEdit;
   const allowVerify = canVerifyProp ?? (canEdit && !endpointBase);
+  const selfProfile = Boolean(endpointBase);
+  const sentForApprovalMessage = "This document has been sent for admin approval.";
   const base = endpointBase || `/api/org/employees/${userId}/documents`;
   const { showError, showSuccess } = useAppSnackbar();
 
@@ -302,7 +293,7 @@ export default function OrgEmployeeDocuments({
       } else {
         setEducationFile(null);
       }
-      showSuccess(`${label} uploaded successfully.`);
+      showSuccess(selfProfile ? sentForApprovalMessage : `${label} uploaded successfully.`);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not upload document.");
     } finally {
@@ -345,9 +336,13 @@ export default function OrgEmployeeDocuments({
       setUploadOpen(false);
       resetUploadForm();
       showSuccess(
-        uploaded.length > 1
-          ? `${uploaded.length} documents uploaded.`
-          : "Document uploaded successfully.",
+        selfProfile
+          ? uploaded.length > 1
+            ? `${uploaded.length} documents have been sent for admin approval.`
+            : sentForApprovalMessage
+          : uploaded.length > 1
+            ? `${uploaded.length} documents uploaded.`
+            : "Document uploaded successfully.",
       );
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not upload document.");
@@ -377,9 +372,13 @@ export default function OrgEmployeeDocuments({
   const fetchBlob = async (row: EmployeeDocument, inline = false) => {
     const response = await fetch(`${base}/${row.id}/download${inline ? "?inline=1" : ""}`, {
       headers: authHeaders(),
+      credentials: "include",
+      cache: "no-store",
     });
-    if (!response.ok) {
-      throw new Error(inline ? "Preview failed." : "Download failed.");
+    const contentType = response.headers.get("content-type") || "";
+    if (!response.ok || contentType.includes("application/json")) {
+      const body = (await response.json().catch(() => null)) as { message?: string } | null;
+      throw new Error(body?.message || (inline ? "Preview failed." : "Download failed."));
     }
     return response.blob();
   };
@@ -496,17 +495,14 @@ export default function OrgEmployeeDocuments({
     }
     setEditing(true);
     try {
+      let saved: EmployeeDocument;
       if (editFile) {
-        const updated = await replaceFile(editDoc.id, {
+        saved = await replaceFile(editDoc.id, {
           documentType: editDocumentType,
           title: editTitle.trim(),
           file: editFile,
           expiresOn: editExpiresOn || undefined,
         });
-        publishDocuments(documents.map((d) => (d.id === editDoc.id ? updated : d)));
-        if (previewDoc?.id === editDoc.id) {
-          setPreviewDoc(updated);
-        }
       } else {
         const response = await api<{ success: true; data: EmployeeDocument }>(
           `${base}/${editDoc.id}`,
@@ -519,12 +515,17 @@ export default function OrgEmployeeDocuments({
             }),
           },
         );
-        publishDocuments(documents.map((d) => (d.id === editDoc.id ? response.data : d)));
-        if (previewDoc?.id === editDoc.id) {
-          setPreviewDoc(response.data);
-        }
+        saved = response.data;
       }
-      showSuccess("Document updated successfully.");
+      publishDocuments(documents.map((d) => (d.id === editDoc.id ? saved : d)));
+      if (previewDoc?.id === editDoc.id) {
+        setPreviewDoc(saved);
+      }
+      const sentBack =
+        selfProfile &&
+        (editDoc.verificationStatus === "verified" || editDoc.verificationStatus === "rejected") &&
+        saved.verificationStatus === "pending";
+      showSuccess(sentBack ? sentForApprovalMessage : "Document updated successfully.");
       setEditDoc(null);
       setEditFile(null);
     } catch (err) {
@@ -641,7 +642,9 @@ export default function OrgEmployeeDocuments({
                 : hasMandatoryRejected
                   ? "One or more mandatory records were rejected. Please replace the rejected document(s) for verification."
                   : allMandatorySubmitted
-                    ? "Both mandatory employee records (Government ID and Educational Certificate) are submitted and awaiting review."
+                    ? selfProfile
+                      ? "Both mandatory records have been sent for admin approval."
+                      : "Both mandatory employee records (Government ID and Educational Certificate) are submitted and awaiting review."
                     : "Government ID proof and highest educational certificate are required before this employee record is complete."}
             </p>
           </div>
@@ -709,7 +712,10 @@ export default function OrgEmployeeDocuments({
                   </>
                 ) : (
                   <>
-                    <Clock size={12} /> Pending review
+                    <Clock size={12} />{" "}
+                    {selfProfile && idDoc.verificationStatus === "pending"
+                      ? "Sent for approval"
+                      : "Pending review"}
                   </>
                 )}
               </span>
@@ -751,17 +757,15 @@ export default function OrgEmployeeDocuments({
                   </div>
 
                   <div className="verif-doc-actions">
-                    {canPreview(idDoc.mimeType, idDoc.fileName) ? (
-                      <button
-                        type="button"
-                        className="doc-table-btn is-view"
-                        onClick={() => void onPreview(idDoc)}
-                        title="View ID proof"
-                      >
-                        <Eye size={13} aria-hidden />
-                        <span>View</span>
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      className="doc-table-btn is-view"
+                      onClick={() => void onPreview(idDoc)}
+                      title="View ID proof"
+                    >
+                      <Eye size={13} aria-hidden />
+                      <span>View</span>
+                    </button>
                     <button
                       type="button"
                       className="doc-table-btn is-download"
@@ -1028,7 +1032,10 @@ export default function OrgEmployeeDocuments({
                   </>
                 ) : (
                   <>
-                    <Clock size={12} /> Pending review
+                    <Clock size={12} />{" "}
+                    {selfProfile && educationDoc.verificationStatus === "pending"
+                      ? "Sent for approval"
+                      : "Pending review"}
                   </>
                 )}
               </span>
@@ -1067,17 +1074,15 @@ export default function OrgEmployeeDocuments({
                   </div>
 
                   <div className="verif-doc-actions">
-                    {canPreview(educationDoc.mimeType, educationDoc.fileName) ? (
-                      <button
-                        type="button"
-                        className="doc-table-btn is-view"
-                        onClick={() => void onPreview(educationDoc)}
-                        title="View certificate"
-                      >
-                        <Eye size={13} aria-hidden />
-                        <span>View</span>
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      className="doc-table-btn is-view"
+                      onClick={() => void onPreview(educationDoc)}
+                      title="View certificate"
+                    >
+                      <Eye size={13} aria-hidden />
+                      <span>View</span>
+                    </button>
                     <button
                       type="button"
                       className="doc-table-btn is-download"
@@ -1388,9 +1393,14 @@ export default function OrgEmployeeDocuments({
                           <FileText size={16} />
                         </div>
                         <div className="doc-table-title-wrap">
-                          <strong className="doc-table-title" title={row.title}>
+                          <button
+                            type="button"
+                            className="doc-table-title doc-table-open"
+                            title={`View ${row.title}`}
+                            onClick={() => void onPreview(row)}
+                          >
                             {row.title}
-                          </strong>
+                          </button>
                           <div className="doc-table-sub-row">
                             <span className="doc-table-sub" title={row.fileName}>
                               {row.fileName}
@@ -1442,7 +1452,7 @@ export default function OrgEmployeeDocuments({
                       >
                         {displayLabel(row.verificationStatus || "unverified", {
                           unverified: "Unverified",
-                          pending: "Pending",
+                          pending: selfProfile ? "Sent for approval" : "Pending",
                           verified: "Verified",
                           rejected: "Rejected",
                         })}
@@ -1462,17 +1472,15 @@ export default function OrgEmployeeDocuments({
                     </td>
                     <td className="doc-table-actions-cell">
                       <div className="doc-table-actions-group">
-                        {canPreview(row.mimeType, row.fileName) ? (
-                          <button
-                            type="button"
-                            className="doc-table-btn is-view"
-                            onClick={() => void onPreview(row)}
-                            title="View document"
-                          >
-                            <Eye size={13} aria-hidden />
-                            <span>View</span>
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          className="doc-table-btn is-view"
+                          onClick={() => void onPreview(row)}
+                          title="View document"
+                        >
+                          <Eye size={13} aria-hidden />
+                          <span>View</span>
+                        </button>
                         <button
                           type="button"
                           className="doc-table-btn is-download"
