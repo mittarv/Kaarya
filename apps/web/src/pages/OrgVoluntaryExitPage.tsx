@@ -461,7 +461,10 @@ export default function OrgVoluntaryExitPage() {
   return (
     <div className="org-stack org-stack-compact">
       <header className="app-hero">
-        <Link to={orgPath(orgSlugFromUser(readUser()) || "", "profile")} className="profile-view-back">
+        <Link
+          to={orgPath(orgSlugFromUser(readUser()) || "", "profile")}
+          className="profile-view-back"
+        >
           <ArrowLeft size={15} /> Back to profile
         </Link>
         <h1>Notice period request</h1>

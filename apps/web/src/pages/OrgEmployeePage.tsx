@@ -37,10 +37,7 @@ import CountrySelect from "../ui/CountrySelect";
 import PhoneDialField from "../ui/PhoneDialField";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import SettingsFold from "../ui/SettingsFold";
-import {
-  BANK_ACCOUNT_TYPE_OPTIONS,
-  VERIFICATION_STATUS_OPTIONS,
-} from "../lib/profile-display";
+import { BANK_ACCOUNT_TYPE_OPTIONS, VERIFICATION_STATUS_OPTIONS } from "../lib/profile-display";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
 
@@ -968,7 +965,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       : ""
                 }
               />
-              <ReadField label="Primary work location" value={person.primaryWorkLocation || person.workLocation} />
+              <ReadField
+                label="Primary work location"
+                value={person.primaryWorkLocation || person.workLocation}
+              />
               <ReadField label="Secondary work location" value={person.secondaryWorkLocation} />
               {person.lastWorkingDay ? (
                 <ReadField label="Last working day" value={displayDate(person.lastWorkingDay)} />
@@ -1503,11 +1503,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               )}
             </SettingsFold>
 
-            <SettingsFold
-              title="Identity"
-              icon={<ShieldCheck size={17} />}
-              defaultOpen
-            >
+            <SettingsFold title="Identity" icon={<ShieldCheck size={17} />} defaultOpen>
               <OrgIdentityDocuments
                 endpoint={`/api/org/employees/${person.id}/identity-documents`}
                 canEdit={canEdit && !pending}
@@ -1668,126 +1664,43 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                   />
                 </div>
               )}
-            <SettingsFold
-              title="Social security details"
-              icon={<FileText size={17} />}
-              nested
-              openWhen={editing}
-              actions={
-                canEdit && !editing ? (
-                  <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
-                    Edit
-                  </Button>
-                ) : null
-              }
-            >
-              {editing ? (
-                <div className="employee-edit-grid">
-                  <SensitiveField
-                    fieldKey="profile.taxIdentifier"
-                    label="PAN"
-                    value={form.taxIdentifier}
-                    masked={fieldIsMasked(masked, "profile.taxIdentifier")}
-                    userId={person.id}
-                    canReveal={canReveal}
-                    disabled={locked}
-                    onRevealed={(value) => {
-                      markRevealed("profile.taxIdentifier");
-                      set("taxIdentifier", value);
-                    }}
-                  >
-                    {(current, editable) => (
-                      <input
-                        value={current}
-                        onChange={(e) => set("taxIdentifier", e.target.value)}
-                        minLength={5}
-                        disabled={!editable || locked}
-                      />
-                    )}
-                  </SensitiveField>
-                  <SensitiveField
-                    fieldKey="profile.uan"
-                    label="UAN"
-                    value={form.uan}
-                    masked={fieldIsMasked(masked, "profile.uan")}
-                    userId={person.id}
-                    canReveal={canReveal}
-                    disabled={locked}
-                    onRevealed={(value) => {
-                      markRevealed("profile.uan");
-                      set("uan", value);
-                    }}
-                  >
-                    {(current, editable) => (
-                      <input
-                        value={current}
-                        onChange={(e) => set("uan", e.target.value)}
-                        disabled={!editable}
-                      />
-                    )}
-                  </SensitiveField>
-                  <SensitiveField
-                    fieldKey="profile.pfNumber"
-                    label="PF number"
-                    value={form.pfNumber}
-                    masked={fieldIsMasked(masked, "profile.pfNumber")}
-                    userId={person.id}
-                    canReveal={canReveal}
-                    disabled={locked}
-                    onRevealed={(value) => {
-                      markRevealed("profile.pfNumber");
-                      set("pfNumber", value);
-                    }}
-                  >
-                    {(current, editable) => (
-                      <input
-                        value={current}
-                        onChange={(e) => set("pfNumber", e.target.value)}
-                        disabled={!editable}
-                      />
-                    )}
-                  </SensitiveField>
-                  <SensitiveField
-                    fieldKey="profile.esicNumber"
-                    label="ESIC number"
-                    value={form.esicNumber}
-                    masked={fieldIsMasked(masked, "profile.esicNumber")}
-                    userId={person.id}
-                    canReveal={canReveal}
-                    disabled={locked}
-                    onRevealed={(value) => {
-                      markRevealed("profile.esicNumber");
-                      set("esicNumber", value);
-                    }}
-                  >
-                    {(current, editable) => (
-                      <input
-                        value={current}
-                        onChange={(e) => set("esicNumber", e.target.value)}
-                        disabled={!editable}
-                      />
-                    )}
-                  </SensitiveField>
-                </div>
-              ) : (
-                <div className="employee-read-grid">
-                  <ReadField label="PAN / tax identifier">
+              <SettingsFold
+                title="Social security details"
+                icon={<FileText size={17} />}
+                nested
+                openWhen={editing}
+                actions={
+                  canEdit && !editing ? (
+                    <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
+                      Edit
+                    </Button>
+                  ) : null
+                }
+              >
+                {editing ? (
+                  <div className="employee-edit-grid">
                     <SensitiveField
                       fieldKey="profile.taxIdentifier"
-                      label="PAN / tax identifier"
+                      label="PAN"
                       value={form.taxIdentifier}
                       masked={fieldIsMasked(masked, "profile.taxIdentifier")}
                       userId={person.id}
                       canReveal={canReveal}
-                      disabled
-                      compact
+                      disabled={locked}
                       onRevealed={(value) => {
                         markRevealed("profile.taxIdentifier");
                         set("taxIdentifier", value);
                       }}
-                    />
-                  </ReadField>
-                  <ReadField label="UAN">
+                    >
+                      {(current, editable) => (
+                        <input
+                          value={current}
+                          onChange={(e) => set("taxIdentifier", e.target.value)}
+                          minLength={5}
+                          disabled={!editable || locked}
+                        />
+                      )}
+                    </SensitiveField>
                     <SensitiveField
                       fieldKey="profile.uan"
                       label="UAN"
@@ -1795,15 +1708,20 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       masked={fieldIsMasked(masked, "profile.uan")}
                       userId={person.id}
                       canReveal={canReveal}
-                      disabled
-                      compact
+                      disabled={locked}
                       onRevealed={(value) => {
                         markRevealed("profile.uan");
                         set("uan", value);
                       }}
-                    />
-                  </ReadField>
-                  <ReadField label="PF number">
+                    >
+                      {(current, editable) => (
+                        <input
+                          value={current}
+                          onChange={(e) => set("uan", e.target.value)}
+                          disabled={!editable}
+                        />
+                      )}
+                    </SensitiveField>
                     <SensitiveField
                       fieldKey="profile.pfNumber"
                       label="PF number"
@@ -1811,15 +1729,20 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       masked={fieldIsMasked(masked, "profile.pfNumber")}
                       userId={person.id}
                       canReveal={canReveal}
-                      disabled
-                      compact
+                      disabled={locked}
                       onRevealed={(value) => {
                         markRevealed("profile.pfNumber");
                         set("pfNumber", value);
                       }}
-                    />
-                  </ReadField>
-                  <ReadField label="ESIC number">
+                    >
+                      {(current, editable) => (
+                        <input
+                          value={current}
+                          onChange={(e) => set("pfNumber", e.target.value)}
+                          disabled={!editable}
+                        />
+                      )}
+                    </SensitiveField>
                     <SensitiveField
                       fieldKey="profile.esicNumber"
                       label="ESIC number"
@@ -1827,17 +1750,90 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                       masked={fieldIsMasked(masked, "profile.esicNumber")}
                       userId={person.id}
                       canReveal={canReveal}
-                      disabled
-                      compact
+                      disabled={locked}
                       onRevealed={(value) => {
                         markRevealed("profile.esicNumber");
                         set("esicNumber", value);
                       }}
-                    />
-                  </ReadField>
-                </div>
-              )}
-            </SettingsFold>
+                    >
+                      {(current, editable) => (
+                        <input
+                          value={current}
+                          onChange={(e) => set("esicNumber", e.target.value)}
+                          disabled={!editable}
+                        />
+                      )}
+                    </SensitiveField>
+                  </div>
+                ) : (
+                  <div className="employee-read-grid">
+                    <ReadField label="PAN / tax identifier">
+                      <SensitiveField
+                        fieldKey="profile.taxIdentifier"
+                        label="PAN / tax identifier"
+                        value={form.taxIdentifier}
+                        masked={fieldIsMasked(masked, "profile.taxIdentifier")}
+                        userId={person.id}
+                        canReveal={canReveal}
+                        disabled
+                        compact
+                        onRevealed={(value) => {
+                          markRevealed("profile.taxIdentifier");
+                          set("taxIdentifier", value);
+                        }}
+                      />
+                    </ReadField>
+                    <ReadField label="UAN">
+                      <SensitiveField
+                        fieldKey="profile.uan"
+                        label="UAN"
+                        value={form.uan}
+                        masked={fieldIsMasked(masked, "profile.uan")}
+                        userId={person.id}
+                        canReveal={canReveal}
+                        disabled
+                        compact
+                        onRevealed={(value) => {
+                          markRevealed("profile.uan");
+                          set("uan", value);
+                        }}
+                      />
+                    </ReadField>
+                    <ReadField label="PF number">
+                      <SensitiveField
+                        fieldKey="profile.pfNumber"
+                        label="PF number"
+                        value={form.pfNumber}
+                        masked={fieldIsMasked(masked, "profile.pfNumber")}
+                        userId={person.id}
+                        canReveal={canReveal}
+                        disabled
+                        compact
+                        onRevealed={(value) => {
+                          markRevealed("profile.pfNumber");
+                          set("pfNumber", value);
+                        }}
+                      />
+                    </ReadField>
+                    <ReadField label="ESIC number">
+                      <SensitiveField
+                        fieldKey="profile.esicNumber"
+                        label="ESIC number"
+                        value={form.esicNumber}
+                        masked={fieldIsMasked(masked, "profile.esicNumber")}
+                        userId={person.id}
+                        canReveal={canReveal}
+                        disabled
+                        compact
+                        onRevealed={(value) => {
+                          markRevealed("profile.esicNumber");
+                          set("esicNumber", value);
+                        }}
+                      />
+                    </ReadField>
+                  </div>
+                )}
+              </SettingsFold>
               <section className="named-documents-panel">
                 <OrgNamedDocuments
                   endpoint={`/api/org/employees/${person.id}/documents`}

@@ -109,9 +109,7 @@ const serializeIdentity = (
   id: row.id,
   documentType: row.documentType,
   documentTypeLabel: IDENTITY_LABELS[row.documentType] ?? row.documentType,
-  documentNumber: canSeeFullNumber
-    ? row.documentNumber
-    : maskValue(row.documentNumber, "last4"),
+  documentNumber: canSeeFullNumber ? row.documentNumber : maskValue(row.documentNumber, "last4"),
   issuingCountry: row.issuingCountry,
   expiresOn: dateOnly(row.expiresOn),
   verificationStatus: row.verificationStatus,
@@ -163,33 +161,32 @@ const router = Router({ mergeParams: true });
 router.use(requireAuth, requireOrgMember);
 
 router.get("/", async (req: AuthedRequest, res) => {
-    const membership = await loadTarget(req, res);
-    if (!membership) return;
-    const canRead =
-      membership.userId === req.user!.id ||
-      (req.permissions || []).some((permission) =>
-        ["people.read", "people.edit", "documents.read", "profile.edit"].includes(permission),
-      );
-    if (!canRead) {
-      res.status(403).json({ success: false, message: "You cannot view identity documents." });
-      return;
-    }
-    const canSeeFullNumber =
-      membership.userId === req.user!.id || (req.permissions || []).includes("people.edit");
-    const rows = await prisma.employeeIdentityDocument.findMany({
-      where: { organizationId: req.organizationId!, membershipId: membership.id },
-      include: {
-        document: {
-          include: {
-            uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-          },
+  const membership = await loadTarget(req, res);
+  if (!membership) return;
+  const canRead =
+    membership.userId === req.user!.id ||
+    (req.permissions || []).some((permission) =>
+      ["people.read", "people.edit", "documents.read", "profile.edit"].includes(permission),
+    );
+  if (!canRead) {
+    res.status(403).json({ success: false, message: "You cannot view identity documents." });
+    return;
+  }
+  const canSeeFullNumber =
+    membership.userId === req.user!.id || (req.permissions || []).includes("people.edit");
+  const rows = await prisma.employeeIdentityDocument.findMany({
+    where: { organizationId: req.organizationId!, membershipId: membership.id },
+    include: {
+      document: {
+        include: {
+          uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
         },
       },
-      orderBy: { createdAt: "desc" },
-    });
-    res.json({ success: true, data: rows.map((row) => serializeIdentity(row, canSeeFullNumber)) });
-  },
-);
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json({ success: true, data: rows.map((row) => serializeIdentity(row, canSeeFullNumber)) });
+});
 
 router.post(
   "/",
@@ -230,7 +227,9 @@ router.post(
     const expiryRule = identityExpiryRule(documentType);
     const expiresOnRaw = upload.expiresOn.trim();
     if (expiryRule === "required" && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOnRaw)) {
-      res.status(400).json({ success: false, message: "Expiry date is required for this document." });
+      res
+        .status(400)
+        .json({ success: false, message: "Expiry date is required for this document." });
       return;
     }
     if (expiresOnRaw && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOnRaw)) {
@@ -328,7 +327,9 @@ router.delete(
         membershipId: membership.id,
         storageKey: row.document.storageKey,
       }).catch(() => undefined);
-      await prisma.employeeDocument.delete({ where: { id: row.document.id } }).catch(() => undefined);
+      await prisma.employeeDocument
+        .delete({ where: { id: row.document.id } })
+        .catch(() => undefined);
     }
     await syncProfileIdentity(membership.id);
     res.json({ success: true });
