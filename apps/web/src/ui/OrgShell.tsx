@@ -38,6 +38,7 @@ import {
   hasSalaryAccess,
 } from "../lib/finance-access";
 import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
+import { isModuleEnabled, type ModuleLike } from "../lib/module-access";
 import { logout, readUser } from "../lib/auth";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
@@ -59,6 +60,8 @@ type Props = {
   /** Whether the Rewards & Recognition module is turned on for this organization. */
   rewardsEnabled?: boolean;
   payrollEnabled?: boolean;
+  /** Active modules enabled for this organization. */
+  modules?: ReadonlyArray<ModuleLike>;
   orgBase?: string;
   profilePath?: string;
   onNavigate?: (to: string) => boolean;
@@ -159,14 +162,24 @@ const buildSidebar = (
   isEmployed = true,
   rewardsEnabled = false,
   payrollEnabled = false,
+  modules?: ReadonlyArray<ModuleLike>,
 ): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
 
-  const timeChildren: NavItem[] = [
-    link("time_leave", "Attendance & Leave", path("time-leave")),
-    link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`),
-  ];
+  const attendanceOn = modules ? isModuleEnabled(modules, "attendance") : true;
+  const leaveOn = modules ? isModuleEnabled(modules, "leave") : true;
+  const rewardsOn = modules ? isModuleEnabled(modules, "rewards") : rewardsEnabled;
+  const payrollOn = modules ? isModuleEnabled(modules, "payroll") : payrollEnabled;
+  const accessOn = modules ? isModuleEnabled(modules, "access") : true;
+  const knowledgeOn = modules ? isModuleEnabled(modules, "knowledge") : true;
+  const employeesOn = modules ? isModuleEnabled(modules, "employees") : true;
+
+  const timeChildren: NavItem[] = [];
+  if (attendanceOn || leaveOn) {
+    timeChildren.push(link("time_leave", "Attendance & Leave", path("time-leave")));
+    timeChildren.push(link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`));
+  }
   const time = group("time", "Time & Attendance", timeChildren);
   if (isEmployed && time) mySpace.push(time);
 
@@ -181,31 +194,36 @@ const buildSidebar = (
   const entityChildren: NavItem[] = [];
   if (
     isEmployed &&
+    employeesOn &&
     allows(permissions, "people.read", "people.invite", "people.edit", "people.reveal_sensitive")
   ) {
     entityChildren.push(link("people", "People directory", `${path("people")}?view=directory`));
   }
-  if (isEmployed && allows(permissions, "knowledge.view")) {
+  if (isEmployed && knowledgeOn && allows(permissions, "knowledge.view")) {
     entityChildren.push(link("policies", "Policies", path("knowledge")));
   }
   const entityGroup = group("entity_policies_self", "People & Policies", entityChildren);
   if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
-  if (isEmployed && payrollEnabled && allows(permissions, "payslip.self.view")) {
+  if (isEmployed && payrollOn && allows(permissions, "payslip.self.view")) {
     payChildren.push(link("my_payslips", "My Payslips", path("payslips")));
   }
-  if (payrollEnabled && allows(permissions, "compensation.self.view")) {
+  if (payrollOn && allows(permissions, "compensation.self.view")) {
     payChildren.push(link("compensation", "My Compensation", path("compensation")));
   }
   // Own reimbursement is employed self-service. Claim administration stays under Finance.
-  if (isEmployed && allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")) {
+  if (
+    isEmployed &&
+    payrollOn &&
+    allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")
+  ) {
     payChildren.push(link("my_reimbursement", "My Reimbursements", path("my-reimbursement")));
   }
   const payGroup = group("finance_self", "Pay & benefits", payChildren);
   if (isEmployed && payGroup) mySpace.push(payGroup);
 
-  if (isEmployed && rewardsEnabled && canParticipateInRewards(permissions)) {
+  if (isEmployed && rewardsOn && canParticipateInRewards(permissions)) {
     mySpace.push(link("rewards", "Rewards & Recognition", path("rewards")));
   }
 
@@ -217,10 +235,11 @@ const buildSidebar = (
   }
 
   const workforceChildren: NavItem[] = [];
-  if (canManagePeople) {
+  if (employeesOn && canManagePeople) {
     workforceChildren.push(link("people_ops", "Employees", path("people")));
   }
   if (
+    (leaveOn || attendanceOn) &&
     allows(
       permissions,
       "leave.approve",
@@ -235,10 +254,11 @@ const buildSidebar = (
   ) {
     workforceChildren.push(link("leave_ops", "Leave & Attendance", path("leave")));
   }
-  if (allows(permissions, "leave.approve", "attendance.approve")) {
+  if ((leaveOn || attendanceOn) && allows(permissions, "leave.approve", "attendance.approve")) {
     workforceChildren.push(link("approvals", "Approvals", path("approvals")));
   }
   if (
+    knowledgeOn &&
     allows(
       permissions,
       "knowledge.upload",
@@ -252,23 +272,23 @@ const buildSidebar = (
       link("management_policies", "Policies", `${path("knowledge")}?view=admin`),
     );
   }
-  if (rewardsEnabled && hasRewardsAdminAccess(permissions)) {
+  if (rewardsOn && hasRewardsAdminAccess(permissions)) {
     workforceChildren.push(link("rewards_admin", "Rewards & Recognition", path("rewards-admin")));
   }
   const workforce = group("management", "Management", workforceChildren);
   if (workforce) management.push(workforce);
 
   const financeChildren: NavItem[] = [];
-  if (payrollEnabled && hasPayrollAccess(permissions)) {
+  if (payrollOn && hasPayrollAccess(permissions)) {
     financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
   }
-  if (hasPayrollLockAccess(permissions)) {
+  if (payrollOn && hasPayrollLockAccess(permissions)) {
     financeChildren.push(link("payroll_locks", "Payroll Locks", path("payroll-locks")));
   }
-  if (payrollEnabled && hasSalaryAccess(permissions)) {
+  if (payrollOn && hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));
   }
-  if (hasReimbursementOpsAccess(permissions)) {
+  if (payrollOn && hasReimbursementOpsAccess(permissions)) {
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
   }
   const finance = group("finance", "Finance", financeChildren);
@@ -278,7 +298,7 @@ const buildSidebar = (
   if (allows(permissions, "company.read", "company.manage")) {
     adminChildren.push(link("entity", "Entity", path("company")));
   }
-  if (allows(permissions, "roles.manage")) {
+  if (accessOn && allows(permissions, "roles.manage")) {
     adminChildren.push(link("access", "Access & Permissions", path("access")));
   }
   if (allows(permissions, "audit.view")) {
@@ -293,37 +313,10 @@ const buildSidebar = (
   const blocks: NavBlock[] = [];
   if (isEmployed) blocks.push({ id: "employee", items: mySpace });
   const canSeeAdminNav =
+    workforceChildren.length > 0 ||
     financeChildren.length > 0 ||
-    (rewardsEnabled && hasRewardsAdminAccess(permissions)) ||
-    allows(
-      permissions,
-      "dashboard.view",
-      "people.invite",
-      "people.edit",
-      "exit.view",
-      "exit.create_offboarding",
-      "leave.approve",
-      "leave.edit",
-      "leave.adjust",
-      "attendance.approve",
-      "attendance.view",
-      "attendance.correct",
-      "attendance.configure",
-      "attendance.payroll_exception",
-      "leave.payroll_exception",
-      "payroll.edit",
-      "policies.configure",
-      "knowledge.configure",
-      "knowledge.upload",
-      "knowledge.archive",
-      "knowledge.compliance",
-      "announcements.create",
-      "company.read",
-      "company.manage",
-      "roles.manage",
-      "audit.view",
-      "settings.manage",
-    );
+    adminChildren.length > 0 ||
+    management.length > 0;
   if (canSeeAdminNav && management.length) blocks.push({ id: "admin", items: management });
   return blocks;
 };
@@ -372,6 +365,7 @@ export default function OrgShell({
   isEmployed = true,
   rewardsEnabled = false,
   payrollEnabled = false,
+  modules,
   orgBase = "",
   profilePath,
   onNavigate,
@@ -395,8 +389,8 @@ export default function OrgShell({
   }, [logoUrl]);
 
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled),
-    [orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled],
+    () => buildSidebar(orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled, modules),
+    [orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled, modules],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);

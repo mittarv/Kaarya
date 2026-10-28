@@ -18,6 +18,7 @@ import { permissionsForMember } from "../../lib/job-role-access.js";
 import { prisma } from "../../lib/prisma.js";
 import { loadOrgSetupSignals } from "../../lib/org-setup-progress.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { ACCESS_MESSAGES, validateAccessConfig } from "./access.validation.js";
 import { ensureOrgModules } from "../payroll/ensure-org-modules.js";
 import {
@@ -28,7 +29,11 @@ import {
 } from "./serialize-access.js";
 
 const accessRouter = Router();
-const accessAdmin = [requireAuth, requirePermission("roles.manage")] as const;
+const accessAdmin = [
+  requireAuth,
+  requirePermission("roles.manage"),
+  requireModuleEnabled("access"),
+] as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
   res.status(404).json({ success: false, message: ACCESS_MESSAGES.notFound });

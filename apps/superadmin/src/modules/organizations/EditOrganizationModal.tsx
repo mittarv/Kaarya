@@ -13,6 +13,7 @@ import {
 } from "../admin/utils";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
+import EntityModulesSelector from "./EntityModulesSelector";
 
 type Props = {
   org: OrgRow;
@@ -28,6 +29,13 @@ type Props = {
   onPauseAccess: () => void;
   onRestoreAccess: () => void;
   onRequestDelete: () => void;
+};
+
+const moduleIdsFromOrg = (org: OrgRow, catalog: HrmsModule[]) => {
+  if (org.modules && org.modules.length > 0) {
+    return org.modules.filter((m) => m.enabled).map((m) => m.moduleId);
+  }
+  return catalog.filter((m) => m.core || m.defaultEnabled).map((m) => m.id);
 };
 
 const calendarIdsFromOrg = (org: OrgRow) => {
@@ -61,6 +69,7 @@ export default function EditOrganizationModal({
   const [name, setName] = useState(org.name);
   const [logoUrl, setLogoUrl] = useState<string | null>(org.logoUrl ?? null);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
+  const [selectedModuleIds, setSelectedModuleIds] = useState(() => moduleIdsFromOrg(org, modules));
   const [auth, setAuth] = useState(() => authFromOrg(org));
   const [savedAuth, setSavedAuth] = useState(() => authFromOrg(org));
   const [guide, setGuide] = useState<"google" | null>(null);
@@ -83,7 +92,9 @@ export default function EditOrganizationModal({
     lastName: admin?.lastName ?? "",
     email: admin?.email ?? "",
   });
-  const [section, setSection] = useState<"details" | "cal" | "sign" | "adm" | "danger">("details");
+  const [section, setSection] = useState<
+    "details" | "features" | "cal" | "sign" | "adm" | "danger"
+  >("details");
   const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
   const [adminAssignment, setAdminAssignment] = useState<"replace" | "add">("replace");
   const [removingAdmin, setRemovingAdmin] = useState<{
@@ -93,10 +104,17 @@ export default function EditOrganizationModal({
     lastName: string;
   } | null>(null);
 
+  const initialModuleIds = useMemo(() => new Set(moduleIdsFromOrg(org, modules)), [org, modules]);
+  const modulesChanged = useMemo(() => {
+    if (selectedModuleIds.length !== initialModuleIds.size) return true;
+    return selectedModuleIds.some((id) => !initialModuleIds.has(id));
+  }, [selectedModuleIds, initialModuleIds]);
+
   useEffect(() => {
     setName(org.name);
     setLogoUrl(org.logoUrl ?? null);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
+    setSelectedModuleIds(moduleIdsFromOrg(org, modules));
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
     setGuide(null);
@@ -109,7 +127,7 @@ export default function EditOrganizationModal({
       lastName: org.memberships?.[0]?.user?.lastName ?? "",
       email: org.memberships?.[0]?.user?.email ?? "",
     });
-  }, [org]);
+  }, [org, modules]);
 
   const handleUploadLogo = async (file: File) => {
     if (file.size > 1.5 * 1024 * 1024) {
@@ -230,6 +248,7 @@ export default function EditOrganizationModal({
   const onCloseEdit = () => {
     setName(org.name);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
+    setSelectedModuleIds(moduleIdsFromOrg(org, modules));
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
     resetAdminForm();
@@ -268,16 +287,18 @@ export default function EditOrganizationModal({
 
       let notice = "";
 
-      // Persist name and calendars even when an admin edit is also in progress.
-      if (trimmedName !== org.name || calendarsChanged) {
+      // Persist name, calendars, and enabled features even when an admin edit is also in progress.
+      if (trimmedName !== org.name || calendarsChanged || modulesChanged) {
+        const payload: Record<string, unknown> = {};
+        if (trimmedName !== org.name) payload.name = trimmedName;
+        if (calendarsChanged) payload.holidayCalendarIds = holidayCalendarIds;
+        if (modulesChanged) payload.moduleIds = selectedModuleIds;
+
         const body = await api<{ success: true; message: string }>(
           `/api/platform/organizations/${org.id}`,
           {
             method: "PATCH",
-            body: JSON.stringify({
-              name: trimmedName,
-              holidayCalendarIds,
-            }),
+            body: JSON.stringify(payload),
           },
         );
         notice = body.message;
@@ -363,16 +384,19 @@ export default function EditOrganizationModal({
   const sectionDirty =
     section === "details"
       ? name.trim() !== org.name
-      : section === "cal"
-        ? calendarsChanged
-        : section === "sign"
-          ? authChanged
-          : section === "adm"
-            ? editingAdmin
-            : false;
+      : section === "features"
+        ? modulesChanged
+        : section === "cal"
+          ? calendarsChanged
+          : section === "sign"
+            ? authChanged
+            : section === "adm"
+              ? editingAdmin
+              : false;
 
   const sections = [
     ["details", "Details", name.trim() !== org.name],
+    ["features", "Features", modulesChanged],
     ["cal", "Holiday calendars", calendarsChanged],
     ["sign", "Sign-in methods", authChanged],
     ["adm", "Administrators", editingAdmin],
@@ -545,6 +569,24 @@ export default function EditOrganizationModal({
                     ) : null}
                   </dl>
                 ) : null}
+              </div>
+            </section>
+
+            <section className="org-edit-section is-features">
+              <div className="sa-card-head">
+                <h2>Features & Capabilities</h2>
+                <p>
+                  Choose which features are available for employees and managers in this entity.
+                  Core features cannot be disabled.
+                </p>
+              </div>
+              <div className="sa-card-body">
+                <EntityModulesSelector
+                  modules={modules}
+                  selectedIds={selectedModuleIds}
+                  onChange={setSelectedModuleIds}
+                  disabled={saving}
+                />
               </div>
             </section>
 
