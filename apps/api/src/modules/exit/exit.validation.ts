@@ -138,14 +138,17 @@ export const parseCreateVoluntaryCase = (raw: unknown) => {
 
   const payload = raw as Record<string, unknown>;
 
-  const lastWorkingDay =
-    typeof payload.lastWorkingDay === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(payload.lastWorkingDay.trim())
-      ? payload.lastWorkingDay.trim()
+  const noticeStartsOn =
+    typeof payload.noticeStartsOn === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(payload.noticeStartsOn.trim())
+      ? payload.noticeStartsOn.trim()
       : null;
 
-  if (!lastWorkingDay) {
-    return { ok: false as const, message: "Proposed last working day (YYYY-MM-DD) is required." };
+  if (!noticeStartsOn) {
+    return {
+      ok: false as const,
+      message: "Notice start date (YYYY-MM-DD) is required.",
+    };
   }
 
   const values =
@@ -156,7 +159,7 @@ export const parseCreateVoluntaryCase = (raw: unknown) => {
   return {
     ok: true as const,
     data: {
-      lastWorkingDay,
+      noticeStartsOn,
       values,
     },
   };
