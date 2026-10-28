@@ -128,7 +128,7 @@ export default function OrgMyPayslipsPage() {
       <header className="payrun-header">
         <div>
           <h1>My Payslips</h1>
-          <p>Payslips appear here once payroll publishes them.</p>
+          {/* <p>Payslips appear here once payroll publishes them.</p> */}
         </div>
         {data.years.length > 1 ? (
           <div className="payrun-year">

@@ -183,7 +183,7 @@ const buildSidebar = (
     isEmployed &&
     allows(permissions, "people.read", "people.invite", "people.edit", "people.reveal_sensitive")
   ) {
-    entityChildren.push(link("people", "People", `${path("people")}?view=directory`));
+    entityChildren.push(link("people", "People directory", `${path("people")}?view=directory`));
   }
   if (isEmployed && allows(permissions, "knowledge.view")) {
     entityChildren.push(link("policies", "Policies", path("knowledge")));
@@ -218,7 +218,7 @@ const buildSidebar = (
 
   const workforceChildren: NavItem[] = [];
   if (canManagePeople) {
-    workforceChildren.push(link("people_ops", "People", path("people")));
+    workforceChildren.push(link("people_ops", "Employees", path("people")));
   }
   if (
     allows(
@@ -417,7 +417,7 @@ export default function OrgShell({
 
   useEffect(() => {
     setMobileOpen(false);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -465,7 +465,6 @@ export default function OrgShell({
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
           if (groupId) setNavFocus(groupId);
-          setOpenGroups({});
           setHoverGroup(null);
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
@@ -505,23 +504,15 @@ export default function OrgShell({
     );
   };
 
-  const onlyThisOpen = (groupId: string) => {
-    const next: Record<string, boolean> = {};
-    for (const block of navBlocks) {
-      for (const item of block.items) {
-        if (item.kind === "group") next[item.id] = item.id === groupId;
-      }
-    }
-    return next;
-  };
-
   useEffect(() => {
     const activeGroup =
       groups.find((group) => group.id === navFocus && groupIsCurrent(group)) ??
       groups.find(groupIsCurrent);
     if (!activeGroup) return;
-    setOpenGroups(onlyThisOpen(activeGroup.id));
-    setNavFocus(activeGroup.id);
+    setOpenGroups((current) =>
+      current[activeGroup.id] ? current : { ...current, [activeGroup.id]: true },
+    );
+    setNavFocus((current) => (current === activeGroup.id ? current : activeGroup.id));
   }, [location.pathname, location.search, navBlocks, navFocus]);
 
   useEffect(() => {
@@ -530,12 +521,12 @@ export default function OrgShell({
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
-      setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
       setHoverGroup(null);
+      if (sidebarCollapsed) setOpenGroups({});
     };
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [focusedGroupId]);
+  }, [sidebarCollapsed]);
 
   const hoverNav = () => window.matchMedia("(hover: hover) and (min-width: 961px)").matches;
 
@@ -595,9 +586,9 @@ export default function OrgShell({
       >
         <button
           type="button"
-          className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
-            open || (!sidebarCollapsed && current) || hovering ? " is-open" : ""
-          }`}
+          className={`workspace-nav-link workspace-nav-toggle${
+            current && sidebarCollapsed ? " is-active" : ""
+          }${open || hovering ? " is-open" : ""}`}
           aria-expanded={hovering || open}
           aria-haspopup={item.children.length ? "true" : undefined}
           title={item.label}
@@ -611,12 +602,10 @@ export default function OrgShell({
               return;
             }
             setHoverGroup(null);
-            setOpenGroups((currentGroups) => {
-              if (current) return onlyThisOpen(item.id);
-              const next = { ...currentGroups, [item.id]: !currentGroups[item.id] };
-              if (focusedGroupId) next[focusedGroupId] = true;
-              return next;
-            });
+            setOpenGroups((currentGroups) => ({
+              ...currentGroups,
+              [item.id]: !currentGroups[item.id],
+            }));
           }}
         >
           <Icon size={16} strokeWidth={2.15} aria-hidden />
@@ -708,6 +697,9 @@ export default function OrgShell({
             onClick={toggleSidebar}
           >
             <CollapseGlyph size={16} strokeWidth={2.3} />
+            <span className="workspace-collapse-label">
+              {sidebarCollapsed ? "Expand" : "Collapse"}
+            </span>
           </button>
         </div>
 

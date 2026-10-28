@@ -69,21 +69,37 @@ export function RewardPersonChip({
   );
 }
 
-export function NoWinnersEmpty({
-  message,
-  detail,
-  awardIcon = false,
-}: {
-  message: string;
-  detail?: string;
-  awardIcon?: boolean;
-}) {
+export function NoWinnersEmpty({ message, detail }: { message: string; detail?: string }) {
   return (
     <div className="rr-no-winners-empty" role="status">
       <img src="/rewards-no-winners.svg" alt="" width="239" height="121" />
-      {awardIcon ? <Award className="rr-empty-award-icon" size={22} aria-hidden /> : null}
       <p>{message}</p>
       {detail ? <p className="rr-empty-detail">{detail}</p> : null}
+    </div>
+  );
+}
+
+function RewardSpot({
+  src,
+  title,
+  detail,
+  action,
+}: {
+  src: string;
+  title?: string;
+  detail?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className={`rr-spot${action ? " has-action" : ""}`} role="status">
+      <img src={src} alt="" width="280" height="161" />
+      {title || detail ? (
+        <div className="rr-spot-copy">
+          {title ? <p className="rr-spot-title">{title}</p> : null}
+          {detail ? <p className="rr-empty-detail">{detail}</p> : null}
+        </div>
+      ) : null}
+      {action ? <div className="rr-spot-action">{action}</div> : null}
     </div>
   );
 }
@@ -248,15 +264,15 @@ function AnnouncementCycleCard({
             Thank you to everyone who nominated and voted. Here are the colleagues your team chose
             to recognize this month.
           </p>
+          <div className="rr-cycle-progress">
+            <AnnouncementProgress />
+          </div>
         </div>
         <aside className="rr-deadline-card is-complete" aria-label="Winners announcement">
           <img src="/rewards-no-winners.svg" alt="" width="239" height="121" />
           <small>{cycle.label}</small>
           <strong>Completed</strong>
         </aside>
-      </div>
-      <div className="rr-cycle-progress">
-        <AnnouncementProgress />
       </div>
     </section>
   );
@@ -405,7 +421,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
                   type="button"
                   role="tab"
                   aria-selected={tab === item.id}
-                  className={tab === item.id ? "active" : ""}
+                  className={`people-tab-pill${tab === item.id ? " is-active" : ""}`}
                   onClick={() => setQuery({ tab: item.id === "winners" ? null : item.id })}
                 >
                   <Icon size={18} aria-hidden />
@@ -435,6 +451,8 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           {!loading && tab === "nominations" ? (
             <NominationsTab
               data={data}
+              canNominate={Boolean(data.eligible && current?.cycle.phase === "nomination")}
+              onNominate={() => setNominateOpen(true)}
               onEdit={(row) => setEditing(row)}
               onWithdraw={(row) => setWithdrawing(row)}
             />
@@ -499,7 +517,7 @@ function RewardsHeader({
     <header className="page-header rr-header">
       <div>
         <h1>Rewards &amp; Recognition</h1>
-        <p className="rr-subtitle">Going above and beyond. Recognize a colleague every month.</p>
+        {/* <p className="rr-subtitle">Going above and beyond. Recognize a colleague every month.</p> */}
       </div>
       {showNominate ? (
         <div className="page-header-actions">
@@ -576,9 +594,13 @@ function CurrentCycleCard({
     <section className="rr-card rr-current rr-cycle-card" aria-labelledby="rr-current-title">
       <div className="rr-cycle-intro">
         <div className="rr-cycle-copy">
-          <p className={`rr-cycle-status is-${cycle.phase}`}>
-            <span aria-hidden /> {status} <span aria-hidden>·</span> {cycle.label}
-          </p>
+          {cycle.phase === "review" ? (
+            <p className="rr-review-callout">Voting will open once HR completes its review.</p>
+          ) : (
+            <p className={`rr-cycle-status is-${cycle.phase}`}>
+              <span aria-hidden /> {status} <span aria-hidden>·</span> {cycle.label}
+            </p>
+          )}
           <h2 id="rr-current-title">{title}</h2>
           <p>{description}</p>
         </div>
@@ -598,10 +620,6 @@ function CurrentCycleCard({
         <RewardStepper cycle={cycle} compact />
       </div>
       <div className="rr-current-body">
-        {cycle.phase === "review" ? (
-          <p className="rr-cycle-footnote">Voting will open once HR completes its review.</p>
-        ) : null}
-
         {cycle.phase === "voting" ? (
           <>
             {current.myVote && current.myVote.onBallot ? (
@@ -650,10 +668,6 @@ function CurrentCycleCard({
       </div>
     </section>
   );
-}
-
-function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rr-empty">{children}</p>;
 }
 
 function WinnersTab({ data }: { data: MyRewardsDashboard }) {
@@ -811,14 +825,32 @@ const NOMINATION_STATUS: Record<string, { label: string; tone: string }> = {
 
 function NominationsTab({
   data,
+  canNominate,
+  onNominate,
   onEdit,
   onWithdraw,
 }: {
   data: MyRewardsDashboard;
+  canNominate: boolean;
+  onNominate: () => void;
   onEdit: (row: MyRewardsDashboard["nominations"][number]) => void;
   onWithdraw: (row: MyRewardsDashboard["nominations"][number]) => void;
 }) {
-  if (!data.nominations.length) return <Empty>You didn't nominate anyone in {data.year}.</Empty>;
+  if (!data.nominations.length) {
+    return (
+      <RewardSpot
+        src="/rewards-nominate.png"
+        title={canNominate ? undefined : `You didn't nominate anyone in ${data.year}.`}
+        action={
+          canNominate ? (
+            <Button type="button" className="rr-nominate-btn" onClick={onNominate}>
+              Nominate a colleague
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
   return (
     <ul className="rr-list">
       {data.nominations.map((row) => {
@@ -857,7 +889,13 @@ function NominationsTab({
 
 function AwardsTab({ data }: { data: MyRewardsDashboard }) {
   if (!data.awards.length) {
-    return <NoWinnersEmpty message={`You have no awards in ${data.year} yet.`} awardIcon />;
+    return (
+      <RewardSpot
+        src="/rewards-no-awards.png"
+        title="No awards yet"
+        detail={`Awards you win in ${data.year} show up here after winners are announced.`}
+      />
+    );
   }
   return (
     <ul className="rr-list">
@@ -1076,6 +1114,7 @@ function BallotPanel({
   const [error, setError] = useState("");
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [readyToPick, setReadyToPick] = useState(false);
 
   const load = useCallback(async (category?: string) => {
     setError("");
@@ -1086,6 +1125,7 @@ function BallotPanel({
       );
       setBallot(body.data);
       setChoice(body.data.myVote?.onBallot ? body.data.myVote.nomineeMembershipId : "");
+      setReadyToPick((already) => already || Boolean(body.data.myVote));
     } catch (err) {
       setError(errorText(err, "Could not load the ballot."));
     }
@@ -1094,6 +1134,7 @@ function BallotPanel({
   useEffect(() => {
     if (!open) return;
     setBallot(null);
+    setReadyToPick(false);
     void load();
   }, [open, load]);
 
@@ -1139,7 +1180,48 @@ function BallotPanel({
     }
   };
 
-  const submitLabel = counted ? "Change vote" : leadership ? "Save pick" : "Cast vote";
+  const submitLabel = counted ? "Change vote" : leadership ? "Save pick" : "Cast your vote";
+  const votingSoon =
+    Boolean(ballot) &&
+    !votingOpen &&
+    (!ballot?.cycle || ballot.cycle.phase === "nomination" || ballot.cycle.phase === "review");
+
+  if (ballot && votingSoon) {
+    const phase = ballot.cycle?.phase;
+    return (
+      <RewardSpot
+        src="/rewards-voting-soon.png"
+        title="Voting will begin soon"
+        detail={
+          phase === "review"
+            ? "HR is reviewing nominations. Voting opens when that review is finished."
+            : phase === "nomination"
+              ? "Nominations are still open. Voting starts after they close."
+              : "Voting opens once this month's cycle begins."
+        }
+      />
+    );
+  }
+
+  if (
+    ballot &&
+    votingOpen &&
+    ballot.nominees.length &&
+    !readyToPick &&
+    !ballot.myVote &&
+    !ballot.otherCategoryVote
+  ) {
+    return (
+      <RewardSpot
+        src="/rewards-cast-vote.png"
+        action={
+          <Button type="button" className="rr-cast-btn" onClick={() => setReadyToPick(true)}>
+            {leadership ? "Make your pick" : "Cast your vote"}
+          </Button>
+        }
+      />
+    );
+  }
 
   return (
     <div className="rr-voting-panel">
@@ -1189,7 +1271,11 @@ function BallotPanel({
         </p>
       ) : null}
       {ballot && votingOpen && !ballot.nominees.length ? (
-        <p className="rr-muted">There is nobody on the ballot right now. Check back later.</p>
+        <RewardSpot
+          src="/rewards-cast-vote.png"
+          title="Nobody is on the ballot yet"
+          detail="Check back after nominations are reviewed."
+        />
       ) : null}
       {ballot && votingOpen && ballot.nominees.length ? (
         <fieldset className="rr-ballot-list" disabled={busy}>

@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
+  UserPlus,
   Trash2,
   UserRound,
   UsersRound,
@@ -191,11 +192,16 @@ export default function OrgProfilePage({
   roleName,
   onUserNameChange,
   onDirtyChange,
+  isEmployed = true,
+  canManageOnboarding = false,
 }: {
   roleName?: string;
   permissions?: string[];
   onUserNameChange?: (name: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  /** False for an admin who has not onboarded as an employee. */
+  isEmployed?: boolean;
+  canManageOnboarding?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
@@ -244,6 +250,10 @@ export default function OrgProfilePage({
   const [resignationFile, setResignationFile] = useState<File | null>(null);
 
   useEffect(() => {
+    if (!isEmployed) {
+      setActiveExitCase(null);
+      return;
+    }
     void api<{ success: true; data: ExitCase[] }>("/api/org/exit/cases?mine=true")
       .then((res) => {
         const cases = res.data || [];
@@ -253,7 +263,7 @@ export default function OrgProfilePage({
       .catch(() => {
         // Silently ignore if not authorized or not available
       });
-  }, []);
+  }, [isEmployed]);
 
   const openExitModal = async () => {
     if (!personalEmail && (form.personalEmail || meta?.profile?.personalEmail)) {
@@ -1066,336 +1076,364 @@ export default function OrgProfilePage({
             </div>
           </div>
 
-          {activeExitCase ? (
-            <div className="profile-exit-card">
-              <div className="profile-exit-card-header">
-                <h3 className="profile-exit-title">Exit Request &amp; Handover</h3>
-                <p className="profile-exit-subtitle">
-                  Track the status of your exit request and complete pending handover activities.
-                </p>
-              </div>
-              <div className="profile-exit-status-box">
-                <div className="profile-exit-status-left">
-                  <div className="profile-exit-doc-icon" aria-hidden>
-                    <FileText size={22} />
-                  </div>
-                  <div className="profile-exit-status-content">
-                    <h4 className="profile-exit-request-title">Voluntary Exit Request</h4>
-                    <p className="profile-exit-request-desc">
-                      Your exit request has been submitted and is awaiting approval.
+          {isEmployed ? (
+            <>
+              {activeExitCase ? (
+                <div className="profile-exit-card">
+                  <div className="profile-exit-card-header">
+                    <h3 className="profile-exit-title">Exit Request &amp; Handover</h3>
+                    <p className="profile-exit-subtitle">
+                      Track the status of your exit request and complete pending handover
+                      activities.
                     </p>
-                    <div className="profile-exit-meta-grid">
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Request ID</span>
-                        <span className="profile-exit-meta-value">
-                          {formatRequestId(activeExitCase.id)}
-                        </span>
+                  </div>
+                  <div className="profile-exit-status-box">
+                    <div className="profile-exit-status-left">
+                      <div className="profile-exit-doc-icon" aria-hidden>
+                        <FileText size={22} />
                       </div>
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Requested Last Working Date</span>
-                        <span className="profile-exit-meta-value">
-                          {formatExitDate(activeExitCase.lastWorkingDay)}
-                        </span>
+                      <div className="profile-exit-status-content">
+                        <h4 className="profile-exit-request-title">Voluntary Exit Request</h4>
+                        <p className="profile-exit-request-desc">
+                          Your exit request has been submitted and is awaiting approval.
+                        </p>
+                        <div className="profile-exit-meta-grid">
+                          <div className="profile-exit-meta-cell">
+                            <span className="profile-exit-meta-label">Request ID</span>
+                            <span className="profile-exit-meta-value">
+                              {formatRequestId(activeExitCase.id)}
+                            </span>
+                          </div>
+                          <div className="profile-exit-meta-cell">
+                            <span className="profile-exit-meta-label">
+                              Requested Last Working Date
+                            </span>
+                            <span className="profile-exit-meta-value">
+                              {formatExitDate(activeExitCase.lastWorkingDay)}
+                            </span>
+                          </div>
+                          <div className="profile-exit-meta-cell">
+                            <span className="profile-exit-meta-label">Submitted on</span>
+                            <span className="profile-exit-meta-value">
+                              {formatExitDate(activeExitCase.createdAt)}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Submitted on</span>
-                        <span className="profile-exit-meta-value">
-                          {formatExitDate(activeExitCase.createdAt)}
-                        </span>
-                      </div>
+                    </div>
+                    <div className="profile-exit-status-right">
+                      <span className="profile-exit-badge-pending">
+                        {formatExitStatusLabel(activeExitCase.status)}
+                      </span>
+                      <Link to={orgPath(slug, "exit")} className="profile-exit-details-btn">
+                        View Details &rarr;
+                      </Link>
                     </div>
                   </div>
                 </div>
-                <div className="profile-exit-status-right">
-                  <span className="profile-exit-badge-pending">
-                    {formatExitStatusLabel(activeExitCase.status)}
-                  </span>
-                  <Link to={orgPath(slug, "exit")} className="profile-exit-details-btn">
-                    View Details &rarr;
-                  </Link>
+              ) : (
+                <div className="profile-exit-card profile-exit-initial-card">
+                  <div>
+                    <h3 className="profile-exit-title">Resignation &amp; Exit</h3>
+                    <p className="profile-exit-subtitle">
+                      Submit a voluntary resignation request, view your notice period policy, or
+                      track your exit handover status.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void openExitModal()}
+                    className="profile-exit-action-btn is-danger"
+                  >
+                    <Send size={15} />
+                    Resignation &amp; Exit
+                  </button>
                 </div>
-              </div>
-            </div>
-          ) : (
-            <div className="profile-exit-card profile-exit-initial-card">
-              <div>
-                <h3 className="profile-exit-title">Resignation &amp; Exit</h3>
-                <p className="profile-exit-subtitle">
-                  Submit a voluntary resignation request, view your notice period policy, or track
-                  your exit handover status.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void openExitModal()}
-                className="profile-exit-action-btn"
-              >
-                <Send size={15} />
-                Exit Request &amp; Handover
-              </button>
-            </div>
-          )}
+              )}
 
-          {showExitModal && (
-            <div
-              className="profile-exit-modal-overlay"
-              role="presentation"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setShowExitModal(false);
-              }}
-            >
-              <div
-                className="profile-exit-modal-card"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="profile-exit-modal-title"
-              >
-                <div className="profile-exit-modal-head">
-                  <div className="profile-exit-modal-title-row">
-                    <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
-                      Voluntary Exit Details
-                    </h2>
+              {showExitModal && (
+                <div
+                  className="profile-exit-modal-overlay"
+                  role="presentation"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setShowExitModal(false);
+                  }}
+                >
+                  <div
+                    className="profile-exit-modal-card"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="profile-exit-modal-title"
+                  >
+                    <div className="profile-exit-modal-head">
+                      <div className="profile-exit-modal-title-row">
+                        <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
+                          Voluntary Exit Details
+                        </h2>
+                        <button
+                          type="button"
+                          className="profile-exit-modal-close"
+                          aria-label="Close"
+                          onClick={() => setShowExitModal(false)}
+                        >
+                          <X size={20} />
+                        </button>
+                      </div>
+                      <p className="profile-exit-modal-subtitle">
+                        Please provide proposed dates and handover information.
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleExitSubmit} className="profile-exit-modal-form">
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-lwd" className="profile-exit-label">
+                          Proposed Last Working Day <span className="profile-exit-req">*</span>
+                        </label>
+                        <input
+                          id="exit-lwd"
+                          type="date"
+                          required
+                          value={proposedLwd}
+                          onChange={(e) => setProposedLwd(e.target.value)}
+                          className="profile-exit-input"
+                        />
+                        <span className="profile-exit-help">
+                          Select your expected last working day.
+                        </span>
+                      </div>
+
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-reason" className="profile-exit-label">
+                          Reason for Leaving <span className="profile-exit-req">*</span>
+                        </label>
+                        <select
+                          id="exit-reason"
+                          required
+                          value={exitReason}
+                          onChange={(e) => setExitReason(e.target.value)}
+                          className="profile-exit-select"
+                        >
+                          <option value="">Select option...</option>
+                          <option value="Better Opportunity">Better Opportunity</option>
+                          <option value="Career Change">Career Change</option>
+                          <option value="Relocation">Relocation</option>
+                          <option value="Personal / Family Reasons">
+                            Personal / Family Reasons
+                          </option>
+                          <option value="Higher Education">Higher Education</option>
+                          <option value="Health Reasons">Health Reasons</option>
+                          <option value="Other">Other</option>
+                        </select>
+                        <span className="profile-exit-help">
+                          Please select the primary reason for leaving.
+                        </span>
+                      </div>
+
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-personal-email" className="profile-exit-label">
+                          Personal Email Address
+                        </label>
+                        <input
+                          id="exit-personal-email"
+                          type="email"
+                          value={personalEmail}
+                          onChange={(e) => setPersonalEmail(e.target.value)}
+                          placeholder="Enter personal email address..."
+                          className="profile-exit-input"
+                        />
+                        <span className="profile-exit-help">
+                          We will use this email for further communication after your exit.
+                        </span>
+                      </div>
+
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-contact-number" className="profile-exit-label">
+                          Personal Contact Number
+                        </label>
+                        <input
+                          id="exit-contact-number"
+                          type="tel"
+                          value={contactNumber}
+                          onChange={(e) => setContactNumber(e.target.value)}
+                          placeholder="Enter personal contact number..."
+                          className="profile-exit-input"
+                        />
+                        <span className="profile-exit-help">
+                          Please provide an alternate contact number.
+                        </span>
+                      </div>
+
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-resignation-letter" className="profile-exit-label">
+                          Resignation Letter / Supporting Document
+                        </label>
+                        <div className="myreim-upload-box">
+                          {resignationFile ? (
+                            <div className="myreim-file-chosen">
+                              <Paperclip size={15} aria-hidden />
+                              <span className="myreim-filename" title={resignationFile.name}>
+                                {resignationFile.name}
+                              </span>
+                              <button
+                                type="button"
+                                className="myreim-link-btn"
+                                onClick={() => {
+                                  const url = URL.createObjectURL(resignationFile);
+                                  window.open(url, "_blank", "noopener");
+                                  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                                }}
+                              >
+                                <Eye size={14} aria-hidden /> Preview
+                              </button>
+                              <button
+                                type="button"
+                                className="myreim-link-btn is-danger"
+                                onClick={() => setResignationFile(null)}
+                              >
+                                <Trash2 size={14} aria-hidden /> Delete
+                              </button>
+                            </div>
+                          ) : (
+                            <label className="myreim-choose-btn" htmlFor="exit-resignation-letter">
+                              <Paperclip size={15} aria-hidden />
+                              Choose file
+                              <input
+                                id="exit-resignation-letter"
+                                type="file"
+                                hidden
+                                accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0] ?? null;
+                                  if (file && file.size > 10 * 1024 * 1024) {
+                                    showError("File must be 10 MB or smaller.");
+                                    e.target.value = "";
+                                    return;
+                                  }
+                                  setResignationFile(file);
+                                  e.target.value = "";
+                                }}
+                              />
+                            </label>
+                          )}
+                          <span className="myreim-upload-right">
+                            <Info size={14} aria-hidden />
+                            Optional · PDF, DOCX, JPG, PNG · Max 10 MB
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="profile-exit-modal-actions">
+                        <button
+                          type="button"
+                          className="profile-exit-btn-cancel"
+                          onClick={() => setShowExitModal(false)}
+                          disabled={exitSubmitting}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="profile-exit-btn-submit"
+                          disabled={exitSubmitting}
+                        >
+                          {exitSubmitting ? "Submitting..." : "Submit"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {showSuccessModal && (
+                <div
+                  className="profile-exit-modal-overlay"
+                  role="presentation"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setShowSuccessModal(false);
+                  }}
+                >
+                  <div
+                    className="profile-exit-modal-card profile-exit-success-modal-card"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="profile-exit-success-title"
+                  >
                     <button
                       type="button"
-                      className="profile-exit-modal-close"
+                      className="profile-exit-modal-close profile-exit-success-close"
                       aria-label="Close"
-                      onClick={() => setShowExitModal(false)}
+                      onClick={() => setShowSuccessModal(false)}
                     >
                       <X size={20} />
                     </button>
-                  </div>
-                  <p className="profile-exit-modal-subtitle">
-                    Please provide proposed dates and handover information.
-                  </p>
-                </div>
 
-                <form onSubmit={handleExitSubmit} className="profile-exit-modal-form">
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-lwd" className="profile-exit-label">
-                      Proposed Last Working Day <span className="profile-exit-req">*</span>
-                    </label>
-                    <input
-                      id="exit-lwd"
-                      type="date"
-                      required
-                      value={proposedLwd}
-                      onChange={(e) => setProposedLwd(e.target.value)}
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      Select your expected last working day.
-                    </span>
-                  </div>
+                    <div className="profile-exit-success-badge" aria-hidden>
+                      <Check size={32} strokeWidth={2.8} />
+                    </div>
 
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-reason" className="profile-exit-label">
-                      Reason for Leaving <span className="profile-exit-req">*</span>
-                    </label>
-                    <select
-                      id="exit-reason"
-                      required
-                      value={exitReason}
-                      onChange={(e) => setExitReason(e.target.value)}
-                      className="profile-exit-select"
-                    >
-                      <option value="">Select option...</option>
-                      <option value="Better Opportunity">Better Opportunity</option>
-                      <option value="Career Change">Career Change</option>
-                      <option value="Relocation">Relocation</option>
-                      <option value="Personal / Family Reasons">Personal / Family Reasons</option>
-                      <option value="Higher Education">Higher Education</option>
-                      <option value="Health Reasons">Health Reasons</option>
-                      <option value="Other">Other</option>
-                    </select>
-                    <span className="profile-exit-help">
-                      Please select the primary reason for leaving.
-                    </span>
-                  </div>
+                    <h2 id="profile-exit-success-title" className="profile-exit-success-title">
+                      Exit Request Submitted
+                    </h2>
+                    <p className="profile-exit-success-desc">
+                      Your voluntary exit request has been submitted successfully. Your request will
+                      be reviewed by your manager/HR. You can track the status from Exit Request
+                      &amp; Handover.
+                    </p>
 
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-personal-email" className="profile-exit-label">
-                      Personal Email Address
-                    </label>
-                    <input
-                      id="exit-personal-email"
-                      type="email"
-                      value={personalEmail}
-                      onChange={(e) => setPersonalEmail(e.target.value)}
-                      placeholder="Enter personal email address..."
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      We will use this email for further communication after your exit.
-                    </span>
-                  </div>
-
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-contact-number" className="profile-exit-label">
-                      Personal Contact Number
-                    </label>
-                    <input
-                      id="exit-contact-number"
-                      type="tel"
-                      value={contactNumber}
-                      onChange={(e) => setContactNumber(e.target.value)}
-                      placeholder="Enter personal contact number..."
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      Please provide an alternate contact number.
-                    </span>
-                  </div>
-
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-resignation-letter" className="profile-exit-label">
-                      Resignation Letter / Supporting Document
-                    </label>
-                    <div className="myreim-upload-box">
-                      {resignationFile ? (
-                        <div className="myreim-file-chosen">
-                          <Paperclip size={15} aria-hidden />
-                          <span className="myreim-filename" title={resignationFile.name}>
-                            {resignationFile.name}
-                          </span>
-                          <button
-                            type="button"
-                            className="myreim-link-btn"
-                            onClick={() => {
-                              const url = URL.createObjectURL(resignationFile);
-                              window.open(url, "_blank", "noopener");
-                              window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-                            }}
-                          >
-                            <Eye size={14} aria-hidden /> Preview
-                          </button>
-                          <button
-                            type="button"
-                            className="myreim-link-btn is-danger"
-                            onClick={() => setResignationFile(null)}
-                          >
-                            <Trash2 size={14} aria-hidden /> Delete
-                          </button>
-                        </div>
-                      ) : (
-                        <label className="myreim-choose-btn" htmlFor="exit-resignation-letter">
-                          <Paperclip size={15} aria-hidden />
-                          Choose file
-                          <input
-                            id="exit-resignation-letter"
-                            type="file"
-                            hidden
-                            accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0] ?? null;
-                              if (file && file.size > 10 * 1024 * 1024) {
-                                showError("File must be 10 MB or smaller.");
-                                e.target.value = "";
-                                return;
-                              }
-                              setResignationFile(file);
-                              e.target.value = "";
-                            }}
-                          />
-                        </label>
-                      )}
-                      <span className="myreim-upload-right">
-                        <Info size={14} aria-hidden />
-                        Optional · PDF, DOCX, JPG, PNG · Max 10 MB
-                      </span>
+                    <div className="profile-exit-success-box">
+                      <div className="profile-exit-success-row">
+                        <span className="profile-exit-success-label">Request ID</span>
+                        <span className="profile-exit-success-val">
+                          {formatRequestId(submittedExitCase?.id)}
+                        </span>
+                      </div>
+                      <div className="profile-exit-success-row">
+                        <span className="profile-exit-success-label">Exit Type</span>
+                        <span className="profile-exit-success-val">Voluntary Exit</span>
+                      </div>
+                      <div className="profile-exit-success-row">
+                        <span className="profile-exit-success-label">
+                          Requested Last Working Date
+                        </span>
+                        <span className="profile-exit-success-val">
+                          {formatExitDate(submittedExitCase?.lastWorkingDay)}
+                        </span>
+                      </div>
+                      <div className="profile-exit-success-row">
+                        <span className="profile-exit-success-label">Submitted on</span>
+                        <span className="profile-exit-success-val">
+                          {formatExitDate(submittedExitCase?.createdAt)}
+                        </span>
+                      </div>
+                      <div className="profile-exit-success-row">
+                        <span className="profile-exit-success-label">Status</span>
+                        <span className="profile-exit-badge-pending">
+                          {formatExitStatusLabel(submittedExitCase?.status)}
+                        </span>
+                      </div>
                     </div>
                   </div>
-
-                  <div className="profile-exit-modal-actions">
-                    <button
-                      type="button"
-                      className="profile-exit-btn-cancel"
-                      onClick={() => setShowExitModal(false)}
-                      disabled={exitSubmitting}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="profile-exit-btn-submit"
-                      disabled={exitSubmitting}
-                    >
-                      {exitSubmitting ? "Submitting..." : "Submit"}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-
-          {showSuccessModal && (
-            <div
-              className="profile-exit-modal-overlay"
-              role="presentation"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setShowSuccessModal(false);
-              }}
-            >
-              <div
-                className="profile-exit-modal-card profile-exit-success-modal-card"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="profile-exit-success-title"
-              >
-                <button
-                  type="button"
-                  className="profile-exit-modal-close profile-exit-success-close"
-                  aria-label="Close"
-                  onClick={() => setShowSuccessModal(false)}
-                >
-                  <X size={20} />
-                </button>
-
-                <div className="profile-exit-success-badge" aria-hidden>
-                  <Check size={32} strokeWidth={2.8} />
                 </div>
-
-                <h2 id="profile-exit-success-title" className="profile-exit-success-title">
-                  Exit Request Submitted
-                </h2>
-                <p className="profile-exit-success-desc">
-                  Your voluntary exit request has been submitted successfully. Your request will be
-                  reviewed by your manager/HR. You can track the status from Exit Request &amp;
-                  Handover.
+              )}
+            </>
+          ) : canManageOnboarding ? (
+            <div className="profile-exit-card profile-exit-initial-card">
+              <div>
+                <h3 className="profile-exit-title">Onboarding</h3>
+                <p className="profile-exit-subtitle">
+                  Invite people into the entity and track onboarding that is still in progress.
                 </p>
-
-                <div className="profile-exit-success-box">
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Request ID</span>
-                    <span className="profile-exit-success-val">
-                      {formatRequestId(submittedExitCase?.id)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Exit Type</span>
-                    <span className="profile-exit-success-val">Voluntary Exit</span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Requested Last Working Date</span>
-                    <span className="profile-exit-success-val">
-                      {formatExitDate(submittedExitCase?.lastWorkingDay)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Submitted on</span>
-                    <span className="profile-exit-success-val">
-                      {formatExitDate(submittedExitCase?.createdAt)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Status</span>
-                    <span className="profile-exit-badge-pending">
-                      {formatExitStatusLabel(submittedExitCase?.status)}
-                    </span>
-                  </div>
-                </div>
               </div>
+              <Link
+                to={`${orgPath(slug, "people")}?roster=onboarding`}
+                className="profile-exit-action-btn"
+                style={{ textDecoration: "none" }}
+              >
+                <UserPlus size={15} />
+                Onboarding
+              </Link>
             </div>
-          )}
+          ) : null}
         </div>
       ) : (
         <>
