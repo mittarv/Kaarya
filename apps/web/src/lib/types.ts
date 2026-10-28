@@ -351,6 +351,9 @@ export type PersonRecord = {
   joinedOn: string | null;
   confirmedOn?: string | null;
   workLocation: string | null;
+  workType?: "onsite" | "offsite" | string | null;
+  primaryWorkLocation?: string | null;
+  secondaryWorkLocation?: string | null;
   profile: {
     dateOfBirth: string | null;
     gender: string | null;
@@ -1107,6 +1110,7 @@ export type ExitCase = {
   exitType: ExitType;
   status: ExitCaseStatus;
   lastWorkingDay: string | null;
+  noticeStartsOn?: string | null;
   noticeApplicable: boolean;
   noticeDays: number;
   initiatedByMembershipId: string | null;

@@ -71,7 +71,7 @@ describe("employee profile completion", () => {
       documents: [{ id: "doc-1" }],
     });
 
-    const documents = sections.find((section) => section.label === "Documents");
+    const documents = sections.find((section) => section.label === "Other Documents");
 
     assert.ok(documents);
     assert.equal(documents.total, 1);

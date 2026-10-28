@@ -11,6 +11,9 @@ export type DocumentUpload = {
   title: string;
   expiresOn: string;
   verificationStatus: string;
+  identityDocumentType: string;
+  documentNumber: string;
+  issuingCountry: string;
 };
 
 export type DocumentUploadRequest = Request & {
@@ -51,7 +54,17 @@ export const parseDocumentUpload = (
   });
 
   let upload:
-    Omit<DocumentUpload, "documentType" | "title" | "expiresOn" | "verificationStatus"> | undefined;
+    | Omit<
+        DocumentUpload,
+        | "documentType"
+        | "title"
+        | "expiresOn"
+        | "verificationStatus"
+        | "identityDocumentType"
+        | "documentNumber"
+        | "issuingCountry"
+      >
+    | undefined;
   const fields: Record<string, string> = {};
   let rejected = false;
   let tooLarge = false;
@@ -115,6 +128,9 @@ export const parseDocumentUpload = (
       title: fields.title || "",
       expiresOn: fields.expiresOn || "",
       verificationStatus: fields.verificationStatus || "",
+      identityDocumentType: fields.identityDocumentType || "",
+      documentNumber: fields.documentNumber || "",
+      issuingCountry: fields.issuingCountry || "",
     };
     next();
   });
