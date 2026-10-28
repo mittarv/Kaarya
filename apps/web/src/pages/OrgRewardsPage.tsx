@@ -260,7 +260,7 @@ function AnnouncementCycleCard({
       <div className="rr-cycle-intro">
         <div className="rr-cycle-copy">
           <h2 id="rr-current-title">Congratulations to {monthOf(cycle.label)}&apos;s winners!</h2>
-          <p>
+          <p className="rr-cycle-lead">
             Thank you to everyone who nominated and voted. Here are the colleagues your team chose
             to recognize this month.
           </p>
@@ -517,7 +517,6 @@ function RewardsHeader({
     <header className="page-header rr-header">
       <div>
         <h1>Rewards &amp; Recognition</h1>
-        {/* <p className="rr-subtitle">Going above and beyond. Recognize a colleague every month.</p> */}
       </div>
       {showNominate ? (
         <div className="page-header-actions">
@@ -602,7 +601,7 @@ function CurrentCycleCard({
             </p>
           )}
           <h2 id="rr-current-title">{title}</h2>
-          <p>{description}</p>
+          <p className="rr-cycle-lead">{description}</p>
         </div>
         <aside
           className={`rr-deadline-card${counting ? "" : " is-complete"}`}
