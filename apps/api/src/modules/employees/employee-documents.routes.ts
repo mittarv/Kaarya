@@ -301,9 +301,9 @@ router.get(
 router.post(
   "/:documentId/decision",
   requireAuth,
-  requirePermission("people.edit"),
+  requirePermission("documents.verify"),
   async (req: AuthedRequest, res) => {
-    const membership = await ensureDocumentAccess(req, res, "people.edit", "people.edit");
+    const membership = await ensureDocumentAccess(req, res, "documents.verify", "documents.verify");
     if (!membership) {
       return;
     }

@@ -8,6 +8,7 @@ import {
   toDate,
 } from "../../lib/date-only.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
+import { pendingVerificationWhere } from "../../lib/employee-documents.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { employedMembershipFilter } from "../../lib/membership-employment.js";
@@ -30,7 +31,7 @@ const has = (granted: Set<string>, permission: string) => granted.has(permission
 /** Same scope resolution as `/api/org/approvals/pending` so Overview counts match that queue. */
 const membershipIdsForApprovalScope = async (
   req: AuthedRequest,
-  permission: "leave.approve" | "attendance.approve" | "people.edit",
+  permission: "leave.approve" | "attendance.approve" | "documents.verify",
 ) => {
   const viewer = await loadDirectoryViewer(req);
   if (!viewer) return [] as string[];
@@ -58,10 +59,6 @@ const pendingRegMembershipFilter = (membershipIds: string[] | null) =>
     : membershipIds.length
       ? { membershipId: { in: membershipIds } }
       : { membershipId: { in: [] as string[] } };
-
-/** Document queue: null = org-wide; an array, including empty, limits memberships. */
-const pendingDocumentMembershipFilter = (membershipIds: string[] | null) =>
-  membershipIds === null ? {} : { membershipId: { in: membershipIds } };
 
 const activitySummary = (row: {
   actorName: string;
@@ -121,7 +118,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   const canIntegrations = has(granted, "tools.manage") || has(granted, "company.manage");
   const canApproveLeave = has(granted, "leave.approve");
   const canApproveAttendance = has(granted, "attendance.approve");
-  const canReviewDocuments = has(granted, "people.edit");
+  const canReviewDocuments = has(granted, "documents.verify");
   const canApprovals = canApproveLeave || canApproveAttendance || canReviewDocuments;
 
   let employedWhere: Prisma.MembershipWhereInput = {
@@ -167,7 +164,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           ? membershipIdsForApprovalScope(req, "attendance.approve")
           : Promise.resolve([] as string[]),
         canReviewDocuments
-          ? membershipIdsForApprovalScope(req, "people.edit")
+          ? membershipIdsForApprovalScope(req, "documents.verify")
           : Promise.resolve([] as string[]),
       ])
     : [[], [], []];
@@ -262,12 +259,11 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       : Promise.resolve(0),
     canReviewDocuments
       ? prisma.employeeDocument.count({
-          where: {
+          where: pendingVerificationWhere({
             organizationId,
-            verificationStatus: "pending",
-            ...pendingDocumentMembershipFilter(documentScopeIds),
-            ...(req.user?.id ? { membership: { userId: { not: req.user.id } } } : {}),
-          },
+            membershipIds: documentScopeIds,
+            viewerUserId: req.user?.id,
+          }),
         })
       : Promise.resolve(0),
   ]);

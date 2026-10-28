@@ -387,3 +387,15 @@ export const serializePendingVerification = (
     email: row.membership.user.email,
   },
 });
+
+/** Pending uploads for the Approvals queue. Null membership ids means the whole entity. */
+export const pendingVerificationWhere = (input: {
+  organizationId: string;
+  membershipIds: string[] | null;
+  viewerUserId?: string | null;
+}) => ({
+  organizationId: input.organizationId,
+  verificationStatus: "pending" as const,
+  ...(input.membershipIds === null ? {} : { membershipId: { in: input.membershipIds } }),
+  ...(input.viewerUserId ? { membership: { userId: { not: input.viewerUserId } } } : {}),
+});

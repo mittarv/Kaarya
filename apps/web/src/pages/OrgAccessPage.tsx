@@ -140,6 +140,10 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
     label: "Delete Documents",
     description: "Remove uploaded documents from employee records",
   },
+  "documents.verify": {
+    label: "Verify Documents",
+    description: "Review and approve or reject documents employees upload from My Profile",
+  },
 
   // Organization Structure
   "structure.view": {

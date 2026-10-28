@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -61,25 +62,10 @@ const isTextFile = (mime?: string | null, fileName?: string | null) => {
   return m.startsWith("text/") || f.endsWith(".txt");
 };
 
-const sanitizeDocHtml = (html: string) => {
-  const parsed = new DOMParser().parseFromString(html, "text/html");
-  parsed.querySelectorAll("script, iframe, object, embed, link, style").forEach((node) => {
-    node.remove();
+const sanitizeDocHtml = (html: string) =>
+  DOMPurify.sanitize(html, {
+    FORBID_TAGS: ["base", "form", "iframe", "math", "object", "style", "svg"],
   });
-  for (const element of parsed.body.querySelectorAll("*")) {
-    const names = Array.from(element.attributes, (attr) => attr.name);
-    for (const name of names) {
-      const value = (element.getAttribute(name) ?? "").trim();
-      const normalized = name.toLowerCase();
-      if (normalized.startsWith("on") || normalized === "srcdoc") {
-        element.removeAttribute(name);
-      } else if ((normalized === "href" || normalized === "src") && /^javascript:/i.test(value)) {
-        element.removeAttribute(name);
-      }
-    }
-  }
-  return parsed.body.innerHTML;
-};
 
 export default function EmployeeDocumentModal({
   document,

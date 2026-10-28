@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { actorDisplayName, logSensitiveRead, writeAuditLog } from "../../lib/audit.js";
+import { seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
 import { HttpError } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
@@ -453,6 +454,31 @@ router.get("/:id/export", ...exportCsv, async (req: AuthedRequest, res) => {
 
 const reveal = (req: AuthedRequest) => (req.permissions ?? []).includes("people.reveal_sensitive");
 
+const auditPayslipRead = (req: AuthedRequest, slip: { id: string; membershipId: string }) => {
+  const opened =
+    reveal(req) ||
+    seesSensitiveValuesPlain({
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+    });
+  if (!opened || !req.user) return Promise.resolve(null);
+  return logSensitiveRead(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user.id,
+    actorName: actorDisplayName(req.user),
+    viewerMembershipId: req.membershipId,
+    subjectMembershipId: slip.membershipId,
+    source: "payslip",
+    entityType: "payslip",
+    entityId: slip.id,
+    fieldKeys: ["taxIdentifier", "uan", "pfNumber", "esicNumber"],
+    membershipIds: [slip.membershipId],
+    description: "Opened payslip identity fields.",
+    module: "payroll",
+    feature: "payslip",
+  });
+};
+
 router.get("/:id/payslips/:payslipId", ...view, async (req: AuthedRequest, res) => {
   const slip = await loadPayslipDetail(
     { id: paramId(req.params.payslipId), runId: paramId(req.params.id) },
@@ -468,6 +494,7 @@ router.get("/:id/payslips/:payslipId", ...view, async (req: AuthedRequest, res) 
     res.status(404).json({ success: false, message: "Payslip not found." });
     return;
   }
+  await auditPayslipRead(req, slip);
   res.json({ success: true, data: slip });
 });
 
@@ -486,6 +513,7 @@ router.get("/:id/payslips/:payslipId/pdf", ...view, async (req: AuthedRequest, r
     res.status(404).json({ success: false, message: "Payslip not found." });
     return;
   }
+  await auditPayslipRead(req, slip);
   await sendPayslipPdf(res, slip);
 });
 
@@ -553,6 +581,7 @@ const respondWithPayslip = async (req: AuthedRequest, res: Response) => {
     });
     return;
   }
+  await auditPayslipRead(req, slip);
   res.json({ success: true, data: slip });
 };
 

@@ -302,7 +302,7 @@ export default function OrgHomePage() {
   const canOpenApprovals =
     can(permissions, "leave.approve") ||
     can(permissions, "attendance.approve") ||
-    can(permissions, "people.edit");
+    can(permissions, "documents.verify");
   if (section === "approvals" && !canOpenApprovals) {
     return <Navigate to={navTo("")} replace />;
   }

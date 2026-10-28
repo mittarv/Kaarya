@@ -42614,6 +42614,13 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
   flex-wrap: wrap;
 }
 
+.exit-config-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .exit-config-header-left {
   display: flex;
   align-items: flex-start;
