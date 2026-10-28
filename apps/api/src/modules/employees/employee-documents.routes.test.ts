@@ -1,0 +1,410 @@
+import type { Request, Response } from "express";
+import { describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  const mockEmployeeDocument = {
+    id: "doc-1",
+    organizationId: "org-1",
+    membershipId: "mem-1",
+    documentType: "other",
+    title: "Existing Title",
+    fileName: "doc.pdf",
+    mimeType: "application/pdf",
+    fileSize: 2048,
+    storageKey: "storage-1.pdf",
+    uploadedByUserId: "user-1",
+    expiresOn: null as Date | null,
+    verificationStatus: "unverified",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    uploadedBy: {
+      id: "user-1",
+      firstName: "Alice",
+      lastName: "Smith",
+      email: "alice@example.com",
+    },
+  };
+
+  const mockPrisma = {
+    membership: {
+      findFirst: vi.fn().mockResolvedValue({
+        id: "mem-1",
+        userId: "u-1",
+        departmentId: null,
+        reportsToMembershipId: null,
+      }),
+    },
+    employeeDocument: {
+      findFirst: vi.fn().mockResolvedValue({ ...mockEmployeeDocument }),
+      update: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          ...mockEmployeeDocument,
+          ...data,
+        }),
+      ),
+    },
+    organization: {
+      findUnique: vi.fn().mockResolvedValue({ name: "Acme Corp" }),
+    },
+  };
+
+  const mockReplaceFile = vi.fn().mockImplementation((input: { verificationStatus?: string }) =>
+    Promise.resolve({
+      ...mockEmployeeDocument,
+      verificationStatus: input.verificationStatus ?? "pending",
+    }),
+  );
+
+  return { mockEmployeeDocument, mockPrisma, mockReplaceFile };
+});
+
+const { mockEmployeeDocument, mockPrisma, mockReplaceFile } = mocks;
+
+vi.mock("../../lib/prisma.js", () => ({
+  prisma: mocks.mockPrisma,
+  Prisma: {},
+}));
+
+vi.mock("../../lib/employee-documents.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/employee-documents.js")>();
+  return {
+    ...actual,
+    replaceEmployeeDocumentFile: mocks.mockReplaceFile,
+  };
+});
+
+vi.mock("../notifications/in-app.js", () => ({
+  notifyOrgAdmins: vi.fn().mockResolvedValue(undefined),
+  notifyUser: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../lib/audit.js", () => ({
+  actorDisplayName: () => "Test Actor",
+  writeAuditLog: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../lib/employee-access.js", () => ({
+  ensureMemberAccessible: vi.fn().mockResolvedValue(true),
+}));
+
+import documentRouter from "./employee-documents.routes.js";
+
+type Layer = {
+  route?: {
+    path: string;
+    methods: Record<string, boolean>;
+    stack: Array<{ handle: (req: Request, res: Response) => unknown }>;
+  };
+};
+
+const patchHandler = (() => {
+  const layer = (documentRouter.stack as Layer[]).find(
+    (row) => row.route?.path === "/:documentId" && row.route.methods.patch,
+  );
+  const stack = layer?.route?.stack ?? [];
+  return stack[stack.length - 1]!.handle;
+})();
+
+const callPatch = async (
+  body: Record<string, unknown>,
+  currentDoc = mockEmployeeDocument,
+  permissions = ["people.edit"],
+) => {
+  mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({ ...currentDoc });
+  const res = {
+    statusCode: 200,
+    body: null as unknown,
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: unknown) {
+      this.body = payload;
+      return this;
+    },
+  };
+  await patchHandler(
+    {
+      body,
+      params: { userId: "u-1", documentId: "doc-1" },
+      organizationId: "org-1",
+      permissions,
+      user: { id: "user-1", firstName: "Alice", lastName: "Smith" },
+    } as never,
+    res as never,
+  );
+  return res;
+};
+
+describe("PATCH /:documentId validation", () => {
+  it("rejects titles under 2 characters with 400", async () => {
+    const res = await callPatch({ title: "a" });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Document name must be at least 2 characters.",
+    });
+  });
+
+  it("rejects empty titles with 400", async () => {
+    const res = await callPatch({ title: "   " });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Document name must be at least 2 characters.",
+    });
+  });
+
+  it("rejects unallowlisted document types with 400", async () => {
+    const res = await callPatch({ documentType: "unsupported_type" });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Select a valid document type.",
+    });
+  });
+
+  it("rejects malformed expiry dates with 400", async () => {
+    const res = await callPatch({ expiresOn: "invalid-date" });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Enter a valid expiry date.",
+    });
+  });
+
+  it("rejects missing expiry when changing to an expiry-requiring document type", async () => {
+    const res = await callPatch(
+      { documentType: "id_proof" },
+      { ...mockEmployeeDocument, expiresOn: null },
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Expiry date is required for this document type.",
+    });
+  });
+
+  it("rejects clearing expiry when document type requires expiry", async () => {
+    const res = await callPatch(
+      { expiresOn: null },
+      { ...mockEmployeeDocument, documentType: "id_proof", expiresOn: new Date("2028-01-01") },
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Expiry date is required for this document type.",
+    });
+  });
+
+  it("accepts valid title and valid expiry for expiry-requiring document type", async () => {
+    const res = await callPatch({
+      title: "Passport",
+      documentType: "id_proof",
+      expiresOn: "2029-05-15",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(
+      (res.body as { success: boolean; data: { title: string; expiresOn: string } }).data.title,
+    ).toBe("Passport");
+  });
+
+  it("rejects metadata edit with 403 when user is not admin and didn't upload the document", async () => {
+    const res = await callPatch(
+      { title: "Renamed Letter" },
+      { ...mockEmployeeDocument, uploadedByUserId: "other-user" },
+      [],
+    );
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({
+      success: false,
+      message: "You can only edit documents you uploaded.",
+    });
+  });
+
+  it("resets verification status to pending when employee updates a verified document", async () => {
+    mockPrisma.employeeDocument.update.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      uploadedByUserId: "user-1",
+      verificationStatus: "pending",
+      title: "Updated Passport",
+    });
+    const res = await callPatch(
+      { title: "Updated Passport" },
+      { ...mockEmployeeDocument, uploadedByUserId: "user-1", verificationStatus: "verified" },
+      [],
+    );
+    expect(res.statusCode).toBe(200);
+    expect(mockPrisma.employeeDocument.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "pending" }),
+      }),
+    );
+  });
+  it("resets verification status to pending and clears rejection reason when employee updates a rejected document", async () => {
+    mockPrisma.employeeDocument.update.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      uploadedByUserId: "user-1",
+      verificationStatus: "pending",
+      rejectionReason: null,
+      title: "Fixed Passport",
+    });
+    const res = await callPatch(
+      { title: "Fixed Passport" },
+      {
+        ...mockEmployeeDocument,
+        uploadedByUserId: "user-1",
+        verificationStatus: "rejected",
+        rejectionReason: "Blurry image",
+      },
+      [],
+    );
+    expect(res.statusCode).toBe(200);
+    expect(mockPrisma.employeeDocument.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          verificationStatus: "pending",
+          rejectionReason: null,
+        }),
+      }),
+    );
+  });
+
+  it("resets verification status to pending when admin updates their own verified document", async () => {
+    mockPrisma.membership.findFirst.mockResolvedValueOnce({
+      id: "mem-1",
+      userId: "user-1",
+      departmentId: null,
+      reportsToMembershipId: null,
+    });
+    mockPrisma.employeeDocument.update.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      uploadedByUserId: "user-1",
+      verificationStatus: "pending",
+      title: "Admin Own Doc",
+    });
+    const res = await callPatch(
+      { title: "Admin Own Doc" },
+      { ...mockEmployeeDocument, uploadedByUserId: "user-1", verificationStatus: "verified" },
+      ["people.edit"],
+    );
+    expect(res.statusCode).toBe(200);
+    expect(mockPrisma.employeeDocument.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "pending" }),
+      }),
+    );
+  });
+});
+
+describe("POST /:documentId/replace", () => {
+  const replaceHandler = (() => {
+    const layer = (documentRouter.stack as Layer[]).find(
+      (row) => row.route?.path === "/:documentId/replace" && row.route.methods.post,
+    );
+    const stack = layer?.route?.stack ?? [];
+    return stack[stack.length - 1]!.handle;
+  })();
+
+  const callReplace = async (
+    upload: Record<string, unknown> | undefined,
+    currentDoc = mockEmployeeDocument,
+    permissions = ["people.edit"],
+    membershipUserId = "u-1",
+  ) => {
+    mockPrisma.membership.findFirst.mockResolvedValueOnce({
+      id: "mem-1",
+      userId: membershipUserId,
+      departmentId: null,
+      reportsToMembershipId: null,
+    });
+    mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({ ...currentDoc });
+    const res = {
+      statusCode: 200,
+      body: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    };
+    await replaceHandler(
+      {
+        documentUpload: upload,
+        params: { userId: "u-1", documentId: "doc-1" },
+        organizationId: "org-1",
+        permissions,
+        user: { id: "user-1", firstName: "Alice", lastName: "Smith" },
+      } as never,
+      res as never,
+    );
+    return res;
+  };
+
+  it("returns 400 when no document upload is attached", async () => {
+    const res = await callReplace(undefined);
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Choose a document file.",
+    });
+  });
+
+  it("returns 400 when expiry is required and missing on replace", async () => {
+    const res = await callReplace({
+      documentType: "id_proof",
+      title: "New ID",
+      fileName: "id.pdf",
+      mime: "application/pdf",
+      buffer: Buffer.from("test-content"),
+      expiresOn: "",
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Expiry date is required for this document type.",
+    });
+  });
+
+  it("returns 403 when non-admin replaces a document uploaded by someone else", async () => {
+    const res = await callReplace(
+      {
+        documentType: "other",
+        title: "Replace Doc",
+        fileName: "doc.pdf",
+        mime: "application/pdf",
+        buffer: Buffer.from("test-content"),
+      },
+      { ...mockEmployeeDocument, uploadedByUserId: "other-user" },
+      [],
+    );
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({
+      success: false,
+      message: "You can only edit documents you uploaded.",
+    });
+  });
+
+  it("sets verification status to pending when admin replaces their own verified document", async () => {
+    const res = await callReplace(
+      {
+        documentType: "other",
+        title: "Replace Own Doc",
+        fileName: "doc.pdf",
+        mime: "application/pdf",
+        buffer: Buffer.from("test-content"),
+      },
+      { ...mockEmployeeDocument, uploadedByUserId: "user-1", verificationStatus: "verified" },
+      ["people.edit"],
+      "user-1",
+    );
+    expect(res.statusCode).toBe(200);
+    expect(mockReplaceFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        verificationStatus: "pending",
+      }),
+    );
+  });
+});
