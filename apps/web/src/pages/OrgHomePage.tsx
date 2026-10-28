@@ -300,7 +300,9 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   const canOpenApprovals =
-    can(permissions, "leave.approve") || can(permissions, "attendance.approve");
+    can(permissions, "leave.approve") ||
+    can(permissions, "attendance.approve") ||
+    can(permissions, "people.edit");
   if (section === "approvals" && !canOpenApprovals) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -816,6 +818,7 @@ function LeaveSection({
           key={refreshKey}
           canApprove={effectivePermissions.includes("leave.approve")}
           canExport={effectivePermissions.includes("leave.export")}
+          canRecord={canRecordLeave}
           onAdjustBalance={canAdjust ? () => setAdjustOpen(true) : undefined}
         />
       ) : null}

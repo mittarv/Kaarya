@@ -239,6 +239,7 @@ export default function OrgExitManagementPage({
   const [templateItems, setTemplateItems] = useState<ExitClearanceTemplateItem[]>([]);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [clearanceBaseline, setClearanceBaseline] = useState("");
+  const [editingClearanceIndex, setEditingClearanceIndex] = useState<number | null>(null);
   const [openFieldId, setOpenFieldId] = useState<string | null>(null);
 
   // Load Data
@@ -804,10 +805,16 @@ export default function OrgExitManagementPage({
   };
 
   // Save Clearance Template
-  const handleSaveClearanceTemplate = async () => {
-    if (!templateItems.length) {
+  const persistClearanceTemplate = async (items: ExitClearanceTemplateItem[]) => {
+    if (!items.length) {
       showError("Template must have at least one clearance item.");
-      return;
+      return false;
+    }
+    const missingTitle = items.findIndex((item) => !item.title.trim());
+    if (missingTitle !== -1) {
+      showError(`Item ${missingTitle + 1} must have a title.`);
+      setEditingClearanceIndex(missingTitle);
+      return false;
     }
     setSavingTemplate(true);
     try {
@@ -816,7 +823,7 @@ export default function OrgExitManagementPage({
         body: JSON.stringify({
           title: clearanceTemplate?.title || "Standard Exit Clearance",
           description: clearanceTemplate?.description || "Company-wide clearance checklist",
-          items: templateItems.map((item, idx) => ({
+          items: items.map((item, idx) => ({
             title: item.title.trim(),
             description: item.description?.trim() || null,
             required: item.required,
@@ -825,12 +832,90 @@ export default function OrgExitManagementPage({
         }),
       });
       showSuccess("Clearance checklist template saved.");
+      setEditingClearanceIndex(null);
       await loadClearanceTemplates();
+      return true;
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to save clearance template.");
+      return false;
     } finally {
       setSavingTemplate(false);
     }
+  };
+
+  const beginEditClearanceItem = (idx: number) => {
+    if (savingTemplate) return;
+    if (editingClearanceIndex !== null && editingClearanceIndex !== idx) {
+      showError("Save the item you are editing first.");
+      return;
+    }
+    setEditingClearanceIndex(idx);
+  };
+
+  const addClearanceItem = () => {
+    if (savingTemplate) return;
+    if (editingClearanceIndex !== null) {
+      showError("Save the item you are editing first.");
+      return;
+    }
+    setTemplateItems((prev) => [
+      ...prev,
+      {
+        title: "",
+        description: "",
+        required: true,
+        displayOrder: prev.length,
+      },
+    ]);
+    setEditingClearanceIndex(templateItems.length);
+  };
+
+  const changeClearanceRequired = (idx: number) => {
+    if (savingTemplate || editingClearanceIndex !== idx) return;
+    setTemplateItems((prev) =>
+      prev.map((it, i) => (i === idx ? { ...it, required: !it.required } : it)),
+    );
+  };
+
+  const removeClearanceItem = (idx: number) => {
+    if (savingTemplate) return;
+    if (editingClearanceIndex !== null && editingClearanceIndex !== idx) {
+      showError("Save the item you are editing first.");
+      return;
+    }
+    if (templateItems.length <= 1) {
+      showError("Template must have at least one clearance item.");
+      return;
+    }
+    const removed = templateItems[idx];
+    const next = templateItems.filter((_, i) => i !== idx);
+    if (
+      !removed?.id &&
+      clearanceBaseline !== "" &&
+      clearanceSignature(next) === clearanceBaseline
+    ) {
+      setTemplateItems(next);
+      setEditingClearanceIndex((current) => {
+        if (current === null) return null;
+        if (current === idx) return null;
+        return current > idx ? current - 1 : current;
+      });
+      return;
+    }
+    const previous = templateItems;
+    const previousEditing = editingClearanceIndex;
+    setTemplateItems(next);
+    setEditingClearanceIndex((current) => {
+      if (current === null) return null;
+      if (current === idx) return null;
+      return current > idx ? current - 1 : current;
+    });
+    void persistClearanceTemplate(next).then((ok) => {
+      if (!ok) {
+        setTemplateItems(previous);
+        setEditingClearanceIndex(previousEditing);
+      }
+    });
   };
 
   // Filter cases
@@ -848,8 +933,6 @@ export default function OrgExitManagementPage({
   });
 
   const noticeDirty = noticeBaseline !== "" && noticeSignature(noticePolicy) !== noticeBaseline;
-  const clearanceDirty =
-    clearanceBaseline !== "" && clearanceSignature(templateItems) !== clearanceBaseline;
 
   if (loading) {
     return <LoadingMark label="Loading exit management" />;
@@ -2537,43 +2620,14 @@ export default function OrgExitManagementPage({
                 </p>
               </div>
             </div>
-            <div
-              style={{ display: "flex", alignItems: "center", gap: "0.65rem", flexWrap: "wrap" }}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={savingTemplate}
+              onClick={addClearanceItem}
             >
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() =>
-                  setTemplateItems((prev) => [
-                    ...prev,
-                    {
-                      title: "",
-                      description: "",
-                      required: true,
-                      displayOrder: prev.length,
-                    },
-                  ])
-                }
-              >
-                <Plus size={16} /> Add Task Item
-              </Button>
-              {clearanceDirty ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={savingTemplate}
-                  onClick={() => void handleSaveClearanceTemplate()}
-                >
-                  {savingTemplate ? (
-                    <TypingLoader size="sm" />
-                  ) : (
-                    <>
-                      <Save size={15} /> Save Template
-                    </>
-                  )}
-                </Button>
-              ) : null}
-            </div>
+              <Plus size={16} /> Add Task Item
+            </Button>
           </div>
 
           <div className="exit-config-metrics-bar">
@@ -2587,68 +2641,115 @@ export default function OrgExitManagementPage({
 
           {templateItems.length > 0 ? (
             <div className="clearance-items-container">
-              {templateItems.map((item, idx) => (
-                <div key={idx} className="clearance-item-card">
-                  <div className="clearance-item-order-badge" title={`Item #${idx + 1}`}>
-                    {idx + 1}
-                  </div>
+              {templateItems.map((item, idx) => {
+                const isEditing = editingClearanceIndex === idx;
+                const toggleLocked = !isEditing;
+                return (
+                  <div key={item.id ?? `draft-${idx}`} className="clearance-item-card">
+                    <div className="clearance-item-order-badge" title={`Item #${idx + 1}`}>
+                      {idx + 1}
+                    </div>
 
-                  <div className="clearance-item-fields">
-                    <input
-                      type="text"
-                      className="clearance-item-title-input"
-                      aria-label="Task title"
-                      value={item.title}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setTemplateItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
-                        );
-                      }}
-                      placeholder="Hardware & Assets Return"
-                    />
-                    <input
-                      type="text"
-                      className="clearance-item-desc-input"
-                      aria-label="Task details"
-                      value={item.description || ""}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setTemplateItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
-                        );
-                      }}
-                      placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
-                    />
-                  </div>
+                    <div className="clearance-item-fields">
+                      {isEditing ? (
+                        <>
+                          <input
+                            type="text"
+                            className="clearance-item-title-input"
+                            aria-label="Task title"
+                            value={item.title}
+                            autoFocus
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setTemplateItems((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
+                              );
+                            }}
+                            placeholder="Hardware & Assets Return"
+                          />
+                          <input
+                            type="text"
+                            className="clearance-item-desc-input"
+                            aria-label="Task details"
+                            value={item.description || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setTemplateItems((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
+                              );
+                            }}
+                            placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
+                          />
+                        </>
+                      ) : (
+                        <>
+                          <p className="clearance-item-title">{item.title || "Untitled task"}</p>
+                          {item.description ? (
+                            <p className="clearance-item-desc">{item.description}</p>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
 
-                  <div className="clearance-item-aside">
-                    <button
-                      type="button"
-                      className={`clearance-required-toggle${item.required ? " is-checked" : ""}`}
-                      aria-pressed={item.required}
-                      title={item.required ? "Mandatory" : "Mark as mandatory"}
-                      onClick={() =>
-                        setTemplateItems((prev) =>
-                          prev.map((it, i) => (i === idx ? { ...it, required: !it.required } : it)),
-                        )
-                      }
-                    >
-                      {item.required ? <Check size={14} aria-hidden /> : null}
-                      <span>Mandatory</span>
-                    </button>
+                    <div className="clearance-item-aside">
+                      <button
+                        type="button"
+                        className="clearance-item-action"
+                        disabled={savingTemplate}
+                        onClick={() =>
+                          isEditing
+                            ? void persistClearanceTemplate(templateItems)
+                            : beginEditClearanceItem(idx)
+                        }
+                      >
+                        {isEditing && savingTemplate ? (
+                          <TypingLoader size="sm" />
+                        ) : isEditing ? (
+                          "Save template"
+                        ) : (
+                          "Edit"
+                        )}
+                      </button>
 
-                    <button
-                      type="button"
-                      className="clearance-delete-btn"
-                      title="Remove checklist item"
-                      onClick={() => setTemplateItems((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                      <label
+                        className={`clearance-switch${item.required ? " is-on" : ""}${
+                          toggleLocked ? " is-locked" : ""
+                        }`}
+                        title={
+                          toggleLocked
+                            ? "Click Edit to change this task"
+                            : item.required
+                              ? "Required"
+                              : "Optional"
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          checked={item.required}
+                          disabled={toggleLocked || savingTemplate}
+                          aria-label={item.required ? "Required task" : "Optional task"}
+                          onChange={() => changeClearanceRequired(idx)}
+                        />
+                        <span className="clearance-switch-track" aria-hidden />
+                      </label>
+
+                      <button
+                        type="button"
+                        className="clearance-delete-btn"
+                        title="Remove checklist item"
+                        aria-label={`Remove ${item.title || "checklist item"}`}
+                        disabled={
+                          savingTemplate ||
+                          (editingClearanceIndex !== null && editingClearanceIndex !== idx)
+                        }
+                        onClick={() => removeClearanceItem(idx)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="clearance-empty-state">
@@ -2665,7 +2766,7 @@ export default function OrgExitManagementPage({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() =>
+                onClick={() => {
                   setTemplateItems([
                     {
                       title: "Return IT Hardware (Laptop, Charger, Accessories)",
@@ -2686,8 +2787,9 @@ export default function OrgExitManagementPage({
                       required: true,
                       displayOrder: 2,
                     },
-                  ])
-                }
+                  ]);
+                  setEditingClearanceIndex(0);
+                }}
               >
                 <Plus size={15} /> Add Standard Tasks Template
               </Button>

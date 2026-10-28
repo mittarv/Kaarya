@@ -235,7 +235,7 @@ const buildSidebar = (
   ) {
     workforceChildren.push(link("leave_ops", "Leave & Attendance", path("leave")));
   }
-  if (allows(permissions, "leave.approve", "attendance.approve")) {
+  if (allows(permissions, "leave.approve", "attendance.approve", "people.edit")) {
     workforceChildren.push(link("approvals", "Approvals", path("approvals")));
   }
   if (

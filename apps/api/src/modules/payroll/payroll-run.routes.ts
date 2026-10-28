@@ -456,7 +456,13 @@ const reveal = (req: AuthedRequest) => (req.permissions ?? []).includes("people.
 router.get("/:id/payslips/:payslipId", ...view, async (req: AuthedRequest, res) => {
   const slip = await loadPayslipDetail(
     { id: paramId(req.params.payslipId), runId: paramId(req.params.id) },
-    { organizationId: req.organizationId!, self: false, reveal: reveal(req) },
+    {
+      organizationId: req.organizationId!,
+      self: false,
+      reveal: reveal(req),
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+    },
   );
   if (!slip) {
     res.status(404).json({ success: false, message: "Payslip not found." });
@@ -468,7 +474,13 @@ router.get("/:id/payslips/:payslipId", ...view, async (req: AuthedRequest, res) 
 router.get("/:id/payslips/:payslipId/pdf", ...view, async (req: AuthedRequest, res) => {
   const slip = await loadPayslipDetail(
     { id: paramId(req.params.payslipId), runId: paramId(req.params.id) },
-    { organizationId: req.organizationId!, self: false, reveal: reveal(req) },
+    {
+      organizationId: req.organizationId!,
+      self: false,
+      reveal: reveal(req),
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+    },
   );
   if (!slip) {
     res.status(404).json({ success: false, message: "Payslip not found." });
@@ -526,7 +538,13 @@ const editDraft = async (
 const respondWithPayslip = async (req: AuthedRequest, res: Response) => {
   const slip = await loadPayslipDetail(
     { id: paramId(req.params.payslipId), runId: paramId(req.params.id) },
-    { organizationId: req.organizationId!, self: false, reveal: reveal(req) },
+    {
+      organizationId: req.organizationId!,
+      self: false,
+      reveal: reveal(req),
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+    },
   );
   if (!slip) {
     res.status(409).json({

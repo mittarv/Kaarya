@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   Hourglass,
+  ArrowUpDown,
   Search,
   SlidersHorizontal,
   UserRound,
@@ -46,6 +47,8 @@ const PAGE_SIZE = 12;
 
 type StatusFilter = "all" | "approved" | "pending" | "rejected" | "cancelled";
 type Tile = "today" | "soon" | "pending" | "month";
+type LeaveSortColumn =
+  "employee" | "department" | "leaveType" | "dates" | "days" | "status" | "applied";
 
 const PERIOD_OPTIONS: Array<{ value: Period; label: string }> = [
   { value: "today", label: "Today" },
@@ -129,10 +132,12 @@ function StatTile({
 export default function OrgLeaveTrackerPage({
   canApprove,
   canExport,
+  canRecord = false,
   onAdjustBalance,
 }: {
   canApprove: boolean;
   canExport: boolean;
+  canRecord?: boolean;
   onAdjustBalance?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -148,6 +153,7 @@ export default function OrgLeaveTrackerPage({
   const [departmentId, setDepartmentId] = useState("");
   const [query, setQuery] = useState("");
   const [tile, setTile] = useState<Tile | null>(null);
+  const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("dates");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
@@ -304,14 +310,47 @@ export default function OrgLeaveTrackerPage({
     return counts;
   }, [baseFiltered]);
 
+  const toggleSort = (column: LeaveSortColumn) => {
+    if (sortColumn === column) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortColumn(column);
+      setSortDir("asc");
+    }
+    setPage(1);
+  };
+
   const filtered = useMemo(() => {
     const list = baseFiltered.filter((row) => status === "all" || row.status === status);
-    const dir = sortDir === "asc" ? 1 : -1;
-    return list.toSorted(
-      (a, b) =>
-        dir * a.startDate.localeCompare(b.startDate) || personName(a).localeCompare(personName(b)),
-    );
-  }, [baseFiltered, status, sortDir]);
+    const value = (row: LeaveRequest, column: LeaveSortColumn) => {
+      switch (column) {
+        case "employee":
+          return personName(row).toLowerCase();
+        case "department":
+          return (row.membership?.departmentName ?? "").toLowerCase();
+        case "leaveType":
+          return (row.leaveType?.name ?? "").toLowerCase();
+        case "dates":
+          return row.startDate;
+        case "days":
+          return Number.parseFloat(row.dayCount || "0");
+        case "status":
+          return statusLabel(row.status).toLowerCase();
+        case "applied":
+          return row.createdAt;
+      }
+    };
+    return list.toSorted((a, b) => {
+      const left = value(a, sortColumn);
+      const right = value(b, sortColumn);
+      const cmp =
+        typeof left === "number" && typeof right === "number"
+          ? left - right
+          : String(left).localeCompare(String(right));
+      if (cmp !== 0) return sortDir === "asc" ? cmp : -cmp;
+      return personName(a).localeCompare(personName(b));
+    });
+  }, [baseFiltered, status, sortColumn, sortDir]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -611,21 +650,38 @@ export default function OrgLeaveTrackerPage({
               <table className="data-table la-table lt-table">
                 <thead>
                   <tr>
-                    <th>Employee</th>
-                    <th>Department</th>
-                    <th>Leave type</th>
-                    <th aria-sort={sortDir === "asc" ? "ascending" : "descending"}>
-                      <button
-                        type="button"
-                        className="lt-sort"
-                        onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+                    {(
+                      [
+                        ["employee", "Employee"],
+                        ["department", "Department"],
+                        ["leaveType", "Leave type"],
+                        ["dates", "Dates"],
+                        ["days", "Days"],
+                        ["status", "Status"],
+                        ["applied", "Applied"],
+                      ] as const
+                    ).map(([column, label]) => (
+                      <th
+                        key={column}
+                        className={`is-sortable${column === "days" ? " lt-num" : ""}`}
+                        aria-sort={
+                          sortColumn === column
+                            ? sortDir === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : "none"
+                        }
+                        onClick={() => toggleSort(column)}
                       >
-                        Dates {sortDir === "asc" ? "↑" : "↓"}
-                      </button>
-                    </th>
-                    <th className="lt-num">Days</th>
-                    <th>Status</th>
-                    <th>Applied</th>
+                        <span className="la-th-content">
+                          {label}{" "}
+                          <ArrowUpDown
+                            size={12}
+                            className={`la-sort-icon ${sortColumn === column ? "is-active" : ""}`}
+                          />
+                        </span>
+                      </th>
+                    ))}
                     {canApprove ? <th className="lt-actions-col">Actions</th> : null}
                   </tr>
                 </thead>
@@ -771,9 +827,9 @@ export default function OrgLeaveTrackerPage({
           request={selected.row}
           today={today}
           canApprove={canApprove}
+          canRecord={canRecord}
           focusReject={selected.focusReject}
           colorFor={colorFor}
-          onSelect={openRow}
           onDecided={refresh}
           onClose={closeDrawer}
         />

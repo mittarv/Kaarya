@@ -3,18 +3,13 @@ import { createPortal } from "react-dom";
 import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { attendanceStatusLabel } from "../lib/regularization";
 import {
   addDays,
-  formatDateTime,
   formatDay,
-  formatDays,
   formatNumber,
-  formatRange,
   formatWeekday,
   fromIso,
-  halfLabel,
-  halfNote,
-  isOngoing,
   monthRange,
   personName,
   personSub,
@@ -22,10 +17,10 @@ import {
   statusClass,
   statusLabel,
 } from "../lib/leave-tracker";
-import type { LeaveBalance, LeaveRequest } from "../lib/types";
+import type { AttendanceRecord, LeaveBalance, LeaveRequest } from "../lib/types";
 import Button from "./Button";
-import LeavePayTag from "./LeavePayTag";
 import { PersonAvatar } from "./PersonAvatar";
+import RecordLeaveModal from "./RecordLeaveModal";
 
 const HISTORY_LIMIT = 100;
 
@@ -58,9 +53,9 @@ type Props = {
   request: LeaveRequest;
   today: string;
   canApprove: boolean;
+  canRecord?: boolean;
   focusReject?: boolean;
   colorFor: (leaveTypeId: string) => string;
-  onSelect: (row: LeaveRequest) => void;
   onDecided: () => void;
   onClose: () => void;
 };
@@ -72,23 +67,21 @@ function EmployeeLeaveCalendar({
   requests,
   current,
   today,
+  month,
+  picked,
   colorFor,
-  onSelect,
+  onMonth,
+  onPick,
 }: {
   requests: LeaveRequest[];
   current: LeaveRequest;
   today: string;
+  month: string;
+  picked: string | null;
   colorFor: (leaveTypeId: string) => string;
-  onSelect: (row: LeaveRequest) => void;
+  onMonth: (month: string) => void;
+  onPick: (day: string) => void;
 }) {
-  const [month, setMonth] = useState(current.startDate.slice(0, 7));
-  const [picked, setPicked] = useState<string | null>(null);
-
-  useEffect(() => {
-    setMonth(current.startDate.slice(0, 7));
-    setPicked(null);
-  }, [current.id, current.startDate]);
-
   const { from, to } = monthRange(month);
   const byDate = useMemo(() => {
     const map = new Map<string, LeaveRequest[]>();
@@ -125,14 +118,6 @@ function EmployeeLeaveCalendar({
     return total;
   }, [byDate]);
 
-  const monthItems = useMemo(
-    () =>
-      requests
-        .filter((item) => item.startDate <= to && item.endDate >= from)
-        .toSorted((a, b) => a.startDate.localeCompare(b.startDate)),
-    [requests, from, to],
-  );
-  const pickedIds = new Set((picked ? byDate.get(picked) : undefined)?.map((r) => r.id));
   const monthLabel = fromIso(`${month}-01`).toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
@@ -144,7 +129,7 @@ function EmployeeLeaveCalendar({
         <button
           type="button"
           aria-label="Previous month"
-          onClick={() => setMonth((m) => shiftMonth(m, -1))}
+          onClick={() => onMonth(shiftMonth(month, -1))}
         >
           <ChevronLeft size={16} aria-hidden />
         </button>
@@ -154,11 +139,7 @@ function EmployeeLeaveCalendar({
             {leaveDays} {leaveDays === 1 ? "day" : "days"} on leave
           </small>
         </span>
-        <button
-          type="button"
-          aria-label="Next month"
-          onClick={() => setMonth((m) => shiftMonth(m, 1))}
-        >
+        <button type="button" aria-label="Next month" onClick={() => onMonth(shiftMonth(month, 1))}>
           <ChevronRight size={16} aria-hidden />
         </button>
       </div>
@@ -199,7 +180,7 @@ function EmployeeLeaveCalendar({
               style={top ? { ["--lt-type" as string]: colorFor(top.leaveTypeId) } : undefined}
               aria-pressed={day === picked}
               aria-label={`${formatDay(day)}${top ? `, ${top.leaveType?.name ?? "leave"} ${top.status}` : ""}`}
-              onClick={() => setPicked((p) => (p === day ? null : day))}
+              onClick={() => onPick(day)}
             >
               {Number(day.slice(8))}
             </button>
@@ -218,75 +199,36 @@ function EmployeeLeaveCalendar({
           <i className="is-closed" /> Rejected or cancelled
         </span>
       </div>
-
-      <div className="lt-ecal-detail">
-        <div className="lt-ecal-detail-head">
-          <h4>
-            Leave in {fromIso(`${month}-01`).toLocaleDateString("en-GB", { month: "long" })}
-            <span className="lt-count">{monthItems.length}</span>
-          </h4>
-          {picked ? (
-            <button type="button" className="text-btn" onClick={() => setPicked(null)}>
-              Clear date
-            </button>
-          ) : null}
-        </div>
-        {picked && !pickedIds.size ? (
-          <p className="muted lt-ecal-hint">No leave on {formatWeekday(picked)}.</p>
-        ) : null}
-        {monthItems.length ? (
-          <ul>
-            {monthItems.map((item) => {
-              const isCurrent = item.id === current.id;
-              const classes = [
-                isCurrent ? "is-current" : "",
-                pickedIds.has(item.id) ? "is-picked" : "",
-                picked && !pickedIds.has(item.id) ? "is-dimmed" : "",
-              ]
-                .filter(Boolean)
-                .join(" ");
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className={classes}
-                    aria-current={isCurrent ? "true" : undefined}
-                    onClick={() => !isCurrent && onSelect(item)}
-                  >
-                    <span className="lt-history-main">
-                      <span className="lt-type">
-                        <i style={{ background: colorFor(item.leaveTypeId) }} aria-hidden />
-                        {item.leaveType?.name ?? "Leave"}
-                        {isCurrent ? <span className="lt-viewing">Viewing</span> : null}
-                      </span>
-                      <small>
-                        {formatRange(item.startDate, item.endDate)} · {formatDays(item.dayCount)}
-                        {halfNote(item) ? ` · ${halfNote(item)}` : ""}
-                      </small>
-                    </span>
-                    <span className={`la-status ${statusClass(item.status)}`}>
-                      {statusLabel(item.status)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="muted lt-ecal-hint">No leave this month.</p>
-        )}
-      </div>
     </div>
   );
 }
+
+const balanceTotal = (balance: LeaveBalance) => {
+  if (typeof balance.annualAllowance === "number") return balance.annualAllowance;
+  const entitlement = Number.parseFloat(balance.entitlement ?? "");
+  if (!Number.isNaN(entitlement)) return entitlement;
+  const used = Number.parseFloat(balance.used ?? "0");
+  const pending = Number.parseFloat(balance.pending ?? "0");
+  const available = Number.parseFloat(balance.available ?? balance.balance ?? "0");
+  return (
+    (Number.isNaN(used) ? 0 : used) +
+    (Number.isNaN(pending) ? 0 : pending) +
+    (Number.isNaN(available) ? 0 : available)
+  );
+};
+
+const balanceAmount = (value: string | undefined, fallback?: string) => {
+  const num = Number.parseFloat(value ?? fallback ?? "");
+  return Number.isNaN(num) ? null : num;
+};
 
 export default function LeaveRequestModal({
   request,
   today,
   canApprove,
+  canRecord = false,
   focusReject = false,
   colorFor,
-  onSelect,
   onDecided,
   onClose,
 }: Props) {
@@ -294,6 +236,11 @@ export default function LeaveRequestModal({
   const [detail, setDetail] = useState<LeaveRequest | null>(null);
   const [history, setHistory] = useState<LeaveRequest[] | null>(null);
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
+  const [month, setMonth] = useState(request.startDate.slice(0, 7));
+  const [picked, setPicked] = useState<string | null>(null);
+  const [attendance, setAttendance] = useState<AttendanceRecord[] | null>(null);
+  const [attendanceError, setAttendanceError] = useState(false);
+  const [recordOpen, setRecordOpen] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
@@ -307,6 +254,12 @@ export default function LeaveRequestModal({
   const membershipId = request.membershipId;
 
   useEffect(() => {
+    setMonth(request.startDate.slice(0, 7));
+    setPicked(null);
+    setRecordOpen(false);
+  }, [request.id, request.startDate]);
+
+  useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     return () => {
@@ -316,7 +269,7 @@ export default function LeaveRequestModal({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !deciding) onClose();
+      if (event.key === "Escape" && !deciding && !recordOpen) onClose();
       if (event.key === "Tab") keepFocusInside(event, dialogRef.current);
     };
     const previous = document.body.style.overflow;
@@ -326,7 +279,7 @@ export default function LeaveRequestModal({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [onClose, deciding]);
+  }, [onClose, deciding, recordOpen]);
 
   useEffect(() => {
     setNote("");
@@ -370,25 +323,44 @@ export default function LeaveRequestModal({
   }, [membershipId, reloadKey]);
 
   useEffect(() => {
+    let cancelled = false;
+    const { from, to } = monthRange(month);
+    const params = new URLSearchParams({
+      membershipId,
+      from,
+      to,
+      perPage: "100",
+    });
+    setAttendance(null);
+    setAttendanceError(false);
+    void api<{ success: true; data: AttendanceRecord[] }>(`/api/org/attendance?${params}`)
+      .then((body) => {
+        if (!cancelled) setAttendance(body.data);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAttendance([]);
+          setAttendanceError(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [membershipId, month, reloadKey]);
+
+  useEffect(() => {
     if (focusReject && row.status === "pending") noteRef.current?.focus();
   }, [focusReject, row.status, request.id]);
 
-  const year = today.slice(0, 4);
-  const yearStats = useMemo(() => {
-    const list = history ?? [];
-    const inYear = list.filter((r) => r.startDate.slice(0, 4) === year);
-    const taken = inYear
-      .filter((r) => r.status === "approved" && r.startDate <= today)
-      .reduce((sum, r) => sum + Number(r.dayCount), 0);
-    return {
-      taken,
-      upcoming: list.filter(
-        (r) => (r.status === "approved" || r.status === "pending") && r.startDate > today,
-      ).length,
-      pending: list.filter((r) => r.status === "pending").length,
-      requests: inYear.length,
-    };
-  }, [history, year, today]);
+  const dayLeaves = useMemo(() => {
+    if (!picked) return [];
+    return (history ?? []).filter(
+      (item) =>
+        item.startDate <= picked &&
+        item.endDate >= picked &&
+        (item.status === "approved" || item.status === "pending"),
+    );
+  }, [history, picked]);
 
   const decide = async (action: "approve" | "reject") => {
     const trimmed = note.trim();
@@ -415,14 +387,12 @@ export default function LeaveRequestModal({
     }
   };
 
-  const days = row.days ?? [];
-  const holidayCount = days.filter((d) => d.kind === "holiday").length;
-  const weekOffCount = days.filter((d) => d.kind === "week_off").length;
-  const decided = row.status === "approved" || row.status === "rejected";
   const pendingForMe = canApprove && row.status === "pending";
-  const typeName = row.leaveType?.name ?? "Leave";
   const firstName = row.membership?.firstName || personName(row);
   const department = row.membership?.departmentName;
+  const pickedRecord = picked
+    ? (attendance?.find((item) => item.workDate === picked) ?? null)
+    : null;
 
   return createPortal(
     <div
@@ -462,132 +432,9 @@ export default function LeaveRequestModal({
         </header>
 
         <div className="lt-modal-body" ref={bodyRef}>
-          <div className="lt-col">
-            <section className="lt-card lt-summary">
-              <div className="lt-summary-head">
-                <span
-                  className="lt-summary-type"
-                  style={{ ["--lt-type" as string]: colorFor(row.leaveTypeId) }}
-                >
-                  {typeName}
-                </span>
-                <span className={`la-status ${statusClass(row.status)}`}>
-                  {statusLabel(row.status)}
-                </span>
-                {isOngoing(row, today) ? <span className="lt-ongoing">On leave today</span> : null}
-              </div>
-              <h3 className="lt-summary-range">{formatRange(row.startDate, row.endDate)}</h3>
-              {halfNote(row) ? <p className="muted lt-summary-half">{halfNote(row)}</p> : null}
-
-              <dl className="lt-facts">
-                <div>
-                  <dt>From</dt>
-                  <dd>
-                    {formatWeekday(row.startDate, true)}
-                    {halfLabel(row.startHalfDay) ? (
-                      <small>{halfLabel(row.startHalfDay)}</small>
-                    ) : null}
-                  </dd>
-                </div>
-                <div>
-                  <dt>To</dt>
-                  <dd>
-                    {formatWeekday(row.endDate, true)}
-                    {halfLabel(row.endHalfDay) ? <small>{halfLabel(row.endHalfDay)}</small> : null}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Leave taken</dt>
-                  <dd>
-                    {formatDays(row.dayCount)}
-                    {holidayCount || weekOffCount ? (
-                      <small>
-                        {[
-                          holidayCount
-                            ? `${holidayCount} ${holidayCount === 1 ? "holiday" : "holidays"}`
-                            : null,
-                          weekOffCount
-                            ? `${weekOffCount} ${weekOffCount === 1 ? "week off" : "week offs"}`
-                            : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" and ")}{" "}
-                        not counted
-                      </small>
-                    ) : null}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Balance when applied</dt>
-                  <dd>
-                    {formatDays(row.balanceAtSubmit)}
-                    <small>
-                      {formatNumber(
-                        Math.max(0, Number(row.balanceAtSubmit) - Number(row.dayCount)),
-                      )}{" "}
-                      left after this
-                    </small>
-                  </dd>
-                </div>
-              </dl>
-            </section>
-
-            <section className="lt-card">
-              <h3 className="lt-card-title">Reason</h3>
-              <p className={`lt-reason${row.reason ? "" : " muted"}`}>
-                {row.reason || "No reason given."}
-              </p>
-              {row.decisionNote ? (
-                <p className="lt-decision-note">
-                  <strong>{row.status === "rejected" ? "Rejection note" : "Approver note"}:</strong>{" "}
-                  {row.decisionNote}
-                </p>
-              ) : null}
-              {row.cancelReason ? (
-                <p className="lt-decision-note">
-                  <strong>Cancellation reason:</strong> {row.cancelReason}
-                </p>
-              ) : null}
-            </section>
-
-            <section className="lt-card">
-              <h3 className="lt-card-title">Timeline</h3>
-              <ol className="lt-timeline">
-                <li>
-                  <strong>Applied for {formatDays(row.dayCount)}</strong>
-                  <span>{formatDateTime(row.createdAt)}</span>
-                </li>
-                {decided ? (
-                  <li className={row.status === "rejected" ? "is-rejected" : "is-approved"}>
-                    <strong>
-                      {row.status === "approved" ? "Approved" : "Rejected"}
-                      {row.approvedByName ? ` by ${row.approvedByName}` : ""}
-                    </strong>
-                    {row.approvedAt ? <span>{formatDateTime(row.approvedAt)}</span> : null}
-                    {row.decisionNote ? <em>“{row.decisionNote}”</em> : null}
-                  </li>
-                ) : null}
-                {row.status === "pending" ? (
-                  <li className="is-pending">
-                    <strong>Waiting for approval</strong>
-                    <span>{pendingForMe ? "Approve or reject it below." : "Not decided yet."}</span>
-                  </li>
-                ) : null}
-                {row.status === "cancelled" ? (
-                  <li className="is-muted">
-                    <strong>
-                      Cancelled{row.cancelledByName ? ` by ${row.cancelledByName}` : ""}
-                    </strong>
-                    {row.cancelledAt ? <span>{formatDateTime(row.cancelledAt)}</span> : null}
-                    {row.cancelReason ? <em>“{row.cancelReason}”</em> : null}
-                  </li>
-                ) : null}
-              </ol>
-            </section>
-          </div>
-          <div className="lt-col">
-            <section className="lt-card">
-              <h3 className="lt-card-title">Leave calendar</h3>
+          <div className="lt-cal-stack">
+            <section className="lt-card lt-calendar-card">
+              <h3 className="lt-card-title is-large">Leave Calendar</h3>
               {!history ? (
                 <p className="muted">Loading…</p>
               ) : (
@@ -595,105 +442,108 @@ export default function LeaveRequestModal({
                   requests={history}
                   current={row}
                   today={today}
+                  month={month}
+                  picked={picked}
                   colorFor={colorFor}
-                  onSelect={onSelect}
+                  onMonth={setMonth}
+                  onPick={setPicked}
                 />
               )}
               {history && history.length >= HISTORY_LIMIT ? (
                 <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
               ) : null}
             </section>
-          </div>
-          <div className="lt-col">
-            <section className="lt-card">
-              <h3 className="lt-card-title">
-                {firstName} in {year}
-              </h3>
-              {!history ? (
+            <section className="lt-card lt-day-detail">
+              <div className="lt-day-head">
+                <h3 className="lt-card-title">
+                  {picked ? formatWeekday(picked, true) : "Selected day"}
+                </h3>
+                {canRecord ? (
+                  <Button type="button" disabled={!picked} onClick={() => setRecordOpen(true)}>
+                    Record leave
+                  </Button>
+                ) : null}
+              </div>
+              {!picked ? (
+                <p className="muted">Select a date to see attendance and leave for that day.</p>
+              ) : !history ? (
                 <p className="muted">Loading…</p>
               ) : (
-                <dl className="lt-mini-stats">
+                <dl>
                   <div>
-                    <dt>Days taken</dt>
-                    <dd>{formatNumber(yearStats.taken)}</dd>
+                    <dt>Attendance</dt>
+                    <dd>
+                      {attendance === null
+                        ? "Loading…"
+                        : attendanceError
+                          ? "Attendance is not available"
+                          : pickedRecord
+                            ? attendanceStatusLabel(pickedRecord.status)
+                            : "No attendance recorded"}
+                    </dd>
                   </div>
-                  <div>
-                    <dt>Requests</dt>
-                    <dd>{yearStats.requests}</dd>
-                  </div>
-                  <div>
-                    <dt>Upcoming</dt>
-                    <dd>{yearStats.upcoming}</dd>
-                  </div>
-                  <div>
-                    <dt>Pending</dt>
-                    <dd>{yearStats.pending}</dd>
-                  </div>
+                  {dayLeaves.length ? (
+                    dayLeaves.map((item) => (
+                      <div key={item.id}>
+                        <dt>Leave</dt>
+                        <dd>
+                          <span className={`la-status ${statusClass(item.status)}`}>
+                            {statusLabel(item.status)}
+                          </span>{" "}
+                          {item.leaveType?.name ?? "Leave"}
+                          <small>{item.reason?.trim() || "No remark"}</small>
+                        </dd>
+                      </div>
+                    ))
+                  ) : (
+                    <div>
+                      <dt>Leave</dt>
+                      <dd>Not on leave</dd>
+                    </div>
+                  )}
                 </dl>
               )}
             </section>
-
-            <section className="lt-card">
-              <h3 className="lt-card-title">Leave balance</h3>
-              {!balances ? (
-                <p className="muted">Loading…</p>
-              ) : balances.length ? (
-                <ul className="lt-balance-list">
-                  {balances.map((balance) => {
-                    const used = Math.max(0, Number(balance.used ?? 0));
-                    const pending = Math.max(0, Number(balance.pending ?? 0));
-                    const available = Math.max(0, Number(balance.available ?? balance.balance));
-                    const adjusted = Number(balance.adjusted ?? 0);
-                    const total = used + pending + available || 1;
-                    return (
-                      <li
-                        key={balance.leaveTypeId}
-                        className={balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""}
-                        style={{ ["--lt-type" as string]: colorFor(balance.leaveTypeId) }}
-                      >
-                        <div className="lt-balance-row">
-                          <span className="lt-type">
-                            <i aria-hidden />
-                            {balance.leaveTypeName}
-                            <LeavePayTag paid={balance.paid} />
-                          </span>
-                          <span>
-                            <strong>{formatNumber(available)}</strong>
-                            <span className="muted"> available</span>
-                          </span>
-                        </div>
-                        <div className="lt-balance-bar" aria-hidden>
-                          <span style={{ width: `${(used / total) * 100}%` }} />
-                          <span
-                            className="is-pending"
-                            style={{ width: `${(pending / total) * 100}%` }}
-                          />
-                        </div>
-                        <div className="lt-balance-meta">
-                          <span>{formatNumber(used)} used</span>
-                          {pending ? <span>{formatNumber(pending)} pending</span> : null}
-                          {typeof balance.annualAllowance === "number" ? (
-                            <span>{formatNumber(balance.annualAllowance)} a year</span>
-                          ) : null}
-                          {adjusted > 0 ? (
-                            <span className="lt-adjusted is-added">
-                              +{formatNumber(adjusted)} added
-                            </span>
-                          ) : adjusted < 0 ? (
-                            <span className="lt-adjusted is-removed">
-                              {formatNumber(-adjusted)} removed
-                            </span>
-                          ) : null}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="muted">No leave balances set up for this employee.</p>
-              )}
-            </section>
           </div>
+          <section className="lt-card lt-balance-card">
+            <h3 className="lt-card-title">Leave balance</h3>
+            {!balances ? (
+              <p className="muted">Loading…</p>
+            ) : balances.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table lt-balance-table">
+                  <thead>
+                    <tr>
+                      <th>Leave type</th>
+                      <th>Total leaves</th>
+                      <th>Leaves taken</th>
+                      <th>Leaves left</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {balances.map((balance) => {
+                      const unpaid = balance.paid === false && !balance.compOff;
+                      const taken = balanceAmount(balance.used);
+                      const left = balanceAmount(balance.available, balance.balance);
+                      return (
+                        <tr
+                          key={balance.leaveTypeId}
+                          className={balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""}
+                        >
+                          <td>{balance.leaveTypeName}</td>
+                          <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
+                          <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
+                          <td>{unpaid || left === null ? "—" : formatNumber(left)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted">No leave balances set up for this employee.</p>
+            )}
+          </section>
         </div>
 
         {pendingForMe ? (
@@ -740,6 +590,16 @@ export default function LeaveRequestModal({
           </footer>
         ) : null}
       </div>
+      <RecordLeaveModal
+        open={recordOpen}
+        initialMembershipId={membershipId}
+        initialDate={picked ?? undefined}
+        onClose={() => setRecordOpen(false)}
+        onRecorded={() => {
+          setReloadKey((key) => key + 1);
+          onDecided();
+        }}
+      />
     </div>,
     document.body,
   );

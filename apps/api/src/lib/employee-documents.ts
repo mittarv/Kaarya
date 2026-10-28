@@ -366,3 +366,24 @@ export const serializeEmployeeDocument = (row: {
       }
     : null,
 });
+
+const personLabel = (person: { firstName: string; lastName: string; email: string }) =>
+  [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
+
+/** Pending My Profile upload, shaped for the Approvals queue. */
+export const serializePendingVerification = (
+  row: Parameters<typeof serializeEmployeeDocument>[0] & {
+    membership: {
+      userId: string;
+      user: { firstName: string; lastName: string; email: string };
+    };
+  },
+) => ({
+  ...serializeEmployeeDocument(row),
+  userId: row.membership.userId,
+  employee: {
+    userId: row.membership.userId,
+    name: personLabel(row.membership.user),
+    email: row.membership.user.email,
+  },
+});
