@@ -68,9 +68,9 @@ const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
 
 const TILE_LABELS: Record<Tile, string> = {
   today: "On leave today",
-  soon: "Starting in the next 7 days",
+  soon: "On leave in next 7 days",
   pending: "Waiting for approval",
-  month: "People on leave this month",
+  month: "On leave this month",
 };
 
 const appliedOn = (row: LeaveRequest) => toIso(new Date(row.createdAt));
