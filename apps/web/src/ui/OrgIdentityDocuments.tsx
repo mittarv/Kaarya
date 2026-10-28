@@ -21,9 +21,11 @@ type IdentityDocument = {
 export default function OrgIdentityDocuments({
   endpoint,
   canEdit,
+  onChanged,
 }: {
   endpoint: string;
   canEdit: boolean;
+  onChanged?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [rows, setRows] = useState<IdentityDocument[]>([]);
@@ -94,6 +96,7 @@ export default function OrgIdentityDocuments({
       setFile(null);
       showSuccess("Identity document added.");
       await load();
+      onChanged?.();
     } catch (error) {
       showError(error instanceof Error ? error.message : "Could not add identity document.");
     } finally {
@@ -105,6 +108,7 @@ export default function OrgIdentityDocuments({
     try {
       await api(`${endpoint}/${id}`, { method: "DELETE" });
       setRows((current) => current.filter((row) => row.id !== id));
+      onChanged?.();
     } catch (error) {
       showError(error instanceof Error ? error.message : "Could not remove identity document.");
     }

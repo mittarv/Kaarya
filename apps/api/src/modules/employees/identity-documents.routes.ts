@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
 import {
   deleteEmployeeDocumentFile,
   IDENTITY_FILE_TYPE,
@@ -56,7 +57,7 @@ const paramId = (value: string | string[] | undefined) => String(value ?? "");
 const dateOnly = (value: Date | null | undefined) =>
   value ? value.toISOString().slice(0, 10) : null;
 
-const syncProfileIdentity = async (membershipId: string) => {
+export const syncProfileIdentity = async (membershipId: string) => {
   const latest = await prisma.employeeIdentityDocument.findFirst({
     where: { membershipId },
     orderBy: { createdAt: "desc" },
@@ -78,6 +79,40 @@ const syncProfileIdentity = async (membershipId: string) => {
       identityExpiresOn: latest?.expiresOn ?? null,
       identityVerificationStatus: latest?.verificationStatus ?? null,
     },
+  });
+};
+
+export const refreshIdentityProfileComplete = async (membershipId: string) => {
+  const membership = await prisma.membership.findUnique({
+    where: { id: membershipId },
+    select: { id: true, userId: true, roleSlug: true },
+  });
+  if (!membership) return;
+  const [profileRow, userRow, identityCount] = await Promise.all([
+    prisma.employeeProfile.findUnique({ where: { membershipId } }),
+    prisma.user.findUnique({ where: { id: membership.userId }, select: { phone: true } }),
+    prisma.employeeIdentityDocument.count({ where: { membershipId } }),
+  ]);
+  const hasIdentity =
+    identityCount > 0 ||
+    Boolean(profileRow?.identityDocumentType?.trim() && profileRow?.governmentId?.trim());
+  const profileComplete =
+    membership.roleSlug === "org_admin" ||
+    (isEmployeeProfileComplete({
+      phone: userRow?.phone,
+      dateOfBirth: profileRow?.dateOfBirth,
+      gender: profileRow?.gender,
+      addressLine1: profileRow?.addressLine1,
+      city: profileRow?.city,
+      country: profileRow?.country,
+      emergencyContactName: profileRow?.emergencyContactName,
+      emergencyContactPhone: profileRow?.emergencyContactPhone,
+    }) &&
+      Boolean(profileRow?.taxIdentifier?.trim()) &&
+      hasIdentity);
+  await prisma.membership.update({
+    where: { id: membershipId },
+    data: { profileComplete },
   });
 };
 
@@ -239,9 +274,11 @@ router.post(
     const expiresOn =
       expiryRule !== "none" && expiresOnRaw ? new Date(`${expiresOnRaw}T00:00:00.000Z`) : null;
     const label = IDENTITY_LABELS[documentType] ?? "Identity document";
+    const verificationStatus = membership.userId === req.user!.id ? "pending" : "unverified";
 
+    let file: Awaited<ReturnType<typeof saveEmployeeDocument>> | null = null;
     try {
-      const file = await saveEmployeeDocument({
+      file = await saveEmployeeDocument({
         organizationId: req.organizationId!,
         membershipId: membership.id,
         uploadedByUserId: req.user!.id,
@@ -251,7 +288,7 @@ router.post(
         mimeType: upload.mime,
         buffer: upload.buffer,
         expiresOn,
-        verificationStatus: membership.userId === req.user!.id ? "pending" : "unverified",
+        verificationStatus,
       });
       const created = await prisma.employeeIdentityDocument.create({
         data: {
@@ -261,6 +298,7 @@ router.post(
           documentNumber,
           issuingCountry,
           expiresOn,
+          verificationStatus,
           documentId: file.id,
         },
         include: {
@@ -272,6 +310,7 @@ router.post(
         },
       });
       await syncProfileIdentity(membership.id);
+      await refreshIdentityProfileComplete(membership.id);
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
@@ -285,6 +324,14 @@ router.post(
       });
       res.status(201).json({ success: true, data: serializeIdentity(created, true) });
     } catch (error) {
+      if (file) {
+        await deleteEmployeeDocumentFile({
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          storageKey: file.storageKey,
+        }).catch(() => undefined);
+        await prisma.employeeDocument.delete({ where: { id: file.id } }).catch(() => undefined);
+      }
       res.status(400).json({
         success: false,
         message: error instanceof Error ? error.message : "Could not save identity document.",
@@ -321,6 +368,17 @@ router.delete(
       return;
     }
     await prisma.employeeIdentityDocument.delete({ where: { id: row.id } });
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "DELETE",
+      entityType: "employee_identity_document",
+      entityId: row.id,
+      feature: "employee_records",
+      description: `Removed identity document ${IDENTITY_LABELS[row.documentType] ?? row.documentType}.`,
+      metadata: { membershipId: membership.id, documentType: row.documentType },
+    });
     if (row.document) {
       await deleteEmployeeDocumentFile({
         organizationId: req.organizationId!,
@@ -332,6 +390,7 @@ router.delete(
         .catch(() => undefined);
     }
     await syncProfileIdentity(membership.id);
+    await refreshIdentityProfileComplete(membership.id);
     res.json({ success: true });
   },
 );

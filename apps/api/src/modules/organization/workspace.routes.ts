@@ -612,12 +612,15 @@ const employeeSelfProfileSchema = z
     employmentType: optionalText,
   })
   .superRefine((data, ctx) => {
-    if (data.section === "statutory") {
+    if (
+      data.section === "statutory" ||
+      (data.section === "bank" && data.taxIdentifier !== undefined)
+    ) {
       const pan = data.taxIdentifier?.trim() ?? "";
       if (pan.length < 5) {
         ctx.addIssue({ code: "custom", path: ["taxIdentifier"], message: "PAN is required." });
       }
-      return;
+      if (data.section === "statutory") return;
     }
     if ((data.section ?? "personal") !== "personal") {
       return;
@@ -798,11 +801,19 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     pfNumber: values.pfNumber,
     esicNumber: values.esicNumber,
   });
+  const statutoryTouched = Object.keys(statutoryUpdate).length > 0;
+  const queueStatutory =
+    statutoryTouched &&
+    membership.profileComplete &&
+    membership.roleSlug !== "org_admin" &&
+    (section === "statutory" || section === "bank");
   const sectionUpdate =
     section === "identity"
       ? identityUpdate
       : section === "bank"
-        ? { ...bankUpdate, ...statutoryUpdate }
+        ? queueStatutory
+          ? bankUpdate
+          : { ...bankUpdate, ...statutoryUpdate }
         : section === "statutory"
           ? statutoryUpdate
           : personalUpdate;
@@ -814,17 +825,13 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     profile: membership.profile,
   });
 
-  if (
-    membership.profileComplete &&
-    membership.roleSlug !== "org_admin" &&
-    (section === "personal" || section === "statutory")
-  ) {
+  const queueProfileChange = async (changeSection: string, payload: Prisma.InputJsonValue) => {
     await prisma.$transaction(async (tx) => {
       await tx.profileChangeRequest.updateMany({
         where: {
           organizationId: req.organizationId!,
           membershipId: membership.id,
-          section,
+          section: changeSection,
           status: "pending",
         },
         data: { status: "cancelled", decidedAt: new Date() },
@@ -833,8 +840,8 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         data: {
           organizationId: req.organizationId!,
           membershipId: membership.id,
-          section,
-          payload: JSON.parse(JSON.stringify(sectionUpdate)) as Prisma.InputJsonValue,
+          section: changeSection,
+          payload,
         },
       });
     });
@@ -847,22 +854,40 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     await notifyOrgAdmins({
       organizationId: req.organizationId!,
       title: "Profile change pending",
-      body: `${employeeName} submitted a ${section} update for approval.`,
+      body: `${employeeName} submitted a ${changeSection} update for approval.`,
       mail: {
         name: "profileChangePending",
         vars: {
           orgName: org?.name ?? "your entity",
           employeeName,
-          section,
+          section: changeSection,
         },
       },
     });
+  };
+
+  if (
+    membership.profileComplete &&
+    membership.roleSlug !== "org_admin" &&
+    (section === "personal" || section === "statutory")
+  ) {
+    await queueProfileChange(
+      section,
+      JSON.parse(JSON.stringify(sectionUpdate)) as Prisma.InputJsonValue,
+    );
     res.json({
       success: true,
       message: "Submitted for admin approval. Your current profile is unchanged.",
       data: { pendingApproval: true },
     });
     return;
+  }
+
+  if (section === "bank" && queueStatutory) {
+    await queueProfileChange(
+      "statutory",
+      JSON.parse(JSON.stringify(statutoryUpdate)) as Prisma.InputJsonValue,
+    );
   }
 
   await prisma.$transaction(async (tx) => {
@@ -940,7 +965,10 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
 
   res.json({
     success: true,
-    message: "Profile saved.",
+    message:
+      section === "bank" && queueStatutory
+        ? "Bank details saved. Social security changes were submitted for approval."
+        : "Profile saved.",
     data: {
       profileComplete: fresh?.profileComplete ?? membership.profileComplete,
       firstName: fresh?.user.firstName,

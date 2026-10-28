@@ -455,6 +455,20 @@ export default function OrgProfilePage({
     setRevealedFields(new Set());
   };
 
+  const refreshIdentitySection = async () => {
+    const body = await api<{ success: true; data: SelfProfile }>("/api/org/me/profile");
+    const data = body.data;
+    const identityFields = {
+      identityDocumentType: data.profile.identityDocumentType || "",
+      identityIssuingCountry: data.profile.identityIssuingCountry || "",
+      identityExpiresOn: data.profile.identityExpiresOn?.slice(0, 10) || "",
+      governmentId: data.profile.governmentId || "",
+    };
+    setMeta(data);
+    setForm((current) => ({ ...current, ...identityFields }));
+    setSnapshot((current) => ({ ...current, ...identityFields }));
+  };
+
   useEffect(() => {
     void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
       .then((body) => applyProfile(body.data))
@@ -845,11 +859,11 @@ export default function OrgProfilePage({
       title: "Bank and social security details",
       description: "Add bank account details, social security details, and related documents.",
       isComplete: Boolean(
-        (form.bankAccountHolderName && form.bankName && form.bankCode && form.bankAccountNumber) ||
-        form.taxIdentifier ||
-        form.uan ||
-        form.pfNumber ||
-        form.esicNumber,
+        form.bankAccountHolderName &&
+        form.bankName &&
+        form.bankCode &&
+        form.bankAccountNumber &&
+        form.taxIdentifier,
       ),
     },
     {
@@ -2005,6 +2019,7 @@ export default function OrgProfilePage({
                   <OrgIdentityDocuments
                     endpoint="/api/org/me/profile/identity-documents"
                     canEdit={canEditIdentity}
+                    onChanged={() => void refreshIdentitySection()}
                   />
                 </section>
               ) : null}
