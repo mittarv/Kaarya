@@ -6292,7 +6292,8 @@ input.auth-input-field:disabled {
   display: contents;
 }
 
-.workspace-nav-nest.is-open > .workspace-nav-children {
+.workspace-nav-nest.is-open > .workspace-nav-children,
+.workspace-nav-nest.is-current > .workspace-nav-children {
   display: grid;
 }
 
@@ -55072,7 +55073,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   line-height: 1.3;
 }
 
-.rr-cycle-copy > p:last-child {
+.rr-cycle-copy > p.rr-cycle-lead {
   max-width: 52rem;
   margin: 0.4rem 0 0;
   color: var(--muted);
@@ -57027,7 +57028,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   font-size: 1.25rem;
 }
 
-.rr-page:not(.rr-admin) .rr-cycle-copy > p:last-child {
+.rr-page:not(.rr-admin) .rr-cycle-copy > p.rr-cycle-lead {
   max-width: 40rem;
   color: #68749b;
   font-size: 0.875rem;
