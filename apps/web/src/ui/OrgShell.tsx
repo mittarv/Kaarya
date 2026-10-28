@@ -176,11 +176,19 @@ const buildSidebar = (
   const employeesOn = modules ? isModuleEnabled(modules, "employees") : true;
 
   const timeChildren: NavItem[] = [];
-  if (attendanceOn || leaveOn) {
+  if (attendanceOn && leaveOn) {
     timeChildren.push(link("time_leave", "Attendance & Leave", path("time-leave")));
     timeChildren.push(link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`));
+  } else if (attendanceOn) {
+    timeChildren.push(link("time_leave", "Attendance", path("time-leave")));
+    timeChildren.push(link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`));
+  } else if (leaveOn) {
+    timeChildren.push(link("time_leave", "Leave Requests", `${path("time-leave")}?pane=requests`));
+    timeChildren.push(link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`));
   }
-  const time = group("time", "Time & Attendance", timeChildren);
+  const timeGroupTitle =
+    attendanceOn && leaveOn ? "Time & Attendance" : attendanceOn ? "Attendance" : "Time & Leave";
+  const time = group("time", timeGroupTitle, timeChildren);
   if (isEmployed && time) mySpace.push(time);
 
   const canManagePeople = allows(
@@ -252,7 +260,9 @@ const buildSidebar = (
       "policies.configure",
     )
   ) {
-    workforceChildren.push(link("leave_ops", "Leave & Attendance", path("leave")));
+    const label =
+      attendanceOn && leaveOn ? "Leave & Attendance" : attendanceOn ? "Attendance" : "Leave";
+    workforceChildren.push(link("leave_ops", label, path("leave")));
   }
   if ((leaveOn || attendanceOn) && allows(permissions, "leave.approve", "attendance.approve")) {
     workforceChildren.push(link("approvals", "Approvals", path("approvals")));
