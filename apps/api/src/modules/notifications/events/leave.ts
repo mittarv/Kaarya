@@ -129,6 +129,57 @@ export const notifyLeaveSubmitted = (
     }
   });
 
+/** Leave automatically approved upon submission: audience is informed and employee receives approval notice. */
+export const notifyLeaveAutoApproved = (
+  request: LeaveRequestNotice,
+  actor: { membershipId: string | null; name: string | null },
+) =>
+  notifyAfter("leave.auto_approved", async () => {
+    const employeeName = personName(request.membership?.user);
+    const audience = await loadAudience(request);
+
+    await notifyAudience(request, {
+      type: "leave.auto_approved",
+      eventKey: `leave.auto_approved:${request.id}`,
+      actorMembershipId: actor.membershipId,
+      recipients: audience.filter((recipient) => recipient.membershipId !== request.membershipId),
+      title: (recipient) =>
+        recipient.reason === "admin" || recipient.permissions.includes("leave.approve")
+          ? `${employeeName} requested leave (Auto-approved)`
+          : `${employeeName} applied for leave (Auto-approved)`,
+      body: withNote(`${summary(request)}. Auto-approved.`, "Reason", request.reason),
+      ctaLabel: "View leave",
+      link: (recipient) => (audienceLink(recipient) ? "leave?tab=leave-tracker" : null),
+    });
+
+    const employee = await loadMemberRecipient(
+      prisma,
+      request.organizationId,
+      request.membershipId,
+    );
+    if (employee) {
+      await notifySafely({
+        organizationId: request.organizationId,
+        type: "leave.approved",
+        eventKey: `leave.approved:${request.id}`,
+        actorMembershipId: actor.membershipId,
+        entityType: "leave_request",
+        entityId: request.id,
+        linkPath: "time-leave?pane=requests",
+        recipients: [employee],
+        content: () => ({
+          title: "Your leave was auto-approved",
+          body: withNote(
+            `${summary(request)} was auto-approved.`,
+            "Reason",
+            request.reason,
+          ),
+          ctaLabel: "View my leave",
+        }),
+      });
+    }
+  });
+
 /** Leave HR recorded and approved in one step: the employee and their leave audience are told it is on record. */
 export const notifyLeaveRecorded = (
   request: LeaveRequestNotice,

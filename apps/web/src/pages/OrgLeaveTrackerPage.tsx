@@ -159,6 +159,7 @@ export default function OrgLeaveTrackerPage({
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
   const [loadingRows, setLoadingRows] = useState(true);
+  const [autoApproval, setAutoApproval] = useState(false);
   const [summary, setSummary] = useState<{
     approved: LeaveRequest[];
     pending: LeaveRequest[];
@@ -203,10 +204,14 @@ export default function OrgLeaveTrackerPage({
       api<{ success: true; data: LeaveRequest[] }>(
         `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}`,
       ),
+      api<{ success: true; data: { autoApproval: boolean } }>("/api/org/leave/settings").catch(
+        () => ({ success: true as const, data: { autoApproval: false } }),
+      ),
     ])
-      .then(([approved, pending]) => {
+      .then(([approved, pending, settings]) => {
         if (cancelled) return;
         setSummary({ approved: approved.data, pending: pending.data });
+        setAutoApproval(Boolean(settings.data?.autoApproval));
         rememberTypes([...approved.data, ...pending.data]);
       })
       .catch((err) => {
@@ -500,6 +505,15 @@ export default function OrgLeaveTrackerPage({
           <h2>
             Leave requests
             {rows ? <span className="lt-count">{filtered.length}</span> : null}
+            {autoApproval ? (
+              <span
+                className="policies-badge is-paid"
+                style={{ marginLeft: "0.5rem", fontSize: "0.75rem", verticalAlign: "middle" }}
+                title="Leave requests are automatically approved upon submission"
+              >
+                Auto-approval ON
+              </span>
+            ) : null}
           </h2>
           <div className="lt-toolbar-actions">
             {canExport ? (

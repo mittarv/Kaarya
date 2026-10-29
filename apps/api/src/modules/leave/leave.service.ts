@@ -7,6 +7,7 @@ import { Prisma, prisma } from "../../lib/prisma.js";
 import {
   notifyLeaveBalanceAdjusted,
   notifyLeaveCancelled,
+  notifyLeaveAutoApproved,
   notifyLeaveDecision,
   notifyLeaveRecorded,
   notifyLeaveSubmitted,
@@ -552,6 +553,7 @@ export const createRequest = async (args: {
   allowPastDates?: boolean;
   /** HR recording leave after the fact is not bound by the employee's advance-notice rule. */
   skipNoticeCheck?: boolean;
+  skipAutoApproval?: boolean;
   notify?: boolean;
   payroll?: PayrollWriteContext;
 }) => {
@@ -677,6 +679,42 @@ export const createRequest = async (args: {
       status: "pending",
     },
   });
+
+  const settings = await prisma.leaveSettings.findUnique({
+    where: { entityId: args.organizationId },
+  });
+  const autoApprove = Boolean(settings?.autoApproval);
+
+  if (autoApprove && !args.skipAutoApproval) {
+    try {
+      const approved = await approveRequest({
+        organizationId: args.organizationId,
+        requestId: row.id,
+        approverMembershipId: null,
+        approverUserId: args.actorUserId,
+        approverName: "Auto-approval",
+        decisionNote: "Auto-approved",
+        notify: false,
+      });
+      if (args.notify !== false) {
+        await notifyLeaveAutoApproved(approved, {
+          membershipId: args.actorMembershipId,
+          name: args.actorName,
+        });
+      }
+      return approved;
+    } catch (error) {
+      await prisma.leaveRequest.updateMany({
+        where: { id: row.id, organizationId: args.organizationId, status: "pending" },
+        data: {
+          status: "cancelled",
+          cancelledAt: new Date(),
+          cancelReason: "Auto-approval failed",
+        },
+      });
+      throw error;
+    }
+  }
 
   if (args.notify !== false) {
     await notifyLeaveSubmitted(row, {
@@ -865,6 +903,7 @@ export const recordLeave = async (args: {
     ...args,
     allowPastDates: true,
     skipNoticeCheck: true,
+    skipAutoApproval: true,
     notify: false,
   });
   let approved: Awaited<ReturnType<typeof approveRequest>>;
@@ -1365,3 +1404,46 @@ export const listPendingApprovals = (args: {
     orderBy: [{ createdAt: "asc" }],
     take: 200,
   });
+
+export const getLeaveSettings = async (organizationId: string) => {
+  const row = await prisma.leaveSettings.findUnique({
+    where: { entityId: organizationId },
+  });
+  return {
+    autoApproval: row?.autoApproval ?? false,
+  };
+};
+
+export const updateLeaveSettings = async (args: {
+  organizationId: string;
+  autoApproval: boolean;
+  actorUserId: string;
+  actorName: string | null;
+}) => {
+  const row = await prisma.leaveSettings.upsert({
+    where: { entityId: args.organizationId },
+    create: {
+      entityId: args.organizationId,
+      autoApproval: args.autoApproval,
+    },
+    update: {
+      autoApproval: args.autoApproval,
+    },
+  });
+
+  await writeAuditLog(prisma, {
+    organizationId: args.organizationId,
+    actorUserId: args.actorUserId,
+    actorName: args.actorName,
+    action: "UPDATE",
+    entityType: "leave_settings",
+    entityId: args.organizationId,
+    feature: "leave",
+    description: `Updated leave auto-approval to ${args.autoApproval ? "enabled" : "disabled"}.`,
+    metadata: { autoApproval: args.autoApproval },
+  });
+
+  return {
+    autoApproval: row.autoApproval,
+  };
+};
