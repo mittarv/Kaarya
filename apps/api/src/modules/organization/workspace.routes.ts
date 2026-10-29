@@ -155,8 +155,22 @@ const withCatalog = (
   rows: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
 ) => {
   const map = new Map(rows.map((row) => [row.moduleId, row]));
-  return getModuleCatalog()
+  const timeLeaveRow = map.get("time_leave");
+  const attendanceRow = map.get("attendance");
+  const leaveRow = map.get("leave");
+
+  const effectiveTimeLeave =
+    timeLeaveRow !== undefined
+      ? timeLeaveRow.enabled
+      : attendanceRow !== undefined || leaveRow !== undefined
+        ? Boolean(attendanceRow?.enabled || leaveRow?.enabled)
+        : true;
+
+  const baseCatalog = getModuleCatalog()
     .filter((module) => {
+      if (module.id === "time_leave") {
+        return effectiveTimeLeave;
+      }
       const entry = map.get(module.id);
       return entry ? entry.enabled : module.core || module.defaultEnabled;
     })
@@ -168,6 +182,32 @@ const withCatalog = (
         employeeLocked: EMPLOYEE_LOCKED_MODULE_IDS.has(module.id),
       };
     });
+
+  return [
+    ...baseCatalog,
+    {
+      id: "attendance",
+      name: "Attendance",
+      description: "Attendance tracking, holidays, and work shifts",
+      core: false,
+      defaultEnabled: true,
+      employeeDefault: true,
+      enabled: effectiveTimeLeave,
+      employeeAccess: attendanceRow?.employeeAccess ?? true,
+      employeeLocked: false,
+    },
+    {
+      id: "leave",
+      name: "Leave",
+      description: "Leave types, balances, and requests",
+      core: false,
+      defaultEnabled: true,
+      employeeDefault: true,
+      enabled: effectiveTimeLeave,
+      employeeAccess: leaveRow?.employeeAccess ?? true,
+      employeeLocked: false,
+    },
+  ];
 };
 
 workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => {

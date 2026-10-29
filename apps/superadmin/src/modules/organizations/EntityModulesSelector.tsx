@@ -8,6 +8,8 @@ type Props = {
   disabled?: boolean;
 };
 
+const SYSTEM_INFRA_MODULE_IDS = new Set(["identity", "organization"]);
+
 export default function EntityModulesSelector({
   modules,
   selectedIds,
@@ -16,22 +18,26 @@ export default function EntityModulesSelector({
 }: Props) {
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
-  // Separate core modules from configurable modules
-  const { coreModules, configurableModules } = useMemo(() => {
-    const core: HrmsModule[] = [];
-    const configurable: HrmsModule[] = [];
+  // Separate background system infra (Identity, Entity) from user-facing feature modules
+  const { systemModules, visibleModules, selectableModules } = useMemo(() => {
+    const system: HrmsModule[] = [];
+    const visible: HrmsModule[] = [];
+    const selectable: HrmsModule[] = [];
     for (const module of modules) {
-      if (module.core) {
-        core.push(module);
+      if (SYSTEM_INFRA_MODULE_IDS.has(module.id)) {
+        system.push(module);
       } else {
-        configurable.push(module);
+        visible.push(module);
+        if (!module.core) {
+          selectable.push(module);
+        }
       }
     }
-    return { coreModules: core, configurableModules: configurable };
+    return { systemModules: system, visibleModules: visible, selectableModules: selectable };
   }, [modules]);
 
-  const toggleModule = (id: string, isCore: boolean) => {
-    if (disabled || isCore) return;
+  const toggleModule = (id: string, isLocked: boolean) => {
+    if (disabled || isLocked) return;
     if (selectedSet.has(id)) {
       onChange(selectedIds.filter((item) => item !== id));
     } else {
@@ -42,10 +48,7 @@ export default function EntityModulesSelector({
   const selectAll = () => {
     if (disabled) return;
     const allIds = new Set(selectedIds);
-    for (const mod of configurableModules) {
-      allIds.add(mod.id);
-    }
-    for (const mod of coreModules) {
+    for (const mod of modules) {
       allIds.add(mod.id);
     }
     onChange(Array.from(allIds));
@@ -53,8 +56,8 @@ export default function EntityModulesSelector({
 
   const deselectOptional = () => {
     if (disabled) return;
-    // Keep only core modules
-    const coreIds = coreModules.map((mod) => mod.id);
+    // Keep only core modules (Identity, Entity, UAM)
+    const coreIds = modules.filter((mod) => mod.core).map((mod) => mod.id);
     onChange(coreIds);
   };
 
@@ -64,7 +67,7 @@ export default function EntityModulesSelector({
     onChange(defaults);
   };
 
-  const activeCount = configurableModules.filter((m) => selectedSet.has(m.id)).length;
+  const activeCount = selectableModules.filter((m) => selectedSet.has(m.id)).length;
 
   return (
     <div className="entity-modules-selector">
@@ -78,13 +81,13 @@ export default function EntityModulesSelector({
         </div>
         <div className="entity-modules-actions">
           <span className="entity-modules-counter">
-            {activeCount} of {configurableModules.length} enabled
+            {activeCount} of {selectableModules.length} optional enabled
           </span>
           <button
             type="button"
             className="entity-modules-btn"
             onClick={selectAll}
-            disabled={disabled || activeCount === configurableModules.length}
+            disabled={disabled || activeCount === selectableModules.length}
           >
             Select all
           </button>
@@ -109,22 +112,23 @@ export default function EntityModulesSelector({
       </div>
 
       <div className="entity-modules-grid">
-        {configurableModules.map((module) => {
-          const isChecked = selectedSet.has(module.id);
+        {visibleModules.map((module) => {
+          const isLocked = Boolean(module.core);
+          const isChecked = isLocked || selectedSet.has(module.id);
           return (
             <div
               key={module.id}
               className={`entity-module-card ${isChecked ? "is-active" : "is-inactive"} ${
-                disabled ? "is-disabled" : ""
-              }`}
-              onClick={() => toggleModule(module.id, false)}
+                isLocked ? "is-locked" : ""
+              } ${disabled ? "is-disabled" : ""}`}
+              onClick={() => toggleModule(module.id, isLocked)}
               role="checkbox"
               aria-checked={isChecked}
-              tabIndex={disabled ? -1 : 0}
+              tabIndex={disabled || isLocked ? -1 : 0}
               onKeyDown={(e) => {
                 if (e.key === " " || e.key === "Enter") {
                   e.preventDefault();
-                  toggleModule(module.id, false);
+                  toggleModule(module.id, isLocked);
                 }
               }}
             >
@@ -133,15 +137,22 @@ export default function EntityModulesSelector({
                   type="checkbox"
                   id={`module-toggle-${module.id}`}
                   checked={isChecked}
-                  disabled={disabled}
-                  onChange={() => toggleModule(module.id, false)}
+                  disabled={disabled || isLocked}
+                  onChange={() => toggleModule(module.id, isLocked)}
                   onClick={(e) => e.stopPropagation()}
+                  aria-disabled={isLocked || undefined}
                 />
               </div>
               <div className="entity-module-info">
                 <div className="entity-module-name-row">
                   <span className="entity-module-name">{module.name}</span>
-                  {isChecked ? <span className="entity-module-badge is-active">Active</span> : null}
+                  {isLocked ? (
+                    <span className="entity-module-badge is-locked" title="Required system feature">
+                      Required
+                    </span>
+                  ) : isChecked ? (
+                    <span className="entity-module-badge is-active">Active</span>
+                  ) : null}
                 </div>
                 <p className="entity-module-desc">{module.description}</p>
               </div>
@@ -150,10 +161,12 @@ export default function EntityModulesSelector({
         })}
       </div>
 
-      {coreModules.length > 0 ? (
+      {systemModules.length > 0 ? (
         <div className="entity-modules-core-footer">
-          <span className="entity-modules-core-label">Core features (always included):</span>{" "}
-          {coreModules.map((m) => m.name).join(", ")}
+          <span className="entity-modules-core-label">
+            System infrastructure (always included):
+          </span>{" "}
+          {systemModules.map((m) => m.name).join(", ")}
         </div>
       ) : null}
     </div>
