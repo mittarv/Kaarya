@@ -362,10 +362,13 @@ organizationRouter.post(
           }
         }
 
+        const knowledgeEnabled = modules.some((m) => m.id === "knowledge");
         const handbookIds =
           handbookPolicyIds !== undefined
             ? handbookPolicyIds
-            : await listActivePublishedHandbookTemplateIds(tx);
+            : knowledgeEnabled
+              ? await listActivePublishedHandbookTemplateIds(tx)
+              : [];
         if (handbookIds.length > 0) {
           const synced = await syncOrganizationHandbookPolicies(tx, organization.id, handbookIds);
           if (!synced.ok) {
