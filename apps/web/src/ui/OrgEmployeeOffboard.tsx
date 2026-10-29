@@ -199,7 +199,7 @@ export default function OrgEmployeeOffboard({
       {activeExitCase ? (
         <div className="profile-exit-card">
           <div className="profile-exit-card-header">
-            <h3 className="profile-exit-title">Exit Request &amp; Handover</h3>
+            <h3 className="profile-exit-title">Initiate Offboarding</h3>
             <p className="profile-exit-subtitle">
               Track the status of your exit request and complete pending handover activities.
             </p>

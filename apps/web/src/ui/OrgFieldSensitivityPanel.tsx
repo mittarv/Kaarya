@@ -44,7 +44,7 @@ const previewMask = (pattern: string, maskFirstN: number | null | undefined) => 
 };
 
 const FIRST_N_EXAMPLE = previewMask("firstN", 2);
-const SENSITIVITY_HINT = `Sensitive employee fields are masked in People and in Dashboard Profile for identity, bank, and statutory numbers. Your own personal contact details stay visible on Profile so you can keep them current. To show the first characters only, set Mask pattern to “First N visible” and set First N — for example First N = 2 turns ${PREVIEW_SAMPLE} into ${FIRST_N_EXAMPLE}. The Phone and Last 4 patterns always keep the last 4 digits.`;
+const SENSITIVITY_HINT = `Sensitive employee fields are masked when someone else opens a People record. The employee, the entity admin, and a platform superadmin always see the full values. Everyone else uses reveal. To show the first characters only, set Mask pattern to “First N visible” and set First N — for example First N = 2 turns ${PREVIEW_SAMPLE} into ${FIRST_N_EXAMPLE}. The Phone and Last 4 patterns always keep the last 4 digits.`;
 
 export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boolean }) {
   const { showError, showSuccess } = useAppSnackbar();

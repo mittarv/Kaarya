@@ -121,6 +121,9 @@ export const serializeExitCase = (
     lastWorkingDay: exitCase.lastWorkingDay
       ? exitCase.lastWorkingDay.toISOString().slice(0, 10)
       : null,
+    noticeStartsOn: exitCase.noticeStartsOn
+      ? exitCase.noticeStartsOn.toISOString().slice(0, 10)
+      : null,
     noticeApplicable: exitCase.noticeApplicable,
     noticeDays: exitCase.noticeDays,
     fieldConfigVersion: exitCase.fieldConfigVersion,

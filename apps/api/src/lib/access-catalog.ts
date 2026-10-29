@@ -576,6 +576,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "documents.verify",
+    featureId: "people_directory",
+    name: "Verify documents",
+    action: "approve",
+    locked: false,
+  },
+  {
     id: "structure.view",
     featureId: "org_structure",
     name: "View",

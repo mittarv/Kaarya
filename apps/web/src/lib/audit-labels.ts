@@ -17,6 +17,7 @@ const ACTION_LABELS: Record<string, string> = {
   DELETED: "Deleted",
   EXPORT: "Exported",
   REVEAL: "Revealed",
+  REVEAL_DENIED: "Reveal denied",
   INVITE: "Invited",
   INVITED: "Invited",
   CONFIGURATION_CHANGE: "Updated",

@@ -37,6 +37,13 @@ describe("HR Admin template", () => {
     }
   });
 
+  it("lets HR verify profile documents and leaves that off Finance", () => {
+    expect(hr?.permissions).toContain("documents.verify");
+    const finance = ROLE_TEMPLATES.find((role) => role.slug === "finance");
+    expect(finance?.permissions).toContain("people.edit");
+    expect(finance?.permissions).not.toContain("documents.verify");
+  });
+
   it("treats HR Admin titles as HR Admin and leaves other titles alone", () => {
     expect(isHrAdminTitle("HR Admin")).toBe(true);
     expect(isHrAdminTitle("hr admin")).toBe(true);

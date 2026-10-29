@@ -179,7 +179,7 @@ export const serializeEmployeeProfile = (
   esicNumber: profile?.esicNumber ?? null,
 });
 
-/** Identity, bank, and statutory numbers — masked on My Space Profile even for the owner. */
+/** Legacy allowlist for POST /me/profile/reveal-field. My Profile no longer masks these. */
 export const SELF_PROFILE_MASK_KEYS = new Set([
   "profile.bankAccountNumber",
   "profile.bankCode",
@@ -220,6 +220,9 @@ export const serializeMember = (
     lastWorkingDay?: Date | null;
     offboardNote?: string | null;
     workLocation: string | null;
+    workType?: string | null;
+    primaryWorkLocation?: string | null;
+    secondaryWorkLocation?: string | null;
     confirmedOn?: Date | null;
     profileComplete: boolean;
     updatedAt?: Date;
@@ -331,7 +334,10 @@ export const serializeMember = (
     confirmedOn: fromDate(membership.confirmedOn),
     lastWorkingDay: fromDate(membership.lastWorkingDay),
     offboardNote: membership.offboardNote ?? null,
-    workLocation: membership.workLocation,
+    workLocation: membership.primaryWorkLocation || membership.workLocation,
+    workType: membership.workType ?? null,
+    primaryWorkLocation: membership.primaryWorkLocation ?? membership.workLocation,
+    secondaryWorkLocation: membership.secondaryWorkLocation ?? null,
     profileComplete: membership.profileComplete,
     profile: serializeEmployeeProfile(membership.profile),
     customFields: customFields ?? {},
