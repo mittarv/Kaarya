@@ -9,6 +9,12 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "../lib/api";
+import {
+  PROFILE_INPUT_CLASS,
+  revealAccessibleName,
+  SENSITIVE_INSET_CLASS,
+  SENSITIVE_INSET_WRAP_CLASS,
+} from "../lib/employee-profile-sections";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { nextMaskedOriginal, sensitiveVisibleValue } from "./sensitive-field-display";
 import TypingLoader from "./TypingLoader";
@@ -27,6 +33,8 @@ type Props = {
   onHidden?: () => void;
   children?: (value: string, editable: boolean) => ReactNode;
   compact?: boolean;
+  /** Eye control sits inside the field. The parent supplies the visible label. */
+  inset?: boolean;
 };
 
 export default function SensitiveField({
@@ -43,6 +51,7 @@ export default function SensitiveField({
   onHidden,
   children,
   compact = false,
+  inset = false,
 }: Props) {
   const inputId = `sensitive-field-${useId()}`;
   const { showError, showSuccess } = useAppSnackbar();
@@ -110,12 +119,14 @@ export default function SensitiveField({
     onHidden?.();
   };
 
+  const revealClass = inset ? SENSITIVE_INSET_CLASS : "sensitive-reveal-btn";
+  const revealName = inset ? revealAccessibleName(label, revealed && masked) : null;
   const actionButtons =
     isLocked && canReveal ? (
       <button
         type="button"
-        className="sensitive-reveal-btn"
-        aria-label="Reveal field"
+        className={revealClass}
+        aria-label={revealName || "Reveal field"}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -128,8 +139,8 @@ export default function SensitiveField({
     ) : revealed && masked ? (
       <button
         type="button"
-        className="sensitive-reveal-btn"
-        aria-label="Hide field"
+        className={revealClass}
+        aria-label={revealName || "Hide field"}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -155,6 +166,23 @@ export default function SensitiveField({
         <span>{visibleValue || emptyLabel || "—"}</span>
         {actionButtons}
       </span>
+    );
+  }
+
+  if (inset) {
+    return (
+      <div className={`${SENSITIVE_INSET_WRAP_CLASS}${actionButtons ? " has-reveal" : ""}`}>
+        {labelledChildControl ?? (
+          <input
+            id={inputId}
+            className={PROFILE_INPUT_CLASS}
+            value={visibleValue}
+            readOnly={!editable}
+            aria-label={label}
+          />
+        )}
+        {actionButtons}
+      </div>
     );
   }
 

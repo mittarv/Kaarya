@@ -17,7 +17,6 @@ import { formatDmy } from "../lib/dates";
 import { openAttendanceSegment, todayInTimeZone } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
-import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import {
@@ -522,14 +521,11 @@ function EmployeeDashboard({
   }, [leaveOn, attendanceOn]);
 
   const user = readUser();
-  const orgName = user?.memberships?.find((item) => item.organization.slug === slug)?.organization
-    .name;
-  const welcomeName = personDisplayName(
-    profile?.firstName || user?.firstName,
-    profile?.lastName || user?.lastName,
-    orgName,
-    "there",
-  );
+  const welcomeName =
+    [profile?.firstName || user?.firstName, profile?.lastName || user?.lastName]
+      .map((part) => part?.trim())
+      .filter(Boolean)
+      .join(" ") || "there";
   const weekLeave = [...(home?.onLeave ?? [])].sort((a, b) =>
     a.date === b.date ? a.name.localeCompare(b.name) : a.date.localeCompare(b.date),
   );

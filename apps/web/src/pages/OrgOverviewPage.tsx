@@ -253,9 +253,13 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const showDepartments = employeesOn && (Boolean(departmentsCard) || canSeeUsers);
 
   const user = readUser();
-  const fallbackName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
+  const fallbackName = [user?.firstName, user?.lastName]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(" ");
+  const greeting = (data?.greetingName || "").trim();
   const welcomeName =
-    (data?.greetingName || fallbackName || "there").trim().split(/\s+/)[0] || "there";
+    (greeting.includes(" ") ? greeting : fallbackName || greeting || "there").trim() || "there";
 
   const quickActions = [
     employeesOn &&
