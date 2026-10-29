@@ -128,19 +128,20 @@ export default function Select({
       const menu = menuRef.current;
       if (!root) return;
       const trigger = root.getBoundingClientRect();
-      const wanted = menu?.scrollHeight ?? Math.min(visible.length * 40 + 12, 480);
-      const spaceBelow = window.innerHeight - trigger.bottom - 12;
-      const spaceAbove = trigger.top - 12;
-      const openAbove = spaceBelow < wanted && spaceAbove > spaceBelow;
-      const maxHeight = Math.max(140, Math.min(wanted, openAbove ? spaceAbove : spaceBelow));
+      const gap = 6;
+      const measured = menu?.scrollHeight ?? 0;
+      const contentHeight =
+        measured > 0 ? measured : Math.min(Math.max(visible.length, 1) * 44 + 16, 480);
+      const spaceBelow = Math.max(0, window.innerHeight - trigger.bottom - gap - 8);
+      const spaceAbove = Math.max(0, trigger.top - gap - 8);
+      const openAbove = spaceBelow < Math.min(contentHeight, 160) && spaceAbove > spaceBelow;
+      const maxHeight = Math.min(contentHeight, Math.max(openAbove ? spaceAbove : spaceBelow, 0));
       const requestedWidth = matchTrigger
         ? Math.max(trigger.width, 120)
         : Math.max(trigger.width, 168);
       const width = Math.min(requestedWidth, Math.max(0, window.innerWidth - 16));
       const left = Math.min(Math.max(8, trigger.left), Math.max(8, window.innerWidth - width - 8));
-      const top = openAbove
-        ? Math.max(8, trigger.top - maxHeight - 6)
-        : Math.min(trigger.bottom + 6, window.innerHeight - maxHeight - 8);
+      const top = openAbove ? Math.max(8, trigger.top - maxHeight - gap) : trigger.bottom + gap;
       setMenuStyle((prev) => {
         if (
           prev.top === top &&

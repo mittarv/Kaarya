@@ -1070,7 +1070,6 @@ export default function OrgMyAttendancePage({
               <h3>Attendance history</h3>
               <div className="att-filters-group">
                 <div className="att-filter-pill-field">
-                  <span className="att-filter-pill-label">From:</span>
                   <input
                     type="date"
                     className="att-filter-pill-date"
@@ -1084,7 +1083,6 @@ export default function OrgMyAttendancePage({
                 </div>
 
                 <div className="att-filter-pill-field">
-                  <span className="att-filter-pill-label">To:</span>
                   <input
                     type="date"
                     className="att-filter-pill-date"

@@ -19,12 +19,21 @@ export const decimalToString = (
   return String(value);
 };
 
+const decimalText = (value: { toString(): string } | string) => {
+  const text = String(value).trim().replace(/,/g, "");
+  if (!text || text === "[object Object]") return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+};
+
 export const decimalToNumber = (
   value: { toString(): string } | number | string | null | undefined,
 ): number | null => {
   if (value === null || value === undefined) return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  // Decimal values can implement valueOf() with a number that is not the
+  // displayed amount. The text form is what was stored and what people compare.
+  return decimalText(value);
 };
 
 export const toDateOnly = (value: Date | string) => {
