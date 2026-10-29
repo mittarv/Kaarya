@@ -614,7 +614,15 @@ router.get(
 router.get(
   "/settings",
   requireAuth,
-  requireAnyPermission("leave.view", "leave.create", "policies.view", "policies.configure"),
+  requireAnyPermission(
+    "leave.view",
+    "leave.create",
+    "leave.edit",
+    "policies.view",
+    "policies.configure",
+    "knowledge.view",
+    "knowledge.configure",
+  ),
   runAsync(async (req, res) => {
     const settings = await leaveService.getLeaveSettings(req.organizationId!);
     res.json({ success: true, data: serializeLeaveSettings(settings) });
@@ -625,7 +633,7 @@ router.get(
 router.put(
   "/settings",
   requireAuth,
-  requireAnyPermission("leave.edit", "policies.configure"),
+  requireAnyPermission("leave.edit", "policies.configure", "knowledge.configure"),
   runAsync(async (req, res) => {
     const autoApproval = Boolean(req.body?.autoApproval);
     const updated = await leaveService.updateLeaveSettings({
