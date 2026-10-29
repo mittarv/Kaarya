@@ -161,7 +161,7 @@ const withCatalog = (
 
   const effectiveTimeLeave =
     timeLeaveRow !== undefined
-      ? timeLeaveRow.enabled
+      ? timeLeaveRow.enabled && (leaveRow === undefined || leaveRow.enabled)
       : attendanceRow !== undefined || leaveRow !== undefined
         ? Boolean(attendanceRow?.enabled || leaveRow?.enabled)
         : true;
@@ -192,7 +192,7 @@ const withCatalog = (
       core: false,
       defaultEnabled: true,
       employeeDefault: true,
-      enabled: effectiveTimeLeave,
+      enabled: attendanceRow !== undefined ? attendanceRow.enabled : effectiveTimeLeave,
       employeeAccess: attendanceRow?.employeeAccess ?? true,
       employeeLocked: false,
     },
@@ -203,7 +203,7 @@ const withCatalog = (
       core: false,
       defaultEnabled: true,
       employeeDefault: true,
-      enabled: effectiveTimeLeave,
+      enabled: leaveRow !== undefined ? leaveRow.enabled : effectiveTimeLeave,
       employeeAccess: leaveRow?.employeeAccess ?? true,
       employeeLocked: false,
     },

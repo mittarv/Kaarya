@@ -19,6 +19,15 @@ export const moduleEnabled = async (organizationId: string, moduleId: string) =>
   });
 
   const rowMap = new Map(rows.map((r) => [r.moduleId, r.enabled]));
+
+  // If a legacy row was explicitly disabled, do not let time_leave force it on
+  if (moduleId === "leave" && rowMap.has("leave") && !rowMap.get("leave")) {
+    return false;
+  }
+  if (moduleId === "attendance" && rowMap.has("attendance") && !rowMap.get("attendance")) {
+    return false;
+  }
+
   if (rowMap.has("time_leave")) {
     return Boolean(rowMap.get("time_leave"));
   }
@@ -28,10 +37,11 @@ export const moduleEnabled = async (organizationId: string, moduleId: string) =>
     }
   }
 
-  const catalog = HRMS_MODULES.find(
-    (module) =>
-      module.id === moduleId || (moduleId === "time_leave" ? false : module.id === "time_leave"),
-  );
+  const catalog = HRMS_MODULES.find((module) => module.id === moduleId);
+  if (!catalog && (moduleId === "leave" || moduleId === "attendance")) {
+    const timeLeave = HRMS_MODULES.find((m) => m.id === "time_leave");
+    return Boolean(timeLeave?.core || timeLeave?.defaultEnabled);
+  }
   return Boolean(catalog?.core || catalog?.defaultEnabled);
 };
 
