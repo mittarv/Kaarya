@@ -16,7 +16,12 @@ import {
   isEligibleReportingManager,
   REPORTING_MANAGER_INELIGIBLE_MESSAGE,
 } from "../../lib/reporting-managers.js";
-import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import {
+  actorDisplayName,
+  logSensitiveRead,
+  snapshotDiff,
+  writeAuditLog,
+} from "../../lib/audit.js";
 import {
   isValidIsoDate,
   JOINING_DATE_REQUIRED_MESSAGE,
@@ -48,6 +53,8 @@ import {
   loadCustomFieldValues,
   loadFieldPolicies,
   readFieldValue,
+  seesSensitiveValuesPlain,
+  type ResolvedFieldPolicy,
 } from "../../lib/field-sensitivity.js";
 import {
   activeEmploymentFilter,
@@ -93,6 +100,22 @@ import { emptyProfile, memberInclude, serializeMember } from "./serialize-member
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 
 const employeesRouter = Router();
+
+/** Sensitivity policies to apply, or none when this viewer may see the subject in full. */
+const sensitivityForViewer = (
+  req: AuthedRequest,
+  subjectUserId: string,
+  policies: ResolvedFieldPolicy[],
+) =>
+  seesSensitiveValuesPlain({
+    viewerUserId: req.user?.id,
+    subjectUserId,
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  })
+    ? undefined
+    : { policies };
+
 employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
@@ -400,6 +423,10 @@ employeesRouter.get(
     );
     const scopeFilter = await directoryScopeFilter(req.organizationId!, directoryScope, viewer);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
+    const directoryPlain = seesSensitiveValuesPlain({
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+    });
     const operatorExclusion = orgAdminExclusion();
 
     const where: Prisma.MembershipWhereInput = scopeFilter
@@ -410,7 +437,9 @@ employeesRouter.get(
     Object.assign(where, rosterMembershipFilter(roster, employmentStatus));
     if (employmentType && roster !== "onboarding") where.employmentType = employmentType;
     if (membershipId && roster !== "onboarding") where.id = membershipId;
-    const searchFilter = membershipSearchFilter(search, { includePhone: canRevealSensitive });
+    const searchFilter = membershipSearchFilter(search, {
+      includePhone: canRevealSensitive || directoryPlain,
+    });
     if (searchFilter) {
       const currentAnd = where.AND;
       const andList = Array.isArray(currentAnd) ? currentAnd : currentAnd ? [currentAnd] : [];
@@ -525,52 +554,81 @@ employeesRouter.get(
     });
     const listTotal = roster === "onboarding" ? invitePage.total : total;
 
+    const directoryMembers = members.map((membership) => {
+      const openExit =
+        "exitCasesAsEmployee" in membership ? membership.exitCasesAsEmployee[0] : null;
+      const row = {
+        id: membership.user.id,
+        membershipId: membership.id,
+        email: membership.user.email,
+        firstName: membership.user.firstName,
+        lastName: membership.user.lastName,
+        phone: membership.user.phone,
+        avatarUrl: membership.user.avatarUrl,
+        roleSlug: membership.roleSlug,
+        roleName: membership.designation?.name || roleLabel(membership.roleSlug),
+        isEmployed: membership.isEmployed,
+        employeeNumber: membership.employeeNumber,
+        department: membership.department?.name ?? null,
+        departmentId: membership.departmentId,
+        designation: membership.designation?.name ?? null,
+        employmentType: membership.employmentType,
+        employmentStatus: membership.employmentStatus,
+        joinedOn: membership.joinedOn ? membership.joinedOn.toISOString().slice(0, 10) : null,
+        // Birth year stays off the roster. Masking only covers profile.dateOfBirth;
+        // upcoming birthdays are month and day on GET /birthdays.
+        reportsTo: membership.reportsTo
+          ? {
+              userId: membership.reportsTo.user.id,
+              name: [membership.reportsTo.user.firstName, membership.reportsTo.user.lastName]
+                .filter(Boolean)
+                .join(" "),
+            }
+          : null,
+        openExitCase: openExit
+          ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
+          : null,
+        profileCompletion: calculateProfileCompletionPercent({
+          user: membership.user,
+          profile: membership.profile,
+          documentsCount: membership._count?.documents ?? 0,
+        }),
+      };
+      const plain = seesSensitiveValuesPlain({
+        viewerUserId: req.user?.id,
+        subjectUserId: membership.user.id,
+        membershipRole: req.membershipRole,
+        platformEntityAccess: req.platformEntityAccessActive,
+      });
+      const maskedFields = plain ? [] : applyFieldMasking(row as Record<string, unknown>, policies);
+      return { ...row, maskedFields };
+    });
+    const openedMembershipIds = directoryPlain
+      ? members
+          .filter((membership) => membership.user.id !== req.user?.id)
+          .map((membership) => membership.id)
+      : [];
+    if (openedMembershipIds.length && req.user) {
+      await logSensitiveRead(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user.id,
+        actorName: actorDisplayName(req.user),
+        viewerUserId: req.user.id,
+        source: "directory",
+        entityType: "employee_directory",
+        entityId: req.organizationId!,
+        fieldKeys: policies.filter((policy) => policy.sensitive).map((policy) => policy.key),
+        membershipIds: openedMembershipIds,
+        description: `Opened sensitive fields for ${openedMembershipIds.length} ${openedMembershipIds.length === 1 ? "person" : "people"} in the directory.`,
+        module: "people",
+        feature: "employee_records",
+      });
+    }
+
     res.json({
       success: true,
       data: {
-        members: members.map((membership) => {
-          const openExit =
-            "exitCasesAsEmployee" in membership ? membership.exitCasesAsEmployee[0] : null;
-          const row = {
-            id: membership.user.id,
-            membershipId: membership.id,
-            email: membership.user.email,
-            firstName: membership.user.firstName,
-            lastName: membership.user.lastName,
-            phone: membership.user.phone,
-            avatarUrl: membership.user.avatarUrl,
-            roleSlug: membership.roleSlug,
-            roleName: membership.designation?.name || roleLabel(membership.roleSlug),
-            isEmployed: membership.isEmployed,
-            employeeNumber: membership.employeeNumber,
-            department: membership.department?.name ?? null,
-            departmentId: membership.departmentId,
-            designation: membership.designation?.name ?? null,
-            employmentType: membership.employmentType,
-            employmentStatus: membership.employmentStatus,
-            joinedOn: membership.joinedOn ? membership.joinedOn.toISOString().slice(0, 10) : null,
-            // Birth year stays off the roster. Masking only covers profile.dateOfBirth;
-            // upcoming birthdays are month and day on GET /birthdays.
-            reportsTo: membership.reportsTo
-              ? {
-                  userId: membership.reportsTo.user.id,
-                  name: [membership.reportsTo.user.firstName, membership.reportsTo.user.lastName]
-                    .filter(Boolean)
-                    .join(" "),
-                }
-              : null,
-            openExitCase: openExit
-              ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
-              : null,
-            profileCompletion: calculateProfileCompletionPercent({
-              user: membership.user,
-              profile: membership.profile,
-              documentsCount: membership._count?.documents ?? 0,
-            }),
-          };
-          const maskedFields = applyFieldMasking(row as Record<string, unknown>, policies);
-          return { ...row, maskedFields };
-        }),
+        members: directoryMembers,
         pendingInvites,
         pagination: {
           page,
@@ -1679,7 +1737,7 @@ employeesRouter.post(
         },
         modules,
         departmentTools,
-        { policies },
+        sensitivityForViewer(req, membership.userId, policies),
         customFields,
       ),
     });
@@ -1716,20 +1774,21 @@ employeesRouter.post(
     const policies = await loadFieldPolicies(req.organizationId!);
     const policy = policies.find((row) => row.key === parsed.data.fieldKey);
     if (!policy?.sensitive) {
-      await writeAuditLog(prisma, {
+      await logSensitiveRead(prisma, {
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
         actorName: actorDisplayName(req.user!),
+        viewerUserId: req.user!.id,
+        subjectUserId: membership.userId,
+        source: "reveal",
         action: "REVEAL_DENIED",
         entityType: "employee_field",
         entityId: `${membership.id}:${parsed.data.fieldKey}`,
-        feature: "employee_records",
+        fieldKeys: [parsed.data.fieldKey],
+        membershipIds: [membership.id],
+        reason: parsed.data.reason?.trim() ?? null,
         description: `Reveal denied for ${parsed.data.fieldKey} (not sensitive).`,
-        metadata: {
-          membershipId: membership.id,
-          fieldKey: parsed.data.fieldKey,
-          reason: parsed.data.reason?.trim() ?? null,
-        },
+        feature: "employee_records",
       });
       res.status(400).json({ success: false, message: "That field is not marked sensitive." });
       return;
@@ -1749,20 +1808,20 @@ employeesRouter.post(
     ) as Record<string, unknown>;
     const value = readFieldValue(record, parsed.data.fieldKey);
 
-    await writeAuditLog(prisma, {
+    await logSensitiveRead(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user!),
-      action: "REVEAL",
+      viewerUserId: req.user!.id,
+      subjectUserId: membership.userId,
+      source: "reveal",
       entityType: "employee_field",
       entityId: `${membership.id}:${parsed.data.fieldKey}`,
-      feature: "employee_records",
+      fieldKeys: [parsed.data.fieldKey],
+      membershipIds: [membership.id],
+      reason: parsed.data.reason?.trim() ?? null,
       description: `Revealed sensitive field ${parsed.data.fieldKey}.`,
-      metadata: {
-        membershipId: membership.id,
-        fieldKey: parsed.data.fieldKey,
-        reason: parsed.data.reason?.trim() ?? null,
-      },
+      feature: "employee_records",
     });
 
     res.json({
@@ -1851,10 +1910,40 @@ employeesRouter.get(
         loadCurrentLegalEntity(req.organizationId!, membership.id),
       ]);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
+    const plain = seesSensitiveValuesPlain({
+      viewerUserId: req.user?.id,
+      subjectUserId: membership.userId,
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+    });
+    if (plain && req.user && req.user.id !== membership.userId) {
+      await logSensitiveRead(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user.id,
+        actorName: actorDisplayName(req.user),
+        viewerUserId: req.user.id,
+        subjectUserId: membership.userId,
+        source: "profile",
+        entityType: "employee",
+        entityId: membership.id,
+        fieldKeys: policies.filter((policy) => policy.sensitive).map((policy) => policy.key),
+        membershipIds: [membership.id],
+        description: "Opened sensitive fields on an employee profile.",
+        module: "people",
+        feature: "employee_records",
+      });
+    }
     res.json({
       success: true,
       data: {
-        ...serializeMember(membership, modules, departmentTools, { policies }, customFields),
+        ...serializeMember(
+          membership,
+          modules,
+          departmentTools,
+          plain ? undefined : { policies },
+          customFields,
+        ),
+        ...(plain ? { maskedFields: [] as string[] } : {}),
         ...centers,
         currentLegalEntity,
         canRevealSensitive,
@@ -2248,7 +2337,13 @@ employeesRouter.patch(
     res.json({
       success: true,
       message: "Employee saved.",
-      data: serializeMember(refreshed, modules, departmentTools, { policies }, customFields),
+      data: serializeMember(
+        refreshed,
+        modules,
+        departmentTools,
+        sensitivityForViewer(req, refreshed.user.id, policies),
+        customFields,
+      ),
     });
   },
 );

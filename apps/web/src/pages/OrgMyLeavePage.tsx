@@ -139,6 +139,7 @@ export default function OrgMyLeavePage({
   embedded = false,
   focus = "all",
   combined = false,
+  onChanged,
 }: {
   permissions: string[];
   onOpenAttendance?: () => void;
@@ -149,6 +150,8 @@ export default function OrgMyLeavePage({
   focus?: "all" | "requests" | "balance";
   /** Employee attendance screen: one page, no toggle, history beside comp off. */
   combined?: boolean;
+  /** Parent screens that show the same requests (pending table, calendar). */
+  onChanged?: () => void | Promise<void>;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCreate = Boolean(isEmployed);
@@ -167,7 +170,7 @@ export default function OrgMyLeavePage({
   });
 
   const [sortField, setSortField] = useState<
-    "dates" | "duration" | "reason" | "status" | "appliedOn" | ""
+    "leaveType" | "dates" | "duration" | "reason" | "status" | ""
   >("");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -271,7 +274,7 @@ export default function OrgMyLeavePage({
     await Promise.all([loadCore(), loadTeamMonth()]);
   }, [loadCore, loadTeamMonth]);
 
-  const handleSort = (field: "dates" | "duration" | "reason" | "status" | "appliedOn") => {
+  const handleSort = (field: "leaveType" | "dates" | "duration" | "reason" | "status") => {
     if (sortField === field) {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     } else {
@@ -285,7 +288,9 @@ export default function OrgMyLeavePage({
     if (!sortField) return requests;
     return requests.toSorted((a, b) => {
       let cmp = 0;
-      if (sortField === "dates") {
+      if (sortField === "leaveType") {
+        cmp = (a.leaveType?.name ?? "").localeCompare(b.leaveType?.name ?? "");
+      } else if (sortField === "dates") {
         cmp = a.startDate.localeCompare(b.startDate);
       } else if (sortField === "duration") {
         cmp = Number.parseFloat(a.dayCount || "0") - Number.parseFloat(b.dayCount || "0");
@@ -293,8 +298,6 @@ export default function OrgMyLeavePage({
         cmp = (a.reason || "").localeCompare(b.reason || "");
       } else if (sortField === "status") {
         cmp = a.status.localeCompare(b.status);
-      } else if (sortField === "appliedOn") {
-        cmp = a.createdAt.localeCompare(b.createdAt);
       }
       return sortDir === "asc" ? cmp : -cmp;
     });
@@ -478,6 +481,7 @@ export default function OrgMyLeavePage({
       showSuccess("Leave request submitted.");
       closeApply();
       await refresh();
+      await onChanged?.();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit leave.");
     } finally {
@@ -506,6 +510,7 @@ export default function OrgMyLeavePage({
         setViewingRequest(null);
       }
       await refresh();
+      await onChanged?.();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not cancel leave.");
     } finally {
@@ -668,15 +673,36 @@ export default function OrgMyLeavePage({
                 <table className="att-custom-table">
                   <thead>
                     <tr>
-                      <th>Leave type</th>
-                      <th style={{ cursor: "pointer" }} onClick={() => handleSort("dates")}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                          Dates <ArrowUpDown size={12} />
-                        </span>
-                      </th>
-                      <th>Duration</th>
-                      <th>Reason</th>
-                      <th>Status</th>
+                      {(
+                        [
+                          ["leaveType", "Leave type"],
+                          ["dates", "Dates"],
+                          ["duration", "Duration"],
+                          ["reason", "Reason"],
+                          ["status", "Status"],
+                        ] as const
+                      ).map(([field, label]) => (
+                        <th
+                          key={field}
+                          className="is-sortable"
+                          aria-sort={
+                            sortField === field
+                              ? sortDir === "asc"
+                                ? "ascending"
+                                : "descending"
+                              : "none"
+                          }
+                          onClick={() => handleSort(field)}
+                        >
+                          <span className="la-th-content">
+                            {label}{" "}
+                            <ArrowUpDown
+                              size={12}
+                              className={`la-sort-icon ${sortField === field ? "is-active" : ""}`}
+                            />
+                          </span>
+                        </th>
+                      ))}
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -1370,9 +1396,7 @@ export function LeaveBalanceTable({ onApply }: { onApply?: () => void }) {
               <li key={row.leaveTypeId}>
                 <span>
                   <strong>{row.leaveTypeName}</strong>
-                  <small>
-                    {unpaid ? "Not applicable to paid balance" : `Available: ${balanceDays(row)}`}
-                  </small>
+                  {unpaid ? <small>Not applicable to paid balance</small> : null}
                 </span>
                 {unpaid ? null : <b>{balanceDays(row)}</b>}
               </li>

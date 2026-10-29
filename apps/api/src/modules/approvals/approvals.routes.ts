@@ -1,5 +1,9 @@
 import { Router, type NextFunction, type Response } from "express";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
+import {
+  pendingVerificationWhere,
+  serializePendingVerification,
+} from "../../lib/employee-documents.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -23,7 +27,7 @@ const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
-  permission: "leave.approve" | "attendance.approve",
+  permission: "leave.approve" | "attendance.approve" | "documents.verify",
 ) => {
   const viewer = await viewerFromReq(req);
   if (!viewer) return { membershipIds: [] as string[] };
@@ -44,7 +48,7 @@ const membershipIdsForScope = async (
 router.get(
   "/pending",
   requireAuth,
-  requireAnyPermission("leave.approve", "attendance.approve"),
+  requireAnyPermission("leave.approve", "attendance.approve", "documents.verify"),
   runAsync(async (req, res) => {
     const granted = new Set(req.permissions ?? []);
     const leavePromise = granted.has("leave.approve")
@@ -81,12 +85,37 @@ router.get(
         })()
       : Promise.resolve([]);
 
-    const [leave, regularizations, compOff] = await Promise.all([
+    const documentsPromise = granted.has("documents.verify")
+      ? (async () => {
+          const { membershipIds } = await membershipIdsForScope(req, "documents.verify");
+          const rows = await prisma.employeeDocument.findMany({
+            where: pendingVerificationWhere({
+              organizationId: req.organizationId!,
+              membershipIds,
+              viewerUserId: req.user?.id,
+            }),
+            include: {
+              uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+              membership: {
+                select: {
+                  userId: true,
+                  user: { select: { firstName: true, lastName: true, email: true } },
+                },
+              },
+            },
+            orderBy: { createdAt: "desc" },
+          });
+          return rows.map(serializePendingVerification);
+        })()
+      : Promise.resolve([]);
+
+    const [leave, regularizations, compOff, documents] = await Promise.all([
       leavePromise,
       regPromise,
       compOffPromise,
+      documentsPromise,
     ]);
-    res.json({ success: true, data: { leave, regularizations, compOff } });
+    res.json({ success: true, data: { leave, regularizations, compOff, documents } });
   }),
 );
 
