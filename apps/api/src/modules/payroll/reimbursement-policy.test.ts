@@ -28,6 +28,29 @@ describe("evaluateClaimLimits", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("allows an amount inside the limit when the decimal valueOf is not the amount", () => {
+    const result = evaluateClaimLimits({
+      category: {
+        ...base,
+        policyLimit: { toString: () => "5000.00", valueOf: () => 0 },
+      },
+      amount: 1000,
+      monthOtherTotal: 9000,
+      hasReceipt: true,
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("allows an amount equal to the limit", () => {
+    const result = evaluateClaimLimits({
+      category: base,
+      amount: 1000,
+      monthOtherTotal: 0,
+      hasReceipt: true,
+    });
+    expect(result.ok).toBe(true);
+  });
+
   it("blocks when per-claim limit exceeded", () => {
     const result = evaluateClaimLimits({
       category: base,
