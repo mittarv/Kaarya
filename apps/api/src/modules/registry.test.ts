@@ -9,12 +9,11 @@ describe("HRMS module registry", () => {
     const coreModules = catalog.filter((m) => m.core).map((m) => m.id);
     expect(coreModules).toContain("identity");
     expect(coreModules).toContain("organization");
+    expect(coreModules).toContain("access");
+    expect(coreModules).toContain("employees");
+    expect(coreModules).toContain("time_leave");
 
     const nonCoreModules = catalog.filter((m) => !m.core).map((m) => m.id);
-    expect(nonCoreModules).toContain("access");
-    expect(nonCoreModules).toContain("employees");
-    expect(nonCoreModules).toContain("leave");
-    expect(nonCoreModules).toContain("attendance");
     expect(nonCoreModules).toContain("payroll");
     expect(nonCoreModules).toContain("knowledge");
     expect(nonCoreModules).toContain("rewards");
@@ -27,22 +26,30 @@ describe("HRMS module registry", () => {
     expect(ids).toContain("organization");
     expect(ids).toContain("access");
     expect(ids).toContain("employees");
-    expect(ids).toContain("attendance");
-    expect(ids).toContain("rewards");
+    expect(ids).toContain("time_leave");
+    expect(ids).not.toContain("payroll");
+    expect(ids).not.toContain("knowledge");
+    expect(ids).not.toContain("rewards");
   });
 
   it("always keeps core modules enabled even if not selected", () => {
     const modules = resolveEnabledModules([]);
     const ids = modules.map((m) => m.id);
-    expect(ids).toEqual(["identity", "organization"]);
+    expect(ids).toEqual(["identity", "organization", "access", "employees", "time_leave"]);
   });
 
   it("enables selected modules in addition to core modules", () => {
-    const modules = resolveEnabledModules(["rewards", "leave"]);
+    const modules = resolveEnabledModules(["rewards"]);
     const ids = modules.map((m) => m.id);
-    expect(ids).toEqual(["identity", "organization", "leave", "rewards"]);
+    expect(ids).toEqual([
+      "identity",
+      "organization",
+      "access",
+      "employees",
+      "time_leave",
+      "rewards",
+    ]);
     expect(ids).not.toContain("payroll");
-    expect(ids).not.toContain("attendance");
-    expect(ids).not.toContain("access");
+    expect(ids).not.toContain("knowledge");
   });
 });

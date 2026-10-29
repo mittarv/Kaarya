@@ -199,19 +199,23 @@ const buildSidebar = (
     "exit.create_offboarding",
   );
 
-  const entityChildren: NavItem[] = [];
-  if (
+  const hasPeople =
     isEmployed &&
     employeesOn &&
-    allows(permissions, "people.read", "people.invite", "people.edit", "people.reveal_sensitive")
-  ) {
-    entityChildren.push(link("people", "People directory", `${path("people")}?view=directory`));
+    allows(permissions, "people.read", "people.invite", "people.edit", "people.reveal_sensitive");
+  const hasPolicies = isEmployed && knowledgeOn && allows(permissions, "knowledge.view");
+
+  if (hasPeople && hasPolicies) {
+    const entityGroup = group("entity_policies_self", "People & Policies", [
+      link("people", "People directory", `${path("people")}?view=directory`),
+      link("policies", "Policies", path("knowledge")),
+    ]);
+    if (entityGroup) mySpace.push(entityGroup);
+  } else if (hasPeople) {
+    mySpace.push(link("people", "People", `${path("people")}?view=directory`));
+  } else if (hasPolicies) {
+    mySpace.push(link("policies", "Policies", path("knowledge")));
   }
-  if (isEmployed && knowledgeOn && allows(permissions, "knowledge.view")) {
-    entityChildren.push(link("policies", "Policies", path("knowledge")));
-  }
-  const entityGroup = group("entity_policies_self", "People & Policies", entityChildren);
-  if (isEmployed && entityGroup) mySpace.push(entityGroup);
 
   const payChildren: NavItem[] = [];
   if (isEmployed && payrollOn && allows(permissions, "payslip.self.view")) {

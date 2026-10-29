@@ -9873,6 +9873,28 @@ body.is-instance-admin .entity-structure-tabs {
   color: var(--admin-primary, #2563eb);
 }
 
+.entity-module-badge.is-locked {
+  background: var(--admin-hover, #f1f5f9);
+  color: var(--admin-muted, #475569);
+  border: 1px solid var(--admin-line, #e2e8f0);
+}
+
+.entity-module-card.is-locked {
+  background: var(--admin-hover, #f8fafc);
+  border-color: var(--admin-line, #e2e8f0);
+  cursor: default;
+}
+
+.entity-module-card.is-locked:hover {
+  background: var(--admin-hover, #f8fafc);
+  border-color: var(--admin-line, #e2e8f0);
+}
+
+.entity-module-card.is-locked .entity-module-checkbox-wrapper input[type="checkbox"] {
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
 .entity-module-desc {
   margin: 0;
   font-size: 0.75rem;

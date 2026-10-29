@@ -34,8 +34,19 @@ type Props = {
 const moduleIdsFromOrg = (org: OrgRow, catalog: HrmsModule[]) => {
   if (org.modules && org.modules.length > 0) {
     const orgMap = new Map(org.modules.map((m) => [m.moduleId, m.enabled]));
+    const legacyTimeLeave = Boolean(orgMap.get("attendance") || orgMap.get("leave"));
     return catalog
-      .filter((m) => (orgMap.has(m.id) ? orgMap.get(m.id) : m.core || m.defaultEnabled))
+      .filter((m) => {
+        if (m.core) return true;
+        if (m.id === "time_leave") {
+          return orgMap.has("time_leave")
+            ? orgMap.get("time_leave")
+            : orgMap.has("attendance") || orgMap.has("leave")
+              ? legacyTimeLeave
+              : m.defaultEnabled;
+        }
+        return orgMap.has(m.id) ? orgMap.get(m.id) : m.defaultEnabled;
+      })
       .map((m) => m.id);
   }
   return catalog.filter((m) => m.core || m.defaultEnabled).map((m) => m.id);

@@ -39,11 +39,23 @@ describe("module access helpers", () => {
     ];
 
     assert.equal(rewardsModuleEnabled(modules), true);
-    assert.equal(attendanceModuleEnabled(modules), false);
+    assert.equal(attendanceModuleEnabled(modules), true);
     assert.equal(leaveModuleEnabled(modules), true);
     assert.equal(payrollModuleEnabled(modules), true);
     assert.equal(accessModuleEnabled(modules), false);
     assert.equal(knowledgeModuleEnabled(modules), true);
     assert.equal(employeesModuleEnabled(modules), true);
+  });
+
+  it("checks unified time_leave gate for attendance and leave", () => {
+    const active = [{ id: "time_leave", enabled: true }];
+    assert.equal(attendanceModuleEnabled(active), true);
+    assert.equal(leaveModuleEnabled(active), true);
+    assert.equal(isModuleEnabled(active, "time_leave"), true);
+
+    const inactive = [{ id: "time_leave", enabled: false }];
+    assert.equal(attendanceModuleEnabled(inactive), false);
+    assert.equal(leaveModuleEnabled(inactive), false);
+    assert.equal(isModuleEnabled(inactive, "time_leave"), false);
   });
 });
