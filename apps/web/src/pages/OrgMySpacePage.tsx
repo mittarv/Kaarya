@@ -20,6 +20,13 @@ import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { personDisplayName } from "../lib/display-name";
 import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
+import {
+  attendanceModuleEnabled,
+  employeesModuleEnabled,
+  knowledgeModuleEnabled,
+  leaveModuleEnabled,
+  payrollModuleEnabled,
+} from "../lib/module-access";
 import type { AttendanceRecord, LeaveBalance, OrgSetupProgress, Workspace } from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
@@ -108,6 +115,7 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   const location = useLocation();
   const slug = workspace.organization.slug || orgSlugFromUser(readUser()) || "";
   const isEmployed = workspace.isEmployed !== false;
+  const knowledgeOn = knowledgeModuleEnabled(workspace.modules);
   // Setup alerts belong on Admin Overview only — never on employee My Space.
   const seesSetup = false;
   const [setup, setSetup] = useState<OrgSetupProgress | null>(null);
@@ -174,14 +182,23 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
                   }}
                 />
                 {isEmployed ? (
-                  <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
+                  <KnowledgeMySpaceAlerts
+                    slug={slug}
+                    permissions={workspace.permissions}
+                    enabled={knowledgeOn}
+                  />
                 ) : null}
               </div>
             ) : isEmployed ? (
-              <KnowledgeMySpaceAlerts slug={slug} permissions={workspace.permissions} />
+              <KnowledgeMySpaceAlerts
+                slug={slug}
+                permissions={workspace.permissions}
+                enabled={knowledgeOn}
+              />
             ) : null}
           </>
         }
+        modules={workspace.modules}
       />
 
       {/* Exit / resignation entry points are temporarily hidden from My Space. */}
@@ -198,9 +215,17 @@ export default function OrgMySpacePage({ workspace }: { workspace: Workspace }) 
   );
 }
 
-function KnowledgeMySpaceAlerts({ slug, permissions }: { slug: string; permissions: string[] }) {
-  const canPolicies = permissions.includes("knowledge.view");
-  const canAnnouncements = permissions.includes("announcements.view");
+function KnowledgeMySpaceAlerts({
+  slug,
+  permissions,
+  enabled = true,
+}: {
+  slug: string;
+  permissions: string[];
+  enabled?: boolean;
+}) {
+  const canPolicies = enabled && permissions.includes("knowledge.view");
+  const canAnnouncements = enabled && permissions.includes("announcements.view");
   const [pendingAcks, setPendingAcks] = useState(0);
   const [unread, setUnread] = useState(0);
 
@@ -295,12 +320,20 @@ function EmployeeDashboard({
   showProfile,
   roleLabel,
   topContent,
+  modules,
 }: {
   slug: string;
   showProfile: boolean;
   roleLabel: string;
   topContent?: ReactNode;
+  modules?: Workspace["modules"];
 }) {
+  const attendanceOn = attendanceModuleEnabled(modules);
+  const leaveOn = leaveModuleEnabled(modules);
+  const payrollOn = payrollModuleEnabled(modules);
+  const knowledgeOn = knowledgeModuleEnabled(modules);
+  const employeesOn = employeesModuleEnabled(modules);
+
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(showProfile);
   const [home, setHome] = useState<DashHome | null>(null);
@@ -364,6 +397,11 @@ function EmployeeDashboard({
 
   useEffect(() => {
     let cancelled = false;
+    if (!attendanceOn) {
+      setHolidays([]);
+      setLoadingHolidays(false);
+      return;
+    }
     void api<{
       success: true;
       data: Array<{ status?: string; holidays?: DashHoliday[] }>;
@@ -404,7 +442,7 @@ function EmployeeDashboard({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attendanceOn]);
 
   useLayoutEffect(() => {
     const list = holidaysListRef.current;
@@ -446,13 +484,17 @@ function EmployeeDashboard({
     const from = `${now.getFullYear()}-${month}-01`;
     const to = `${now.getFullYear()}-${month}-${String(now.getDate()).padStart(2, "0")}`;
     void Promise.all([
-      api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
-        success: true as const,
-        data: [] as LeaveBalance[],
-      })),
-      api<{ success: true; data: AttendanceRecord[] }>(
-        `/api/org/attendance/me?perPage=100&from=${from}&to=${to}`,
-      ).catch(() => ({ success: true as const, data: [] as AttendanceRecord[] })),
+      leaveOn
+        ? api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
+            success: true as const,
+            data: [] as LeaveBalance[],
+          }))
+        : Promise.resolve({ success: true as const, data: [] as LeaveBalance[] }),
+      attendanceOn
+        ? api<{ success: true; data: AttendanceRecord[] }>(
+            `/api/org/attendance/me?perPage=100&from=${from}&to=${to}`,
+          ).catch(() => ({ success: true as const, data: [] as AttendanceRecord[] }))
+        : Promise.resolve({ success: true as const, data: [] as AttendanceRecord[] }),
     ]).then(([balances, attendance]) => {
       if (cancelled) return;
       const leaveDays = balances.data.reduce((sum, row) => {
@@ -477,7 +519,7 @@ function EmployeeDashboard({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [leaveOn, attendanceOn]);
 
   const user = readUser();
   const orgName = user?.memberships?.find((item) => item.organization.slug === slug)?.organization
@@ -520,7 +562,7 @@ function EmployeeDashboard({
             Welcome, <span className="dash-title-name">{welcomeName}</span>!
           </h1>
         </div>
-        {showProfile ? (
+        {showProfile && attendanceOn ? (
           <DashboardPunchCard timeZone={activeMembership(readUser())?.organization.timezone} />
         ) : null}
       </header>
@@ -538,131 +580,157 @@ function EmployeeDashboard({
       ) : (
         <div className="bolt-layout">
           <div className="bolt-main">
-            <div className="bolt-kpis bolt-kpis-two">
-              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
-                <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon tone-green" aria-hidden>
-                    <CalendarDays size={18} />
-                  </span>
-                  <span className="bolt-kpi-label">Leave balance</span>
-                  <ChevronRight size={16} />
-                </span>
-                <strong>
-                  {leaveLabel} <small>days available</small>
-                </strong>
-                <span>Across eligible leave types</span>
-              </Link>
-              <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
-                <span className="bolt-kpi-top">
-                  <span className="bolt-kpi-icon tone-blue" aria-hidden>
-                    <CalendarCheck size={18} />
-                  </span>
-                  <span className="bolt-kpi-label">Attendance</span>
-                  <ChevronRight size={16} />
-                </span>
-                <strong>{stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}</strong>
-                <span>Attendance this month</span>
-              </Link>
-            </div>
-
-            <section className="bolt-quick-block">
-              <div className="bolt-card-head">
-                <h2>Quick Actions</h2>
+            {leaveOn || attendanceOn ? (
+              <div
+                className={`bolt-kpis ${
+                  leaveOn && attendanceOn ? "bolt-kpis-two" : "bolt-kpis-one"
+                }`}
+              >
+                {leaveOn ? (
+                  <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
+                    <span className="bolt-kpi-top">
+                      <span className="bolt-kpi-icon tone-green" aria-hidden>
+                        <CalendarDays size={18} />
+                      </span>
+                      <span className="bolt-kpi-label">Leave balance</span>
+                      <ChevronRight size={16} />
+                    </span>
+                    <strong>
+                      {leaveLabel} <small>days available</small>
+                    </strong>
+                    <span>Across eligible leave types</span>
+                  </Link>
+                ) : null}
+                {attendanceOn ? (
+                  <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
+                    <span className="bolt-kpi-top">
+                      <span className="bolt-kpi-icon tone-blue" aria-hidden>
+                        <CalendarCheck size={18} />
+                      </span>
+                      <span className="bolt-kpi-label">Attendance</span>
+                      <ChevronRight size={16} />
+                    </span>
+                    <strong>
+                      {stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}
+                    </strong>
+                    <span>Attendance this month</span>
+                  </Link>
+                ) : null}
               </div>
-              <div className="bolt-quick">
-                <Link
-                  className="bolt-quick-item"
-                  to={rewriteNavRoute(slug, "/app/time-leave?apply=1")}
-                >
-                  <span className="bolt-quick-icon tone-green" aria-hidden>
-                    <CalendarDays size={18} />
-                  </span>
-                  <span>
-                    <strong>Apply for Leave</strong>
-                    <small>Submit a new leave request</small>
-                  </span>
-                  <ChevronRight size={16} aria-hidden />
-                </Link>
-                <Link
-                  className="bolt-quick-item"
-                  to={rewriteNavRoute(slug, "/app/knowledge?tab=policies")}
-                >
-                  <span className="bolt-quick-icon tone-violet" aria-hidden>
-                    <BookOpen size={18} />
-                  </span>
-                  <span>
-                    <strong>View Policies</strong>
-                    <small>Review company policies</small>
-                  </span>
-                  <ChevronRight size={16} aria-hidden />
-                </Link>
-                <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/payslips")}>
-                  <span className="bolt-quick-icon tone-blue" aria-hidden>
-                    <Banknote size={18} />
-                  </span>
-                  <span>
-                    <strong>View Payslips</strong>
-                    <small>Access your salary slips</small>
-                  </span>
-                  <ChevronRight size={16} aria-hidden />
-                </Link>
-              </div>
-            </section>
+            ) : null}
 
-            <div className="bolt-split">
-              <section className="bolt-card is-fixed">
+            {leaveOn || knowledgeOn || payrollOn ? (
+              <section className="bolt-quick-block">
                 <div className="bolt-card-head">
-                  <h2>On Leave This Week</h2>
-                  {leavePeople.length > 3 ? (
-                    <button
-                      type="button"
-                      className="overview-view-all"
-                      onClick={() =>
-                        setListDialog({
-                          title: "On Leave This Week",
-                          rows: leavePeople.map((row) => ({
-                            id: row.membershipId,
-                            name: row.name,
-                            detail: "On leave",
-                            date: formatLeaveDate(row.date),
-                          })),
-                        })
-                      }
+                  <h2>Quick Actions</h2>
+                </div>
+                <div className="bolt-quick">
+                  {leaveOn ? (
+                    <Link
+                      className="bolt-quick-item"
+                      to={rewriteNavRoute(slug, "/app/time-leave?apply=1")}
                     >
-                      View all <ArrowRight size={14} aria-hidden />
-                    </button>
+                      <span className="bolt-quick-icon tone-green" aria-hidden>
+                        <CalendarDays size={18} />
+                      </span>
+                      <span>
+                        <strong>Apply for Leave</strong>
+                        <small>Submit a new leave request</small>
+                      </span>
+                      <ChevronRight size={16} aria-hidden />
+                    </Link>
+                  ) : null}
+                  {knowledgeOn ? (
+                    <Link
+                      className="bolt-quick-item"
+                      to={rewriteNavRoute(slug, "/app/knowledge?tab=policies")}
+                    >
+                      <span className="bolt-quick-icon tone-violet" aria-hidden>
+                        <BookOpen size={18} />
+                      </span>
+                      <span>
+                        <strong>View Policies</strong>
+                        <small>Review company policies</small>
+                      </span>
+                      <ChevronRight size={16} aria-hidden />
+                    </Link>
+                  ) : null}
+                  {payrollOn ? (
+                    <Link className="bolt-quick-item" to={rewriteNavRoute(slug, "/app/payslips")}>
+                      <span className="bolt-quick-icon tone-blue" aria-hidden>
+                        <Banknote size={18} />
+                      </span>
+                      <span>
+                        <strong>View Payslips</strong>
+                        <small>Access your salary slips</small>
+                      </span>
+                      <ChevronRight size={16} aria-hidden />
+                    </Link>
                   ) : null}
                 </div>
-                {leavePeople.length ? (
-                  <ul className="bolt-rows">
-                    {leavePeople.slice(0, 3).map((row) => (
-                      <li key={row.membershipId}>
-                        <span className="bolt-avatar" aria-hidden>
-                          {initials(row.name)}
-                        </span>
-                        <span>
-                          <Link
-                            className="bolt-leave-person-link"
-                            to={rewriteNavRoute(
-                              slug,
-                              `/app/people?highlight=${encodeURIComponent(row.membershipId)}`,
-                            )}
-                          >
-                            <strong>{row.name}</strong>
-                          </Link>
-                          <small>On leave</small>
-                        </span>
-                        <time>{formatLeaveDate(row.date)}</time>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <DashboardEmptyState
-                    image="/images/dashboard/dashboard-no-leave.png"
-                    message="No one is on leave this week."
-                  />
-                )}
               </section>
+            ) : null}
+
+            <div className="bolt-split">
+              {leaveOn ? (
+                <section className="bolt-card is-fixed">
+                  <div className="bolt-card-head">
+                    <h2>On Leave This Week</h2>
+                    {leavePeople.length > 3 ? (
+                      <button
+                        type="button"
+                        className="overview-view-all"
+                        onClick={() =>
+                          setListDialog({
+                            title: "On Leave This Week",
+                            rows: leavePeople.map((row) => ({
+                              id: row.membershipId,
+                              name: row.name,
+                              detail: "On leave",
+                              date: formatLeaveDate(row.date),
+                            })),
+                          })
+                        }
+                      >
+                        View all <ArrowRight size={14} aria-hidden />
+                      </button>
+                    ) : null}
+                  </div>
+                  {leavePeople.length ? (
+                    <ul className="bolt-rows">
+                      {leavePeople.slice(0, 3).map((row) => (
+                        <li key={row.membershipId}>
+                          <span className="bolt-avatar" aria-hidden>
+                            {initials(row.name)}
+                          </span>
+                          <span>
+                            {employeesOn ? (
+                              <Link
+                                className="bolt-leave-person-link"
+                                to={rewriteNavRoute(
+                                  slug,
+                                  `/app/people?highlight=${encodeURIComponent(row.membershipId)}`,
+                                )}
+                              >
+                                <strong>{row.name}</strong>
+                              </Link>
+                            ) : (
+                              <strong>{row.name}</strong>
+                            )}
+                            <small>On leave</small>
+                          </span>
+                          <time>{formatLeaveDate(row.date)}</time>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <DashboardEmptyState
+                      image="/images/dashboard/dashboard-no-leave.png"
+                      message="No one is on leave this week."
+                    />
+                  )}
+                </section>
+              ) : null}
 
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
@@ -711,56 +779,58 @@ function EmployeeDashboard({
             </div>
 
             <div className="bolt-split">
-              <section className="bolt-card is-fixed">
-                <div className="bolt-card-head">
-                  <h2>Upcoming Holidays</h2>
-                  {!loadingHolidays && visibleHolidays !== null ? (
-                    <button
-                      type="button"
-                      className="overview-view-all"
-                      onClick={() =>
-                        setListDialog({
-                          title: "Upcoming Holidays",
-                          rows: holidays.map((holiday) => ({
-                            id: holiday.id,
-                            name: holiday.name,
-                            detail: holiday.holidayType,
-                            date: formatLeaveDate(holiday.date),
-                          })),
-                        })
-                      }
-                    >
-                      View all <ArrowRight size={14} aria-hidden />
-                    </button>
-                  ) : null}
-                </div>
-                {loadingHolidays ? (
-                  <LoadingMark label="Loading holidays" />
-                ) : holidays.length ? (
-                  <ul ref={holidaysListRef} className="bolt-rows bolt-holiday-rows">
-                    {holidays.map((holiday, index) => (
-                      <li
-                        key={holiday.id}
-                        className={
-                          visibleHolidays !== null && index >= visibleHolidays
-                            ? "is-clipped"
-                            : undefined
+              {attendanceOn ? (
+                <section className="bolt-card is-fixed">
+                  <div className="bolt-card-head">
+                    <h2>Upcoming Holidays</h2>
+                    {!loadingHolidays && visibleHolidays !== null ? (
+                      <button
+                        type="button"
+                        className="overview-view-all"
+                        onClick={() =>
+                          setListDialog({
+                            title: "Upcoming Holidays",
+                            rows: holidays.map((holiday) => ({
+                              id: holiday.id,
+                              name: holiday.name,
+                              detail: holiday.holidayType,
+                              date: formatLeaveDate(holiday.date),
+                            })),
+                          })
                         }
                       >
-                        <span>
-                          <strong>{holiday.name}</strong>
-                        </span>
-                        <time>{formatLeaveDate(holiday.date)}</time>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <DashboardEmptyState
-                    image="/images/dashboard/dashboard-no-holidays.png"
-                    message="No upcoming holidays."
-                  />
-                )}
-              </section>
+                        View all <ArrowRight size={14} aria-hidden />
+                      </button>
+                    ) : null}
+                  </div>
+                  {loadingHolidays ? (
+                    <LoadingMark label="Loading holidays" />
+                  ) : holidays.length ? (
+                    <ul ref={holidaysListRef} className="bolt-rows bolt-holiday-rows">
+                      {holidays.map((holiday, index) => (
+                        <li
+                          key={holiday.id}
+                          className={
+                            visibleHolidays !== null && index >= visibleHolidays
+                              ? "is-clipped"
+                              : undefined
+                          }
+                        >
+                          <span>
+                            <strong>{holiday.name}</strong>
+                          </span>
+                          <time>{formatLeaveDate(holiday.date)}</time>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <DashboardEmptyState
+                      image="/images/dashboard/dashboard-no-holidays.png"
+                      message="No upcoming holidays."
+                    />
+                  )}
+                </section>
+              ) : null}
 
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">

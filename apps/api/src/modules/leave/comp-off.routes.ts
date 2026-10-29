@@ -10,9 +10,11 @@ import {
 import {
   requireAnyPermission,
   requireAuth,
+  requireOrgMember,
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { COMP_OFF_MESSAGES } from "./comp-off.constants.js";
 import * as compOffService from "./comp-off.service.js";
 import {
@@ -23,6 +25,7 @@ import {
 import { serializeCompOffRequest, serializeCompOffSummary } from "./serialize-comp-off.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("leave"));
 
 type CompOffProofRequest = AuthedRequest & { compOffProof?: SingleDocumentUpload };
 

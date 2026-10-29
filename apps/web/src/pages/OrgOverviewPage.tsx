@@ -18,6 +18,12 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import { rewriteNavRoute } from "../lib/org-routes";
+import {
+  accessModuleEnabled,
+  attendanceModuleEnabled,
+  employeesModuleEnabled,
+  leaveModuleEnabled,
+} from "../lib/module-access";
 import type { AdminOverview, OrgSetupProgress, Workspace } from "../lib/types";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -194,6 +200,11 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     };
   }, [load, loadSetup]);
 
+  const employeesOn = employeesModuleEnabled(workspace.modules);
+  const leaveOn = leaveModuleEnabled(workspace.modules);
+  const attendanceOn = attendanceModuleEnabled(workspace.modules);
+  const accessOn = accessModuleEnabled(workspace.modules);
+
   const cards = data?.cards;
   const setupInProgress = seesSetup && setupLoaded && Boolean(setup && !setup.complete);
   const incompleteSteps = useMemo(
@@ -201,8 +212,15 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     [setup],
   );
   const visibleReminderSteps = useMemo(
-    () => incompleteSteps.filter((step) => !dismissedReminders.has(step.id)),
-    [incompleteSteps, dismissedReminders],
+    () =>
+      incompleteSteps
+        .filter((step) => {
+          if (step.id === "access_reviewed" && !accessOn) return false;
+          if (step.id === "non_admin_member" && !employeesOn) return false;
+          return true;
+        })
+        .filter((step) => !dismissedReminders.has(step.id)),
+    [incompleteSteps, dismissedReminders, accessOn, employeesOn],
   );
   const showSetupCard = setupInProgress && visibleReminderSteps.length > 0;
   const dismissReminder = (stepId: string) => {
@@ -220,15 +238,17 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const joinersCard = cards?.newJoiners?.available ? cards.newJoiners : null;
   const departmentsCard = cards?.departments?.available ? cards.departments : null;
 
-  const canSeeUsers = permissions.includes("people.read");
-  const canSeeLeave = canSeeUsers || permissions.includes("leave.approve");
+  const canSeeUsers = employeesOn && permissions.includes("people.read");
+  const canSeeLeave = leaveOn && (canSeeUsers || permissions.includes("leave.approve"));
   const canSeeApprovals =
-    permissions.includes("leave.approve") || permissions.includes("attendance.approve");
-  const showUsersCard = Boolean(users) || canSeeUsers;
-  const showLeaveCard = Boolean(leaveCard) || canSeeLeave;
-  const showApprovalsCard = Boolean(approvalsCard) || canSeeApprovals;
-  const showJoinersCard = Boolean(joinersCard) || canSeeUsers;
-  const showDepartments = Boolean(departmentsCard) || canSeeUsers;
+    (leaveOn && permissions.includes("leave.approve")) ||
+    (attendanceOn && permissions.includes("attendance.approve"));
+  const showUsersCard = employeesOn && (Boolean(users) || canSeeUsers);
+  const showLeaveCard = leaveOn && (Boolean(leaveCard) || canSeeLeave);
+  const showApprovalsCard =
+    (leaveOn || attendanceOn) && (Boolean(approvalsCard) || canSeeApprovals);
+  const showJoinersCard = employeesOn && (Boolean(joinersCard) || canSeeUsers);
+  const showDepartments = employeesOn && (Boolean(departmentsCard) || canSeeUsers);
 
   const user = readUser();
   const fallbackName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
@@ -236,9 +256,10 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
     (data?.greetingName || fallbackName || "there").trim().split(/\s+/)[0] || "there";
 
   const quickActions = [
-    permissions.includes("people.read") ||
-    permissions.includes("people.invite") ||
-    permissions.includes("people.edit")
+    employeesOn &&
+    (permissions.includes("people.read") ||
+      permissions.includes("people.invite") ||
+      permissions.includes("people.edit"))
       ? {
           to: orgPath(slug, "people"),
           label: "People",
@@ -246,20 +267,24 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           tone: "blue" as const,
         }
       : null,
-    permissions.includes("leave.approve") ||
-    permissions.includes("leave.edit") ||
-    permissions.includes("leave.adjust") ||
-    permissions.includes("attendance.approve") ||
-    permissions.includes("attendance.correct") ||
-    permissions.includes("attendance.configure")
+    (leaveOn || attendanceOn) &&
+    ((leaveOn &&
+      (permissions.includes("leave.approve") ||
+        permissions.includes("leave.edit") ||
+        permissions.includes("leave.adjust"))) ||
+      (attendanceOn &&
+        (permissions.includes("attendance.approve") ||
+          permissions.includes("attendance.correct") ||
+          permissions.includes("attendance.configure"))))
       ? {
           to: orgPath(slug, "leave"),
-          label: "Leave & Attendance",
+          label:
+            attendanceOn && leaveOn ? "Leave & Attendance" : attendanceOn ? "Attendance" : "Leave",
           icon: CalendarDays,
           tone: "green" as const,
         }
       : null,
-    permissions.includes("roles.manage")
+    accessOn && permissions.includes("roles.manage")
       ? {
           to: orgPath(slug, "access"),
           label: "Access & Permissions",
@@ -267,7 +292,7 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
           tone: "violet" as const,
         }
       : null,
-    permissions.includes("people.invite")
+    employeesOn && permissions.includes("people.invite")
       ? {
           to: `${orgPath(slug, "people")}?invite=1`,
           label: "Onboard Employee",
