@@ -5,5 +5,3 @@ build
 pnpm-lock.yaml
 LICENSE
 apps/api/src/generated
-.playwright-mcp
-free-claude-code

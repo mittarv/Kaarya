@@ -2,7 +2,13 @@ import { Router, type NextFunction, type Response } from "express";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
-import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requireOrgMember,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+import { moduleEnabled, requireAnyModuleEnabled } from "../../middleware/module-enabled.js";
 import * as attendanceService from "../attendance/attendance.service.js";
 import { serializeRegularization } from "../attendance/serialize-attendance.js";
 import * as compOffService from "../leave/comp-off.service.js";
@@ -11,6 +17,7 @@ import { serializeCompOffRequest } from "../leave/serialize-comp-off.js";
 import { serializeLeaveRequest } from "../leave/serialize-leave.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireAnyModuleEnabled("leave", "attendance"));
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
@@ -47,39 +54,47 @@ router.get(
   requireAnyPermission("leave.approve", "attendance.approve"),
   runAsync(async (req, res) => {
     const granted = new Set(req.permissions ?? []);
-    const leavePromise = granted.has("leave.approve")
-      ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
-          const rows = await leaveService.listPendingApprovals({
-            organizationId: req.organizationId!,
-            membershipIds,
-          });
-          return rows.map(serializeLeaveRequest);
-        })()
-      : Promise.resolve([]);
+    const [leaveOn, attendanceOn] = await Promise.all([
+      moduleEnabled(req.organizationId!, "leave"),
+      moduleEnabled(req.organizationId!, "attendance"),
+    ]);
 
-    const regPromise = granted.has("attendance.approve")
-      ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
-          const rows = await attendanceService.listPendingRegularizations({
-            organizationId: req.organizationId!,
-            membershipIds,
-          });
-          return rows.map(serializeRegularization);
-        })()
-      : Promise.resolve([]);
+    const leavePromise =
+      leaveOn && granted.has("leave.approve")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+            const rows = await leaveService.listPendingApprovals({
+              organizationId: req.organizationId!,
+              membershipIds,
+            });
+            return rows.map(serializeLeaveRequest);
+          })()
+        : Promise.resolve([]);
 
-    const compOffPromise = granted.has("leave.approve")
-      ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
-          const rows = await compOffService.listCompOffRequests({
-            organizationId: req.organizationId!,
-            membershipIds: membershipIds ?? undefined,
-            status: "pending",
-          });
-          return rows.map(serializeCompOffRequest);
-        })()
-      : Promise.resolve([]);
+    const regPromise =
+      attendanceOn && granted.has("attendance.approve")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
+            const rows = await attendanceService.listPendingRegularizations({
+              organizationId: req.organizationId!,
+              membershipIds,
+            });
+            return rows.map(serializeRegularization);
+          })()
+        : Promise.resolve([]);
+
+    const compOffPromise =
+      leaveOn && granted.has("leave.approve")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+            const rows = await compOffService.listCompOffRequests({
+              organizationId: req.organizationId!,
+              membershipIds: membershipIds ?? undefined,
+              status: "pending",
+            });
+            return rows.map(serializeCompOffRequest);
+          })()
+        : Promise.resolve([]);
 
     const [leave, regularizations, compOff] = await Promise.all([
       leavePromise,
