@@ -135,7 +135,7 @@ export default function Select({
       const spaceBelow = Math.max(0, window.innerHeight - trigger.bottom - gap - 8);
       const spaceAbove = Math.max(0, trigger.top - gap - 8);
       const openAbove = spaceBelow < Math.min(contentHeight, 160) && spaceAbove > spaceBelow;
-      const maxHeight = Math.min(contentHeight, Math.max(openAbove ? spaceAbove : spaceBelow, 0));
+      const maxHeight = Math.max(140, Math.min(contentHeight, openAbove ? spaceAbove : spaceBelow));
       const requestedWidth = matchTrigger
         ? Math.max(trigger.width, 120)
         : Math.max(trigger.width, 168);

@@ -5,7 +5,14 @@ export const SENSITIVE_INSET_WRAP_CLASS = "employee-profile-control sensitive-fi
 export const revealAccessibleName = (label: string, revealed: boolean) =>
   revealed ? `Hide ${label}` : `Reveal ${label}`;
 
-export const PROFILE_SECTION_IDS = ["job", "personal", "identity", "bank", "documents"] as const;
+export const PROFILE_SECTION_IDS = [
+  "job",
+  "personal",
+  "identity",
+  "bank",
+  "documents",
+  "custom",
+] as const;
 
 export type ProfileSectionId = (typeof PROFILE_SECTION_IDS)[number];
 
@@ -21,6 +28,7 @@ export const PROFILE_SECTIONS: readonly ProfileSection[] = [
   { id: "identity", label: "Identity Details", group: "Information" },
   { id: "bank", label: "Bank and social security details", group: "Additional" },
   { id: "documents", label: "Other Documents", group: "Additional" },
+  { id: "custom", label: "Custom fields", group: "Additional" },
 ];
 
 const JOB_FIELDS = [
@@ -210,9 +218,16 @@ export const isSectionEditable = (id: ProfileSectionId) => id !== "documents";
 
 export const isWorkEmailEditable = (pending: boolean) => pending;
 
+export const customFieldFormKey = (policyKey: string) =>
+  `custom:${policyKey.replace(/^custom\./, "")}`;
+
+export const customFieldMaskedKey = (formKey: string) =>
+  `custom.${formKey.slice("custom:".length)}`;
+
 export const visibleProfileSections = (input: { pending: boolean; hasCustomFields?: boolean }) =>
   PROFILE_SECTIONS.filter((section) => {
     if (input.pending) return section.id === "job";
+    if (section.id === "custom") return Boolean(input.hasCustomFields);
     return true;
   });
 
@@ -252,6 +267,9 @@ export const sectionFormKeys = (
   if (id === "personal") return [...PERSONAL_KEYS];
   if (id === "identity") return [...IDENTITY_KEYS];
   if (id === "bank") return [...BANK_KEYS, ...STATUTORY_KEYS];
+  if (id === "custom") {
+    return Object.keys(options.form ?? {}).filter((key) => key.startsWith("custom:"));
+  }
   return [];
 };
 
@@ -310,7 +328,7 @@ export const validateProfileSection = (
   if (id === "bank") {
     const next = form.taxIdentifier?.trim() ?? "";
     const previous = snapshot.taxIdentifier?.trim() ?? "";
-    if (previous && !previous.includes("*") && !next) {
+    if (previous && !next) {
       return "PAN cannot be removed once it is saved.";
     }
     if (next && !next.includes("*") && next.length < 5) {
@@ -352,6 +370,20 @@ export const buildSectionPatch = (
     body.primaryWorkLocation = textOrNull(form.primaryWorkLocation);
     body.secondaryWorkLocation = textOrNull(form.secondaryWorkLocation);
     body.workLocation = textOrNull(form.primaryWorkLocation);
+    return body;
+  }
+
+  if (id === "custom") {
+    const customFields: Record<string, string> = {};
+    for (const [key, value] of Object.entries(form)) {
+      if (!key.startsWith("custom:")) continue;
+      const fieldKey = key.slice("custom:".length);
+      const maskedKey = customFieldMaskedKey(key);
+      if (isMasked(ctx.maskedFields, maskedKey) && !ctx.revealed.has(maskedKey)) continue;
+      if (value.includes("*")) continue;
+      customFields[fieldKey] = value;
+    }
+    body.customFields = customFields;
     return body;
   }
 

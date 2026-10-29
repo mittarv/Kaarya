@@ -180,7 +180,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   }, [personId, inviteId, showError]);
 
   useEffect(() => {
-    if (!person?.maskedFields?.length) {
+    if (pending || !personId) {
       setSensitivityPolicies([]);
       return;
     }
@@ -189,11 +189,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     )
       .then((body) => setSensitivityPolicies(body.data.policies))
       .catch(() => setSensitivityPolicies([]));
-  }, [person?.maskedFields?.length, personId]);
+  }, [pending, personId]);
 
   const masked = person?.maskedFields;
   const canReveal = person?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive");
-  const groups = profileNavGroups({ pending });
+  const hasCustomFields =
+    sensitivityPolicies.some((row) => row.custom) ||
+    Object.keys(person?.customFields ?? {}).length > 0;
+  const groups = profileNavGroups({ pending, hasCustomFields });
   const visibleIds = groups.flatMap((group) => group.items.map((item) => item.id));
   const activeSection = visibleIds.includes(section) ? section : "job";
 

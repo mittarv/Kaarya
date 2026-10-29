@@ -8,7 +8,12 @@ import {
   identityExpiryRule,
   VERIFICATION_STATUS_OPTIONS,
 } from "../lib/profile-display";
-import { PROFILE_INPUT_CLASS, type ProfileSectionId } from "../lib/employee-profile-sections";
+import {
+  PROFILE_INPUT_CLASS,
+  customFieldFormKey,
+  customFieldMaskedKey,
+  type ProfileSectionId,
+} from "../lib/employee-profile-sections";
 import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
 import CountrySelect from "./CountrySelect";
 import { EmployeeProfileField } from "./EmployeeProfileChrome";
@@ -838,6 +843,39 @@ function BankFields({ editor }: { editor: ProfileEditor }) {
   );
 }
 
+function CustomFields({ editor }: { editor: ProfileEditor }) {
+  const policyRows = editor.policies.filter((row) => row.custom);
+  const rows = policyRows.length
+    ? policyRows.map((row) => ({
+        formKey: customFieldFormKey(row.key),
+        maskedKey: row.key.startsWith("custom.") ? row.key : `custom.${row.key}`,
+        label: row.label,
+      }))
+    : Object.keys(editor.form)
+        .filter((key) => key.startsWith("custom:"))
+        .map((formKey) => ({
+          formKey,
+          maskedKey: customFieldMaskedKey(formKey),
+          label: formKey.slice("custom:".length),
+        }));
+  if (!rows.length) {
+    return <p className="hint employee-profile-intro">No custom fields are defined.</p>;
+  }
+  return (
+    <div className="employee-profile-grid">
+      {rows.map((row) => (
+        <ProfileText
+          key={row.formKey}
+          editor={editor}
+          label={row.label}
+          formKey={row.formKey}
+          maskedKey={row.maskedKey}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function EmployeeProfileFields({
   section,
   editor,
@@ -851,6 +889,7 @@ export default function EmployeeProfileFields({
   if (section === "personal") return <PersonalFields editor={editor} />;
   if (section === "identity") return <IdentityFields editor={editor} />;
   if (section === "bank") return <BankFields editor={editor} />;
+  if (section === "custom") return <CustomFields editor={editor} />;
   return null;
 }
 
