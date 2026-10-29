@@ -163,6 +163,10 @@ export const serializeLeavePreview = (row: {
   issues: [...row.issues],
 });
 
+export const serializeLeaveSettings = (row: { autoApproval?: boolean | null }) => ({
+  autoApproval: Boolean(row.autoApproval),
+});
+
 export const serializeLedgerEntry = (row: {
   id: string;
   membershipId: string;

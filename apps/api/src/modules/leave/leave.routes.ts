@@ -15,6 +15,7 @@ import {
   serializeBalance,
   serializeLeavePreview,
   serializeLeaveRequest,
+  serializeLeaveSettings,
   serializeLedgerEntry,
 } from "./serialize-leave.js";
 import {
@@ -606,6 +607,34 @@ router.get(
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", 'attachment; filename="leave-export.csv"');
     res.send(csv);
+  }),
+);
+
+/** GET /api/org/leave/settings */
+router.get(
+  "/settings",
+  requireAuth,
+  requireAnyPermission("leave.view", "leave.create", "policies.view", "policies.configure"),
+  runAsync(async (req, res) => {
+    const settings = await leaveService.getLeaveSettings(req.organizationId!);
+    res.json({ success: true, data: serializeLeaveSettings(settings) });
+  }),
+);
+
+/** PUT /api/org/leave/settings */
+router.put(
+  "/settings",
+  requireAuth,
+  requireAnyPermission("leave.edit", "policies.configure"),
+  runAsync(async (req, res) => {
+    const autoApproval = Boolean(req.body?.autoApproval);
+    const updated = await leaveService.updateLeaveSettings({
+      organizationId: req.organizationId!,
+      autoApproval,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+    });
+    res.json({ success: true, data: serializeLeaveSettings(updated) });
   }),
 );
 

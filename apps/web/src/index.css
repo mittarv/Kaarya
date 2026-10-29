@@ -58145,3 +58145,77 @@ fieldset.rr-ballot-list {
     display: none;
   }
 }
+
+/* Leave Auto-Approval Card */
+.leave-auto-approval-card {
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius, 0.75rem);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  margin-bottom: 1.25rem;
+}
+
+.policies-page.is-config .leave-auto-approval-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 0.75rem);
+  padding: 1.25rem 1.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.leave-auto-approval-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.leave-auto-approval-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 640px;
+}
+
+.leave-auto-approval-title {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.leave-auto-approval-title h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.leave-auto-approval-icon {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.leave-auto-approval-desc {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.leave-auto-approval-switch-wrap {
+  align-items: center;
+  padding: 0.65rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.leave-auto-approval-switch-wrap:hover {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--line));
+}
