@@ -1,6 +1,6 @@
 CREATE TABLE `hrms_ce_leave_settings` (
   `entityId` VARCHAR(191) NOT NULL,
-  `autoApproval` BOOLEAN NOT NULL DEFAULT false,
+  `autoApproval` BOOLEAN NOT NULL DEFAULT true,
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` DATETIME(3) NOT NULL,
   PRIMARY KEY (`entityId`)
