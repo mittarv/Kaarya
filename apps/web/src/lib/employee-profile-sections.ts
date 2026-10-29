@@ -1,0 +1,410 @@
+export const PROFILE_INPUT_CLASS = "employee-profile-input";
+export const SENSITIVE_INSET_CLASS = "sensitive-reveal-btn is-inset";
+export const SENSITIVE_INSET_WRAP_CLASS = "employee-profile-control sensitive-field-inset";
+
+export const revealAccessibleName = (label: string, revealed: boolean) =>
+  revealed ? `Hide ${label}` : `Reveal ${label}`;
+
+export const PROFILE_SECTION_IDS = [
+  "job",
+  "personal",
+  "identity",
+  "bank",
+  "documents",
+  "custom",
+] as const;
+
+export type ProfileSectionId = (typeof PROFILE_SECTION_IDS)[number];
+
+export type ProfileSection = {
+  id: ProfileSectionId;
+  label: string;
+  group: "Information" | "Additional";
+};
+
+export const PROFILE_SECTIONS: readonly ProfileSection[] = [
+  { id: "job", label: "Job Details", group: "Information" },
+  { id: "personal", label: "Personal Details", group: "Information" },
+  { id: "identity", label: "Identity Details", group: "Information" },
+  { id: "bank", label: "Bank and social security details", group: "Additional" },
+  { id: "documents", label: "Other Documents", group: "Additional" },
+  { id: "custom", label: "Custom fields", group: "Additional" },
+];
+
+const JOB_FIELDS = [
+  "Employee ID",
+  "Work email",
+  "Job title",
+  "Department",
+  "Level / Grade",
+  "Shift",
+  "Legal entity",
+  "Employment type",
+  "Status",
+  "Joining date",
+  "Reporting manager",
+  "Work location",
+  "Work type",
+  "Secondary work location",
+] as const;
+
+const PENDING_JOB_FIELDS = [
+  "First name",
+  "Last name",
+  "Employee ID",
+  "Work email",
+  "Job title",
+  "Department",
+] as const;
+
+const PERSONAL_FIELDS = [
+  "First name",
+  "Last name",
+  "Phone",
+  "Preferred name",
+  "Date of birth",
+  "Gender",
+  "Nationality",
+  "Marital status",
+  "Personal email",
+  "Blood group",
+  "Alternate phone",
+  "Address line 1",
+  "Address line 2",
+  "City",
+  "State",
+  "Postal code",
+  "Country",
+  "Permanent address line 1",
+  "Permanent address line 2",
+  "Permanent city",
+  "Permanent state",
+  "Permanent postal code",
+  "Permanent country",
+  "Emergency contact name",
+  "Relationship",
+  "Mobile number",
+] as const;
+
+const IDENTITY_FIELDS = [
+  "Document type",
+  "Document number",
+  "Issuing country",
+  "Expiry date",
+  "Verification status",
+] as const;
+
+const BANK_FIELDS = [
+  "Account holder name",
+  "Bank name",
+  "Account number",
+  "IFSC / bank code",
+  "Branch",
+  "Account type",
+  "Verification status",
+] as const;
+
+const STATUTORY_FIELDS = ["PAN / tax identifier", "UAN", "PF number", "ESIC number"] as const;
+
+const JOB_KEYS_EMPLOYED = [
+  "employeeNumber",
+  "departmentId",
+  "designationId",
+  "salaryGradeId",
+  "shiftTypeId",
+  "legalEntityId",
+  "reportsToMembershipId",
+  "employmentType",
+  "employmentStatus",
+  "joinedOn",
+  "workType",
+  "primaryWorkLocation",
+  "secondaryWorkLocation",
+] as const;
+
+const JOB_KEYS_PENDING = [
+  "firstName",
+  "lastName",
+  "employeeNumber",
+  "email",
+  "departmentId",
+  "designationId",
+] as const;
+
+const PERSONAL_KEYS = [
+  "firstName",
+  "lastName",
+  "phone",
+  "preferredName",
+  "alternatePhone",
+  "dateOfBirth",
+  "gender",
+  "nationality",
+  "maritalStatus",
+  "personalEmail",
+  "bloodGroup",
+  "emergencyContactName",
+  "emergencyContactPhone",
+  "emergencyContactRelation",
+  "addressLine1",
+  "addressLine2",
+  "city",
+  "state",
+  "postalCode",
+  "country",
+  "permanentAddressLine1",
+  "permanentAddressLine2",
+  "permanentCity",
+  "permanentState",
+  "permanentPostalCode",
+  "permanentCountry",
+] as const;
+
+const IDENTITY_KEYS = [
+  "identityDocumentType",
+  "governmentId",
+  "identityIssuingCountry",
+  "identityExpiresOn",
+  "identityVerificationStatus",
+] as const;
+
+const BANK_KEYS = [
+  "bankAccountHolderName",
+  "bankName",
+  "bankAccountNumber",
+  "bankCode",
+  "bankBranch",
+  "bankAccountType",
+  "bankVerificationStatus",
+] as const;
+
+const STATUTORY_KEYS = ["taxIdentifier", "uan", "pfNumber", "esicNumber"] as const;
+
+const SENSITIVE_KEYS: Record<string, string> = {
+  phone: "phone",
+  alternatePhone: "profile.alternatePhone",
+  dateOfBirth: "profile.dateOfBirth",
+  personalEmail: "profile.personalEmail",
+  addressLine1: "profile.addressLine1",
+  addressLine2: "profile.addressLine2",
+  city: "profile.city",
+  state: "profile.state",
+  postalCode: "profile.postalCode",
+  emergencyContactName: "profile.emergencyContactName",
+  emergencyContactPhone: "profile.emergencyContactPhone",
+  bankAccountNumber: "profile.bankAccountNumber",
+  bankCode: "profile.bankCode",
+  governmentId: "profile.governmentId",
+  taxIdentifier: "profile.taxIdentifier",
+  uan: "profile.uan",
+  pfNumber: "profile.pfNumber",
+  esicNumber: "profile.esicNumber",
+  salaryGradeId: "salaryGrade",
+};
+
+const DATE_KEYS = new Set(["joinedOn", "dateOfBirth", "identityExpiresOn"]);
+const EDITABLE_STATUSES = new Set(["active", "on_leave"]);
+
+export type ProfileSaveContext = {
+  pending: boolean;
+  isAdmin: boolean;
+  joiningDateRequired: boolean;
+  maskedFields?: string[];
+  revealed: ReadonlySet<string>;
+  expectedUpdatedAt?: string | null;
+};
+
+export const isSectionEditable = (id: ProfileSectionId) => id !== "documents";
+
+export const isWorkEmailEditable = (pending: boolean) => pending;
+
+export const customFieldFormKey = (policyKey: string) =>
+  `custom:${policyKey.replace(/^custom\./, "")}`;
+
+export const customFieldMaskedKey = (formKey: string) =>
+  `custom.${formKey.slice("custom:".length)}`;
+
+export const visibleProfileSections = (input: { pending: boolean; hasCustomFields?: boolean }) =>
+  PROFILE_SECTIONS.filter((section) => {
+    if (input.pending) return section.id === "job";
+    if (section.id === "custom") return Boolean(input.hasCustomFields);
+    return true;
+  });
+
+export const profileNavGroups = (input: { pending: boolean; hasCustomFields?: boolean }) => {
+  const groups: Array<{ label: string; items: Array<{ id: ProfileSectionId; label: string }> }> =
+    [];
+  for (const section of visibleProfileSections(input)) {
+    const group = groups.find((row) => row.label === section.group);
+    const item = { id: section.id, label: section.label };
+    if (group) group.items.push(item);
+    else groups.push({ label: section.group, items: [item] });
+  }
+  return groups;
+};
+
+export const sectionFieldLabels = (
+  id: ProfileSectionId,
+  options: { pending?: boolean; canAssignLegalEntity?: boolean } = {},
+) => {
+  if (id === "job") {
+    const labels = options.pending ? [...PENDING_JOB_FIELDS] : [...JOB_FIELDS];
+    return options.canAssignLegalEntity === false
+      ? labels.filter((label) => label !== "Legal entity")
+      : labels;
+  }
+  if (id === "personal") return [...PERSONAL_FIELDS];
+  if (id === "identity") return [...IDENTITY_FIELDS];
+  if (id === "bank") return [...BANK_FIELDS, ...STATUTORY_FIELDS];
+  return [];
+};
+
+export const sectionFormKeys = (
+  id: ProfileSectionId,
+  options: { pending?: boolean; form?: Record<string, string> } = {},
+) => {
+  if (id === "job") return [...(options.pending ? JOB_KEYS_PENDING : JOB_KEYS_EMPLOYED)];
+  if (id === "personal") return [...PERSONAL_KEYS];
+  if (id === "identity") return [...IDENTITY_KEYS];
+  if (id === "bank") return [...BANK_KEYS, ...STATUTORY_KEYS];
+  if (id === "custom") {
+    return Object.keys(options.form ?? {}).filter((key) => key.startsWith("custom:"));
+  }
+  return [];
+};
+
+export const toDateOnly = (value: string | null | undefined) => {
+  if (value === undefined) return undefined;
+  if (value === null || !value.trim()) return null;
+  const trimmed = value.trim();
+  if (trimmed.includes("*")) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const dmy = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(trimmed);
+  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return trimmed.slice(0, 10);
+  return trimmed;
+};
+
+const isMasked = (fields: string[] | undefined, key: string) => Boolean(fields?.includes(key));
+
+const textOrNull = (value: string | undefined) => {
+  const next = value?.trim() ?? "";
+  return next ? next : null;
+};
+
+const sensitiveOrPlain = (
+  formKey: string,
+  form: Record<string, string>,
+  ctx: ProfileSaveContext,
+) => {
+  const value = form[formKey] ?? "";
+  const maskedKey = SENSITIVE_KEYS[formKey];
+  if (maskedKey && isMasked(ctx.maskedFields, maskedKey) && !ctx.revealed.has(maskedKey)) {
+    return undefined;
+  }
+  if (value.includes("*")) return undefined;
+  if (DATE_KEYS.has(formKey)) return toDateOnly(value);
+  return textOrNull(value);
+};
+
+export const validateProfileSection = (
+  id: ProfileSectionId,
+  form: Record<string, string>,
+  snapshot: Record<string, string>,
+  ctx: Pick<ProfileSaveContext, "pending" | "isAdmin" | "joiningDateRequired">,
+) => {
+  if (id === "job") {
+    if (ctx.pending && !form.firstName?.trim()) return "First name is required.";
+    if (!form.employeeNumber?.trim()) return "Employee ID is required.";
+    if (ctx.pending && !form.email?.trim()) return "Work email is required.";
+    if (ctx.pending && form.email && !form.email.includes("@")) return "Enter a valid work email.";
+    if (ctx.pending && !ctx.isAdmin && !form.designationId) return "Job title is required.";
+    if (ctx.pending && !form.departmentId) return "Department is required.";
+    if (ctx.joiningDateRequired && !form.joinedOn?.trim()) return "Joining date is required.";
+  }
+  if (id === "personal") {
+    if (!form.firstName?.trim()) return "First name is required.";
+  }
+  if (id === "bank") {
+    const next = form.taxIdentifier?.trim() ?? "";
+    const previous = snapshot.taxIdentifier?.trim() ?? "";
+    if (previous && !next) {
+      return "PAN cannot be removed once it is saved.";
+    }
+    if (next && !next.includes("*") && next.length < 5) {
+      return "PAN must be at least 5 characters.";
+    }
+  }
+  return null;
+};
+
+export const buildSectionPatch = (
+  id: ProfileSectionId,
+  form: Record<string, string>,
+  ctx: ProfileSaveContext,
+) => {
+  const body: Record<string, unknown> = {};
+  if (ctx.expectedUpdatedAt) body.expectedUpdatedAt = ctx.expectedUpdatedAt;
+
+  if (id === "job") {
+    body.employeeNumber = textOrNull(form.employeeNumber);
+    body.departmentId = form.departmentId || null;
+    body.designationId = form.designationId || null;
+    if (ctx.pending) {
+      body.firstName = form.firstName?.trim() ?? "";
+      body.lastName = form.lastName?.trim() ?? "";
+      body.email = form.email?.trim();
+      return body;
+    }
+    const salaryGradeId = sensitiveOrPlain("salaryGradeId", form, ctx);
+    if (salaryGradeId !== undefined) body.salaryGradeId = salaryGradeId;
+    body.shiftTypeId = form.shiftTypeId || null;
+    body.reportsToMembershipId = form.reportsToMembershipId || null;
+    body.employmentType = textOrNull(form.employmentType);
+    if (EDITABLE_STATUSES.has(form.employmentStatus ?? "")) {
+      body.employmentStatus = form.employmentStatus;
+    }
+    const joinedOn = sensitiveOrPlain("joinedOn", form, ctx);
+    if (joinedOn !== undefined) body.joinedOn = joinedOn;
+    body.workType = form.workType || null;
+    body.primaryWorkLocation = textOrNull(form.primaryWorkLocation);
+    body.secondaryWorkLocation = textOrNull(form.secondaryWorkLocation);
+    body.workLocation = textOrNull(form.primaryWorkLocation);
+    return body;
+  }
+
+  if (id === "custom") {
+    const customFields: Record<string, string> = {};
+    for (const [key, value] of Object.entries(form)) {
+      if (!key.startsWith("custom:")) continue;
+      const fieldKey = key.slice("custom:".length);
+      const maskedKey = customFieldMaskedKey(key);
+      if (isMasked(ctx.maskedFields, maskedKey) && !ctx.revealed.has(maskedKey)) continue;
+      if (value.includes("*")) continue;
+      customFields[fieldKey] = value;
+    }
+    body.customFields = customFields;
+    return body;
+  }
+
+  const keys =
+    id === "personal"
+      ? PERSONAL_KEYS
+      : id === "identity"
+        ? IDENTITY_KEYS
+        : id === "bank"
+          ? [...BANK_KEYS, ...STATUTORY_KEYS]
+          : [];
+
+  for (const key of keys) {
+    if (key === "identityExpiresOn") {
+      const ruleNone = ["aadhaar", "voter_id"].includes(form.identityDocumentType ?? "");
+      body.identityExpiresOn = ruleNone ? null : toDateOnly(form.identityExpiresOn);
+      continue;
+    }
+    const value = sensitiveOrPlain(key, form, ctx);
+    if (value !== undefined) body[key] = value;
+  }
+
+  return body;
+};
