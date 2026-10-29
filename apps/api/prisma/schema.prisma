@@ -311,6 +311,7 @@ model Organization {
   fieldSensitivity              FieldSensitivitySetting[]
   employeeCustomFieldDefinitions EmployeeCustomFieldDefinition[]
   employeeDocuments              EmployeeDocument[]
+  employeeIdentityDocuments      EmployeeIdentityDocument[]
   leaveTypes                     LeaveType[]
   shiftTypes                     ShiftType[]
   employeeTypes                  EmployeeType[]
@@ -404,6 +405,9 @@ model Membership {
   lastWorkingDay   DateTime? @db.Date
   offboardNote     String?   @db.VarChar(500)
   workLocation           String?
+  workType               String?   @db.VarChar(16)
+  primaryWorkLocation    String?   @db.VarChar(191)
+  secondaryWorkLocation  String?   @db.VarChar(191)
   reportsToMembershipId  String?
   confirmedOn            DateTime? @db.Date
   profileComplete        Boolean   @default(false)
@@ -425,6 +429,7 @@ model Membership {
   profile                    EmployeeProfile?
   moduleAccess               MembershipModule[]
   documents                  EmployeeDocument[]
+  identityDocuments          EmployeeIdentityDocument[]
   customFieldValues          EmployeeCustomFieldValue[]
   compensations              EmployeeCompensation[]
   leaveRequests              LeaveRequest[]
@@ -1209,9 +1214,32 @@ model EmployeeDocument {
   uploadedBy   User?        @relation("EmployeeDocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
   settlementCases ExitSettlementCase[]
   exitFieldValues ExitFieldValue[]
+  identityRecord  EmployeeIdentityDocument?
 
   @@index([organizationId, membershipId])
   @@map("hrms_ce_employee_documents")
+}
+
+/// One identity document per row: type, number, issuing country, expiry, and the uploaded file.
+model EmployeeIdentityDocument {
+  id                 String    @id @default(uuid())
+  organizationId     String
+  membershipId       String
+  documentType       String
+  documentNumber     String?   @db.VarChar(64)
+  issuingCountry     String?
+  expiresOn          DateTime? @db.Date
+  verificationStatus String    @default("unverified")
+  documentId         String?   @unique
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership        @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  document     EmployeeDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, membershipId], map: "hrms_ce_identity_docs_org_member_idx")
+  @@map("hrms_ce_employee_identity_documents")
 }
 
 model LeaveType {
@@ -1849,6 +1877,8 @@ model ExitCase {
   exitType                   String
   status                     String    @default("draft")
   lastWorkingDay             DateTime? @db.Date
+  /// Date the employee asked to start serving notice. Last working day is this date plus notice days.
+  noticeStartsOn             DateTime? @db.Date
   noticeApplicable           Boolean   @default(true)
   noticeDays                 Int?
   initiatedByMembershipId    String?

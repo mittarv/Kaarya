@@ -72,6 +72,7 @@ const hrPermissions: Permission[] = [
   "documents.read",
   "documents.upload",
   "documents.delete",
+  "documents.verify",
   "structure.view",
   "structure.manage",
   "cost_center.manage",

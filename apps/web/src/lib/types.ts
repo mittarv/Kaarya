@@ -351,6 +351,9 @@ export type PersonRecord = {
   joinedOn: string | null;
   confirmedOn?: string | null;
   workLocation: string | null;
+  workType?: "onsite" | "offsite" | string | null;
+  primaryWorkLocation?: string | null;
+  secondaryWorkLocation?: string | null;
   profile: {
     dateOfBirth: string | null;
     gender: string | null;
@@ -426,6 +429,16 @@ export type EmployeeDocument = {
   verificationStatus?: string;
   rejectionReason?: string | null;
   uploadedBy: { id: string; name: string; email: string } | null;
+};
+
+/** A My Profile upload waiting in Approvals → Pending verifications. */
+export type PendingDocumentVerification = EmployeeDocument & {
+  userId: string;
+  employee: {
+    userId: string;
+    name: string;
+    email: string;
+  };
 };
 
 export type EmployeeDocumentType = {
@@ -1107,6 +1120,7 @@ export type ExitCase = {
   exitType: ExitType;
   status: ExitCaseStatus;
   lastWorkingDay: string | null;
+  noticeStartsOn?: string | null;
   noticeApplicable: boolean;
   noticeDays: number;
   initiatedByMembershipId: string | null;

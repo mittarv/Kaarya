@@ -242,11 +242,13 @@ export default function OrgOverviewPage({ workspace }: { workspace: Workspace })
   const canSeeLeave = leaveOn && (canSeeUsers || permissions.includes("leave.approve"));
   const canSeeApprovals =
     (leaveOn && permissions.includes("leave.approve")) ||
-    (attendanceOn && permissions.includes("attendance.approve"));
+    (attendanceOn && permissions.includes("attendance.approve")) ||
+    (employeesOn && permissions.includes("documents.verify"));
   const showUsersCard = employeesOn && (Boolean(users) || canSeeUsers);
   const showLeaveCard = leaveOn && (Boolean(leaveCard) || canSeeLeave);
   const showApprovalsCard =
-    (leaveOn || attendanceOn) && (Boolean(approvalsCard) || canSeeApprovals);
+    (leaveOn || attendanceOn || (employeesOn && permissions.includes("documents.verify"))) &&
+    (Boolean(approvalsCard) || canSeeApprovals);
   const showJoinersCard = employeesOn && (Boolean(joinersCard) || canSeeUsers);
   const showDepartments = employeesOn && (Boolean(departmentsCard) || canSeeUsers);
 

@@ -11,7 +11,7 @@ import {
   ExitFieldVisibility,
   ExitType,
 } from "./exit.types.js";
-import { computeNoticeDaysForMembership } from "./notice-policy.service.js";
+import { addDays, computeNoticeDaysForMembership } from "./notice-policy.service.js";
 import { checkSettlementGating, getOrInitSettlementCase } from "./settlement.service.js";
 
 const ALLOWED_STAGE_TRANSITIONS: Record<ExitCaseStatus, ExitCaseStatus[]> = {
@@ -440,7 +440,7 @@ export const createVoluntaryCase = async (
   organizationId: string,
   membershipId: string,
   input: {
-    lastWorkingDay: string;
+    noticeStartsOn: string;
     values: Record<string, unknown>;
   },
 ): Promise<ExitCaseRecord> => {
@@ -479,7 +479,8 @@ export const createVoluntaryCase = async (
     membershipId,
   );
 
-  const lwd = new Date(`${input.lastWorkingDay}T00:00:00.000Z`);
+  const noticeStart = new Date(`${input.noticeStartsOn}T00:00:00.000Z`);
+  const lwd = addDays(noticeStart, applicableNoticeDays);
   const fieldConfigVersion = Math.max(1, ...defs.map((d) => d.version || 1));
 
   return prisma.$transaction(async (tx) => {
@@ -489,6 +490,7 @@ export const createVoluntaryCase = async (
         membershipId,
         exitType: "voluntary",
         status: "draft",
+        noticeStartsOn: noticeStart,
         lastWorkingDay: lwd,
         noticeApplicable: true,
         noticeDays: applicableNoticeDays,

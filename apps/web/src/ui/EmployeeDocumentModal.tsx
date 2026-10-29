@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import DOMPurify from "dompurify";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -46,6 +47,26 @@ const isPdfFile = (mime?: string | null, fileName?: string | null) => {
   return m === "application/pdf" || /\.pdf$/i.test(f);
 };
 
+const isDocxFile = (mime?: string | null, fileName?: string | null) => {
+  const m = (mime || "").toLowerCase();
+  const f = (fileName || "").toLowerCase();
+  return (
+    m === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    f.endsWith(".docx")
+  );
+};
+
+const isTextFile = (mime?: string | null, fileName?: string | null) => {
+  const m = (mime || "").toLowerCase();
+  const f = (fileName || "").toLowerCase();
+  return m.startsWith("text/") || f.endsWith(".txt");
+};
+
+const sanitizeDocHtml = (html: string) =>
+  DOMPurify.sanitize(html, {
+    FORBID_TAGS: ["base", "form", "iframe", "math", "object", "style", "svg"],
+  });
+
 export default function EmployeeDocumentModal({
   document,
   blobUrl,
@@ -71,9 +92,44 @@ export default function EmployeeDocumentModal({
   const formattedSize = formatFileSize(document.fileSize);
   const isImage = isImageFile(document.mimeType, document.fileName);
   const isPdf = isPdfFile(document.mimeType, document.fileName);
+  const isDocx = isDocxFile(document.mimeType, document.fileName);
+  const isText = isTextFile(document.mimeType, document.fileName);
+  const [richHtml, setRichHtml] = useState<string | null>(null);
+  const [plainText, setPlainText] = useState<string | null>(null);
+  const [convertError, setConvertError] = useState<string | null>(null);
   const ext = document.fileName.includes(".")
     ? document.fileName.slice(document.fileName.lastIndexOf("."))
     : "";
+
+  useEffect(() => {
+    setRichHtml(null);
+    setPlainText(null);
+    setConvertError(null);
+    if (!blobUrl || (!isDocx && !isText)) {
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      const response = await fetch(blobUrl);
+      if (isText) {
+        const text = await response.text();
+        if (!cancelled) setPlainText(text);
+        return;
+      }
+      const buffer = await response.arrayBuffer();
+      const loaded = await import("mammoth");
+      const result = await loaded.default.convertToHtml({ arrayBuffer: buffer });
+      if (!cancelled) setRichHtml(sanitizeDocHtml(result.value));
+    };
+    void load().catch((err: unknown) => {
+      if (!cancelled) {
+        setConvertError(err instanceof Error ? err.message : "Could not open this document.");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [blobUrl, isDocx, isText]);
 
   const openInNewTab = () => {
     if (blobUrl) {
@@ -221,6 +277,17 @@ export default function EmployeeDocumentModal({
             <div className="employee-doc-preview-canvas is-pdf">
               <iframe title={document.title} src={blobUrl} className="employee-doc-preview-frame" />
             </div>
+          ) : isText && plainText !== null ? (
+            <pre className="employee-doc-preview-text">{plainText}</pre>
+          ) : isDocx && richHtml !== null ? (
+            <div
+              className="employee-doc-preview-html"
+              dangerouslySetInnerHTML={{ __html: richHtml }}
+            />
+          ) : (isDocx || isText) && blobUrl && !convertError ? (
+            <div className="employee-doc-preview-loading">
+              <LoadingMark label="Loading document preview" />
+            </div>
           ) : (
             <div className="employee-doc-preview-fallback">
               <div className="employee-doc-fallback-icon" aria-hidden>
@@ -228,8 +295,8 @@ export default function EmployeeDocumentModal({
               </div>
               <h3>{document.fileName}</h3>
               <p className="hint">
-                Inline preview is not supported for this file format ({ext || "file"}). Download or
-                open in a new tab to view it safely on your device.
+                {convertError ||
+                  `Inline preview is not supported for this file format (${ext || "file"}). Download or open in a new tab to view it safely on your device.`}
               </p>
               <div className="employee-doc-error-actions">
                 <Button type="button" variant="ghost" onClick={openInNewTab}>

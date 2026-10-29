@@ -26,6 +26,8 @@ export const EMPLOYEE_DOCUMENT_TYPES = [
   },
   { key: "id_proof", label: "ID proof", category: "Identity", hasExpiry: true },
   { key: "address_proof", label: "Address proof", category: "Identity", hasExpiry: false },
+  { key: "identity_document", label: "Identity document", category: "Identity", hasExpiry: true },
+  { key: "bank_statutory", label: "Bank and social security", category: "Bank", hasExpiry: false },
   { key: "resume", label: "Resume / CV", category: "Career", hasExpiry: false },
   {
     key: "education_certificate",
@@ -82,7 +84,18 @@ export const normalizeDocumentMeta = (input: { documentType?: string; title?: st
   return { ok: true as const, documentType, title };
 };
 
-export const REQUIRED_EMPLOYEE_DOCUMENT_TYPES = ["id_proof", "education_certificate"] as const;
+export const REQUIRED_EMPLOYEE_DOCUMENT_TYPES = [] as const;
+
+export const IDENTITY_FILE_TYPE = "identity_document";
+export const BANK_STATUTORY_FILE_TYPE = "bank_statutory";
+
+export const HIDDEN_FROM_OTHER_DOCUMENTS = new Set([
+  "id_proof",
+  "address_proof",
+  "identity_document",
+  "bank_statutory",
+  "tax_form",
+]);
 
 export const isRequiredDocumentType = (type: string) =>
   (REQUIRED_EMPLOYEE_DOCUMENT_TYPES as readonly string[]).includes(type);
@@ -352,4 +365,37 @@ export const serializeEmployeeDocument = (row: {
         email: row.uploadedBy.email,
       }
     : null,
+});
+
+const personLabel = (person: { firstName: string; lastName: string; email: string }) =>
+  [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
+
+/** Pending My Profile upload, shaped for the Approvals queue. */
+export const serializePendingVerification = (
+  row: Parameters<typeof serializeEmployeeDocument>[0] & {
+    membership: {
+      userId: string;
+      user: { firstName: string; lastName: string; email: string };
+    };
+  },
+) => ({
+  ...serializeEmployeeDocument(row),
+  userId: row.membership.userId,
+  employee: {
+    userId: row.membership.userId,
+    name: personLabel(row.membership.user),
+    email: row.membership.user.email,
+  },
+});
+
+/** Pending uploads for the Approvals queue. Null membership ids means the whole entity. */
+export const pendingVerificationWhere = (input: {
+  organizationId: string;
+  membershipIds: string[] | null;
+  viewerUserId?: string | null;
+}) => ({
+  organizationId: input.organizationId,
+  verificationStatus: "pending" as const,
+  ...(input.membershipIds === null ? {} : { membershipId: { in: input.membershipIds } }),
+  ...(input.viewerUserId ? { membership: { userId: { not: input.viewerUserId } } } : {}),
 });

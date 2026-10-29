@@ -269,7 +269,8 @@ const buildSidebar = (
   }
   if (
     (leaveOn && allows(permissions, "leave.approve")) ||
-    (attendanceOn && allows(permissions, "attendance.approve"))
+    (attendanceOn && allows(permissions, "attendance.approve")) ||
+    (employeesOn && allows(permissions, "documents.verify"))
   ) {
     workforceChildren.push(link("approvals", "Approvals", path("approvals")));
   }
