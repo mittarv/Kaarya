@@ -1474,6 +1474,7 @@ function GroupCitationDrawer({
       });
       showSuccess("Group citation saved.");
       await onChanged();
+      onClose();
     } catch (err) {
       showError(errorText(err, "Could not save the group citation."));
     } finally {

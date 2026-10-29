@@ -5,6 +5,7 @@ import {
   getProtectedField,
   maskValue,
   protectFields,
+  seesSensitiveValuesPlain,
 } from "./field-sensitivity.js";
 
 describe("field sensitivity", () => {
@@ -75,6 +76,33 @@ describe("field sensitivity", () => {
     expect(protectedField.masked).toBe(true);
     expect(protectedField.value).toBe("+91 9876543210");
     expect(protectedField.maskedValue).toBe("**********3210");
+  });
+
+  it("shows sensitive values in full for the owner, entity admin, and platform superadmin", () => {
+    expect(seesSensitiveValuesPlain({ viewerUserId: "user-1", subjectUserId: "user-1" })).toBe(
+      true,
+    );
+    expect(
+      seesSensitiveValuesPlain({
+        viewerUserId: "admin-1",
+        subjectUserId: "user-2",
+        membershipRole: "org_admin",
+      }),
+    ).toBe(true);
+    expect(
+      seesSensitiveValuesPlain({
+        viewerUserId: "staff-1",
+        subjectUserId: "user-2",
+        platformEntityAccess: true,
+      }),
+    ).toBe(true);
+    expect(
+      seesSensitiveValuesPlain({
+        viewerUserId: "hr-1",
+        subjectUserId: "user-2",
+        membershipRole: "hr",
+      }),
+    ).toBe(false);
   });
 
   it("protectFields returns masked field list", () => {

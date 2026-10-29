@@ -415,7 +415,9 @@ export default function OrgAttendancePage({
           </div>
           <section className="la-panel">
             <div className="la-panel-toolbar">
-              <h2>Attendance History ({pagination.total})</h2>
+              <h2>Attendance History</h2>
+            </div>
+            <div className="la-filterbar la-filterbar-fields att-history-filters">
               <label className="la-search">
                 <Search size={14} aria-hidden />
                 <span className="sr-only">Search employees</span>
@@ -425,12 +427,11 @@ export default function OrgAttendancePage({
                   onChange={(event) => setRecordQuery(event.target.value)}
                 />
               </label>
-            </div>
-            <div className="la-filterbar la-filterbar-fields">
-              <label className="la-field">
+              <label className="la-field att-range-field">
                 <span>From</span>
                 <input
                   type="date"
+                  aria-label="From"
                   value={dateRangeDraft.from}
                   onChange={(e) => {
                     const next = { ...dateRangeDraft, from: e.target.value };
@@ -441,10 +442,11 @@ export default function OrgAttendancePage({
                   }}
                 />
               </label>
-              <label className="la-field">
+              <label className="la-field att-range-field">
                 <span>To</span>
                 <input
                   type="date"
+                  aria-label="To"
                   value={dateRangeDraft.to}
                   onChange={(e) => {
                     const next = { ...dateRangeDraft, to: e.target.value };
@@ -458,10 +460,11 @@ export default function OrgAttendancePage({
               <label className="la-field">
                 <span className="sr-only">Status</span>
                 <select
+                  aria-label="Status"
                   value={filters.status}
                   onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
                 >
-                  <option value="">All</option>
+                  <option value="">All statuses</option>
                   {ATTENDANCE_STATUSES.map((s) => (
                     <option key={s} value={s}>
                       {statusLabel(s)}
@@ -472,10 +475,11 @@ export default function OrgAttendancePage({
               <label className="la-field">
                 <span className="sr-only">Department</span>
                 <select
+                  aria-label="Department"
                   value={filters.departmentId}
                   onChange={(e) => setFilters((c) => ({ ...c, departmentId: e.target.value }))}
                 >
-                  <option value="">All</option>
+                  <option value="">All departments</option>
                   {departments.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
@@ -486,10 +490,11 @@ export default function OrgAttendancePage({
               <label className="la-field">
                 <span className="sr-only">Shift</span>
                 <select
+                  aria-label="Shift"
                   value={filters.shiftTypeId}
                   onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
                 >
-                  <option value="">All</option>
+                  <option value="">All shifts</option>
                   {shifts.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

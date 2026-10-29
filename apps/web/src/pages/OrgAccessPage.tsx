@@ -55,7 +55,8 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   cost_revenue_centers: "Track cost allocations and business revenue tracking centers.",
   leave_management: "Review leave applications, adjust balances, and configure leave policies.",
   team_attendance: "Monitor daily employee punch logs, shift rules, and regularization requests.",
-  approvals: "Review pending employee leave requests and attendance regularizations.",
+  approvals:
+    "Review pending leave requests, attendance regularizations, and employee document verifications.",
   knowledge_base: "Publish policy documents, handbook guidelines, and track compliance.",
   exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
   rewards_admin:
@@ -138,6 +139,10 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   "documents.delete": {
     label: "Delete Documents",
     description: "Remove uploaded documents from employee records",
+  },
+  "documents.verify": {
+    label: "Verify Documents",
+    description: "Review and approve or reject documents employees upload from My Profile",
   },
 
   // Organization Structure

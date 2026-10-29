@@ -339,7 +339,8 @@ export default function OrgHomePage() {
   }
   const canOpenApprovals =
     (leaveOn && can(permissions, "leave.approve")) ||
-    (attendanceOn && can(permissions, "attendance.approve"));
+    (attendanceOn && can(permissions, "attendance.approve")) ||
+    (employeesOn && can(permissions, "documents.verify"));
   if (section === "approvals" && !canOpenApprovals) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -869,6 +870,7 @@ function LeaveSection({
           key={refreshKey}
           canApprove={effectivePermissions.includes("leave.approve")}
           canExport={effectivePermissions.includes("leave.export")}
+          canRecord={canRecordLeave}
           onAdjustBalance={canAdjust ? () => setAdjustOpen(true) : undefined}
         />
       ) : null}

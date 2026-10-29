@@ -31,7 +31,6 @@ import { serializeJobRole } from "./serialize-job-role.js";
 import { salaryGradeSnapshot, serializeSalaryGrade } from "./serialize-salary-grade.js";
 import { syncPrimaryCompanyFromOrgProfile } from "./company.provision.js";
 import {
-  applyFieldMasking,
   loadCustomFieldValues,
   loadFieldPolicies,
   readFieldValue,
@@ -545,10 +544,9 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     res.status(404).json({ success: false, message: "Membership not found." });
     return;
   }
-  const [modules, departmentTools, policies, customFields, documents, centers] = await Promise.all([
+  const [modules, departmentTools, customFields, documents, centers] = await Promise.all([
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
-    loadFieldPolicies(req.organizationId!),
     loadCustomFieldValues(membership.id),
     prisma.employeeDocument.findMany({
       where: { organizationId: req.organizationId!, membershipId: membership.id },
@@ -560,8 +558,6 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     loadCurrentMemberCenters(req.organizationId!, membership.id),
   ]);
   const record = serializeMember(membership, modules, departmentTools, undefined, customFields);
-  const selfPolicies = policies.filter((policy) => SELF_PROFILE_MASK_KEYS.has(policy.key));
-  const maskedFields = applyFieldMasking(record as Record<string, unknown>, selfPolicies);
   const missingFields = missingEmployeeProfileFieldLabels({
     phone: membership.user.phone,
     dateOfBirth: membership.profile?.dateOfBirth,
@@ -593,7 +589,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
           ? true
           : membership.profileComplete,
       missingFields: membership.isEmployed === false ? [] : missingFields,
-      maskedFields,
+      maskedFields: [],
       canRevealSensitive: true,
       documents: documents.map(serializeEmployeeDocument),
       documentTypes: EMPLOYEE_DOCUMENT_TYPES,
@@ -1068,19 +1064,6 @@ workspaceRouter.post("/me/profile/reveal-field", ...member, async (req: AuthedRe
     customFields,
   ) as Record<string, unknown>;
   const value = readFieldValue(record, parsed.data.fieldKey);
-  await writeAuditLog(prisma, {
-    organizationId: req.organizationId!,
-    actorUserId: req.user!.id,
-    actorName: actorDisplayName(req.user),
-    action: "REVEAL",
-    entityType: "employee_field",
-    entityId: `${membership.id}:${parsed.data.fieldKey}`,
-    module: "my_space",
-    feature: "my_profile",
-    source: "profile",
-    description: `Revealed ${policy.label} on own profile.`,
-    metadata: { fieldKey: parsed.data.fieldKey, membershipId: membership.id },
-  });
   res.json({
     success: true,
     message: "Field revealed.",
