@@ -431,6 +431,16 @@ export type EmployeeDocument = {
   uploadedBy: { id: string; name: string; email: string } | null;
 };
 
+/** A My Profile upload waiting in Approvals → Pending verifications. */
+export type PendingDocumentVerification = EmployeeDocument & {
+  userId: string;
+  employee: {
+    userId: string;
+    name: string;
+    email: string;
+  };
+};
+
 export type EmployeeDocumentType = {
   key: string;
   label: string;

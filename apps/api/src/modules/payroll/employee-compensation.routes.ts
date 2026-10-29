@@ -1,7 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
-import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
-import { loadFieldPolicies } from "../../lib/field-sensitivity.js";
+import {
+  actorDisplayName,
+  logSensitiveRead,
+  snapshotDiff,
+  writeAuditLog,
+} from "../../lib/audit.js";
+import { loadFieldPolicies, seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import {
   directoryScopeFilter,
   ensureMemberAccessible,
@@ -40,13 +45,40 @@ const assignSchema = z.object({
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
+const compensationReveal = (req: AuthedRequest) =>
+  (req.permissions ?? []).includes("people.reveal_sensitive") ||
+  seesSensitiveValuesPlain({
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  });
+
+const auditOpenedCompensation = (req: AuthedRequest, membershipIds: string[]) => {
+  if (!compensationReveal(req) || !req.user) return Promise.resolve(null);
+  const others = [...new Set(membershipIds)].filter((id) => id && id !== req.membershipId);
+  if (!others.length) return Promise.resolve(null);
+  return logSensitiveRead(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user.id,
+    actorName: actorDisplayName(req.user),
+    viewerMembershipId: req.membershipId,
+    source: "compensation",
+    entityType: "employee_compensation",
+    entityId: others.length === 1 ? others[0]! : req.organizationId!,
+    fieldKeys: ["annualCtc"],
+    membershipIds: others,
+    description: `Opened compensation for ${others.length} ${others.length === 1 ? "person" : "people"}.`,
+    module: "payroll",
+    feature: "compensation",
+  });
+};
+
 const presentCompensation = async (
   req: AuthedRequest,
   row: Parameters<typeof serializeCompensation>[0],
 ) => {
   const serialized = serializeCompensation(row);
   const policies = await loadFieldPolicies(req.organizationId!);
-  const reveal = (req.permissions ?? []).includes("people.reveal_sensitive");
+  const reveal = compensationReveal(req);
   const self = req.membershipId === row.membershipId;
   return maskCompensationAmounts(serialized, policies, { self, reveal });
 };
@@ -141,6 +173,10 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
     take: 200,
   });
 
+  await auditOpenedCompensation(
+    req,
+    rows.map((row) => row.membershipId),
+  );
   res.json({
     success: true,
     data: await Promise.all(rows.map((row) => presentCompensation(req, row))),
@@ -182,6 +218,7 @@ router.get("/as-of", ...view, async (req: AuthedRequest, res) => {
     orderBy: { effectiveFrom: "desc" },
   });
 
+  if (row) await auditOpenedCompensation(req, [row.membershipId]);
   res.json({
     success: true,
     data: row ? await presentCompensation(req, row) : null,
@@ -231,8 +268,9 @@ router.get("/for-period", ...view, async (req: AuthedRequest, res) => {
   });
 
   const policies = await loadFieldPolicies(req.organizationId!);
-  const reveal = (req.permissions ?? []).includes("people.reveal_sensitive");
+  const reveal = compensationReveal(req);
   const self = req.membershipId === membershipId;
+  if (rows.length) await auditOpenedCompensation(req, [membershipId]);
 
   res.json({
     success: true,
@@ -282,6 +320,7 @@ router.get("/members/:membershipId", ...view, async (req: AuthedRequest, res) =>
     include: compensationInclude,
     orderBy: { effectiveFrom: "desc" },
   });
+  if (rows.length) await auditOpenedCompensation(req, [membershipId]);
   res.json({
     success: true,
     data: await Promise.all(rows.map((row) => presentCompensation(req, row))),
@@ -301,6 +340,7 @@ router.get("/:id", ...view, async (req: AuthedRequest, res) => {
     where: { id: row.membershipId, organizationId: req.organizationId! },
   });
   if (!member || !(await ensureMemberAccessible(req, res, member, "compensation.view"))) return;
+  await auditOpenedCompensation(req, [row.membershipId]);
   res.json({ success: true, data: await presentCompensation(req, row) });
 });
 

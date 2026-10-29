@@ -238,7 +238,8 @@ export default function CompOffTeamPanel({
             </select>
           </div>
         ) : null}
-        <div className="la-select-wrap">
+        <label className="la-select-wrap comp-off-range-field">
+          <span>From</span>
           <input
             type="date"
             value={range.from}
@@ -246,8 +247,9 @@ export default function CompOffTeamPanel({
             max={range.to || undefined}
             onChange={(event) => setRange((c) => ({ ...c, from: event.target.value }))}
           />
-        </div>
-        <div className="la-select-wrap">
+        </label>
+        <label className="la-select-wrap comp-off-range-field">
+          <span>To</span>
           <input
             type="date"
             value={range.to}
@@ -255,7 +257,7 @@ export default function CompOffTeamPanel({
             min={range.from || undefined}
             onChange={(event) => setRange((c) => ({ ...c, to: event.target.value }))}
           />
-        </div>
+        </label>
         {showSelection && selectedRows.length ? (
           <div className="la-comp-off-bulk">
             <span>{selectedRows.length} selected</span>

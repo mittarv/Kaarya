@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDmy } from "../lib/dates";
 import {
   ArrowUpDown,
@@ -28,12 +28,14 @@ import type {
   LeaveBalance,
   LeaveRequest,
   LeaveType,
+  PendingDocumentVerification,
   PeopleDirectory,
 } from "../lib/types";
 import Button from "../ui/Button";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import CompOffTeamPanel from "./CompOffTeamPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import EmployeeDocumentModal from "../ui/EmployeeDocumentModal";
 import FormModal from "../ui/FormModal";
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
@@ -80,6 +82,15 @@ function formatPretty(value: string) {
 function formatSlashDate(value: string | null | undefined) {
   return formatDmy(value);
 }
+
+const documentAuthHeaders = () => {
+  const token = getToken();
+  const orgId = readStoredOrganizationId();
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (orgId) headers["x-organization-id"] = orgId;
+  return headers;
+};
 
 function formatBalance(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === "") return "—";
@@ -158,6 +169,170 @@ function monthCells(yearMonth: string) {
   });
 }
 
+function PendingVerificationsTable({
+  rows,
+  query,
+  page,
+  decidingId,
+  onQueryChange,
+  onPageChange,
+  onView,
+  onApprove,
+  onReject,
+}: {
+  rows: PendingDocumentVerification[];
+  query: string;
+  page: number;
+  decidingId: string | null;
+  onQueryChange: (value: string) => void;
+  onPageChange: (page: number) => void;
+  onView: (row: PendingDocumentVerification) => void;
+  onApprove: (row: PendingDocumentVerification) => void;
+  onReject: (row: PendingDocumentVerification) => void;
+}) {
+  const pageSize = 10;
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return rows;
+    return rows.filter((row) => {
+      const haystack =
+        `${row.employee.name} ${row.title} ${row.documentTypeLabel} ${row.category ?? ""}`.toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [query, rows]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageSafe = Math.min(page, pageCount);
+  const start = (pageSafe - 1) * pageSize;
+  const visible = filtered.slice(start, start + pageSize);
+
+  if (!rows.length) {
+    return (
+      <div className="la-empty-state">
+        <strong className="la-empty-title">All caught up!</strong>
+        <p className="la-empty-message">No documents are waiting for verification.</p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="la-filterbar">
+        <div className="la-search-wrap">
+          <Search size={18} className="la-search-icon" aria-hidden />
+          <input
+            type="text"
+            value={query}
+            placeholder="Search by employee, document, or module..."
+            aria-label="Search pending verifications"
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+        </div>
+      </div>
+      {visible.length ? (
+        <div className="data-table-wrap">
+          <table className="data-table la-table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Document</th>
+                <th>Module</th>
+                <th>Uploaded</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((row) => {
+                const busy = decidingId === row.id;
+                return (
+                  <tr key={row.id}>
+                    <td>
+                      <div className="la-employee-cell">
+                        <strong className="la-employee-name">{row.employee.name}</strong>
+                        <span className="la-employee-dept">{row.employee.email}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="la-employee-cell">
+                        <strong className="la-employee-name">{row.title}</strong>
+                        <span className="la-employee-dept">{row.documentTypeLabel}</span>
+                      </div>
+                    </td>
+                    <td>{row.category || "Other"}</td>
+                    <td className="la-approval-date">{formatSlashDate(row.uploadedAt)}</td>
+                    <td>
+                      <div className="la-action-buttons">
+                        <button
+                          type="button"
+                          className="la-view-link view-action"
+                          onClick={() => onView(row)}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          className="la-action-btn is-approve"
+                          aria-label={`Approve ${row.title} for ${row.employee.name}`}
+                          disabled={busy}
+                          onClick={() => onApprove(row)}
+                        >
+                          <Check size={18} strokeWidth={2.5} />
+                        </button>
+                        <button
+                          type="button"
+                          className="la-action-btn is-reject"
+                          aria-label={`Reject ${row.title} for ${row.employee.name}`}
+                          disabled={busy}
+                          onClick={() => onReject(row)}
+                        >
+                          <X size={18} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="la-empty-state">
+          <p className="la-empty-message">No documents match your search.</p>
+        </div>
+      )}
+      <footer className="la-table-foot">
+        <span>
+          {filtered.length
+            ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length}`
+            : "Showing 0–0 of 0"}
+        </span>
+        <div className="la-pager">
+          <button
+            type="button"
+            className="la-page-btn"
+            aria-label="Previous page"
+            disabled={pageSafe <= 1}
+            onClick={() => onPageChange(pageSafe - 1)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <button type="button" className="la-page-btn is-active" aria-label={`Page ${pageSafe}`}>
+            {pageSafe}
+          </button>
+          <button
+            type="button"
+            className="la-page-btn"
+            aria-label="Next page"
+            disabled={pageSafe >= pageCount}
+            onClick={() => onPageChange(pageSafe + 1)}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </footer>
+    </>
+  );
+}
+
 export default function OrgLeaveOpsPage({
   permissions,
   mode = "leave",
@@ -182,7 +357,9 @@ export default function OrgLeaveOpsPage({
   const canCreate = isEmployed && permissions.includes("leave.create");
   const canApproveLeave = permissions.includes("leave.approve");
   const canApproveAttendance = permissions.includes("attendance.approve");
+  const canReviewDocuments = permissions.includes("documents.verify");
   const canApprove = canApproveLeave || canApproveAttendance;
+  const canOpenApprovalQueue = canApprove || canReviewDocuments;
   const showApprovals = mode === "approvals" || mode === "inbox";
   const showLeave = mode === "leave" || mode === "request";
   const showRequests = mode === "leave" || mode === "requests";
@@ -236,9 +413,30 @@ export default function OrgLeaveOpsPage({
     }>
   >([]);
   const [approvalPane, setApprovalPane] = useState<
-    "leave" | "regularization" | "comp-off" | "exit"
-  >(() => (searchParams.get("pane") === "comp-off" && canApproveLeave ? "comp-off" : "leave"));
+    "leave" | "regularization" | "comp-off" | "exit" | "documents"
+  >(() => {
+    const pane = searchParams.get("pane");
+    if (pane === "documents" && canReviewDocuments) return "documents";
+    if (pane === "comp-off" && canApproveLeave) return "comp-off";
+    if (canApproveLeave) return "leave";
+    if (canReviewDocuments) return "documents";
+    if (canReviewExit) return "exit";
+    return "leave";
+  });
   const [pendingCompOffCount, setPendingCompOffCount] = useState(0);
+  const [pendingDocuments, setPendingDocuments] = useState<PendingDocumentVerification[]>([]);
+  const [documentQuery, setDocumentQuery] = useState("");
+  const [viewingDocument, setViewingDocument] = useState<PendingDocumentVerification | null>(null);
+  const [documentBlobUrl, setDocumentBlobUrl] = useState<string | null>(null);
+  const [documentPreviewLoading, setDocumentPreviewLoading] = useState(false);
+  const [documentPreviewError, setDocumentPreviewError] = useState<string | null>(null);
+  const documentBlobRef = useRef<string | null>(null);
+  const previewRequestRef = useRef(0);
+  const [decidingDocumentId, setDecidingDocumentId] = useState<string | null>(null);
+  const [rejectingDocument, setRejectingDocument] = useState<PendingDocumentVerification | null>(
+    null,
+  );
+  const [documentRejectReason, setDocumentRejectReason] = useState("");
 
   useEffect(() => {
     if (!showApprovals || !canReviewExit) return;
@@ -316,18 +514,23 @@ export default function OrgLeaveOpsPage({
         needsOwnLeave
           ? api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances")
           : Promise.resolve({ success: true as const, data: [] as LeaveBalance[] }),
-        api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types").catch((err) => {
-          if (mode === "team" || mode === "adjust")
-            return { success: true as const, data: [] as LeaveType[] };
-          throw err;
-        }),
-        canApprove
+        canApproveLeave || mode !== "approvals"
+          ? api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types").catch(
+              (err) => {
+                if (mode === "team" || mode === "adjust")
+                  return { success: true as const, data: [] as LeaveType[] };
+                throw err;
+              },
+            )
+          : Promise.resolve({ success: true as const, data: [] as LeaveType[] }),
+        canOpenApprovalQueue
           ? api<{
               success: true;
               data: {
                 leave: LeaveRequest[];
                 regularizations: AttendanceRegularization[];
                 compOff?: CompOffRequest[];
+                documents?: PendingDocumentVerification[];
               };
             }>("/api/org/approvals/pending")
           : Promise.resolve({
@@ -336,6 +539,7 @@ export default function OrgLeaveOpsPage({
                 leave: [] as LeaveRequest[],
                 regularizations: [] as AttendanceRegularization[],
                 compOff: [] as CompOffRequest[],
+                documents: [] as PendingDocumentVerification[],
               },
             }),
         canAdjust || canApprove
@@ -361,15 +565,141 @@ export default function OrgLeaveOpsPage({
     setPending(pendingCombined.data.leave);
     setPendingRegs(pendingCombined.data.regularizations);
     setPendingCompOffCount(pendingCombined.data.compOff?.length ?? 0);
+    setPendingDocuments(pendingCombined.data.documents ?? []);
     if (optionsBody.data) setDirectory(optionsBody.data);
     setTeamRequests(teamBody.data);
-  }, [canApprove, canAdjust, canViewTeam, historyFilters, mode, needsOwnLeave, teamMonth]);
+  }, [
+    canApprove,
+    canApproveLeave,
+    canOpenApprovalQueue,
+    canAdjust,
+    canViewTeam,
+    historyFilters,
+    mode,
+    needsOwnLeave,
+    teamMonth,
+  ]);
 
   useEffect(() => {
     void load()
-      .catch((err) => showError(err instanceof Error ? err.message : "Could not load leave."))
+      .catch((err) =>
+        showError(
+          err instanceof Error
+            ? err.message
+            : showApprovals
+              ? "Could not load approvals."
+              : "Could not load leave.",
+        ),
+      )
       .finally(() => setLoading(false));
-  }, [load, showError]);
+  }, [load, showApprovals, showError]);
+
+  const closeDocumentPreview = useCallback(() => {
+    setViewingDocument(null);
+    setDocumentPreviewError(null);
+    setDocumentPreviewLoading(false);
+    if (documentBlobRef.current) {
+      URL.revokeObjectURL(documentBlobRef.current);
+      documentBlobRef.current = null;
+    }
+    setDocumentBlobUrl(null);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (documentBlobRef.current) {
+        URL.revokeObjectURL(documentBlobRef.current);
+        documentBlobRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const previewDocument = async (row: PendingDocumentVerification) => {
+    const requestId = previewRequestRef.current + 1;
+    previewRequestRef.current = requestId;
+    setViewingDocument(row);
+    setDocumentPreviewLoading(true);
+    setDocumentPreviewError(null);
+    setDocumentBlobUrl(null);
+    try {
+      const response = await fetch(
+        `/api/org/employees/${row.userId}/documents/${row.id}/download?inline=1`,
+        { headers: documentAuthHeaders(), credentials: "include", cache: "no-store" },
+      );
+      if (requestId !== previewRequestRef.current) return;
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok || contentType.includes("application/json")) {
+        const body = (await response.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message || "Could not preview document.");
+      }
+      const blob = await response.blob();
+      if (requestId !== previewRequestRef.current) return;
+      const typed = row.mimeType ? new Blob([blob], { type: row.mimeType }) : blob;
+      const url = URL.createObjectURL(typed);
+      if (requestId !== previewRequestRef.current) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      if (documentBlobRef.current) URL.revokeObjectURL(documentBlobRef.current);
+      documentBlobRef.current = url;
+      setDocumentBlobUrl(url);
+    } catch (err) {
+      if (requestId !== previewRequestRef.current) return;
+      const message = err instanceof Error ? err.message : "Could not preview document.";
+      setDocumentPreviewError(message);
+      showError(message);
+    } finally {
+      if (requestId === previewRequestRef.current) setDocumentPreviewLoading(false);
+    }
+  };
+
+  const downloadDocument = async (row: PendingDocumentVerification) => {
+    try {
+      const response = await fetch(
+        `/api/org/employees/${row.userId}/documents/${row.id}/download`,
+        { headers: documentAuthHeaders(), credentials: "include", cache: "no-store" },
+      );
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok || contentType.includes("application/json")) {
+        const body = (await response.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message || "Could not download document.");
+      }
+      const blob = await response.blob();
+      const typed = row.mimeType ? new Blob([blob], { type: row.mimeType }) : blob;
+      const url = URL.createObjectURL(typed);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = row.fileName || row.title;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not download document.");
+    }
+  };
+
+  const decideDocument = async (
+    row: PendingDocumentVerification,
+    decision: "approved" | "rejected",
+    reason?: string,
+  ) => {
+    setDecidingDocumentId(row.id);
+    try {
+      await api(`/api/org/employees/${row.userId}/documents/${row.id}/decision`, {
+        method: "POST",
+        body: JSON.stringify({ decision, reason }),
+      });
+      showSuccess(decision === "approved" ? "Document approved." : "Document rejected.");
+      setRejectingDocument(null);
+      setDocumentRejectReason("");
+      if (viewingDocument?.id === row.id) closeDocumentPreview();
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not update the document.");
+    } finally {
+      setDecidingDocumentId(null);
+    }
+  };
 
   useEffect(() => {
     if (!canCreate || loading) return;
@@ -773,7 +1103,7 @@ export default function OrgLeaveOpsPage({
   }, [teamRequests]);
 
   if (loading) {
-    return <LoadingMark label="Loading leave" />;
+    return <LoadingMark label={showApprovals ? "Loading approvals" : "Loading leave"} />;
   }
 
   return (
@@ -784,7 +1114,11 @@ export default function OrgLeaveOpsPage({
             <h1>{showApprovals ? "Approvals" : "Leave"}</h1>
             <p className="lede">
               {showApprovals
-                ? "Review pending leave requests."
+                ? canReviewDocuments && !canApproveLeave
+                  ? "Review documents employees uploaded from My Profile."
+                  : canReviewDocuments
+                    ? "Review pending leave requests and document verifications."
+                    : "Review pending leave requests."
                 : "Submit time off requests, check balances, and track your leave."}
             </p>
           </div>
@@ -940,7 +1274,7 @@ export default function OrgLeaveOpsPage({
         </>
       ) : null}
 
-      {showApprovals && canApprove ? (
+      {showApprovals && canOpenApprovalQueue ? (
         <section className="la-panel">
           <div className="people-tabs-row" role="tablist" aria-label="Approval type">
             {canApproveLeave ? (
@@ -977,6 +1311,20 @@ export default function OrgLeaveOpsPage({
                 onClick={() => setApprovalPane("comp-off")}
               >
                 Comp Off({pendingCompOffCount})
+              </button>
+            ) : null}
+            {canReviewDocuments ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={approvalPane === "documents"}
+                className={`people-tab-pill${approvalPane === "documents" ? " is-active" : ""}`}
+                onClick={() => {
+                  setApprovalPane("documents");
+                  setApprovalPage(1);
+                }}
+              >
+                Pending verifications({pendingDocuments.length})
               </button>
             ) : null}
             {/* Attendance regularization is not in use yet.
@@ -1034,6 +1382,24 @@ export default function OrgLeaveOpsPage({
             )
           ) : approvalPane === "comp-off" ? (
             <CompOffTeamPanel mode="approvals" canApprove onChanged={() => void load()} />
+          ) : approvalPane === "documents" ? (
+            <PendingVerificationsTable
+              rows={pendingDocuments}
+              query={documentQuery}
+              page={approvalPage}
+              decidingId={decidingDocumentId}
+              onQueryChange={(value) => {
+                setDocumentQuery(value);
+                setApprovalPage(1);
+              }}
+              onPageChange={setApprovalPage}
+              onView={(row) => void previewDocument(row)}
+              onApprove={(row) => void decideDocument(row, "approved")}
+              onReject={(row) => {
+                setRejectingDocument(row);
+                setDocumentRejectReason("");
+              }}
+            />
           ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
             <>
               <div className="la-empty-state">
@@ -2533,6 +2899,61 @@ export default function OrgLeaveOpsPage({
         busy={cancelling}
         onClose={() => !cancelling && setPendingCancelId(null)}
         onConfirm={() => void cancel()}
+      />
+      {viewingDocument ? (
+        <EmployeeDocumentModal
+          document={viewingDocument}
+          blobUrl={documentBlobUrl}
+          loading={documentPreviewLoading}
+          error={documentPreviewError}
+          onClose={closeDocumentPreview}
+          onDownload={() => void downloadDocument(viewingDocument)}
+          onRetry={() => void previewDocument(viewingDocument)}
+          onOpenInNewTab={() => {
+            if (documentBlobUrl) window.open(documentBlobUrl, "_blank", "noopener,noreferrer");
+          }}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={Boolean(rejectingDocument)}
+        title="Reject document?"
+        description={
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            <p style={{ margin: 0 }}>
+              {rejectingDocument
+                ? `${rejectingDocument.employee.name} will be notified that "${rejectingDocument.title}" was rejected so they can upload it again.`
+                : "The employee will be notified so they can upload the document again."}
+            </p>
+            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+              <span>Reason for rejection</span>
+              <textarea
+                rows={3}
+                value={documentRejectReason}
+                maxLength={500}
+                placeholder="e.g. Expired document, blurry text, incorrect file uploaded..."
+                onChange={(event) => setDocumentRejectReason(event.target.value)}
+              />
+            </label>
+          </div>
+        }
+        confirmLabel="Reject document"
+        danger
+        busy={Boolean(rejectingDocument && decidingDocumentId === rejectingDocument.id)}
+        onClose={() => {
+          if (!decidingDocumentId) {
+            setRejectingDocument(null);
+            setDocumentRejectReason("");
+          }
+        }}
+        onConfirm={() => {
+          if (rejectingDocument) {
+            void decideDocument(
+              rejectingDocument,
+              "rejected",
+              documentRejectReason.trim() || undefined,
+            );
+          }
+        }}
       />
       <CsvExportDialog
         open={csvOpen}

@@ -8,6 +8,7 @@ import {
   toDate,
 } from "../../lib/date-only.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
+import { pendingVerificationWhere } from "../../lib/employee-documents.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
 import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { employedMembershipFilter } from "../../lib/membership-employment.js";
@@ -30,7 +31,7 @@ const has = (granted: Set<string>, permission: string) => granted.has(permission
 /** Same scope resolution as `/api/org/approvals/pending` so Overview counts match that queue. */
 const membershipIdsForApprovalScope = async (
   req: AuthedRequest,
-  permission: "leave.approve" | "attendance.approve",
+  permission: "leave.approve" | "attendance.approve" | "documents.verify",
 ) => {
   const viewer = await loadDirectoryViewer(req);
   if (!viewer) return [] as string[];
@@ -117,7 +118,8 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   const canIntegrations = has(granted, "tools.manage") || has(granted, "company.manage");
   const canApproveLeave = has(granted, "leave.approve");
   const canApproveAttendance = has(granted, "attendance.approve");
-  const canApprovals = canApproveLeave || canApproveAttendance;
+  const canReviewDocuments = has(granted, "documents.verify");
+  const canApprovals = canApproveLeave || canApproveAttendance || canReviewDocuments;
 
   let employedWhere: Prisma.MembershipWhereInput = {
     organizationId,
@@ -153,14 +155,19 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     }
   }
 
-  const [leaveScopeIds, attendanceScopeIds] = canApprovals
+  const [leaveScopeIds, attendanceScopeIds, documentScopeIds] = canApprovals
     ? await Promise.all([
-        canApproveLeave ? membershipIdsForApprovalScope(req, "leave.approve") : Promise.resolve([]),
+        canApproveLeave
+          ? membershipIdsForApprovalScope(req, "leave.approve")
+          : Promise.resolve([] as string[]),
         canApproveAttendance
           ? membershipIdsForApprovalScope(req, "attendance.approve")
-          : Promise.resolve([]),
+          : Promise.resolve([] as string[]),
+        canReviewDocuments
+          ? membershipIdsForApprovalScope(req, "documents.verify")
+          : Promise.resolve([] as string[]),
       ])
-    : [[], []];
+    : [[], [], []];
 
   const [
     membershipCounts,
@@ -172,6 +179,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     pendingLeaves,
     pendingRegs,
     pendingCompOff,
+    pendingDocuments,
   ] = await Promise.all([
     canUsers
       ? prisma.membership.groupBy({
@@ -249,9 +257,18 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           },
         })
       : Promise.resolve(0),
+    canReviewDocuments
+      ? prisma.employeeDocument.count({
+          where: pendingVerificationWhere({
+            organizationId,
+            membershipIds: documentScopeIds,
+            viewerUserId: req.user?.id,
+          }),
+        })
+      : Promise.resolve(0),
   ]);
 
-  const pendingApprovalsCount = pendingLeaves + pendingRegs + pendingCompOff;
+  const pendingApprovalsCount = pendingLeaves + pendingRegs + pendingCompOff + pendingDocuments;
 
   let active = 0;
   let onLeave = 0;
