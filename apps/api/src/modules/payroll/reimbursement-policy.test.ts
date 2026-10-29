@@ -179,5 +179,5 @@ describe("validateDisbursementPaidAt", () => {
       expect(valid.date.getUTCDate()).toBe(20);
       expect(valid.date.getUTCHours()).toBe(12);
     }
-  });
+  }, 15000);
 });

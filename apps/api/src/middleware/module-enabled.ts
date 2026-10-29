@@ -5,12 +5,34 @@ import type { AuthedRequest } from "./auth.js";
 
 /** A missing row falls back to the module's catalog default (rows are backfilled lazily). */
 export const moduleEnabled = async (organizationId: string, moduleId: string) => {
-  const row = await prisma.organizationModule.findUnique({
-    where: { organizationId_moduleId: { organizationId, moduleId } },
-    select: { enabled: true },
+  const targetIds =
+    moduleId === "attendance" || moduleId === "leave" || moduleId === "time_leave"
+      ? ["time_leave", "attendance", "leave"]
+      : [moduleId];
+
+  const rows = await prisma.organizationModule.findMany({
+    where: {
+      organizationId,
+      moduleId: { in: targetIds },
+    },
+    select: { moduleId: true, enabled: true },
   });
-  const catalog = HRMS_MODULES.find((module) => module.id === moduleId);
-  return row ? row.enabled : Boolean(catalog?.core || catalog?.defaultEnabled);
+
+  const rowMap = new Map(rows.map((r) => [r.moduleId, r.enabled]));
+  if (rowMap.has("time_leave")) {
+    return Boolean(rowMap.get("time_leave"));
+  }
+  for (const id of targetIds) {
+    if (rowMap.has(id)) {
+      return Boolean(rowMap.get(id));
+    }
+  }
+
+  const catalog = HRMS_MODULES.find(
+    (module) =>
+      module.id === moduleId || (moduleId === "time_leave" ? false : module.id === "time_leave"),
+  );
+  return Boolean(catalog?.core || catalog?.defaultEnabled);
 };
 
 /**

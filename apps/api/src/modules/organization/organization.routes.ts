@@ -298,14 +298,26 @@ organizationRouter.post(
                 ? encryptSecret(parsed.data.googleClientSecret.trim())
                 : null,
             modules: {
-              create: HRMS_MODULES.map((module) => {
-                const isEnabled = module.core || modules.some((m) => m.id === module.id);
-                return {
-                  moduleId: module.id,
-                  enabled: isEnabled,
-                  employeeAccess: module.employeeDefault,
-                };
-              }),
+              create: [
+                ...HRMS_MODULES.map((module) => {
+                  const isEnabled = module.core || modules.some((m) => m.id === module.id);
+                  return {
+                    moduleId: module.id,
+                    enabled: isEnabled,
+                    employeeAccess: module.employeeDefault,
+                  };
+                }),
+                {
+                  moduleId: "attendance",
+                  enabled: modules.some((m) => m.id === "time_leave"),
+                  employeeAccess: true,
+                },
+                {
+                  moduleId: "leave",
+                  enabled: modules.some((m) => m.id === "time_leave"),
+                  employeeAccess: true,
+                },
+              ],
             },
             logoUrl:
               parsed.data.logoUrl && !parsed.data.logoUrl.startsWith("data:")
@@ -613,6 +625,7 @@ organizationRouter.patch(
 
         if (parsed.data.moduleIds !== undefined) {
           const selectedSet = new Set(parsed.data.moduleIds);
+          const isTimeLeaveEnabled = selectedSet.has("time_leave");
           for (const module of HRMS_MODULES) {
             const isEnabled = module.core || selectedSet.has(module.id);
             await tx.organizationModule.upsert({
@@ -630,6 +643,25 @@ organizationRouter.patch(
               },
               update: {
                 enabled: isEnabled,
+              },
+            });
+          }
+          for (const legacyId of ["attendance", "leave"]) {
+            await tx.organizationModule.upsert({
+              where: {
+                organizationId_moduleId: {
+                  organizationId: existing.id,
+                  moduleId: legacyId,
+                },
+              },
+              create: {
+                organizationId: existing.id,
+                moduleId: legacyId,
+                enabled: isTimeLeaveEnabled,
+                employeeAccess: true,
+              },
+              update: {
+                enabled: isTimeLeaveEnabled,
               },
             });
           }
