@@ -19,7 +19,7 @@ export default function OrgNamedDocuments({
   canEdit,
   documentType = "other",
   includeTypes,
-  title = "Other Documents",
+  title,
   hint = "Add a document name and upload the file.",
 }: {
   endpoint: string;
@@ -97,10 +97,12 @@ export default function OrgNamedDocuments({
 
   return (
     <div className="named-documents">
-      <div>
-        <h3>{title}</h3>
-        <p className="hint">{hint}</p>
-      </div>
+      {title || hint ? (
+        <div>
+          {title ? <h3>{title}</h3> : null}
+          {hint ? <p className={title ? "hint" : "hint employee-profile-intro"}>{hint}</p> : null}
+        </div>
+      ) : null}
       {loading ? <p className="hint">Loading documents…</p> : null}
       {documents.map((row) => (
         <div key={row.id} className="named-documents-row">

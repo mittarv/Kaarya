@@ -25,6 +25,7 @@ type Category = {
   status: string;
   receiptRequired: boolean;
   policyLimit: string | null;
+  limitType?: string | null;
 };
 
 type ClaimEvent = {
@@ -629,6 +630,7 @@ export default function OrgMyReimbursementPage() {
   }, [filteredClaims, page, itemsPerPage]);
 
   const amountValid = parseAmount(form.amountClaimed) !== null;
+  const selectedCategory = categories.find((category) => category.id === form.categoryId) ?? null;
   const canSubmit =
     !saving &&
     Boolean(form.title.trim()) &&
@@ -1175,6 +1177,12 @@ export default function OrgMyReimbursementPage() {
                 {form.amountClaimed !== "" && !amountValid && (
                   <span className="field-error">Enter a valid positive amount (e.g. 150.50)</span>
                 )}
+                {selectedCategory?.policyLimit ? (
+                  <span className="hint">
+                    Policy limit {money(selectedCategory.policyLimit, orgCurrency)}
+                    {selectedCategory.limitType === "per_month" ? " per month" : " per claim"}
+                  </span>
+                ) : null}
               </div>
 
               {/* Description */}

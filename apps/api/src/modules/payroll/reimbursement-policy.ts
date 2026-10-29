@@ -103,7 +103,8 @@ export const evaluateClaimLimits = (input: LimitCheckInput): LimitCheckResult =>
   const against =
     input.category.limitType === "per_month" ? input.monthOtherTotal + input.amount : input.amount;
 
-  if (against <= limit) {
+  const cents = (value: number) => Math.round((value + Number.EPSILON) * 100);
+  if (cents(against) <= cents(limit)) {
     return { ok: true, exceededLimit: false };
   }
 
