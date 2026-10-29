@@ -60,10 +60,10 @@ describe("getLeaveSettings and updateLeaveSettings", () => {
     vi.clearAllMocks();
   });
 
-  it("returns default autoApproval=false if no settings exist", async () => {
+  it("returns default autoApproval=true if no settings exist", async () => {
     db.leaveSettings.findUnique.mockResolvedValue(null as never);
     const settings = await getLeaveSettings("org-1");
-    expect(settings).toEqual({ autoApproval: false });
+    expect(settings).toEqual({ autoApproval: true });
     expect(db.leaveSettings.findUnique).toHaveBeenCalledWith({ where: { entityId: "org-1" } });
   });
 

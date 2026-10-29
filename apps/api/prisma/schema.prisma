@@ -2177,7 +2177,7 @@ model NotificationEmail {
 /// Entity-level leave configuration (e.g. auto-approval).
 model LeaveSettings {
   entityId     String   @id
-  autoApproval Boolean  @default(false)
+  autoApproval Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

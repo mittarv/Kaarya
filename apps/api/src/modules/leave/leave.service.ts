@@ -1406,12 +1406,18 @@ export const listPendingApprovals = (args: {
   });
 
 export const getLeaveSettings = async (organizationId: string) => {
-  const row = await prisma.leaveSettings.findUnique({
-    where: { entityId: organizationId },
-  });
-  return {
-    autoApproval: row?.autoApproval ?? false,
-  };
+  try {
+    const row = await prisma.leaveSettings.findUnique({
+      where: { entityId: organizationId },
+    });
+    return {
+      autoApproval: row ? row.autoApproval : true,
+    };
+  } catch {
+    return {
+      autoApproval: true,
+    };
+  }
 };
 
 export const updateLeaveSettings = async (args: {

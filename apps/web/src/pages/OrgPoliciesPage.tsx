@@ -416,7 +416,7 @@ export default function OrgPoliciesPage({
   const [pendingLeaveStatus, setPendingLeaveStatus] = useState<LeaveType | null>(null);
   const [pendingShiftStatus, setPendingShiftStatus] = useState<ShiftType | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
-  const [autoApproval, setAutoApproval] = useState(false);
+  const [autoApproval, setAutoApproval] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const [holidaySearch, setHolidaySearch] = useState("");
@@ -484,13 +484,15 @@ export default function OrgPoliciesPage({
         "/api/org/holiday-calendars?includeHolidays=false",
       ).catch(() => ({ success: true as const, data: [] as AttachedHolidayCalendar[] })),
       api<{ success: true; data: { autoApproval: boolean } }>("/api/org/leave/settings").catch(
-        () => ({ success: true as const, data: { autoApproval: false } }),
+        () => ({ success: true as const, data: { autoApproval: true } }),
       ),
     ]);
     setLeaveTypes(leaveBody.data);
     setShifts(shiftBody.data);
     setHolidayCalendars(calendarBody.data);
-    setAutoApproval(Boolean(settingsBody?.data?.autoApproval));
+    setAutoApproval(
+      settingsBody?.data !== undefined ? Boolean(settingsBody.data.autoApproval) : true,
+    );
   };
 
   useEffect(() => {
