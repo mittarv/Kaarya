@@ -37,7 +37,7 @@ export const notifyDocumentUploaded = (doc: EmployeeDocumentNotice, actor: Actor
     const audience = await resolveSubjectAudience(prisma, {
       organizationId: doc.organizationId,
       subjectMembershipId: doc.membershipId,
-      permissions: ["people.edit"],
+      permissions: ["documents.verify"],
       includeManager: false,
       includeDepartmentHead: false,
     });
@@ -48,7 +48,7 @@ export const notifyDocumentUploaded = (doc: EmployeeDocumentNotice, actor: Actor
 
     const employeeName = personName(subject.user);
     const docLabel = documentTypeLabel(doc.documentType);
-    const linkPath = `people/${subject.userId}`;
+    const linkPath = "approvals?pane=documents";
 
     await notifySafely({
       organizationId: doc.organizationId,

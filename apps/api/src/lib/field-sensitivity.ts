@@ -1,3 +1,4 @@
+import { PROTECTED_ROLE_SLUG } from "./permissions.js";
 import { prisma } from "./prisma.js";
 
 export type SensitivityLevel = "standard" | "sensitive" | "highly_sensitive";
@@ -383,6 +384,22 @@ export const loadFieldPolicies = async (organizationId: string): Promise<Resolve
 
   return [...builtIn, ...custom];
 };
+
+/**
+ * Full values, with no reveal step: the subject, the entity admin, and a platform
+ * superadmin inside the entity. Everyone else still gets the sensitivity mask.
+ */
+export const seesSensitiveValuesPlain = (input: {
+  viewerUserId?: string | null;
+  subjectUserId?: string | null;
+  membershipRole?: string | null;
+  platformEntityAccess?: boolean;
+}) =>
+  Boolean(
+    input.platformEntityAccess ||
+    input.membershipRole === PROTECTED_ROLE_SLUG ||
+    (input.viewerUserId && input.subjectUserId && input.viewerUserId === input.subjectUserId),
+  );
 
 export const applyFieldMasking = (
   record: Record<string, unknown>,

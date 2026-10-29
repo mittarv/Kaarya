@@ -1183,7 +1183,6 @@ export default function OrgPoliciesPage({
       ) : null}
 
       <FormModal
-        drawer
         className="leave-type-modal"
         open={leaveModal}
         title={editingLeaveId ? "Edit leave type" : "Add leave type"}
@@ -1198,140 +1197,152 @@ export default function OrgPoliciesPage({
         }}
         onSubmit={saveLeaveType}
       >
-        <div className="grid-2">
+        <div className="leave-type-section">
+          <div className="grid-2">
+            <label>
+              Name
+              <input
+                value={leaveForm.name}
+                onChange={(event) =>
+                  setLeaveForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                    code: current.code || event.target.value.slice(0, 3).toUpperCase(),
+                  }))
+                }
+                placeholder="Sick leave"
+                required
+              />
+            </label>
+            <label>
+              Code
+              <input
+                value={leaveForm.code}
+                onChange={(event) =>
+                  setLeaveForm((current) => ({
+                    ...current,
+                    code: event.target.value.toUpperCase(),
+                  }))
+                }
+                placeholder="SL"
+                required
+              />
+            </label>
+          </div>
           <label>
-            Name
+            Description
             <input
-              value={leaveForm.name}
+              value={leaveForm.description}
               onChange={(event) =>
-                setLeaveForm((current) => ({
-                  ...current,
-                  name: event.target.value,
-                  code: current.code || event.target.value.slice(0, 3).toUpperCase(),
-                }))
+                setLeaveForm((current) => ({ ...current, description: event.target.value }))
               }
-              placeholder="Sick leave"
-              required
-            />
-          </label>
-          <label>
-            Code
-            <input
-              value={leaveForm.code}
-              onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))
-              }
-              placeholder="SL"
-              required
+              placeholder="Optional"
             />
           </label>
         </div>
-        <label>
-          Description
-          <input
-            value={leaveForm.description}
-            onChange={(event) =>
-              setLeaveForm((current) => ({ ...current, description: event.target.value }))
-            }
-            placeholder="Optional"
-          />
-        </label>
-        <label>
-          Number of days (Annual allowance)
-          <input
-            type="number"
-            min={0}
-            max={366}
-            value={leaveForm.compOff ? "0" : leaveForm.annualAllowance}
-            disabled={leaveForm.compOff}
-            onChange={(event) =>
-              setLeaveForm((current) => ({ ...current, annualAllowance: event.target.value }))
-            }
-            required
-          />
-        </label>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={leaveForm.compOff}
-            onChange={(event) =>
-              setLeaveForm((current) => ({
-                ...current,
-                compOff: event.target.checked,
-                carryForward: event.target.checked ? false : current.carryForward,
-              }))
-            }
-          />
-          Comp off: balance comes only from approved comp-off requests
-        </label>
-        {leaveForm.compOff ? (
-          <label>
-            Comp off valid for (days after the day worked)
-            <input
-              type="number"
-              min={1}
-              max={366}
-              value={leaveForm.compOffValidityDays}
-              onChange={(event) =>
-                setLeaveForm((current) => ({
-                  ...current,
-                  compOffValidityDays: event.target.value,
-                }))
-              }
-              required
-            />
-          </label>
-        ) : null}
-        <label>
-          Minimum notice (days in advance)
-          <input
-            type="number"
-            min={0}
-            max={366}
-            value={leaveForm.minNoticeDays}
-            onChange={(event) =>
-              setLeaveForm((current) => ({ ...current, minNoticeDays: event.target.value }))
-            }
-            placeholder="0 (no notice required)"
-          />
-        </label>
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={leaveForm.paid}
-            onChange={(event) =>
-              setLeaveForm((current) => ({ ...current, paid: event.target.checked }))
-            }
-          />
-          Paid leave
-        </label>
-        {leaveForm.compOff ? null : (
+        <div className="leave-type-section">
+          <div className="grid-2">
+            <label>
+              Number of days (Annual allowance)
+              <input
+                type="number"
+                min={0}
+                max={366}
+                value={leaveForm.compOff ? "0" : leaveForm.annualAllowance}
+                disabled={leaveForm.compOff}
+                onChange={(event) =>
+                  setLeaveForm((current) => ({ ...current, annualAllowance: event.target.value }))
+                }
+                required={!leaveForm.compOff}
+              />
+            </label>
+            <label>
+              Minimum notice (days in advance)
+              <input
+                type="number"
+                min={0}
+                max={366}
+                value={leaveForm.minNoticeDays}
+                onChange={(event) =>
+                  setLeaveForm((current) => ({ ...current, minNoticeDays: event.target.value }))
+                }
+                placeholder="0"
+              />
+            </label>
+          </div>
+        </div>
+        <div className="leave-type-choices">
           <label className="checkbox-row">
             <input
               type="checkbox"
-              checked={leaveForm.carryForward}
+              checked={leaveForm.compOff}
               onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, carryForward: event.target.checked }))
+                setLeaveForm((current) => ({
+                  ...current,
+                  compOff: event.target.checked,
+                  carryForward: event.target.checked ? false : current.carryForward,
+                }))
               }
             />
-            Allow carry forward to next year
+            Comp off: balance comes only from approved comp-off requests
           </label>
-        )}
-        {leaveForm.carryForward && !leaveForm.compOff ? (
-          <label>
-            Max carry forward (days)
+          {leaveForm.compOff ? (
+            <label className="leave-type-follow">
+              <span>
+                Comp off valid for (days after the day worked)
+                <span className="req">*</span>
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={366}
+                value={leaveForm.compOffValidityDays}
+                onChange={(event) =>
+                  setLeaveForm((current) => ({
+                    ...current,
+                    compOffValidityDays: event.target.value,
+                  }))
+                }
+                required
+              />
+            </label>
+          ) : null}
+          <label className="checkbox-row">
             <input
-              type="number"
-              min={0}
-              max={366}
-              value={leaveForm.maxCarryForward}
+              type="checkbox"
+              checked={leaveForm.paid}
               onChange={(event) =>
-                setLeaveForm((current) => ({ ...current, maxCarryForward: event.target.value }))
+                setLeaveForm((current) => ({ ...current, paid: event.target.checked }))
               }
             />
+            Paid leave
           </label>
-        ) : null}
-        <div className="grid-2">
+          {leaveForm.compOff ? null : (
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={leaveForm.carryForward}
+                onChange={(event) =>
+                  setLeaveForm((current) => ({ ...current, carryForward: event.target.checked }))
+                }
+              />
+              Allow carry forward to next year
+            </label>
+          )}
+          {leaveForm.carryForward && !leaveForm.compOff ? (
+            <label className="leave-type-follow">
+              <span>Max carry forward (days)</span>
+              <input
+                type="number"
+                min={0}
+                max={366}
+                value={leaveForm.maxCarryForward}
+                onChange={(event) =>
+                  setLeaveForm((current) => ({ ...current, maxCarryForward: event.target.value }))
+                }
+              />
+            </label>
+          ) : null}
           <label className="checkbox-row">
             <input
               type="checkbox"
@@ -1438,8 +1449,8 @@ export default function OrgPoliciesPage({
             }
           />
         </label>
-        <fieldset className="working-days-fieldset">
-          <legend>Working days</legend>
+        <div className="working-days-fieldset">
+          <p className="working-days-heading">Working days</p>
           <div className="working-days-grid">
             {WEEKDAYS.map((day) => (
               <label key={day.value} className="checkbox-row">
@@ -1452,7 +1463,7 @@ export default function OrgPoliciesPage({
               </label>
             ))}
           </div>
-        </fieldset>
+        </div>
       </FormModal>
 
       <ConfirmDialog
