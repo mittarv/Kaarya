@@ -169,11 +169,7 @@ export const notifyLeaveAutoApproved = (
         recipients: [employee],
         content: () => ({
           title: "Your leave was auto-approved",
-          body: withNote(
-            `${summary(request)} was auto-approved.`,
-            "Reason",
-            request.reason,
-          ),
+          body: withNote(`${summary(request)} was auto-approved.`, "Reason", request.reason),
           ctaLabel: "View my leave",
         }),
       });
