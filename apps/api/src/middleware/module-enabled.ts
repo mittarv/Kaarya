@@ -51,3 +51,25 @@ export const requireModuleEnabled =
     }
     next();
   };
+
+/**
+ * Refuse requests if NONE of the specified product modules are enabled. Must
+ * run after a membership guard, which sets `req.organizationId`.
+ */
+export const requireAnyModuleEnabled =
+  (...moduleIds: string[]) =>
+  async (req: AuthedRequest, res: Response, next: NextFunction) => {
+    for (const id of moduleIds) {
+      if (await moduleEnabled(req.organizationId!, id)) {
+        next();
+        return;
+      }
+    }
+    const names = moduleIds
+      .map((id) => HRMS_MODULES.find((m) => m.id === id)?.name ?? id)
+      .join(" or ");
+    res.status(403).json({
+      success: false,
+      message: `${names} is turned off for this organization.`,
+    });
+  };

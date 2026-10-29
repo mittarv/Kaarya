@@ -165,6 +165,8 @@ export default function OrgLeaveOpsPage({
   onApplyOpenChange,
   onOpenAttendance,
   isEmployed = true,
+  attendanceEnabled = true,
+  leaveEnabled = true,
 }: {
   permissions: string[];
   mode?:
@@ -173,6 +175,8 @@ export default function OrgLeaveOpsPage({
   onApplyOpenChange?: (open: boolean) => void;
   onOpenAttendance?: () => void;
   isEmployed?: boolean;
+  attendanceEnabled?: boolean;
+  leaveEnabled?: boolean;
 }) {
   const { orgSlug = "" } = useParams();
   const { showError, showSuccess } = useAppSnackbar();
@@ -180,8 +184,8 @@ export default function OrgLeaveOpsPage({
   const [csvBusy, setCsvBusy] = useState(false);
 
   const canCreate = isEmployed && permissions.includes("leave.create");
-  const canApproveLeave = permissions.includes("leave.approve");
-  const canApproveAttendance = permissions.includes("attendance.approve");
+  const canApproveLeave = leaveEnabled && permissions.includes("leave.approve");
+  const canApproveAttendance = attendanceEnabled && permissions.includes("attendance.approve");
   const canApprove = canApproveLeave || canApproveAttendance;
   const showApprovals = mode === "approvals" || mode === "inbox";
   const showLeave = mode === "leave" || mode === "request";
@@ -237,7 +241,15 @@ export default function OrgLeaveOpsPage({
   >([]);
   const [approvalPane, setApprovalPane] = useState<
     "leave" | "regularization" | "comp-off" | "exit"
-  >(() => (searchParams.get("pane") === "comp-off" && canApproveLeave ? "comp-off" : "leave"));
+  >(() =>
+    searchParams.get("pane") === "comp-off" && canApproveLeave
+      ? "comp-off"
+      : canApproveLeave
+        ? "leave"
+        : canApproveAttendance
+          ? "regularization"
+          : "exit",
+  );
   const [pendingCompOffCount, setPendingCompOffCount] = useState(0);
 
   useEffect(() => {

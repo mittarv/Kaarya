@@ -184,7 +184,6 @@ const buildSidebar = (
     timeChildren.push(link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`));
   } else if (leaveOn) {
     timeChildren.push(link("time_leave", "Leave Requests", `${path("time-leave")}?pane=requests`));
-    timeChildren.push(link("holidays", "Holiday Calendar", `${path("time-leave")}?pane=holidays`));
   }
   const timeGroupTitle =
     attendanceOn && leaveOn ? "Time & Attendance" : attendanceOn ? "Attendance" : "Time & Leave";
@@ -268,7 +267,10 @@ const buildSidebar = (
       attendanceOn && leaveOn ? "Leave & Attendance" : attendanceOn ? "Attendance" : "Leave";
     workforceChildren.push(link("leave_ops", label, path("leave")));
   }
-  if ((leaveOn || attendanceOn) && allows(permissions, "leave.approve", "attendance.approve")) {
+  if (
+    (leaveOn && allows(permissions, "leave.approve")) ||
+    (attendanceOn && allows(permissions, "attendance.approve"))
+  ) {
     workforceChildren.push(link("approvals", "Approvals", path("approvals")));
   }
   if (

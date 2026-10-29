@@ -284,6 +284,7 @@ export default function OrgHomePage() {
   const leaveOn = isModuleEnabled(workspace.modules, "leave");
   const knowledgeOn = isModuleEnabled(workspace.modules, "knowledge");
   const employeesOn = isModuleEnabled(workspace.modules, "employees");
+  const timePane = new URLSearchParams(location.search).get("pane");
 
   if (section === "reimbursement" && (!payrollOn || !hasReimbursementOpsAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
@@ -318,6 +319,9 @@ export default function OrgHomePage() {
   if (section === "time-leave" && !attendanceOn && !leaveOn) {
     return <Navigate to={navTo("")} replace />;
   }
+  if (section === "time-leave" && timePane === "holidays" && !attendanceOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (section === "leave" && !leaveOn && !attendanceOn) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -334,8 +338,9 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   const canOpenApprovals =
-    can(permissions, "leave.approve") || can(permissions, "attendance.approve");
-  if (section === "approvals" && (!canOpenApprovals || (!attendanceOn && !leaveOn))) {
+    (leaveOn && can(permissions, "leave.approve")) ||
+    (attendanceOn && can(permissions, "attendance.approve"));
+  if (section === "approvals" && !canOpenApprovals) {
     return <Navigate to={navTo("")} replace />;
   }
   if (
@@ -390,7 +395,6 @@ export default function OrgHomePage() {
 
   const isHrAdmin =
     workspace.role === "hr" || /hr\s*admin/i.test(workspace.access?.roleDetail?.name ?? "");
-  const timePane = new URLSearchParams(location.search).get("pane");
 
   return (
     <OrgShell
@@ -505,7 +509,7 @@ export default function OrgHomePage() {
       ) : null}
       {section === "time-leave" ? (
         workspace.isEmployed !== false ? (
-          timePane === "holidays" ? (
+          timePane === "holidays" && attendanceOn ? (
             <OrgPoliciesPage permissions={permissions} employeeHolidaysOnly />
           ) : leaveOn && (timePane === "requests" || timePane === "balance" || !attendanceOn) ? (
             <OrgMyLeavePage
@@ -538,6 +542,8 @@ export default function OrgHomePage() {
           permissions={permissions}
           mode="approvals"
           isEmployed={workspace.isEmployed !== false}
+          attendanceEnabled={attendanceOn}
+          leaveEnabled={leaveOn}
         />
       ) : null}
       {section === "knowledge" ? (

@@ -2,7 +2,13 @@ import { Router } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { prisma } from "../../lib/prisma.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireOrgMember,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import {
   applicableMembershipFilter,
   audienceApplies,
@@ -14,6 +20,7 @@ import { notifyAnnouncementPublished } from "../notifications/events/knowledge.j
 import { serializeAnnouncement } from "./serialize-knowledge.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("knowledge"));
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
