@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, it } from "node:test";
+import {
+  PROFILE_INPUT_CLASS,
+  profileNavGroups,
+  revealAccessibleName,
+  SENSITIVE_INSET_CLASS,
+  SENSITIVE_INSET_WRAP_CLASS,
+} from "../lib/employee-profile-sections.ts";
+import { EmployeeProfileField, EmployeeProfileNav } from "./EmployeeProfileChrome.tsx";
+
+describe("employee profile field markup", () => {
+  it("renders a label above a bordered read-only input and no field edit link", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        EmployeeProfileField,
+        { label: "Employee ID" },
+        createElement("input", {
+          className: PROFILE_INPUT_CLASS,
+          readOnly: true,
+          defaultValue: "220TAE",
+          "aria-label": "Employee ID",
+        }),
+      ),
+    );
+
+    const labelAt = html.indexOf("Employee ID");
+    const inputAt = html.indexOf("<input");
+    assert.ok(labelAt >= 0 && inputAt > labelAt);
+    assert.match(html, new RegExp(`class="${PROFILE_INPUT_CLASS}"`));
+    assert.match(html, /readOnly=""/);
+    assert.equal(html.includes(">Edit<"), false);
+    assert.equal(html.includes("employee-read-cell"), false);
+  });
+
+  it("puts the reveal control inside the field without a separate bordered button", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        EmployeeProfileField,
+        { label: "Phone" },
+        createElement(
+          "span",
+          { className: `${SENSITIVE_INSET_WRAP_CLASS} has-reveal` },
+          createElement("input", {
+            className: PROFILE_INPUT_CLASS,
+            readOnly: true,
+            defaultValue: "98••••6000",
+            "aria-label": "Phone",
+          }),
+          createElement("button", {
+            type: "button",
+            className: SENSITIVE_INSET_CLASS,
+            "aria-label": revealAccessibleName("Phone", false),
+          }),
+        ),
+      ),
+    );
+
+    const fieldAt = html.indexOf("employee-profile-field");
+    const wrapAt = html.indexOf(SENSITIVE_INSET_WRAP_CLASS);
+    const buttonAt = html.indexOf(SENSITIVE_INSET_CLASS);
+    assert.ok(fieldAt >= 0 && wrapAt > fieldAt && buttonAt > wrapAt);
+    assert.match(html, /aria-label="Reveal Phone"/);
+    assert.equal(html.includes("sensitive-field-wrap"), false);
+    assert.equal(html.includes("sensitive-field-compact"), false);
+    assert.equal(html.includes('class="btn'), false);
+  });
+
+  it("marks the selected profile section in the left navigation", () => {
+    const html = renderToStaticMarkup(
+      createElement(EmployeeProfileNav, {
+        groups: profileNavGroups({ pending: false, hasCustomFields: false }),
+        activeId: "identity",
+      }),
+    );
+
+    assert.equal(html.includes("Information"), false);
+    assert.equal(html.includes("Additional"), false);
+    assert.match(html, /Job Details/);
+    assert.match(html, /Identity Details/);
+    assert.match(html, /Bank and social security details/);
+    assert.match(html, /Other Documents/);
+    assert.equal(html.includes("Statutory Details"), false);
+    assert.match(html, /aria-current="true"/);
+    assert.match(html, /class="is-active"/);
+    const activeAt = html.indexOf('class="is-active"');
+    assert.ok(html.slice(activeAt, activeAt + 120).includes("Identity Details"));
+    assert.equal(html.includes("settings-fold"), false);
+  });
+});
