@@ -638,7 +638,10 @@ export default function OrgProfilePage({
   const goToIncomplete = () => {
     const first = completionSections.find((row) => !row.complete);
     const nextId = first ? (COMPLETION_SECTION_IDS[first.label] ?? "personal") : "personal";
-    setSection(nextId);
+    if (nextId !== section) {
+      requestSection(nextId);
+      if (dirty) return;
+    }
     if (nextId !== "documents" && nextId !== "job") {
       const canEditNext =
         nextId === "personal"

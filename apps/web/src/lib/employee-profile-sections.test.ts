@@ -59,6 +59,10 @@ describe("employee profile sections", () => {
     );
     assert.deepEqual(
       employed[1]?.items.map((item) => item.id),
+      ["bank", "documents", "custom"],
+    );
+    assert.deepEqual(
+      profileNavGroups({ pending: false, hasCustomFields: false })[1]?.items.map((item) => item.id),
       ["bank", "documents"],
     );
 
@@ -130,6 +134,13 @@ describe("employee profile sections", () => {
     assert.equal(bank.bankAccountNumber, undefined);
     assert.equal(bank.bankName, "HDFC");
     assert.equal("firstName" in bank, false);
+
+    const custom = buildSectionPatch(
+      "custom",
+      { "custom:secret": "****", "custom:note": "ok", firstName: "Abhinav" },
+      { ...saveContext, maskedFields: ["custom.secret"] },
+    );
+    assert.deepEqual(custom.customFields, { note: "ok" });
   });
 
   it("rejects a cleared PAN and a missing joining date", () => {
@@ -138,6 +149,15 @@ describe("employee profile sections", () => {
         "bank",
         { taxIdentifier: "" },
         { taxIdentifier: "ABCDE1234F" },
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      "PAN cannot be removed once it is saved.",
+    );
+    assert.equal(
+      validateProfileSection(
+        "bank",
+        { taxIdentifier: "" },
+        { taxIdentifier: "AB*****4F" },
         { pending: false, isAdmin: false, joiningDateRequired: false },
       ),
       "PAN cannot be removed once it is saved.",
