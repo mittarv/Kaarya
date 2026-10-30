@@ -635,7 +635,15 @@ router.put(
   requireAuth,
   requireAnyPermission("leave.edit", "policies.configure", "knowledge.configure"),
   runAsync(async (req, res) => {
-    const autoApproval = Boolean(req.body?.autoApproval);
+    if (typeof req.body?.autoApproval !== "boolean") {
+      res.status(400).json({
+        success: false,
+        message: "autoApproval must be a boolean",
+        code: "validation_error",
+      });
+      return;
+    }
+    const autoApproval = req.body.autoApproval;
     const updated = await leaveService.updateLeaveSettings({
       organizationId: req.organizationId!,
       autoApproval,
