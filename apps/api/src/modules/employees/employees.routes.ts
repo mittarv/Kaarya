@@ -2445,52 +2445,78 @@ employeesRouter.post(
     }
     if (decision === "approved" && request.payload && typeof request.payload === "object") {
       const payload = request.payload as Record<string, unknown>;
-      if (request.section === "personal") {
-        if (typeof payload.phone === "string") {
-          await prisma.user.update({
-            where: { id: membership.userId },
-            data: { phone: payload.phone },
-          });
-        }
-        await prisma.employeeProfile.update({
-          where: { membershipId: membership.id },
-          data: {
-            addressLine1:
-              typeof payload.addressLine1 === "string" ? payload.addressLine1 : undefined,
-            addressLine2:
-              typeof payload.addressLine2 === "string" ? payload.addressLine2 : undefined,
-            city: typeof payload.city === "string" ? payload.city : undefined,
-            state: typeof payload.state === "string" ? payload.state : undefined,
-            postalCode: typeof payload.postalCode === "string" ? payload.postalCode : undefined,
-            country: typeof payload.country === "string" ? payload.country : undefined,
-            permanentAddressLine1:
-              typeof payload.permanentAddressLine1 === "string"
-                ? payload.permanentAddressLine1
-                : undefined,
-            permanentAddressLine2:
-              typeof payload.permanentAddressLine2 === "string"
-                ? payload.permanentAddressLine2
-                : undefined,
-            permanentCity:
-              typeof payload.permanentCity === "string" ? payload.permanentCity : undefined,
-            permanentState:
-              typeof payload.permanentState === "string" ? payload.permanentState : undefined,
-            permanentPostalCode:
-              typeof payload.permanentPostalCode === "string"
-                ? payload.permanentPostalCode
-                : undefined,
-            permanentCountry:
-              typeof payload.permanentCountry === "string" ? payload.permanentCountry : undefined,
-          },
+      if (typeof payload.phone === "string") {
+        await prisma.user.update({
+          where: { id: membership.userId },
+          data: { phone: payload.phone },
         });
       }
-      if (request.section === "statutory" && typeof payload.taxIdentifier === "string") {
-        await prisma.employeeProfile.update({
+      const profileData: Record<string, unknown> = {};
+      if (payload.dateOfBirth) {
+        const d = new Date(String(payload.dateOfBirth));
+        if (!Number.isNaN(d.getTime())) profileData.dateOfBirth = d;
+      }
+      if (payload.identityExpiresOn) {
+        const d = new Date(String(payload.identityExpiresOn));
+        if (!Number.isNaN(d.getTime())) profileData.identityExpiresOn = d;
+      }
+      const textFields = [
+        "gender",
+        "nationality",
+        "maritalStatus",
+        "personalEmail",
+        "bloodGroup",
+        "preferredName",
+        "alternatePhone",
+        "emergencyContactName",
+        "emergencyContactPhone",
+        "emergencyContactRelation",
+        "emergencyContactAddress",
+        "addressLine1",
+        "addressLine2",
+        "city",
+        "state",
+        "postalCode",
+        "country",
+        "permanentAddressLine1",
+        "permanentAddressLine2",
+        "permanentCity",
+        "permanentState",
+        "permanentPostalCode",
+        "permanentCountry",
+        "identityDocumentType",
+        "identityIssuingCountry",
+        "governmentId",
+        "bankAccountHolderName",
+        "bankName",
+        "bankCode",
+        "bankBranch",
+        "bankAccountType",
+        "bankAccountNumber",
+        "taxIdentifier",
+        "uan",
+        "pfNumber",
+        "esicNumber",
+      ] as const;
+      for (const field of textFields) {
+        if (typeof payload[field] === "string") {
+          profileData[field] = payload[field];
+        } else if (payload[field] === null) {
+          profileData[field] = null;
+        }
+      }
+      if (Object.keys(profileData).length > 0) {
+        await prisma.employeeProfile.upsert({
           where: { membershipId: membership.id },
-          data: { taxIdentifier: payload.taxIdentifier },
+          create: {
+            membershipId: membership.id,
+            ...profileData,
+          },
+          update: profileData,
         });
       }
     }
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
     await prisma.profileChangeRequest.update({
       where: { id: request.id },
       data: { status: decision, decidedAt: new Date() },
@@ -2503,7 +2529,9 @@ employeesRouter.post(
       organizationId: req.organizationId!,
       userId: membership.userId,
       title: `Profile change ${decision}`,
-      body: `Your ${request.section} update was ${decision}.`,
+      body: reason
+        ? `Your ${request.section} update was ${decision}: "${reason}"`
+        : `Your ${request.section} update was ${decision}.`,
       email: membership.user.email,
       mail: {
         name: "profileChangeDecision",
