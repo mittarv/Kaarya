@@ -545,6 +545,7 @@ export default function OrgHomePage() {
           isEmployed={workspace.isEmployed !== false}
           attendanceEnabled={attendanceOn}
           leaveEnabled={leaveOn}
+          employeesEnabled={employeesOn}
         />
       ) : null}
       {section === "knowledge" ? (
