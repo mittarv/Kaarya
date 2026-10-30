@@ -162,7 +162,7 @@ export const notifyLeaveAutoApproved = (
         organizationId: request.organizationId,
         type: "leave.approved",
         eventKey: `leave.approved:${request.id}`,
-        actorMembershipId: actor.membershipId,
+        actorMembershipId: null,
         entityType: "leave_request",
         entityId: request.id,
         linkPath: "time-leave?pane=requests",

@@ -680,14 +680,22 @@ export const createRequest = async (args: {
     },
   });
 
-  const settings = await prisma.leaveSettings.findUnique({
-    where: { entityId: args.organizationId },
-  });
-  const autoApprove = Boolean(settings?.autoApproval);
+  let autoApprove = true;
+  try {
+    const settings = await prisma.leaveSettings.findUnique({
+      where: { entityId: args.organizationId },
+    });
+    if (settings) {
+      autoApprove = settings.autoApproval;
+    }
+  } catch {
+    autoApprove = true;
+  }
 
   if (autoApprove && !args.skipAutoApproval) {
+    let approved: Awaited<ReturnType<typeof approveRequest>>;
     try {
-      const approved = await approveRequest({
+      approved = await approveRequest({
         organizationId: args.organizationId,
         requestId: row.id,
         approverMembershipId: null,
@@ -696,13 +704,6 @@ export const createRequest = async (args: {
         decisionNote: "Auto-approved",
         notify: false,
       });
-      if (args.notify !== false) {
-        await notifyLeaveAutoApproved(approved, {
-          membershipId: args.actorMembershipId,
-          name: args.actorName,
-        });
-      }
-      return approved;
     } catch (error) {
       await prisma.leaveRequest.updateMany({
         where: { id: row.id, organizationId: args.organizationId, status: "pending" },
@@ -714,6 +715,13 @@ export const createRequest = async (args: {
       });
       throw error;
     }
+    if (args.notify !== false) {
+      await notifyLeaveAutoApproved(approved, {
+        membershipId: args.actorMembershipId,
+        name: args.actorName,
+      });
+    }
+    return approved;
   }
 
   if (args.notify !== false) {
