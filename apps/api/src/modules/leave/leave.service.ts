@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
 import { HttpError } from "../../lib/http.js";
+import { logger } from "../../lib/logger.js";
 import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
@@ -680,17 +681,10 @@ export const createRequest = async (args: {
     },
   });
 
-  let autoApprove = true;
-  try {
-    const settings = await prisma.leaveSettings.findUnique({
-      where: { entityId: args.organizationId },
-    });
-    if (settings) {
-      autoApprove = settings.autoApproval;
-    }
-  } catch {
-    autoApprove = true;
-  }
+  const settings = await prisma.leaveSettings.findUnique({
+    where: { entityId: args.organizationId },
+  });
+  const autoApprove = settings?.autoApproval ?? true;
 
   if (autoApprove && !args.skipAutoApproval) {
     let approved: Awaited<ReturnType<typeof approveRequest>>;
@@ -705,6 +699,23 @@ export const createRequest = async (args: {
         notify: false,
       });
     } catch (error) {
+      const current = await prisma.leaveRequest.findUnique({
+        where: { id: row.id },
+        include: requestInclude,
+      });
+      if (current?.status === "approved") {
+        logger.warn(
+          { err: error, requestId: row.id },
+          "Auto-approval post-processing failed after approval was committed",
+        );
+        if (args.notify !== false) {
+          await notifyLeaveAutoApproved(current, {
+            membershipId: args.actorMembershipId,
+            name: args.actorName,
+          });
+        }
+        return current;
+      }
       await prisma.leaveRequest.updateMany({
         where: { id: row.id, organizationId: args.organizationId, status: "pending" },
         data: {
