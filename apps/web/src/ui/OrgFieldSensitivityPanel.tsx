@@ -64,6 +64,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   });
   const [pendingDeleteFieldId, setPendingDeleteFieldId] = useState<string | null>(null);
   const [deletingField, setDeletingField] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [baselineRows, setBaselineRows] = useState<Row[]>([]);
 
   const load = async () => {
     const body = await api<{
@@ -71,7 +73,18 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
       data: { policies: Row[]; customDefinitions: EmployeeCustomFieldDefinition[] };
     }>("/api/org/field-sensitivity");
     setRows(body.data.policies);
+    setBaselineRows(body.data.policies);
     setCustomDefinitions(body.data.customDefinitions);
+  };
+
+  const onStartEdit = () => {
+    setBaselineRows(rows);
+    setIsEditing(true);
+  };
+
+  const onCancel = () => {
+    setRows(baselineRows);
+    setIsEditing(false);
   };
 
   useEffect(() => {
@@ -110,7 +123,9 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         }),
       });
       setRows(body.data.policies);
-      showSuccess(body.message);
+      setBaselineRows(body.data.policies);
+      setIsEditing(false);
+      showSuccess(body.message || "Settings changed.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not save sensitivity settings.");
     } finally {
@@ -125,20 +140,24 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     }
     setSaving(true);
     try {
-      await api("/api/org/field-sensitivity/custom-fields", {
-        method: "POST",
-        body: JSON.stringify({
-          fieldKey: customForm.fieldKey.trim(),
-          label: customForm.label.trim(),
-          defaultSensitive: customForm.defaultSensitive,
-          sensitivityLevel: customForm.sensitivityLevel,
-          maskPattern: customForm.maskPattern,
-          maskFirstN:
-            customForm.maskPattern === "firstN"
-              ? Number.parseInt(customForm.maskFirstN, 10) || 2
-              : null,
-        }),
-      });
+      const res = await api<{ success: true; message?: string }>(
+        "/api/org/field-sensitivity/custom-fields",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            fieldKey: customForm.fieldKey.trim(),
+            label: customForm.label.trim(),
+            defaultSensitive: customForm.defaultSensitive,
+            sensitivityLevel: customForm.sensitivityLevel,
+            maskPattern: customForm.maskPattern,
+            maskFirstN:
+              customForm.maskPattern === "firstN"
+                ? Number.parseInt(customForm.maskFirstN, 10) || 2
+                : null,
+          }),
+        },
+      );
+      setIsEditing(false);
       await load();
       setCustomModal(false);
       setCustomForm({
@@ -149,7 +168,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         maskPattern: "full",
         maskFirstN: "2",
       });
-      showSuccess("Custom field created.");
+      showSuccess(res.message || "Custom field created.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not create custom field.");
     } finally {
@@ -164,9 +183,13 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     const id = pendingDeleteFieldId;
     setDeletingField(true);
     try {
-      await api(`/api/org/field-sensitivity/custom-fields/${id}`, { method: "DELETE" });
+      const res = await api<{ success: true; message?: string }>(
+        `/api/org/field-sensitivity/custom-fields/${id}`,
+        { method: "DELETE" },
+      );
+      setIsEditing(false);
       await load();
-      showSuccess("Custom field deleted.");
+      showSuccess(res.message || "Custom field deleted.");
       setPendingDeleteFieldId(null);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not delete custom field.");
@@ -245,6 +268,11 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
           {canManage ? (
             <div className="settings-card-actions">
+              {!isEditing ? (
+                <button type="button" className="settings-btn-primary" onClick={onStartEdit}>
+                  Edit
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="settings-btn-outline"
@@ -328,7 +356,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                       type="checkbox"
                       className="settings-checkbox"
                       checked={row.sensitive}
-                      disabled={!canManage}
+                      disabled={!canManage || !isEditing}
                       onChange={(event) => setRow(row.key, { sensitive: event.target.checked })}
                       aria-label={`${row.label} sensitive`}
                     />
@@ -337,7 +365,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                     <select
                       className="settings-select"
                       value={row.sensitivityLevel}
-                      disabled={!canManage || !row.sensitive}
+                      disabled={!canManage || !isEditing || !row.sensitive}
                       onChange={(event) =>
                         setRow(row.key, { sensitivityLevel: event.target.value })
                       }
@@ -354,7 +382,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                     <select
                       className="settings-select"
                       value={row.maskPattern}
-                      disabled={!canManage || !row.sensitive}
+                      disabled={!canManage || !isEditing || !row.sensitive}
                       onChange={(event) =>
                         setRow(row.key, {
                           maskPattern: event.target.value,
@@ -378,7 +406,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                       className="settings-firstn-input"
                       value={row.maskPattern === "firstN" ? (row.maskFirstN ?? 2) : ""}
                       placeholder="-"
-                      disabled={!canManage || !row.sensitive}
+                      disabled={!canManage || !isEditing || !row.sensitive}
                       onChange={(event) => {
                         const next = Number.parseInt(event.target.value, 10);
                         if (!Number.isFinite(next) || next < 1) {
@@ -404,9 +432,17 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         </div>
 
         {/* Bottom Toolbar: Save settings */}
-        {canManage ? (
+        {canManage && isEditing ? (
           <div className="settings-card-footer">
             <div className="settings-card-actions">
+              <button
+                type="button"
+                className="settings-btn-outline"
+                disabled={saving}
+                onClick={onCancel}
+              >
+                Cancel
+              </button>
               <button
                 type="button"
                 className="settings-btn-primary"
