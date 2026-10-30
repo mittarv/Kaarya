@@ -38,6 +38,10 @@ import CompOffTeamPanel from "./CompOffTeamPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import EmployeeDocumentModal from "../ui/EmployeeDocumentModal";
 import FormModal from "../ui/FormModal";
+import {
+  ProfileChangeReviewModal,
+  getProfileChangeSummary,
+} from "../ui/ProfileChangeReviewModal";
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -334,33 +338,25 @@ function PendingVerificationsTable({
   );
 }
 
-function formatChangePayload(payload: Record<string, unknown> | null): string {
-  if (!payload || typeof payload !== "object") return "Profile update";
-  const parts: string[] = [];
-  if (payload.phone) parts.push(`Phone: ${String(payload.phone)}`);
-  if (payload.addressLine1 || payload.city) {
-    const addr = [payload.addressLine1, payload.city, payload.state, payload.postalCode]
-      .filter(Boolean)
-      .join(", ");
-    if (addr) parts.push(`Address: ${addr}`);
-  }
-  if (payload.permanentAddressLine1 || payload.permanentCity) {
-    const perm = [
-      payload.permanentAddressLine1,
-      payload.permanentCity,
-      payload.permanentState,
-      payload.permanentPostalCode,
-    ]
-      .filter(Boolean)
-      .join(", ");
-    if (perm) parts.push(`Permanent: ${perm}`);
-  }
-  if (payload.taxIdentifier) parts.push(`Tax ID: ${String(payload.taxIdentifier)}`);
-  if (!parts.length) {
-    const keys = Object.keys(payload);
-    return keys.length ? `${keys.join(", ")} updated` : "Profile update";
-  }
-  return parts.join(" • ");
+function ProfileChangeTableSummary({ payload }: { payload: Record<string, unknown> | null }) {
+  const summary = useMemo(() => getProfileChangeSummary(payload), [payload]);
+  return (
+    <div className="profile-change-chips-container">
+      {summary.tags.length > 0 && (
+        <div className="profile-change-chips-row">
+          {summary.tags.slice(0, 3).map((tag) => (
+            <span key={tag.label} className={`profile-change-chip is-${tag.tone}`}>
+              {tag.label}
+            </span>
+          ))}
+          {summary.tags.length > 3 && (
+            <span className="profile-change-chip is-blue">+{summary.tags.length - 3}</span>
+          )}
+        </div>
+      )}
+      <div className="profile-change-preview-line">{summary.previewText}</div>
+    </div>
+  );
 }
 
 function PendingProfileChangesTable({
@@ -463,9 +459,7 @@ function PendingProfileChangesTable({
                       <span className="policy-badge is-active">{sectionLabel}</span>
                     </td>
                     <td style={{ maxWidth: "24rem" }}>
-                      <span className="text-sm" title={JSON.stringify(row.payload, null, 2)}>
-                        {formatChangePayload(row.payload)}
-                      </span>
+                      <ProfileChangeTableSummary payload={row.payload} />
                     </td>
                     <td className="la-approval-date">{formatSlashDate(row.createdAt)}</td>
                     <td>
@@ -669,6 +663,9 @@ export default function OrgLeaveOpsPage({
   const [profileChangeQuery, setProfileChangeQuery] = useState("");
   const [viewingProfileChange, setViewingProfileChange] =
     useState<PendingProfileChangeRequest | null>(null);
+  const [rejectingProfileChange, setRejectingProfileChange] =
+    useState<PendingProfileChangeRequest | null>(null);
+  const [profileChangeRejectReason, setProfileChangeRejectReason] = useState("");
   const [decidingProfileChangeId, setDecidingProfileChangeId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -820,17 +817,22 @@ export default function OrgLeaveOpsPage({
   const decideProfileChange = async (
     row: PendingProfileChangeRequest,
     decision: "approved" | "rejected",
+    reason?: string,
   ) => {
     setDecidingProfileChangeId(row.id);
     try {
       const targetId = row.userId || row.membershipId;
       await api(`/api/org/employees/${targetId}/profile-changes/${row.id}/decision`, {
         method: "POST",
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, reason }),
       });
       showSuccess(`Profile change request ${decision}.`);
       setPendingProfileChanges((prev) => prev.filter((p) => p.id !== row.id));
       if (viewingProfileChange?.id === row.id) setViewingProfileChange(null);
+      if (rejectingProfileChange?.id === row.id) {
+        setRejectingProfileChange(null);
+        setProfileChangeRejectReason("");
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : `Could not ${decision} request.`);
     } finally {
@@ -1685,7 +1687,10 @@ export default function OrgLeaveOpsPage({
               onPageChange={setApprovalPage}
               onView={(row) => setViewingProfileChange(row)}
               onApprove={(row) => void decideProfileChange(row, "approved")}
-              onReject={(row) => void decideProfileChange(row, "rejected")}
+              onReject={(row) => {
+                setRejectingProfileChange(row);
+                setProfileChangeRejectReason("");
+              }}
             />
           ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
             <>
@@ -3249,66 +3254,59 @@ export default function OrgLeaveOpsPage({
         onClose={() => setCsvOpen(false)}
         onDownload={(fileName) => void exportCsv(fileName)}
       />
-      {viewingProfileChange ? (
-        <FormModal
-          open
-          title={`Profile change request: ${viewingProfileChange.name}`}
-          submitLabel="Approve change"
-          busy={decidingProfileChangeId === viewingProfileChange.id}
-          onClose={() => setViewingProfileChange(null)}
-          onSubmit={() => void decideProfileChange(viewingProfileChange, "approved")}
-        >
-          <div style={{ display: "grid", gap: "1rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <p className="hint" style={{ margin: 0 }}>
-                  Employee
-                </p>
-                <strong>{viewingProfileChange.name}</strong>
-                <span className="muted" style={{ display: "block", fontSize: "0.85rem" }}>
-                  {[viewingProfileChange.employeeNumber, viewingProfileChange.departmentName]
-                    .filter(Boolean)
-                    .join(" • ") || viewingProfileChange.email}
-                </span>
-              </div>
-              <span className="policy-badge is-active">{viewingProfileChange.section}</span>
-            </div>
-            <div>
-              <p className="hint" style={{ margin: "0 0 0.25rem" }}>
-                Submitted on
-              </p>
-              <span>{formatSlashDate(viewingProfileChange.createdAt)}</span>
-            </div>
-            <div>
-              <p className="hint" style={{ margin: "0 0 0.25rem" }}>
-                Requested Updates
-              </p>
-              <pre
-                style={{
-                  background: "var(--bg-surface-subtle, #f8fafc)",
-                  padding: "0.85rem",
-                  borderRadius: "8px",
-                  fontSize: "0.85rem",
-                  lineHeight: "1.5",
-                  overflowX: "auto",
-                  border: "1px solid var(--border-color, #e2e8f0)",
-                }}
-              >
-                {JSON.stringify(viewingProfileChange.payload, null, 2)}
-              </pre>
-            </div>
-            <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => void decideProfileChange(viewingProfileChange, "rejected")}
-                disabled={Boolean(decidingProfileChangeId)}
-              >
-                Reject request
-              </Button>
-            </div>
+      <ConfirmDialog
+        open={Boolean(rejectingProfileChange)}
+        title="Reject Profile Change Request?"
+        description={
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            <p style={{ margin: 0 }}>
+              {rejectingProfileChange
+                ? `Are you sure you want to reject the profile change request for ${rejectingProfileChange.name}?`
+                : "The employee will be notified that the profile change was rejected."}
+            </p>
+            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+              <span className="profile-review-label">Reason for rejection (optional)</span>
+              <textarea
+                rows={3}
+                value={profileChangeRejectReason}
+                maxLength={500}
+                placeholder="e.g. Incomplete address, invalid contact details..."
+                onChange={(event) => setProfileChangeRejectReason(event.target.value)}
+                className="profile-review-textarea"
+              />
+            </label>
           </div>
-        </FormModal>
+        }
+        confirmLabel="Reject request"
+        danger
+        busy={Boolean(
+          rejectingProfileChange && decidingProfileChangeId === rejectingProfileChange.id,
+        )}
+        onClose={() => {
+          if (!decidingProfileChangeId) {
+            setRejectingProfileChange(null);
+            setProfileChangeRejectReason("");
+          }
+        }}
+        onConfirm={() => {
+          if (rejectingProfileChange) {
+            void decideProfileChange(
+              rejectingProfileChange,
+              "rejected",
+              profileChangeRejectReason.trim() || undefined,
+            );
+          }
+        }}
+      />
+      {viewingProfileChange ? (
+        <ProfileChangeReviewModal
+          open={Boolean(viewingProfileChange)}
+          request={viewingProfileChange}
+          deciding={decidingProfileChangeId === viewingProfileChange.id}
+          onClose={() => setViewingProfileChange(null)}
+          onApprove={() => void decideProfileChange(viewingProfileChange, "approved")}
+          onReject={(reason) => void decideProfileChange(viewingProfileChange, "rejected", reason)}
+        />
       ) : null}
     </div>
   );
