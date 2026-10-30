@@ -457,6 +457,19 @@ export default function OrgAttendancePage({
                   }}
                 />
               </label>
+              {dateRangeDraft.from || dateRangeDraft.to ? (
+                <button
+                  type="button"
+                  className="att-range-reset-btn"
+                  onClick={() => {
+                    setDateRangeDraft({ from: "", to: "" });
+                    setFilters((current) => ({ ...current, from: "", to: "" }));
+                  }}
+                  title="Reset date range"
+                >
+                  Reset
+                </button>
+              ) : null}
               <label className="la-field">
                 <span className="sr-only">Status</span>
                 <select

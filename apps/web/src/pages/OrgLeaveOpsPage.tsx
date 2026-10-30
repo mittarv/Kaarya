@@ -29,6 +29,7 @@ import type {
   LeaveRequest,
   LeaveType,
   PendingDocumentVerification,
+  PendingProfileChangeRequest,
   PeopleDirectory,
 } from "../lib/types";
 import Button from "../ui/Button";
@@ -333,6 +334,217 @@ function PendingVerificationsTable({
   );
 }
 
+function formatChangePayload(payload: Record<string, unknown> | null): string {
+  if (!payload || typeof payload !== "object") return "Profile update";
+  const parts: string[] = [];
+  if (payload.phone) parts.push(`Phone: ${String(payload.phone)}`);
+  if (payload.addressLine1 || payload.city) {
+    const addr = [payload.addressLine1, payload.city, payload.state, payload.postalCode]
+      .filter(Boolean)
+      .join(", ");
+    if (addr) parts.push(`Address: ${addr}`);
+  }
+  if (payload.permanentAddressLine1 || payload.permanentCity) {
+    const perm = [
+      payload.permanentAddressLine1,
+      payload.permanentCity,
+      payload.permanentState,
+      payload.permanentPostalCode,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    if (perm) parts.push(`Permanent: ${perm}`);
+  }
+  if (payload.taxIdentifier) parts.push(`Tax ID: ${String(payload.taxIdentifier)}`);
+  if (!parts.length) {
+    const keys = Object.keys(payload);
+    return keys.length ? `${keys.join(", ")} updated` : "Profile update";
+  }
+  return parts.join(" • ");
+}
+
+function PendingProfileChangesTable({
+  rows,
+  query,
+  page,
+  decidingId,
+  onQueryChange,
+  onPageChange,
+  onView,
+  onApprove,
+  onReject,
+}: {
+  rows: PendingProfileChangeRequest[];
+  query: string;
+  page: number;
+  decidingId: string | null;
+  onQueryChange: (value: string) => void;
+  onPageChange: (page: number) => void;
+  onView: (row: PendingProfileChangeRequest) => void;
+  onApprove: (row: PendingProfileChangeRequest) => void;
+  onReject: (row: PendingProfileChangeRequest) => void;
+}) {
+  const pageSize = 10;
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return rows;
+    return rows.filter((row) => {
+      const haystack =
+        `${row.name} ${row.email ?? ""} ${row.employeeNumber ?? ""} ${row.departmentName ?? ""} ${row.section}`.toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [query, rows]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageSafe = Math.min(page, pageCount);
+  const start = (pageSafe - 1) * pageSize;
+  const visible = filtered.slice(start, start + pageSize);
+
+  if (!rows.length) {
+    return (
+      <div className="la-empty-state">
+        <strong className="la-empty-title">All caught up!</strong>
+        <p className="la-empty-message">
+          No employee profile data change requests are waiting for approval.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="la-filterbar">
+        <div className="la-search-wrap">
+          <Search size={18} className="la-search-icon" aria-hidden />
+          <input
+            type="text"
+            value={query}
+            placeholder="Search by employee, department, or section..."
+            aria-label="Search pending profile changes"
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+        </div>
+      </div>
+      {visible.length ? (
+        <div className="data-table-wrap">
+          <table className="data-table la-table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Section</th>
+                <th>Requested Changes</th>
+                <th>Submitted</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((row) => {
+                const busy = decidingId === row.id;
+                const sectionLabel =
+                  row.section === "personal"
+                    ? "Personal Details"
+                    : row.section === "statutory"
+                      ? "Statutory / Tax"
+                      : row.section === "identity"
+                        ? "Identity Details"
+                        : row.section;
+                return (
+                  <tr key={row.id}>
+                    <td>
+                      <div className="la-employee-cell">
+                        <strong className="la-employee-name">{row.name}</strong>
+                        <span className="la-employee-dept">
+                          {[row.employeeNumber, row.departmentName].filter(Boolean).join(" • ") ||
+                            row.email}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="policy-badge is-active">{sectionLabel}</span>
+                    </td>
+                    <td style={{ maxWidth: "24rem" }}>
+                      <span className="text-sm" title={JSON.stringify(row.payload, null, 2)}>
+                        {formatChangePayload(row.payload)}
+                      </span>
+                    </td>
+                    <td className="la-approval-date">{formatSlashDate(row.createdAt)}</td>
+                    <td>
+                      <span className="policy-badge">{row.status}</span>
+                    </td>
+                    <td>
+                      <div className="la-action-buttons">
+                        <button
+                          type="button"
+                          className="la-view-link view-action"
+                          onClick={() => onView(row)}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          className="la-action-btn is-approve"
+                          aria-label={`Approve profile change for ${row.name}`}
+                          disabled={busy}
+                          onClick={() => onApprove(row)}
+                        >
+                          <Check size={18} strokeWidth={2.5} />
+                        </button>
+                        <button
+                          type="button"
+                          className="la-action-btn is-reject"
+                          aria-label={`Reject profile change for ${row.name}`}
+                          disabled={busy}
+                          onClick={() => onReject(row)}
+                        >
+                          <X size={18} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="la-empty-state">
+          <p className="la-empty-message">No profile changes match your search.</p>
+        </div>
+      )}
+      <footer className="la-table-foot">
+        <span>
+          {filtered.length
+            ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length}`
+            : "Showing 0–0 of 0"}
+        </span>
+        <div className="la-pager">
+          <button
+            type="button"
+            className="la-page-btn"
+            aria-label="Previous page"
+            disabled={pageSafe <= 1}
+            onClick={() => onPageChange(pageSafe - 1)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <button type="button" className="la-page-btn is-active" aria-label={`Page ${pageSafe}`}>
+            {pageSafe}
+          </button>
+          <button
+            type="button"
+            className="la-page-btn"
+            aria-label="Next page"
+            disabled={pageSafe >= pageCount}
+            onClick={() => onPageChange(pageSafe + 1)}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </footer>
+    </>
+  );
+}
+
 export default function OrgLeaveOpsPage({
   permissions,
   mode = "leave",
@@ -364,8 +576,13 @@ export default function OrgLeaveOpsPage({
   const canApproveLeave = leaveEnabled && permissions.includes("leave.approve");
   const canApproveAttendance = attendanceEnabled && permissions.includes("attendance.approve");
   const canReviewDocuments = employeesEnabled && permissions.includes("documents.verify");
+  const canReviewProfileChanges =
+    employeesEnabled &&
+    (permissions.includes("people.edit") ||
+      permissions.includes("people.manage") ||
+      permissions.includes("people.view"));
   const canApprove = canApproveLeave || canApproveAttendance;
-  const canOpenApprovalQueue = canApprove || canReviewDocuments;
+  const canOpenApprovalQueue = canApprove || canReviewDocuments || canReviewProfileChanges;
   const showApprovals = mode === "approvals" || mode === "inbox";
   const showLeave = mode === "leave" || mode === "request";
   const showRequests = mode === "leave" || mode === "requests";
@@ -419,14 +636,16 @@ export default function OrgLeaveOpsPage({
     }>
   >([]);
   const [approvalPane, setApprovalPane] = useState<
-    "leave" | "regularization" | "comp-off" | "exit" | "documents"
+    "leave" | "regularization" | "comp-off" | "exit" | "documents" | "profile-changes"
   >(() => {
     const pane = searchParams.get("pane");
     if (pane === "documents" && canReviewDocuments) return "documents";
     if (pane === "comp-off" && canApproveLeave) return "comp-off";
+    if (pane === "profile-changes" && canReviewProfileChanges) return "profile-changes";
     if (canApproveLeave) return "leave";
     if (canApproveAttendance) return "regularization";
     if (canReviewDocuments) return "documents";
+    if (canReviewProfileChanges) return "profile-changes";
     if (canReviewExit) return "exit";
     return "leave";
   });
@@ -444,6 +663,13 @@ export default function OrgLeaveOpsPage({
     null,
   );
   const [documentRejectReason, setDocumentRejectReason] = useState("");
+  const [pendingProfileChanges, setPendingProfileChanges] = useState<PendingProfileChangeRequest[]>(
+    [],
+  );
+  const [profileChangeQuery, setProfileChangeQuery] = useState("");
+  const [viewingProfileChange, setViewingProfileChange] =
+    useState<PendingProfileChangeRequest | null>(null);
+  const [decidingProfileChangeId, setDecidingProfileChangeId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!showApprovals || !canReviewExit) return;
@@ -538,6 +764,7 @@ export default function OrgLeaveOpsPage({
                 regularizations: AttendanceRegularization[];
                 compOff?: CompOffRequest[];
                 documents?: PendingDocumentVerification[];
+                profileChanges?: PendingProfileChangeRequest[];
               };
             }>("/api/org/approvals/pending")
           : Promise.resolve({
@@ -547,6 +774,7 @@ export default function OrgLeaveOpsPage({
                 regularizations: [] as AttendanceRegularization[],
                 compOff: [] as CompOffRequest[],
                 documents: [] as PendingDocumentVerification[],
+                profileChanges: [] as PendingProfileChangeRequest[],
               },
             }),
         canAdjust || canApprove
@@ -573,12 +801,14 @@ export default function OrgLeaveOpsPage({
     setPendingRegs(pendingCombined.data.regularizations);
     setPendingCompOffCount(pendingCombined.data.compOff?.length ?? 0);
     setPendingDocuments(pendingCombined.data.documents ?? []);
+    setPendingProfileChanges(pendingCombined.data.profileChanges ?? []);
     if (optionsBody.data) setDirectory(optionsBody.data);
     setTeamRequests(teamBody.data);
   }, [
     canApprove,
     canApproveLeave,
     canOpenApprovalQueue,
+    canReviewProfileChanges,
     canAdjust,
     canViewTeam,
     historyFilters,
@@ -586,6 +816,27 @@ export default function OrgLeaveOpsPage({
     needsOwnLeave,
     teamMonth,
   ]);
+
+  const decideProfileChange = async (
+    row: PendingProfileChangeRequest,
+    decision: "approved" | "rejected",
+  ) => {
+    setDecidingProfileChangeId(row.id);
+    try {
+      const targetId = row.userId || row.membershipId;
+      await api(`/api/org/employees/${targetId}/profile-changes/${row.id}/decision`, {
+        method: "POST",
+        body: JSON.stringify({ decision }),
+      });
+      showSuccess(`Profile change request ${decision}.`);
+      setPendingProfileChanges((prev) => prev.filter((p) => p.id !== row.id));
+      if (viewingProfileChange?.id === row.id) setViewingProfileChange(null);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : `Could not ${decision} request.`);
+    } finally {
+      setDecidingProfileChangeId(null);
+    }
+  };
 
   useEffect(() => {
     void load()
@@ -1334,6 +1585,20 @@ export default function OrgLeaveOpsPage({
                 Pending verifications({pendingDocuments.length})
               </button>
             ) : null}
+            {canReviewProfileChanges ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={approvalPane === "profile-changes"}
+                className={`people-tab-pill${approvalPane === "profile-changes" ? " is-active" : ""}`}
+                onClick={() => {
+                  setApprovalPane("profile-changes");
+                  setApprovalPage(1);
+                }}
+              >
+                Profile Changes({pendingProfileChanges.length})
+              </button>
+            ) : null}
             {/* Attendance regularization is not in use yet.
             {canApproveAttendance ? (
               <button
@@ -1406,6 +1671,21 @@ export default function OrgLeaveOpsPage({
                 setRejectingDocument(row);
                 setDocumentRejectReason("");
               }}
+            />
+          ) : approvalPane === "profile-changes" ? (
+            <PendingProfileChangesTable
+              rows={pendingProfileChanges}
+              query={profileChangeQuery}
+              page={approvalPage}
+              decidingId={decidingProfileChangeId}
+              onQueryChange={(value) => {
+                setProfileChangeQuery(value);
+                setApprovalPage(1);
+              }}
+              onPageChange={setApprovalPage}
+              onView={(row) => setViewingProfileChange(row)}
+              onApprove={(row) => void decideProfileChange(row, "approved")}
+              onReject={(row) => void decideProfileChange(row, "rejected")}
             />
           ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
             <>
@@ -2969,6 +3249,67 @@ export default function OrgLeaveOpsPage({
         onClose={() => setCsvOpen(false)}
         onDownload={(fileName) => void exportCsv(fileName)}
       />
+      {viewingProfileChange ? (
+        <FormModal
+          open
+          title={`Profile change request: ${viewingProfileChange.name}`}
+          submitLabel="Approve change"
+          busy={decidingProfileChangeId === viewingProfileChange.id}
+          onClose={() => setViewingProfileChange(null)}
+          onSubmit={() => void decideProfileChange(viewingProfileChange, "approved")}
+        >
+          <div style={{ display: "grid", gap: "1rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <p className="hint" style={{ margin: 0 }}>
+                  Employee
+                </p>
+                <strong>{viewingProfileChange.name}</strong>
+                <span className="muted" style={{ display: "block", fontSize: "0.85rem" }}>
+                  {[viewingProfileChange.employeeNumber, viewingProfileChange.departmentName]
+                    .filter(Boolean)
+                    .join(" • ") || viewingProfileChange.email}
+                </span>
+              </div>
+              <span className="policy-badge is-active">{viewingProfileChange.section}</span>
+            </div>
+            <div>
+              <p className="hint" style={{ margin: "0 0 0.25rem" }}>
+                Submitted on
+              </p>
+              <span>{formatSlashDate(viewingProfileChange.createdAt)}</span>
+            </div>
+            <div>
+              <p className="hint" style={{ margin: "0 0 0.25rem" }}>
+                Requested Updates
+              </p>
+              <pre
+                style={{
+                  background: "var(--bg-surface-subtle, #f8fafc)",
+                  padding: "0.85rem",
+                  borderRadius: "8px",
+                  fontSize: "0.85rem",
+                  lineHeight: "1.5",
+                  overflowX: "auto",
+                  border: "1px solid var(--border-color, #e2e8f0)",
+                }}
+              >
+                {JSON.stringify(viewingProfileChange.payload, null, 2)}
+              </pre>
+            </div>
+            <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => void decideProfileChange(viewingProfileChange, "rejected")}
+                disabled={Boolean(decidingProfileChangeId)}
+              >
+                Reject request
+              </Button>
+            </div>
+          </div>
+        </FormModal>
+      ) : null}
     </div>
   );
 }

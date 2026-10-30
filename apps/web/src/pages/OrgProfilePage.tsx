@@ -814,13 +814,8 @@ export default function OrgProfilePage({
           </div>
           <div className="employee-hero-actions">
             {remainingCount > 0 ? (
-              <Button type="button" variant="ghost" onClick={goToIncomplete}>
+              <Button type="button" onClick={goToIncomplete}>
                 Complete profile
-              </Button>
-            ) : null}
-            {canEditActive && !editing ? (
-              <Button type="button" onClick={startEdit}>
-                Edit
               </Button>
             ) : null}
           </div>
