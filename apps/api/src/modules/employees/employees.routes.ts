@@ -78,9 +78,11 @@ import { prisma, Prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
   requireAnyPermission,
+  requireOrgMember,
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { notifyUser } from "../notifications/in-app.js";
 import {
@@ -100,6 +102,7 @@ import { emptyProfile, memberInclude, serializeMember } from "./serialize-member
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 
 const employeesRouter = Router();
+employeesRouter.use(requireAuth, requireOrgMember, requireModuleEnabled("employees"));
 
 /** Sensitivity policies to apply, or none when this viewer may see the subject in full. */
 const sensitivityForViewer = (
@@ -115,7 +118,6 @@ const sensitivityForViewer = (
   })
     ? undefined
     : { policies };
-
 employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();

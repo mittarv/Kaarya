@@ -486,20 +486,29 @@ export const syncOrganizationHandbookPolicies = async (
     });
   }
 
-  // Attaching Organization handbook policies requires the Policies product surface.
+  // Attaching Organization handbook policies requires the Policies product surface,
+  // unless explicitly disabled by a superadmin.
   if (uniqueIds.length > 0) {
-    await tx.organizationModule.upsert({
+    const existingKnowledge = await tx.organizationModule.findUnique({
       where: {
         organizationId_moduleId: { organizationId, moduleId: "knowledge" },
       },
-      create: {
-        organizationId,
-        moduleId: "knowledge",
-        enabled: true,
-        employeeAccess: true,
-      },
-      update: { enabled: true },
+      select: { enabled: true },
     });
+    if (!existingKnowledge || existingKnowledge.enabled) {
+      await tx.organizationModule.upsert({
+        where: {
+          organizationId_moduleId: { organizationId, moduleId: "knowledge" },
+        },
+        create: {
+          organizationId,
+          moduleId: "knowledge",
+          enabled: true,
+          employeeAccess: true,
+        },
+        update: { enabled: true },
+      });
+    }
   }
 
   return { ok: true };

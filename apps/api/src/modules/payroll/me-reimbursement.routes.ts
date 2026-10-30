@@ -4,7 +4,13 @@ import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireOrgMember,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import {
   notifyClaimSubmitted,
   notifyClaimWithdrawn,
@@ -27,6 +33,7 @@ import { evaluateClaimLimits, type ClaimStatus } from "./reimbursement-policy.js
 import { serializeReimbursementClaim } from "./serialize-reimbursement.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("payroll"));
 const view = [requireAuth, requirePermission("reimbursement.self.view")] as const;
 const submit = [requireAuth, requirePermission("reimbursement.self.submit")] as const;
 
