@@ -154,14 +154,60 @@ const publicOrg = <T extends { googleClientSecret?: string | null }>(organizatio
 const withCatalog = (
   rows: Array<{ moduleId: string; enabled: boolean; employeeAccess: boolean }>,
 ) => {
-  const enabled = new Map(rows.map((row) => [row.moduleId, row]));
-  return getModuleCatalog()
-    .filter((module) => enabled.get(module.id)?.enabled)
-    .map((module) => ({
-      ...module,
-      employeeAccess: enabled.get(module.id)?.employeeAccess ?? module.employeeDefault,
-      employeeLocked: EMPLOYEE_LOCKED_MODULE_IDS.has(module.id),
-    }));
+  const map = new Map(rows.map((row) => [row.moduleId, row]));
+  const timeLeaveRow = map.get("time_leave");
+  const attendanceRow = map.get("attendance");
+  const leaveRow = map.get("leave");
+
+  const effectiveTimeLeave =
+    timeLeaveRow !== undefined
+      ? timeLeaveRow.enabled && (leaveRow === undefined || leaveRow.enabled)
+      : attendanceRow !== undefined || leaveRow !== undefined
+        ? Boolean(attendanceRow?.enabled || leaveRow?.enabled)
+        : true;
+
+  const baseCatalog = getModuleCatalog()
+    .filter((module) => {
+      if (module.id === "time_leave") {
+        return effectiveTimeLeave;
+      }
+      const entry = map.get(module.id);
+      return entry ? entry.enabled : module.core || module.defaultEnabled;
+    })
+    .map((module) => {
+      const entry = map.get(module.id);
+      return {
+        ...module,
+        employeeAccess: entry ? entry.employeeAccess : module.employeeDefault,
+        employeeLocked: EMPLOYEE_LOCKED_MODULE_IDS.has(module.id),
+      };
+    });
+
+  return [
+    ...baseCatalog,
+    {
+      id: "attendance",
+      name: "Attendance",
+      description: "Attendance tracking, holidays, and work shifts",
+      core: false,
+      defaultEnabled: true,
+      employeeDefault: true,
+      enabled: attendanceRow !== undefined ? attendanceRow.enabled : effectiveTimeLeave,
+      employeeAccess: attendanceRow?.employeeAccess ?? true,
+      employeeLocked: false,
+    },
+    {
+      id: "leave",
+      name: "Leave",
+      description: "Leave types, balances, and requests",
+      core: false,
+      defaultEnabled: true,
+      employeeDefault: true,
+      enabled: leaveRow !== undefined ? leaveRow.enabled : effectiveTimeLeave,
+      employeeAccess: leaveRow?.employeeAccess ?? true,
+      employeeLocked: false,
+    },
+  ];
 };
 
 workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => {

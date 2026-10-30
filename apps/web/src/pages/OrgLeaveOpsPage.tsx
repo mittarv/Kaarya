@@ -340,6 +340,9 @@ export default function OrgLeaveOpsPage({
   onApplyOpenChange,
   onOpenAttendance,
   isEmployed = true,
+  attendanceEnabled = true,
+  leaveEnabled = true,
+  employeesEnabled = true,
 }: {
   permissions: string[];
   mode?:
@@ -348,6 +351,9 @@ export default function OrgLeaveOpsPage({
   onApplyOpenChange?: (open: boolean) => void;
   onOpenAttendance?: () => void;
   isEmployed?: boolean;
+  attendanceEnabled?: boolean;
+  leaveEnabled?: boolean;
+  employeesEnabled?: boolean;
 }) {
   const { orgSlug = "" } = useParams();
   const { showError, showSuccess } = useAppSnackbar();
@@ -355,9 +361,9 @@ export default function OrgLeaveOpsPage({
   const [csvBusy, setCsvBusy] = useState(false);
 
   const canCreate = isEmployed && permissions.includes("leave.create");
-  const canApproveLeave = permissions.includes("leave.approve");
-  const canApproveAttendance = permissions.includes("attendance.approve");
-  const canReviewDocuments = permissions.includes("documents.verify");
+  const canApproveLeave = leaveEnabled && permissions.includes("leave.approve");
+  const canApproveAttendance = attendanceEnabled && permissions.includes("attendance.approve");
+  const canReviewDocuments = employeesEnabled && permissions.includes("documents.verify");
   const canApprove = canApproveLeave || canApproveAttendance;
   const canOpenApprovalQueue = canApprove || canReviewDocuments;
   const showApprovals = mode === "approvals" || mode === "inbox";
@@ -419,6 +425,7 @@ export default function OrgLeaveOpsPage({
     if (pane === "documents" && canReviewDocuments) return "documents";
     if (pane === "comp-off" && canApproveLeave) return "comp-off";
     if (canApproveLeave) return "leave";
+    if (canApproveAttendance) return "regularization";
     if (canReviewDocuments) return "documents";
     if (canReviewExit) return "exit";
     return "leave";

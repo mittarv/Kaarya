@@ -6,9 +6,11 @@ import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
   requireAnyPermission,
+  requireOrgMember,
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
 import * as leaveService from "./leave.service.js";
 import {
@@ -25,6 +27,7 @@ import {
 } from "./leave.validation.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("leave"));
 
 const MAX_REQUEST_LIST_LIMIT = 1000;
 

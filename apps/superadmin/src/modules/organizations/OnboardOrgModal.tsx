@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import type { HrmsModule } from "../../lib/types";
@@ -10,6 +10,7 @@ import { readLogoFile } from "../../lib/org";
 import { type EntityAdmin } from "../admin/utils";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
+import EntityModulesSelector from "./EntityModulesSelector";
 
 const emptyAuth = (): AuthMethodValue => ({
   googleLoginEnabled: false,
@@ -53,6 +54,20 @@ export default function OnboardOrgModal({
     holidayCalendarIds: [] as string[],
     auth: emptyAuth(),
   });
+
+  useEffect(() => {
+    if (modules.length > 0) {
+      setForm((prev) => {
+        if (prev.moduleIds.length === 0) {
+          return {
+            ...prev,
+            moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
+          };
+        }
+        return prev;
+      });
+    }
+  }, [modules]);
 
   const onSubmit = submitHandler(async () => {
     setSaving(true);
@@ -215,6 +230,15 @@ export default function OnboardOrgModal({
             <HolidayCalendarMultiSelect
               selectedIds={form.holidayCalendarIds}
               onChange={(holidayCalendarIds) => setForm({ ...form, holidayCalendarIds })}
+            />
+          </section>
+
+          <section className="onboard-section onboard-section-wide">
+            <EntityModulesSelector
+              modules={modules}
+              selectedIds={form.moduleIds}
+              onChange={(moduleIds) => setForm({ ...form, moduleIds })}
+              disabled={saving}
             />
           </section>
 

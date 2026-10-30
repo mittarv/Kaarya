@@ -5,7 +5,13 @@ import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { companyPolicyObjectKey } from "../../lib/storage/document-keys.js";
-import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireOrgMember,
+  requirePermission,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import {
   parsePolicyUpload,
   type PolicyUploadRequest,
@@ -27,6 +33,7 @@ import { isOrgDefaultMode, POLICY_INHERITANCE } from "./policy-inheritance.js";
 import { remindPolicyAcknowledgement } from "../notifications/events/knowledge.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("knowledge"));
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

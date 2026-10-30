@@ -32,6 +32,7 @@ import {
   isLeadershipPicker,
   rewardsModuleEnabled,
 } from "../lib/rewards-access";
+import { isModuleEnabled } from "../lib/module-access";
 import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
@@ -276,14 +277,25 @@ export default function OrgHomePage() {
   if (section === "announcements" && !canOpenAnnouncements) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "reimbursement" && !hasReimbursementOpsAccess(permissions)) {
-    return <Navigate to={navTo("")} replace />;
-  }
   const payrollOn = payrollModuleEnabled(workspace.modules);
-  if (section === "payroll-runs" && !(payrollOn && hasPayrollAccess(permissions))) {
+  const rewardsOn = rewardsModuleEnabled(workspace.modules);
+  const accessOn = isModuleEnabled(workspace.modules, "access");
+  const attendanceOn = isModuleEnabled(workspace.modules, "attendance");
+  const leaveOn = isModuleEnabled(workspace.modules, "leave");
+  const knowledgeOn = isModuleEnabled(workspace.modules, "knowledge");
+  const employeesOn = isModuleEnabled(workspace.modules, "employees");
+  const timePane = new URLSearchParams(location.search).get("pane");
+
+  if (section === "reimbursement" && (!payrollOn || !hasReimbursementOpsAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "payroll-locks" && !hasPayrollLockAccess(permissions)) {
+  if (section === "my-reimbursement" && !payrollOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "payroll-locks" && (!payrollOn || !hasPayrollLockAccess(permissions))) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "payroll-runs" && (!payrollOn || !hasPayrollAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
   if (
@@ -292,7 +304,33 @@ export default function OrgHomePage() {
   ) {
     return <Navigate to={navTo("")} replace />;
   }
-  const rewardsOn = rewardsModuleEnabled(workspace.modules);
+  if (section === "attendance" && !attendanceOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "my-attendance" && !attendanceOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "my-leave" && !leaveOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "access" && !accessOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "time-leave" && !attendanceOn && !leaveOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "time-leave" && timePane === "holidays" && !attendanceOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "leave" && !leaveOn && !attendanceOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "knowledge" && !knowledgeOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "people" && !employeesOn) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (section === "rewards" && !(rewardsOn && canParticipateInRewards(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -300,9 +338,9 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   const canOpenApprovals =
-    can(permissions, "leave.approve") ||
-    can(permissions, "attendance.approve") ||
-    can(permissions, "documents.verify");
+    (leaveOn && can(permissions, "leave.approve")) ||
+    (attendanceOn && can(permissions, "attendance.approve")) ||
+    (employeesOn && can(permissions, "documents.verify"));
   if (section === "approvals" && !canOpenApprovals) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -358,7 +396,6 @@ export default function OrgHomePage() {
 
   const isHrAdmin =
     workspace.role === "hr" || /hr\s*admin/i.test(workspace.access?.roleDetail?.name ?? "");
-  const timePane = new URLSearchParams(location.search).get("pane");
 
   return (
     <OrgShell
@@ -374,6 +411,7 @@ export default function OrgHomePage() {
       isEmployed={workspace.isEmployed !== false}
       rewardsEnabled={rewardsOn}
       payrollEnabled={payrollOn}
+      modules={workspace.modules}
       orgBase={navTo("")}
       profilePath={
         membership?.accessMode === "organization_superadmin" ? undefined : navTo("profile")
@@ -453,6 +491,8 @@ export default function OrgHomePage() {
           isEmployed={workspace.isEmployed !== false}
           orgSlug={slug}
           isAdmin={workspace.role === "org_admin" || isHrAdmin}
+          leaveEnabled={leaveOn}
+          attendanceEnabled={attendanceOn}
         />
       ) : null}
       {section === "my-leave" ? (
@@ -470,16 +510,16 @@ export default function OrgHomePage() {
       ) : null}
       {section === "time-leave" ? (
         workspace.isEmployed !== false ? (
-          timePane === "holidays" ? (
+          timePane === "holidays" && attendanceOn ? (
             <OrgPoliciesPage permissions={permissions} employeeHolidaysOnly />
-          ) : timePane === "requests" || timePane === "balance" ? (
+          ) : leaveOn && (timePane === "requests" || timePane === "balance" || !attendanceOn) ? (
             <OrgMyLeavePage
               permissions={permissions}
               isEmployed
-              focus={timePane}
+              focus={timePane === "balance" ? "balance" : "requests"}
               onOpenAttendance={() => navigate(navTo("time-leave"))}
             />
-          ) : (
+          ) : attendanceOn ? (
             <OrgMyAttendancePage
               key={timePane === "comp-off" ? "comp-off" : "attendance"}
               permissions={permissions}
@@ -490,7 +530,7 @@ export default function OrgHomePage() {
                   : "attendance"
               }
             />
-          )
+          ) : null
         ) : (
           <OnboardAsEmployee
             onDismiss={() => navigate(navTo(""))}
@@ -503,6 +543,9 @@ export default function OrgHomePage() {
           permissions={permissions}
           mode="approvals"
           isEmployed={workspace.isEmployed !== false}
+          attendanceEnabled={attendanceOn}
+          leaveEnabled={leaveOn}
+          employeesEnabled={employeesOn}
         />
       ) : null}
       {section === "knowledge" ? (
@@ -691,11 +734,15 @@ function LeaveSection({
   isEmployed = true,
   orgSlug,
   isAdmin = false,
+  leaveEnabled = true,
+  attendanceEnabled = true,
 }: {
   permissions: string[];
   isEmployed?: boolean;
   orgSlug: string;
   isAdmin?: boolean;
+  leaveEnabled?: boolean;
+  attendanceEnabled?: boolean;
 }) {
   const effectivePermissions = isAdmin
     ? [
@@ -717,13 +764,14 @@ function LeaveSection({
     : permissions;
   // The tracker lists team requests, which the API only serves with leave.view.
   // Approvers without it decide from the Approvals page.
-  const canTeamLeave = effectivePermissions.includes("leave.view");
-  const canAdjust = effectivePermissions.includes("leave.adjust");
+  const canTeamLeave = leaveEnabled && effectivePermissions.includes("leave.view");
+  const canAttendance = attendanceEnabled && effectivePermissions.includes("attendance.view");
+  const canAdjust = leaveEnabled && effectivePermissions.includes("leave.adjust");
   const canConfigure =
-    effectivePermissions.includes("leave.edit") ||
+    (leaveEnabled && effectivePermissions.includes("leave.edit")) ||
     effectivePermissions.includes("policies.configure") ||
     effectivePermissions.includes("knowledge.configure") ||
-    effectivePermissions.includes("attendance.configure");
+    (attendanceEnabled && effectivePermissions.includes("attendance.configure"));
   const canPersonal = Boolean(isEmployed);
   const canRecordLeave =
     permissions.includes("leave.edit") && permissions.includes("leave.approve");
@@ -736,7 +784,7 @@ function LeaveSection({
     {
       id: "attendance-tracker",
       label: "Attendance Tracker",
-      show: effectivePermissions.includes("attendance.view"),
+      show: canAttendance,
     },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
     { id: "configuration", label: "Configuration", show: canConfigure },
@@ -747,8 +795,13 @@ function LeaveSection({
   if (requestedTab === "payroll-locks" && hasPayrollLockAccess(effectivePermissions)) {
     return <Navigate to={orgPath(orgSlug, "payroll-locks")} replace />;
   }
+  const defaultTab: OpsTab = canTeamLeave
+    ? "leave-tracker"
+    : canAttendance
+      ? "attendance-tracker"
+      : "configuration";
   const tab: OpsTab =
-    visible.find((item) => item.id === requestedTab)?.id ?? visible[0]?.id ?? "leave-tracker";
+    visible.find((item) => item.id === requestedTab)?.id ?? visible[0]?.id ?? defaultTab;
   const setTab = (next: OpsTab) =>
     setSearchParams(
       (current) => {

@@ -18,6 +18,7 @@ import { permissionsForMember } from "../../lib/job-role-access.js";
 import { prisma } from "../../lib/prisma.js";
 import { loadOrgSetupSignals } from "../../lib/org-setup-progress.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { ACCESS_MESSAGES, validateAccessConfig } from "./access.validation.js";
 import { ensureOrgModules } from "../payroll/ensure-org-modules.js";
 import {
@@ -28,7 +29,11 @@ import {
 } from "./serialize-access.js";
 
 const accessRouter = Router();
-const accessAdmin = [requireAuth, requirePermission("roles.manage")] as const;
+const accessAdmin = [
+  requireAuth,
+  requirePermission("roles.manage"),
+  requireModuleEnabled("access"),
+] as const;
 
 const notFound = (res: { status: (code: number) => { json: (body: unknown) => void } }) => {
   res.status(404).json({ success: false, message: ACCESS_MESSAGES.notFound });
@@ -36,24 +41,6 @@ const notFound = (res: { status: (code: number) => { json: (body: unknown) => vo
 
 const enabledProductModuleIds = async (organizationId: string) => {
   await ensureOrgModules(prisma, organizationId);
-  // Entities with Organization handbook policies attached need the Policies surface.
-  const handbookAttached = await prisma.organizationHandbookPolicy.count({
-    where: { organizationId },
-  });
-  if (handbookAttached > 0) {
-    await prisma.organizationModule.upsert({
-      where: {
-        organizationId_moduleId: { organizationId, moduleId: "knowledge" },
-      },
-      create: {
-        organizationId,
-        moduleId: "knowledge",
-        enabled: true,
-        employeeAccess: true,
-      },
-      update: { enabled: true },
-    });
-  }
   const rows = await prisma.organizationModule.findMany({
     where: { organizationId, enabled: true },
     select: { moduleId: true },
