@@ -153,8 +153,8 @@ export default function OrgLeaveTrackerPage({
   const [departmentId, setDepartmentId] = useState("");
   const [query, setQuery] = useState("");
   const [tile, setTile] = useState<Tile | null>(null);
-  const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("dates");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("applied");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
@@ -320,7 +320,7 @@ export default function OrgLeaveTrackerPage({
       setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
       setSortColumn(column);
-      setSortDir("asc");
+      setSortDir(column === "applied" || column === "dates" ? "desc" : "asc");
     }
     setPage(1);
   };
@@ -353,7 +353,10 @@ export default function OrgLeaveTrackerPage({
           ? left - right
           : String(left).localeCompare(String(right));
       if (cmp !== 0) return sortDir === "asc" ? cmp : -cmp;
-      return personName(a).localeCompare(personName(b));
+      return (
+        (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
+        personName(a).localeCompare(personName(b))
+      );
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
 
