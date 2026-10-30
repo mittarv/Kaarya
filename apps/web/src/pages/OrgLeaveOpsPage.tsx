@@ -38,10 +38,7 @@ import CompOffTeamPanel from "./CompOffTeamPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import EmployeeDocumentModal from "../ui/EmployeeDocumentModal";
 import FormModal from "../ui/FormModal";
-import {
-  ProfileChangeReviewModal,
-  getProfileChangeSummary,
-} from "../ui/ProfileChangeReviewModal";
+import { ProfileChangeReviewModal, getProfileChangeSummary } from "../ui/ProfileChangeReviewModal";
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 
