@@ -10,6 +10,7 @@ vi.mock("../../lib/prisma.js", () => ({
     leaveRequest: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
       create: vi.fn(),
       updateMany: vi.fn(),
       findFirstOrThrow: vi.fn(),
@@ -28,6 +29,9 @@ vi.mock("../../lib/audit.js", () => ({ writeAuditLog: vi.fn() }));
 vi.mock("../../lib/payroll-lock.js", () => ({
   assertPayrollUnlockedForDates: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("../attendance/attendance-day-engine.js", () => ({
+  recomputeAttendanceRange: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("../attendance/attendance-record.service.js", () => ({
   recomputeAttendanceForLeave: vi.fn().mockResolvedValue(undefined),
 }));
@@ -41,6 +45,7 @@ vi.mock("../notifications/events/leave.js", () => ({
 }));
 
 import { prisma } from "../../lib/prisma.js";
+import { recomputeAttendanceRange } from "../attendance/attendance-day-engine.js";
 import { notifyLeaveAutoApproved, notifyLeaveSubmitted } from "../notifications/events/leave.js";
 import { createRequest, getLeaveSettings, updateLeaveSettings } from "./leave.service.js";
 import { serializeLeaveSettings } from "./serialize-leave.js";
@@ -220,5 +225,107 @@ describe("leave auto-approval in createRequest", () => {
     expect(row.status).toBe("approved");
     expect(notifyLeaveAutoApproved).toHaveBeenCalled();
     expect(notifyLeaveSubmitted).not.toHaveBeenCalled();
+  });
+
+  it("auto-approves request by default when no leaveSettings row exists (null)", async () => {
+    db.leaveSettings.findUnique.mockResolvedValue(null as never);
+    const pendingRow = {
+      id: "req-no-row",
+      organizationId: "org-1",
+      membershipId: "m1",
+      leaveTypeId: "leave-casual",
+      startDate: new Date("2026-11-10"),
+      endDate: new Date("2026-11-10"),
+      dayCount: "1.00",
+      status: "pending",
+      balanceAtSubmit: "12.00",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    db.leaveRequest.create.mockResolvedValue(pendingRow as never);
+    db.leaveRequest.findFirst.mockResolvedValue(pendingRow as never);
+    db.leaveRequest.updateMany.mockResolvedValue({ count: 1 } as never);
+    db.leaveBalanceLedger.create.mockResolvedValue({ id: "ledger-1" } as never);
+
+    const approvedRow = {
+      ...pendingRow,
+      status: "approved",
+      decisionNote: "Auto-approved",
+    };
+    db.leaveRequest.findFirstOrThrow.mockResolvedValue(approvedRow as never);
+
+    const row = await createRequest({
+      organizationId: "org-1",
+      actorMembershipId: "m1",
+      actorUserId: "u1",
+      actorName: "Test User",
+      membershipId: "m1",
+      leaveTypeId: "leave-casual",
+      startDate: "2026-11-10",
+      endDate: "2026-11-10",
+      startHalfDay: null,
+      endHalfDay: null,
+      dayCount: "1.00",
+      reason: "Vacation",
+      allowPastDates: true,
+    });
+
+    expect(row.status).toBe("approved");
+    expect(notifyLeaveAutoApproved).toHaveBeenCalled();
+    expect(notifyLeaveSubmitted).not.toHaveBeenCalled();
+  });
+
+  it("returns approved request if post-processing throws after approval was committed", async () => {
+    db.leaveSettings.findUnique.mockResolvedValue({ autoApproval: true } as never);
+    const pendingRow = {
+      id: "req-err-post",
+      organizationId: "org-1",
+      membershipId: "m1",
+      leaveTypeId: "leave-casual",
+      startDate: new Date("2026-11-10"),
+      endDate: new Date("2026-11-10"),
+      dayCount: "1.00",
+      status: "pending",
+      balanceAtSubmit: "12.00",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    db.leaveRequest.create.mockResolvedValue(pendingRow as never);
+    db.leaveRequest.findFirst.mockResolvedValue(pendingRow as never);
+    db.leaveRequest.updateMany.mockResolvedValue({ count: 1 } as never);
+    db.leaveBalanceLedger.create.mockResolvedValue({ id: "ledger-1" } as never);
+
+    const approvedRow = {
+      ...pendingRow,
+      status: "approved",
+      decisionNote: "Auto-approved",
+    };
+    db.leaveRequest.findFirstOrThrow.mockResolvedValue(approvedRow as never);
+
+    // Mock recomputeAttendanceRange to throw
+    vi.mocked(recomputeAttendanceRange).mockRejectedValueOnce(new Error("Attendance service down"));
+
+    // When approveRequest throws after the transaction commits,
+    // prisma.leaveRequest.findUnique finds the committed approved request
+    db.leaveRequest.findUnique.mockResolvedValue(approvedRow as never);
+
+    const row = await createRequest({
+      organizationId: "org-1",
+      actorMembershipId: "m1",
+      actorUserId: "u1",
+      actorName: "Test User",
+      membershipId: "m1",
+      leaveTypeId: "leave-casual",
+      startDate: "2026-11-10",
+      endDate: "2026-11-10",
+      startHalfDay: null,
+      endHalfDay: null,
+      dayCount: "1.00",
+      reason: "Vacation",
+      allowPastDates: true,
+    });
+
+    expect(row.status).toBe("approved");
+    expect(notifyLeaveAutoApproved).toHaveBeenCalled();
   });
 });
