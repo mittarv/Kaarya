@@ -130,13 +130,59 @@ router.get(
           })()
         : Promise.resolve([]);
 
-    const [leave, regularizations, compOff, documents] = await Promise.all([
+    const profileChangesPromise =
+      employeesOn && (granted.has("people.edit") || granted.has("people.manage"))
+        ? (async () => {
+            const rows = await prisma.profileChangeRequest.findMany({
+              where: { organizationId: req.organizationId!, status: "pending" },
+              orderBy: { createdAt: "desc" },
+              take: 100,
+            });
+            const memberships = await prisma.membership.findMany({
+              where: { id: { in: rows.map((row) => row.membershipId) } },
+              select: {
+                id: true,
+                employeeNumber: true,
+                department: { select: { name: true } },
+                designation: { select: { name: true } },
+                user: { select: { id: true, firstName: true, lastName: true, email: true } },
+              },
+            });
+            const byId = new Map(memberships.map((row) => [row.id, row]));
+            return rows.map((row) => {
+              const member = byId.get(row.membershipId);
+              const name = member
+                ? `${member.user.firstName} ${member.user.lastName}`.trim() || member.user.email
+                : "Employee";
+              return {
+                id: row.id,
+                membershipId: row.membershipId,
+                userId: member?.user.id ?? null,
+                employeeNumber: member?.employeeNumber ?? null,
+                departmentName: member?.department?.name ?? null,
+                designationName: member?.designation?.name ?? null,
+                section: row.section,
+                payload: row.payload,
+                status: row.status,
+                name,
+                email: member?.user.email ?? null,
+                createdAt: row.createdAt.toISOString(),
+              };
+            });
+          })()
+        : Promise.resolve([]);
+
+    const [leave, regularizations, compOff, documents, profileChanges] = await Promise.all([
       leavePromise,
       regPromise,
       compOffPromise,
       documentsPromise,
+      profileChangesPromise,
     ]);
-    res.json({ success: true, data: { leave, regularizations, compOff, documents } });
+    res.json({
+      success: true,
+      data: { leave, regularizations, compOff, documents, profileChanges },
+    });
   }),
 );
 

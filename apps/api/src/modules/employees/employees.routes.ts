@@ -1849,12 +1849,15 @@ employeesRouter.get(
     const rows = await prisma.profileChangeRequest.findMany({
       where: { organizationId: req.organizationId, status: "pending" },
       orderBy: { createdAt: "desc" },
-      take: 20,
+      take: 100,
     });
     const memberships = await prisma.membership.findMany({
       where: { id: { in: rows.map((row) => row.membershipId) } },
       select: {
         id: true,
+        employeeNumber: true,
+        department: { select: { name: true } },
+        designation: { select: { name: true } },
         user: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
@@ -1870,8 +1873,14 @@ employeesRouter.get(
           id: row.id,
           membershipId: row.membershipId,
           userId: member?.user.id ?? null,
+          employeeNumber: member?.employeeNumber ?? null,
+          departmentName: member?.department?.name ?? null,
+          designationName: member?.designation?.name ?? null,
           section: row.section,
+          payload: row.payload,
+          status: row.status,
           name,
+          email: member?.user.email ?? null,
           createdAt: row.createdAt.toISOString(),
         };
       }),
@@ -2412,7 +2421,10 @@ employeesRouter.post(
   async (req: AuthedRequest, res) => {
     const decision = req.body?.decision === "rejected" ? "rejected" : "approved";
     const membership = await prisma.membership.findFirst({
-      where: { organizationId: req.organizationId, userId: String(req.params.id) },
+      where: {
+        organizationId: req.organizationId,
+        OR: [{ userId: String(req.params.id) }, { id: String(req.params.id) }],
+      },
       include: { user: true, profile: true },
     });
     if (!membership) {
