@@ -1,0 +1,924 @@
+import type { Dispatch, SetStateAction } from "react";
+import { formatDmy } from "../lib/dates";
+import { dialCodeForCountry, findCountryOption } from "../lib/country-options";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
+import {
+  BANK_ACCOUNT_TYPE_OPTIONS,
+  IDENTITY_DOCUMENT_OPTIONS,
+  identityExpiryRule,
+  VERIFICATION_STATUS_OPTIONS,
+} from "../lib/profile-display";
+import {
+  PROFILE_INPUT_CLASS,
+  customFieldFormKey,
+  customFieldMaskedKey,
+  type ProfileSectionId,
+} from "../lib/employee-profile-sections";
+import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
+import CountrySelect from "./CountrySelect";
+import { EmployeeProfileField } from "./EmployeeProfileChrome";
+import PhoneDialField from "./PhoneDialField";
+import Select, { GENDER_OPTIONS } from "./Select";
+import SensitiveField, { fieldIsMasked } from "./SensitiveField";
+
+const MARITAL_OPTIONS = [
+  { value: "", label: "Not set" },
+  { value: "single", label: "Single" },
+  { value: "married", label: "Married" },
+  { value: "other", label: "Other" },
+];
+
+const WORK_TYPE_OPTIONS = [
+  { value: "", label: "Select work type" },
+  { value: "onsite", label: "Onsite" },
+  { value: "offsite", label: "Offsite" },
+];
+
+const STATUS_OPTIONS = [
+  { value: "active", label: "Active" },
+  { value: "on_leave", label: "On leave" },
+];
+
+export type ProfileEditor = {
+  editing: boolean;
+  pending: boolean;
+  canAssignLegalEntity: boolean;
+  joiningDateRequired: boolean;
+  isAdmin: boolean;
+  person: PersonRecord;
+  form: Record<string, string>;
+  snapshot: Record<string, string>;
+  options: PeopleOptions | null;
+  masked?: string[];
+  canReveal: boolean;
+  revealEpoch: number;
+  sameAsResidential: boolean;
+  policies: FieldSensitivityPolicy[];
+  revealPath?: string;
+  readOnlyKeys?: string[];
+  onSameAsResidential: (next: boolean) => void;
+  set: (key: string, value: string) => void;
+  setForm: Dispatch<SetStateAction<Record<string, string>>>;
+  revealSensitive: (formKey: string, maskedKey: string, next: string) => void;
+  markRevealed: (maskedKey: string) => void;
+  hideSensitive: (formKey: string, maskedKey: string) => void;
+};
+
+const dateInputValue = (value: string | null | undefined) => {
+  if (!value || value.includes("*")) return value?.includes("*") ? value : "";
+  return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : value;
+};
+
+const readText = (value: string, kind?: "date") => {
+  if (!value.trim()) return "—";
+  if (value.includes("*")) return value;
+  if (kind === "date") return formatDmy(value) || value;
+  return value;
+};
+
+const optionLabel = (options: Array<{ value: string; label: string }>, value: string) => {
+  if (!value) return "—";
+  return options.find((row) => row.value === value)?.label || value;
+};
+
+function ProfileText({
+  editor,
+  label,
+  formKey,
+  required = false,
+  readOnly = false,
+  kind = "text",
+  maskedKey,
+  minLength,
+}: {
+  editor: ProfileEditor;
+  label: string;
+  formKey: string;
+  required?: boolean;
+  readOnly?: boolean;
+  kind?: "text" | "email" | "date";
+  maskedKey?: string;
+  minLength?: number;
+}) {
+  const value = editor.form[formKey] ?? "";
+  const locked = readOnly || Boolean(editor.readOnlyKeys?.includes(formKey));
+  if (maskedKey) {
+    return (
+      <EmployeeProfileField label={label} required={required}>
+        <SensitiveField
+          key={`${maskedKey}-${editor.revealEpoch}`}
+          inset
+          fieldKey={maskedKey}
+          label={label}
+          value={value}
+          masked={fieldIsMasked(editor.masked, maskedKey)}
+          userId={editor.person.id}
+          canReveal={editor.canReveal}
+          revealPath={editor.revealPath}
+          disabled={!editor.editing || locked}
+          onRevealed={(next) =>
+            editor.revealSensitive(
+              formKey,
+              maskedKey,
+              kind === "date" ? dateInputValue(next) || next : next,
+            )
+          }
+          onHidden={() => editor.hideSensitive(formKey, maskedKey)}
+        >
+          {(current, fieldEditable) => (
+            <input
+              className={PROFILE_INPUT_CLASS}
+              type={
+                fieldEditable && kind === "date"
+                  ? "date"
+                  : fieldEditable && kind === "email"
+                    ? "email"
+                    : "text"
+              }
+              value={
+                fieldEditable ? current : readText(current, kind === "date" ? "date" : undefined)
+              }
+              readOnly={!fieldEditable}
+              minLength={fieldEditable ? minLength : undefined}
+              required={required && fieldEditable}
+              aria-label={label}
+              onChange={(event) => editor.set(formKey, event.target.value)}
+            />
+          )}
+        </SensitiveField>
+      </EmployeeProfileField>
+    );
+  }
+
+  const editable = editor.editing && !locked;
+  return (
+    <EmployeeProfileField label={label} required={required}>
+      <input
+        className={PROFILE_INPUT_CLASS}
+        type={
+          editable && kind === "date" ? "date" : editable && kind === "email" ? "email" : "text"
+        }
+        value={editable ? value : readText(value, kind === "date" ? "date" : undefined)}
+        readOnly={!editable}
+        required={required && editable}
+        minLength={editable ? minLength : undefined}
+        aria-label={label}
+        onChange={(event) => editor.set(formKey, event.target.value)}
+      />
+    </EmployeeProfileField>
+  );
+}
+
+function ProfileChoice({
+  editor,
+  label,
+  formKey,
+  options,
+  required = false,
+  readOnly = false,
+  placeholder = "Select",
+  closedLabel,
+}: {
+  editor: ProfileEditor;
+  label: string;
+  formKey: string;
+  options: Array<{ value: string; label: string }>;
+  required?: boolean;
+  readOnly?: boolean;
+  placeholder?: string;
+  closedLabel?: string;
+}) {
+  const value = editor.form[formKey] ?? "";
+  const locked = readOnly || Boolean(editor.readOnlyKeys?.includes(formKey));
+  if (!editor.editing || locked) {
+    return (
+      <EmployeeProfileField label={label} required={required}>
+        <input
+          className={PROFILE_INPUT_CLASS}
+          readOnly
+          value={closedLabel || optionLabel(options, value)}
+          aria-label={label}
+        />
+      </EmployeeProfileField>
+    );
+  }
+  return (
+    <EmployeeProfileField label={label} required={required}>
+      <Select
+        value={value}
+        onChange={(next) => editor.set(formKey, next)}
+        options={options}
+        placeholder={placeholder}
+        required={required}
+        aria-label={label}
+      />
+    </EmployeeProfileField>
+  );
+}
+
+function statusLabel(value: string) {
+  if (value === "active") return "Active";
+  if (value === "on_leave") return "On leave";
+  if (value === "offboarding") return "Offboarding";
+  if (value === "offboarded" || value === "deactivated") return "Offboarded";
+  if (value === "exited") return "Exited";
+  return value || "—";
+}
+
+function JobFields({ editor }: { editor: ProfileEditor }) {
+  const titleOptions = (editor.options?.designations ?? []).filter(
+    (row) =>
+      !editor.form.departmentId ||
+      !row.departmentId ||
+      row.departmentId === editor.form.departmentId,
+  );
+  const selectedTitle = editor.options?.designations.find(
+    (row) => row.id === editor.form.designationId,
+  );
+  if (selectedTitle && !titleOptions.some((row) => row.id === selectedTitle.id)) {
+    titleOptions.unshift(selectedTitle);
+  }
+  const shiftRows = editor.options?.shiftTypes ?? [];
+  const shiftOptions = [
+    { value: "", label: "Not assigned" },
+    ...shiftRows.map((row) => ({
+      value: row.id,
+      label:
+        row.startTime && row.endTime ? `${row.name} (${row.startTime} - ${row.endTime})` : row.name,
+    })),
+  ];
+  if (
+    editor.form.shiftTypeId &&
+    !shiftOptions.some((row) => row.value === editor.form.shiftTypeId) &&
+    editor.person.shiftType
+  ) {
+    const shift = editor.person.shiftType;
+    shiftOptions.push({
+      value: shift.id,
+      label:
+        shift.startTime && shift.endTime
+          ? `${shift.name} (${shift.startTime} - ${shift.endTime})`
+          : shift.name,
+    });
+  }
+  const gradeName =
+    editor.options?.salaryGrades?.find((row) => row.id === editor.form.salaryGradeId)?.name ||
+    editor.person.salaryGrade?.name ||
+    "";
+
+  return (
+    <div className="employee-profile-grid">
+      {editor.pending ? (
+        <>
+          <ProfileText editor={editor} label="First name" formKey="firstName" required />
+          <ProfileText editor={editor} label="Last name" formKey="lastName" />
+        </>
+      ) : null}
+      <ProfileText editor={editor} label="Employee ID" formKey="employeeNumber" required />
+      <ProfileText
+        editor={editor}
+        label="Work email"
+        formKey="email"
+        kind="email"
+        required={editor.pending}
+        readOnly={!editor.pending}
+      />
+      <ProfileChoice
+        editor={editor}
+        label="Job title"
+        formKey="designationId"
+        required={editor.pending && !editor.isAdmin}
+        placeholder={editor.pending ? "Select job type" : "Unassigned"}
+        closedLabel={editor.person.designation?.name || editor.person.roleName || "—"}
+        options={[
+          { value: "", label: editor.pending ? "Select job type" : "Unassigned" },
+          ...titleOptions.map((row) => ({
+            value: row.id,
+            label: row.department?.name ? `${row.name} · ${row.department.name}` : row.name,
+          })),
+        ]}
+      />
+      <ProfileChoice
+        editor={editor}
+        label="Department"
+        formKey="departmentId"
+        required={editor.pending}
+        placeholder={editor.pending ? "Select department" : "Unassigned"}
+        closedLabel={editor.person.department?.name || "—"}
+        options={[
+          { value: "", label: editor.pending ? "Select department" : "Unassigned" },
+          ...(editor.options?.departments ?? []).map((row) => ({ value: row.id, label: row.name })),
+        ]}
+      />
+      {editor.pending ? null : (
+        <>
+          <EmployeeProfileField label="Level / Grade">
+            <SensitiveField
+              key={`salaryGrade-${editor.revealEpoch}`}
+              inset
+              fieldKey="salaryGrade"
+              label="Level / Grade"
+              value={gradeName}
+              masked={fieldIsMasked(editor.masked, "salaryGrade")}
+              userId={editor.person.id}
+              canReveal={editor.canReveal}
+              revealPath={editor.revealPath}
+              disabled={!editor.editing}
+              onRevealed={(_value, extra) => {
+                editor.markRevealed("salaryGrade");
+                if (extra?.salaryGradeId) editor.set("salaryGradeId", extra.salaryGradeId);
+              }}
+              onHidden={() => editor.hideSensitive("salaryGradeId", "salaryGrade")}
+            >
+              {(current, fieldEditable) =>
+                fieldEditable ? (
+                  <Select
+                    value={editor.form.salaryGradeId ?? ""}
+                    onChange={(next) => editor.set("salaryGradeId", next)}
+                    placeholder="Unassigned"
+                    aria-label="Level / Grade"
+                    options={[
+                      { value: "", label: "Unassigned" },
+                      ...(editor.options?.salaryGrades ?? []).map((row) => ({
+                        value: row.id,
+                        label: row.code ? `${row.name} (${row.code})` : row.name,
+                      })),
+                    ]}
+                  />
+                ) : (
+                  <input
+                    className={PROFILE_INPUT_CLASS}
+                    readOnly
+                    value={readText(current)}
+                    aria-label="Level / Grade"
+                  />
+                )
+              }
+            </SensitiveField>
+          </EmployeeProfileField>
+          <ProfileChoice
+            editor={editor}
+            label="Shift"
+            formKey="shiftTypeId"
+            placeholder="Not assigned"
+            options={shiftOptions}
+          />
+          {editor.canAssignLegalEntity ? (
+            <ProfileChoice
+              editor={editor}
+              label="Legal entity"
+              formKey="legalEntityId"
+              placeholder="Not assigned"
+              closedLabel={
+                editor.person.currentLegalEntity?.legalEntity.name ||
+                editor.person.company?.name ||
+                "—"
+              }
+              options={[
+                { value: "", label: "Not assigned" },
+                ...(editor.options?.legalEntities ?? []).map((row) => ({
+                  value: row.id,
+                  label: `${row.name} (${row.country})`,
+                })),
+              ]}
+            />
+          ) : (
+            <EmployeeProfileField label="Legal entity">
+              <input
+                className={PROFILE_INPUT_CLASS}
+                readOnly
+                value={readText(
+                  editor.person.currentLegalEntity?.legalEntity.name ||
+                    editor.person.company?.name ||
+                    "",
+                )}
+                aria-label="Legal entity"
+              />
+            </EmployeeProfileField>
+          )}
+          <ProfileChoice
+            editor={editor}
+            label="Employment type"
+            formKey="employmentType"
+            placeholder="Not set"
+            closedLabel={
+              editor.person.employmentType &&
+              !["user", "employee"].includes(editor.person.employmentType.trim().toLowerCase())
+                ? editor.person.employmentType
+                : "—"
+            }
+            options={[
+              { value: "", label: "Not set" },
+              ...(editor.options?.employeeTypes
+                ?.filter((row) => {
+                  const lower = row.name.trim().toLowerCase();
+                  return lower !== "user" && lower !== "employee";
+                })
+                .map((row) => ({ value: row.name, label: row.name })) ?? []),
+            ]}
+          />
+          {["active", "on_leave"].includes(editor.form.employmentStatus ?? "") ? (
+            <ProfileChoice
+              editor={editor}
+              label="Status"
+              formKey="employmentStatus"
+              options={STATUS_OPTIONS}
+            />
+          ) : (
+            <EmployeeProfileField label="Status">
+              <input
+                className={PROFILE_INPUT_CLASS}
+                readOnly
+                value={statusLabel(editor.form.employmentStatus ?? "")}
+                aria-label="Status"
+              />
+            </EmployeeProfileField>
+          )}
+          <ProfileText
+            editor={editor}
+            label="Joining date"
+            formKey="joinedOn"
+            kind="date"
+            required={editor.joiningDateRequired}
+          />
+          <ProfileChoice
+            editor={editor}
+            label="Reporting manager"
+            formKey="reportsToMembershipId"
+            placeholder="No manager"
+            closedLabel={editor.person.reportsTo?.name || "—"}
+            options={[
+              { value: "", label: "No manager" },
+              ...(editor.options?.managers ?? [])
+                .filter((row) => row.userId !== editor.person.id)
+                .map((row) => ({
+                  value: row.membershipId,
+                  label: row.employeeNumber ? `${row.name} · ${row.employeeNumber}` : row.name,
+                })),
+              ...(editor.snapshot.reportsToMembershipId &&
+              editor.person.reportsTo &&
+              !editor.options?.managers?.some(
+                (row) => row.membershipId === editor.snapshot.reportsToMembershipId,
+              )
+                ? [
+                    {
+                      value: editor.snapshot.reportsToMembershipId,
+                      label: editor.person.reportsTo.name,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          <ProfileText editor={editor} label="Work location" formKey="primaryWorkLocation" />
+          <ProfileChoice
+            editor={editor}
+            label="Work type"
+            formKey="workType"
+            placeholder="Select work type"
+            options={WORK_TYPE_OPTIONS}
+          />
+          <ProfileText
+            editor={editor}
+            label="Secondary work location"
+            formKey="secondaryWorkLocation"
+          />
+          {editor.person.lastWorkingDay ? (
+            <EmployeeProfileField label="Last working day">
+              <input
+                className={PROFILE_INPUT_CLASS}
+                readOnly
+                value={formatDmy(editor.person.lastWorkingDay)}
+                aria-label="Last working day"
+              />
+            </EmployeeProfileField>
+          ) : null}
+          {editor.person.offboardNote ? (
+            <EmployeeProfileField label="Offboard note">
+              <input
+                className={PROFILE_INPUT_CLASS}
+                readOnly
+                value={editor.person.offboardNote}
+                aria-label="Offboard note"
+              />
+            </EmployeeProfileField>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+function PersonalFields({ editor }: { editor: ProfileEditor }) {
+  const countries = useCountryCatalog();
+  const countryName = (code: string) => findCountryOption(countries, code)?.name || code;
+  const permanentLocked = editor.sameAsResidential;
+  return (
+    <>
+      <div className="employee-profile-grid">
+        <ProfileText editor={editor} label="First name" formKey="firstName" required />
+        <ProfileText editor={editor} label="Last name" formKey="lastName" />
+        <EmployeeProfileField label="Phone">
+          <SensitiveField
+            key={`phone-${editor.revealEpoch}`}
+            inset
+            fieldKey="phone"
+            label="Phone"
+            value={editor.form.phone ?? ""}
+            masked={fieldIsMasked(editor.masked, "phone")}
+            userId={editor.person.id}
+            canReveal={editor.canReveal}
+            revealPath={editor.revealPath}
+            disabled={!editor.editing}
+            onRevealed={(next) => editor.revealSensitive("phone", "phone", next)}
+            onHidden={() => editor.hideSensitive("phone", "phone")}
+          >
+            {(current, fieldEditable) =>
+              fieldEditable ? (
+                <PhoneDialField
+                  value={current}
+                  onChange={(next) => editor.set("phone", next)}
+                  suggestedDial={dialCodeForCountry(countries, editor.form.country)}
+                  aria-label="Phone"
+                />
+              ) : (
+                <input
+                  className={PROFILE_INPUT_CLASS}
+                  readOnly
+                  value={readText(current)}
+                  aria-label="Phone"
+                />
+              )
+            }
+          </SensitiveField>
+        </EmployeeProfileField>
+        <ProfileText editor={editor} label="Preferred name" formKey="preferredName" />
+        <ProfileText
+          editor={editor}
+          label="Date of birth"
+          formKey="dateOfBirth"
+          kind="date"
+          maskedKey="profile.dateOfBirth"
+        />
+        <ProfileChoice
+          editor={editor}
+          label="Gender"
+          formKey="gender"
+          placeholder="Not set"
+          options={[{ value: "", label: "Not set" }, ...GENDER_OPTIONS.filter((row) => row.value)]}
+        />
+        <ProfileText editor={editor} label="Nationality" formKey="nationality" />
+        <ProfileChoice
+          editor={editor}
+          label="Marital status"
+          formKey="maritalStatus"
+          placeholder="Not set"
+          options={MARITAL_OPTIONS}
+        />
+        <ProfileText
+          editor={editor}
+          label="Personal email"
+          formKey="personalEmail"
+          kind="email"
+          maskedKey="profile.personalEmail"
+        />
+        <ProfileText editor={editor} label="Blood group" formKey="bloodGroup" />
+        <ProfileText
+          editor={editor}
+          label="Alternate phone"
+          formKey="alternatePhone"
+          maskedKey="profile.alternatePhone"
+        />
+      </div>
+      <div className="employee-profile-subhead">
+        <h3>Residential Address</h3>
+      </div>
+      <div className="employee-profile-grid">
+        <ProfileText
+          editor={editor}
+          label="Address line 1"
+          formKey="addressLine1"
+          maskedKey="profile.addressLine1"
+        />
+        <ProfileText
+          editor={editor}
+          label="Address line 2"
+          formKey="addressLine2"
+          maskedKey="profile.addressLine2"
+        />
+        <ProfileText editor={editor} label="City" formKey="city" maskedKey="profile.city" />
+        <ProfileText editor={editor} label="State" formKey="state" maskedKey="profile.state" />
+        <ProfileText
+          editor={editor}
+          label="Postal code"
+          formKey="postalCode"
+          maskedKey="profile.postalCode"
+        />
+        {editor.editing ? (
+          <EmployeeProfileField label="Country">
+            <CountrySelect
+              value={editor.form.country ?? ""}
+              onChange={(next) => editor.set("country", next)}
+            />
+          </EmployeeProfileField>
+        ) : (
+          <EmployeeProfileField label="Country">
+            <input
+              className={PROFILE_INPUT_CLASS}
+              readOnly
+              value={readText(countryName(editor.form.country ?? ""))}
+              aria-label="Country"
+            />
+          </EmployeeProfileField>
+        )}
+      </div>
+      <div className="employee-profile-subhead">
+        <h3>Permanent Address</h3>
+        <label className="address-same-as">
+          <input
+            type="checkbox"
+            checked={editor.sameAsResidential}
+            disabled={!editor.editing}
+            onChange={(event) => editor.onSameAsResidential(event.target.checked)}
+          />
+          Same as residential address
+        </label>
+      </div>
+      <div className="employee-profile-grid">
+        {(
+          [
+            ["Permanent address line 1", "permanentAddressLine1"],
+            ["Permanent address line 2", "permanentAddressLine2"],
+            ["Permanent city", "permanentCity"],
+            ["Permanent state", "permanentState"],
+            ["Permanent postal code", "permanentPostalCode"],
+          ] as const
+        ).map(([label, key]) => (
+          <ProfileText
+            key={key}
+            editor={editor}
+            label={label}
+            formKey={key}
+            readOnly={permanentLocked}
+          />
+        ))}
+        {editor.editing && !permanentLocked ? (
+          <EmployeeProfileField label="Permanent country">
+            <CountrySelect
+              value={editor.form.permanentCountry ?? ""}
+              onChange={(next) => editor.set("permanentCountry", next)}
+            />
+          </EmployeeProfileField>
+        ) : (
+          <EmployeeProfileField label="Permanent country">
+            <input
+              className={PROFILE_INPUT_CLASS}
+              readOnly
+              value={readText(countryName(editor.form.permanentCountry ?? ""))}
+              aria-label="Permanent country"
+            />
+          </EmployeeProfileField>
+        )}
+      </div>
+      <div className="employee-profile-subhead">
+        <h3>Emergency Contact</h3>
+      </div>
+      <div className="employee-profile-grid">
+        <ProfileText
+          editor={editor}
+          label="Name"
+          formKey="emergencyContactName"
+          maskedKey="profile.emergencyContactName"
+        />
+        <ProfileText editor={editor} label="Relationship" formKey="emergencyContactRelation" />
+        <ProfileText
+          editor={editor}
+          label="Mobile number"
+          formKey="emergencyContactPhone"
+          maskedKey="profile.emergencyContactPhone"
+        />
+      </div>
+    </>
+  );
+}
+
+function IdentityFields({ editor }: { editor: ProfileEditor }) {
+  const expiry = identityExpiryRule(editor.form.identityDocumentType);
+  return (
+    <>
+      <p className="hint employee-profile-intro">
+        Identity information is sensitive and should only be visible to authorized HR users. Adding
+        or removing an identity file updates these fields from the latest document.
+      </p>
+      <div className="employee-profile-grid">
+        <ProfileChoice
+          editor={editor}
+          label="Document type"
+          formKey="identityDocumentType"
+          placeholder="Select document type"
+          options={IDENTITY_DOCUMENT_OPTIONS}
+        />
+        <ProfileText
+          editor={editor}
+          label="Document number"
+          formKey="governmentId"
+          maskedKey="profile.governmentId"
+        />
+        {editor.editing ? (
+          <EmployeeProfileField label="Issuing country">
+            <CountrySelect
+              value={editor.form.identityIssuingCountry ?? ""}
+              onChange={(next) => editor.set("identityIssuingCountry", next)}
+            />
+          </EmployeeProfileField>
+        ) : (
+          <CountryRead editor={editor} label="Issuing country" formKey="identityIssuingCountry" />
+        )}
+        {expiry === "none" ? (
+          <EmployeeProfileField label="Expiry date">
+            <input className={PROFILE_INPUT_CLASS} readOnly value="—" aria-label="Expiry date" />
+          </EmployeeProfileField>
+        ) : (
+          <ProfileText
+            editor={editor}
+            label="Expiry date"
+            formKey="identityExpiresOn"
+            kind="date"
+          />
+        )}
+        <ProfileChoice
+          editor={editor}
+          label="Verification status"
+          formKey="identityVerificationStatus"
+          placeholder="Select status"
+          options={VERIFICATION_STATUS_OPTIONS}
+        />
+      </div>
+    </>
+  );
+}
+
+function CountryRead({
+  editor,
+  label,
+  formKey,
+}: {
+  editor: ProfileEditor;
+  label: string;
+  formKey: string;
+}) {
+  const countries = useCountryCatalog();
+  const code = editor.form[formKey] ?? "";
+  return (
+    <EmployeeProfileField label={label}>
+      <input
+        className={PROFILE_INPUT_CLASS}
+        readOnly
+        value={readText(findCountryOption(countries, code)?.name || code)}
+        aria-label={label}
+      />
+    </EmployeeProfileField>
+  );
+}
+
+function BankFields({ editor }: { editor: ProfileEditor }) {
+  return (
+    <>
+      <div className="employee-profile-grid">
+        <ProfileText editor={editor} label="Account holder name" formKey="bankAccountHolderName" />
+        <ProfileText editor={editor} label="Bank name" formKey="bankName" />
+        <ProfileText
+          editor={editor}
+          label="Account number"
+          formKey="bankAccountNumber"
+          maskedKey="profile.bankAccountNumber"
+        />
+        <ProfileText
+          editor={editor}
+          label="IFSC / bank code"
+          formKey="bankCode"
+          maskedKey="profile.bankCode"
+        />
+        <ProfileText editor={editor} label="Branch" formKey="bankBranch" />
+        <ProfileChoice
+          editor={editor}
+          label="Account type"
+          formKey="bankAccountType"
+          placeholder="Select"
+          options={BANK_ACCOUNT_TYPE_OPTIONS}
+        />
+        <ProfileChoice
+          editor={editor}
+          label="Verification status"
+          formKey="bankVerificationStatus"
+          placeholder="Select status"
+          options={VERIFICATION_STATUS_OPTIONS}
+        />
+      </div>
+      <div className="employee-profile-subhead">
+        <h3>Social security details</h3>
+      </div>
+      <div className="employee-profile-grid">
+        <ProfileText
+          editor={editor}
+          label="PAN / tax identifier"
+          formKey="taxIdentifier"
+          maskedKey="profile.taxIdentifier"
+          minLength={5}
+        />
+        <ProfileText editor={editor} label="UAN" formKey="uan" maskedKey="profile.uan" />
+        <ProfileText
+          editor={editor}
+          label="PF number"
+          formKey="pfNumber"
+          maskedKey="profile.pfNumber"
+        />
+        <ProfileText
+          editor={editor}
+          label="ESIC number"
+          formKey="esicNumber"
+          maskedKey="profile.esicNumber"
+        />
+      </div>
+    </>
+  );
+}
+
+function CustomFields({ editor }: { editor: ProfileEditor }) {
+  const policyRows = editor.policies.filter((row) => row.custom);
+  const rows = policyRows.length
+    ? policyRows.map((row) => ({
+        formKey: customFieldFormKey(row.key),
+        maskedKey: row.key.startsWith("custom.") ? row.key : `custom.${row.key}`,
+        label: row.label,
+      }))
+    : Object.keys(editor.form)
+        .filter((key) => key.startsWith("custom:"))
+        .map((formKey) => ({
+          formKey,
+          maskedKey: customFieldMaskedKey(formKey),
+          label: formKey.slice("custom:".length),
+        }));
+  if (!rows.length) {
+    return <p className="hint employee-profile-intro">No custom fields are defined.</p>;
+  }
+  return (
+    <div className="employee-profile-grid">
+      {rows.map((row) => (
+        <ProfileText
+          key={row.formKey}
+          editor={editor}
+          label={row.label}
+          formKey={row.formKey}
+          maskedKey={row.maskedKey}
+        />
+      ))}
+    </div>
+  );
+}
+
+export default function EmployeeProfileFields({
+  section,
+  editor,
+}: {
+  section: ProfileSectionId;
+  editor: ProfileEditor;
+}) {
+  if (section === "job") {
+    return <JobFields editor={withDepartmentSync(editor)} />;
+  }
+  if (section === "personal") return <PersonalFields editor={editor} />;
+  if (section === "identity") return <IdentityFields editor={editor} />;
+  if (section === "bank") return <BankFields editor={editor} />;
+  if (section === "custom") return <CustomFields editor={editor} />;
+  return null;
+}
+
+function withDepartmentSync(editor: ProfileEditor): ProfileEditor {
+  return {
+    ...editor,
+    set: (key, value) => {
+      if (key === "departmentId") {
+        const current = editor.options?.designations.find(
+          (row) => row.id === editor.form.designationId,
+        );
+        const keep = !current?.departmentId || current.departmentId === value;
+        editor.setForm((prev) => ({
+          ...prev,
+          departmentId: value,
+          designationId: keep ? prev.designationId : "",
+        }));
+        return;
+      }
+      if (key === "designationId") {
+        const role = editor.options?.designations.find((row) => row.id === value);
+        editor.setForm((prev) => ({
+          ...prev,
+          designationId: value,
+          departmentId: role?.departmentId || prev.departmentId,
+        }));
+        return;
+      }
+      editor.set(key, value);
+    },
+  };
+}

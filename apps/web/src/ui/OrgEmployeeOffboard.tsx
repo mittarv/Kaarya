@@ -1,6 +1,6 @@
 import { FileText, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -54,16 +54,20 @@ const formatExitStatusLabel = (status?: string | null) => {
 export default function OrgEmployeeOffboard({
   person,
   canEdit,
+  canOffboard,
   onChanged,
 }: {
   person: PersonRecord;
   canEdit: boolean;
+  canOffboard: boolean;
   onChanged: (person: PersonRecord) => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const navigate = useNavigate();
   const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmReactivate, setConfirmReactivate] = useState(false);
+  const [confirmOffboard, setConfirmOffboard] = useState(false);
   const [rejoinedOn, setRejoinedOn] = useState("");
   const isDeactivated = person.employmentStatus === DEACTIVATED;
 
@@ -80,11 +84,11 @@ export default function OrgEmployeeOffboard({
   };
 
   useEffect(() => {
-    if (!canEdit || isDeactivated) {
+    if (isDeactivated || (!canEdit && !canOffboard)) {
       return;
     }
     void loadActiveCase();
-  }, [person.membershipId, canEdit, isDeactivated]);
+  }, [person.membershipId, canEdit, canOffboard, isDeactivated]);
 
   const onReactivate = async () => {
     setBusy(true);
@@ -103,11 +107,8 @@ export default function OrgEmployeeOffboard({
     }
   };
 
-  if (!canEdit) {
-    return null;
-  }
-
   if (isDeactivated) {
+    if (!canEdit) return null;
     return (
       <div className="profile-exit-card">
         <div className="profile-exit-card-header">
@@ -189,10 +190,13 @@ export default function OrgEmployeeOffboard({
     );
   }
 
+  if (!canEdit && !canOffboard) return null;
+
   const slug = orgSlugFromUser(readUser()) || "";
   const exitHref = activeExitCase
     ? `${orgPath(slug, "people")}?tab=exit&caseId=${encodeURIComponent(activeExitCase.id)}`
     : `${orgPath(slug, "people")}?tab=exit&action=offboard&membershipId=${encodeURIComponent(person.membershipId)}`;
+  const personName = [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
 
   return (
     <>
@@ -252,25 +256,50 @@ export default function OrgEmployeeOffboard({
             </div>
           </div>
         </div>
-      ) : (
-        <div className="profile-exit-card profile-exit-initial-card">
+      ) : canOffboard ? (
+        <div className="employee-offboard-bar">
           <div>
-            <h3 className="profile-exit-title">Offboard</h3>
+            <h3 className="profile-exit-title">Offboard employee</h3>
             <p className="profile-exit-subtitle">
-              Start offboarding for this employee and track the handover until their last working
+              Start offboarding and track handover, clearance and the employee&apos;s last working
               day.
             </p>
           </div>
-          <Link
-            to={exitHref}
+          <button
+            type="button"
             className="profile-exit-action-btn is-danger"
-            style={{ textDecoration: "none" }}
+            onClick={() => setConfirmOffboard(true)}
           >
-            <UserMinus size={15} />
-            Offboard
-          </Link>
+            <UserMinus size={15} aria-hidden />
+            Offboard employee
+          </button>
+          <ConfirmDialog
+            open={confirmOffboard}
+            title="Offboard employee?"
+            danger
+            confirmLabel="Continue"
+            description={
+              <div className="payrun-confirm">
+                <p>
+                  Start an exit case for <strong>{personName}</strong>
+                  {person.employeeNumber ? ` (${person.employeeNumber})` : ""}
+                  {person.designation?.name ? `, ${person.designation.name}` : ""}.
+                </p>
+                <p>
+                  This does not delete the employee record or revoke access. Those happen only as
+                  the exit workflow and its permissions allow. You will set the last working day
+                  next.
+                </p>
+              </div>
+            }
+            onClose={() => setConfirmOffboard(false)}
+            onConfirm={() => {
+              setConfirmOffboard(false);
+              navigate(exitHref);
+            }}
+          />
         </div>
-      )}
+      ) : null}
     </>
   );
 }
