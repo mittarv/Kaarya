@@ -18,7 +18,6 @@ export const HRMS_MODULES: HrmsModule[] = [
   },
   {
     id: "organization",
-    // name: "Organization",
     name: "Entity",
     description: "Company profile, branding, and structure",
     core: true,
@@ -27,8 +26,8 @@ export const HRMS_MODULES: HrmsModule[] = [
   },
   {
     id: "access",
-    name: "Access",
-    description: "Roles and who can open which tools",
+    name: "Access & Permissions (UAM)",
+    description: "Roles, permissions, and user access management",
     core: true,
     defaultEnabled: true,
     employeeDefault: false,
@@ -42,29 +41,19 @@ export const HRMS_MODULES: HrmsModule[] = [
     employeeDefault: true,
   },
   {
-    id: "leave",
-    name: "Leave",
-    description: "Leave types, balances, and requests",
-    core: false,
+    id: "time_leave",
+    name: "Attendance & Leave",
+    description: "Attendance tracking, holidays, work shifts, leave requests, and balances",
+    core: true,
     defaultEnabled: true,
     employeeDefault: true,
   },
-  // Not shipped yet — keep out of superadmin onboarding / catalog until the
-  // product surfaces exist (see SHIPPED_ACCESS_FEATURE_IDS).
-  // {
-  //   id: "attendance",
-  //   name: "Attendance",
-  //   description: "Calendar, holidays, and extra work",
-  //   core: false,
-  //   defaultEnabled: true,
-  //   employeeDefault: true,
-  // },
   {
     id: "payroll",
     name: "Payroll",
     description: "Salary config, runs, and payslips",
     core: false,
-    defaultEnabled: true,
+    defaultEnabled: false,
     employeeDefault: false,
   },
   {
@@ -72,7 +61,7 @@ export const HRMS_MODULES: HrmsModule[] = [
     name: "Policies & links",
     description: "Entity policies, handbook, and important links",
     core: false,
-    defaultEnabled: true,
+    defaultEnabled: false,
     employeeDefault: true,
   },
   {
@@ -80,17 +69,9 @@ export const HRMS_MODULES: HrmsModule[] = [
     name: "Rewards & Recognition",
     description: "Monthly nominations, voting, and winners",
     core: false,
-    defaultEnabled: true,
+    defaultEnabled: false,
     employeeDefault: true,
   },
-  // {
-  //   id: "locations",
-  //   name: "Locations",
-  //   description: "Offices and secondary working locations",
-  //   core: false,
-  //   defaultEnabled: false,
-  //   employeeDefault: false,
-  // },
 ];
 
 export const EMPLOYEE_LOCKED_MODULE_IDS = new Set(["identity", "organization", "access"]);
@@ -99,7 +80,7 @@ export const getModuleCatalog = () => HRMS_MODULES;
 
 export const resolveEnabledModules = (selectedIds?: string[]) => {
   const optional = new Set(
-    selectedIds?.length
+    selectedIds !== undefined
       ? selectedIds
       : HRMS_MODULES.filter((module) => module.defaultEnabled).map((module) => module.id),
   );

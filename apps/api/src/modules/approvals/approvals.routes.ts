@@ -6,7 +6,13 @@ import {
 } from "../../lib/employee-documents.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
-import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
+import {
+  requireAuth,
+  requireAnyPermission,
+  requireOrgMember,
+  type AuthedRequest,
+} from "../../middleware/auth.js";
+import { moduleEnabled, requireAnyModuleEnabled } from "../../middleware/module-enabled.js";
 import * as attendanceService from "../attendance/attendance.service.js";
 import { serializeRegularization } from "../attendance/serialize-attendance.js";
 import * as compOffService from "../leave/comp-off.service.js";
@@ -15,6 +21,11 @@ import { serializeCompOffRequest } from "../leave/serialize-comp-off.js";
 import { serializeLeaveRequest } from "../leave/serialize-leave.js";
 
 const router = Router();
+router.use(
+  requireAuth,
+  requireOrgMember,
+  requireAnyModuleEnabled("leave", "attendance", "employees"),
+);
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
@@ -51,63 +62,73 @@ router.get(
   requireAnyPermission("leave.approve", "attendance.approve", "documents.verify"),
   runAsync(async (req, res) => {
     const granted = new Set(req.permissions ?? []);
-    const leavePromise = granted.has("leave.approve")
-      ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
-          const rows = await leaveService.listPendingApprovals({
-            organizationId: req.organizationId!,
-            membershipIds,
-          });
-          return rows.map(serializeLeaveRequest);
-        })()
-      : Promise.resolve([]);
+    const [leaveOn, attendanceOn, employeesOn] = await Promise.all([
+      moduleEnabled(req.organizationId!, "leave"),
+      moduleEnabled(req.organizationId!, "attendance"),
+      moduleEnabled(req.organizationId!, "employees"),
+    ]);
 
-    const regPromise = granted.has("attendance.approve")
-      ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
-          const rows = await attendanceService.listPendingRegularizations({
-            organizationId: req.organizationId!,
-            membershipIds,
-          });
-          return rows.map(serializeRegularization);
-        })()
-      : Promise.resolve([]);
-
-    const compOffPromise = granted.has("leave.approve")
-      ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
-          const rows = await compOffService.listCompOffRequests({
-            organizationId: req.organizationId!,
-            membershipIds: membershipIds ?? undefined,
-            status: "pending",
-          });
-          return rows.map(serializeCompOffRequest);
-        })()
-      : Promise.resolve([]);
-
-    const documentsPromise = granted.has("documents.verify")
-      ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "documents.verify");
-          const rows = await prisma.employeeDocument.findMany({
-            where: pendingVerificationWhere({
+    const leavePromise =
+      leaveOn && granted.has("leave.approve")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+            const rows = await leaveService.listPendingApprovals({
               organizationId: req.organizationId!,
               membershipIds,
-              viewerUserId: req.user?.id,
-            }),
-            include: {
-              uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-              membership: {
-                select: {
-                  userId: true,
-                  user: { select: { firstName: true, lastName: true, email: true } },
+            });
+            return rows.map(serializeLeaveRequest);
+          })()
+        : Promise.resolve([]);
+
+    const regPromise =
+      attendanceOn && granted.has("attendance.approve")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
+            const rows = await attendanceService.listPendingRegularizations({
+              organizationId: req.organizationId!,
+              membershipIds,
+            });
+            return rows.map(serializeRegularization);
+          })()
+        : Promise.resolve([]);
+
+    const compOffPromise =
+      leaveOn && granted.has("leave.approve")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
+            const rows = await compOffService.listCompOffRequests({
+              organizationId: req.organizationId!,
+              membershipIds: membershipIds ?? undefined,
+              status: "pending",
+            });
+            return rows.map(serializeCompOffRequest);
+          })()
+        : Promise.resolve([]);
+
+    const documentsPromise =
+      employeesOn && granted.has("documents.verify")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(req, "documents.verify");
+            const rows = await prisma.employeeDocument.findMany({
+              where: pendingVerificationWhere({
+                organizationId: req.organizationId!,
+                membershipIds,
+                viewerUserId: req.user?.id,
+              }),
+              include: {
+                uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+                membership: {
+                  select: {
+                    userId: true,
+                    user: { select: { firstName: true, lastName: true, email: true } },
+                  },
                 },
               },
-            },
-            orderBy: { createdAt: "desc" },
-          });
-          return rows.map(serializePendingVerification);
-        })()
-      : Promise.resolve([]);
+              orderBy: { createdAt: "desc" },
+            });
+            return rows.map(serializePendingVerification);
+          })()
+        : Promise.resolve([]);
 
     const [leave, regularizations, compOff, documents] = await Promise.all([
       leavePromise,
