@@ -416,6 +416,8 @@ export default function OrgPoliciesPage({
   const [pendingLeaveStatus, setPendingLeaveStatus] = useState<LeaveType | null>(null);
   const [pendingShiftStatus, setPendingShiftStatus] = useState<ShiftType | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [autoApproval, setAutoApproval] = useState(true);
+  const [savingSettings, setSavingSettings] = useState(false);
 
   const [holidaySearch, setHolidaySearch] = useState("");
   const [holidayYear, setHolidayYear] = useState(() => String(new Date().getFullYear()));
@@ -475,16 +477,22 @@ export default function OrgPoliciesPage({
       setShifts([]);
       return;
     }
-    const [leaveBody, shiftBody, calendarBody] = await Promise.all([
+    const [leaveBody, shiftBody, calendarBody, settingsBody] = await Promise.all([
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
       api<{ success: true; data: ShiftType[] }>("/api/org/policies/shift-types"),
       api<{ success: true; data: AttachedHolidayCalendar[] }>(
         "/api/org/holiday-calendars?includeHolidays=false",
       ).catch(() => ({ success: true as const, data: [] as AttachedHolidayCalendar[] })),
+      api<{ success: true; data: { autoApproval: boolean } }>("/api/org/leave/settings").catch(
+        () => ({ success: true as const, data: { autoApproval: true } }),
+      ),
     ]);
     setLeaveTypes(leaveBody.data);
     setShifts(shiftBody.data);
     setHolidayCalendars(calendarBody.data);
+    setAutoApproval(
+      settingsBody?.data !== undefined ? Boolean(settingsBody.data.autoApproval) : true,
+    );
   };
 
   useEffect(() => {
@@ -495,6 +503,31 @@ export default function OrgPoliciesPage({
       )
       .finally(() => setLoading(false));
   }, [showError, employeeHolidaysOnly]);
+
+  const handleToggleAutoApproval = async (nextValue: boolean) => {
+    setAutoApproval(nextValue);
+    setSavingSettings(true);
+    try {
+      const res = await api<{ success: true; data: { autoApproval: boolean } }>(
+        "/api/org/leave/settings",
+        {
+          method: "PUT",
+          body: JSON.stringify({ autoApproval: nextValue }),
+        },
+      );
+      setAutoApproval(res.data.autoApproval);
+      showSuccess(
+        res.data.autoApproval
+          ? "Leave auto-approval enabled. Employee requests will be approved upon submission."
+          : "Leave auto-approval disabled. Employee requests will require manager review.",
+      );
+    } catch (err) {
+      setAutoApproval(!nextValue);
+      showError(err instanceof Error ? err.message : "Could not update auto-approval setting.");
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const openCreateLeave = () => {
     setLeaveForm(emptyLeave());
@@ -805,112 +838,155 @@ export default function OrgPoliciesPage({
       )}
 
       {tab === "leave" ? (
-        <section className="card policies-card">
-          <div className="policies-card-head">
-            <div className="policies-card-title">
-              <h2>Leave types</h2>
-              <span>{configuredLabel(leaveTypes.length)}</span>
-            </div>
-            {canEdit && !(embedded && view === "configuration") ? (
-              <Button type="button" onClick={openCreateLeave}>
-                <Plus size={16} strokeWidth={2.2} aria-hidden />
-                Add leave type
-              </Button>
-            ) : null}
-          </div>
-          {loading ? (
-            <PoliciesSkeleton columns={canEdit ? 8 : 7} label="Loading leave types" />
-          ) : leaveTypes.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table policies-table">
-                <thead>
-                  <tr>
-                    <th>Leave type</th>
-                    <th>Code</th>
-                    <th>Paid / Unpaid</th>
-                    <th className="is-numeric">Allowance</th>
-                    <th className="is-numeric">Min. notice</th>
-                    <th className="is-numeric">Carry-forward</th>
-                    <th>Status</th>
-                    {canEdit ? <th className="is-actions">Actions</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {leaveTypes.map((row) => (
-                    <tr
-                      key={row.id}
-                      className={row.status !== "active" ? "is-muted-row" : undefined}
-                    >
-                      <td className="is-strong">{row.name}</td>
-                      <td className="is-muted-cell">{row.code}</td>
-                      <td>
-                        <span className={`policies-badge${row.paid ? " is-paid" : " is-unpaid"}`}>
-                          {row.paid ? "Paid" : "Unpaid"}
-                        </span>
-                      </td>
-                      <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
-                      <td className="is-numeric is-muted-cell">
-                        {row.minNoticeDays ? noticeDaysLabel(row.minNoticeDays) : "—"}
-                      </td>
-                      <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
-                      <td>
-                        <StatusPill active={row.status === "active"} />
-                      </td>
-                      {canEdit ? (
-                        <td className="is-actions">
-                          <div className="policies-row-actions">
-                            <button
-                              type="button"
-                              className="la-text-action"
-                              onClick={() => openEditLeave(row)}
-                            >
-                              Edit
-                            </button>
-                            <IconAction
-                              label={
-                                row.status === "active"
-                                  ? `Deactivate ${row.name}`
-                                  : `Reactivate ${row.name}`
-                              }
-                              onClick={() => setPendingLeaveStatus(row)}
-                            >
-                              {row.status === "active" ? (
-                                <Ban size={16} strokeWidth={2} />
-                              ) : (
-                                <CircleCheck size={16} strokeWidth={2} />
-                              )}
-                            </IconAction>
-                            <IconAction
-                              danger
-                              label={`Delete ${row.name}`}
-                              onClick={() => setPendingDeleteLeave(row)}
-                            >
-                              <Trash2 size={16} strokeWidth={2} />
-                            </IconAction>
-                          </div>
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="policies-empty">
-              <CalendarOff size={32} strokeWidth={1.6} aria-hidden />
-              <div>
-                <h3>No leave types yet</h3>
-                <p>Create your first leave type to start managing time off.</p>
+        <>
+          <div className="leave-auto-approval-card">
+            <div className="leave-auto-approval-content">
+              <div className="leave-auto-approval-header">
+                <div className="leave-auto-approval-title">
+                  <CircleCheck size={18} className="leave-auto-approval-icon" aria-hidden />
+                  <h3>Leave Auto-Approval</h3>
+                  <span className={`policies-badge ${autoApproval ? "is-paid" : "is-unpaid"}`}>
+                    {autoApproval ? "Active" : "Disabled"}
+                  </span>
+                </div>
+                <p className="leave-auto-approval-desc">
+                  When enabled, employee leave requests are approved automatically upon submission.
+                  All designated approvers and managers still receive notifications as usual.
+                </p>
               </div>
               {canEdit ? (
+                <label className="reim-toggle-row leave-auto-approval-switch-wrap">
+                  <span className="reim-switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-checked={autoApproval}
+                      checked={autoApproval}
+                      disabled={savingSettings || loading}
+                      onChange={(e) => void handleToggleAutoApproval(e.target.checked)}
+                    />
+                    <span className="reim-slider" />
+                  </span>
+                  <span className="reim-toggle-text">
+                    <span className="reim-toggle-title">
+                      {autoApproval ? "Auto-approval ON" : "Auto-approval OFF"}
+                    </span>
+                    <span className="reim-toggle-sub">
+                      {autoApproval ? "Instant approval" : "Requires manager review"}
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+            </div>
+          </div>
+
+          <section className="card policies-card">
+            <div className="policies-card-head">
+              <div className="policies-card-title">
+                <h2>Leave types</h2>
+                <span>{configuredLabel(leaveTypes.length)}</span>
+              </div>
+              {canEdit && !(embedded && view === "configuration") ? (
                 <Button type="button" onClick={openCreateLeave}>
                   <Plus size={16} strokeWidth={2.2} aria-hidden />
                   Add leave type
                 </Button>
               ) : null}
             </div>
-          )}
-        </section>
+            {loading ? (
+              <PoliciesSkeleton columns={canEdit ? 8 : 7} label="Loading leave types" />
+            ) : leaveTypes.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table policies-table">
+                  <thead>
+                    <tr>
+                      <th>Leave type</th>
+                      <th>Code</th>
+                      <th>Paid / Unpaid</th>
+                      <th className="is-numeric">Allowance</th>
+                      <th className="is-numeric">Min. notice</th>
+                      <th className="is-numeric">Carry-forward</th>
+                      <th>Status</th>
+                      {canEdit ? <th className="is-actions">Actions</th> : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leaveTypes.map((row) => (
+                      <tr
+                        key={row.id}
+                        className={row.status !== "active" ? "is-muted-row" : undefined}
+                      >
+                        <td className="is-strong">{row.name}</td>
+                        <td className="is-muted-cell">{row.code}</td>
+                        <td>
+                          <span className={`policies-badge${row.paid ? " is-paid" : " is-unpaid"}`}>
+                            {row.paid ? "Paid" : "Unpaid"}
+                          </span>
+                        </td>
+                        <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
+                        <td className="is-numeric is-muted-cell">
+                          {row.minNoticeDays ? noticeDaysLabel(row.minNoticeDays) : "—"}
+                        </td>
+                        <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
+                        <td>
+                          <StatusPill active={row.status === "active"} />
+                        </td>
+                        {canEdit ? (
+                          <td className="is-actions">
+                            <div className="policies-row-actions">
+                              <button
+                                type="button"
+                                className="la-text-action"
+                                onClick={() => openEditLeave(row)}
+                              >
+                                Edit
+                              </button>
+                              <IconAction
+                                label={
+                                  row.status === "active"
+                                    ? `Deactivate ${row.name}`
+                                    : `Reactivate ${row.name}`
+                                }
+                                onClick={() => setPendingLeaveStatus(row)}
+                              >
+                                {row.status === "active" ? (
+                                  <Ban size={16} strokeWidth={2} />
+                                ) : (
+                                  <CircleCheck size={16} strokeWidth={2} />
+                                )}
+                              </IconAction>
+                              <IconAction
+                                danger
+                                label={`Delete ${row.name}`}
+                                onClick={() => setPendingDeleteLeave(row)}
+                              >
+                                <Trash2 size={16} strokeWidth={2} />
+                              </IconAction>
+                            </div>
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="policies-empty">
+                <CalendarOff size={32} strokeWidth={1.6} aria-hidden />
+                <div>
+                  <h3>No leave types yet</h3>
+                  <p>Create your first leave type to start managing time off.</p>
+                </div>
+                {canEdit ? (
+                  <Button type="button" onClick={openCreateLeave}>
+                    <Plus size={16} strokeWidth={2.2} aria-hidden />
+                    Add leave type
+                  </Button>
+                ) : null}
+              </div>
+            )}
+          </section>
+        </>
       ) : null}
 
       {tab === "holidays" && employeeHolidaysOnly ? (
