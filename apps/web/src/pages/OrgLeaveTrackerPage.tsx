@@ -153,12 +153,13 @@ export default function OrgLeaveTrackerPage({
   const [departmentId, setDepartmentId] = useState("");
   const [query, setQuery] = useState("");
   const [tile, setTile] = useState<Tile | null>(null);
-  const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("dates");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("applied");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
   const [loadingRows, setLoadingRows] = useState(true);
+  const [autoApproval, setAutoApproval] = useState(false);
   const [summary, setSummary] = useState<{
     approved: LeaveRequest[];
     pending: LeaveRequest[];
@@ -203,10 +204,14 @@ export default function OrgLeaveTrackerPage({
       api<{ success: true; data: LeaveRequest[] }>(
         `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}`,
       ),
+      api<{ success: true; data: { autoApproval: boolean } }>("/api/org/leave/settings").catch(
+        () => ({ success: true as const, data: { autoApproval: false } }),
+      ),
     ])
-      .then(([approved, pending]) => {
+      .then(([approved, pending, settings]) => {
         if (cancelled) return;
         setSummary({ approved: approved.data, pending: pending.data });
+        setAutoApproval(Boolean(settings.data?.autoApproval));
         rememberTypes([...approved.data, ...pending.data]);
       })
       .catch((err) => {
@@ -315,7 +320,7 @@ export default function OrgLeaveTrackerPage({
       setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
       setSortColumn(column);
-      setSortDir("asc");
+      setSortDir(column === "applied" || column === "dates" ? "desc" : "asc");
     }
     setPage(1);
   };
@@ -348,7 +353,10 @@ export default function OrgLeaveTrackerPage({
           ? left - right
           : String(left).localeCompare(String(right));
       if (cmp !== 0) return sortDir === "asc" ? cmp : -cmp;
-      return personName(a).localeCompare(personName(b));
+      return (
+        (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
+        personName(a).localeCompare(personName(b))
+      );
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
 
@@ -500,6 +508,15 @@ export default function OrgLeaveTrackerPage({
           <h2>
             Leave requests
             {rows ? <span className="lt-count">{filtered.length}</span> : null}
+            {autoApproval ? (
+              <span
+                className="policies-badge is-paid"
+                style={{ marginLeft: "0.5rem", fontSize: "0.75rem", verticalAlign: "middle" }}
+                title="Leave requests are automatically approved upon submission"
+              >
+                Auto-approval ON
+              </span>
+            ) : null}
           </h2>
           <div className="lt-toolbar-actions">
             {canExport ? (

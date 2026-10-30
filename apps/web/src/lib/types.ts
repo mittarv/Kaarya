@@ -467,6 +467,10 @@ export type LeaveType = {
   status: string;
 };
 
+export type LeaveSettings = {
+  autoApproval: boolean;
+};
+
 export type ShiftType = {
   id: string;
   name: string;
