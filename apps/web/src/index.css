@@ -49853,6 +49853,9 @@ button.lt-cal-cell:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
 }
 
 .payrun-header {
@@ -50026,7 +50029,10 @@ button.lt-cal-cell:focus-visible {
 }
 
 .payrun-table-wrap {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 0.75rem;
   background: var(--surface, #ffffff);
@@ -50035,6 +50041,7 @@ button.lt-cal-cell:focus-visible {
 
 .payrun-table {
   width: 100%;
+  min-width: 48rem;
   border-collapse: collapse;
   font-size: 0.86rem;
 }
@@ -50055,6 +50062,7 @@ button.lt-cal-cell:focus-visible {
   border-bottom: 1px solid var(--line, #e2e8f0);
   color: var(--text, #1e293b);
   vertical-align: middle;
+  white-space: nowrap;
 }
 
 .payrun-table tbody tr:last-child td {
@@ -50098,19 +50106,39 @@ button.lt-cal-cell:focus-visible {
   cursor: pointer;
 }
 
-.payrun-chevron,
-.payrun-row-actions {
-  width: 1%;
+.payrun-chevron {
+  width: 3rem;
+  min-width: 3rem;
+  max-width: 3rem;
   white-space: nowrap;
   color: var(--muted, #94a3b8);
-  text-align: right;
+  text-align: center;
+  vertical-align: middle;
+  padding: 0.85rem 0.5rem;
+  box-sizing: border-box;
 }
 
 .payrun-row-actions {
-  display: flex;
+  width: 3.5rem;
+  min-width: 3.5rem;
+  max-width: 3.5rem;
+  white-space: nowrap;
+  color: var(--muted, #94a3b8);
+  text-align: center;
+  vertical-align: middle;
+  padding: 0.85rem 0.5rem;
+  box-sizing: border-box;
+}
+
+span.payrun-row-actions {
+  display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 0.4rem;
+}
+
+td.payrun-row-actions {
+  display: table-cell;
 }
 
 .payrun-none {
@@ -50478,7 +50506,7 @@ button.lt-cal-cell:focus-visible {
   margin-top: 0.15rem;
 }
 
-.payrun-row-actions {
+span.payrun-row-actions {
   display: inline-flex;
   gap: 0.2rem;
 }
@@ -57092,9 +57120,32 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   background: color-mix(in srgb, var(--primary) 4%, var(--surface));
 }
 
+.payrun-table.data-table .payrun-col-published {
+  width: 1%;
+  white-space: nowrap;
+  padding-right: 1rem;
+}
+
+.payrun-table.data-table .payrun-col-actions,
 .payrun-table.data-table .payrun-row-actions {
-  width: 3.25rem;
-  text-align: right;
+  width: 3.5rem;
+  min-width: 3.5rem;
+  max-width: 3.5rem;
+  text-align: center;
+  vertical-align: middle;
+  padding: 0.85rem 0.5rem;
+  box-sizing: border-box;
+}
+
+.payrun-table.data-table .payrun-col-chevron,
+.payrun-table.data-table .payrun-chevron {
+  width: 3rem;
+  min-width: 3rem;
+  max-width: 3rem;
+  text-align: center;
+  vertical-align: middle;
+  padding: 0.85rem 0.5rem;
+  box-sizing: border-box;
 }
 
 @media (max-width: 640px) {
