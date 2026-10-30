@@ -1093,6 +1093,17 @@ export default function OrgMyAttendancePage({
                   />
                 </div>
 
+                {filters.from || filters.to ? (
+                  <button
+                    type="button"
+                    className="att-range-reset-btn"
+                    onClick={() => setFilters((current) => ({ ...current, from: "", to: "" }))}
+                    title="Reset date range"
+                  >
+                    Reset
+                  </button>
+                ) : null}
+
                 <select
                   className="att-filter-dropdown"
                   value={filters.status}
