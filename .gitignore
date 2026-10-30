@@ -26,3 +26,6 @@ apps/api/src/generated/
 apps/api/uploads/
 
 *.tsbuildinfo
+
+.playwright-mcp/
+free-claude-code/
