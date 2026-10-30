@@ -342,6 +342,7 @@ export default function OrgLeaveOpsPage({
   isEmployed = true,
   attendanceEnabled = true,
   leaveEnabled = true,
+  employeesEnabled = true,
 }: {
   permissions: string[];
   mode?:
@@ -352,6 +353,7 @@ export default function OrgLeaveOpsPage({
   isEmployed?: boolean;
   attendanceEnabled?: boolean;
   leaveEnabled?: boolean;
+  employeesEnabled?: boolean;
 }) {
   const { orgSlug = "" } = useParams();
   const { showError, showSuccess } = useAppSnackbar();
@@ -361,7 +363,7 @@ export default function OrgLeaveOpsPage({
   const canCreate = isEmployed && permissions.includes("leave.create");
   const canApproveLeave = leaveEnabled && permissions.includes("leave.approve");
   const canApproveAttendance = attendanceEnabled && permissions.includes("attendance.approve");
-  const canReviewDocuments = permissions.includes("documents.verify");
+  const canReviewDocuments = employeesEnabled && permissions.includes("documents.verify");
   const canApprove = canApproveLeave || canApproveAttendance;
   const canOpenApprovalQueue = canApprove || canReviewDocuments;
   const showApprovals = mode === "approvals" || mode === "inbox";

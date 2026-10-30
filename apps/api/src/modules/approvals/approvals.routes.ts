@@ -21,7 +21,11 @@ import { serializeCompOffRequest } from "../leave/serialize-comp-off.js";
 import { serializeLeaveRequest } from "../leave/serialize-leave.js";
 
 const router = Router();
-router.use(requireAuth, requireOrgMember, requireAnyModuleEnabled("leave", "attendance"));
+router.use(
+  requireAuth,
+  requireOrgMember,
+  requireAnyModuleEnabled("leave", "attendance", "employees"),
+);
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
@@ -58,9 +62,10 @@ router.get(
   requireAnyPermission("leave.approve", "attendance.approve", "documents.verify"),
   runAsync(async (req, res) => {
     const granted = new Set(req.permissions ?? []);
-    const [leaveOn, attendanceOn] = await Promise.all([
+    const [leaveOn, attendanceOn, employeesOn] = await Promise.all([
       moduleEnabled(req.organizationId!, "leave"),
       moduleEnabled(req.organizationId!, "attendance"),
+      moduleEnabled(req.organizationId!, "employees"),
     ]);
 
     const leavePromise =
@@ -100,29 +105,30 @@ router.get(
           })()
         : Promise.resolve([]);
 
-    const documentsPromise = granted.has("documents.verify")
-      ? (async () => {
-          const { membershipIds } = await membershipIdsForScope(req, "documents.verify");
-          const rows = await prisma.employeeDocument.findMany({
-            where: pendingVerificationWhere({
-              organizationId: req.organizationId!,
-              membershipIds,
-              viewerUserId: req.user?.id,
-            }),
-            include: {
-              uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-              membership: {
-                select: {
-                  userId: true,
-                  user: { select: { firstName: true, lastName: true, email: true } },
+    const documentsPromise =
+      employeesOn && granted.has("documents.verify")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(req, "documents.verify");
+            const rows = await prisma.employeeDocument.findMany({
+              where: pendingVerificationWhere({
+                organizationId: req.organizationId!,
+                membershipIds,
+                viewerUserId: req.user?.id,
+              }),
+              include: {
+                uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+                membership: {
+                  select: {
+                    userId: true,
+                    user: { select: { firstName: true, lastName: true, email: true } },
+                  },
                 },
               },
-            },
-            orderBy: { createdAt: "desc" },
-          });
-          return rows.map(serializePendingVerification);
-        })()
-      : Promise.resolve([]);
+              orderBy: { createdAt: "desc" },
+            });
+            return rows.map(serializePendingVerification);
+          })()
+        : Promise.resolve([]);
 
     const [leave, regularizations, compOff, documents] = await Promise.all([
       leavePromise,
