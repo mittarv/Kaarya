@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isEmployeeVisibleVersion,
+  isLivePolicy,
   nextVersionLabel,
   resolveScheduledStatus,
   scheduledDue,
@@ -47,6 +48,18 @@ describe("scheduled → published promotion", () => {
       "draft",
     );
     expect(resolveScheduledStatus("published", null, now)).toBe("published");
+  });
+});
+
+describe("isLivePolicy", () => {
+  it("treats legacy active and published policies as live", () => {
+    expect(isLivePolicy("active")).toBe(true);
+    expect(isLivePolicy("published")).toBe(true);
+  });
+
+  it("hides drafts and archived policies from employees", () => {
+    expect(isLivePolicy("draft")).toBe(false);
+    expect(isLivePolicy("archived")).toBe(false);
   });
 });
 

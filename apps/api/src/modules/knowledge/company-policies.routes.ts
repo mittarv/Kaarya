@@ -20,6 +20,7 @@ import {
 import { audienceApplies, isTargetType, type AudienceTarget } from "./applicability.js";
 import {
   isEmployeeVisibleVersion,
+  isLivePolicy,
   nextVersionLabel,
   promoteDuePolicyVersions,
   publishPolicyVersion,
@@ -297,11 +298,7 @@ router.get(
           }));
           if (!audienceApplies(targets, subjectAttrs)) return false;
           const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-          return (
-            policy.status !== "draft" &&
-            policy.status !== "archived" &&
-            current?.status === "published"
-          );
+          return isLivePolicy(policy.status) && current?.status === "published";
         })
         .map((policy) => {
           const current = policy.versions.find((v) => v.id === policy.currentVersionId);
@@ -661,6 +658,10 @@ router.post(
       res.status(404).json({ success: false, message: "Policy not found." });
       return;
     }
+    if (policy.status === "archived") {
+      res.status(409).json({ success: false, message: "Archived policies cannot be edited." });
+      return;
+    }
     const file = req.policyUpload?.file;
     const hasLink = Boolean(parsed.data.externalUrl?.trim());
     if (!file && !parsed.data.body?.trim() && !hasLink && parsed.data.publish) {
@@ -772,6 +773,13 @@ router.patch(
       res.status(409).json({ success: false, message: "Archived policies cannot be edited." });
       return;
     }
+    if (parsed.data.publish && !(req.permissions ?? []).includes("knowledge.upload")) {
+      res.status(403).json({
+        success: false,
+        message: "You do not have permission to publish a policy.",
+      });
+      return;
+    }
     const current = policy.versions.find((version) => version.id === policy.currentVersionId);
     if (!current || (current.status !== "draft" && current.status !== "scheduled")) {
       res.status(409).json({
@@ -788,6 +796,15 @@ router.patch(
         success: false,
         message: "Add a file, a link, or body text before publishing.",
       });
+      return;
+    }
+    const nextLabel = parsed.data.versionLabel?.trim();
+    if (
+      nextLabel &&
+      nextLabel !== current.versionLabel &&
+      policy.versions.some((version) => version.versionLabel === nextLabel)
+    ) {
+      res.status(409).json({ success: false, message: "That version label is already used." });
       return;
     }
     const titleKey = titleKeyFor(parsed.data.title);
@@ -826,18 +843,53 @@ router.patch(
       requiresAcknowledgement: parsed.data.requiresAcknowledgement,
       body: parsed.data.body?.trim() || null,
       externalUrl: parsed.data.externalUrl?.trim() || null,
+      ...(nextLabel ? { versionLabel: nextLabel } : {}),
+      ...(parsed.data.scheduledFor !== undefined
+        ? { scheduledFor: parsed.data.scheduledFor ? new Date(parsed.data.scheduledFor) : null }
+        : {}),
     };
     await prisma.companyPolicyVersion.update({
       where: { id: current.id },
       data: fileMeta ? { ...versionData, ...fileMeta } : versionData,
     });
+    if (raw.targets !== undefined) {
+      const targets = dedupeTargets(parsed.data.targets);
+      await prisma.companyPolicyTarget.deleteMany({ where: { policyId: policy.id } });
+      if (targets.length) {
+        await prisma.companyPolicyTarget.createMany({
+          data: targets.map((target) => ({
+            policyId: policy.id,
+            targetType: target.targetType,
+            targetValue: target.targetValue,
+          })),
+        });
+      }
+    }
     if (parsed.data.publish) {
-      await publishPolicyVersion({
+      const published = await publishPolicyVersion({
         organizationId: req.organizationId!,
         versionId: current.id,
         actorMembershipId: req.membershipId ?? null,
       });
+      if (!published) {
+        res.status(409).json({ success: false, message: "Archived policies cannot be published." });
+        return;
+      }
     }
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "company_policy",
+      entityId: policy.id,
+      module: "operations",
+      feature: "knowledge_base",
+      description: parsed.data.publish
+        ? `Published policy ${parsed.data.title.trim()}.`
+        : `Updated draft policy ${parsed.data.title.trim()}.`,
+      metadata: { publish: parsed.data.publish },
+    });
     const full = await prisma.companyPolicy.findFirstOrThrow({
       where: { id: policy.id },
       include: versionInclude,
@@ -870,6 +922,10 @@ router.patch(
     });
     if (!policy) {
       res.status(404).json({ success: false, message: "Policy not found." });
+      return;
+    }
+    if (policy.status === "archived") {
+      res.status(409).json({ success: false, message: "Archived policies cannot be edited." });
       return;
     }
     const data: {
@@ -1049,9 +1105,22 @@ router.post(
           },
         });
         await tx.companyPolicyVersion.updateMany({
-          where: { policyId: policy.id, status: "published" },
-          data: { status: "archived" },
+          where: {
+            policyId: policy.id,
+            status: { in: ["published", "scheduled", "draft"] },
+          },
+          data: { status: "archived", scheduledFor: null },
         });
+        if (policy.sourceTemplateId) {
+          await tx.organizationHandbookPolicy.updateMany({
+            where: {
+              organizationId: req.organizationId!,
+              templateId: policy.sourceTemplateId,
+              companyPolicyId: policy.id,
+            },
+            data: { companyPolicyId: null },
+          });
+        }
       });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
