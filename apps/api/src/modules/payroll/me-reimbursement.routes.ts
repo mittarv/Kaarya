@@ -27,6 +27,7 @@ import {
   claimInclude,
   findDuplicateOpen,
   inlineFileDisposition,
+  loadClaimActors,
   monthOtherTotal,
 } from "./reimbursement-claim-helpers.js";
 import { evaluateClaimLimits, type ClaimStatus } from "./reimbursement-policy.js";
@@ -38,6 +39,28 @@ const view = [requireAuth, requirePermission("reimbursement.self.view")] as cons
 const submit = [requireAuth, requirePermission("reimbursement.self.submit")] as const;
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+type OwnClaim = Parameters<typeof serializeReimbursementClaim>[0];
+
+const serializeOwn = async (
+  organizationId: string,
+  row: OwnClaim,
+  opts?: { duplicateWarn?: boolean },
+) => {
+  const actors = await loadClaimActors(
+    organizationId,
+    (row.events ?? []).map((event) => event.actorUserId),
+  );
+  return serializeReimbursementClaim(row, { ...opts, actors });
+};
+
+const serializeOwnMany = async (organizationId: string, rows: OwnClaim[]) => {
+  const actors = await loadClaimActors(
+    organizationId,
+    rows.flatMap((row) => (row.events ?? []).map((event) => event.actorUserId)),
+  );
+  return rows.map((row) => serializeReimbursementClaim(row, { actors }));
+};
 
 const claimBodySchema = z.object({
   title: z.string().trim().min(1).max(160).optional(),
@@ -68,7 +91,7 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
     orderBy: { createdAt: "desc" },
     take: 200,
   });
-  res.json({ success: true, data: rows.map((row) => serializeReimbursementClaim(row)) });
+  res.json({ success: true, data: await serializeOwnMany(req.organizationId!, rows) });
 });
 
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {
@@ -87,7 +110,7 @@ router.get("/:id", ...view, async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Claim not found." });
     return;
   }
-  res.json({ success: true, data: serializeReimbursementClaim(row) });
+  res.json({ success: true, data: await serializeOwn(req.organizationId!, row) });
 });
 
 router.get("/:id/receipt", ...view, async (req: AuthedRequest, res) => {
@@ -241,7 +264,9 @@ const createOrUpdateClaim = async (
   let exceededLimit = existing?.exceededLimit ?? false;
   let duplicateWarn = false;
 
-  if (wantSubmit) {
+  // A submitted claim stays submitted on save, so the same checks apply
+  // when the employee edits it as when they first submit it.
+  if (wantSubmit || existing?.status === "submitted") {
     const monthTotal = await monthOtherTotal(
       req.organizationId!,
       membershipId,
@@ -364,7 +389,7 @@ const createOrUpdateClaim = async (
 
   res.status(existing ? 200 : 201).json({
     success: true,
-    data: serializeReimbursementClaim(row, { duplicateWarn }),
+    data: await serializeOwn(req.organizationId!, row, { duplicateWarn }),
   });
 };
 
@@ -433,7 +458,7 @@ router.post("/:id/withdraw", ...submit, async (req: AuthedRequest, res) => {
 
   await notifyClaimWithdrawn(updated, { membershipId, name: actorDisplayName(req.user!) });
 
-  res.json({ success: true, data: serializeReimbursementClaim(updated) });
+  res.json({ success: true, data: await serializeOwn(req.organizationId!, updated) });
 });
 
 router.post(
@@ -501,7 +526,7 @@ router.post(
       toStatus: claim.status,
     });
 
-    res.json({ success: true, data: serializeReimbursementClaim(updated) });
+    res.json({ success: true, data: await serializeOwn(req.organizationId!, updated) });
   },
 );
 
@@ -585,7 +610,7 @@ router.post(
       fromStatus: claim.status,
       toStatus: claim.status,
     });
-    res.json({ success: true, data: serializeReimbursementClaim(updated) });
+    res.json({ success: true, data: await serializeOwn(req.organizationId!, updated) });
   },
 );
 
@@ -634,7 +659,7 @@ router.delete("/:id/receipts/:attachmentId", ...submit, async (req: AuthedReques
     fromStatus: attachment.claim.status,
     toStatus: attachment.claim.status,
   });
-  res.json({ success: true, data: serializeReimbursementClaim(updated) });
+  res.json({ success: true, data: await serializeOwn(req.organizationId!, updated) });
 });
 
 router.delete("/:id/receipt", ...submit, async (req: AuthedRequest, res) => {
@@ -688,7 +713,7 @@ router.delete("/:id/receipt", ...submit, async (req: AuthedRequest, res) => {
     toStatus: claim.status,
   });
 
-  res.json({ success: true, data: serializeReimbursementClaim(updated) });
+  res.json({ success: true, data: await serializeOwn(req.organizationId!, updated) });
 });
 
 export default router;
