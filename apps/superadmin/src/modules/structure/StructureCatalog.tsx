@@ -550,7 +550,7 @@ export default function StructureCatalog({
             ) : null}
             {fields.includes("sortOrder") ? (
               <label className="admin-field">
-                <span>Rank</span>
+                <span>Order</span>
                 <input
                   inputMode="numeric"
                   value={draft.sortOrder}

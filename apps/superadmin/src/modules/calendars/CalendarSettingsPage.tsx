@@ -284,11 +284,18 @@ export default function CalendarSettingsPage() {
   };
 
   const copyCalendar = async (row: HolidayCalendar) => {
-    if (copyingId || row.year === 2027) return;
+    const targetYear = row.year + 1;
+    if (copyingId || targetYear > 2100) return;
     setCopyingId(row.id);
     try {
-      await api(`/api/platform/holiday-calendars/${row.id}/copy`, { method: "POST" });
-      setNotice(`Copied ${calendarLabel(row)} to 2027.`);
+      const body = await api<{ success: true; message?: string }>(
+        `/api/platform/holiday-calendars/${row.id}/copy`,
+        { method: "POST" },
+      );
+      setNotice(
+        body.message ||
+          `Copied ${calendarLabel(row)} to ${targetYear} as inactive. Check movable holidays before activating.`,
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not copy this calendar.");
@@ -545,11 +552,11 @@ export default function CalendarSettingsPage() {
                               },
                             },
                             {
-                              label: "Copy to 2027",
-                              disabled: copyingId === row.id || row.year === 2027,
+                              label: `Copy to ${row.year + 1}`,
+                              disabled: copyingId === row.id || row.year >= 2100,
                               title:
-                                row.year === 2027
-                                  ? "This calendar is already for 2027."
+                                row.year >= 2100
+                                  ? "There is no later year this calendar can be copied into."
                                   : undefined,
                               onClick: () => void copyCalendar(row),
                             },

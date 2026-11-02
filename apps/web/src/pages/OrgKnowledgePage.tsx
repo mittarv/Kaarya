@@ -2550,7 +2550,7 @@ export default function OrgKnowledgePage({
                       noValidate
                       onSubmit={(event) => {
                         event.preventDefault();
-                        void persistPolicy("publish");
+                        void persistPolicy(canUpload ? "publish" : "draft");
                       }}
                     >
                       {modalError ? (
@@ -2747,9 +2747,11 @@ export default function OrgKnowledgePage({
                         >
                           {busy ? "Saving…" : "Save draft"}
                         </button>
-                        <button type="submit" className="ep-btn-modal-publish" disabled={busy}>
-                          {busy ? "Publishing…" : "Publish"}
-                        </button>
+                        {canUpload ? (
+                          <button type="submit" className="ep-btn-modal-publish" disabled={busy}>
+                            {busy ? "Publishing…" : "Publish"}
+                          </button>
+                        ) : null}
                       </div>
                     </form>
                   </div>
