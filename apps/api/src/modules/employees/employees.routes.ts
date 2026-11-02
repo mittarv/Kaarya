@@ -104,6 +104,65 @@ import { verificationResetsForNumberChange } from "../../lib/profile-verificatio
 const employeesRouter = Router();
 employeesRouter.use(requireAuth, requireOrgMember, requireModuleEnabled("employees"));
 
+/**
+ * Fields an approved profile change may write, per request section. A payload
+ * key outside its section is ignored, so a mismatched payload cannot touch
+ * unrelated sensitive fields.
+ */
+const PROFILE_CHANGE_SECTION_FIELDS: Record<
+  string,
+  { phone?: true; dates: readonly string[]; text: readonly string[] }
+> = {
+  personal: {
+    phone: true,
+    dates: ["dateOfBirth"],
+    text: [
+      "gender",
+      "nationality",
+      "maritalStatus",
+      "personalEmail",
+      "bloodGroup",
+      "preferredName",
+      "alternatePhone",
+      "emergencyContactName",
+      "emergencyContactPhone",
+      "emergencyContactRelation",
+      "emergencyContactAddress",
+      "addressLine1",
+      "addressLine2",
+      "city",
+      "state",
+      "postalCode",
+      "country",
+      "permanentAddressLine1",
+      "permanentAddressLine2",
+      "permanentCity",
+      "permanentState",
+      "permanentPostalCode",
+      "permanentCountry",
+    ],
+  },
+  identity: {
+    dates: ["identityExpiresOn"],
+    text: ["identityDocumentType", "identityIssuingCountry", "governmentId"],
+  },
+  bank: {
+    dates: [],
+    text: [
+      "bankAccountHolderName",
+      "bankName",
+      "bankCode",
+      "bankBranch",
+      "bankAccountType",
+      "bankAccountNumber",
+    ],
+  },
+  statutory: {
+    dates: [],
+    text: ["taxIdentifier", "uan", "pfNumber", "esicNumber"],
+  },
+};
+
 /** Sensitivity policies to apply, or none when this viewer may see the subject in full. */
 const sensitivityForViewer = (
   req: AuthedRequest,
@@ -2443,84 +2502,49 @@ employeesRouter.post(
       res.status(404).json({ success: false, message: "Pending profile change not found." });
       return;
     }
-    if (decision === "approved" && request.payload && typeof request.payload === "object") {
-      const payload = request.payload as Record<string, unknown>;
-      if (typeof payload.phone === "string") {
-        await prisma.user.update({
-          where: { id: membership.userId },
-          data: { phone: payload.phone },
-        });
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 500) : "";
+    const fields = PROFILE_CHANGE_SECTION_FIELDS[request.section];
+    const payload =
+      decision === "approved" && fields && request.payload && typeof request.payload === "object"
+        ? (request.payload as Record<string, unknown>)
+        : null;
+    const profileData: Record<string, unknown> = {};
+    if (payload && fields) {
+      for (const field of fields.dates) {
+        if (!payload[field]) continue;
+        const d = new Date(String(payload[field]));
+        if (!Number.isNaN(d.getTime())) profileData[field] = d;
       }
-      const profileData: Record<string, unknown> = {};
-      if (payload.dateOfBirth) {
-        const d = new Date(String(payload.dateOfBirth));
-        if (!Number.isNaN(d.getTime())) profileData.dateOfBirth = d;
-      }
-      if (payload.identityExpiresOn) {
-        const d = new Date(String(payload.identityExpiresOn));
-        if (!Number.isNaN(d.getTime())) profileData.identityExpiresOn = d;
-      }
-      const textFields = [
-        "gender",
-        "nationality",
-        "maritalStatus",
-        "personalEmail",
-        "bloodGroup",
-        "preferredName",
-        "alternatePhone",
-        "emergencyContactName",
-        "emergencyContactPhone",
-        "emergencyContactRelation",
-        "emergencyContactAddress",
-        "addressLine1",
-        "addressLine2",
-        "city",
-        "state",
-        "postalCode",
-        "country",
-        "permanentAddressLine1",
-        "permanentAddressLine2",
-        "permanentCity",
-        "permanentState",
-        "permanentPostalCode",
-        "permanentCountry",
-        "identityDocumentType",
-        "identityIssuingCountry",
-        "governmentId",
-        "bankAccountHolderName",
-        "bankName",
-        "bankCode",
-        "bankBranch",
-        "bankAccountType",
-        "bankAccountNumber",
-        "taxIdentifier",
-        "uan",
-        "pfNumber",
-        "esicNumber",
-      ] as const;
-      for (const field of textFields) {
-        if (typeof payload[field] === "string") {
+      for (const field of fields.text) {
+        if (typeof payload[field] === "string" || payload[field] === null) {
           profileData[field] = payload[field];
-        } else if (payload[field] === null) {
-          profileData[field] = null;
         }
       }
+    }
+    const phone =
+      payload && fields?.phone && typeof payload.phone === "string" ? payload.phone : undefined;
+    const decided = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.profileChangeRequest.updateMany({
+        where: { id: request.id, status: "pending" },
+        data: { status: decision, decidedAt: new Date(), decisionReason: reason || null },
+      });
+      if (claimed.count === 0) return false;
+      if (phone !== undefined) {
+        await tx.user.update({ where: { id: membership.userId }, data: { phone } });
+      }
       if (Object.keys(profileData).length > 0) {
-        await prisma.employeeProfile.upsert({
+        await tx.employeeProfile.upsert({
           where: { membershipId: membership.id },
-          create: {
-            membershipId: membership.id,
-            ...profileData,
-          },
+          create: { membershipId: membership.id, ...profileData },
           update: profileData,
         });
       }
-    }
-    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
-    await prisma.profileChangeRequest.update({
-      where: { id: request.id },
-      data: { status: decision, decidedAt: new Date() },
+      return true;
     });
+    if (!decided) {
+      res.status(409).json({ success: false, message: "This request was already decided." });
+      return;
+    }
     const org = await prisma.organization.findUnique({
       where: { id: req.organizationId },
       select: { name: true },
