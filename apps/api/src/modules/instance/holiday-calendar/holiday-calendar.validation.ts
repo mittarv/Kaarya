@@ -36,6 +36,19 @@ const parseCalendarName = (value: unknown): string | null => {
   return name;
 };
 
+/** Move a holiday onto another calendar year, clamping invalid days such as Feb 29. */
+export const shiftHolidayDateToYear = (isoDate: string, year: number): string => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);
+  if (!match) return isoDate;
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const candidate = new Date(Date.UTC(year, month - 1, day));
+  if (candidate.getUTCMonth() !== month - 1) {
+    return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  }
+  return candidate.toISOString().slice(0, 10);
+};
+
 export const parseYear = (value: unknown): number | null => {
   if (typeof value === "number" && Number.isInteger(value)) return value;
   if (typeof value === "string" && /^\d{4}$/.test(value.trim())) return Number(value.trim());

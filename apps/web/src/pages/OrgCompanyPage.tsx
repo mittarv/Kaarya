@@ -192,6 +192,7 @@ export default function OrgCompanyPage({
   const [fields, setFields] = useState<Record<string, string>>({});
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [highlightMissing, setHighlightMissing] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [pendingCompanyId, setPendingCompanyId] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -463,9 +464,11 @@ export default function OrgCompanyPage({
       return;
     }
     if ((!editingSection || editingSection === "details") && !orgForm.legalName.trim()) {
+      setHighlightMissing(true);
       showError("Entity name is required.");
       return;
     }
+    setHighlightMissing(false);
     const nextFields = validateClient(
       {
         ...form,
@@ -758,6 +761,7 @@ export default function OrgCompanyPage({
               onChange={setOrgForm}
               onError={showError}
               required={["legalName"]}
+              highlightMissing={highlightMissing}
               showContact={false}
               parentCompanyName={form.parentCompanyName}
               onParentCompanyChange={(val) => {

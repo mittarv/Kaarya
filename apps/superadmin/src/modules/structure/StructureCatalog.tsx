@@ -106,6 +106,7 @@ export default function StructureCatalog({
   const [blockedDelete, setBlockedDelete] = useState<{ name: string; message: string } | null>(
     null,
   );
+  const [attempted, setAttempted] = useState(false);
 
   const hasStatus = fields.includes("status");
   const noun = singular.toLowerCase();
@@ -153,22 +154,25 @@ export default function StructureCatalog({
 
   const openCreate = () => {
     setEditing(null);
+    setAttempted(false);
     setDraft({ ...emptyDraft(), instanceDepartmentId: departments[0]?.id || "" });
     setModal("create");
   };
 
   const openEdit = (row: StructureRow) => {
     setEditing(row);
+    setAttempted(false);
     setDraft(draftFromRow(row, departments));
     setModal("edit");
   };
 
-  const invalid =
-    draft.name.trim().length < 2 ||
-    (codeRequired && !draft.code.trim()) ||
-    (fields.includes("department") && modal === "create" && !draft.instanceDepartmentId);
+  const nameInvalid = draft.name.trim().length < 2;
+  const codeInvalid = codeRequired && !draft.code.trim();
+  const departmentInvalid = fields.includes("department") && !draft.instanceDepartmentId;
+  const invalid = nameInvalid || codeInvalid || departmentInvalid;
 
   const save = async () => {
+    setAttempted(true);
     if (invalid || saving) return;
     setSaving(true);
     setError("");
@@ -245,7 +249,8 @@ export default function StructureCatalog({
     }
   };
 
-  const columnCount = 1 + fields.filter((field) => field !== "description").length;
+  const columnCount =
+    1 + fields.filter((field) => field !== "description" && field !== "sortOrder").length;
 
   const addAction =
     !loading && rows.length > 0 ? (
@@ -370,7 +375,6 @@ export default function StructureCatalog({
               <table className="calendar-table departments-table">
                 <thead>
                   <tr>
-                    {fields.includes("sortOrder") ? <th>Rank</th> : null}
                     <th>{singular}</th>
                     {fields.includes("code") ? <th>Code</th> : null}
                     {fields.includes("department") ? <th>Department</th> : null}
@@ -388,7 +392,6 @@ export default function StructureCatalog({
                         key={row.id}
                         className={hasStatus && !isActive ? "is-muted-row" : undefined}
                       >
-                        {fields.includes("sortOrder") ? <td>{row.sortOrder ?? 0}</td> : null}
                         <td>
                           <button
                             type="button"
@@ -476,7 +479,7 @@ export default function StructureCatalog({
               <Button
                 type="button"
                 className="admin-btn-primary"
-                disabled={saving || invalid}
+                disabled={saving}
                 onClick={() => void save()}
               >
                 {saving ? "Saving…" : modal === "edit" ? "Save changes" : `Add ${noun}`}
@@ -485,7 +488,7 @@ export default function StructureCatalog({
           }
         >
           <div className="department-form">
-            <label className="admin-field">
+            <label className={`admin-field${attempted && nameInvalid ? " is-invalid" : ""}`}>
               <span>Name</span>
               <input
                 value={draft.name}
@@ -495,10 +498,14 @@ export default function StructureCatalog({
                 placeholder={`e.g. ${singular}`}
                 autoFocus
                 required
+                aria-invalid={attempted && nameInvalid}
               />
+              {attempted && nameInvalid ? (
+                <small className="field-error">Name is required.</small>
+              ) : null}
             </label>
             {fields.includes("code") ? (
-              <label className="admin-field">
+              <label className={`admin-field${attempted && codeInvalid ? " is-invalid" : ""}`}>
                 <span>Code</span>
                 <input
                   value={draft.code}
@@ -507,11 +514,17 @@ export default function StructureCatalog({
                   }
                   placeholder="e.g. L1"
                   required={codeRequired}
+                  aria-invalid={attempted && codeInvalid}
                 />
+                {attempted && codeInvalid ? (
+                  <small className="field-error">Code is required.</small>
+                ) : null}
               </label>
             ) : null}
-            {fields.includes("department") && modal === "create" ? (
-              <label className="admin-field">
+            {fields.includes("department") ? (
+              <label
+                className={`admin-field${attempted && departmentInvalid ? " is-invalid" : ""}`}
+              >
                 <span>Department</span>
                 <select
                   value={draft.instanceDepartmentId}
@@ -521,28 +534,23 @@ export default function StructureCatalog({
                       instanceDepartmentId: event.target.value,
                     }))
                   }
+                  aria-invalid={attempted && departmentInvalid}
                 >
+                  <option value="">Select a department</option>
                   {departments.map((row) => (
                     <option key={row.id} value={row.id}>
                       {row.name}
                     </option>
                   ))}
                 </select>
-              </label>
-            ) : null}
-            {fields.includes("department") && modal === "edit" ? (
-              <label className="admin-field">
-                <span>Department</span>
-                <input value={editing?.departmentName || "—"} disabled readOnly />
-                <small>
-                  Department is chosen when the job title is created. To place it in another
-                  department, delete this title and add it again.
-                </small>
+                {attempted && departmentInvalid ? (
+                  <small className="field-error">Department is required.</small>
+                ) : null}
               </label>
             ) : null}
             {fields.includes("sortOrder") ? (
               <label className="admin-field">
-                <span>Rank</span>
+                <span>Order</span>
                 <input
                   inputMode="numeric"
                   value={draft.sortOrder}

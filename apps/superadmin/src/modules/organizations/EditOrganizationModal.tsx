@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
+import { readLogoFile } from "../../lib/org";
 import type { HrmsModule } from "../../lib/types";
 import Button from "../../ui/Button";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
@@ -81,7 +82,10 @@ export default function EditOrganizationModal({
   onRequestDelete,
 }: Props) {
   const [name, setName] = useState(org.name);
-  const [logoUrl, setLogoUrl] = useState<string | null>(org.logoUrl ?? null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(org.logoUrl ?? null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoRemoved, setLogoRemoved] = useState(false);
+  const [nameInvalid, setNameInvalid] = useState(false);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [selectedModuleIds, setSelectedModuleIds] = useState(() => moduleIdsFromOrg(org, modules));
 
@@ -132,7 +136,10 @@ export default function EditOrganizationModal({
 
   useEffect(() => {
     setName(org.name);
-    setLogoUrl(org.logoUrl ?? null);
+    setLogoPreview(org.logoUrl ?? null);
+    setLogoFile(null);
+    setLogoRemoved(false);
+    setNameInvalid(false);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
     setSelectedModuleIds(moduleIdsFromOrg(org, modules));
     setAuth(authFromOrg(org));
@@ -149,45 +156,25 @@ export default function EditOrganizationModal({
     });
   }, [org, modules]);
 
-  const handleUploadLogo = async (file: File) => {
-    if (file.size > 1.5 * 1024 * 1024) {
-      onError("Logo must be under 1.5 MB.");
-      return;
-    }
-    const formData = new FormData();
-    formData.append("logo", file);
-    setSaving(true);
+  const handlePickLogo = async (file: File) => {
     try {
-      const res = await api<{ success: true; message: string; data: { logoUrl: string } }>(
-        `/api/platform/organizations/${org.id}/logo`,
-        {
-          method: "POST",
-          body: formData,
-        },
-      );
-      setLogoUrl(res.data.logoUrl);
-      org.logoUrl = res.data.logoUrl;
-      onSaved("Entity logo updated.");
+      const dataUrl = await readLogoFile(file);
+      setLogoFile(file);
+      setLogoRemoved(false);
+      setLogoPreview(dataUrl);
+      onError("");
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Failed to upload logo.");
-    } finally {
-      setSaving(false);
+      onError(err instanceof Error ? err.message : "Could not read that image.");
     }
   };
 
-  const handleRemoveLogo = async () => {
-    setSaving(true);
-    try {
-      await api(`/api/platform/organizations/${org.id}/logo`, { method: "DELETE" });
-      setLogoUrl(null);
-      org.logoUrl = null;
-      onSaved("Entity logo removed.");
-    } catch (err) {
-      onError(err instanceof Error ? err.message : "Failed to remove logo.");
-    } finally {
-      setSaving(false);
-    }
+  const handleRemoveLogo = () => {
+    setLogoFile(null);
+    setLogoRemoved(Boolean(org.logoUrl) || Boolean(logoPreview));
+    setLogoPreview(null);
   };
+
+  const logoDirty = Boolean(logoFile) || (logoRemoved && Boolean(org.logoUrl));
 
   const enabled = new Set(org.modules?.filter((item) => item.enabled).map((item) => item.moduleId));
   const enabledModules = modules.filter((module) => enabled.has(module.id));
@@ -267,6 +254,10 @@ export default function EditOrganizationModal({
 
   const onCloseEdit = () => {
     setName(org.name);
+    setLogoPreview(org.logoUrl ?? null);
+    setLogoFile(null);
+    setLogoRemoved(false);
+    setNameInvalid(false);
     setHolidayCalendarIds(calendarIdsFromOrg(org));
     setSelectedModuleIds(moduleIdsFromOrg(org, modules));
     setAuth(authFromOrg(org));
@@ -301,11 +292,31 @@ export default function EditOrganizationModal({
     try {
       const trimmedName = name.trim();
       if (trimmedName.length < 2) {
+        setNameInvalid(true);
         onError("Entity name must be at least 2 characters.");
         return;
       }
+      setNameInvalid(false);
 
       let notice = "";
+
+      if (logoFile) {
+        const formData = new FormData();
+        formData.append("logo", logoFile);
+        const res = await api<{ success: true; message: string; data: { logoUrl: string } }>(
+          `/api/platform/organizations/${org.id}/logo`,
+          { method: "POST", body: formData },
+        );
+        setLogoPreview(res.data.logoUrl);
+        setLogoFile(null);
+        setLogoRemoved(false);
+        notice = res.message || "Entity logo updated.";
+      } else if (logoRemoved && org.logoUrl) {
+        await api(`/api/platform/organizations/${org.id}/logo`, { method: "DELETE" });
+        setLogoPreview(null);
+        setLogoRemoved(false);
+        notice = notice ? `${notice} Entity logo removed.` : "Entity logo removed.";
+      }
 
       // Persist name, calendars, and enabled features even when an admin edit is also in progress.
       if (trimmedName !== org.name || calendarsChanged || modulesChanged) {
@@ -401,9 +412,10 @@ export default function EditOrganizationModal({
     }
   };
 
+  const detailsDirty = name.trim() !== org.name || logoDirty;
   const sectionDirty =
     section === "details"
-      ? name.trim() !== org.name
+      ? detailsDirty
       : section === "features"
         ? modulesChanged
         : section === "cal"
@@ -415,7 +427,7 @@ export default function EditOrganizationModal({
               : false;
 
   const sections = [
-    ["details", "Details", name.trim() !== org.name],
+    ["details", "Details", detailsDirty],
     ["features", "Features", modulesChanged],
     ["cal", "Holiday calendars", calendarsChanged],
     ["sign", "Sign-in methods", authChanged],
@@ -438,9 +450,9 @@ export default function EditOrganizationModal({
           marginBottom: 16,
         }}
       >
-        {logoUrl ? (
+        {logoPreview ? (
           <img
-            src={logoUrl}
+            src={logoPreview}
             alt={name || org.name}
             style={{
               width: 44,
@@ -485,14 +497,21 @@ export default function EditOrganizationModal({
                 <p>Basic details for this legal entity.</p>
               </div>
               <div className="sa-card-body">
-                <label className="admin-field">
+                <label className={`admin-field${nameInvalid ? " is-invalid" : ""}`}>
                   <span>Entity name</span>
                   <input
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      if (nameInvalid) setNameInvalid(false);
+                    }}
                     required
                     minLength={2}
+                    aria-invalid={nameInvalid}
                   />
+                  {nameInvalid ? (
+                    <small className="field-error">Entity name is required.</small>
+                  ) : null}
                 </label>
                 <div className="admin-field">
                   <span>Entity logo</span>
@@ -504,7 +523,7 @@ export default function EditOrganizationModal({
                       marginTop: "0.35rem",
                     }}
                   >
-                    {logoUrl ? (
+                    {logoPreview ? (
                       <div
                         style={{
                           width: 52,
@@ -519,7 +538,7 @@ export default function EditOrganizationModal({
                         }}
                       >
                         <img
-                          src={logoUrl}
+                          src={logoPreview}
                           alt="Entity logo"
                           style={{ width: "100%", height: "100%", objectFit: "contain" }}
                         />
@@ -535,7 +554,7 @@ export default function EditOrganizationModal({
                           margin: 0,
                         }}
                       >
-                        {logoUrl ? "Change logo" : "Upload logo"}
+                        {logoPreview ? "Change logo" : "Upload logo"}
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/svg+xml"
@@ -544,11 +563,11 @@ export default function EditOrganizationModal({
                           onChange={(e) => {
                             const file = e.target.files?.[0];
                             e.target.value = "";
-                            if (file) void handleUploadLogo(file);
+                            if (file) void handlePickLogo(file);
                           }}
                         />
                       </label>
-                      {logoUrl && (
+                      {logoPreview ? (
                         <Button
                           type="button"
                           variant="ghost"
@@ -558,7 +577,7 @@ export default function EditOrganizationModal({
                         >
                           Remove logo
                         </Button>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                   <span

@@ -3,6 +3,7 @@ import { api } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
 import ConfirmModal from "../../ui/ConfirmModal";
+import KebabMenu from "../../ui/KebabMenu";
 import SearchableSelect from "../../ui/SearchableSelect";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
@@ -92,6 +93,8 @@ export default function CalendarSettingsPage() {
   const [pendingDeleteCalendar, setPendingDeleteCalendar] = useState<HolidayCalendar | null>(null);
   const [pendingDeleteHoliday, setPendingDeleteHoliday] = useState<Holiday | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [copyingId, setCopyingId] = useState<string | null>(null);
+  const [calendarAttempted, setCalendarAttempted] = useState(false);
 
   const countryLabel = (code: string) => countries.find((row) => row.code === code)?.name ?? code;
   const suggestedCalendarName = (country: string, year: string) =>
@@ -178,6 +181,7 @@ export default function CalendarSettingsPage() {
       country: "",
     });
     setConfirmCountryChange(false);
+    setCalendarAttempted(false);
     setCalendarModal("create");
   };
 
@@ -207,17 +211,12 @@ export default function CalendarSettingsPage() {
   };
 
   const saveCalendar = async () => {
-    if (!calendarForm.name.trim()) {
-      setError("Calendar name is required.");
-      return;
-    }
-    if (!calendarForm.country.trim()) {
-      setError("Country is required.");
-      return;
-    }
+    setCalendarAttempted(true);
+    const missingName = !calendarForm.name.trim();
+    const missingCountry = !calendarForm.country.trim();
     const year = Number.parseInt(calendarForm.year, 10);
-    if (!year) {
-      setError("Select a valid year.");
+    if (missingName || missingCountry || !year) {
+      setError("Fill in the highlighted fields.");
       return;
     }
     setSaving(true);
@@ -281,6 +280,27 @@ export default function CalendarSettingsPage() {
       setError(err instanceof Error ? err.message : "Could not update status.");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const copyCalendar = async (row: HolidayCalendar) => {
+    const targetYear = row.year + 1;
+    if (copyingId || targetYear > 2100) return;
+    setCopyingId(row.id);
+    try {
+      const body = await api<{ success: true; message?: string }>(
+        `/api/platform/holiday-calendars/${row.id}/copy`,
+        { method: "POST" },
+      );
+      setNotice(
+        body.message ||
+          `Copied ${calendarLabel(row)} to ${targetYear} as inactive. Check movable holidays before activating.`,
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not copy this calendar.");
+    } finally {
+      setCopyingId(null);
     }
   };
 
@@ -492,9 +512,9 @@ export default function CalendarSettingsPage() {
                     <th>Name</th>
                     <th>Country</th>
                     <th>Year</th>
-                    <th>Status</th>
                     <th>Holidays</th>
                     <th>Entities</th>
+                    <th>Status</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -504,52 +524,54 @@ export default function CalendarSettingsPage() {
                       <td>{calendarLabel(row)}</td>
                       <td>{countryLabel(row.country)}</td>
                       <td>{row.year}</td>
+                      <td>{row.holidayCount}</td>
+                      <td>{row.entityCount ?? 0}</td>
                       <td>
                         <span className={`status-pill is-${row.status}`}>{row.status}</span>
                       </td>
-                      <td>{row.holidayCount}</td>
-                      <td>{row.entityCount ?? 0}</td>
                       <td className="calendar-table-actions">
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => void openDetail(row.id)}
-                        >
-                          Open
-                        </button>
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => {
-                            setDetail(null);
-                            setDetailLoading(false);
-                            setEditingHoliday(null);
-                            setEditingCalendar(row);
-                            setCalendarForm({
-                              name: row.name,
-                              year: String(row.year),
-                              country: row.country,
-                            });
-                            setConfirmCountryChange(false);
-                            setCalendarModal("edit");
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => setPendingStatus(row)}
-                        >
-                          {row.status === "active" ? "Deactivate" : "Activate"}
-                        </button>
-                        <button
-                          type="button"
-                          className="text-btn"
-                          onClick={() => askDeleteCalendar(row)}
-                        >
-                          Delete
-                        </button>
+                        <KebabMenu
+                          label={`${calendarLabel(row)} actions`}
+                          items={[
+                            { label: "Open", onClick: () => void openDetail(row.id) },
+                            {
+                              label: "Edit",
+                              onClick: () => {
+                                setDetail(null);
+                                setDetailLoading(false);
+                                setEditingHoliday(null);
+                                setEditingCalendar(row);
+                                setCalendarForm({
+                                  name: row.name,
+                                  year: String(row.year),
+                                  country: row.country,
+                                });
+                                setConfirmCountryChange(false);
+                                setCalendarAttempted(false);
+                                setCalendarModal("edit");
+                              },
+                            },
+                            {
+                              label: `Copy to ${row.year + 1}`,
+                              disabled: copyingId === row.id || row.year >= 2100,
+                              title:
+                                row.year >= 2100
+                                  ? "There is no later year this calendar can be copied into."
+                                  : undefined,
+                              onClick: () => void copyCalendar(row),
+                            },
+                            {
+                              label: row.status === "active" ? "Deactivate" : "Activate",
+                              onClick: () => setPendingStatus(row),
+                            },
+                            { kind: "sep" },
+                            {
+                              label: "Delete",
+                              danger: true,
+                              onClick: () => askDeleteCalendar(row),
+                            },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -730,7 +752,9 @@ export default function CalendarSettingsPage() {
           }
         >
           <div className="calendar-form calendar-form-modal">
-            <label className="admin-field">
+            <label
+              className={`admin-field${calendarAttempted && !calendarForm.name.trim() ? " is-invalid" : ""}`}
+            >
               <span>Holiday calendar name</span>
               <input
                 value={calendarForm.name}
@@ -740,10 +764,16 @@ export default function CalendarSettingsPage() {
                 placeholder="India public holidays 2026"
                 maxLength={120}
                 required
+                aria-invalid={calendarAttempted && !calendarForm.name.trim()}
               />
+              {calendarAttempted && !calendarForm.name.trim() ? (
+                <small className="field-error">Holiday calendar name is required.</small>
+              ) : null}
             </label>
             <div className="calendar-form-meta">
-              <label className="admin-field is-required calendar-form-country">
+              <label
+                className={`admin-field is-required calendar-form-country${calendarAttempted && !calendarForm.country.trim() ? " is-invalid" : ""}`}
+              >
                 <span>Country</span>
                 <SearchableSelect
                   value={calendarForm.country}
@@ -753,6 +783,9 @@ export default function CalendarSettingsPage() {
                   searchPlaceholder="Type a country name"
                   emptyMessage="No countries match your search."
                 />
+                {calendarAttempted && !calendarForm.country.trim() ? (
+                  <small className="field-error">Country is required.</small>
+                ) : null}
               </label>
               <label className="admin-field calendar-form-year">
                 <span>Year</span>

@@ -179,9 +179,41 @@ const policyNeedsAck = (policy: Policy, acks: Acknowledgement[], isEmployed: boo
   (policy.canAcknowledge ?? true) &&
   Boolean(policy.currentVersion?.requiresAcknowledgement) &&
   policy.currentVersion?.status === "published" &&
+  policy.status !== "archived" &&
+  policy.status !== "draft" &&
   !policy.acknowledged &&
   !acks.some(
     (ack) => ack.policyVersionId === policy.currentVersionId && ack.status === "acknowledged",
+  );
+
+type LifecycleStatus = "draft" | "published" | "archived";
+
+const lifecycleStatus = (policy: Policy): LifecycleStatus => {
+  const versionStatus = policy.currentVersion?.status;
+  if (policy.status === "archived" || versionStatus === "archived") return "archived";
+  if (
+    policy.status === "published" ||
+    policy.status === "active" ||
+    versionStatus === "published"
+  ) {
+    return "published";
+  }
+  return "draft";
+};
+
+const lifecycleLabel: Record<LifecycleStatus, string> = {
+  draft: "Draft",
+  published: "Published",
+  archived: "Archived",
+};
+
+const isPureDraft = (policy: Policy) =>
+  lifecycleStatus(policy) === "draft" &&
+  !policy.versions.some(
+    (version) =>
+      version.status === "published" ||
+      version.status === "superseded" ||
+      version.status === "archived",
   );
 
 const emptyVersionForm = () => ({
@@ -389,6 +421,13 @@ export default function OrgKnowledgePage({
     return () => clearTimeout(timer);
   }, [searchQuery]);
   const [showCreatePolicy, setShowCreatePolicy] = useState(false);
+  const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
+  const [editingHasFile, setEditingHasFile] = useState(false);
+  const [policyFieldErrors, setPolicyFieldErrors] = useState<{
+    title?: boolean;
+    effectiveOn?: boolean;
+    document?: boolean;
+  }>({});
   const [modalFileKey, setModalFileKey] = useState(0);
   const [modalError, setModalError] = useState<string | null>(null);
   const [showComplianceModal, setShowComplianceModal] = useState(false);
@@ -492,6 +531,9 @@ export default function OrgKnowledgePage({
 
   const closeCreatePolicyModal = useCallback(() => {
     setShowCreatePolicy(false);
+    setEditingPolicyId(null);
+    setEditingHasFile(false);
+    setPolicyFieldErrors({});
     setModalError(null);
     clearSnackbar();
     setModalFileKey((k) => k + 1);
@@ -893,78 +935,115 @@ export default function OrgKnowledgePage({
     }
   };
 
-  const createPolicy = submitHandler(
-    async () => {
-      setModalError(null);
-      if (!policyForm.title.trim()) {
-        const msg = "Policy Name is required.";
-        setModalError(msg);
-        showError(msg);
-        return;
+  const openDraftEditor = (policy: Policy) => {
+    const version = policy.currentVersion;
+    setEditingPolicyId(policy.id);
+    setEditingHasFile(Boolean(version?.hasFile));
+    setPolicyFieldErrors({});
+    setModalError(null);
+    setPolicyForm({
+      title: policy.title,
+      category: policy.category,
+      body: version?.body ?? "",
+      externalUrl: version?.externalUrl ?? "",
+      effectiveOn: version?.effectiveOn ?? "",
+      requiresAcknowledgement: version?.requiresAcknowledgement ?? true,
+      publish: false,
+      file: null,
+    });
+    setShowCreatePolicy(true);
+  };
+
+  const persistPolicy = async (mode: "draft" | "publish") => {
+    setModalError(null);
+    const missingTitle = policyForm.title.trim().length < 2;
+    const missingDate = mode === "publish" && !policyForm.effectiveOn;
+    const missingDocument =
+      mode === "publish" &&
+      !policyForm.file &&
+      !policyForm.body.trim() &&
+      !policyForm.externalUrl.trim() &&
+      !editingHasFile;
+    setPolicyFieldErrors({
+      title: missingTitle,
+      effectiveOn: missingDate,
+      document: missingDocument,
+    });
+    if (missingTitle) {
+      const msg = "Policy Name is required.";
+      setModalError(msg);
+      showError(msg);
+      return;
+    }
+    if (missingDate) {
+      const msg = "Effective Date is required to publish.";
+      setModalError(msg);
+      showError(msg);
+      return;
+    }
+    if (missingDocument) {
+      const msg =
+        "Document is mandatory. Please upload a document file (or provide a link / description).";
+      setModalError(msg);
+      showError(msg);
+      return;
+    }
+    if (
+      policyForm.file &&
+      (policyForm.file.size < 1024 || policyForm.file.size > 10 * 1024 * 1024)
+    ) {
+      const msg = `Selected file "${policyForm.file.name}" is ${
+        policyForm.file.size > 10 * 1024 * 1024
+          ? `${(policyForm.file.size / (1024 * 1024)).toFixed(1)} MB (exceeds 10 MB limit)`
+          : "smaller than 1 KB"
+      }. File must be between 1 KB and 10 MB.`;
+      setModalError(msg);
+      showError(msg);
+      return;
+    }
+    if (policyForm.externalUrl.trim() && !/^https?:\/\//i.test(policyForm.externalUrl.trim())) {
+      const msg = "Link must start with http:// or https://";
+      setModalError(msg);
+      showError(msg);
+      return;
+    }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append("title", policyForm.title.trim());
+      form.append("category", policyForm.category.trim());
+      form.append("body", policyForm.body.trim());
+      if (policyForm.externalUrl.trim()) {
+        form.append("externalUrl", policyForm.externalUrl.trim());
       }
-      if (!policyForm.effectiveOn) {
-        const msg = "Effective Date is required.";
-        setModalError(msg);
-        showError(msg);
-        return;
-      }
-      if (!policyForm.file && !policyForm.body.trim() && !policyForm.externalUrl.trim()) {
-        const msg =
-          "Document is mandatory. Please upload a document file (or provide a link / description).";
-        setModalError(msg);
-        showError(msg);
-        return;
-      }
-      if (
-        policyForm.file &&
-        (policyForm.file.size < 1024 || policyForm.file.size > 10 * 1024 * 1024)
-      ) {
-        const msg = `Selected file "${policyForm.file.name}" is ${
-          policyForm.file.size > 10 * 1024 * 1024
-            ? `${(policyForm.file.size / (1024 * 1024)).toFixed(1)} MB (exceeds 10 MB limit)`
-            : "smaller than 1 KB"
-        }. File must be between 1 KB and 10 MB.`;
-        setModalError(msg);
-        showError(msg);
-        return;
-      }
-      if (policyForm.externalUrl.trim() && !/^https?:\/\//i.test(policyForm.externalUrl.trim())) {
-        const msg = "Link must start with http:// or https://";
-        setModalError(msg);
-        showError(msg);
-        return;
-      }
-      setBusy(true);
-      try {
-        const form = new FormData();
-        form.append("title", policyForm.title.trim());
-        form.append("category", policyForm.category.trim());
-        form.append("body", policyForm.body.trim());
-        if (policyForm.externalUrl.trim()) {
-          form.append("externalUrl", policyForm.externalUrl.trim());
-        }
-        form.append("effectiveOn", policyForm.effectiveOn);
-        form.append("requiresAcknowledgement", String(policyForm.requiresAcknowledgement));
-        form.append("publish", "true");
-        form.append("targets", JSON.stringify([{ targetType: "organization", targetValue: "*" }]));
-        if (policyForm.file) form.append("file", policyForm.file, policyForm.file.name);
+      form.append("effectiveOn", policyForm.effectiveOn);
+      form.append("requiresAcknowledgement", String(policyForm.requiresAcknowledgement));
+      form.append("publish", mode === "publish" ? "true" : "false");
+      form.append("targets", JSON.stringify([{ targetType: "organization", targetValue: "*" }]));
+      if (policyForm.file) form.append("file", policyForm.file, policyForm.file.name);
+      if (editingPolicyId) {
+        await api(`/api/org/company-policies/${editingPolicyId}/draft`, {
+          method: "PATCH",
+          body: form,
+        });
+      } else {
         await api("/api/org/company-policies", { method: "POST", body: form });
-        closeCreatePolicyModal();
-        showSuccess("Entity policy created. It applies to this entity only.");
-        await loadPolicies();
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Could not create entity policy.";
-        setModalError(msg);
-        showError(msg);
-      } finally {
-        setBusy(false);
       }
-    },
-    (err) => {
-      setModalError(err);
-      showError(err);
-    },
-  );
+      closeCreatePolicyModal();
+      showSuccess(
+        mode === "publish"
+          ? "Policy published. Employees can read it."
+          : "Draft saved. Employees cannot see it until you publish.",
+      );
+      await loadPolicies();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not save this policy.";
+      setModalError(msg);
+      showError(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const addPolicyVersion = submitHandler(async () => {
     if (!selectedPolicy) return;
@@ -1063,10 +1142,13 @@ export default function OrgKnowledgePage({
     if (!pendingDeletePolicy || deletingPolicy) return;
     setDeletingPolicy(true);
     try {
+      const retain = !isPureDraft(pendingDeletePolicy);
       await api(`/api/org/company-policies/${pendingDeletePolicy.id}/archive`, {
         method: "POST",
+        headers: retain ? { "Content-Type": "application/json" } : undefined,
+        body: retain ? JSON.stringify({ mode: "retain" }) : undefined,
       });
-      showSuccess("Policy deleted.");
+      showSuccess(retain ? "Policy archived." : "Draft deleted.");
       setPendingDeletePolicy(null);
       setSelectedPolicy(null);
       await loadPolicies();
@@ -1710,11 +1792,14 @@ export default function OrgKnowledgePage({
                               ) : (
                                 <th className="ep-th-breakdown">Compliance Breakdown</th>
                               )}
+                              {isAdminView ? <th className="ep-th-lifecycle">Status</th> : null}
                               <th className="ep-th-action">Action</th>
                             </tr>
                           </thead>
                           <tbody>
                             {paginatedPolicies.map((policy) => {
+                              if (!isAdminView && lifecycleStatus(policy) !== "published")
+                                return null;
                               const version = policy.currentVersion;
                               const needsAck = policyNeedsAck(policy, acks, isEmployed);
                               const versionLabel = getVersionLabel(policy);
@@ -1796,6 +1881,15 @@ export default function OrgKnowledgePage({
                                       </button>
                                     </td>
                                   )}
+                                  {isAdminView ? (
+                                    <td className="ep-td-lifecycle">
+                                      <span
+                                        className={`ep-lifecycle-pill is-${lifecycleStatus(policy)}`}
+                                      >
+                                        {lifecycleLabel[lifecycleStatus(policy)]}
+                                      </span>
+                                    </td>
+                                  ) : null}
                                   <td className="ep-td-action">
                                     {isAdminView ? (
                                       <div className="ep-table-admin-actions">
@@ -2187,6 +2281,15 @@ export default function OrgKnowledgePage({
                                 <span>Mark as entity override</span>
                               </button>
                             ) : null}
+                            {(canUpload || canConfigure) && isPureDraft(selectedPolicy) ? (
+                              <button
+                                type="button"
+                                className="ep-btn-secondary"
+                                onClick={() => openDraftEditor(selectedPolicy)}
+                              >
+                                <span>Edit draft</span>
+                              </button>
+                            ) : null}
                             {canArchive &&
                             selectedPolicy.status !== "archived" &&
                             selectedPolicy.inheritanceMode !== "org_default" ? (
@@ -2196,7 +2299,9 @@ export default function OrgKnowledgePage({
                                 onClick={() => setPendingDeletePolicy(selectedPolicy)}
                               >
                                 <Trash2 size={16} />
-                                <span>Delete policy</span>
+                                <span>
+                                  {isPureDraft(selectedPolicy) ? "Delete draft" : "Archive policy"}
+                                </span>
                               </button>
                             ) : null}
                           </div>
@@ -2213,7 +2318,10 @@ export default function OrgKnowledgePage({
                       ) : null}
 
                       {/* New Version Form Section */}
-                      {isAdminView && (canUpload || canConfigure) ? (
+                      {isAdminView &&
+                      (canUpload || canConfigure) &&
+                      !isPureDraft(selectedPolicy) &&
+                      lifecycleStatus(selectedPolicy) !== "archived" ? (
                         <div className="ep-new-version-section">
                           <div className="ep-section-heading">
                             <h3>
@@ -2415,9 +2523,13 @@ export default function OrgKnowledgePage({
                     <div className="ep-modal-head">
                       <div>
                         <h2 id="ep-modal-title" className="ep-modal-title">
-                          Add Entity Policy
+                          {editingPolicyId ? "Edit draft policy" : "Add Entity Policy"}
                         </h2>
-                        <p className="ep-modal-subtitle">Create a policy for this entity.</p>
+                        <p className="ep-modal-subtitle">
+                          {editingPolicyId
+                            ? "Update this draft, or publish it so employees can read it."
+                            : "Save a draft for HR, or publish it for employees."}
+                        </p>
                       </div>
                       <button
                         type="button"
@@ -2433,7 +2545,14 @@ export default function OrgKnowledgePage({
                       </button>
                     </div>
 
-                    <form className="ep-modal-body" onSubmit={createPolicy}>
+                    <form
+                      className="ep-modal-body"
+                      noValidate
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void persistPolicy(canUpload ? "publish" : "draft");
+                      }}
+                    >
                       {modalError ? (
                         <div className="ep-modal-error-banner" role="alert">
                           <AlertTriangle size={18} className="ep-modal-error-icon" />
@@ -2450,7 +2569,13 @@ export default function OrgKnowledgePage({
                       ) : null}
                       <PolicyNameField
                         value={policyForm.title}
-                        onChange={(title) => setPolicyForm({ ...policyForm, title })}
+                        invalid={Boolean(policyFieldErrors.title)}
+                        onChange={(title) => {
+                          setPolicyForm({ ...policyForm, title });
+                          if (policyFieldErrors.title) {
+                            setPolicyFieldErrors((current) => ({ ...current, title: false }));
+                          }
+                        }}
                       />
 
                       <div className="ep-form-row">
@@ -2477,13 +2602,24 @@ export default function OrgKnowledgePage({
                           <label className="ep-label">Effective Date *</label>
                           <input
                             type="date"
-                            className="ep-input"
+                            className={`ep-input${policyFieldErrors.effectiveOn ? " is-invalid" : ""}`}
                             value={policyForm.effectiveOn}
-                            onChange={(e) =>
-                              setPolicyForm({ ...policyForm, effectiveOn: e.target.value })
-                            }
-                            required
+                            aria-invalid={Boolean(policyFieldErrors.effectiveOn)}
+                            onChange={(e) => {
+                              setPolicyForm({ ...policyForm, effectiveOn: e.target.value });
+                              if (policyFieldErrors.effectiveOn) {
+                                setPolicyFieldErrors((current) => ({
+                                  ...current,
+                                  effectiveOn: false,
+                                }));
+                              }
+                            }}
                           />
+                          {policyFieldErrors.effectiveOn ? (
+                            <p className="field-error-text">
+                              Effective date is required to publish.
+                            </p>
+                          ) : null}
                         </div>
                       </div>
 
@@ -2509,7 +2645,9 @@ export default function OrgKnowledgePage({
                             (Min 1 KB, Max 10 MB — or attach link below)
                           </span>
                         </label>
-                        <div className="ep-doc-upload-box">
+                        <div
+                          className={`ep-doc-upload-box${policyFieldErrors.document ? " is-invalid" : ""}`}
+                        >
                           <div className="ep-doc-upload-left">
                             <Paperclip size={18} className="ep-paperclip-icon" />
                             <input
@@ -2601,9 +2739,19 @@ export default function OrgKnowledgePage({
                         >
                           Cancel
                         </button>
-                        <button type="submit" className="ep-btn-modal-publish" disabled={busy}>
-                          {busy ? "Publishing…" : "Publish"}
+                        <button
+                          type="button"
+                          className="ep-btn-cancel"
+                          disabled={busy}
+                          onClick={() => void persistPolicy("draft")}
+                        >
+                          {busy ? "Saving…" : "Save draft"}
                         </button>
+                        {canUpload ? (
+                          <button type="submit" className="ep-btn-modal-publish" disabled={busy}>
+                            {busy ? "Publishing…" : "Publish"}
+                          </button>
+                        ) : null}
                       </div>
                     </form>
                   </div>
@@ -3349,13 +3497,23 @@ export default function OrgKnowledgePage({
       {isAdminView ? (
         <ConfirmDialog
           open={Boolean(pendingDeletePolicy)}
-          title="Delete policy?"
+          title={
+            pendingDeletePolicy && isPureDraft(pendingDeletePolicy)
+              ? "Delete draft?"
+              : "Archive policy?"
+          }
           description={
             pendingDeletePolicy
-              ? `"${pendingDeletePolicy.title}" will be removed for everyone in this entity. Its version and acknowledgement history is kept for audit, and you can add a new policy with the same name.`
+              ? isPureDraft(pendingDeletePolicy)
+                ? `"${pendingDeletePolicy.title}" will be deleted. Employees never see drafts.`
+                : `"${pendingDeletePolicy.title}" will leave the active policies. Employees cannot acknowledge it as a current policy. Previous acknowledgements stay on record, and HR can still open it.`
               : undefined
           }
-          confirmLabel="Delete policy"
+          confirmLabel={
+            pendingDeletePolicy && isPureDraft(pendingDeletePolicy)
+              ? "Delete draft"
+              : "Archive policy"
+          }
           danger
           busy={deletingPolicy}
           onClose={() => !deletingPolicy && setPendingDeletePolicy(null)}
@@ -3366,7 +3524,15 @@ export default function OrgKnowledgePage({
   );
 }
 
-function PolicyNameField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+function PolicyNameField({
+  value,
+  onChange,
+  invalid = false,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  invalid?: boolean;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -3389,9 +3555,10 @@ function PolicyNameField({ value, onChange }: { value: string; onChange: (next: 
         id="ep-policy-name"
         ref={inputRef}
         type="text"
-        className="ep-input"
+        className={`ep-input${invalid ? " is-invalid" : ""}`}
         placeholder="e.g. Leave & Attendance Policy"
         value={value}
+        aria-invalid={invalid}
         onChange={(event) => onChange(event.target.value)}
         onFocus={() => {
           place();
@@ -3404,6 +3571,7 @@ function PolicyNameField({ value, onChange }: { value: string; onChange: (next: 
         maxLength={191}
         autoComplete="off"
       />
+      {invalid ? <p className="field-error-text">Policy name is required.</p> : null}
       {box && showMenu
         ? createPortal(
             <ul
