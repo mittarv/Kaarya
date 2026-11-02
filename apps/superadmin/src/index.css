@@ -5464,6 +5464,45 @@ body.is-instance-admin {
   outline: none;
 }
 
+/* Portaled modals sit outside .instance-admin, so the global input border
+   would otherwise draw a second box inside the search control. */
+.admin-modal :is(.searchable-select-control, .admin-combobox-control) input,
+.admin-modal
+  :is(.searchable-select-control, .admin-combobox-control)
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+.admin-modal :is(.searchable-select-control, .admin-combobox-control) input:focus,
+.admin-modal :is(.searchable-select-control, .admin-combobox-control) input:focus-visible {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+.admin-field.is-invalid > input,
+.admin-field.is-invalid > select,
+.admin-field.is-invalid > textarea,
+.admin-field.is-invalid .searchable-select-control,
+.admin-field.is-invalid .admin-combobox-control {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 1px #dc2626;
+}
+
+.admin-field .field-error {
+  color: #b42346;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
 .admin-combobox-clear {
   position: absolute;
   right: 0.45rem;

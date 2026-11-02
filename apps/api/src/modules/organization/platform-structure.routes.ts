@@ -104,15 +104,36 @@ router.patch(
       res.status(400).json({ success: false, message: "Job title name is required." });
       return;
     }
+    const existing = await prisma.instanceJobTitle.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, instanceDepartmentId: true },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Job title not found." });
+      return;
+    }
+    const requestedDepartmentId = text(req.body?.instanceDepartmentId);
+    const instanceDepartmentId = requestedDepartmentId || existing.instanceDepartmentId;
+    if (requestedDepartmentId) {
+      const department = await prisma.instanceDepartment.findUnique({
+        where: { id: requestedDepartmentId },
+        select: { id: true },
+      });
+      if (!department) {
+        res.status(400).json({ success: false, message: "Select a department." });
+        return;
+      }
+    }
     try {
       const row = await prisma.$transaction(async (tx) => {
         const updated = await tx.instanceJobTitle.update({
-          where: { id: String(req.params.id) },
+          where: { id: existing.id },
           data: {
             name,
             nameKey: catalogNameKey(name),
             description: text(req.body?.description) || null,
             status: statusOf(req.body?.status),
+            instanceDepartmentId,
           },
         });
         await syncAllStructureReplicas(tx);

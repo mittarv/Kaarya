@@ -6,6 +6,7 @@ import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { companyPolicyObjectKey } from "../../lib/storage/document-keys.js";
 import {
+  requireAnyPermission,
   requireAuth,
   requireOrgMember,
   requirePermission,
@@ -268,7 +269,11 @@ router.get(
         : null;
       const canSelfAck = Boolean(subject?.isEmployed) && subject?.employmentStatus !== "exited";
       const policies = await prisma.companyPolicy.findMany({
-        where: { organizationId: req.organizationId!, deletedAt: null, status: "active" },
+        where: {
+          organizationId: req.organizationId!,
+          deletedAt: null,
+          status: { in: ["active", "published"] },
+        },
         include: versionInclude,
         orderBy: { updatedAt: "desc" },
       });
@@ -292,7 +297,11 @@ router.get(
           }));
           if (!audienceApplies(targets, subjectAttrs)) return false;
           const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-          return current?.status === "published";
+          return (
+            policy.status !== "draft" &&
+            policy.status !== "archived" &&
+            current?.status === "published"
+          );
         })
         .map((policy) => {
           const current = policy.versions.find((v) => v.id === policy.currentVersionId);
@@ -419,7 +428,12 @@ router.get(
         workLocation: subject?.workLocation ?? null,
       });
       const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-      if (!applies || current?.status !== "published") {
+      if (
+        !applies ||
+        policy.status === "draft" ||
+        policy.status === "archived" ||
+        current?.status !== "published"
+      ) {
         res.status(404).json({ success: false, message: "Policy not found." });
         return;
       }
@@ -569,6 +583,7 @@ router.post(
           titleKey,
           category: parsed.data.category.trim(),
           inheritanceMode: POLICY_INHERITANCE.ENTITY_LOCAL,
+          status: parsed.data.publish ? "published" : "draft",
           createdByUserId: req.user!.id,
           updatedByUserId: req.user!.id,
           targets: targets.length
@@ -697,7 +712,7 @@ router.post(
     }
     await prisma.companyPolicy.update({
       where: { id: policy.id },
-      data: { updatedByUserId: req.user!.id, status: "active" },
+      data: { updatedByUserId: req.user!.id },
     });
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
@@ -722,6 +737,115 @@ router.post(
         ? "Version saved for this entity only. This policy is now an Entity override."
         : "Version saved for this entity only.",
       data: serializePolicyVersion(created),
+    });
+  },
+);
+
+/** PATCH /api/org/company-policies/:id/draft — edit a draft, or publish it */
+router.patch(
+  "/:id/draft",
+  requireAuth,
+  requireAnyPermission("knowledge.upload", "knowledge.configure"),
+  parsePolicyUpload,
+  async (req: PolicyUploadRequest & AuthedRequest, res: Response) => {
+    const raw = normalizeBody(req);
+    if (raw.effectiveOn === "") raw.effectiveOn = undefined;
+    if (raw.externalUrl === "") raw.externalUrl = null;
+    const parsed = createSchema.safeParse(raw);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Invalid policy details.",
+        code: "validation_error",
+      });
+      return;
+    }
+    const policy = await prisma.companyPolicy.findFirst({
+      where: { id: paramId(req.params.id), organizationId: req.organizationId!, deletedAt: null },
+      include: { versions: true, targets: true },
+    });
+    if (!policy) {
+      res.status(404).json({ success: false, message: "Policy not found." });
+      return;
+    }
+    if (policy.status === "archived") {
+      res.status(409).json({ success: false, message: "Archived policies cannot be edited." });
+      return;
+    }
+    const current = policy.versions.find((version) => version.id === policy.currentVersionId);
+    if (!current || (current.status !== "draft" && current.status !== "scheduled")) {
+      res.status(409).json({
+        success: false,
+        message: "Only draft policies can be edited. Publish a new version for a live policy.",
+      });
+      return;
+    }
+    const file = req.policyUpload?.file;
+    const hasLink = Boolean(parsed.data.externalUrl?.trim() || current.externalUrl);
+    const hasBody = Boolean(parsed.data.body?.trim() || current.body);
+    if (parsed.data.publish && !file && !hasLink && !hasBody && !current.storageKey) {
+      res.status(400).json({
+        success: false,
+        message: "Add a file, a link, or body text before publishing.",
+      });
+      return;
+    }
+    const titleKey = titleKeyFor(parsed.data.title);
+    if (titleKey !== policy.titleKey) {
+      const clash = await prisma.companyPolicy.findFirst({
+        where: {
+          organizationId: req.organizationId!,
+          titleKey,
+          deletedAt: null,
+          id: { not: policy.id },
+        },
+      });
+      if (clash) {
+        res
+          .status(409)
+          .json({ success: false, message: "A policy with that title already exists." });
+        return;
+      }
+    }
+    const fileMeta = file ? await storePolicyFile(req.organizationId!, policy.id, file) : null;
+    await prisma.companyPolicy.update({
+      where: { id: policy.id },
+      data: {
+        title: parsed.data.title.trim(),
+        titleKey,
+        category: parsed.data.category.trim(),
+        status: parsed.data.publish ? policy.status : "draft",
+        updatedByUserId: req.user!.id,
+      },
+    });
+    const versionData = {
+      effectiveOn:
+        parsed.data.effectiveOn === undefined
+          ? current.effectiveOn
+          : toDate(parsed.data.effectiveOn),
+      requiresAcknowledgement: parsed.data.requiresAcknowledgement,
+      body: parsed.data.body?.trim() || null,
+      externalUrl: parsed.data.externalUrl?.trim() || null,
+    };
+    await prisma.companyPolicyVersion.update({
+      where: { id: current.id },
+      data: fileMeta ? { ...versionData, ...fileMeta } : versionData,
+    });
+    if (parsed.data.publish) {
+      await publishPolicyVersion({
+        organizationId: req.organizationId!,
+        versionId: current.id,
+        actorMembershipId: req.membershipId ?? null,
+      });
+    }
+    const full = await prisma.companyPolicy.findFirstOrThrow({
+      where: { id: policy.id },
+      include: versionInclude,
+    });
+    res.json({
+      success: true,
+      message: parsed.data.publish ? "Policy published." : "Draft saved.",
+      data: serializePolicy(full),
     });
   },
 );
@@ -914,6 +1038,38 @@ router.post(
       });
       return;
     }
+    if (req.body?.mode === "retain") {
+      await prisma.$transaction(async (tx) => {
+        await tx.companyPolicy.update({
+          where: { id: policy.id },
+          data: {
+            status: "archived",
+            updatedByUserId: req.user!.id,
+            titleKey: `archived:${policy.id}`,
+          },
+        });
+        await tx.companyPolicyVersion.updateMany({
+          where: { policyId: policy.id, status: "published" },
+          data: { status: "archived" },
+        });
+      });
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user),
+        action: "UPDATE",
+        entityType: "company_policy",
+        entityId: policy.id,
+        module: "operations",
+        feature: "knowledge_base",
+        description: `Archived policy ${policy.title}.`,
+      });
+      res.json({
+        success: true,
+        message: "Policy archived. Employees no longer see it as a current policy.",
+      });
+      return;
+    }
     await prisma.$transaction(async (tx) => {
       await tx.companyPolicy.update({
         where: { id: policy.id },
@@ -967,7 +1123,11 @@ router.get(
       return;
     }
     if (!canManage(req)) {
-      if (!isEmployeeVisibleVersion(version.status)) {
+      if (
+        version.policy.status === "draft" ||
+        version.policy.status === "archived" ||
+        !isEmployeeVisibleVersion(version.status)
+      ) {
         res.status(404).json({ success: false, message: "Version not found." });
         return;
       }
@@ -1040,7 +1200,13 @@ router.post(
       where: { id: paramId(req.params.versionId), organizationId: req.organizationId! },
       include: { policy: { include: { targets: true } } },
     });
-    if (!version || version.policy.deletedAt || version.status !== "published") {
+    if (
+      !version ||
+      version.policy.deletedAt ||
+      version.policy.status === "draft" ||
+      version.policy.status === "archived" ||
+      version.status !== "published"
+    ) {
       res.status(404).json({ success: false, message: "Version not available to acknowledge." });
       return;
     }

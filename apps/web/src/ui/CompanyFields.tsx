@@ -35,6 +35,7 @@ type Props = {
   showFinancial?: boolean;
   showContact?: boolean;
   detailsDefaultOpen?: boolean;
+  highlightMissing?: boolean;
 };
 
 export default function CompanyFields({
@@ -54,6 +55,7 @@ export default function CompanyFields({
   showFinancial = false,
   showContact = true,
   detailsDefaultOpen = true,
+  highlightMissing = false,
 }: Props) {
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
 
@@ -189,6 +191,12 @@ export default function CompanyFields({
                     placeholder="Enter entity name"
                     required={requireLegal}
                     aria-required={requireLegal}
+                    aria-invalid={highlightMissing && requireLegal && !value.legalName.trim()}
+                    className={
+                      highlightMissing && requireLegal && !value.legalName.trim()
+                        ? "is-invalid"
+                        : undefined
+                    }
                   />
                 </label>
                 <label>

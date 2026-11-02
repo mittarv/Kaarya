@@ -64,7 +64,7 @@ export const publishPolicyVersion = async (input: {
     });
     await tx.companyPolicy.update({
       where: { id: version.policyId },
-      data: { currentVersionId: version.id },
+      data: { currentVersionId: version.id, status: "published" },
     });
     return updated;
   });
