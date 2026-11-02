@@ -441,6 +441,22 @@ export type PendingDocumentVerification = EmployeeDocument & {
   };
 };
 
+/** An employee profile data change request waiting in Approvals → Profile Changes. */
+export type PendingProfileChangeRequest = {
+  id: string;
+  membershipId: string;
+  userId: string | null;
+  employeeNumber: string | null;
+  departmentName: string | null;
+  designationName: string | null;
+  section: string;
+  payload: Record<string, unknown> | null;
+  status: string;
+  name: string;
+  email: string | null;
+  createdAt: string;
+};
+
 export type EmployeeDocumentType = {
   key: string;
   label: string;

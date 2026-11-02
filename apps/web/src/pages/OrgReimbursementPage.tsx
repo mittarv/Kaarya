@@ -243,8 +243,12 @@ export default function OrgReimbursementPage({
     canDisburse ||
     permissions.includes("reimbursement.reports.view");
 
-  const [tab, setTab] = useState<"categories" | "review" | "disbursement">(
-    canManage ? "categories" : canReview ? "review" : "disbursement",
+  const [tab, setTab] = useState<"review" | "disbursement" | "categories">(
+    canReview || canFinance
+      ? "review"
+      : canDisburse || permissions.includes("reimbursement.reports.view")
+        ? "disbursement"
+        : "categories",
   );
   const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -955,15 +959,6 @@ export default function OrgReimbursementPage({
 
       {/* Tabs */}
       <div className="reim-tabs" role="tablist">
-        {canManage ? (
-          <button
-            type="button"
-            className={`reim-tab${tab === "categories" ? " is-active" : ""}`}
-            onClick={() => setTab("categories")}
-          >
-            Categories
-          </button>
-        ) : null}
         {canReview || canFinance ? (
           <button
             type="button"
@@ -980,6 +975,15 @@ export default function OrgReimbursementPage({
             onClick={() => setTab("disbursement")}
           >
             Disbursement
+          </button>
+        ) : null}
+        {canManage ? (
+          <button
+            type="button"
+            className={`reim-tab${tab === "categories" ? " is-active" : ""}`}
+            onClick={() => setTab("categories")}
+          >
+            Categories
           </button>
         ) : null}
       </div>

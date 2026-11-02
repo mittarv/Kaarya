@@ -29,6 +29,7 @@ import type {
   LeaveRequest,
   LeaveType,
   PendingDocumentVerification,
+  PendingProfileChangeRequest,
   PeopleDirectory,
 } from "../lib/types";
 import Button from "../ui/Button";
@@ -37,6 +38,7 @@ import CompOffTeamPanel from "./CompOffTeamPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import EmployeeDocumentModal from "../ui/EmployeeDocumentModal";
 import FormModal from "../ui/FormModal";
+import { ProfileChangeReviewModal, getProfileChangeSummary } from "../ui/ProfileChangeReviewModal";
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -333,6 +335,216 @@ function PendingVerificationsTable({
   );
 }
 
+function ProfileChangeTableSummary({ payload }: { payload: Record<string, unknown> | null }) {
+  const summary = useMemo(() => getProfileChangeSummary(payload), [payload]);
+  return (
+    <div className="profile-change-chips-container">
+      {summary.tags.length > 0 && (
+        <div className="profile-change-chips-row">
+          {summary.tags.slice(0, 3).map((tag) => (
+            <span key={tag.label} className={`profile-change-chip is-${tag.tone}`}>
+              {tag.label}
+            </span>
+          ))}
+          {summary.tags.length > 3 && (
+            <span className="profile-change-chip is-blue">+{summary.tags.length - 3}</span>
+          )}
+        </div>
+      )}
+      <div className="profile-change-preview-line">{summary.previewText}</div>
+    </div>
+  );
+}
+
+/** Bank, tax and identity values must be seen in the review modal before approval. */
+const SENSITIVE_PROFILE_SECTIONS = new Set(["bank", "statutory", "identity"]);
+
+function PendingProfileChangesTable({
+  rows,
+  query,
+  page,
+  decidingId,
+  onQueryChange,
+  onPageChange,
+  onView,
+  onApprove,
+  onReject,
+}: {
+  rows: PendingProfileChangeRequest[];
+  query: string;
+  page: number;
+  decidingId: string | null;
+  onQueryChange: (value: string) => void;
+  onPageChange: (page: number) => void;
+  onView: (row: PendingProfileChangeRequest) => void;
+  onApprove: (row: PendingProfileChangeRequest) => void;
+  onReject: (row: PendingProfileChangeRequest) => void;
+}) {
+  const pageSize = 10;
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return rows;
+    return rows.filter((row) => {
+      const haystack =
+        `${row.name} ${row.email ?? ""} ${row.employeeNumber ?? ""} ${row.departmentName ?? ""} ${row.section}`.toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [query, rows]);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageSafe = Math.min(page, pageCount);
+  const start = (pageSafe - 1) * pageSize;
+  const visible = filtered.slice(start, start + pageSize);
+
+  if (!rows.length) {
+    return (
+      <div className="la-empty-state">
+        <strong className="la-empty-title">All caught up!</strong>
+        <p className="la-empty-message">
+          No employee profile data change requests are waiting for approval.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="la-filterbar">
+        <div className="la-search-wrap">
+          <Search size={18} className="la-search-icon" aria-hidden />
+          <input
+            type="text"
+            value={query}
+            placeholder="Search by employee, department, or section..."
+            aria-label="Search pending profile changes"
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+        </div>
+      </div>
+      {visible.length ? (
+        <div className="data-table-wrap">
+          <table className="data-table la-table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Section</th>
+                <th>Requested Changes</th>
+                <th>Submitted</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((row) => {
+                const busy = decidingId === row.id;
+                const requiresReview = SENSITIVE_PROFILE_SECTIONS.has(row.section);
+                const sectionLabel =
+                  row.section === "personal"
+                    ? "Personal Details"
+                    : row.section === "statutory"
+                      ? "Statutory / Tax"
+                      : row.section === "identity"
+                        ? "Identity Details"
+                        : row.section;
+                return (
+                  <tr key={row.id}>
+                    <td>
+                      <div className="la-employee-cell">
+                        <strong className="la-employee-name">{row.name}</strong>
+                        <span className="la-employee-dept">
+                          {[row.employeeNumber, row.departmentName].filter(Boolean).join(" • ") ||
+                            row.email}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="policy-badge is-active">{sectionLabel}</span>
+                    </td>
+                    <td style={{ maxWidth: "24rem" }}>
+                      <ProfileChangeTableSummary payload={row.payload} />
+                    </td>
+                    <td className="la-approval-date">{formatSlashDate(row.createdAt)}</td>
+                    <td>
+                      <span className="policy-badge">{row.status}</span>
+                    </td>
+                    <td>
+                      <div className="la-action-buttons">
+                        <button
+                          type="button"
+                          className="la-view-link view-action"
+                          onClick={() => onView(row)}
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          className="la-action-btn is-approve"
+                          aria-label={
+                            requiresReview
+                              ? `Review and approve profile change for ${row.name}`
+                              : `Approve profile change for ${row.name}`
+                          }
+                          title={requiresReview ? "Review before approving" : undefined}
+                          disabled={busy}
+                          onClick={() => (requiresReview ? onView(row) : onApprove(row))}
+                        >
+                          <Check size={18} strokeWidth={2.5} />
+                        </button>
+                        <button
+                          type="button"
+                          className="la-action-btn is-reject"
+                          aria-label={`Reject profile change for ${row.name}`}
+                          disabled={busy}
+                          onClick={() => onReject(row)}
+                        >
+                          <X size={18} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="la-empty-state">
+          <p className="la-empty-message">No profile changes match your search.</p>
+        </div>
+      )}
+      <footer className="la-table-foot">
+        <span>
+          {filtered.length
+            ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length}`
+            : "Showing 0–0 of 0"}
+        </span>
+        <div className="la-pager">
+          <button
+            type="button"
+            className="la-page-btn"
+            aria-label="Previous page"
+            disabled={pageSafe <= 1}
+            onClick={() => onPageChange(pageSafe - 1)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <button type="button" className="la-page-btn is-active" aria-label={`Page ${pageSafe}`}>
+            {pageSafe}
+          </button>
+          <button
+            type="button"
+            className="la-page-btn"
+            aria-label="Next page"
+            disabled={pageSafe >= pageCount}
+            onClick={() => onPageChange(pageSafe + 1)}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </footer>
+    </>
+  );
+}
+
 export default function OrgLeaveOpsPage({
   permissions,
   mode = "leave",
@@ -364,8 +576,9 @@ export default function OrgLeaveOpsPage({
   const canApproveLeave = leaveEnabled && permissions.includes("leave.approve");
   const canApproveAttendance = attendanceEnabled && permissions.includes("attendance.approve");
   const canReviewDocuments = employeesEnabled && permissions.includes("documents.verify");
+  const canReviewProfileChanges = employeesEnabled && permissions.includes("people.edit");
   const canApprove = canApproveLeave || canApproveAttendance;
-  const canOpenApprovalQueue = canApprove || canReviewDocuments;
+  const canOpenApprovalQueue = canApprove || canReviewDocuments || canReviewProfileChanges;
   const showApprovals = mode === "approvals" || mode === "inbox";
   const showLeave = mode === "leave" || mode === "request";
   const showRequests = mode === "leave" || mode === "requests";
@@ -419,14 +632,16 @@ export default function OrgLeaveOpsPage({
     }>
   >([]);
   const [approvalPane, setApprovalPane] = useState<
-    "leave" | "regularization" | "comp-off" | "exit" | "documents"
+    "leave" | "regularization" | "comp-off" | "exit" | "documents" | "profile-changes"
   >(() => {
     const pane = searchParams.get("pane");
     if (pane === "documents" && canReviewDocuments) return "documents";
     if (pane === "comp-off" && canApproveLeave) return "comp-off";
+    if (pane === "profile-changes" && canReviewProfileChanges) return "profile-changes";
     if (canApproveLeave) return "leave";
     if (canApproveAttendance) return "regularization";
     if (canReviewDocuments) return "documents";
+    if (canReviewProfileChanges) return "profile-changes";
     if (canReviewExit) return "exit";
     return "leave";
   });
@@ -444,6 +659,16 @@ export default function OrgLeaveOpsPage({
     null,
   );
   const [documentRejectReason, setDocumentRejectReason] = useState("");
+  const [pendingProfileChanges, setPendingProfileChanges] = useState<PendingProfileChangeRequest[]>(
+    [],
+  );
+  const [profileChangeQuery, setProfileChangeQuery] = useState("");
+  const [viewingProfileChange, setViewingProfileChange] =
+    useState<PendingProfileChangeRequest | null>(null);
+  const [rejectingProfileChange, setRejectingProfileChange] =
+    useState<PendingProfileChangeRequest | null>(null);
+  const [profileChangeRejectReason, setProfileChangeRejectReason] = useState("");
+  const [decidingProfileChangeId, setDecidingProfileChangeId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!showApprovals || !canReviewExit) return;
@@ -538,6 +763,7 @@ export default function OrgLeaveOpsPage({
                 regularizations: AttendanceRegularization[];
                 compOff?: CompOffRequest[];
                 documents?: PendingDocumentVerification[];
+                profileChanges?: PendingProfileChangeRequest[];
               };
             }>("/api/org/approvals/pending")
           : Promise.resolve({
@@ -547,6 +773,7 @@ export default function OrgLeaveOpsPage({
                 regularizations: [] as AttendanceRegularization[],
                 compOff: [] as CompOffRequest[],
                 documents: [] as PendingDocumentVerification[],
+                profileChanges: [] as PendingProfileChangeRequest[],
               },
             }),
         canAdjust || canApprove
@@ -573,12 +800,14 @@ export default function OrgLeaveOpsPage({
     setPendingRegs(pendingCombined.data.regularizations);
     setPendingCompOffCount(pendingCombined.data.compOff?.length ?? 0);
     setPendingDocuments(pendingCombined.data.documents ?? []);
+    setPendingProfileChanges(pendingCombined.data.profileChanges ?? []);
     if (optionsBody.data) setDirectory(optionsBody.data);
     setTeamRequests(teamBody.data);
   }, [
     canApprove,
     canApproveLeave,
     canOpenApprovalQueue,
+    canReviewProfileChanges,
     canAdjust,
     canViewTeam,
     historyFilters,
@@ -586,6 +815,32 @@ export default function OrgLeaveOpsPage({
     needsOwnLeave,
     teamMonth,
   ]);
+
+  const decideProfileChange = async (
+    row: PendingProfileChangeRequest,
+    decision: "approved" | "rejected",
+    reason?: string,
+  ) => {
+    setDecidingProfileChangeId(row.id);
+    try {
+      const targetId = row.userId || row.membershipId;
+      await api(`/api/org/employees/${targetId}/profile-changes/${row.id}/decision`, {
+        method: "POST",
+        body: JSON.stringify({ decision, reason }),
+      });
+      showSuccess(`Profile change request ${decision}.`);
+      setPendingProfileChanges((prev) => prev.filter((p) => p.id !== row.id));
+      if (viewingProfileChange?.id === row.id) setViewingProfileChange(null);
+      if (rejectingProfileChange?.id === row.id) {
+        setRejectingProfileChange(null);
+        setProfileChangeRejectReason("");
+      }
+    } catch (err) {
+      showError(err instanceof Error ? err.message : `Could not ${decision} request.`);
+    } finally {
+      setDecidingProfileChangeId(null);
+    }
+  };
 
   useEffect(() => {
     void load()
@@ -1334,6 +1589,20 @@ export default function OrgLeaveOpsPage({
                 Pending verifications({pendingDocuments.length})
               </button>
             ) : null}
+            {canReviewProfileChanges ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={approvalPane === "profile-changes"}
+                className={`people-tab-pill${approvalPane === "profile-changes" ? " is-active" : ""}`}
+                onClick={() => {
+                  setApprovalPane("profile-changes");
+                  setApprovalPage(1);
+                }}
+              >
+                Profile Changes({pendingProfileChanges.length})
+              </button>
+            ) : null}
             {/* Attendance regularization is not in use yet.
             {canApproveAttendance ? (
               <button
@@ -1405,6 +1674,24 @@ export default function OrgLeaveOpsPage({
               onReject={(row) => {
                 setRejectingDocument(row);
                 setDocumentRejectReason("");
+              }}
+            />
+          ) : approvalPane === "profile-changes" ? (
+            <PendingProfileChangesTable
+              rows={pendingProfileChanges}
+              query={profileChangeQuery}
+              page={approvalPage}
+              decidingId={decidingProfileChangeId}
+              onQueryChange={(value) => {
+                setProfileChangeQuery(value);
+                setApprovalPage(1);
+              }}
+              onPageChange={setApprovalPage}
+              onView={(row) => setViewingProfileChange(row)}
+              onApprove={(row) => void decideProfileChange(row, "approved")}
+              onReject={(row) => {
+                setRejectingProfileChange(row);
+                setProfileChangeRejectReason("");
               }}
             />
           ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
@@ -2969,6 +3256,60 @@ export default function OrgLeaveOpsPage({
         onClose={() => setCsvOpen(false)}
         onDownload={(fileName) => void exportCsv(fileName)}
       />
+      <ConfirmDialog
+        open={Boolean(rejectingProfileChange)}
+        title="Reject Profile Change Request?"
+        description={
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+            <p style={{ margin: 0 }}>
+              {rejectingProfileChange
+                ? `Are you sure you want to reject the profile change request for ${rejectingProfileChange.name}?`
+                : "The employee will be notified that the profile change was rejected."}
+            </p>
+            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+              <span className="profile-review-label">Reason for rejection (optional)</span>
+              <textarea
+                rows={3}
+                value={profileChangeRejectReason}
+                maxLength={500}
+                placeholder="e.g. Incomplete address, invalid contact details..."
+                onChange={(event) => setProfileChangeRejectReason(event.target.value)}
+                className="profile-review-textarea"
+              />
+            </label>
+          </div>
+        }
+        confirmLabel="Reject request"
+        danger
+        busy={Boolean(
+          rejectingProfileChange && decidingProfileChangeId === rejectingProfileChange.id,
+        )}
+        onClose={() => {
+          if (!decidingProfileChangeId) {
+            setRejectingProfileChange(null);
+            setProfileChangeRejectReason("");
+          }
+        }}
+        onConfirm={() => {
+          if (rejectingProfileChange) {
+            void decideProfileChange(
+              rejectingProfileChange,
+              "rejected",
+              profileChangeRejectReason.trim() || undefined,
+            );
+          }
+        }}
+      />
+      {viewingProfileChange ? (
+        <ProfileChangeReviewModal
+          open={Boolean(viewingProfileChange)}
+          request={viewingProfileChange}
+          deciding={decidingProfileChangeId === viewingProfileChange.id}
+          onClose={() => setViewingProfileChange(null)}
+          onApprove={() => void decideProfileChange(viewingProfileChange, "approved")}
+          onReject={(reason) => void decideProfileChange(viewingProfileChange, "rejected", reason)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -61,10 +61,14 @@ export default function OrgMyCompensationPage() {
   useEffect(() => {
     void (async () => {
       try {
-        const res = await api<{ success: true; data: Compensation | null }>(
-          "/api/org/me/compensation",
-        );
-        setData(res.data);
+        const [compRes, histRes] = await Promise.all([
+          api<{ success: true; data: Compensation | null }>("/api/org/me/compensation"),
+          api<{ success: true; data: Compensation[] }>("/api/org/me/compensation/history").catch(
+            () => ({ success: true as const, data: [] as Compensation[] }),
+          ),
+        ]);
+        setData(compRes.data);
+        setHistory(histRes.data);
       } catch (err) {
         showError(err instanceof Error ? err.message : "Could not load compensation.");
         setData(null);
@@ -139,12 +143,21 @@ export default function OrgMyCompensationPage() {
         <div>
           <h1 className="mycomp-page-title">My Compensation</h1>
         </div>
-        <div className="page-header-actions">
-          <button type="button" className="mycomp-btn-history" onClick={() => void loadHistory()}>
-            <History size={15} aria-hidden />
-            <span>View History</span>
-          </button>
-        </div>
+        {previousHistory.length > 0 ? (
+          <div className="page-header-actions">
+            <button
+              type="button"
+              className="mycomp-btn-history"
+              onClick={() => {
+                if (history) setShowHistory(true);
+                else void loadHistory();
+              }}
+            >
+              <History size={15} aria-hidden />
+              <span>View History</span>
+            </button>
+          </div>
+        ) : null}
       </header>
 
       <section className="mycomp-stat-grid" aria-label="Compensation summary">

@@ -123,6 +123,24 @@ const holidayTypeMeta = (holidayType: string) => {
   return { isPublic, typeLabel };
 };
 
+const COUNTRY_NAMES: Record<string, string> = {
+  IN: "India",
+  US: "United States",
+  AE: "United Arab Emirates",
+  GB: "United Kingdom",
+  SG: "Singapore",
+  CA: "Canada",
+  AU: "Australia",
+  DE: "Germany",
+  FR: "France",
+  JP: "Japan",
+};
+
+const countryName = (code: string) => {
+  const upper = (code || "").toUpperCase();
+  return COUNTRY_NAMES[upper] || upper;
+};
+
 const downloadHolidayCalendar = (
   holidays: Array<{
     id: string;
@@ -421,6 +439,7 @@ export default function OrgPoliciesPage({
 
   const [holidaySearch, setHolidaySearch] = useState("");
   const [holidayYear, setHolidayYear] = useState(() => String(new Date().getFullYear()));
+  const [selectedCountry, setSelectedCountry] = useState<string>("all");
 
   const availableHolidayYears = useMemo(() => {
     const years = new Set<string>();
@@ -434,13 +453,36 @@ export default function OrgPoliciesPage({
     return Array.from(years).toSorted().toReversed();
   }, [holidayCalendars]);
 
+  const availableCountries = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const cal of holidayCalendars) {
+      if (cal.country) {
+        const c = cal.country.toUpperCase();
+        map.set(c, (map.get(c) ?? 0) + 1);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([code, count]) => ({ code, count }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }, [holidayCalendars]);
+
+  const filteredHolidayCalendars = useMemo(() => {
+    if (selectedCountry === "all") return holidayCalendars;
+    return holidayCalendars.filter(
+      (cal) => cal.country?.toUpperCase() === selectedCountry.toUpperCase(),
+    );
+  }, [holidayCalendars, selectedCountry]);
+
   const flatEmployeeHolidaysAll = useMemo(() => {
-    return holidayCalendars.flatMap((calendar) =>
+    return filteredHolidayCalendars.flatMap((calendar) =>
       (calendar.holidays ?? []).map((holiday) =>
-        Object.assign({}, holiday, { calendarName: calendar.name }),
+        Object.assign({}, holiday, {
+          calendarName: calendar.name,
+          country: calendar.country,
+        }),
       ),
     );
-  }, [holidayCalendars]);
+  }, [filteredHolidayCalendars]);
 
   const holidayYearSummary = useMemo(() => {
     const rows = flatEmployeeHolidaysAll.filter(
@@ -461,7 +503,8 @@ export default function OrgPoliciesPage({
           !query ||
           h.name.toLowerCase().includes(query) ||
           (h.holidayType || "").toLowerCase().includes(query) ||
-          h.calendarName.toLowerCase().includes(query);
+          h.calendarName.toLowerCase().includes(query) ||
+          (h.country && countryName(h.country).toLowerCase().includes(query));
         return matchesYear && matchesQuery;
       })
       .toSorted((a, b) => a.date.localeCompare(b.date));
@@ -1056,8 +1099,47 @@ export default function OrgPoliciesPage({
             ) : null}
           </header>
 
+          {availableCountries.length > 1 ? (
+            <div
+              className="holiday-country-bar"
+              role="tablist"
+              aria-label="Filter holidays by country"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                padding: "0.5rem 1rem",
+                flexWrap: "wrap",
+                borderBottom: "1px solid var(--border-color, #e2e8f0)",
+              }}
+            >
+              <span className="hint" style={{ margin: 0, fontWeight: 600 }}>
+                Country:
+              </span>
+              <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className={`people-tab-pill${selectedCountry === "all" ? " is-active" : ""}`}
+                  onClick={() => setSelectedCountry("all")}
+                >
+                  All Countries ({holidayCalendars.length})
+                </button>
+                {availableCountries.map(({ code, count }) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className={`people-tab-pill${selectedCountry === code ? " is-active" : ""}`}
+                    onClick={() => setSelectedCountry(code)}
+                  >
+                    {countryName(code)} ({count})
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {loading ? (
-            <PoliciesSkeleton columns={5} label="Loading holidays" />
+            <PoliciesSkeleton columns={6} label="Loading holidays" />
           ) : flatEmployeeHolidays.length ? (
             <div className="hol-table-wrap">
               <table className="hol-table">
@@ -1066,6 +1148,7 @@ export default function OrgPoliciesPage({
                     <th>Date</th>
                     <th>Day</th>
                     <th>Holiday</th>
+                    <th>Country</th>
                     <th>Calendar</th>
                     <th>Type</th>
                   </tr>
@@ -1081,6 +1164,18 @@ export default function OrgPoliciesPage({
                         </td>
                         <td>{date.weekday}</td>
                         <td className="is-strong">{row.name}</td>
+                        <td>
+                          {row.country ? (
+                            <span
+                              className="policy-badge is-active"
+                              title={countryName(row.country)}
+                            >
+                              {row.country.toUpperCase()} • {countryName(row.country)}
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
                         <td>{row.calendarName || "Calendar"}</td>
                         <td>
                           <span className={`hol-type ${isPublic ? "is-public" : "is-company"}`}>
@@ -1114,7 +1209,7 @@ export default function OrgPoliciesPage({
           <div className="policies-card-head">
             <div className="policies-card-title">
               <h2>Holiday calendars</h2>
-              <span>{configuredLabel(holidayCalendars.length)}</span>
+              <span>{configuredLabel(filteredHolidayCalendars.length)}</span>
             </div>
           </div>
 
@@ -1122,9 +1217,47 @@ export default function OrgPoliciesPage({
             Organization-level calendars attached from superadmin.
           </p>
 
+          {availableCountries.length > 1 ? (
+            <div
+              className="holiday-country-bar"
+              role="tablist"
+              aria-label="Filter calendars by country"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                marginBottom: "1rem",
+                flexWrap: "wrap",
+              }}
+            >
+              <span className="hint" style={{ margin: 0, fontWeight: 600 }}>
+                Country:
+              </span>
+              <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className={`people-tab-pill${selectedCountry === "all" ? " is-active" : ""}`}
+                  onClick={() => setSelectedCountry("all")}
+                >
+                  All Countries ({holidayCalendars.length})
+                </button>
+                {availableCountries.map(({ code, count }) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className={`people-tab-pill${selectedCountry === code ? " is-active" : ""}`}
+                    onClick={() => setSelectedCountry(code)}
+                  >
+                    {countryName(code)} ({count})
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {loading ? (
             <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
-          ) : holidayCalendars.length ? (
+          ) : filteredHolidayCalendars.length ? (
             <div className="data-table-wrap">
               <table className="data-table policies-table">
                 <thead>
@@ -1137,10 +1270,14 @@ export default function OrgPoliciesPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {holidayCalendars.map((row) => (
+                  {filteredHolidayCalendars.map((row) => (
                     <tr key={row.id}>
                       <td className="is-strong">{row.name}</td>
-                      <td className="is-muted-cell">{row.country}</td>
+                      <td>
+                        <span className="policy-badge is-active">
+                          {row.country} • {countryName(row.country)}
+                        </span>
+                      </td>
                       <td className="is-muted-cell">{row.year}</td>
                       <td>
                         <StatusPill active={row.status === "active"} />
@@ -1156,7 +1293,11 @@ export default function OrgPoliciesPage({
               <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
               <div>
                 <h3>No holiday calendars attached</h3>
-                <p>Attach calendars from superadmin → Entities → Manage.</p>
+                <p>
+                  {selectedCountry !== "all"
+                    ? `No holiday calendars attached for ${countryName(selectedCountry)}.`
+                    : "Attach calendars from superadmin → Entities → Manage."}
+                </p>
               </div>
             </div>
           )}
