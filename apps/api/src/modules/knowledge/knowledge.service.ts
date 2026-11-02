@@ -33,6 +33,10 @@ export const resolveScheduledStatus = (
 export const isEmployeeVisibleVersion = (status: string): boolean =>
   status === "published" || status === "superseded";
 
+/** Live policies. `active` is the legacy value; new publishes use `published`. */
+export const isLivePolicy = (status: string): boolean =>
+  status === "active" || status === "published";
+
 /**
  * Publish a policy version: supersede any other published version of the same
  * policy, mark this one published, and point the policy's currentVersionId at
@@ -49,8 +53,9 @@ export const publishPolicyVersion = async (input: {
   const result = await prisma.$transaction(async (tx) => {
     const version = await tx.companyPolicyVersion.findFirst({
       where: { id: input.versionId, organizationId: input.organizationId },
+      include: { policy: { select: { status: true, deletedAt: true } } },
     });
-    if (!version) {
+    if (!version || version.policy.deletedAt || version.policy.status === "archived") {
       return null;
     }
     newlyPublished = version.status !== "published";
@@ -64,7 +69,7 @@ export const publishPolicyVersion = async (input: {
     });
     await tx.companyPolicy.update({
       where: { id: version.policyId },
-      data: { currentVersionId: version.id },
+      data: { currentVersionId: version.id, status: "published" },
     });
     return updated;
   });
