@@ -107,6 +107,7 @@ router.put(
           },
         }),
       ),
+      { timeout: 30000 },
     );
 
     for (const row of parsed.data.settings) {

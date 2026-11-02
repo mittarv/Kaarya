@@ -767,7 +767,11 @@ export default function OrgCompanyPage({
                 setForm({ ...form, parentCompanyName: val });
               }}
             />
-            <div ref={addressesRef} className="company-fields" id="entity-addresses-fold">
+            <div
+              ref={addressesRef}
+              className={`company-fields ${editingSection !== "addresses" ? "is-readonly" : ""}`}
+              id="entity-addresses-fold"
+            >
               <SettingsFold
                 title="Addresses"
                 subtitle="Managed office, headquarters, and corporate address for this company."
@@ -797,7 +801,7 @@ export default function OrgCompanyPage({
                   value={form.registeredOffice}
                   countries={countries}
                   fields={fields}
-                  readOnly={!canEdit}
+                  readOnly={!canEdit || editingSection !== "addresses"}
                   isMirrored={false}
                   isEditing={editingSection === "addresses"}
                   highlightMissing={Boolean(entitySetupGap?.length)}
@@ -816,7 +820,7 @@ export default function OrgCompanyPage({
                           }
                           setAllAddressMirrors(enabled);
                         }}
-                        disabled={!canEdit}
+                        disabled={!canEdit || editingSection !== "addresses"}
                       />
                       Use registered office for headquarters and corporate address
                     </label>
@@ -828,7 +832,7 @@ export default function OrgCompanyPage({
                   value={form.headquarters}
                   countries={countries}
                   fields={fields}
-                  readOnly={!canEdit}
+                  readOnly={!canEdit || editingSection !== "addresses"}
                   isMirrored={sameAsRegistered.headquarters}
                   sameAsRegistered={sameAsRegistered.headquarters}
                   isEditing={editingSection === "addresses"}
@@ -849,7 +853,7 @@ export default function OrgCompanyPage({
                   value={form.corporate}
                   countries={countries}
                   fields={fields}
-                  readOnly={!canEdit}
+                  readOnly={!canEdit || editingSection !== "addresses"}
                   isMirrored={sameAsRegistered.corporate}
                   sameAsRegistered={sameAsRegistered.corporate}
                   isEditing={editingSection === "addresses"}
