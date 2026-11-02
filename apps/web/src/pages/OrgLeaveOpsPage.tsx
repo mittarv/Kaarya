@@ -356,6 +356,9 @@ function ProfileChangeTableSummary({ payload }: { payload: Record<string, unknow
   );
 }
 
+/** Bank, tax and identity values must be seen in the review modal before approval. */
+const SENSITIVE_PROFILE_SECTIONS = new Set(["bank", "statutory", "identity"]);
+
 function PendingProfileChangesTable({
   rows,
   query,
@@ -433,6 +436,7 @@ function PendingProfileChangesTable({
             <tbody>
               {visible.map((row) => {
                 const busy = decidingId === row.id;
+                const requiresReview = SENSITIVE_PROFILE_SECTIONS.has(row.section);
                 const sectionLabel =
                   row.section === "personal"
                     ? "Personal Details"
@@ -474,9 +478,14 @@ function PendingProfileChangesTable({
                         <button
                           type="button"
                           className="la-action-btn is-approve"
-                          aria-label={`Approve profile change for ${row.name}`}
+                          aria-label={
+                            requiresReview
+                              ? `Review and approve profile change for ${row.name}`
+                              : `Approve profile change for ${row.name}`
+                          }
+                          title={requiresReview ? "Review before approving" : undefined}
                           disabled={busy}
-                          onClick={() => onApprove(row)}
+                          onClick={() => (requiresReview ? onView(row) : onApprove(row))}
                         >
                           <Check size={18} strokeWidth={2.5} />
                         </button>
@@ -567,11 +576,7 @@ export default function OrgLeaveOpsPage({
   const canApproveLeave = leaveEnabled && permissions.includes("leave.approve");
   const canApproveAttendance = attendanceEnabled && permissions.includes("attendance.approve");
   const canReviewDocuments = employeesEnabled && permissions.includes("documents.verify");
-  const canReviewProfileChanges =
-    employeesEnabled &&
-    (permissions.includes("people.edit") ||
-      permissions.includes("people.manage") ||
-      permissions.includes("people.view"));
+  const canReviewProfileChanges = employeesEnabled && permissions.includes("people.edit");
   const canApprove = canApproveLeave || canApproveAttendance;
   const canOpenApprovalQueue = canApprove || canReviewDocuments || canReviewProfileChanges;
   const showApprovals = mode === "approvals" || mode === "inbox";

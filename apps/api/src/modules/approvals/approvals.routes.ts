@@ -59,7 +59,7 @@ const membershipIdsForScope = async (
 router.get(
   "/pending",
   requireAuth,
-  requireAnyPermission("leave.approve", "attendance.approve", "documents.verify"),
+  requireAnyPermission("leave.approve", "attendance.approve", "documents.verify", "people.edit"),
   runAsync(async (req, res) => {
     const granted = new Set(req.permissions ?? []);
     const [leaveOn, attendanceOn, employeesOn] = await Promise.all([
@@ -131,7 +131,7 @@ router.get(
         : Promise.resolve([]);
 
     const profileChangesPromise =
-      employeesOn && (granted.has("people.edit") || granted.has("people.manage"))
+      employeesOn && granted.has("people.edit")
         ? (async () => {
             const rows = await prisma.profileChangeRequest.findMany({
               where: { organizationId: req.organizationId!, status: "pending" },
