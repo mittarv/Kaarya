@@ -104,6 +104,65 @@ import { verificationResetsForNumberChange } from "../../lib/profile-verificatio
 const employeesRouter = Router();
 employeesRouter.use(requireAuth, requireOrgMember, requireModuleEnabled("employees"));
 
+/**
+ * Fields an approved profile change may write, per request section. A payload
+ * key outside its section is ignored, so a mismatched payload cannot touch
+ * unrelated sensitive fields.
+ */
+const PROFILE_CHANGE_SECTION_FIELDS: Record<
+  string,
+  { phone?: true; dates: readonly string[]; text: readonly string[] }
+> = {
+  personal: {
+    phone: true,
+    dates: ["dateOfBirth"],
+    text: [
+      "gender",
+      "nationality",
+      "maritalStatus",
+      "personalEmail",
+      "bloodGroup",
+      "preferredName",
+      "alternatePhone",
+      "emergencyContactName",
+      "emergencyContactPhone",
+      "emergencyContactRelation",
+      "emergencyContactAddress",
+      "addressLine1",
+      "addressLine2",
+      "city",
+      "state",
+      "postalCode",
+      "country",
+      "permanentAddressLine1",
+      "permanentAddressLine2",
+      "permanentCity",
+      "permanentState",
+      "permanentPostalCode",
+      "permanentCountry",
+    ],
+  },
+  identity: {
+    dates: ["identityExpiresOn"],
+    text: ["identityDocumentType", "identityIssuingCountry", "governmentId"],
+  },
+  bank: {
+    dates: [],
+    text: [
+      "bankAccountHolderName",
+      "bankName",
+      "bankCode",
+      "bankBranch",
+      "bankAccountType",
+      "bankAccountNumber",
+    ],
+  },
+  statutory: {
+    dates: [],
+    text: ["taxIdentifier", "uan", "pfNumber", "esicNumber"],
+  },
+};
+
 /** Sensitivity policies to apply, or none when this viewer may see the subject in full. */
 const sensitivityForViewer = (
   req: AuthedRequest,
@@ -1849,12 +1908,15 @@ employeesRouter.get(
     const rows = await prisma.profileChangeRequest.findMany({
       where: { organizationId: req.organizationId, status: "pending" },
       orderBy: { createdAt: "desc" },
-      take: 20,
+      take: 100,
     });
     const memberships = await prisma.membership.findMany({
       where: { id: { in: rows.map((row) => row.membershipId) } },
       select: {
         id: true,
+        employeeNumber: true,
+        department: { select: { name: true } },
+        designation: { select: { name: true } },
         user: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
@@ -1870,8 +1932,14 @@ employeesRouter.get(
           id: row.id,
           membershipId: row.membershipId,
           userId: member?.user.id ?? null,
+          employeeNumber: member?.employeeNumber ?? null,
+          departmentName: member?.department?.name ?? null,
+          designationName: member?.designation?.name ?? null,
           section: row.section,
+          payload: row.payload,
+          status: row.status,
           name,
+          email: member?.user.email ?? null,
           createdAt: row.createdAt.toISOString(),
         };
       }),
@@ -2412,7 +2480,10 @@ employeesRouter.post(
   async (req: AuthedRequest, res) => {
     const decision = req.body?.decision === "rejected" ? "rejected" : "approved";
     const membership = await prisma.membership.findFirst({
-      where: { organizationId: req.organizationId, userId: String(req.params.id) },
+      where: {
+        organizationId: req.organizationId,
+        OR: [{ userId: String(req.params.id) }, { id: String(req.params.id) }],
+      },
       include: { user: true, profile: true },
     });
     if (!membership) {
@@ -2431,58 +2502,49 @@ employeesRouter.post(
       res.status(404).json({ success: false, message: "Pending profile change not found." });
       return;
     }
-    if (decision === "approved" && request.payload && typeof request.payload === "object") {
-      const payload = request.payload as Record<string, unknown>;
-      if (request.section === "personal") {
-        if (typeof payload.phone === "string") {
-          await prisma.user.update({
-            where: { id: membership.userId },
-            data: { phone: payload.phone },
-          });
-        }
-        await prisma.employeeProfile.update({
-          where: { membershipId: membership.id },
-          data: {
-            addressLine1:
-              typeof payload.addressLine1 === "string" ? payload.addressLine1 : undefined,
-            addressLine2:
-              typeof payload.addressLine2 === "string" ? payload.addressLine2 : undefined,
-            city: typeof payload.city === "string" ? payload.city : undefined,
-            state: typeof payload.state === "string" ? payload.state : undefined,
-            postalCode: typeof payload.postalCode === "string" ? payload.postalCode : undefined,
-            country: typeof payload.country === "string" ? payload.country : undefined,
-            permanentAddressLine1:
-              typeof payload.permanentAddressLine1 === "string"
-                ? payload.permanentAddressLine1
-                : undefined,
-            permanentAddressLine2:
-              typeof payload.permanentAddressLine2 === "string"
-                ? payload.permanentAddressLine2
-                : undefined,
-            permanentCity:
-              typeof payload.permanentCity === "string" ? payload.permanentCity : undefined,
-            permanentState:
-              typeof payload.permanentState === "string" ? payload.permanentState : undefined,
-            permanentPostalCode:
-              typeof payload.permanentPostalCode === "string"
-                ? payload.permanentPostalCode
-                : undefined,
-            permanentCountry:
-              typeof payload.permanentCountry === "string" ? payload.permanentCountry : undefined,
-          },
-        });
+    const reason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 500) : "";
+    const fields = PROFILE_CHANGE_SECTION_FIELDS[request.section];
+    const payload =
+      decision === "approved" && fields && request.payload && typeof request.payload === "object"
+        ? (request.payload as Record<string, unknown>)
+        : null;
+    const profileData: Record<string, unknown> = {};
+    if (payload && fields) {
+      for (const field of fields.dates) {
+        if (!payload[field]) continue;
+        const d = new Date(String(payload[field]));
+        if (!Number.isNaN(d.getTime())) profileData[field] = d;
       }
-      if (request.section === "statutory" && typeof payload.taxIdentifier === "string") {
-        await prisma.employeeProfile.update({
-          where: { membershipId: membership.id },
-          data: { taxIdentifier: payload.taxIdentifier },
-        });
+      for (const field of fields.text) {
+        if (typeof payload[field] === "string" || payload[field] === null) {
+          profileData[field] = payload[field];
+        }
       }
     }
-    await prisma.profileChangeRequest.update({
-      where: { id: request.id },
-      data: { status: decision, decidedAt: new Date() },
+    const phone =
+      payload && fields?.phone && typeof payload.phone === "string" ? payload.phone : undefined;
+    const decided = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.profileChangeRequest.updateMany({
+        where: { id: request.id, status: "pending" },
+        data: { status: decision, decidedAt: new Date(), decisionReason: reason || null },
+      });
+      if (claimed.count === 0) return false;
+      if (phone !== undefined) {
+        await tx.user.update({ where: { id: membership.userId }, data: { phone } });
+      }
+      if (Object.keys(profileData).length > 0) {
+        await tx.employeeProfile.upsert({
+          where: { membershipId: membership.id },
+          create: { membershipId: membership.id, ...profileData },
+          update: profileData,
+        });
+      }
+      return true;
     });
+    if (!decided) {
+      res.status(409).json({ success: false, message: "This request was already decided." });
+      return;
+    }
     const org = await prisma.organization.findUnique({
       where: { id: req.organizationId },
       select: { name: true },
@@ -2491,7 +2553,9 @@ employeesRouter.post(
       organizationId: req.organizationId!,
       userId: membership.userId,
       title: `Profile change ${decision}`,
-      body: `Your ${request.section} update was ${decision}.`,
+      body: reason
+        ? `Your ${request.section} update was ${decision}: "${reason}"`
+        : `Your ${request.section} update was ${decision}.`,
       email: membership.user.email,
       mail: {
         name: "profileChangeDecision",

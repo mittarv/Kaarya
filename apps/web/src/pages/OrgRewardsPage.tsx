@@ -269,7 +269,6 @@ function AnnouncementCycleCard({
           </div>
         </div>
         <aside className="rr-deadline-card is-complete" aria-label="Winners announcement">
-          <img src="/rewards-no-winners.svg" alt="" width="239" height="121" />
           <small>{cycle.label}</small>
           <strong>Completed</strong>
         </aside>

@@ -638,11 +638,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 </Button>
               </>
             ) : null}
-            {showSectionEdit && !editing ? (
-              <Button type="button" onClick={startEdit}>
-                Edit
-              </Button>
-            ) : null}
             {onClose ? (
               <button
                 type="button"
