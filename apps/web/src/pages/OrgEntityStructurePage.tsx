@@ -299,6 +299,7 @@ export default function OrgEntityStructurePage({
   // Modal error feedback states
   const [jobTitleModalError, setJobTitleModalError] = useState<string | null>(null);
   const [jobTitleNameError, setJobTitleNameError] = useState<string | null>(null);
+  const [jobTitleDeptError, setJobTitleDeptError] = useState<string | null>(null);
   const [deptModalError, setDeptModalError] = useState<string | null>(null);
   const [deptNameError, setDeptNameError] = useState<string | null>(null);
   const [entityModalError, setEntityModalError] = useState<string | null>(null);
@@ -1304,6 +1305,7 @@ export default function OrgEntityStructurePage({
     setJobTitleFormName(title.name);
     setJobTitleModalError(null);
     setJobTitleNameError(null);
+    setJobTitleDeptError(null);
     const deptId = (title.raw.departmentId as string) || (title.raw.department as any)?.id || "";
     setJobTitleFormDeptId(
       deptId ||
@@ -1321,6 +1323,7 @@ export default function OrgEntityStructurePage({
     e.preventDefault();
     setJobTitleModalError(null);
     setJobTitleNameError(null);
+    setJobTitleDeptError(null);
 
     const trimmedName = jobTitleFormName.trim();
     if (!trimmedName) {
@@ -1331,6 +1334,7 @@ export default function OrgEntityStructurePage({
     }
     if (!jobTitleFormDeptId) {
       const msg = "Please select a department for this job title.";
+      setJobTitleDeptError(msg);
       setJobTitleModalError(msg);
       return;
     }
@@ -1366,6 +1370,7 @@ export default function OrgEntityStructurePage({
       setEditingJobTitle(null);
       setJobTitleModalError(null);
       setJobTitleNameError(null);
+      setJobTitleDeptError(null);
       await loadJobTitleCounts();
       await fetchJobTitles(selectedJobTitleDeptId, debouncedJobTitleSearch);
       await fetchData();
@@ -1543,6 +1548,7 @@ export default function OrgEntityStructurePage({
                     setJobTitleFormName("");
                     setJobTitleModalError(null);
                     setJobTitleNameError(null);
+                    setJobTitleDeptError(null);
                     setJobTitleFormDeptId(
                       selectedJobTitleDeptId !== "ALL" && selectedJobTitleDeptId
                         ? selectedJobTitleDeptId
@@ -2193,12 +2199,6 @@ export default function OrgEntityStructurePage({
 
                         {activeTab === "levels" && (
                           <tr>
-                            <th className="is-sortable" onClick={() => handleSort("rank")}>
-                              <div className="th-sort-inner">
-                                <span>Rank</span>
-                                <ArrowUpDown size={12} className="sort-icon" />
-                              </div>
-                            </th>
                             <th className="is-sortable" onClick={() => handleSort("name")}>
                               <div className="th-sort-inner">
                                 <span>Levels</span>
@@ -2368,9 +2368,6 @@ export default function OrgEntityStructurePage({
                             {/* 3. Levels tab */}
                             {activeTab === "levels" && (
                               <>
-                                <td className="is-muted-cell">
-                                  {row.raw.rank !== undefined ? String(row.raw.rank) : "—"}
-                                </td>
                                 <td className="entity-name-cell">
                                   <span className="entity-name-text">{row.name}</span>
                                   {row.description ? (
@@ -2950,9 +2947,11 @@ export default function OrgEntityStructurePage({
                   <FieldLabel required>Department</FieldLabel>
                   <Select
                     id="form-job-title-dept"
+                    className={jobTitleDeptError ? "is-invalid" : undefined}
                     value={jobTitleFormDeptId}
                     onChange={(val) => {
                       setJobTitleFormDeptId(val);
+                      if (jobTitleDeptError) setJobTitleDeptError(null);
                       if (jobTitleModalError) setJobTitleModalError(null);
                     }}
                     options={effectiveDepartmentOptions.map((d) => ({
@@ -2960,6 +2959,12 @@ export default function OrgEntityStructurePage({
                       label: d.name,
                     }))}
                   />
+                  {jobTitleDeptError ? (
+                    <p className="field-error-text" role="alert">
+                      <AlertCircle size={13} />
+                      <span>{jobTitleDeptError}</span>
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="field-group">

@@ -21,6 +21,7 @@ export const HOLIDAY_CALENDAR_MESSAGES = {
   countryInvalid: "Select a valid country.",
   statusInvalid: "Select Active or Inactive.",
   scopeExists: "A holiday calendar already exists for this country and year.",
+  copyExists: "A holiday calendar for this country already exists for 2027.",
   notFound: "Holiday calendar not found.",
   countryLocked:
     "This calendar already has holidays. Confirm before changing the country, or remove holidays first.",
