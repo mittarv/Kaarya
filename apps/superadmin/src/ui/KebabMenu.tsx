@@ -74,7 +74,7 @@ export default function KebabMenu({ label = "More actions", items }: Props) {
         aria-controls={menuId}
         onClick={() => setOpen((current) => !current)}
       >
-        ⋯
+        ⋮
       </button>
       {open
         ? createPortal(

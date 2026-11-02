@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
 import { catalogNameKey, syncAllStructureReplicas } from "../../lib/instance-structure.js";
-import { normalizeNameKey } from "../../lib/names.js";
+import { jobRoleParentKey, normalizeNameKey } from "../../lib/names.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
@@ -104,15 +104,95 @@ router.patch(
       res.status(400).json({ success: false, message: "Job title name is required." });
       return;
     }
+    const existing = await prisma.instanceJobTitle.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, instanceDepartmentId: true },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Job title not found." });
+      return;
+    }
+    const requestedDepartmentId = text(req.body?.instanceDepartmentId);
+    const instanceDepartmentId = requestedDepartmentId || existing.instanceDepartmentId;
+    if (requestedDepartmentId) {
+      const department = await prisma.instanceDepartment.findUnique({
+        where: { id: requestedDepartmentId },
+        select: { id: true },
+      });
+      if (!department) {
+        res.status(400).json({ success: false, message: "Select a department." });
+        return;
+      }
+    }
+    const nameKey = catalogNameKey(name);
+    if (instanceDepartmentId !== existing.instanceDepartmentId) {
+      const holderCount = await prisma.membership.count({
+        where: { designation: { instanceJobTitleId: existing.id, deletedAt: null } },
+      });
+      if (holderCount > 0) {
+        res.status(409).json({
+          success: false,
+          message:
+            holderCount === 1
+              ? "1 employee holds this job title. Reassign them before moving it to another department."
+              : `${holderCount} employees hold this job title. Reassign them before moving it to another department.`,
+        });
+        return;
+      }
+      const linked = await prisma.designation.findMany({
+        where: { instanceJobTitleId: existing.id, deletedAt: null },
+        select: { organization: { select: { id: true, name: true } } },
+      });
+      const missingDepartments: string[] = [];
+      for (const row of linked) {
+        const department = await prisma.department.findFirst({
+          where: { organizationId: row.organization.id, instanceDepartmentId },
+          select: { id: true },
+        });
+        if (!department) missingDepartments.push(row.organization.name);
+      }
+      if (missingDepartments.length) {
+        res.status(409).json({
+          success: false,
+          message: `These entities do not have the target department, so the job title cannot move: ${missingDepartments.join(", ")}.`,
+        });
+        return;
+      }
+    }
+    const departments = await prisma.department.findMany({
+      where: { instanceDepartmentId },
+      select: { id: true, organization: { select: { name: true } } },
+    });
+    const clashNames: string[] = [];
+    for (const department of departments) {
+      const clash = await prisma.designation.findFirst({
+        where: {
+          parentKey: jobRoleParentKey(department.id),
+          nameKey,
+          deletedAt: null,
+          OR: [{ instanceJobTitleId: null }, { instanceJobTitleId: { not: existing.id } }],
+        },
+        select: { id: true },
+      });
+      if (clash) clashNames.push(department.organization.name);
+    }
+    if (clashNames.length) {
+      duplicate(
+        res,
+        `That job title already exists in this department for ${clashNames.join(", ")}.`,
+      );
+      return;
+    }
     try {
       const row = await prisma.$transaction(async (tx) => {
         const updated = await tx.instanceJobTitle.update({
-          where: { id: String(req.params.id) },
+          where: { id: existing.id },
           data: {
             name,
             nameKey: catalogNameKey(name),
             description: text(req.body?.description) || null,
             status: statusOf(req.body?.status),
+            instanceDepartmentId,
           },
         });
         await syncAllStructureReplicas(tx);
