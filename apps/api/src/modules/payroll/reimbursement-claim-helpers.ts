@@ -2,6 +2,39 @@ import { prisma } from "../../lib/prisma.js";
 import { decimalToNumber } from "./payroll.helpers.js";
 import { amountsEqual, monthBoundsUtc, MONTH_USAGE_STATUSES } from "./reimbursement-policy.js";
 
+/** Names and job titles for claim events, limited to people in this organization. */
+export const loadClaimActors = async (
+  organizationId: string,
+  userIds: Array<string | null | undefined>,
+) => {
+  const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
+  const actors = new Map<string, { name: string; role: string | null }>();
+  if (!ids.length) return actors;
+
+  const memberships = await prisma.membership.findMany({
+    where: { organizationId, userId: { in: ids } },
+    select: {
+      userId: true,
+      user: { select: { firstName: true, lastName: true } },
+      designation: { select: { name: true } },
+      department: { select: { name: true } },
+    },
+  });
+
+  for (const membership of memberships) {
+    if (actors.has(membership.userId)) continue;
+    const name = [membership.user.firstName, membership.user.lastName]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    if (!name) continue;
+    const role =
+      membership.designation?.name?.trim() || membership.department?.name?.trim() || null;
+    actors.set(membership.userId, { name, role: role || null });
+  }
+  return actors;
+};
+
 export const claimInclude = {
   category: true,
   membership: {
