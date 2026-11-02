@@ -313,6 +313,7 @@ model Organization {
   employeeDocuments              EmployeeDocument[]
   employeeIdentityDocuments      EmployeeIdentityDocument[]
   leaveTypes                     LeaveType[]
+  leaveSettings                  LeaveSettings?
   shiftTypes                     ShiftType[]
   employeeTypes                  EmployeeType[]
   leaveRequests                  LeaveRequest[]
@@ -2171,6 +2172,18 @@ model NotificationEmail {
   @@index([organizationId], map: "hrms_ce_notification_emails_org_idx")
   @@index([notificationId], map: "hrms_ce_notification_emails_notif_idx")
   @@map("hrms_ce_notification_emails")
+}
+
+/// Entity-level leave configuration (e.g. auto-approval).
+model LeaveSettings {
+  entityId     String   @id
+  autoApproval Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@map("hrms_ce_leave_settings")
 }
 
 /// HRMS-46 — entity-level reimbursement finance threshold (nullable = no 2nd-level approve).
