@@ -62,7 +62,7 @@ const loadCalendar = (id: string, includeHolidays = false) =>
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
 /** The row action copies a calendar into this year, including its holidays. */
-const COPY_TARGET_YEAR = 2027;
+const MAX_CALENDAR_YEAR = 2100;
 
 /** GET /api/platform/holiday-calendars */
 router.get(
@@ -237,7 +237,7 @@ router.put(
   }),
 );
 
-/** POST /api/platform/holiday-calendars/:id/copy — duplicate into 2027 */
+/** POST /api/platform/holiday-calendars/:id/copy — duplicate into the next year, inactive */
 router.post(
   "/:id/copy",
   ...guards,
@@ -246,21 +246,28 @@ router.post(
       where: { id: paramId(req.params.id) },
       include: {
         holidays: { orderBy: { date: "asc" } },
-        organizationAttachments: true,
       },
     });
     if (!existing) {
       notFound(res);
       return;
     }
+    const targetYear = existing.year + 1;
+    if (targetYear > MAX_CALENDAR_YEAR) {
+      res.status(400).json({
+        success: false,
+        message: HOLIDAY_CALENDAR_MESSAGES.yearInvalid,
+      });
+      return;
+    }
     const already = await prisma.holidayCalendar.findFirst({
-      where: { country: existing.country, year: COPY_TARGET_YEAR },
+      where: { country: existing.country, year: targetYear },
       select: { id: true },
     });
     if (already) {
       res.status(409).json({
         success: false,
-        message: HOLIDAY_CALENDAR_MESSAGES.copyExists,
+        message: HOLIDAY_CALENDAR_MESSAGES.copyExists(targetYear),
         code: "calendar_scope_exists",
       });
       return;
@@ -268,14 +275,11 @@ router.post(
 
     const sourceYear = String(existing.year);
     const name = existing.name.includes(sourceYear)
-      ? existing.name.replaceAll(sourceYear, String(COPY_TARGET_YEAR))
+      ? existing.name.replaceAll(sourceYear, String(targetYear))
       : existing.name;
     const seenDates = new Set<string>();
     const holidays = existing.holidays.flatMap((holiday) => {
-      const date = shiftHolidayDateToYear(
-        holiday.date.toISOString().slice(0, 10),
-        COPY_TARGET_YEAR,
-      );
+      const date = shiftHolidayDateToYear(holiday.date.toISOString().slice(0, 10), targetYear);
       if (seenDates.has(date)) return [];
       seenDates.add(date);
       return [
@@ -292,16 +296,10 @@ router.post(
       const row = await prisma.holidayCalendar.create({
         data: {
           name,
-          year: COPY_TARGET_YEAR,
+          year: targetYear,
           country: existing.country,
-          status: existing.status,
+          status: "inactive",
           holidays: { create: holidays },
-          organizationAttachments: {
-            create: existing.organizationAttachments.map((attachment) => ({
-              organizationId: attachment.organizationId,
-              isDefault: false,
-            })),
-          },
         },
         include: {
           _count: { select: { holidays: true, organizationAttachments: true } },
@@ -309,14 +307,14 @@ router.post(
       });
       res.status(201).json({
         success: true,
-        message: `Copied to ${COPY_TARGET_YEAR}.`,
+        message: `Copied to ${targetYear} as inactive. Check movable holidays before activating.`,
         data: serializeHolidayCalendar(row),
       });
     } catch (error) {
       if (isUniqueConflict(error)) {
         res.status(409).json({
           success: false,
-          message: HOLIDAY_CALENDAR_MESSAGES.copyExists,
+          message: HOLIDAY_CALENDAR_MESSAGES.copyExists(targetYear),
           code: "calendar_scope_exists",
         });
         return;
