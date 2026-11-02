@@ -264,7 +264,9 @@ const createOrUpdateClaim = async (
   let exceededLimit = existing?.exceededLimit ?? false;
   let duplicateWarn = false;
 
-  if (wantSubmit) {
+  // A submitted claim stays submitted on save, so the same checks apply
+  // when the employee edits it as when they first submit it.
+  if (wantSubmit || existing?.status === "submitted") {
     const monthTotal = await monthOtherTotal(
       req.organizationId!,
       membershipId,
