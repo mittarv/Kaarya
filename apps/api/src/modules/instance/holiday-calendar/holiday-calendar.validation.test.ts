@@ -7,6 +7,7 @@ import {
   parseHolidayCreate,
   parseHolidayDate,
   parseHolidayUpdate,
+  shiftHolidayDateToYear,
 } from "./holiday-calendar.validation.js";
 
 describe("holiday-calendar.validation", () => {
@@ -84,6 +85,13 @@ describe("holiday-calendar.validation", () => {
       expect(ok.data?.holidayType).toBe("optional");
       expect(holidayDateMatchesYear("2026-12-25", 2026)).toBe(true);
       expect(holidayDateMatchesYear("2025-12-25", 2026)).toBe(false);
+    });
+  });
+
+  describe("shiftHolidayDateToYear", () => {
+    it("keeps the month and day and clamps leap day", () => {
+      expect(shiftHolidayDateToYear("2024-01-26", 2027)).toBe("2027-01-26");
+      expect(shiftHolidayDateToYear("2024-02-29", 2027)).toBe("2027-02-28");
     });
   });
 });

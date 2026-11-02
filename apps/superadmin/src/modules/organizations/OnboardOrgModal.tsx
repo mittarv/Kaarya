@@ -43,6 +43,7 @@ export default function OnboardOrgModal({
   onError,
 }: Props) {
   const [saving, setSaving] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [guide, setGuide] = useState<"google" | null>(null);
   const [adminPick, setAdminPick] = useState<AdminPickerValue>(() =>
     initialAdminPick(existingAdmins),
@@ -70,6 +71,19 @@ export default function OnboardOrgModal({
   }, [modules]);
 
   const onSubmit = submitHandler(async () => {
+    setAttempted(true);
+    if (form.name.trim().length < 2) {
+      onError("Entity name is required.");
+      return;
+    }
+    if (adminPick.mode === "existing" && !adminPick.userId) {
+      onError("Choose an administrator from the list, or enter a work email to invite.");
+      return;
+    }
+    if (adminPick.mode === "invite" && !adminPick.email.trim()) {
+      onError("Enter an email address for the administrator invitation.");
+      return;
+    }
     setSaving(true);
     try {
       let adminMode: "shared" | "dedicated" = "dedicated";
@@ -129,10 +143,12 @@ export default function OnboardOrgModal({
         size="lg"
         onClose={() => !saving && onClose()}
       >
-        <form className="admin-modal-form onboard-entity-form" onSubmit={onSubmit}>
+        <form className="admin-modal-form onboard-entity-form" onSubmit={onSubmit} noValidate>
           <section className="onboard-section">
             <h3 className="onboard-section-title">Entity details</h3>
-            <label className="admin-field">
+            <label
+              className={`admin-field${attempted && form.name.trim().length < 2 ? " is-invalid" : ""}`}
+            >
               <span>Entity name</span>
               <input
                 value={form.name}
@@ -140,7 +156,11 @@ export default function OnboardOrgModal({
                 required
                 minLength={2}
                 autoComplete="off"
+                aria-invalid={attempted && form.name.trim().length < 2}
               />
+              {attempted && form.name.trim().length < 2 ? (
+                <small className="field-error">Entity name is required.</small>
+              ) : null}
             </label>
             <div className="admin-field">
               <span>Entity logo (optional)</span>
@@ -243,11 +263,26 @@ export default function OnboardOrgModal({
           </section>
 
           <section className="onboard-section">
-            <EntityAdministratorPicker
-              admins={existingAdmins}
-              value={adminPick}
-              onChange={setAdminPick}
-            />
+            <div
+              className={
+                attempted &&
+                ((adminPick.mode === "existing" && !adminPick.userId) ||
+                  (adminPick.mode === "invite" && !adminPick.email.trim()))
+                  ? "admin-field is-invalid"
+                  : undefined
+              }
+            >
+              <EntityAdministratorPicker
+                admins={existingAdmins}
+                value={adminPick}
+                onChange={setAdminPick}
+              />
+              {attempted &&
+              ((adminPick.mode === "existing" && !adminPick.userId) ||
+                (adminPick.mode === "invite" && !adminPick.email.trim())) ? (
+                <small className="field-error">Choose or invite an administrator.</small>
+              ) : null}
+            </div>
           </section>
 
           <section className="onboard-section onboard-section-wide">
