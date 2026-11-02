@@ -30,19 +30,26 @@ export const serializeReimbursementCategory = (row: {
   updatedAt: row.updatedAt.toISOString(),
 });
 
-export const serializeClaimEvent = (row: {
-  id: string;
-  actorUserId: string | null;
-  action: string;
-  fromStatus: string | null;
-  toStatus: string | null;
-  amountClaimed: { toString(): string } | null;
-  amountApproved: { toString(): string } | null;
-  comment: string | null;
-  createdAt: Date;
-}) => ({
+export type ClaimActor = { name: string; role: string | null };
+
+export const serializeClaimEvent = (
+  row: {
+    id: string;
+    actorUserId: string | null;
+    action: string;
+    fromStatus: string | null;
+    toStatus: string | null;
+    amountClaimed: { toString(): string } | null;
+    amountApproved: { toString(): string } | null;
+    comment: string | null;
+    createdAt: Date;
+  },
+  actor?: ClaimActor | null,
+) => ({
   id: row.id,
   actorUserId: row.actorUserId,
+  actorName: actor?.name ?? null,
+  actorRole: actor?.role ?? null,
   action: row.action,
   fromStatus: row.fromStatus,
   toStatus: row.toStatus,
@@ -104,7 +111,7 @@ export const serializeReimbursementClaim = (
     category?: ClaimCategory;
     events?: Array<Parameters<typeof serializeClaimEvent>[0]>;
   },
-  opts?: { duplicateWarn?: boolean },
+  opts?: { duplicateWarn?: boolean; actors?: Map<string, ClaimActor> },
 ) => ({
   id: row.id,
   membershipId: row.membershipId,
@@ -170,5 +177,7 @@ export const serializeReimbursementClaim = (
         policyLimit: decimalToString(row.category.policyLimit),
       }
     : undefined,
-  events: row.events?.map(serializeClaimEvent),
+  events: row.events?.map((event) =>
+    serializeClaimEvent(event, event.actorUserId ? opts?.actors?.get(event.actorUserId) : null),
+  ),
 });
