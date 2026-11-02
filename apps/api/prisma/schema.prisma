@@ -2456,6 +2456,7 @@ model ProfileChangeRequest {
   status         String    @default("pending") @db.VarChar(32)
   createdAt      DateTime  @default(now())
   decidedAt      DateTime?
+  decisionReason String?   @db.VarChar(500)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
