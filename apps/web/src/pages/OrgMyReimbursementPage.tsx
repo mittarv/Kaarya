@@ -534,6 +534,12 @@ export default function OrgMyReimbursementPage() {
           method: "PUT",
           body: JSON.stringify(payload),
         });
+        for (const receipt of source.removed) {
+          const path = receipt.attachmentId
+            ? `/api/org/me/reimbursement-claims/${receipt.claimId}/receipts/${receipt.attachmentId}`
+            : `/api/org/me/reimbursement-claims/${receipt.claimId}/receipt`;
+          await api(path, { method: "DELETE" });
+        }
         if (source.files.length) {
           const body = new FormData();
           source.files.forEach((file) => body.append("receipt", file));
@@ -541,12 +547,6 @@ export default function OrgMyReimbursementPage() {
             method: "POST",
             body,
           });
-        }
-        for (const receipt of source.removed) {
-          const path = receipt.attachmentId
-            ? `/api/org/me/reimbursement-claims/${receipt.claimId}/receipts/${receipt.attachmentId}`
-            : `/api/org/me/reimbursement-claims/${receipt.claimId}/receipt`;
-          await api(path, { method: "DELETE" });
         }
         if (source.submitNow) {
           await api(`/api/org/me/reimbursement-claims/${source.editingId}/submit`, {
@@ -1609,7 +1609,15 @@ function DetailDialog({
               >
                 Cancel
               </button>
-              <button type="submit" className="myr-btn myr-btn-primary" disabled={saving}>
+              <button
+                type="submit"
+                className={
+                  claim.status === "draft" && !resubmit
+                    ? "myr-btn myr-btn-ghost"
+                    : "myr-btn myr-btn-primary"
+                }
+                disabled={saving}
+              >
                 {saving ? "Saving…" : resubmit ? "Submit Claim" : "Save changes"}
               </button>
               {claim.status === "draft" && !resubmit ? (
