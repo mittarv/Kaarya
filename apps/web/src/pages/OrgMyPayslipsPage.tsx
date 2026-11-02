@@ -158,9 +158,9 @@ export default function OrgMyPayslipsPage() {
                 <th className="num">Gross earnings</th>
                 <th className="num">Deductions</th>
                 <th className="num">Net pay</th>
-                <th>Published</th>
-                <th aria-label="Actions" />
-                <th aria-label="Open payslip" />
+                <th className="payrun-col-published">Published</th>
+                <th className="payrun-col-actions" aria-label="Actions" />
+                <th className="payrun-col-chevron" aria-label="Open payslip" />
               </tr>
             </thead>
             <tbody>
@@ -174,8 +174,11 @@ export default function OrgMyPayslipsPage() {
                   <td className="num">{formatMoney(row.grossEarnings, row.currency)}</td>
                   <td className="num">{formatMoney(row.totalDeductions, row.currency)}</td>
                   <td className="num payrun-strong">{formatMoney(row.netPay, row.currency)}</td>
-                  <td>{formatShortDate(row.publishedAt)}</td>
-                  <td className="payrun-row-actions" onClick={(event) => event.stopPropagation()}>
+                  <td className="payrun-col-published">{formatShortDate(row.publishedAt)}</td>
+                  <td
+                    className="payrun-col-actions payrun-row-actions"
+                    onClick={(event) => event.stopPropagation()}
+                  >
                     <button
                       type="button"
                       className="payrun-icon-btn"
@@ -187,7 +190,7 @@ export default function OrgMyPayslipsPage() {
                       <Download size={16} />
                     </button>
                   </td>
-                  <td className="payrun-chevron">
+                  <td className="payrun-col-chevron payrun-chevron">
                     {openingId === row.id ? (
                       <span className="payrun-spinner" aria-label="Opening" />
                     ) : (
