@@ -117,7 +117,7 @@ export default function OrgIdentityDocuments({
   return (
     <div className="identity-documents">
       <div>
-        <h3>Identity documents</h3>
+        <h3>Identity Documents</h3>
         <p className="hint">
           Select the document type, enter its details, and upload the file. You can add more than
           one.
