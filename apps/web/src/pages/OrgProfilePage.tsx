@@ -876,7 +876,7 @@ export default function OrgProfilePage({
                 canEdit={canEditBank || canEditStatutory}
                 documentType="bank_statutory"
                 includeTypes={["bank_statutory", "tax_form"]}
-                title="Related documents"
+                title="Related Documents"
                 hint="Add bank or social security documents with a name and a file."
               />
             </div>
@@ -885,6 +885,7 @@ export default function OrgProfilePage({
             <OrgNamedDocuments
               endpoint="/api/org/me/profile/documents"
               canEdit={canManageDocuments}
+              title="Related Documents"
               hint="Add other documents with a name and a file. Identity, bank, and social security files stay in their own groups."
             />
           ) : null}
