@@ -133,6 +133,48 @@ describe("Bulk Onboard Validator Engine", () => {
     expect(result.errorRows).toBe(0);
     expect(result.rows[0].status).toBe("valid");
     expect(result.rows[0].reportsToMembershipId).toBe("mem-1");
+    expect(result.rows[0].workType).toBe("offsite");
+  });
+
+  it("normalizes workType to lowercase ('onsite' and 'offsite') and warns on invalid values", () => {
+    const rows: BulkOnboardRowRaw[] = [
+      {
+        "Employee ID": "EMP-WT1",
+        "First Name": "Onsite",
+        "Work Email": "wt1@example.com",
+        Department: "Engineering",
+        "Job Title": "Software Engineer",
+        "Date of Joining": "2025-01-01",
+        "Work Type": "Onsite",
+      },
+      {
+        "Employee ID": "EMP-WT2",
+        "First Name": "Offsite",
+        "Work Email": "wt2@example.com",
+        Department: "Engineering",
+        "Job Title": "Software Engineer",
+        "Date of Joining": "2025-01-01",
+        "Work Type": "offsite",
+      },
+      {
+        "Employee ID": "EMP-WT3",
+        "First Name": "Invalid",
+        "Work Email": "wt3@example.com",
+        Department: "Engineering",
+        "Job Title": "Software Engineer",
+        "Date of Joining": "2025-01-01",
+        "Work Type": "hybrid-custom",
+      },
+    ];
+
+    const result = validateBulkOnboardRows(rows, mockRef);
+    expect(result.rows[0].workType).toBe("onsite");
+    expect(result.rows[1].workType).toBe("offsite");
+    expect(result.rows[2].workType).toBeNull();
+    expect(result.rows[2].status).toBe("warning");
+    expect(
+      result.rows[2].messages.some((m) => m.field === "Work Type" && m.type === "warning"),
+    ).toBe(true);
   });
 
   it("catches missing required fields", () => {

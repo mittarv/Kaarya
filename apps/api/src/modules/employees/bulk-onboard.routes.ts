@@ -439,9 +439,15 @@ bulkOnboardRouter.post(
       throw badRequest("Select at least one employee to send welcome emails.");
     }
 
+    const batchId =
+      typeof req.body?.batchId === "string" && req.body.batchId.trim()
+        ? req.body.batchId.trim()
+        : undefined;
+
     const result = await sendWelcomeEmailsToMemberships({
       organizationId: req.organizationId!,
       membershipIds,
+      batchId,
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user) ?? "Unknown",
     });
