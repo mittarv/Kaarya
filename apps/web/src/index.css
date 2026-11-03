@@ -10495,9 +10495,133 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   align-items: center;
 }
 
+.people-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+  align-self: center;
+}
+
+.people-toolbar-action,
+.people-toolbar-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 0.55rem;
+  white-space: nowrap;
+  box-sizing: border-box;
+  cursor: pointer;
+  line-height: 1.4;
+  transition: all 0.15s ease;
+}
+
 .people-toolbar-action {
   margin-left: auto;
-  border-radius: 0.45rem;
+}
+
+.people-toolbar-action-btn svg {
+  flex-shrink: 0;
+}
+
+.people-toolbar-action-btn.is-bulk {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.people-toolbar-action-btn.is-bulk:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--teal, #155e6b) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--teal, #155e6b) 45%, var(--line));
+  color: var(--teal, #155e6b);
+}
+
+.people-toolbar-action-btn.is-invite {
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  color: var(--on-primary);
+}
+
+.people-toolbar-action-btn.is-invite:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+
+.people-empty-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.bulk-template-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2.35rem;
+  min-height: 2.35rem;
+  padding: 0 0.85rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 0.5rem;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.bulk-template-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+}
+
+.bulk-modal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 1.25rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  border-radius: 0.55rem;
+  box-sizing: border-box;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.bulk-modal-btn.is-ghost {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.bulk-modal-btn.is-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--muted) 10%, var(--surface));
+}
+
+.bulk-modal-btn.is-primary {
+  background: var(--primary);
+  border: 1px solid var(--primary);
+  color: var(--on-primary);
+}
+
+.bulk-modal-btn.is-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 .people-directory-toolbar.is-filters-open {

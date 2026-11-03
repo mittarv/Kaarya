@@ -1590,22 +1590,22 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     {!employeeDirectory &&
                     (canInvite || canBulkOnboard) &&
                     (roster === "onboarded" || roster === "onboarding") ? (
-                      <>
+                      <div className="people-toolbar-actions">
                         {canBulkOnboard ? (
                           <Button
                             type="button"
                             variant="ghost"
-                            className="people-toolbar-action"
+                            className="people-toolbar-action-btn is-bulk"
                             onClick={() => setBulkOnboardOpen(true)}
                           >
                             <Upload size={16} strokeWidth={2.2} aria-hidden />
-                            Bulk Onboard
+                            <span>Bulk Upload</span>
                           </Button>
                         ) : null}
                         {canInvite ? (
                           <Button
                             type="button"
-                            className="people-toolbar-action"
+                            className="people-toolbar-action-btn is-invite"
                             onClick={() => {
                               setInviteOpen(true);
                               void refreshPeopleOptions().catch(() => undefined);
@@ -1613,10 +1613,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             disabled={!canOpenInvite}
                           >
                             <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-                            Onboard Employee
+                            <span>Onboard Employee</span>
                           </Button>
                         ) : null}
-                      </>
+                      </div>
                     ) : null}
                   </div>
                 ) : null}
@@ -1649,27 +1649,29 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     roster !== "offboarded" &&
                     roster !== "offboarding" &&
                     (canInvite || canBulkOnboard) ? (
-                      <div style={{ display: "flex", gap: "0.5rem" }}>
+                      <div className="people-empty-actions">
                         {canBulkOnboard ? (
                           <Button
                             type="button"
                             variant="ghost"
+                            className="people-toolbar-action-btn is-bulk"
                             onClick={() => setBulkOnboardOpen(true)}
                           >
                             <Upload size={16} strokeWidth={2.2} aria-hidden />
-                            Bulk Onboard
+                            <span>Bulk Upload</span>
                           </Button>
                         ) : null}
                         {canInvite && canOpenInvite ? (
                           <Button
                             type="button"
+                            className="people-toolbar-action-btn is-invite"
                             onClick={() => {
                               setInviteOpen(true);
                               void refreshPeopleOptions().catch(() => undefined);
                             }}
                           >
                             <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-                            Onboard Employee
+                            <span>Onboard Employee</span>
                           </Button>
                         ) : null}
                       </div>

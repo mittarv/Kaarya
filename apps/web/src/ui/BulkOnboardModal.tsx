@@ -899,18 +899,20 @@ export default function BulkOnboardModal({
                   <Button
                     type="button"
                     variant="ghost"
+                    className="bulk-modal-btn is-ghost"
                     onClick={() => {
                       setValidationResult(null);
                       setSelectedFile(null);
                     }}
                     disabled={importing}
                   >
-                    <RotateCcw size={14} style={{ marginRight: "0.3rem" }} />
-                    Re-upload
+                    <RotateCcw size={14} />
+                    <span>Re-upload</span>
                   </Button>
 
                   <Button
                     type="button"
+                    className="bulk-modal-btn is-primary"
                     onClick={handleImport}
                     disabled={validationResult.validRows === 0 || importing}
                   >
@@ -918,8 +920,8 @@ export default function BulkOnboardModal({
                       "Importing employees…"
                     ) : (
                       <>
-                        <UserCheck size={15} style={{ marginRight: "0.4rem" }} />
-                        Import Valid Rows ({validationResult.validRows})
+                        <UserCheck size={15} />
+                        <span>Import Valid Rows ({validationResult.validRows})</span>
                       </>
                     )}
                   </Button>
@@ -954,20 +956,22 @@ export default function BulkOnboardModal({
                     <Button
                       type="button"
                       variant="ghost"
+                      className="bulk-template-btn"
                       disabled={downloading === "template-xlsx"}
                       onClick={() => handleDownloadTemplate("xlsx")}
                     >
-                      <FileSpreadsheet size={15} style={{ marginRight: "0.3rem" }} />
-                      Excel (.xlsx)
+                      <FileSpreadsheet size={15} />
+                      <span>Excel (.xlsx)</span>
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
+                      className="bulk-template-btn"
                       disabled={downloading === "template-csv"}
                       onClick={() => handleDownloadTemplate("csv")}
                     >
-                      <FileText size={15} style={{ marginRight: "0.3rem" }} />
-                      CSV (.csv)
+                      <FileText size={15} />
+                      <span>CSV (.csv)</span>
                     </Button>
                   </div>
                 </div>
@@ -1053,18 +1057,24 @@ export default function BulkOnboardModal({
                     <Button
                       type="button"
                       variant="ghost"
+                      className="bulk-modal-btn is-ghost"
                       onClick={() => setSelectedFile(null)}
                       disabled={validating}
                     >
                       Clear
                     </Button>
-                    <Button type="button" onClick={handleValidate} disabled={validating}>
+                    <Button
+                      type="button"
+                      className="bulk-modal-btn is-primary"
+                      onClick={handleValidate}
+                      disabled={validating}
+                    >
                       {validating ? (
                         "Validating file…"
                       ) : (
                         <>
-                          Validate & Preview
-                          <ArrowRight size={15} style={{ marginLeft: "0.4rem" }} />
+                          <span>Validate & Preview</span>
+                          <ArrowRight size={15} />
                         </>
                       )}
                     </Button>
