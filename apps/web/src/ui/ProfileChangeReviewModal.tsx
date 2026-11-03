@@ -11,6 +11,7 @@ import {
   Phone,
   PhoneCall,
   ShieldCheck,
+  Sparkles,
   User,
   X,
 } from "lucide-react";
@@ -320,6 +321,79 @@ export function ProfileChangeReviewModal({
   const otherEntries = Object.entries(payload).filter(
     ([k, v]) => !recognizedKeys.has(k) && hasValue(v),
   );
+
+  const personalFields = [
+    payload.dateOfBirth,
+    payload.gender,
+    payload.maritalStatus,
+    payload.bloodGroup,
+    payload.nationality,
+    payload.personalEmail,
+    payload.phone,
+    payload.alternatePhone,
+    payload.preferredName,
+  ].filter(hasValue).length;
+
+  const emergencyFields = [
+    payload.emergencyContactName,
+    payload.emergencyContactPhone,
+    payload.emergencyContactRelation,
+    payload.emergencyContactAddress,
+  ].filter(hasValue).length;
+
+  const addressFields = [
+    payload.addressLine1,
+    payload.addressLine2,
+    payload.city,
+    payload.state,
+    payload.postalCode,
+    payload.country,
+  ].filter(hasValue).length;
+
+  const permanentFields = [
+    payload.permanentAddressLine1,
+    payload.permanentAddressLine2,
+    payload.permanentCity,
+    payload.permanentState,
+    payload.permanentPostalCode,
+    payload.permanentCountry,
+  ].filter(hasValue).length;
+
+  const bankFields = [
+    payload.bankName,
+    payload.bankAccountHolderName,
+    payload.bankAccountNumber,
+    payload.bankCode,
+    payload.bankBranch,
+    payload.bankAccountType,
+  ].filter(hasValue).length;
+
+  const statutoryFields = [
+    payload.taxIdentifier,
+    payload.uan,
+    payload.pfNumber,
+    payload.esicNumber,
+  ].filter(hasValue).length;
+
+  const identityFields = [
+    payload.identityDocumentType,
+    payload.governmentId,
+    payload.identityIssuingCountry,
+    payload.identityExpiresOn,
+  ].filter(hasValue).length;
+
+  const totalModifiedCount =
+    personalFields +
+    emergencyFields +
+    addressFields +
+    permanentFields +
+    bankFields +
+    statutoryFields +
+    identityFields +
+    otherEntries.length;
+
+  const [showOnlyModified, setShowOnlyModified] = useState(true);
+
   const hasAnyChanges =
     hasPersonal ||
     hasEmergency ||
@@ -450,6 +524,29 @@ export function ProfileChangeReviewModal({
             </div>
           ) : (
             <div className="profile-review-sections">
+              {hasAnyChanges ? (
+                <div className="profile-review-summary-banner">
+                  <div className="profile-review-summary-left">
+                    <Sparkles size={16} className="profile-review-summary-icon" />
+                    <div>
+                      <strong>
+                        Latest Changes ({totalModifiedCount}{" "}
+                        {totalModifiedCount === 1 ? "field" : "fields"} updated)
+                      </strong>
+                      <p>Only modified profile fields are displayed below for review.</p>
+                    </div>
+                  </div>
+                  <label className="profile-review-filter-toggle">
+                    <input
+                      type="checkbox"
+                      checked={showOnlyModified}
+                      onChange={(e) => setShowOnlyModified(e.target.checked)}
+                    />
+                    <span>Show modified fields only</span>
+                  </label>
+                </div>
+              ) : null}
+
               {!hasAnyChanges && (
                 <div
                   className="profile-review-card"
@@ -467,6 +564,7 @@ export function ProfileChangeReviewModal({
                   <div className="profile-review-card-head">
                     <User size={16} className="profile-review-card-icon tone-blue" />
                     <h3 className="profile-review-group-title">Personal Information</h3>
+                    <span className="profile-review-count-badge">{personalFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
                     {hasValue(payload.dateOfBirth) && (
@@ -535,6 +633,7 @@ export function ProfileChangeReviewModal({
                   <div className="profile-review-card-head">
                     <PhoneCall size={16} className="profile-review-card-icon tone-purple" />
                     <h3 className="profile-review-group-title">Emergency Contact</h3>
+                    <span className="profile-review-count-badge">{emergencyFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
                     {hasValue(payload.emergencyContactName) && (
@@ -574,6 +673,7 @@ export function ProfileChangeReviewModal({
                   <div className="profile-review-card-head">
                     <MapPin size={16} className="profile-review-card-icon tone-indigo" />
                     <h3 className="profile-review-group-title">Current Residential Address</h3>
+                    <span className="profile-review-count-badge">{addressFields} updated</span>
                   </div>
                   <div className="profile-review-address-block is-modified">
                     <div
@@ -609,6 +709,7 @@ export function ProfileChangeReviewModal({
                   <div className="profile-review-card-head">
                     <Home size={16} className="profile-review-card-icon tone-indigo" />
                     <h3 className="profile-review-group-title">Permanent Address</h3>
+                    <span className="profile-review-count-badge">{permanentFields} updated</span>
                   </div>
                   <div className="profile-review-address-block is-modified">
                     <div
@@ -652,6 +753,7 @@ export function ProfileChangeReviewModal({
                   <div className="profile-review-card-head">
                     <Building2 size={16} className="profile-review-card-icon tone-green" />
                     <h3 className="profile-review-group-title">Bank Account Details</h3>
+                    <span className="profile-review-count-badge">{bankFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
                     {hasValue(payload.bankName) && (
@@ -696,6 +798,7 @@ export function ProfileChangeReviewModal({
                   <div className="profile-review-card-head">
                     <ShieldCheck size={16} className="profile-review-card-icon tone-amber" />
                     <h3 className="profile-review-group-title">Statutory & Tax Details</h3>
+                    <span className="profile-review-count-badge">{statutoryFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
                     {hasValue(payload.taxIdentifier) && (
@@ -736,6 +839,7 @@ export function ProfileChangeReviewModal({
                   <div className="profile-review-card-head">
                     <BadgeCheck size={16} className="profile-review-card-icon tone-purple" />
                     <h3 className="profile-review-group-title">Identity & Government Proof</h3>
+                    <span className="profile-review-count-badge">{identityFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
                     {hasValue(payload.identityDocumentType) && (
@@ -772,6 +876,9 @@ export function ProfileChangeReviewModal({
                 <div className="profile-review-card">
                   <div className="profile-review-card-head">
                     <h3 className="profile-review-group-title">Additional Details</h3>
+                    <span className="profile-review-count-badge">
+                      {otherEntries.length} updated
+                    </span>
                   </div>
                   <div className="profile-review-grid">
                     {otherEntries.map(([key, val]) => (

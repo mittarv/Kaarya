@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Search, X } from "lucide-react";
+import { Check, RotateCcw, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -258,6 +258,19 @@ export default function CompOffTeamPanel({
             onChange={(event) => setRange((c) => ({ ...c, to: event.target.value }))}
           />
         </label>
+        {filters.query || filters.status || filters.state || range.from || range.to ? (
+          <button
+            type="button"
+            className="att-range-reset-btn"
+            onClick={() => {
+              setFilters({ query: "", status: "", state: "" });
+              setRange({ from: "", to: "" });
+            }}
+            title="Reset all filters"
+          >
+            <RotateCcw size={13} aria-hidden /> Reset filters
+          </button>
+        ) : null}
         {showSelection && selectedRows.length ? (
           <div className="la-comp-off-bulk">
             <span>{selectedRows.length} selected</span>

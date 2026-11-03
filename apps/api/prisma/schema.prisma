@@ -226,6 +226,7 @@ model User {
   legalEntityAssignmentsCreated MembershipLegalEntityAssignment[] @relation("LegalEntityAssignmentCreator")
   filingRecordsFiled            FilingRecord[]                    @relation("FilingRecordFiler")
   appNotifications              AppNotification[]
+  employeeImportBatches         EmployeeImportBatch[]             @relation("UploadedImportBatches")
 
   @@map("hrms_ce_users")
 }
@@ -353,6 +354,7 @@ model Organization {
   notificationEmails               NotificationEmail[]
   rewardCycles                     RewardCycle[]
   rewardAwardCategories            RewardAwardCategory[]
+  employeeImportBatches            EmployeeImportBatch[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -470,6 +472,7 @@ model Membership {
   rewardVotesCast            RewardVote[]          @relation("RewardVoter")
   rewardVotesReceived        RewardVote[]          @relation("RewardVoteNominee")
   rewardWins                 RewardWinner[]        @relation("RewardWinner")
+  employeeImportRows         EmployeeImportRow[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -2626,4 +2629,45 @@ model RewardWinner {
   @@unique([cycleId, awardType, membershipId], map: "hrms_ce_reward_winners_award_key")
   @@index([entityId, membershipId], map: "hrms_ce_reward_winners_member_idx")
   @@map("hrms_ce_reward_winners")
+}
+
+model EmployeeImportBatch {
+  id                String              @id @default(uuid(7)) @db.Char(36)
+  organizationId    String
+  uploadedByUserId  String
+  fileName          String
+  storageKey        String
+  status            String              @db.VarChar(32) // uploaded / validated / importing / completed / failed / cancelled
+  totalRows         Int                 @default(0)
+  validRows         Int                 @default(0)
+  warningRows       Int                 @default(0)
+  errorRows         Int                 @default(0)
+  importedRows      Int                 @default(0)
+  sendWelcomeEmails Boolean             @default(false)
+  createdAt         DateTime            @default(now())
+  completedAt       DateTime?
+
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedByUser    User                @relation("UploadedImportBatches", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+  rows              EmployeeImportRow[]
+
+  @@index([organizationId, createdAt], map: "hrms_ce_emp_import_batches_org_idx")
+  @@map("hrms_ce_employee_import_batches")
+}
+
+model EmployeeImportRow {
+  id           String              @id @default(uuid(7)) @db.Char(36)
+  batchId      String              @db.Char(36)
+  rowNumber    Int
+  rawData      Json
+  status       String              @db.VarChar(24) // valid / warning / error / imported / skipped
+  messages     Json
+  membershipId String?
+  createdAt    DateTime            @default(now())
+
+  batch        EmployeeImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  membership   Membership?         @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+
+  @@index([batchId, rowNumber], map: "hrms_ce_emp_import_rows_batch_row_idx")
+  @@map("hrms_ce_employee_import_rows")
 }

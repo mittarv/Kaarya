@@ -67,6 +67,8 @@ export const HR_ADMIN_EXCLUDED_PERMISSIONS = [
 const hrPermissions: Permission[] = [
   "people.read",
   "people.invite",
+  "people.bulk_onboard",
+  "people.import_history",
   "people.edit",
   "people.reveal_sensitive",
   "documents.read",

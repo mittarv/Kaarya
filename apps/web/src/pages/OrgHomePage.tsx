@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
+  Upload,
   UserPlus,
   X,
 } from "lucide-react";
@@ -47,6 +48,7 @@ import { PersonAvatar } from "../ui/PersonAvatar";
 import OnboardAsEmployee from "../ui/OnboardAsEmployee";
 import OrgShell from "../ui/OrgShell";
 import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
+import BulkOnboardModal from "../ui/BulkOnboardModal";
 import RecordLeaveModal from "../ui/RecordLeaveModal";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
@@ -915,15 +917,19 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [searchParams, setSearchParams] = useSearchParams();
   const employeeDirectory = searchParams.get("view") === "directory";
   const canInvite = permissions.includes("people.invite");
+  const canBulkOnboard = permissions.includes("people.bulk_onboard");
+  const canViewImportHistory = permissions.includes("people.import_history");
   const canManagePeople =
     canInvite ||
+    canBulkOnboard ||
     permissions.includes("people.edit") ||
     permissions.includes("people.reveal_sensitive");
   const canViewEmployeeDetail = permissions.includes("people.read");
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
-  const canManageRoster = canInvite || permissions.includes("people.edit");
+  const canManageRoster = canInvite || canBulkOnboard || permissions.includes("people.edit");
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [bulkOnboardOpen, setBulkOnboardOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState<{
     mode: "invited" | "employed";
@@ -1582,20 +1588,35 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       </>
                     ) : null}
                     {!employeeDirectory &&
-                    canInvite &&
+                    (canInvite || canBulkOnboard) &&
                     (roster === "onboarded" || roster === "onboarding") ? (
-                      <Button
-                        type="button"
-                        className="people-toolbar-action"
-                        onClick={() => {
-                          setInviteOpen(true);
-                          void refreshPeopleOptions().catch(() => undefined);
-                        }}
-                        disabled={!canOpenInvite}
-                      >
-                        <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-                        Onboard Employee
-                      </Button>
+                      <div className="people-toolbar-actions">
+                        {canBulkOnboard ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="people-toolbar-action-btn is-bulk"
+                            onClick={() => setBulkOnboardOpen(true)}
+                          >
+                            <Upload size={16} strokeWidth={2.2} aria-hidden />
+                            <span>Bulk Upload</span>
+                          </Button>
+                        ) : null}
+                        {canInvite ? (
+                          <Button
+                            type="button"
+                            className="people-toolbar-action-btn is-invite"
+                            onClick={() => {
+                              setInviteOpen(true);
+                              void refreshPeopleOptions().catch(() => undefined);
+                            }}
+                            disabled={!canOpenInvite}
+                          >
+                            <UserPlus size={16} strokeWidth={2.2} aria-hidden />
+                            <span>Onboard Employee</span>
+                          </Button>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 ) : null}
@@ -1627,18 +1648,33 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     {!employeeDirectory &&
                     roster !== "offboarded" &&
                     roster !== "offboarding" &&
-                    canInvite &&
-                    canOpenInvite ? (
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          setInviteOpen(true);
-                          void refreshPeopleOptions().catch(() => undefined);
-                        }}
-                      >
-                        <UserPlus size={16} strokeWidth={2.2} aria-hidden />
-                        Onboard Employee
-                      </Button>
+                    (canInvite || canBulkOnboard) ? (
+                      <div className="people-empty-actions">
+                        {canBulkOnboard ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="people-toolbar-action-btn is-bulk"
+                            onClick={() => setBulkOnboardOpen(true)}
+                          >
+                            <Upload size={16} strokeWidth={2.2} aria-hidden />
+                            <span>Bulk Upload</span>
+                          </Button>
+                        ) : null}
+                        {canInvite && canOpenInvite ? (
+                          <Button
+                            type="button"
+                            className="people-toolbar-action-btn is-invite"
+                            onClick={() => {
+                              setInviteOpen(true);
+                              void refreshPeopleOptions().catch(() => undefined);
+                            }}
+                          >
+                            <UserPlus size={16} strokeWidth={2.2} aria-hidden />
+                            <span>Onboard Employee</span>
+                          </Button>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 ) : (
@@ -2185,6 +2221,15 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           )}
         </div>
       ) : null}
+
+      <BulkOnboardModal
+        open={bulkOnboardOpen}
+        canViewHistory={canViewImportHistory}
+        onClose={() => setBulkOnboardOpen(false)}
+        onSuccess={() => {
+          void load().catch(() => undefined);
+        }}
+      />
     </div>
   );
 }
