@@ -513,6 +513,20 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   },
   { id: "people.edit", featureId: "people_directory", name: "Edit", action: "edit", locked: false },
   {
+    id: "people.bulk_onboard",
+    featureId: "people_directory",
+    name: "Bulk Onboard Employees",
+    action: "create",
+    locked: false,
+  },
+  {
+    id: "people.import_history",
+    featureId: "people_directory",
+    name: "View Import History",
+    action: "view",
+    locked: false,
+  },
+  {
     id: "cost_center.manage",
     featureId: "cost_revenue_centers",
     name: "Manage cost centers",

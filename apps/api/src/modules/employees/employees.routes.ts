@@ -96,6 +96,7 @@ import employeeDocumentsRouter from "./employee-documents.routes.js";
 import identityDocumentsRouter from "./identity-documents.routes.js";
 import assignmentRouter from "../centers/assignment.routes.js";
 import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.routes.js";
+import { bulkOnboardRouter } from "./bulk-onboard.routes.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
 import { loadCurrentLegalEntity } from "../statutory/statutory.shared.js";
 import { emptyProfile, memberInclude, serializeMember } from "./serialize-member.js";
@@ -179,6 +180,7 @@ const sensitivityForViewer = (
     : { policies };
 employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
+employeesRouter.use("/bulk-onboard", bulkOnboardRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
 
 /** Empty stays unset. A provided type must be one configured for this entity. */

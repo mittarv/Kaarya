@@ -120,6 +120,14 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
     label: "Invite & Add Staff",
     description: "Send onboarding invitations and register new employees into the entity",
   },
+  "people.bulk_onboard": {
+    label: "Bulk Onboard Employees",
+    description: "Download template, upload, validate and import employees in bulk",
+  },
+  "people.import_history": {
+    label: "View Import History",
+    description: "View previous bulk employee uploads and download their error reports",
+  },
   "people.edit": {
     label: "Edit Profiles",
     description: "Update employment details, departments, designations, and personal data",
@@ -693,7 +701,10 @@ export default function OrgAccessPage({
       } else {
         selected.add(permissionId);
       }
-      if (!turningOff && permissionId === "people.invite") {
+      if (
+        !turningOff &&
+        (permissionId === "people.invite" || permissionId === "people.bulk_onboard")
+      ) {
         selected.add("people.read");
       }
       if (role.protected && permissionId === "roles.manage" && turningOff) {
