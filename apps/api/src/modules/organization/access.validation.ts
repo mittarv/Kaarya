@@ -161,7 +161,9 @@ export const validateAccessConfig = (
 
   // People Create (invite / onboard) needs View so the directory and onboard UI can load.
   if (
-    grants.some((row) => row.permission === "people.invite") &&
+    grants.some(
+      (row) => row.permission === "people.invite" || row.permission === "people.bulk_onboard",
+    ) &&
     !grants.some((row) => row.permission === "people.read")
   ) {
     grants.push({
