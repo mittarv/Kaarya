@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   AlertCircle,
   BadgeCheck,
@@ -15,6 +15,12 @@ import {
   X,
 } from "lucide-react";
 import type { PendingProfileChangeRequest } from "../lib/types";
+
+function hasValue(val: unknown): boolean {
+  if (val === undefined || val === null) return false;
+  if (typeof val === "string" && val.trim() === "") return false;
+  return true;
+}
 
 function capitalizeFirst(val: unknown): string {
   if (!val || typeof val !== "string") return "—";
@@ -144,6 +150,42 @@ export function getProfileChangeSummary(payload: Record<string, unknown> | null 
   };
 }
 
+function ModifiedFieldItem({
+  label,
+  value,
+  sub,
+  isMonospace,
+  isTag,
+  icon,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  isMonospace?: boolean;
+  isTag?: boolean;
+  icon?: ReactNode;
+}) {
+  return (
+    <div className="profile-review-item is-modified">
+      <div className="profile-review-field-header">
+        <span className="profile-review-field-label">{label}</span>
+        <span className="profile-review-change-tag">Updated</span>
+      </div>
+      <div
+        className="profile-review-field-value"
+        style={{
+          ...(isMonospace ? { fontFamily: "monospace" } : {}),
+          ...(icon ? { display: "flex", alignItems: "center", gap: "0.35rem" } : {}),
+        }}
+      >
+        {icon}
+        {isTag ? <span className="profile-review-tag-pill">{value}</span> : value}
+        {sub ? <span className="profile-review-field-sub"> {sub}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 export function ProfileChangeReviewModal({
   open,
   request,
@@ -180,48 +222,57 @@ export function ProfileChangeReviewModal({
       .join("") || "E";
 
   const hasAddress = Boolean(
-    payload.addressLine1 || payload.city || payload.state || payload.postalCode || payload.country,
+    hasValue(payload.addressLine1) ||
+    hasValue(payload.addressLine2) ||
+    hasValue(payload.city) ||
+    hasValue(payload.state) ||
+    hasValue(payload.postalCode) ||
+    hasValue(payload.country),
   );
   const hasPermanent = Boolean(
-    payload.permanentAddressLine1 ||
-    payload.permanentCity ||
-    payload.permanentState ||
-    payload.permanentPostalCode ||
-    payload.permanentCountry,
+    hasValue(payload.permanentAddressLine1) ||
+    hasValue(payload.permanentAddressLine2) ||
+    hasValue(payload.permanentCity) ||
+    hasValue(payload.permanentState) ||
+    hasValue(payload.permanentPostalCode) ||
+    hasValue(payload.permanentCountry),
   );
   const hasEmergency = Boolean(
-    payload.emergencyContactName ||
-    payload.emergencyContactPhone ||
-    payload.emergencyContactRelation ||
-    payload.emergencyContactAddress,
+    hasValue(payload.emergencyContactName) ||
+    hasValue(payload.emergencyContactPhone) ||
+    hasValue(payload.emergencyContactRelation) ||
+    hasValue(payload.emergencyContactAddress),
   );
   const hasPersonal = Boolean(
-    payload.dateOfBirth ||
-    payload.gender ||
-    payload.maritalStatus ||
-    payload.bloodGroup ||
-    payload.nationality ||
-    payload.personalEmail ||
-    payload.phone ||
-    payload.alternatePhone ||
-    payload.preferredName,
+    hasValue(payload.dateOfBirth) ||
+    hasValue(payload.gender) ||
+    hasValue(payload.maritalStatus) ||
+    hasValue(payload.bloodGroup) ||
+    hasValue(payload.nationality) ||
+    hasValue(payload.personalEmail) ||
+    hasValue(payload.phone) ||
+    hasValue(payload.alternatePhone) ||
+    hasValue(payload.preferredName),
   );
   const hasBank = Boolean(
-    payload.bankName ||
-    payload.bankAccountHolderName ||
-    payload.bankAccountNumber ||
-    payload.bankCode ||
-    payload.bankBranch ||
-    payload.bankAccountType,
+    hasValue(payload.bankName) ||
+    hasValue(payload.bankAccountHolderName) ||
+    hasValue(payload.bankAccountNumber) ||
+    hasValue(payload.bankCode) ||
+    hasValue(payload.bankBranch) ||
+    hasValue(payload.bankAccountType),
   );
   const hasStatutory = Boolean(
-    payload.taxIdentifier || payload.uan || payload.pfNumber || payload.esicNumber,
+    hasValue(payload.taxIdentifier) ||
+    hasValue(payload.uan) ||
+    hasValue(payload.pfNumber) ||
+    hasValue(payload.esicNumber),
   );
   const hasIdentity = Boolean(
-    payload.identityDocumentType ||
-    payload.governmentId ||
-    payload.identityIssuingCountry ||
-    payload.identityExpiresOn,
+    hasValue(payload.identityDocumentType) ||
+    hasValue(payload.governmentId) ||
+    hasValue(payload.identityIssuingCountry) ||
+    hasValue(payload.identityExpiresOn),
   );
 
   const recognizedKeys = new Set([
@@ -266,7 +317,18 @@ export function ProfileChangeReviewModal({
     "identityExpiresOn",
   ]);
 
-  const otherEntries = Object.entries(payload).filter(([k]) => !recognizedKeys.has(k));
+  const otherEntries = Object.entries(payload).filter(
+    ([k, v]) => !recognizedKeys.has(k) && hasValue(v),
+  );
+  const hasAnyChanges =
+    hasPersonal ||
+    hasEmergency ||
+    hasAddress ||
+    hasPermanent ||
+    hasBank ||
+    hasStatutory ||
+    hasIdentity ||
+    otherEntries.length > 0;
 
   const sectionDisplayName =
     request.section === "personal"
@@ -388,6 +450,17 @@ export function ProfileChangeReviewModal({
             </div>
           ) : (
             <div className="profile-review-sections">
+              {!hasAnyChanges && (
+                <div
+                  className="profile-review-card"
+                  style={{ textAlign: "center", padding: "2rem" }}
+                >
+                  <p className="profile-review-hint" style={{ margin: 0 }}>
+                    No modified fields found in this change request.
+                  </p>
+                </div>
+              )}
+
               {/* Personal Information Group */}
               {hasPersonal && (
                 <div className="profile-review-card">
@@ -396,85 +469,61 @@ export function ProfileChangeReviewModal({
                     <h3 className="profile-review-group-title">Personal Information</h3>
                   </div>
                   <div className="profile-review-grid">
-                    {payload.dateOfBirth !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Date of Birth</span>
-                        <div className="profile-review-field-value">
-                          {formatPrettyDate(payload.dateOfBirth)}
-                          {calculateAge(payload.dateOfBirth) && (
-                            <span className="profile-review-field-sub">
-                              {" "}
-                              ({calculateAge(payload.dateOfBirth)})
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                    {hasValue(payload.dateOfBirth) && (
+                      <ModifiedFieldItem
+                        label="Date of Birth"
+                        value={formatPrettyDate(payload.dateOfBirth)}
+                        sub={
+                          calculateAge(payload.dateOfBirth)
+                            ? `(${calculateAge(payload.dateOfBirth)})`
+                            : undefined
+                        }
+                      />
                     )}
-                    {payload.gender !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Gender</span>
-                        <div className="profile-review-field-value">
-                          {capitalizeFirst(payload.gender)}
-                        </div>
-                      </div>
+                    {hasValue(payload.gender) && (
+                      <ModifiedFieldItem label="Gender" value={capitalizeFirst(payload.gender)} />
                     )}
-                    {payload.maritalStatus !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Marital Status</span>
-                        <div className="profile-review-field-value">
-                          {capitalizeFirst(payload.maritalStatus)}
-                        </div>
-                      </div>
+                    {hasValue(payload.maritalStatus) && (
+                      <ModifiedFieldItem
+                        label="Marital Status"
+                        value={capitalizeFirst(payload.maritalStatus)}
+                      />
                     )}
-                    {payload.bloodGroup !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Blood Group</span>
-                        <div className="profile-review-field-value">
-                          <span className="profile-review-tag-pill">
-                            {String(payload.bloodGroup).toUpperCase()}
-                          </span>
-                        </div>
-                      </div>
+                    {hasValue(payload.bloodGroup) && (
+                      <ModifiedFieldItem
+                        label="Blood Group"
+                        value={String(payload.bloodGroup).toUpperCase()}
+                        isTag
+                      />
                     )}
-                    {payload.nationality !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Nationality</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.nationality || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.nationality) && (
+                      <ModifiedFieldItem label="Nationality" value={String(payload.nationality)} />
                     )}
-                    {payload.personalEmail !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Personal Email</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.personalEmail || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.personalEmail) && (
+                      <ModifiedFieldItem
+                        label="Personal Email"
+                        value={String(payload.personalEmail)}
+                      />
                     )}
-                    {payload.phone !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Phone</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.phone || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.phone) && (
+                      <ModifiedFieldItem
+                        label="Phone"
+                        value={String(payload.phone)}
+                        icon={<Phone size={13} className="text-muted" />}
+                      />
                     )}
-                    {payload.alternatePhone !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Alternate Phone</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.alternatePhone || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.alternatePhone) && (
+                      <ModifiedFieldItem
+                        label="Alternate Phone"
+                        value={String(payload.alternatePhone)}
+                        icon={<Phone size={13} className="text-muted" />}
+                      />
                     )}
-                    {payload.preferredName !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Preferred Name</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.preferredName || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.preferredName) && (
+                      <ModifiedFieldItem
+                        label="Preferred Name"
+                        value={String(payload.preferredName)}
+                      />
                     )}
                   </div>
                 </div>
@@ -488,34 +537,31 @@ export function ProfileChangeReviewModal({
                     <h3 className="profile-review-group-title">Emergency Contact</h3>
                   </div>
                   <div className="profile-review-grid">
-                    <div className="profile-review-item">
-                      <span className="profile-review-field-label">Contact Name</span>
-                      <div className="profile-review-field-value">
-                        {String(payload.emergencyContactName || "—")}
-                      </div>
-                    </div>
-                    <div className="profile-review-item">
-                      <span className="profile-review-field-label">Relationship</span>
-                      <div className="profile-review-field-value">
-                        {capitalizeFirst(payload.emergencyContactRelation)}
-                      </div>
-                    </div>
-                    <div className="profile-review-item">
-                      <span className="profile-review-field-label">Contact Phone</span>
-                      <div
-                        className="profile-review-field-value"
-                        style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}
-                      >
-                        <Phone size={13} className="text-muted" />
-                        {String(payload.emergencyContactPhone || "—")}
-                      </div>
-                    </div>
-                    {Boolean(payload.emergencyContactAddress) && (
-                      <div className="profile-review-item" style={{ gridColumn: "1 / -1" }}>
-                        <span className="profile-review-field-label">Contact Address</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.emergencyContactAddress)}
-                        </div>
+                    {hasValue(payload.emergencyContactName) && (
+                      <ModifiedFieldItem
+                        label="Contact Name"
+                        value={String(payload.emergencyContactName)}
+                      />
+                    )}
+                    {hasValue(payload.emergencyContactRelation) && (
+                      <ModifiedFieldItem
+                        label="Relationship"
+                        value={capitalizeFirst(payload.emergencyContactRelation)}
+                      />
+                    )}
+                    {hasValue(payload.emergencyContactPhone) && (
+                      <ModifiedFieldItem
+                        label="Contact Phone"
+                        value={String(payload.emergencyContactPhone)}
+                        icon={<Phone size={13} className="text-muted" />}
+                      />
+                    )}
+                    {hasValue(payload.emergencyContactAddress) && (
+                      <div style={{ gridColumn: "1 / -1" }}>
+                        <ModifiedFieldItem
+                          label="Contact Address"
+                          value={String(payload.emergencyContactAddress)}
+                        />
                       </div>
                     )}
                   </div>
@@ -529,16 +575,26 @@ export function ProfileChangeReviewModal({
                     <MapPin size={16} className="profile-review-card-icon tone-indigo" />
                     <h3 className="profile-review-group-title">Current Residential Address</h3>
                   </div>
-                  <div className="profile-review-address-block">
-                    <div className="profile-review-address-line">
-                      {[payload.addressLine1, payload.addressLine2].filter(Boolean).join(", ") ||
-                        "—"}
+                  <div className="profile-review-address-block is-modified">
+                    <div
+                      className="profile-review-field-header"
+                      style={{ marginBottom: "0.25rem" }}
+                    >
+                      <span className="profile-review-field-label">Updated Address</span>
+                      <span className="profile-review-change-tag">Updated</span>
                     </div>
-                    <div className="profile-review-address-line">
-                      {[payload.city, payload.state].filter(Boolean).join(", ")}
-                      {payload.postalCode ? ` - ${payload.postalCode}` : ""}
-                    </div>
-                    {Boolean(payload.country) && (
+                    {[payload.addressLine1, payload.addressLine2].filter(hasValue).length > 0 && (
+                      <div className="profile-review-address-line">
+                        {[payload.addressLine1, payload.addressLine2].filter(hasValue).join(", ")}
+                      </div>
+                    )}
+                    {[payload.city, payload.state].filter(hasValue).length > 0 && (
+                      <div className="profile-review-address-line">
+                        {[payload.city, payload.state].filter(hasValue).join(", ")}
+                        {hasValue(payload.postalCode) ? ` - ${payload.postalCode}` : ""}
+                      </div>
+                    )}
+                    {hasValue(payload.country) && (
                       <div className="profile-review-address-country">
                         {formatCountry(payload.country)}
                       </div>
@@ -554,17 +610,34 @@ export function ProfileChangeReviewModal({
                     <Home size={16} className="profile-review-card-icon tone-indigo" />
                     <h3 className="profile-review-group-title">Permanent Address</h3>
                   </div>
-                  <div className="profile-review-address-block">
-                    <div className="profile-review-address-line">
-                      {[payload.permanentAddressLine1, payload.permanentAddressLine2]
-                        .filter(Boolean)
-                        .join(", ") || "—"}
+                  <div className="profile-review-address-block is-modified">
+                    <div
+                      className="profile-review-field-header"
+                      style={{ marginBottom: "0.25rem" }}
+                    >
+                      <span className="profile-review-field-label">Updated Address</span>
+                      <span className="profile-review-change-tag">Updated</span>
                     </div>
-                    <div className="profile-review-address-line">
-                      {[payload.permanentCity, payload.permanentState].filter(Boolean).join(", ")}
-                      {payload.permanentPostalCode ? ` - ${payload.permanentPostalCode}` : ""}
-                    </div>
-                    {Boolean(payload.permanentCountry) && (
+                    {[payload.permanentAddressLine1, payload.permanentAddressLine2].filter(hasValue)
+                      .length > 0 && (
+                      <div className="profile-review-address-line">
+                        {[payload.permanentAddressLine1, payload.permanentAddressLine2]
+                          .filter(hasValue)
+                          .join(", ")}
+                      </div>
+                    )}
+                    {[payload.permanentCity, payload.permanentState].filter(hasValue).length >
+                      0 && (
+                      <div className="profile-review-address-line">
+                        {[payload.permanentCity, payload.permanentState]
+                          .filter(hasValue)
+                          .join(", ")}
+                        {hasValue(payload.permanentPostalCode)
+                          ? ` - ${payload.permanentPostalCode}`
+                          : ""}
+                      </div>
+                    )}
+                    {hasValue(payload.permanentCountry) && (
                       <div className="profile-review-address-country">
                         {formatCountry(payload.permanentCountry)}
                       </div>
@@ -581,59 +654,37 @@ export function ProfileChangeReviewModal({
                     <h3 className="profile-review-group-title">Bank Account Details</h3>
                   </div>
                   <div className="profile-review-grid">
-                    {payload.bankName !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Bank Name</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.bankName || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.bankName) && (
+                      <ModifiedFieldItem label="Bank Name" value={String(payload.bankName)} />
                     )}
-                    {payload.bankAccountHolderName !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Account Holder</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.bankAccountHolderName || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.bankAccountHolderName) && (
+                      <ModifiedFieldItem
+                        label="Account Holder"
+                        value={String(payload.bankAccountHolderName)}
+                      />
                     )}
-                    {payload.bankAccountNumber !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Account Number</span>
-                        <div
-                          className="profile-review-field-value"
-                          style={{ fontFamily: "monospace" }}
-                        >
-                          {String(payload.bankAccountNumber || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.bankAccountNumber) && (
+                      <ModifiedFieldItem
+                        label="Account Number"
+                        value={String(payload.bankAccountNumber)}
+                        isMonospace
+                      />
                     )}
-                    {payload.bankCode !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">IFSC / Bank Code</span>
-                        <div
-                          className="profile-review-field-value"
-                          style={{ fontFamily: "monospace" }}
-                        >
-                          {String(payload.bankCode || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.bankCode) && (
+                      <ModifiedFieldItem
+                        label="IFSC / Bank Code"
+                        value={String(payload.bankCode).toUpperCase()}
+                        isMonospace
+                      />
                     )}
-                    {payload.bankBranch !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Branch</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.bankBranch || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.bankBranch) && (
+                      <ModifiedFieldItem label="Branch" value={String(payload.bankBranch)} />
                     )}
-                    {payload.bankAccountType !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Account Type</span>
-                        <div className="profile-review-field-value">
-                          {capitalizeFirst(payload.bankAccountType)}
-                        </div>
-                      </div>
+                    {hasValue(payload.bankAccountType) && (
+                      <ModifiedFieldItem
+                        label="Account Type"
+                        value={capitalizeFirst(payload.bankAccountType)}
+                      />
                     )}
                   </div>
                 </div>
@@ -647,42 +698,33 @@ export function ProfileChangeReviewModal({
                     <h3 className="profile-review-group-title">Statutory & Tax Details</h3>
                   </div>
                   <div className="profile-review-grid">
-                    {payload.taxIdentifier !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">PAN / Tax ID</span>
-                        <div
-                          className="profile-review-field-value"
-                          style={{ fontFamily: "monospace" }}
-                        >
-                          {String(payload.taxIdentifier || "—").toUpperCase()}
-                        </div>
-                      </div>
+                    {hasValue(payload.taxIdentifier) && (
+                      <ModifiedFieldItem
+                        label="PAN / Tax ID"
+                        value={String(payload.taxIdentifier).toUpperCase()}
+                        isMonospace
+                      />
                     )}
-                    {payload.uan !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">
-                          Universal Account Number (UAN)
-                        </span>
-                        <div className="profile-review-field-value">
-                          {String(payload.uan || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.uan) && (
+                      <ModifiedFieldItem
+                        label="Universal Account Number (UAN)"
+                        value={String(payload.uan)}
+                        isMonospace
+                      />
                     )}
-                    {payload.pfNumber !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Provident Fund (PF)</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.pfNumber || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.pfNumber) && (
+                      <ModifiedFieldItem
+                        label="Provident Fund (PF)"
+                        value={String(payload.pfNumber)}
+                        isMonospace
+                      />
                     )}
-                    {payload.esicNumber !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">ESIC Number</span>
-                        <div className="profile-review-field-value">
-                          {String(payload.esicNumber || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.esicNumber) && (
+                      <ModifiedFieldItem
+                        label="ESIC Number"
+                        value={String(payload.esicNumber)}
+                        isMonospace
+                      />
                     )}
                   </div>
                 </div>
@@ -696,40 +738,30 @@ export function ProfileChangeReviewModal({
                     <h3 className="profile-review-group-title">Identity & Government Proof</h3>
                   </div>
                   <div className="profile-review-grid">
-                    {payload.identityDocumentType !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Document Type</span>
-                        <div className="profile-review-field-value">
-                          {humanizeKey(String(payload.identityDocumentType))}
-                        </div>
-                      </div>
+                    {hasValue(payload.identityDocumentType) && (
+                      <ModifiedFieldItem
+                        label="Document Type"
+                        value={humanizeKey(String(payload.identityDocumentType))}
+                      />
                     )}
-                    {payload.governmentId !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Document / ID Number</span>
-                        <div
-                          className="profile-review-field-value"
-                          style={{ fontFamily: "monospace" }}
-                        >
-                          {String(payload.governmentId || "—")}
-                        </div>
-                      </div>
+                    {hasValue(payload.governmentId) && (
+                      <ModifiedFieldItem
+                        label="Document / ID Number"
+                        value={String(payload.governmentId)}
+                        isMonospace
+                      />
                     )}
-                    {payload.identityIssuingCountry !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Issuing Country</span>
-                        <div className="profile-review-field-value">
-                          {formatCountry(payload.identityIssuingCountry)}
-                        </div>
-                      </div>
+                    {hasValue(payload.identityIssuingCountry) && (
+                      <ModifiedFieldItem
+                        label="Issuing Country"
+                        value={formatCountry(payload.identityIssuingCountry)}
+                      />
                     )}
-                    {payload.identityExpiresOn !== undefined && (
-                      <div className="profile-review-item">
-                        <span className="profile-review-field-label">Expiry Date</span>
-                        <div className="profile-review-field-value">
-                          {formatPrettyDate(payload.identityExpiresOn)}
-                        </div>
-                      </div>
+                    {hasValue(payload.identityExpiresOn) && (
+                      <ModifiedFieldItem
+                        label="Expiry Date"
+                        value={formatPrettyDate(payload.identityExpiresOn)}
+                      />
                     )}
                   </div>
                 </div>
@@ -743,12 +775,11 @@ export function ProfileChangeReviewModal({
                   </div>
                   <div className="profile-review-grid">
                     {otherEntries.map(([key, val]) => (
-                      <div key={key} className="profile-review-item">
-                        <span className="profile-review-field-label">{humanizeKey(key)}</span>
-                        <div className="profile-review-field-value">
-                          {typeof val === "boolean" ? (val ? "Yes" : "No") : String(val ?? "—")}
-                        </div>
-                      </div>
+                      <ModifiedFieldItem
+                        key={key}
+                        label={humanizeKey(key)}
+                        value={typeof val === "boolean" ? (val ? "Yes" : "No") : String(val)}
+                      />
                     ))}
                   </div>
                 </div>
