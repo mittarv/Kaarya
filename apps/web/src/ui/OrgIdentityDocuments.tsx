@@ -116,12 +116,14 @@ export default function OrgIdentityDocuments({
 
   return (
     <div className="identity-documents">
-      <div>
-        <h3>Identity Documents</h3>
-        <p className="hint">
-          Select the document type, enter its details, and upload the file. You can add more than
-          one.
-        </p>
+      <div className="employee-profile-subhead identity-documents-head">
+        <div>
+          <h3>Identity Documents</h3>
+          <p className="hint">
+            Select the document type, enter its details, and upload the file. You can add more than
+            one.
+          </p>
+        </div>
       </div>
       {loading ? <p className="hint">Loading identity documents…</p> : null}
       {rows.map((row) => (
