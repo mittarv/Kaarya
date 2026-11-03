@@ -706,7 +706,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
                 canEdit={canEdit && !pending}
                 documentType="bank_statutory"
                 includeTypes={["bank_statutory", "tax_form"]}
-                title="Related documents"
+                title="Related Documents"
                 hint="Add bank or social security documents with a name and a file."
               />
             </div>
@@ -715,6 +715,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             <OrgNamedDocuments
               endpoint={`/api/org/employees/${personId}/documents`}
               canEdit={canEdit || permissions.includes("documents.upload")}
+              title="Related Documents"
               hint="Add other documents with a name and a file. Identity, bank, and social security files stay in their own groups."
             />
           ) : null}
