@@ -193,6 +193,7 @@ const buildSidebar = (
   const canManagePeople = allows(
     permissions,
     "people.invite",
+    "people.bulk_onboard",
     "people.edit",
     "exit.view",
     "exit.create_offboarding",
@@ -201,7 +202,14 @@ const buildSidebar = (
   const hasPeople =
     isEmployed &&
     employeesOn &&
-    allows(permissions, "people.read", "people.invite", "people.edit", "people.reveal_sensitive");
+    allows(
+      permissions,
+      "people.read",
+      "people.invite",
+      "people.bulk_onboard",
+      "people.edit",
+      "people.reveal_sensitive",
+    );
   const hasPolicies = isEmployed && knowledgeOn && allows(permissions, "knowledge.view");
 
   if (hasPeople && hasPolicies) {
