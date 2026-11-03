@@ -45,7 +45,7 @@ export type ValidatedRow = {
   salaryGradeId?: string | null;
   shiftTypeId?: string | null;
   workLocation?: string | null;
-  workType?: "Onsite" | "Offsite" | null;
+  workType?: "onsite" | "offsite" | null;
   costCenterId?: string | null;
   revenueCenterId?: string | null;
   phone?: string | null;

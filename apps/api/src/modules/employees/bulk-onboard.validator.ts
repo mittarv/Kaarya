@@ -372,11 +372,11 @@ export const validateBulkOnboardRows = (
     }
 
     // 10. Work Type
-    let resolvedWorkType: "Onsite" | "Offsite" | null = null;
+    let resolvedWorkType: "onsite" | "offsite" | null = null;
     if (rawWorkType) {
       const normalized = rawWorkType.toLowerCase();
-      if (normalized === "onsite") resolvedWorkType = "Onsite";
-      else if (normalized === "offsite") resolvedWorkType = "Offsite";
+      if (normalized === "onsite") resolvedWorkType = "onsite";
+      else if (normalized === "offsite") resolvedWorkType = "offsite";
       else {
         messages.push({
           type: "warning",

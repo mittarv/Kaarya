@@ -228,21 +228,31 @@ export const executeBulkImport = async (
     throw notFound("Import batch not found.");
   }
 
-  if (batch.status === "completed") {
-    throw badRequest("This batch has already been imported.");
-  }
-  if (batch.status === "importing") {
-    throw badRequest("This batch is currently being imported.");
-  }
-  if (batch.status === "cancelled") {
-    throw badRequest("This batch was cancelled.");
-  }
-
-  // Mark batch as importing
-  await prisma.employeeImportBatch.update({
-    where: { id: batchId },
-    data: { status: "importing", sendWelcomeEmails },
+  // Atomically transition status from validated to importing
+  const updateResult = await prisma.employeeImportBatch.updateMany({
+    where: {
+      id: batchId,
+      organizationId,
+      status: "validated",
+    },
+    data: {
+      status: "importing",
+      sendWelcomeEmails,
+    },
   });
+
+  if (updateResult.count === 0) {
+    if (batch.status === "importing") {
+      throw badRequest("This batch is currently being imported.");
+    }
+    if (batch.status === "completed") {
+      throw badRequest("This batch has already been imported.");
+    }
+    if (batch.status === "cancelled") {
+      throw badRequest("This batch was cancelled.");
+    }
+    throw badRequest(`Cannot import batch in '${batch.status}' status.`);
+  }
 
   // Filter rows eligible for import (valid or warning, not already imported)
   const importableRowRecords = batch.rows.filter(
@@ -297,6 +307,11 @@ export const executeBulkImport = async (
 
   for (let i = 0; i < sortedPairs.length; i += CHUNK_SIZE) {
     const chunk = sortedPairs.slice(i, i + CHUNK_SIZE);
+
+    // Collect chunk mutations locally; only merge into outer state if the transaction succeeds
+    const chunkCreatedEmployees: CreatedEmployeeInfo[] = [];
+    const chunkRowNumberMap = new Map<number, string>();
+    let chunkImportedCount = 0;
 
     try {
       await prisma.$transaction(
@@ -357,10 +372,14 @@ export const executeBulkImport = async (
               });
             }
 
-            // Resolve manager: if row depended on in-file manager, look up their created membership ID
+            // Resolve manager: if row depended on in-file manager, check chunk-local map first, then outer map
             let reportsToMembershipId = row.reportsToMembershipId || null;
-            if (row.dependsOnRowNumber && rowNumberToMembershipId.has(row.dependsOnRowNumber)) {
-              reportsToMembershipId = rowNumberToMembershipId.get(row.dependsOnRowNumber) || null;
+            if (row.dependsOnRowNumber) {
+              if (chunkRowNumberMap.has(row.dependsOnRowNumber)) {
+                reportsToMembershipId = chunkRowNumberMap.get(row.dependsOnRowNumber) || null;
+              } else if (rowNumberToMembershipId.has(row.dependsOnRowNumber)) {
+                reportsToMembershipId = rowNumberToMembershipId.get(row.dependsOnRowNumber) || null;
+              }
             }
 
             const draft: InviteDraft = {
@@ -390,7 +409,7 @@ export const executeBulkImport = async (
               draft,
             });
 
-            // Set lastWorkingDay and workType if provided
+            // Set lastWorkingDay and workType if provided (persisted lowercase)
             if (row.lastWorkingDay || row.workType) {
               await tx.membership.update({
                 where: { id: membership.id },
@@ -398,7 +417,7 @@ export const executeBulkImport = async (
                   ...(row.lastWorkingDay
                     ? { lastWorkingDay: new Date(`${row.lastWorkingDay}T00:00:00.000Z`) }
                     : {}),
-                  ...(row.workType ? { workType: row.workType } : {}),
+                  ...(row.workType ? { workType: row.workType.toLowerCase() } : {}),
                 },
               });
             }
@@ -461,10 +480,10 @@ export const executeBulkImport = async (
               },
             });
 
-            rowNumberToMembershipId.set(row.rowNumber, membership.id);
-            importedCount++;
+            chunkRowNumberMap.set(row.rowNumber, membership.id);
+            chunkImportedCount++;
 
-            createdEmployees.push({
+            chunkCreatedEmployees.push({
               email,
               firstName: row.firstName || "Employee",
               membershipId: membership.id,
@@ -476,6 +495,13 @@ export const executeBulkImport = async (
         },
         { timeout: 35000 },
       );
+
+      // Merge chunk mutations into outer state only after successful transaction commit
+      importedCount += chunkImportedCount;
+      for (const [rowNum, memId] of chunkRowNumberMap) {
+        rowNumberToMembershipId.set(rowNum, memId);
+      }
+      createdEmployees.push(...chunkCreatedEmployees);
     } catch (chunkErr) {
       // On chunk failure, record failure for the rows in this chunk
       console.error(`[bulk-onboard] Error importing chunk:`, chunkErr);
@@ -590,12 +616,31 @@ export const executeBulkImport = async (
 export const sendWelcomeEmailsToMemberships = async (input: {
   organizationId: string;
   membershipIds: string[];
+  batchId?: string;
   actorUserId: string;
   actorName: string;
 }): Promise<{ sentCount: number }> => {
-  const { organizationId, membershipIds, actorUserId, actorName } = input;
+  const { organizationId, membershipIds, batchId, actorUserId, actorName } = input;
   if (!membershipIds || membershipIds.length === 0) {
     return { sentCount: 0 };
+  }
+
+  // If batchId is specified, scope strictly to memberships belonging to this batch & organization
+  let scopedMembershipIds = membershipIds;
+  if (batchId) {
+    const batchRows = await prisma.employeeImportRow.findMany({
+      where: {
+        batchId,
+        batch: { organizationId },
+        membershipId: { in: membershipIds },
+      },
+      select: { membershipId: true },
+    });
+    const validInBatch = new Set(batchRows.map((r) => r.membershipId).filter(Boolean));
+    scopedMembershipIds = membershipIds.filter((id) => validInBatch.has(id));
+    if (scopedMembershipIds.length === 0) {
+      return { sentCount: 0 };
+    }
   }
 
   const org = await prisma.organization.findUnique({
@@ -609,7 +654,7 @@ export const sendWelcomeEmailsToMemberships = async (input: {
   const memberships = await prisma.membership.findMany({
     where: {
       organizationId,
-      id: { in: membershipIds },
+      id: { in: scopedMembershipIds },
       employmentStatus: { not: "exited" }, // Never send to exited employees
     },
     include: {
