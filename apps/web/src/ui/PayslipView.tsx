@@ -182,16 +182,18 @@ export default function PayslipView({ slip, reviewer = false, rowAction }: Props
       ) : null}
 
       <section className="payslip-net">
-        <div>
-          <span>Net pay</span>
-          <strong>{formatMoney(slip.netPay, slip.currency)}</strong>
-          <em>{slip.netPayInWords}</em>
+        <div className="payslip-net-main">
+          <div className="payslip-net-label-col">
+            <span className="payslip-net-title">Net Pay</span>
+            <em className="payslip-net-words">{slip.netPayInWords}</em>
+          </div>
+          <strong className="payslip-net-amount">{formatMoney(slip.netPay, slip.currency)}</strong>
         </div>
-        <p>
-          {formatMoney(slip.grossEarnings, slip.currency)} earnings −{" "}
-          {formatMoney(slip.totalDeductions, slip.currency)} deductions
+        <p className="payslip-net-formula">
+          {formatMoney(slip.grossEarnings, slip.currency)} Gross Earnings −{" "}
+          {formatMoney(slip.totalDeductions, slip.currency)} Deductions
           {slip.reimbursementTotal
-            ? ` + ${formatMoney(slip.reimbursementTotal, slip.currency)} reimbursements`
+            ? ` + ${formatMoney(slip.reimbursementTotal, slip.currency)} Reimbursements`
             : ""}
         </p>
       </section>

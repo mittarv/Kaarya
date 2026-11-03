@@ -3,11 +3,13 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Download,
   Info,
   LogIn,
   Search,
   UserCheck,
   UserX,
+  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
@@ -67,11 +69,14 @@ function formatHours(row: AttendanceRecord) {
 }
 
 function statusLabel(status: string) {
+  if (status === "present") return "Present";
+  if (status === "late") return "Late";
   if (status === "half_day") return "Half day";
   if (status === "on_leave") return "Leave";
   if (status === "weekly_off") return "Weekly off";
   if (status === "holiday") return "Holiday";
-  return status.replace(/_/g, " ");
+  const formatted = status.replace(/_/g, " ");
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export default function OrgAttendancePage({
@@ -416,6 +421,18 @@ export default function OrgAttendancePage({
           <section className="la-panel">
             <div className="la-panel-toolbar">
               <h2>Attendance History</h2>
+              {canExport ? (
+                <div className="lt-toolbar-actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setCsvOpen(true)}
+                    disabled={!visibleRecords.length}
+                  >
+                    <Download size={15} aria-hidden /> Export CSV
+                  </Button>
+                </div>
+              ) : null}
             </div>
             <div className="la-filterbar la-filterbar-fields att-history-filters">
               <label className="la-search">
@@ -457,19 +474,6 @@ export default function OrgAttendancePage({
                   }}
                 />
               </label>
-              {dateRangeDraft.from || dateRangeDraft.to ? (
-                <button
-                  type="button"
-                  className="att-range-reset-btn"
-                  onClick={() => {
-                    setDateRangeDraft({ from: "", to: "" });
-                    setFilters((current) => ({ ...current, from: "", to: "" }));
-                  }}
-                  title="Reset date range"
-                >
-                  Reset
-                </button>
-              ) : null}
               <label className="la-field">
                 <span className="sr-only">Status</span>
                 <select
@@ -515,15 +519,29 @@ export default function OrgAttendancePage({
                   ))}
                 </select>
               </label>
-              {canExport ? (
-                <Button type="button" className="la-export-btn" onClick={() => setCsvOpen(true)}>
-                  Export CSV
-                </Button>
+              {dateRangeDraft.from ||
+              dateRangeDraft.to ||
+              filters.status ||
+              filters.departmentId ||
+              filters.shiftTypeId ||
+              recordQuery ? (
+                <button
+                  type="button"
+                  className="att-range-reset-btn"
+                  onClick={() => {
+                    setDateRangeDraft({ from: "", to: "" });
+                    setFilters({ from: "", to: "", status: "", departmentId: "", shiftTypeId: "" });
+                    setRecordQuery("");
+                  }}
+                  title="Reset all filters"
+                >
+                  <X size={13} aria-hidden /> Reset filters
+                </button>
               ) : null}
             </div>
             {visibleRecords.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table la-table">
+              <div className="data-table-wrap att-history-table-wrap">
+                <table className="data-table la-table att-history-table">
                   <thead>
                     <tr>
                       <th>Employee</th>
