@@ -98,9 +98,11 @@ export default function OrgNamedDocuments({
   return (
     <div className="named-documents">
       {title || hint ? (
-        <div>
-          {title ? <h3>{title}</h3> : null}
-          {hint ? <p className={title ? "hint" : "hint employee-profile-intro"}>{hint}</p> : null}
+        <div className="employee-profile-subhead named-documents-head">
+          <div>
+            {title ? <h3>{title}</h3> : null}
+            {hint ? <p className={title ? "hint" : "hint employee-profile-intro"}>{hint}</p> : null}
+          </div>
         </div>
       ) : null}
       {loading ? <p className="hint">Loading documents…</p> : null}
