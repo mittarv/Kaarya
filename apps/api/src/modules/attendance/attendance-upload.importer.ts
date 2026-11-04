@@ -1,6 +1,7 @@
 import { writeAuditLog } from "../../lib/audit.js";
 import { toDate } from "../../lib/date-only.js";
 import { badRequest, notFound } from "../../lib/errors.js";
+import { assertPayrollUnlockedForDates } from "../../lib/payroll-lock.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { recomputeAttendanceRange } from "./attendance-day-engine.js";
 import { parentClocksFromSegments, type SegmentClock } from "./attendance-segments.js";
@@ -57,7 +58,7 @@ export const loadAttendanceEntityReferenceData = async (
         checkIn: true,
         checkOut: true,
       },
-      take: 5000,
+      take: 50000,
     }),
   ]);
 
@@ -216,6 +217,31 @@ export const executeAttendanceImport = async (
     throw notFound("Attendance import batch not found.");
   }
 
+  // Check payroll locks if batch dates overlap with locked payroll periods
+  if (batch.dateFrom && batch.dateTo) {
+    const minDateStr = batch.dateFrom.toISOString().slice(0, 10);
+    const maxDateStr = batch.dateTo.toISOString().slice(0, 10);
+    const lockedPeriods = await prisma.payrollPeriodLock.findMany({
+      where: {
+        organizationId,
+        locked: true,
+        startDate: { lte: batch.dateTo },
+        endDate: { gte: batch.dateFrom },
+      },
+      select: { id: true },
+    });
+
+    if (lockedPeriods.length > 0) {
+      await assertPayrollUnlockedForDates(prisma, organizationId, minDateStr, maxDateStr, {
+        feature: "attendance",
+        grantedPermissions: options.grantedPermissions,
+        payrollOverrideReason: options.payrollExceptionReason,
+        actorUserId: options.actorUserId,
+        actorName: options.actorName,
+      });
+    }
+  }
+
   // Atomically transition status from validated to importing
   const updateResult = await prisma.attendanceImportBatch.updateMany({
     where: {
@@ -333,7 +359,7 @@ export const executeAttendanceImport = async (
 
             // 1. Skip mode handling
             if (conflictMode === "skip" && existingRecord) {
-              await tx.employeeImportRow.updateMany({
+              await tx.attendanceImportRow.updateMany({
                 where: { id: { in: rowIds } },
                 data: { status: "skipped" },
               });
@@ -348,7 +374,7 @@ export const executeAttendanceImport = async (
               (existingRecord.statusSource === "manual" ||
                 existingRecord.statusSource === "regularization")
             ) {
-              await tx.employeeImportRow.updateMany({
+              await tx.attendanceImportRow.updateMany({
                 where: { id: { in: rowIds } },
                 data: {
                   status: "skipped",
@@ -441,7 +467,7 @@ export const executeAttendanceImport = async (
             }
 
             if (segmentsToApply.length === 0) {
-              await tx.employeeImportRow.updateMany({
+              await tx.attendanceImportRow.updateMany({
                 where: { id: { in: rowIds } },
                 data: { status: "skipped" },
               });
@@ -551,7 +577,7 @@ export const executeAttendanceImport = async (
             }
 
             // Mark import rows as imported
-            await tx.employeeImportRow.updateMany({
+            await tx.attendanceImportRow.updateMany({
               where: { id: { in: rowIds } },
               data: {
                 status: "imported",
@@ -593,7 +619,7 @@ export const executeAttendanceImport = async (
       failedRows += allRowIds.length;
       const errMsg = chunkErr instanceof Error ? chunkErr.message : "Import chunk failed";
 
-      await prisma.employeeImportRow.updateMany({
+      await prisma.attendanceImportRow.updateMany({
         where: { id: { in: allRowIds } },
         data: {
           status: "error",
