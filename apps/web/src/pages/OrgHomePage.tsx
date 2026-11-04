@@ -828,21 +828,21 @@ function LeaveSection({
 
   return (
     <div className="org-stack org-stack-compact">
-      <header className="la-page-head">
-        <div>
+      <header className="la-page-head has-title-row">
+        <div className="la-page-head-title-row">
           <h1>Leave & Attendance</h1>
-          <p className="lede">
-            Track leave and attendance, adjust balances, and configure leave types and shifts.
-          </p>
+          {canRecordLeave ? (
+            <div className="la-page-head-actions">
+              <Button type="button" onClick={() => setRecordOpen(true)}>
+                <CalendarPlus size={16} strokeWidth={2.2} aria-hidden />
+                Record Leave
+              </Button>
+            </div>
+          ) : null}
         </div>
-        {canRecordLeave ? (
-          <div className="la-page-head-actions">
-            <Button type="button" onClick={() => setRecordOpen(true)}>
-              <CalendarPlus size={16} strokeWidth={2.2} aria-hidden />
-              Record Leave
-            </Button>
-          </div>
-        ) : null}
+        <p className="lede">
+          Track leave and attendance, adjust balances, and configure leave types and shifts.
+        </p>
       </header>
       <RecordLeaveModal
         open={recordOpen}

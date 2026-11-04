@@ -278,6 +278,10 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
     label: "Direct Corrections",
     description: "Directly fix missed punches and attendance statuses",
   },
+  "attendance.upload": {
+    label: "Upload Attendance",
+    description: "Upload, validate, and import punch logs or daily summaries",
+  },
   "attendance.export": {
     label: "Export Timesheets",
     description: "Download monthly attendance records and work hour summaries",
