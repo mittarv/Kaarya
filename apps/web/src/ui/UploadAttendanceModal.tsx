@@ -979,6 +979,7 @@ export default function UploadAttendanceModal({
 
                   {/* Preview Table */}
                   <div
+                    className="att-upload-preview-wrap"
                     style={{
                       maxHeight: "18rem",
                       overflowY: "auto",
@@ -1404,14 +1405,24 @@ export default function UploadAttendanceModal({
                 </div>
               ) : (
                 <div
+                  className="att-upload-history-wrap"
                   style={{
                     border: "1px solid var(--border)",
                     borderRadius: "var(--radius)",
-                    overflow: "hidden",
+                    maxHeight: "18.5rem",
+                    overflow: "auto",
                   }}
                 >
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
-                    <thead>
+                    <thead
+                      style={{
+                        position: "sticky",
+                        top: 0,
+                        background: "var(--surface)",
+                        zIndex: 2,
+                        boxShadow: "0 1px 0 var(--border)",
+                      }}
+                    >
                       <tr
                         style={{
                           background: "var(--surface-subtle, rgba(0,0,0,0.02))",
