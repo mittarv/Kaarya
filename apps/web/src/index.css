@@ -25940,6 +25940,39 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   flex-wrap: wrap;
 }
 
+.la-page-head.has-title-row,
+.la-page-head:has(.la-page-head-title-row) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.la-page-head-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+}
+
+.la-page-head-title-row h1 {
+  margin: 0;
+}
+
+.la-page-head.has-title-row .lede,
+.la-page-head:has(.la-page-head-title-row) .lede {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .la-page-head-title-row {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+}
+
 .la-page-head h1 {
   margin: 0;
   font-size: 1.5rem;
@@ -50720,12 +50753,21 @@ button.lt-stat.is-selected {
 
 .la-page-head-actions .btn,
 .lt-toolbar-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   height: 2.5rem;
   min-height: 2.5rem;
   padding: 0 1rem;
   font-size: 0.875rem;
   font-weight: 650;
   box-sizing: border-box;
+}
+
+.la-page-head-actions .btn svg,
+.lt-toolbar-actions .btn svg {
+  flex-shrink: 0;
 }
 
 .la-comp-off-team .la-filterbar > .la-search-wrap,
