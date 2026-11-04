@@ -578,83 +578,51 @@ export default function UploadAttendanceModal({
                       }}
                     >
                       <label
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.3rem",
-                          padding: "0.75rem 1rem",
-                          border:
-                            format === "raw_punch"
-                              ? "2px solid var(--primary)"
-                              : "1px solid var(--border)",
-                          background:
-                            format === "raw_punch"
-                              ? "var(--primary-subtle, rgba(59, 130, 246, 0.05))"
-                              : "var(--surface)",
-                          borderRadius: "var(--radius)",
-                          cursor: "pointer",
-                        }}
+                        className={`att-choice-card${format === "raw_punch" ? " is-selected" : ""}`}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                          <input
-                            type="radio"
-                            name="format"
-                            value="raw_punch"
-                            checked={format === "raw_punch"}
-                            onChange={() => setFormat("raw_punch")}
-                          />
-                          <strong style={{ fontSize: "0.95rem" }}>Format A: Raw Punch Log</strong>
+                        <input
+                          type="radio"
+                          name="format"
+                          value="raw_punch"
+                          checked={format === "raw_punch"}
+                          onChange={() => setFormat("raw_punch")}
+                          className="att-choice-radio-input"
+                        />
+                        <div className="att-choice-card-head">
+                          <span className="att-choice-radio-circle" aria-hidden="true">
+                            {format === "raw_punch" && <span className="att-choice-radio-dot" />}
+                          </span>
+                          <strong className="att-choice-card-title">Format A: Raw Punch Log</strong>
                         </div>
-                        <span
-                          style={{
-                            fontSize: "0.8rem",
-                            color: "var(--muted)",
-                            paddingLeft: "1.5rem",
-                          }}
-                        >
+                        <p className="att-choice-card-desc">
                           One row per punch (IN/OUT), as exported by biometric devices and access
                           turnstiles. System automatically pairs punches into segments.
-                        </span>
+                        </p>
                       </label>
 
                       <label
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: "0.3rem",
-                          padding: "0.75rem 1rem",
-                          border:
-                            format === "daily_summary"
-                              ? "2px solid var(--primary)"
-                              : "1px solid var(--border)",
-                          background:
-                            format === "daily_summary"
-                              ? "var(--primary-subtle, rgba(59, 130, 246, 0.05))"
-                              : "var(--surface)",
-                          borderRadius: "var(--radius)",
-                          cursor: "pointer",
-                        }}
+                        className={`att-choice-card${format === "daily_summary" ? " is-selected" : ""}`}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                          <input
-                            type="radio"
-                            name="format"
-                            value="daily_summary"
-                            checked={format === "daily_summary"}
-                            onChange={() => setFormat("daily_summary")}
-                          />
-                          <strong style={{ fontSize: "0.95rem" }}>Format B: Daily Summary</strong>
+                        <input
+                          type="radio"
+                          name="format"
+                          value="daily_summary"
+                          checked={format === "daily_summary"}
+                          onChange={() => setFormat("daily_summary")}
+                          className="att-choice-radio-input"
+                        />
+                        <div className="att-choice-card-head">
+                          <span className="att-choice-radio-circle" aria-hidden="true">
+                            {format === "daily_summary" && (
+                              <span className="att-choice-radio-dot" />
+                            )}
+                          </span>
+                          <strong className="att-choice-card-title">Format B: Daily Summary</strong>
                         </div>
-                        <span
-                          style={{
-                            fontSize: "0.8rem",
-                            color: "var(--muted)",
-                            paddingLeft: "1.5rem",
-                          }}
-                        >
+                        <p className="att-choice-card-desc">
                           One row per employee per day with Check In and Check Out times. Ideal for
                           timesheets, branch register logs, and legacy imports.
-                        </span>
+                        </p>
                       </label>
                     </div>
                   </div>
@@ -1287,113 +1255,72 @@ export default function UploadAttendanceModal({
                       }}
                     >
                       <label
-                        style={{
-                          padding: "0.75rem",
-                          border:
-                            conflictMode === "skip"
-                              ? "2px solid var(--primary)"
-                              : "1px solid var(--border)",
-                          borderRadius: "var(--radius)",
-                          cursor: "pointer",
-                          background:
-                            conflictMode === "skip"
-                              ? "var(--primary-subtle, rgba(59, 130, 246, 0.05))"
-                              : "transparent",
-                        }}
+                        className={`att-choice-card${conflictMode === "skip" ? " is-selected" : ""}`}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                          <input
-                            type="radio"
-                            name="conflictMode"
-                            value="skip"
-                            checked={conflictMode === "skip"}
-                            onChange={() => setConflictMode("skip")}
-                          />
-                          <strong style={{ fontSize: "0.85rem" }}>Skip existing days</strong>
+                        <input
+                          type="radio"
+                          name="conflictMode"
+                          value="skip"
+                          checked={conflictMode === "skip"}
+                          onChange={() => setConflictMode("skip")}
+                          className="att-choice-radio-input"
+                        />
+                        <div className="att-choice-card-head">
+                          <span className="att-choice-radio-circle" aria-hidden="true">
+                            {conflictMode === "skip" && <span className="att-choice-radio-dot" />}
+                          </span>
+                          <strong className="att-choice-card-title">Skip existing days</strong>
                         </div>
-                        <p
-                          style={{
-                            margin: "0.35rem 0 0 1.4rem",
-                            fontSize: "0.75rem",
-                            color: "var(--muted)",
-                          }}
-                        >
+                        <p className="att-choice-card-desc">
                           Keep existing attendance records intact. New records are only created for
                           days with no prior attendance.
                         </p>
                       </label>
 
                       <label
-                        style={{
-                          padding: "0.75rem",
-                          border:
-                            conflictMode === "merge"
-                              ? "2px solid var(--primary)"
-                              : "1px solid var(--border)",
-                          borderRadius: "var(--radius)",
-                          cursor: "pointer",
-                          background:
-                            conflictMode === "merge"
-                              ? "var(--primary-subtle, rgba(59, 130, 246, 0.05))"
-                              : "transparent",
-                        }}
+                        className={`att-choice-card${conflictMode === "merge" ? " is-selected" : ""}`}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                          <input
-                            type="radio"
-                            name="conflictMode"
-                            value="merge"
-                            checked={conflictMode === "merge"}
-                            onChange={() => setConflictMode("merge")}
-                          />
-                          <strong style={{ fontSize: "0.85rem" }}>Merge punches</strong>
+                        <input
+                          type="radio"
+                          name="conflictMode"
+                          value="merge"
+                          checked={conflictMode === "merge"}
+                          onChange={() => setConflictMode("merge")}
+                          className="att-choice-radio-input"
+                        />
+                        <div className="att-choice-card-head">
+                          <span className="att-choice-radio-circle" aria-hidden="true">
+                            {conflictMode === "merge" && <span className="att-choice-radio-dot" />}
+                          </span>
+                          <strong className="att-choice-card-title">Merge punches</strong>
                         </div>
-                        <p
-                          style={{
-                            margin: "0.35rem 0 0 1.4rem",
-                            fontSize: "0.75rem",
-                            color: "var(--muted)",
-                          }}
-                        >
+                        <p className="att-choice-card-desc">
                           Combine uploaded punches with existing days and recalculate segments. Days
                           with manual corrections or approved regularization are protected.
                         </p>
                       </label>
 
                       <label
-                        style={{
-                          padding: "0.75rem",
-                          border:
-                            conflictMode === "replace"
-                              ? "2px solid var(--primary)"
-                              : "1px solid var(--border)",
-                          borderRadius: "var(--radius)",
-                          cursor: "pointer",
-                          background:
-                            conflictMode === "replace"
-                              ? "var(--primary-subtle, rgba(59, 130, 246, 0.05))"
-                              : "transparent",
-                          opacity: canCorrect ? 1 : 0.6,
-                        }}
+                        className={`att-choice-card${conflictMode === "replace" ? " is-selected" : ""}${!canCorrect ? " is-disabled" : ""}`}
                       >
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                          <input
-                            type="radio"
-                            name="conflictMode"
-                            value="replace"
-                            checked={conflictMode === "replace"}
-                            onChange={() => setConflictMode("replace")}
-                            disabled={!canCorrect}
-                          />
-                          <strong style={{ fontSize: "0.85rem" }}>Replace attendance</strong>
+                        <input
+                          type="radio"
+                          name="conflictMode"
+                          value="replace"
+                          checked={conflictMode === "replace"}
+                          onChange={() => setConflictMode("replace")}
+                          disabled={!canCorrect}
+                          className="att-choice-radio-input"
+                        />
+                        <div className="att-choice-card-head">
+                          <span className="att-choice-radio-circle" aria-hidden="true">
+                            {conflictMode === "replace" && (
+                              <span className="att-choice-radio-dot" />
+                            )}
+                          </span>
+                          <strong className="att-choice-card-title">Replace attendance</strong>
                         </div>
-                        <p
-                          style={{
-                            margin: "0.35rem 0 0 1.4rem",
-                            fontSize: "0.75rem",
-                            color: "var(--muted)",
-                          }}
-                        >
+                        <p className="att-choice-card-desc">
                           Replace existing records with uploaded data. Writes correction history.
                           {!canCorrect && " (Requires Direct Corrections permission)"}
                         </p>
