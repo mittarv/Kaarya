@@ -7,6 +7,7 @@ import {
   Info,
   LogIn,
   Search,
+  Upload,
   UserCheck,
   UserX,
   X,
@@ -34,6 +35,7 @@ import CsvExportDialog from "../ui/CsvExportDialog";
 import FormModal from "../ui/FormModal";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
+import UploadAttendanceModal from "../ui/UploadAttendanceModal";
 
 type Tab = "team" | "regularizations";
 
@@ -96,9 +98,12 @@ export default function OrgAttendancePage({
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const canView = permissions.includes("attendance.view");
   const canApprove = permissions.includes("attendance.approve");
   const canExport = permissions.includes("attendance.export");
+  const canUpload =
+    permissions.includes("attendance.upload") || permissions.includes("attendance.correct");
 
   const defaultTab: Tab = initialTab && initialTab !== "regularizations" ? initialTab : "team";
   const [tab, setTab] = useState<Tab>(defaultTab);
@@ -421,8 +426,13 @@ export default function OrgAttendancePage({
           <section className="la-panel">
             <div className="la-panel-toolbar">
               <h2>Attendance History</h2>
-              {canExport ? (
-                <div className="lt-toolbar-actions">
+              <div className="lt-toolbar-actions">
+                {canUpload ? (
+                  <Button type="button" variant="ghost" onClick={() => setUploadModalOpen(true)}>
+                    <Upload size={15} aria-hidden /> Upload Attendance
+                  </Button>
+                ) : null}
+                {canExport ? (
                   <Button
                     type="button"
                     variant="ghost"
@@ -431,8 +441,8 @@ export default function OrgAttendancePage({
                   >
                     <Download size={15} aria-hidden /> Export CSV
                   </Button>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </div>
             <div className="la-filterbar la-filterbar-fields att-history-filters">
               <label className="la-search">
@@ -587,9 +597,27 @@ export default function OrgAttendancePage({
                         </td>
                         <td>{formatHours(row)}</td>
                         <td>
-                          <span className={`la-status is-${row.status}`}>
-                            {statusLabel(row.status)}
-                          </span>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                            <span className={`la-status is-${row.status}`}>
+                              {statusLabel(row.status)}
+                            </span>
+                            {row.statusSource && row.statusSource !== "engine" ? (
+                              <span
+                                style={{
+                                  fontSize: "0.68rem",
+                                  padding: "0.1rem 0.35rem",
+                                  borderRadius: "0.25rem",
+                                  fontWeight: 600,
+                                  background: "var(--surface-subtle, rgba(0,0,0,0.06))",
+                                  color: "var(--muted)",
+                                  textTransform: "capitalize",
+                                }}
+                                title={`Source: ${row.statusSource}`}
+                              >
+                                {row.statusSource}
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td>{row.shiftType?.code ?? "—"}</td>
                       </tr>
@@ -910,6 +938,12 @@ export default function OrgAttendancePage({
                 {selectedRecord?.segments?.length ?? (selectedRecord?.checkIn ? 1 : 0)}
               </strong>
             </article>
+            <article className="card card-compact">
+              <span className="muted">Source</span>
+              <strong style={{ textTransform: "capitalize" }}>
+                {selectedRecord?.statusSource ? selectedRecord.statusSource : "App"}
+              </strong>
+            </article>
           </div>
 
           <div className="data-table-wrap att-punch-history-table-wrap">
@@ -974,6 +1008,15 @@ export default function OrgAttendancePage({
         busy={csvBusy}
         onClose={() => setCsvOpen(false)}
         onDownload={(fileName) => void exportCsv(fileName)}
+      />
+      <UploadAttendanceModal
+        open={uploadModalOpen}
+        permissions={permissions}
+        onClose={() => setUploadModalOpen(false)}
+        onSuccess={() => {
+          showSuccess("Attendance data imported successfully.");
+          void loadTeam(1);
+        }}
       />
     </div>
   );

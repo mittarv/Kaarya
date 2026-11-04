@@ -95,6 +95,7 @@ const hrPermissions: Permission[] = [
   "attendance.configure",
   "attendance.approve",
   "attendance.correct",
+  "attendance.upload",
   "attendance.payroll_exception",
   "attendance.export",
   "policies.configure",
