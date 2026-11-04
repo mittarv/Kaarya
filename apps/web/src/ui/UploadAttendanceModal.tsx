@@ -555,15 +555,15 @@ export default function UploadAttendanceModal({
                 </div>
               ) : !validationResult ? (
                 /* Step 1 & 2: Select Format, Download Template & Upload */
-                <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
                   {/* Step 1: Format Selection */}
                   <div>
-                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.4rem 0" }}>
+                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.35rem 0" }}>
                       1. Select Upload Format
                     </h3>
                     <p
                       className="hint"
-                      style={{ margin: "0 0 0.8rem 0", fontSize: "0.85rem", color: "var(--muted)" }}
+                      style={{ margin: "0 0 0.6rem 0", fontSize: "0.85rem", color: "var(--muted)" }}
                     >
                       Choose between biometric raw punches or consolidated daily summaries.
                     </p>
@@ -572,15 +572,15 @@ export default function UploadAttendanceModal({
                       style={{
                         display: "grid",
                         gridTemplateColumns: "1fr 1fr",
-                        gap: "1rem",
+                        gap: "0.75rem",
                       }}
                     >
                       <label
                         style={{
                           display: "flex",
                           flexDirection: "column",
-                          gap: "0.35rem",
-                          padding: "1rem",
+                          gap: "0.3rem",
+                          padding: "0.75rem 1rem",
                           border:
                             format === "raw_punch"
                               ? "2px solid var(--primary)"
@@ -619,8 +619,8 @@ export default function UploadAttendanceModal({
                         style={{
                           display: "flex",
                           flexDirection: "column",
-                          gap: "0.35rem",
-                          padding: "1rem",
+                          gap: "0.3rem",
+                          padding: "0.75rem 1rem",
                           border:
                             format === "daily_summary"
                               ? "2px solid var(--primary)"
@@ -659,7 +659,7 @@ export default function UploadAttendanceModal({
 
                   {/* Step 2: Download Template */}
                   <div>
-                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.4rem 0" }}>
+                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.35rem 0" }}>
                       2. Download Standard Template
                     </h3>
                     <div
@@ -667,7 +667,7 @@ export default function UploadAttendanceModal({
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
-                        padding: "1rem",
+                        padding: "0.75rem 1rem",
                         background: "var(--surface)",
                         border: "1px solid var(--border)",
                         borderRadius: "var(--radius)",
@@ -708,7 +708,7 @@ export default function UploadAttendanceModal({
 
                   {/* Step 3: Upload File */}
                   <div>
-                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.4rem 0" }}>
+                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.35rem 0" }}>
                       3. Upload Completed File
                     </h3>
                     <div
@@ -718,7 +718,7 @@ export default function UploadAttendanceModal({
                       style={{
                         border: "2px dashed var(--border)",
                         borderRadius: "var(--radius)",
-                        padding: "2.5rem 1.5rem",
+                        padding: "1.75rem 1.25rem",
                         textAlign: "center",
                         cursor: "pointer",
                         background: selectedFile
@@ -736,22 +736,22 @@ export default function UploadAttendanceModal({
                       />
                       <div
                         style={{
-                          width: "3rem",
-                          height: "3rem",
+                          width: "2.5rem",
+                          height: "2.5rem",
                           borderRadius: "50%",
                           background: "var(--primary-subtle, rgba(59, 130, 246, 0.1))",
                           color: "var(--primary)",
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          marginBottom: "0.75rem",
+                          marginBottom: "0.5rem",
                         }}
                       >
-                        <Upload size={22} />
+                        <Upload size={20} />
                       </div>
                       {selectedFile ? (
                         <div>
-                          <div style={{ fontWeight: 600, fontSize: "1rem" }}>
+                          <div style={{ fontWeight: 600, fontSize: "0.95rem" }}>
                             {selectedFile.name}
                           </div>
                           <div
@@ -782,35 +782,6 @@ export default function UploadAttendanceModal({
                         </div>
                       )}
                     </div>
-                  </div>
-
-                  {/* Validate Button */}
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "flex-end",
-                      gap: "0.75rem",
-                      marginTop: "0.5rem",
-                    }}
-                  >
-                    <Button type="button" variant="ghost" onClick={onClose}>
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      disabled={!selectedFile || validating}
-                      onClick={() => void handleValidate()}
-                    >
-                      {validating ? (
-                        <>Validating spreadsheet...</>
-                      ) : (
-                        <>
-                          Validate & Preview{" "}
-                          <ArrowRight size={15} style={{ marginLeft: "0.4rem" }} />
-                        </>
-                      )}
-                    </Button>
                   </div>
                 </div>
               ) : (
@@ -1413,7 +1384,7 @@ export default function UploadAttendanceModal({
                     overflow: "auto",
                   }}
                 >
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
                     <thead
                       style={{
                         position: "sticky",
@@ -1430,98 +1401,172 @@ export default function UploadAttendanceModal({
                           textAlign: "left",
                         }}
                       >
-                        <th style={{ padding: "0.6rem 0.75rem" }}>Date</th>
-                        <th style={{ padding: "0.6rem 0.75rem" }}>File Name</th>
-                        <th style={{ padding: "0.6rem 0.75rem" }}>Format</th>
-                        <th style={{ padding: "0.6rem 0.75rem" }}>Conflict Mode</th>
-                        <th style={{ padding: "0.6rem 0.75rem" }}>Stats</th>
-                        <th style={{ padding: "0.6rem 0.75rem" }}>Status</th>
-                        <th style={{ padding: "0.6rem 0.75rem" }}>Actions</th>
+                        <th style={{ padding: "0.75rem 1rem" }}>Date</th>
+                        <th style={{ padding: "0.75rem 1rem" }}>File Name</th>
+                        <th style={{ padding: "0.75rem 1rem" }}>Format</th>
+                        <th style={{ padding: "0.75rem 1rem" }}>Conflict Mode</th>
+                        <th style={{ padding: "0.75rem 1rem" }}>Stats</th>
+                        <th style={{ padding: "0.75rem 1rem" }}>Status</th>
+                        <th style={{ padding: "0.75rem 1rem" }}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {historyList.map((batch) => (
-                        <tr key={batch.id} style={{ borderBottom: "1px solid var(--border)" }}>
-                          <td style={{ padding: "0.5rem 0.75rem" }}>
-                            {new Date(batch.createdAt).toLocaleDateString("en-GB", {
-                              day: "2-digit",
-                              month: "short",
-                              year: "numeric",
-                            })}
-                          </td>
-                          <td style={{ padding: "0.5rem 0.75rem", fontWeight: 600 }}>
-                            {batch.fileName}
-                          </td>
-                          <td style={{ padding: "0.5rem 0.75rem", textTransform: "capitalize" }}>
-                            {batch.format.replace("_", " ")}
-                          </td>
-                          <td style={{ padding: "0.5rem 0.75rem", textTransform: "capitalize" }}>
-                            {batch.conflictMode}
-                          </td>
-                          <td style={{ padding: "0.5rem 0.75rem" }}>
-                            <span style={{ color: "var(--success, #22c55e)", fontWeight: 600 }}>
-                              {batch.importedRows}
-                            </span>{" "}
-                            imported,{" "}
-                            <span style={{ color: "var(--amber, #f59e0b)" }}>
-                              {batch.skippedRows}
-                            </span>{" "}
-                            skipped,{" "}
-                            <span style={{ color: "var(--danger, #ef4444)" }}>
-                              {batch.errorRows}
-                            </span>{" "}
-                            errors
-                          </td>
-                          <td style={{ padding: "0.5rem 0.75rem" }}>
-                            <span
+                      {historyList.map((batch) => {
+                        const isCompleted = batch.status === "completed";
+                        return (
+                          <tr
+                            key={batch.id}
+                            style={{
+                              borderBottom: isCompleted
+                                ? "2px solid rgba(16, 185, 129, 0.35)"
+                                : "1px solid var(--border)",
+                              background: isCompleted ? "rgba(16, 185, 129, 0.05)" : "transparent",
+                              transition: "background 0.15s ease",
+                            }}
+                          >
+                            <td
                               style={{
-                                padding: "0.15rem 0.45rem",
-                                borderRadius: "0.25rem",
-                                fontSize: "0.7rem",
-                                fontWeight: 600,
-                                background:
-                                  batch.status === "completed"
-                                    ? "rgba(34, 197, 94, 0.15)"
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                                fontWeight: isCompleted ? 600 : 400,
+                                borderLeft: isCompleted
+                                  ? "3px solid rgb(16, 185, 129)"
+                                  : "3px solid transparent",
+                              }}
+                            >
+                              {new Date(batch.createdAt).toLocaleDateString("en-GB", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}{" "}
+                              {new Date(batch.createdAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                                fontWeight: 500,
+                              }}
+                            >
+                              {batch.fileName}
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  padding: "0.2rem 0.5rem",
+                                  borderRadius: "4px",
+                                  fontSize: "0.75rem",
+                                  background: "var(--surface-muted, rgba(0,0,0,0.04))",
+                                  border: "1px solid var(--border)",
+                                }}
+                              >
+                                {batch.format === "raw_punch" ? "Raw Punch" : "Daily Summary"}
+                              </span>
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                                textTransform: "capitalize",
+                              }}
+                            >
+                              {batch.conflictMode}
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              <strong style={{ color: "var(--success, #16a34a)" }}>
+                                {batch.importedRows}
+                              </strong>{" "}
+                              / {batch.totalRows}
+                              {batch.errorRows > 0 ? (
+                                <span
+                                  style={{ color: "var(--danger, #ef4444)", marginLeft: "0.4rem" }}
+                                >
+                                  ({batch.errorRows} errors)
+                                </span>
+                              ) : null}
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "0.3rem",
+                                  padding: isCompleted ? "0.25rem 0.65rem" : "0.2rem 0.5rem",
+                                  borderRadius: "4px",
+                                  fontSize: "0.75rem",
+                                  fontWeight: 650,
+                                  background: isCompleted
+                                    ? "rgba(16, 185, 129, 0.15)"
                                     : batch.status === "importing"
                                       ? "rgba(59, 130, 246, 0.15)"
                                       : "rgba(239, 68, 68, 0.15)",
-                                color:
-                                  batch.status === "completed"
+                                  color: isCompleted
                                     ? "#16a34a"
                                     : batch.status === "importing"
                                       ? "#2563eb"
                                       : "#dc2626",
-                                textTransform: "capitalize",
+                                  textTransform: "capitalize",
+                                }}
+                              >
+                                {isCompleted ? <CheckCircle2 size={12} strokeWidth={2.5} /> : null}
+                                {batch.status}
+                              </span>
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
                               }}
                             >
-                              {batch.status}
-                            </span>
-                          </td>
-                          <td style={{ padding: "0.5rem 0.75rem" }}>
-                            {batch.errorRows > 0 && (
-                              <button
-                                type="button"
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "0.25rem",
-                                  fontSize: "0.75rem",
-                                  padding: "0.25rem 0.5rem",
-                                  border: "1px solid var(--border)",
-                                  borderRadius: "var(--radius)",
-                                  background: "transparent",
-                                  cursor: "pointer",
-                                }}
-                                onClick={() => void handleDownloadErrors(batch.id)}
-                                disabled={downloading === `errors-${batch.id}`}
-                              >
-                                <Download size={12} />
-                                {downloading === `errors-${batch.id}` ? "Downloading..." : "Errors"}
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                              {batch.errorRows > 0 ? (
+                                <button
+                                  type="button"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "0.3rem",
+                                    fontSize: "0.75rem",
+                                    padding: "0.3rem 0.6rem",
+                                    border: "1px solid var(--border)",
+                                    borderRadius: "var(--radius)",
+                                    background: "transparent",
+                                    cursor: "pointer",
+                                  }}
+                                  onClick={() => void handleDownloadErrors(batch.id)}
+                                  disabled={downloading === `errors-${batch.id}`}
+                                >
+                                  <Download size={13} />
+                                  {downloading === `errors-${batch.id}`
+                                    ? "Downloading..."
+                                    : "Errors"}
+                                </button>
+                              ) : (
+                                <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+                                  —
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1529,6 +1574,39 @@ export default function UploadAttendanceModal({
             </div>
           )}
         </div>
+
+        {/* Pinned Footer for Upload Step */}
+        {activeTab === "upload" && !importResult && !validationResult ? (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: "0.75rem",
+              paddingTop: "1rem",
+              marginTop: "0.75rem",
+              borderTop: "1px solid var(--border)",
+              flexShrink: 0,
+            }}
+          >
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={!selectedFile || validating}
+              onClick={() => void handleValidate()}
+            >
+              {validating ? (
+                <>Validating spreadsheet...</>
+              ) : (
+                <>
+                  Validate & Preview <ArrowRight size={15} style={{ marginLeft: "0.4rem" }} />
+                </>
+              )}
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
