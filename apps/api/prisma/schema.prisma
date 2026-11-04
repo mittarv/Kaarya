@@ -206,27 +206,28 @@ model User {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  instanceStaff         InstanceStaff?
-  instanceStaffCreated  InstanceStaff[] @relation("InstanceStaffCreator")
-  memberships           Membership[]
-  invitesSent           Invite[]       @relation("InviteSender")
-  organizationsCreated  Organization[] @relation("OrganizationCreator")
-  companiesCreated      Company[]      @relation("CompanyCreator")
-  companiesUpdated      Company[]      @relation("CompanyUpdater")
-  departmentsCreated         Department[]         @relation("DepartmentCreator")
-  departmentsUpdated         Department[]         @relation("DepartmentUpdater")
-  instanceDepartmentsCreated InstanceDepartment[] @relation("InstanceDepartmentCreator")
-  instanceDepartmentsUpdated InstanceDepartment[] @relation("InstanceDepartmentUpdater")
-  jobRolesCreated       Designation[]  @relation("JobRoleCreator")
-  jobRolesUpdated       Designation[]      @relation("JobRoleUpdater")
-  jobRolesDeleted       Designation[]      @relation("JobRoleDeleter")
-  employeeDocumentsUploaded EmployeeDocument[] @relation("EmployeeDocumentUploader")
-  costCenterAssignmentsCreated   MembershipCostCenterAssignment[]   @relation("CostCenterAssignmentCreator")
+  instanceStaff                   InstanceStaff?
+  instanceStaffCreated            InstanceStaff[]                     @relation("InstanceStaffCreator")
+  memberships                     Membership[]
+  invitesSent                     Invite[]                            @relation("InviteSender")
+  organizationsCreated            Organization[]                      @relation("OrganizationCreator")
+  companiesCreated                Company[]                           @relation("CompanyCreator")
+  companiesUpdated                Company[]                           @relation("CompanyUpdater")
+  departmentsCreated              Department[]                        @relation("DepartmentCreator")
+  departmentsUpdated              Department[]                        @relation("DepartmentUpdater")
+  instanceDepartmentsCreated      InstanceDepartment[]                @relation("InstanceDepartmentCreator")
+  instanceDepartmentsUpdated      InstanceDepartment[]                @relation("InstanceDepartmentUpdater")
+  jobRolesCreated                 Designation[]                       @relation("JobRoleCreator")
+  jobRolesUpdated                 Designation[]                       @relation("JobRoleUpdater")
+  jobRolesDeleted                 Designation[]                       @relation("JobRoleDeleter")
+  employeeDocumentsUploaded       EmployeeDocument[]                  @relation("EmployeeDocumentUploader")
+  costCenterAssignmentsCreated    MembershipCostCenterAssignment[]    @relation("CostCenterAssignmentCreator")
   revenueCenterAssignmentsCreated MembershipRevenueCenterAssignment[] @relation("RevenueCenterAssignmentCreator")
-  legalEntityAssignmentsCreated MembershipLegalEntityAssignment[] @relation("LegalEntityAssignmentCreator")
-  filingRecordsFiled            FilingRecord[]                    @relation("FilingRecordFiler")
-  appNotifications              AppNotification[]
-  employeeImportBatches         EmployeeImportBatch[]             @relation("UploadedImportBatches")
+  legalEntityAssignmentsCreated   MembershipLegalEntityAssignment[]   @relation("LegalEntityAssignmentCreator")
+  filingRecordsFiled              FilingRecord[]                      @relation("FilingRecordFiler")
+  appNotifications                AppNotification[]
+  employeeImportBatches           EmployeeImportBatch[]               @relation("UploadedImportBatches")
+  attendanceImportBatches         AttendanceImportBatch[]             @relation("UploadedAttendanceImportBatches")
 
   @@map("hrms_ce_users")
 }
@@ -239,8 +240,8 @@ model InstanceStaff {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdBy User?                 @relation("InstanceStaffCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User?                @relation("InstanceStaffCreator", fields: [createdById], references: [id], onDelete: SetNull)
   panels    InstanceStaffPanel[]
 
   @@unique([userId])
@@ -293,68 +294,70 @@ model Organization {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  createdBy    User?                @relation("OrganizationCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  memberships  Membership[]
-  modules      OrganizationModule[]
-  invites      Invite[]
-  departments  Department[]
-  salaryGrades SalaryGrade[]
-  salaryComponents       SalaryComponent[]
-  salaryTemplates        SalaryTemplate[]
-  employeeCompensations  EmployeeCompensation[]
-  reimbursementCategories ReimbursementCategory[]
-  reimbursementClaims     ReimbursementClaim[]
-  reimbursementSettings   ReimbursementSettings?
-  designations Designation[]
-  roles        OrgRole[]
-  companies    Company[]
-  auditLogs              AuditLog[]
-  fieldSensitivity              FieldSensitivitySetting[]
-  employeeCustomFieldDefinitions EmployeeCustomFieldDefinition[]
-  employeeDocuments              EmployeeDocument[]
-  employeeIdentityDocuments      EmployeeIdentityDocument[]
-  leaveTypes                     LeaveType[]
-  leaveSettings                  LeaveSettings?
-  shiftTypes                     ShiftType[]
-  employeeTypes                  EmployeeType[]
-  leaveRequests                  LeaveRequest[]
-  leaveBalanceLedger             LeaveBalanceLedger[]
-  attendanceRecords              AttendanceRecord[]
-  attendanceSegments             AttendanceSegment[]
-  attendanceRegularizations      AttendanceRegularizationRequest[]
-  attendanceCorrections         AttendanceCorrectionHistory[]
-  payrollPeriodLocks             PayrollPeriodLock[]
-  payrollRuns                    PayrollRun[]
-  payslips                       Payslip[]
-  compOffCredits                 CompOffCredit[]
-  compOffRequests                CompOffRequest[]
-  holidayCalendars               OrganizationHolidayCalendar[]
-  handbookPolicies               OrganizationHandbookPolicy[]
-  exitNoticePolicy               ExitNoticePolicy?
-  exitClearanceTemplates         ExitClearanceTemplate[]
-  exitCases                      ExitCase[]
-  exitFieldDefinitions           ExitFieldDefinition[]
-  companyPolicies                CompanyPolicy[]
-  companyPolicyVersions          CompanyPolicyVersion[]
-  companyPolicyAcknowledgements  CompanyPolicyAcknowledgement[]
-  announcements                  Announcement[]
-  costCenters                    CostCenter[]
-  revenueCenters                 RevenueCenter[]
-  membershipCostCenterAssignments  MembershipCostCenterAssignment[]
+  createdBy                          User?                               @relation("OrganizationCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  memberships                        Membership[]
+  modules                            OrganizationModule[]
+  invites                            Invite[]
+  departments                        Department[]
+  salaryGrades                       SalaryGrade[]
+  salaryComponents                   SalaryComponent[]
+  salaryTemplates                    SalaryTemplate[]
+  employeeCompensations              EmployeeCompensation[]
+  reimbursementCategories            ReimbursementCategory[]
+  reimbursementClaims                ReimbursementClaim[]
+  reimbursementSettings              ReimbursementSettings?
+  designations                       Designation[]
+  roles                              OrgRole[]
+  companies                          Company[]
+  auditLogs                          AuditLog[]
+  fieldSensitivity                   FieldSensitivitySetting[]
+  employeeCustomFieldDefinitions     EmployeeCustomFieldDefinition[]
+  employeeDocuments                  EmployeeDocument[]
+  employeeIdentityDocuments          EmployeeIdentityDocument[]
+  leaveTypes                         LeaveType[]
+  leaveSettings                      LeaveSettings?
+  shiftTypes                         ShiftType[]
+  employeeTypes                      EmployeeType[]
+  leaveRequests                      LeaveRequest[]
+  leaveBalanceLedger                 LeaveBalanceLedger[]
+  attendanceRecords                  AttendanceRecord[]
+  attendanceSegments                 AttendanceSegment[]
+  attendanceRegularizations          AttendanceRegularizationRequest[]
+  attendanceCorrections              AttendanceCorrectionHistory[]
+  payrollPeriodLocks                 PayrollPeriodLock[]
+  payrollRuns                        PayrollRun[]
+  payslips                           Payslip[]
+  compOffCredits                     CompOffCredit[]
+  compOffRequests                    CompOffRequest[]
+  holidayCalendars                   OrganizationHolidayCalendar[]
+  handbookPolicies                   OrganizationHandbookPolicy[]
+  exitNoticePolicy                   ExitNoticePolicy?
+  exitClearanceTemplates             ExitClearanceTemplate[]
+  exitCases                          ExitCase[]
+  exitFieldDefinitions               ExitFieldDefinition[]
+  companyPolicies                    CompanyPolicy[]
+  companyPolicyVersions              CompanyPolicyVersion[]
+  companyPolicyAcknowledgements      CompanyPolicyAcknowledgement[]
+  announcements                      Announcement[]
+  costCenters                        CostCenter[]
+  revenueCenters                     RevenueCenter[]
+  membershipCostCenterAssignments    MembershipCostCenterAssignment[]
   membershipRevenueCenterAssignments MembershipRevenueCenterAssignment[]
-  legalEntities                  LegalEntity[]
-  statutorySchemes               StatutoryScheme[]
-  statutorySchemeVersions        StatutorySchemeVersion[]
-  filingRequirements             FilingRequirement[]
-  filingRecords                  FilingRecord[]
-  membershipLegalEntityAssignments MembershipLegalEntityAssignment[]
-  profileChangeRequests            ProfileChangeRequest[]
-  appNotifications                 AppNotification[]
-  notifications                    Notification[]
-  notificationEmails               NotificationEmail[]
-  rewardCycles                     RewardCycle[]
-  rewardAwardCategories            RewardAwardCategory[]
-  employeeImportBatches            EmployeeImportBatch[]
+  legalEntities                      LegalEntity[]
+  statutorySchemes                   StatutoryScheme[]
+  statutorySchemeVersions            StatutorySchemeVersion[]
+  filingRequirements                 FilingRequirement[]
+  filingRecords                      FilingRecord[]
+  membershipLegalEntityAssignments   MembershipLegalEntityAssignment[]
+  profileChangeRequests              ProfileChangeRequest[]
+  appNotifications                   AppNotification[]
+  notifications                      Notification[]
+  notificationEmails                 NotificationEmail[]
+  rewardCycles                       RewardCycle[]
+  rewardAwardCategories              RewardAwardCategory[]
+  employeeImportBatches              EmployeeImportBatch[]
+  attendanceImportBatches            AttendanceImportBatch[]
+  attendancePunches                  AttendancePunch[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -391,88 +394,90 @@ model OrgRolePermission {
 }
 
 model Membership {
-  id               String    @id @default(uuid())
-  userId           String
-  organizationId   String
-  roleSlug         String
-  employeeNumber   String?
-  departmentId     String?
-  designationId    String?
-  salaryGradeId    String?
-  employmentType   String?
-  employmentStatus String    @default("active")
-  joinedOn         DateTime? @db.Date
+  id                    String    @id @default(uuid())
+  userId                String
+  organizationId        String
+  roleSlug              String
+  employeeNumber        String?
+  departmentId          String?
+  designationId         String?
+  salaryGradeId         String?
+  employmentType        String?
+  employmentStatus      String    @default("active")
+  joinedOn              DateTime? @db.Date
   /// Set when an exited employee is brought back. The current stint starts here;
   /// earlier ones are in employmentStints, and joinedOn keeps tenure.
-  rejoinedOn       DateTime? @db.Date
-  lastWorkingDay   DateTime? @db.Date
-  offboardNote     String?   @db.VarChar(500)
-  workLocation           String?
-  workType               String?   @db.VarChar(16)
-  primaryWorkLocation    String?   @db.VarChar(191)
-  secondaryWorkLocation  String?   @db.VarChar(191)
-  reportsToMembershipId  String?
-  confirmedOn            DateTime? @db.Date
-  profileComplete        Boolean   @default(false)
+  rejoinedOn            DateTime? @db.Date
+  lastWorkingDay        DateTime? @db.Date
+  offboardNote          String?   @db.VarChar(500)
+  workLocation          String?
+  workType              String?   @db.VarChar(16)
+  primaryWorkLocation   String?   @db.VarChar(191)
+  secondaryWorkLocation String?   @db.VarChar(191)
+  reportsToMembershipId String?
+  confirmedOn           DateTime? @db.Date
+  profileComplete       Boolean   @default(false)
   /// False for org admins who operate the entity but are not yet on the employee roster.
-  isEmployed             Boolean   @default(true)
-  shiftTypeId            String?
-  createdAt              DateTime  @default(now())
-  updatedAt              DateTime  @updatedAt
+  isEmployed            Boolean   @default(true)
+  shiftTypeId           String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department        Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  designation       Designation?       @relation(fields: [designationId], references: [id], onDelete: Restrict)
-  salaryGrade       SalaryGrade?       @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
-  shiftType         ShiftType?         @relation(fields: [shiftTypeId], references: [id], onDelete: SetNull)
-  reportsTo         Membership?        @relation("ReportsTo", fields: [reportsToMembershipId], references: [id], onDelete: SetNull)
-  directReports     Membership[]       @relation("ReportsTo")
-  headedDepartments Department[]       @relation("DepartmentHead")
-  profile                    EmployeeProfile?
-  moduleAccess               MembershipModule[]
-  documents                  EmployeeDocument[]
-  identityDocuments          EmployeeIdentityDocument[]
-  customFieldValues          EmployeeCustomFieldValue[]
-  compensations              EmployeeCompensation[]
-  leaveRequests              LeaveRequest[]
-  leaveLedgerRows            LeaveBalanceLedger[]
-  attendanceRecords          AttendanceRecord[]
-  attendanceRegularizations  AttendanceRegularizationRequest[]
-  attendanceCorrections      AttendanceCorrectionHistory[]
-  compOffCredits             CompOffCredit[]
-  compOffRequests            CompOffRequest[]                  @relation("CompOffRequester")
-  reviewedCompOffRequests    CompOffRequest[]                  @relation("CompOffReviewer")
-  approvedLeaves             LeaveRequest[]                    @relation("LeaveApprover")
-  cancelledLeaves            LeaveRequest[]                    @relation("LeaveCanceller")
-  approvedRegularizations    AttendanceRegularizationRequest[] @relation("RegApprover")
-  clearanceRunsCompleted     ExitClearanceRun[]                @relation("ClearanceCompleter")
-  clearanceItemsActed        ExitClearanceItem[]               @relation("ClearanceItemActor")
-  settlementsCompleted       ExitSettlementCase[]              @relation("SettlementCompleter")
-  exitCasesAsEmployee        ExitCase[]                        @relation("EmployeeExitCases")
-  exitCasesInitiated         ExitCase[]                        @relation("ExitCaseInitiator")
-  exitCasesAcknowledged      ExitCase[]                        @relation("ExitCaseAcknowledger")
-  exitCasesClosed            ExitCase[]                        @relation("ExitCaseCloser")
+  user                          User                                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization                  Organization                        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department                    Department?                         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  designation                   Designation?                        @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  salaryGrade                   SalaryGrade?                        @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
+  shiftType                     ShiftType?                          @relation(fields: [shiftTypeId], references: [id], onDelete: SetNull)
+  reportsTo                     Membership?                         @relation("ReportsTo", fields: [reportsToMembershipId], references: [id], onDelete: SetNull)
+  directReports                 Membership[]                        @relation("ReportsTo")
+  headedDepartments             Department[]                        @relation("DepartmentHead")
+  profile                       EmployeeProfile?
+  moduleAccess                  MembershipModule[]
+  documents                     EmployeeDocument[]
+  identityDocuments             EmployeeIdentityDocument[]
+  customFieldValues             EmployeeCustomFieldValue[]
+  compensations                 EmployeeCompensation[]
+  leaveRequests                 LeaveRequest[]
+  leaveLedgerRows               LeaveBalanceLedger[]
+  attendanceRecords             AttendanceRecord[]
+  attendanceRegularizations     AttendanceRegularizationRequest[]
+  attendanceCorrections         AttendanceCorrectionHistory[]
+  compOffCredits                CompOffCredit[]
+  compOffRequests               CompOffRequest[]                    @relation("CompOffRequester")
+  reviewedCompOffRequests       CompOffRequest[]                    @relation("CompOffReviewer")
+  approvedLeaves                LeaveRequest[]                      @relation("LeaveApprover")
+  cancelledLeaves               LeaveRequest[]                      @relation("LeaveCanceller")
+  approvedRegularizations       AttendanceRegularizationRequest[]   @relation("RegApprover")
+  clearanceRunsCompleted        ExitClearanceRun[]                  @relation("ClearanceCompleter")
+  clearanceItemsActed           ExitClearanceItem[]                 @relation("ClearanceItemActor")
+  settlementsCompleted          ExitSettlementCase[]                @relation("SettlementCompleter")
+  exitCasesAsEmployee           ExitCase[]                          @relation("EmployeeExitCases")
+  exitCasesInitiated            ExitCase[]                          @relation("ExitCaseInitiator")
+  exitCasesAcknowledged         ExitCase[]                          @relation("ExitCaseAcknowledger")
+  exitCasesClosed               ExitCase[]                          @relation("ExitCaseCloser")
   companyPolicyAcknowledgements CompanyPolicyAcknowledgement[]
-  announcementReads          AnnouncementRead[]
-  reimbursementClaims        ReimbursementClaim[]
-  payslips                   Payslip[]
-  employmentStints           EmploymentStint[]
-  ownedCostCenters           CostCenter[]                      @relation("CostCenterOwner")
-  ownedRevenueCenters        RevenueCenter[]                   @relation("RevenueCenterOwner")
-  costCenterAssignments      MembershipCostCenterAssignment[]
-  revenueCenterAssignments   MembershipRevenueCenterAssignment[]
-  legalEntityAssignments     MembershipLegalEntityAssignment[]
-  profileChangeRequests      ProfileChangeRequest[]
-  notificationsReceived      Notification[] @relation("NotificationRecipient")
-  notificationsTriggered     Notification[] @relation("NotificationActor")
-  rewardNominationsReceived  RewardNomination[]    @relation("RewardNominee")
-  rewardNominationsGiven     RewardNomination[]    @relation("RewardNominator")
-  rewardGroupCitations       RewardGroupCitation[] @relation("RewardGroupCitationNominee")
-  rewardVotesCast            RewardVote[]          @relation("RewardVoter")
-  rewardVotesReceived        RewardVote[]          @relation("RewardVoteNominee")
-  rewardWins                 RewardWinner[]        @relation("RewardWinner")
-  employeeImportRows         EmployeeImportRow[]
+  announcementReads             AnnouncementRead[]
+  reimbursementClaims           ReimbursementClaim[]
+  payslips                      Payslip[]
+  employmentStints              EmploymentStint[]
+  ownedCostCenters              CostCenter[]                        @relation("CostCenterOwner")
+  ownedRevenueCenters           RevenueCenter[]                     @relation("RevenueCenterOwner")
+  costCenterAssignments         MembershipCostCenterAssignment[]
+  revenueCenterAssignments      MembershipRevenueCenterAssignment[]
+  legalEntityAssignments        MembershipLegalEntityAssignment[]
+  profileChangeRequests         ProfileChangeRequest[]
+  notificationsReceived         Notification[]                      @relation("NotificationRecipient")
+  notificationsTriggered        Notification[]                      @relation("NotificationActor")
+  rewardNominationsReceived     RewardNomination[]                  @relation("RewardNominee")
+  rewardNominationsGiven        RewardNomination[]                  @relation("RewardNominator")
+  rewardGroupCitations          RewardGroupCitation[]               @relation("RewardGroupCitationNominee")
+  rewardVotesCast               RewardVote[]                        @relation("RewardVoter")
+  rewardVotesReceived           RewardVote[]                        @relation("RewardVoteNominee")
+  rewardWins                    RewardWinner[]                      @relation("RewardWinner")
+  employeeImportRows            EmployeeImportRow[]
+  attendanceImportRows          AttendanceImportRow[]
+  attendancePunches             AttendancePunch[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -503,49 +508,49 @@ model EmploymentStint {
 }
 
 model EmployeeProfile {
-  id                       String    @id @default(uuid())
-  membershipId             String    @unique
-  dateOfBirth              DateTime? @db.Date
-  gender                   String?
-  nationality              String?
-  maritalStatus            String?
-  personalEmail            String?
-  bloodGroup               String?
-  preferredName            String?
-  alternatePhone           String?
-  emergencyContactName     String?
-  emergencyContactPhone    String?
-  emergencyContactRelation String?
-  addressLine1             String?
-  addressLine2             String?
-  city                     String?
-  state                    String?
-  postalCode               String?
-  country                  String?
-  permanentAddressLine1    String?
-  permanentAddressLine2    String?
-  permanentCity            String?
-  permanentState           String?
-  permanentPostalCode      String?
-  permanentCountry         String?
-  identityDocumentType     String?
-  identityIssuingCountry   String?
-  identityExpiresOn        DateTime? @db.Date
+  id                         String    @id @default(uuid())
+  membershipId               String    @unique
+  dateOfBirth                DateTime? @db.Date
+  gender                     String?
+  nationality                String?
+  maritalStatus              String?
+  personalEmail              String?
+  bloodGroup                 String?
+  preferredName              String?
+  alternatePhone             String?
+  emergencyContactName       String?
+  emergencyContactPhone      String?
+  emergencyContactRelation   String?
+  addressLine1               String?
+  addressLine2               String?
+  city                       String?
+  state                      String?
+  postalCode                 String?
+  country                    String?
+  permanentAddressLine1      String?
+  permanentAddressLine2      String?
+  permanentCity              String?
+  permanentState             String?
+  permanentPostalCode        String?
+  permanentCountry           String?
+  identityDocumentType       String?
+  identityIssuingCountry     String?
+  identityExpiresOn          DateTime? @db.Date
   identityVerificationStatus String?
-  emergencyContactAddress  String?   @db.VarChar(500)
-  bankAccountHolderName    String?
-  bankName                 String?
-  bankCode                 String?   @db.VarChar(64)
-  bankBranch               String?
-  bankAccountType          String?
-  bankVerificationStatus   String?
-  bankAccountNumber        String?   @db.VarChar(64)
-  governmentId             String?   @db.VarChar(64)
-  taxIdentifier            String?   @db.VarChar(64)
-  uan                      String?   @db.VarChar(64)
-  pfNumber                 String?   @db.VarChar(64)
-  esicNumber               String?   @db.VarChar(64)
-  updatedAt                DateTime  @updatedAt
+  emergencyContactAddress    String?   @db.VarChar(500)
+  bankAccountHolderName      String?
+  bankName                   String?
+  bankCode                   String?   @db.VarChar(64)
+  bankBranch                 String?
+  bankAccountType            String?
+  bankVerificationStatus     String?
+  bankAccountNumber          String?   @db.VarChar(64)
+  governmentId               String?   @db.VarChar(64)
+  taxIdentifier              String?   @db.VarChar(64)
+  uan                        String?   @db.VarChar(64)
+  pfNumber                   String?   @db.VarChar(64)
+  esicNumber                 String?   @db.VarChar(64)
+  updatedAt                  DateTime  @updatedAt
 
   membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
 
@@ -565,12 +570,12 @@ model MembershipModule {
 }
 
 model OrganizationModule {
-  id              String   @id @default(uuid())
-  organizationId  String
-  moduleId        String
-  enabled         Boolean  @default(true)
-  employeeAccess  Boolean  @default(false)
-  createdAt       DateTime @default(now())
+  id             String   @id @default(uuid())
+  organizationId String
+  moduleId       String
+  enabled        Boolean  @default(true)
+  employeeAccess Boolean  @default(false)
+  createdAt      DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -623,8 +628,8 @@ model InstanceDepartment {
 
   replicas  Department[]
   jobTitles InstanceJobTitle[]
-  createdBy User? @relation("InstanceDepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  updatedBy User? @relation("InstanceDepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdBy User?              @relation("InstanceDepartmentCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy User?              @relation("InstanceDepartmentUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
 
   @@map("hrms_ce_instance_departments")
 }
@@ -767,25 +772,25 @@ model DesignationPermission {
 }
 
 model SalaryGrade {
-  id             String   @id @default(uuid())
-  organizationId String
-  name           String
-  nameKey        String
-  code           String
-  codeKey        String
-  minAmount      Int?
-  maxAmount      Int?
-  currency       String?
-  sortOrder      Int
-  description      String?
-  status           String   @default("active")
-  instanceLevelId  String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  id              String   @id @default(uuid())
+  organizationId  String
+  name            String
+  nameKey         String
+  code            String
+  codeKey         String
+  minAmount       Int?
+  maxAmount       Int?
+  currency        String?
+  sortOrder       Int
+  description     String?
+  status          String   @default("active")
+  instanceLevelId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  instanceLevel InstanceLevel? @relation(fields: [instanceLevelId], references: [id], onDelete: Restrict)
-  memberships  Membership[]
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceLevel   InstanceLevel?   @relation(fields: [instanceLevelId], references: [id], onDelete: Restrict)
+  memberships     Membership[]
   salaryTemplates SalaryTemplate[]
 
   @@unique([organizationId, nameKey])
@@ -815,10 +820,10 @@ model SalaryComponent {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  entity                    Organization               @relation(fields: [entityId], references: [id], onDelete: Cascade)
-  templateLines             SalaryTemplateLine[]       @relation("TemplateLineComponent")
-  templateLineReferences    SalaryTemplateLine[]       @relation("TemplateLineReference")
-  compensationLines         EmployeeCompensationLine[] @relation("CompensationLineComponent")
+  entity                     Organization               @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  templateLines              SalaryTemplateLine[]       @relation("TemplateLineComponent")
+  templateLineReferences     SalaryTemplateLine[]       @relation("TemplateLineReference")
+  compensationLines          EmployeeCompensationLine[] @relation("CompensationLineComponent")
   compensationLineReferences EmployeeCompensationLine[] @relation("CompensationLineReference")
 
   @@unique([entityId, nameKey])
@@ -828,17 +833,17 @@ model SalaryComponent {
 }
 
 model SalaryTemplate {
-  id             String   @id @default(uuid())
-  entityId       String
-  name           String   @db.VarChar(120)
-  nameKey        String   @db.VarChar(120)
-  description    String?  @db.VarChar(500)
-  status         String   @default("draft") @db.VarChar(16)
-  currency       String   @db.Char(3)
-  salaryGradeId  String?
-  version        Int      @default(1)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id            String   @id @default(uuid())
+  entityId      String
+  name          String   @db.VarChar(120)
+  nameKey       String   @db.VarChar(120)
+  description   String?  @db.VarChar(500)
+  status        String   @default("draft") @db.VarChar(16)
+  currency      String   @db.Char(3)
+  salaryGradeId String?
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   entity        Organization           @relation(fields: [entityId], references: [id], onDelete: Cascade)
   salaryGrade   SalaryGrade?           @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
@@ -862,8 +867,8 @@ model SalaryTemplateLine {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  template           SalaryTemplate  @relation(fields: [templateId], references: [id], onDelete: Cascade)
-  component          SalaryComponent @relation("TemplateLineComponent", fields: [componentId], references: [id], onDelete: Restrict)
+  template           SalaryTemplate   @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  component          SalaryComponent  @relation("TemplateLineComponent", fields: [componentId], references: [id], onDelete: Restrict)
   referenceComponent SalaryComponent? @relation("TemplateLineReference", fields: [referenceComponentId], references: [id], onDelete: Restrict)
 
   @@unique([templateId, componentId])
@@ -925,23 +930,23 @@ model EmployeeCompensationLine {
 }
 
 model CostCenter {
-  id                  String   @id @default(uuid())
-  organizationId      String
-  name                String
-  nameKey             String
-  code                String
-  codeKey             String
-  ownerMembershipId   String?
-  budgetAmount        String?  @db.VarChar(32)
+  id                   String   @id @default(uuid())
+  organizationId       String
+  name                 String
+  nameKey              String
+  code                 String
+  codeKey              String
+  ownerMembershipId    String?
+  budgetAmount         String?  @db.VarChar(32)
   status               String   @default("active")
   instanceCostCenterId String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  organization Organization                       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  instanceCostCenter InstanceCostCenter?          @relation(fields: [instanceCostCenterId], references: [id], onDelete: Restrict)
-  owner        Membership?                        @relation("CostCenterOwner", fields: [ownerMembershipId], references: [id], onDelete: SetNull)
-  assignments  MembershipCostCenterAssignment[]
+  organization       Organization                     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceCostCenter InstanceCostCenter?              @relation(fields: [instanceCostCenterId], references: [id], onDelete: Restrict)
+  owner              Membership?                      @relation("CostCenterOwner", fields: [ownerMembershipId], references: [id], onDelete: SetNull)
+  assignments        MembershipCostCenterAssignment[]
 
   @@unique([organizationId, codeKey])
   @@unique([organizationId, nameKey])
@@ -952,22 +957,22 @@ model CostCenter {
 }
 
 model RevenueCenter {
-  id                String   @id @default(uuid())
-  organizationId    String
-  name              String
-  nameKey           String
-  code              String
-  codeKey           String
-  ownerMembershipId String?
-  status                   String   @default("active")
-  instanceRevenueCenterId  String?
-  createdAt                DateTime @default(now())
-  updatedAt                DateTime @updatedAt
+  id                      String   @id @default(uuid())
+  organizationId          String
+  name                    String
+  nameKey                 String
+  code                    String
+  codeKey                 String
+  ownerMembershipId       String?
+  status                  String   @default("active")
+  instanceRevenueCenterId String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
 
-  organization Organization                         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  instanceRevenueCenter InstanceRevenueCenter?      @relation(fields: [instanceRevenueCenterId], references: [id], onDelete: Restrict)
-  owner        Membership?                          @relation("RevenueCenterOwner", fields: [ownerMembershipId], references: [id], onDelete: SetNull)
-  assignments  MembershipRevenueCenterAssignment[]
+  organization          Organization                        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceRevenueCenter InstanceRevenueCenter?              @relation(fields: [instanceRevenueCenterId], references: [id], onDelete: Restrict)
+  owner                 Membership?                         @relation("RevenueCenterOwner", fields: [ownerMembershipId], references: [id], onDelete: SetNull)
+  assignments           MembershipRevenueCenterAssignment[]
 
   @@unique([organizationId, codeKey])
   @@unique([organizationId, nameKey])
@@ -999,15 +1004,15 @@ model MembershipCostCenterAssignment {
 }
 
 model MembershipRevenueCenterAssignment {
-  id               String    @id @default(uuid())
-  organizationId   String
-  membershipId     String
-  revenueCenterId  String
-  effectiveFrom    DateTime  @db.Date
-  effectiveTo      DateTime? @db.Date
-  createdByUserId  String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id              String    @id @default(uuid())
+  organizationId  String
+  membershipId    String
+  revenueCenterId String
+  effectiveFrom   DateTime  @db.Date
+  effectiveTo     DateTime? @db.Date
+  createdByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   organization  Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership    Membership    @relation(fields: [membershipId], references: [id], onDelete: Cascade)
@@ -1020,34 +1025,34 @@ model MembershipRevenueCenterAssignment {
 }
 
 model Designation {
-  id              String   @id @default(uuid())
-  organizationId  String
-  name            String
-  nameKey         String
+  id                 String    @id @default(uuid())
+  organizationId     String
+  name               String
+  nameKey            String
   /// Uniqueness scope for nameKey. "department:<id>" while the title is live,
   /// "deleted:<id>" once it is soft deleted. MySQL has no partial indexes, so
   /// tombstoning this column is what keeps the unique index below applying to
   /// live titles only while freeing the name for reuse.
-  parentKey       String
-  departmentId    String
-  description     String?
-  isActive        Boolean  @default(true)
-  createdByUserId String?
-  updatedByUserId String?
-  deletedByUserId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  parentKey          String
+  departmentId       String
+  description        String?
+  isActive           Boolean   @default(true)
+  createdByUserId    String?
+  updatedByUserId    String?
+  deletedByUserId    String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?
   instanceJobTitleId String?
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  instanceJobTitle InstanceJobTitle? @relation(fields: [instanceJobTitleId], references: [id], onDelete: Restrict)
-  createdBy    User?        @relation("JobRoleCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  updatedBy    User?        @relation("JobRoleUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
-  deletedBy    User?        @relation("JobRoleDeleter", fields: [deletedByUserId], references: [id], onDelete: SetNull)
-  memberships  Membership[]
-  permissions  DesignationPermission[]
+  organization     Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department       Department              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  instanceJobTitle InstanceJobTitle?       @relation(fields: [instanceJobTitleId], references: [id], onDelete: Restrict)
+  createdBy        User?                   @relation("JobRoleCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy        User?                   @relation("JobRoleUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  deletedBy        User?                   @relation("JobRoleDeleter", fields: [deletedByUserId], references: [id], onDelete: SetNull)
+  memberships      Membership[]
+  permissions      DesignationPermission[]
 
   @@unique([organizationId, parentKey, nameKey])
   @@index([organizationId])
@@ -1145,15 +1150,15 @@ model Country {
 }
 
 model FieldSensitivitySetting {
-  id                   String   @id @default(uuid())
-  organizationId       String
-  fieldKey             String
-  sensitive            Boolean  @default(true)
-  sensitivityLevel     String   @default("sensitive")
-  maskPattern          String   @default("last4")
-  maskFirstN           Int?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  id               String   @id @default(uuid())
+  organizationId   String
+  fieldKey         String
+  sensitive        Boolean  @default(true)
+  sensitivityLevel String   @default("sensitive")
+  maskPattern      String   @default("last4")
+  maskFirstN       Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -1163,18 +1168,18 @@ model FieldSensitivitySetting {
 }
 
 model EmployeeCustomFieldDefinition {
-  id                   String   @id @default(uuid())
-  organizationId       String
-  fieldKey             String
-  label                String
-  defaultSensitive     Boolean  @default(true)
-  sensitivityLevel     String   @default("sensitive")
-  maskPattern          String   @default("full")
-  maskFirstN           Int?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  id               String   @id @default(uuid())
+  organizationId   String
+  fieldKey         String
+  label            String
+  defaultSensitive Boolean  @default(true)
+  sensitivityLevel String   @default("sensitive")
+  maskPattern      String   @default("full")
+  maskFirstN       Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   values       EmployeeCustomFieldValue[]
 
   @@unique([organizationId, fieldKey])
@@ -1197,14 +1202,14 @@ model EmployeeCustomFieldValue {
 }
 
 model EmployeeDocument {
-  id               String   @id @default(uuid())
-  organizationId   String
-  membershipId     String
-  documentType     String   @default("other")
-  title            String
-  fileName         String
-  mimeType         String
-  fileSize         Int
+  id                 String    @id @default(uuid())
+  organizationId     String
+  membershipId       String
+  documentType       String    @default("other")
+  title              String
+  fileName           String
+  mimeType           String
+  fileSize           Int
   storageKey         String
   uploadedByUserId   String?
   expiresOn          DateTime? @db.Date
@@ -1213,9 +1218,9 @@ model EmployeeDocument {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  uploadedBy   User?        @relation("EmployeeDocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  organization    Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership      Membership                @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  uploadedBy      User?                     @relation("EmployeeDocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
   settlementCases ExitSettlementCase[]
   exitFieldValues ExitFieldValue[]
   identityRecord  EmployeeIdentityDocument?
@@ -1247,30 +1252,30 @@ model EmployeeIdentityDocument {
 }
 
 model LeaveType {
-  id                     String   @id @default(uuid())
+  id                     String    @id @default(uuid())
   organizationId         String
   name                   String
   nameKey                String
   code                   String
   description            String?
-  paid                   Boolean  @default(true)
+  paid                   Boolean   @default(true)
   annualAllowance        Int
-  minNoticeDays          Int      @default(0)
-  carryForward           Boolean  @default(false)
+  minNoticeDays          Int       @default(0)
+  carryForward           Boolean   @default(false)
   maxCarryForward        Int?
-  negativeBalanceAllowed Boolean  @default(false)
-  halfDayAllowed         Boolean  @default(true)
+  negativeBalanceAllowed Boolean   @default(false)
+  halfDayAllowed         Boolean   @default(true)
   /// Balance comes only from approved comp-off requests; no yearly grant.
-  compOff                Boolean  @default(false)
+  compOff                Boolean   @default(false)
   /// Days an approved comp off stays usable, counted from the day worked.
-  compOffValidityDays    Int      @default(90)
+  compOffValidityDays    Int       @default(90)
   accrualFrequency       String?
   effectiveOn            DateTime? @db.Date
-  status                 String   @default("active")
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  status                 String    @default("active")
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
-  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   leaveRequests     LeaveRequest[]
   balanceLedgerRows LeaveBalanceLedger[]
   compOffCredits    CompOffCredit[]
@@ -1292,7 +1297,7 @@ model HolidayCalendar {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  holidays               Holiday[]
+  holidays                Holiday[]
   organizationAttachments OrganizationHolidayCalendar[]
 
   /// Organization-level (instance) scope: one calendar per country + year.
@@ -1417,9 +1422,9 @@ model ShiftType {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  attendanceRecords  AttendanceRecord[]
-  memberships        Membership[]
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  attendanceRecords AttendanceRecord[]
+  memberships       Membership[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, nameKey])
@@ -1428,34 +1433,34 @@ model ShiftType {
 }
 
 model LeaveRequest {
-  id                        String              @id @default(uuid())
-  organizationId            String
-  membershipId              String
-  leaveTypeId               String
-  startDate                 DateTime            @db.Date
-  endDate                   DateTime            @db.Date
-  startHalfDay              String?
-  endHalfDay                String?
-  dayCount                  String              @db.VarChar(16)
-  status                    LeaveRequestStatus  @default(pending)
-  balanceAtSubmit           String              @db.VarChar(16)
-  reason                    String?             @db.Text
-  approvedByMembershipId    String?
-  approvedAt                DateTime?
-  decisionNote              String?             @db.VarChar(500)
-  cancelledAt               DateTime?
-  cancelledByMembershipId   String?
-  cancelReason              String?             @db.VarChar(500)
-  createdAt                 DateTime            @default(now())
-  updatedAt                 DateTime            @updatedAt
+  id                      String             @id @default(uuid())
+  organizationId          String
+  membershipId            String
+  leaveTypeId             String
+  startDate               DateTime           @db.Date
+  endDate                 DateTime           @db.Date
+  startHalfDay            String?
+  endHalfDay              String?
+  dayCount                String             @db.VarChar(16)
+  status                  LeaveRequestStatus @default(pending)
+  balanceAtSubmit         String             @db.VarChar(16)
+  reason                  String?            @db.Text
+  approvedByMembershipId  String?
+  approvedAt              DateTime?
+  decisionNote            String?            @db.VarChar(500)
+  cancelledAt             DateTime?
+  cancelledByMembershipId String?
+  cancelReason            String?            @db.VarChar(500)
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
 
-  organization            Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership              Membership           @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  leaveType               LeaveType            @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
-  approvedBy              Membership?          @relation("LeaveApprover", fields: [approvedByMembershipId], references: [id], onDelete: SetNull)
-  cancelledBy             Membership?          @relation("LeaveCanceller", fields: [cancelledByMembershipId], references: [id], onDelete: SetNull)
-  attendanceRecords  AttendanceRecord[]
-  compOffUsages      CompOffUsage[]
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership        Membership         @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  leaveType         LeaveType          @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  approvedBy        Membership?        @relation("LeaveApprover", fields: [approvedByMembershipId], references: [id], onDelete: SetNull)
+  cancelledBy       Membership?        @relation("LeaveCanceller", fields: [cancelledByMembershipId], references: [id], onDelete: SetNull)
+  attendanceRecords AttendanceRecord[]
+  compOffUsages     CompOffUsage[]
 
   @@index([organizationId, membershipId, startDate])
   @@index([organizationId, status])
@@ -1464,19 +1469,19 @@ model LeaveRequest {
 }
 
 model LeaveBalanceLedger {
-  id              String                 @id @default(uuid())
+  id              String                @id @default(uuid())
   organizationId  String
   membershipId    String
   leaveTypeId     String
-  amount          String                 @db.VarChar(16)
+  amount          String                @db.VarChar(16)
   entryType       LeaveBalanceEntryType
   sourceType      String
   sourceId        String
-  note            String?                @db.VarChar(500)
-  effectiveFrom   DateTime?              @db.Date
-  effectiveTo     DateTime?              @db.Date
+  note            String?               @db.VarChar(500)
+  effectiveFrom   DateTime?             @db.Date
+  effectiveTo     DateTime?             @db.Date
   createdByUserId String?
-  createdAt       DateTime               @default(now())
+  createdAt       DateTime              @default(now())
 
   membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
   leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
@@ -1489,28 +1494,28 @@ model LeaveBalanceLedger {
 }
 
 model AttendanceRecord {
-  id                    String           @id @default(uuid())
-  organizationId        String
-  membershipId          String
-  workDate              DateTime         @db.Date
-  shiftTypeId           String?
-  leaveRequestId        String?
-  checkIn               DateTime?
-  checkOut              DateTime?
-  status                AttendanceStatus @default(present)
-  statusNote            String?          @db.VarChar(500)
-  statusSource          String?          @default("engine")
-  locked                Boolean          @default(false)
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
+  id             String           @id @default(uuid())
+  organizationId String
+  membershipId   String
+  workDate       DateTime         @db.Date
+  shiftTypeId    String?
+  leaveRequestId String?
+  checkIn        DateTime?
+  checkOut       DateTime?
+  status         AttendanceStatus @default(present)
+  statusNote     String?          @db.VarChar(500)
+  statusSource   String?          @default("engine")
+  locked         Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
-  organization       Organization                      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership         Membership                        @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  shiftType          ShiftType?                        @relation(fields: [shiftTypeId], references: [id], onDelete: SetNull)
-  leaveRequest       LeaveRequest?                     @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
-  regularizations    AttendanceRegularizationRequest[]
-  correctionHistory  AttendanceCorrectionHistory[]
-  segments           AttendanceSegment[]
+  organization      Organization                      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership        Membership                        @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  shiftType         ShiftType?                        @relation(fields: [shiftTypeId], references: [id], onDelete: SetNull)
+  leaveRequest      LeaveRequest?                     @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
+  regularizations   AttendanceRegularizationRequest[]
+  correctionHistory AttendanceCorrectionHistory[]
+  segments          AttendanceSegment[]
 
   @@unique([membershipId, workDate])
   @@index([organizationId, membershipId, workDate], map: "hrms_ce_attendance_org_mem_date_idx")
@@ -1538,26 +1543,26 @@ model AttendanceSegment {
 }
 
 model AttendanceRegularizationRequest {
-  id                    String               @id @default(uuid())
-  organizationId        String
-  membershipId          String
-  attendanceRecordId    String
-  proposedCheckIn       DateTime?
-  proposedCheckOut      DateTime?
-  proposedStatus        AttendanceStatus?
-  reason                String               @db.VarChar(500)
-  status                RegularizationStatus @default(pending)
+  id                     String               @id @default(uuid())
+  organizationId         String
+  membershipId           String
+  attendanceRecordId     String
+  proposedCheckIn        DateTime?
+  proposedCheckOut       DateTime?
+  proposedStatus         AttendanceStatus?
+  reason                 String               @db.VarChar(500)
+  status                 RegularizationStatus @default(pending)
   approvedByMembershipId String?
-  approvedAt            DateTime?
-  decisionNote          String?              @db.VarChar(500)
-  cancelledAt           DateTime?
-  createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
+  approvedAt             DateTime?
+  decisionNote           String?              @db.VarChar(500)
+  cancelledAt            DateTime?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership     Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  record         AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
-  approvedBy     Membership?  @relation("RegApprover", fields: [approvedByMembershipId], references: [id], onDelete: SetNull)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership       @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  record       AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  approvedBy   Membership?      @relation("RegApprover", fields: [approvedByMembershipId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, membershipId], map: "hrms_ce_attendance_regs_org_mem_idx")
   @@index([organizationId, status])
@@ -1589,34 +1594,34 @@ model AttendanceCorrectionHistory {
 }
 
 model PayrollPeriodLock {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   organizationId String
   periodName     String
-  startDate      DateTime @db.Date
-  endDate        DateTime @db.Date
-  locked         Boolean  @default(true)
+  startDate      DateTime  @db.Date
+  endDate        DateTime  @db.Date
+  locked         Boolean   @default(true)
   lockedById     String?
-  lockedAt       DateTime @default(now())
-  unlockReason   String?  @db.VarChar(500)
+  lockedAt       DateTime  @default(now())
+  unlockReason   String?   @db.VarChar(500)
   unlockedById   String?
   unlockedAt     DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  @@index([organizationId, startDate, endDate], map: "hrms_ce_payroll_locks_org_dates_idx")
   @@unique([organizationId, periodName])
+  @@index([organizationId, startDate, endDate], map: "hrms_ce_payroll_locks_org_dates_idx")
   @@map("hrms_ce_payroll_period_locks")
 }
 
 /// One monthly payroll per entity. Payslips carry their own status.
 model PayrollRun {
-  id              String   @id @default(uuid(7)) @db.Char(36)
+  id              String    @id @default(uuid(7)) @db.Char(36)
   entityId        String
   periodYear      Int
   periodMonth     Int
-  periodStart     DateTime @db.Date
-  periodEnd       DateTime @db.Date
-  currency        String   @db.Char(3)
+  periodStart     DateTime  @db.Date
+  periodEnd       DateTime  @db.Date
+  currency        String    @db.Char(3)
   /// People on the roster who got no payslip, with the reason, from the last calculation.
   excluded        Json
   calculatedAt    DateTime
@@ -1624,8 +1629,8 @@ model PayrollRun {
   /// read-only while a lock on its period stays active.
   closedAt        DateTime?
   createdByUserId String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   entity   Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
   payslips Payslip[]
@@ -1725,23 +1730,23 @@ model PayslipAdjustment {
 }
 
 model CompOffCredit {
-  id                    String               @id @default(uuid())
-  organizationId        String
-  membershipId          String
-  leaveTypeId           String
-  sourceWorkDate        DateTime             @db.Date
-  sourceNote            String?              @db.VarChar(500)
-  amount                String               @db.VarChar(16)
-  status                CompOffCreditStatus  @default(available)
-  consumedAmount        String               @default("0.00") @db.VarChar(16)
-  expiresOn             DateTime?            @db.Date
-  creditedById          String?
-  createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
+  id             String              @id @default(uuid())
+  organizationId String
+  membershipId   String
+  leaveTypeId    String
+  sourceWorkDate DateTime            @db.Date
+  sourceNote     String?             @db.VarChar(500)
+  amount         String              @db.VarChar(16)
+  status         CompOffCreditStatus @default(available)
+  consumedAmount String              @default("0.00") @db.VarChar(16)
+  expiresOn      DateTime?           @db.Date
+  creditedById   String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership      @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  leaveType    LeaveType       @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
   request      CompOffRequest?
   usages       CompOffUsage[]
 
@@ -1752,11 +1757,11 @@ model CompOffCredit {
 }
 
 model EmployeeType {
-  id             String   @id @default(uuid())
-  organizationId String
-  name           String
-  code           String?
-  description    String?
+  id                     String   @id @default(uuid())
+  organizationId         String
+  name                   String
+  code                   String?
+  description            String?
   isDefault              Boolean  @default(false)
   instanceEmployeeTypeId String?
   createdAt              DateTime @default(now())
@@ -1886,7 +1891,7 @@ model ExitCase {
   noticeApplicable           Boolean   @default(true)
   noticeDays                 Int?
   initiatedByMembershipId    String?
-  acknowledgedByMembershipId  String?
+  acknowledgedByMembershipId String?
   acknowledgedAt             DateTime?
   closedByMembershipId       String?
   closedAt                   DateTime?
@@ -2133,9 +2138,9 @@ model Notification {
   readAt                DateTime?
   createdAt             DateTime  @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  recipient    Membership   @relation("NotificationRecipient", fields: [recipientMembershipId], references: [id], onDelete: Cascade)
-  actor        Membership?  @relation("NotificationActor", fields: [actorMembershipId], references: [id], onDelete: SetNull)
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipient    Membership          @relation("NotificationRecipient", fields: [recipientMembershipId], references: [id], onDelete: Cascade)
+  actor        Membership?         @relation("NotificationActor", fields: [actorMembershipId], references: [id], onDelete: SetNull)
   emails       NotificationEmail[]
 
   @@unique([dedupeKey], map: "hrms_ce_notifications_dedupe_key")
@@ -2191,10 +2196,10 @@ model LeaveSettings {
 
 /// HRMS-46 — entity-level reimbursement finance threshold (nullable = no 2nd-level approve).
 model ReimbursementSettings {
-  entityId                     String   @id
-  financeThreshold             Decimal? @db.Decimal(18, 2)
-  createdAt                    DateTime @default(now())
-  updatedAt                    DateTime @updatedAt
+  entityId         String   @id
+  financeThreshold Decimal? @db.Decimal(18, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
 
@@ -2226,37 +2231,37 @@ model ReimbursementCategory {
 }
 
 model ReimbursementClaim {
-  id                 String    @id @default(uuid())
-  entityId           String
-  membershipId       String
-  categoryId         String
-  status             String    @db.VarChar(32)
-  title              String    @default("") @db.VarChar(160)
-  expenseDate        DateTime  @db.Date
-  description        String    @db.VarChar(1000)
-  currency           String    @db.Char(3)
-  amountClaimed      Decimal   @db.Decimal(18, 2)
-  amountApproved     Decimal?  @db.Decimal(18, 2)
-  exceededLimit      Boolean   @default(false)
-  receiptStorageKey  String?   @db.VarChar(191)
-  receiptFileName    String?   @db.VarChar(255)
-  receiptMimeType    String?   @db.VarChar(120)
-  receiptFileSize    Int?
-  reviewerComment    String?   @db.VarChar(1000)
-  resubmittedFromId  String?
-  payrollCycleId     String?
-  payrollRecordId    String?
-  paidAt             DateTime?
-  readyForPayoutAt   DateTime?
-  submittedAt        DateTime?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  id                String    @id @default(uuid())
+  entityId          String
+  membershipId      String
+  categoryId        String
+  status            String    @db.VarChar(32)
+  title             String    @default("") @db.VarChar(160)
+  expenseDate       DateTime  @db.Date
+  description       String    @db.VarChar(1000)
+  currency          String    @db.Char(3)
+  amountClaimed     Decimal   @db.Decimal(18, 2)
+  amountApproved    Decimal?  @db.Decimal(18, 2)
+  exceededLimit     Boolean   @default(false)
+  receiptStorageKey String?   @db.VarChar(191)
+  receiptFileName   String?   @db.VarChar(255)
+  receiptMimeType   String?   @db.VarChar(120)
+  receiptFileSize   Int?
+  reviewerComment   String?   @db.VarChar(1000)
+  resubmittedFromId String?
+  payrollCycleId    String?
+  payrollRecordId   String?
+  paidAt            DateTime?
+  readyForPayoutAt  DateTime?
+  submittedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  entity          Organization              @relation(fields: [entityId], references: [id], onDelete: Cascade)
-  membership      Membership                @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  category        ReimbursementCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  resubmittedFrom ReimbursementClaim?       @relation("ClaimResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
-  resubmissions   ReimbursementClaim[]      @relation("ClaimResubmit")
+  entity          Organization                   @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  membership      Membership                     @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  category        ReimbursementCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  resubmittedFrom ReimbursementClaim?            @relation("ClaimResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
+  resubmissions   ReimbursementClaim[]           @relation("ClaimResubmit")
   events          ReimbursementClaimEvent[]
   attachments     ReimbursementClaimAttachment[]
 
@@ -2348,20 +2353,20 @@ model MembershipLegalEntityAssignment {
 /// Configurable statutory obligation (PF, ESI, TDS, Social Security, …).
 /// Product must not hardcode scheme names — admins define them.
 model StatutoryScheme {
-  id               String   @id @default(uuid())
-  organizationId   String
-  legalEntityId    String
-  name             String   @db.VarChar(191)
-  nameKey          String   @db.VarChar(220)
+  id              String   @id @default(uuid())
+  organizationId  String
+  legalEntityId   String
+  name            String   @db.VarChar(191)
+  nameKey         String   @db.VarChar(220)
   /// contribution | threshold_contribution | withholding_tax | filing_only
-  schemeType       String   @db.VarChar(40)
+  schemeType      String   @db.VarChar(40)
   /// JSON calculation defaults (overridden by scheme versions).
-  calculationRule  Json?
+  calculationRule Json?
   /// JSON eligibility conditions evaluated each payroll cycle.
-  eligibilityRule  Json?
-  status           String   @default("active") @db.VarChar(32)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  eligibilityRule Json?
+  status          String   @default("active") @db.VarChar(32)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   legalEntity  LegalEntity              @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
@@ -2387,7 +2392,7 @@ model StatutorySchemeVersion {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   scheme       StatutoryScheme @relation(fields: [schemeId], references: [id], onDelete: Cascade)
 
   @@unique([schemeId, versionLabel], map: "hrms_ce_stat_scheme_ver_label")
@@ -2408,7 +2413,7 @@ model FilingRequirement {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   scheme       StatutoryScheme @relation(fields: [schemeId], references: [id], onDelete: Cascade)
   records      FilingRecord[]
 
@@ -2418,27 +2423,27 @@ model FilingRequirement {
 }
 
 model FilingRecord {
-  id               String    @id @default(uuid())
-  organizationId   String
-  requirementId    String
-  periodStart      DateTime  @db.Date
-  periodEnd        DateTime  @db.Date
-  dueDate          DateTime  @db.Date
+  id              String    @id @default(uuid())
+  organizationId  String
+  requirementId   String
+  periodStart     DateTime  @db.Date
+  periodEnd       DateTime  @db.Date
+  dueDate         DateTime  @db.Date
   /// pending | filed | overdue | revised
-  status           String    @default("pending") @db.VarChar(32)
-  proofFileName    String?
-  proofMimeType    String?
-  proofFileSize    Int?
-  proofStorageKey  String?
-  filedByUserId    String?
-  filedAt          DateTime?
-  notes            String?   @db.VarChar(1000)
+  status          String    @default("pending") @db.VarChar(32)
+  proofFileName   String?
+  proofMimeType   String?
+  proofFileSize   Int?
+  proofStorageKey String?
+  filedByUserId   String?
+  filedAt         DateTime?
+  notes           String?   @db.VarChar(1000)
   /// When this row revises another filed record.
-  revisesRecordId  String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  revisesRecordId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   requirement  FilingRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
   filedBy      User?             @relation("FilingRecordFiler", fields: [filedByUserId], references: [id], onDelete: SetNull)
   revises      FilingRecord?     @relation("FilingRevision", fields: [revisesRecordId], references: [id], onDelete: SetNull)
@@ -2486,17 +2491,16 @@ model AppNotification {
   @@map("hrms_ce_app_notifications")
 }
 
-
 /// Organization-defined recognition awards. Custom categories apply to current
 /// and future reward cycles and are voted on by all eligible employees.
 model RewardAwardCategory {
-  id             String   @id @default(uuid(7)) @db.Char(36)
-  entityId       String
-  key            String   @db.VarChar(24)
-  name           String   @db.VarChar(80)
-  description    String   @db.VarChar(240)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id          String   @id @default(uuid(7)) @db.Char(36)
+  entityId    String
+  key         String   @db.VarChar(24)
+  name        String   @db.VarChar(80)
+  description String   @db.VarChar(240)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
 
@@ -2530,11 +2534,11 @@ model RewardCycle {
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 
-  entity          Organization          @relation(fields: [entityId], references: [id], onDelete: Cascade)
-  nominations     RewardNomination[]
-  groupCitations  RewardGroupCitation[]
-  votes           RewardVote[]
-  winners         RewardWinner[]
+  entity         Organization          @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  nominations    RewardNomination[]
+  groupCitations RewardGroupCitation[]
+  votes          RewardVote[]
+  winners        RewardWinner[]
 
   @@unique([entityId, periodYear, periodMonth], map: "hrms_ce_reward_cycles_entity_period_key")
   @@unique([entityId, openKey], map: "hrms_ce_reward_cycles_entity_open_key")
@@ -2632,42 +2636,109 @@ model RewardWinner {
 }
 
 model EmployeeImportBatch {
-  id                String              @id @default(uuid(7)) @db.Char(36)
+  id                String    @id @default(uuid(7)) @db.Char(36)
   organizationId    String
   uploadedByUserId  String
   fileName          String
   storageKey        String
-  status            String              @db.VarChar(32) // uploaded / validated / importing / completed / failed / cancelled
-  totalRows         Int                 @default(0)
-  validRows         Int                 @default(0)
-  warningRows       Int                 @default(0)
-  errorRows         Int                 @default(0)
-  importedRows      Int                 @default(0)
-  sendWelcomeEmails Boolean             @default(false)
-  createdAt         DateTime            @default(now())
+  status            String    @db.VarChar(32) // uploaded / validated / importing / completed / failed / cancelled
+  totalRows         Int       @default(0)
+  validRows         Int       @default(0)
+  warningRows       Int       @default(0)
+  errorRows         Int       @default(0)
+  importedRows      Int       @default(0)
+  sendWelcomeEmails Boolean   @default(false)
+  createdAt         DateTime  @default(now())
   completedAt       DateTime?
 
-  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  uploadedByUser    User                @relation("UploadedImportBatches", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
-  rows              EmployeeImportRow[]
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedByUser User                @relation("UploadedImportBatches", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+  rows           EmployeeImportRow[]
 
   @@index([organizationId, createdAt], map: "hrms_ce_emp_import_batches_org_idx")
   @@map("hrms_ce_employee_import_batches")
 }
 
 model EmployeeImportRow {
-  id           String              @id @default(uuid(7)) @db.Char(36)
-  batchId      String              @db.Char(36)
+  id           String   @id @default(uuid(7)) @db.Char(36)
+  batchId      String   @db.Char(36)
   rowNumber    Int
   rawData      Json
-  status       String              @db.VarChar(24) // valid / warning / error / imported / skipped
+  status       String   @db.VarChar(24) // valid / warning / error / imported / skipped
   messages     Json
   membershipId String?
-  createdAt    DateTime            @default(now())
+  createdAt    DateTime @default(now())
 
-  batch        EmployeeImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  membership   Membership?         @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+  batch      EmployeeImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  membership Membership?         @relation(fields: [membershipId], references: [id], onDelete: SetNull)
 
   @@index([batchId, rowNumber], map: "hrms_ce_emp_import_rows_batch_row_idx")
   @@map("hrms_ce_employee_import_rows")
+}
+
+model AttendanceImportBatch {
+  id               String    @id @default(uuid(7)) @db.Char(36)
+  organizationId   String
+  uploadedByUserId String
+  format           String    @db.VarChar(32) // raw_punch | daily_summary
+  conflictMode     String    @default("skip") @db.VarChar(16) // skip | merge | replace
+  fileName         String
+  fileSize         Int?
+  storageKey       String?
+  dateFrom         DateTime? @db.Date
+  dateTo           DateTime? @db.Date
+  status           String    @default("uploaded") @db.VarChar(32) // uploaded | validated | importing | completed | failed | cancelled
+  totalRows        Int       @default(0)
+  importedRows     Int       @default(0)
+  skippedRows      Int       @default(0)
+  errorRows        Int       @default(0)
+  reason           String?   @db.VarChar(500)
+  createdAt        DateTime  @default(now())
+  completedAt      DateTime?
+
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedByUser User                  @relation("UploadedAttendanceImportBatches", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+  rows           AttendanceImportRow[]
+
+  @@index([organizationId, status], map: "hrms_ce_att_import_batches_org_status_idx")
+  @@index([organizationId, createdAt], map: "hrms_ce_att_import_batches_org_created_idx")
+  @@map("hrms_ce_attendance_import_batches")
+}
+
+model AttendanceImportRow {
+  id             String    @id @default(uuid(7)) @db.Char(36)
+  batchId        String    @db.Char(36)
+  rowNumber      Int
+  employeeNumber String?   @db.VarChar(64)
+  membershipId   String?
+  workDate       DateTime? @db.Date
+  status         String    @default("pending") @db.VarChar(16) // valid | warning | error | imported | skipped
+  messages       Json
+  rawData        Json
+  createdAt      DateTime  @default(now())
+
+  batch      AttendanceImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  membership Membership?           @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+
+  @@index([batchId, rowNumber], map: "hrms_ce_att_import_rows_batch_row_idx")
+  @@index([batchId, status], map: "hrms_ce_att_import_rows_batch_status_idx")
+  @@map("hrms_ce_attendance_import_rows")
+}
+
+model AttendancePunch {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  organizationId  String
+  membershipId    String
+  punchedAt       DateTime
+  direction       String   @default("unknown") @db.VarChar(16) // in | out | unknown
+  source          String   @default("import") @db.VarChar(32) // app | import | device
+  sourceReference String?  @db.VarChar(255) // batch id or device id
+  dedupeKey       String   @unique @db.VarChar(128) // membershipId:timestamp
+  createdAt       DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, membershipId, punchedAt], map: "hrms_ce_att_punches_org_mem_punch_idx")
+  @@map("hrms_ce_attendance_punches")
 }

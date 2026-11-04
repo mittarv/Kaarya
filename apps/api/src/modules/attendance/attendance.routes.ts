@@ -12,6 +12,7 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
+import { attendanceUploadRouter } from "./attendance-upload.routes.js";
 import * as attendanceService from "./attendance.service.js";
 import {
   serializeAttendanceRecord,
@@ -30,6 +31,7 @@ import {
 
 const router = Router();
 router.use(requireAuth, requireOrgMember, requireModuleEnabled("attendance"));
+router.use("/upload", attendanceUploadRouter);
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
