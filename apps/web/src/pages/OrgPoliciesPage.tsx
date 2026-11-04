@@ -403,7 +403,11 @@ export default function OrgPoliciesPage({
             ? [TABS[0]!, TABS[1]!]
             : view === "configuration"
               ? TABS.filter((item) =>
-                  item.id === "shifts" ? canEditShifts : item.id === "leave" ? canEdit : false,
+                  item.id === "shifts"
+                    ? canEditShifts
+                    : item.id === "leave" || item.id === "holidays"
+                      ? canEdit
+                      : false,
                 )
               : [TABS[0]!];
   const defaultTab: Tab = employeeHolidaysOnly
