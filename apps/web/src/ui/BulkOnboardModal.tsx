@@ -425,7 +425,10 @@ export default function BulkOnboardModal({
                     overflow: "auto",
                   }}
                 >
-                  <table className="people-table" style={{ width: "100%", fontSize: "0.875rem" }}>
+                  <table
+                    className="people-table"
+                    style={{ width: "100%", fontSize: "0.875rem", borderCollapse: "collapse" }}
+                  >
                     <thead
                       style={{
                         position: "sticky",
@@ -436,76 +439,133 @@ export default function BulkOnboardModal({
                       }}
                     >
                       <tr>
-                        <th>Date</th>
-                        <th>File Name</th>
-                        <th>Uploaded By</th>
-                        <th>Status</th>
-                        <th>Imported / Total</th>
-                        <th>Actions</th>
+                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Date</th>
+                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>File Name</th>
+                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Uploaded By</th>
+                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Status</th>
+                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>
+                          Imported / Total
+                        </th>
+                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {historyList.map((b) => (
-                        <tr key={b.id}>
-                          <td>{new Date(b.createdAt).toLocaleString()}</td>
-                          <td style={{ fontWeight: 500 }}>{b.fileName}</td>
-                          <td>
-                            {b.uploadedByUser
-                              ? `${b.uploadedByUser.firstName} ${b.uploadedByUser.lastName || ""}`
-                              : "—"}
-                          </td>
-                          <td>
-                            <span
+                      {historyList.map((b) => {
+                        const isCompleted = b.status === "completed";
+                        return (
+                          <tr
+                            key={b.id}
+                            style={{
+                              borderBottom: isCompleted
+                                ? "2px solid rgba(16, 185, 129, 0.35)"
+                                : "1px solid var(--border)",
+                              background: isCompleted ? "rgba(16, 185, 129, 0.05)" : "transparent",
+                              transition: "background 0.15s ease",
+                            }}
+                          >
+                            <td
                               style={{
-                                padding: "0.2rem 0.5rem",
-                                borderRadius: "4px",
-                                fontSize: "0.75rem",
-                                fontWeight: 600,
-                                textTransform: "capitalize",
-                                background:
-                                  b.status === "completed"
-                                    ? "rgba(16, 185, 129, 0.1)"
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                                fontWeight: isCompleted ? 600 : 400,
+                                borderLeft: isCompleted
+                                  ? "3px solid rgb(16, 185, 129)"
+                                  : "3px solid transparent",
+                              }}
+                            >
+                              {new Date(b.createdAt).toLocaleString()}
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                                fontWeight: 500,
+                              }}
+                            >
+                              {b.fileName}
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              {b.uploadedByUser
+                                ? `${b.uploadedByUser.firstName} ${b.uploadedByUser.lastName || ""}`
+                                : "—"}
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "0.3rem",
+                                  padding: isCompleted ? "0.25rem 0.65rem" : "0.2rem 0.5rem",
+                                  borderRadius: "4px",
+                                  fontSize: "0.75rem",
+                                  fontWeight: 650,
+                                  textTransform: "capitalize",
+                                  background: isCompleted
+                                    ? "rgba(16, 185, 129, 0.15)"
                                     : b.status === "failed"
-                                      ? "rgba(239, 68, 68, 0.1)"
-                                      : "rgba(245, 158, 11, 0.1)",
-                                color:
-                                  b.status === "completed"
+                                      ? "rgba(239, 68, 68, 0.12)"
+                                      : "rgba(245, 158, 11, 0.12)",
+                                  color: isCompleted
                                     ? "rgb(16, 185, 129)"
                                     : b.status === "failed"
                                       ? "rgb(239, 68, 68)"
-                                      : "rgb(245, 158, 11)",
+                                      : "rgb(217, 119, 6)",
+                                }}
+                              >
+                                {isCompleted ? <CheckCircle2 size={12} strokeWidth={2.5} /> : null}
+                                {b.status}
+                              </span>
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
                               }}
                             >
-                              {b.status}
-                            </span>
-                          </td>
-                          <td>
-                            <strong>{b.importedRows}</strong> / {b.totalRows}
-                            {b.errorRows > 0 ? (
-                              <span
-                                style={{ color: "var(--danger, #ef4444)", marginLeft: "0.4rem" }}
-                              >
-                                ({b.errorRows} errors)
-                              </span>
-                            ) : null}
-                          </td>
-                          <td>
-                            {b.errorRows > 0 || b.warningRows > 0 ? (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                disabled={downloading === `errors-${b.id}`}
-                                onClick={() => handleDownloadErrors(b.id, "csv")}
-                              >
-                                <Download size={14} style={{ marginRight: "0.3rem" }} />
-                                Error Report
-                              </Button>
-                            ) : (
-                              <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>—</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                              <strong>{b.importedRows}</strong> / {b.totalRows}
+                              {b.errorRows > 0 ? (
+                                <span
+                                  style={{ color: "var(--danger, #ef4444)", marginLeft: "0.4rem" }}
+                                >
+                                  ({b.errorRows} errors)
+                                </span>
+                              ) : null}
+                            </td>
+                            <td
+                              style={{
+                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              {b.errorRows > 0 || b.warningRows > 0 ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  disabled={downloading === `errors-${b.id}`}
+                                  onClick={() => handleDownloadErrors(b.id, "csv")}
+                                >
+                                  <Download size={14} style={{ marginRight: "0.3rem" }} />
+                                  Error Report
+                                </Button>
+                              ) : (
+                                <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+                                  —
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
