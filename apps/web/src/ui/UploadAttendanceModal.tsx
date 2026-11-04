@@ -323,7 +323,9 @@ export default function UploadAttendanceModal({
           maxHeight: "92vh",
           display: "flex",
           flexDirection: "column",
-          padding: "1.5rem",
+          padding: "1.5rem 1.5rem 1.25rem",
+          overflow: "hidden",
+          boxSizing: "border-box",
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -1573,21 +1575,16 @@ export default function UploadAttendanceModal({
                           <tr
                             key={batch.id}
                             style={{
-                              borderBottom: isCompleted
-                                ? "2px solid rgba(16, 185, 129, 0.35)"
-                                : "1px solid var(--border)",
-                              background: isCompleted ? "rgba(16, 185, 129, 0.05)" : "transparent",
+                              borderBottom: "1px solid var(--border)",
+                              background: "transparent",
                               transition: "background 0.15s ease",
                             }}
                           >
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
-                                fontWeight: isCompleted ? 600 : 400,
-                                borderLeft: isCompleted
-                                  ? "3px solid rgb(16, 185, 129)"
-                                  : "3px solid transparent",
+                                fontWeight: 400,
                               }}
                             >
                               {new Date(batch.createdAt).toLocaleDateString("en-GB", {
@@ -1602,7 +1599,7 @@ export default function UploadAttendanceModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                                 fontWeight: 500,
                               }}
@@ -1611,7 +1608,7 @@ export default function UploadAttendanceModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -1629,7 +1626,7 @@ export default function UploadAttendanceModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                                 textTransform: "capitalize",
                               }}
@@ -1638,7 +1635,7 @@ export default function UploadAttendanceModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -1656,7 +1653,7 @@ export default function UploadAttendanceModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -1665,8 +1662,8 @@ export default function UploadAttendanceModal({
                                   display: "inline-flex",
                                   alignItems: "center",
                                   gap: "0.3rem",
-                                  padding: isCompleted ? "0.25rem 0.65rem" : "0.2rem 0.5rem",
-                                  borderRadius: "4px",
+                                  padding: "0.2rem 0.55rem",
+                                  borderRadius: "999px",
                                   fontSize: "0.75rem",
                                   fontWeight: 650,
                                   background: isCompleted
@@ -1688,7 +1685,7 @@ export default function UploadAttendanceModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -1737,8 +1734,10 @@ export default function UploadAttendanceModal({
             style={{
               display: "flex",
               justifyContent: "flex-end",
+              alignItems: "center",
               gap: "0.75rem",
               paddingTop: "1rem",
+              paddingBottom: "0.25rem",
               marginTop: "0.75rem",
               borderTop: "1px solid var(--border)",
               flexShrink: 0,

@@ -51233,7 +51233,7 @@ button.lt-cal-cell:focus-visible {
 .lt-balance-card .data-table-wrap {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: 260px;
+  max-height: 340px;
   overflow-y: auto;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
