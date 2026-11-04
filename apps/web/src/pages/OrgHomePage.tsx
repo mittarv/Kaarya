@@ -76,6 +76,7 @@ import NotFoundPage from "./NotFoundPage";
 
 // const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
+const OrgEntityStructurePage = lazy(() => import("./OrgEntityStructurePage"));
 const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
 const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
@@ -254,8 +255,9 @@ export default function OrgHomePage() {
   if (section === "company" && !canOpenCompany) {
     return <Navigate to={navTo("")} replace />;
   }
-  // Departments, job titles, levels, types, and centers are managed in the organization superadmin.
-  if (section === "structure") {
+  const canOpenStructure =
+    can(permissions, "structure.view") || can(permissions, "structure.manage");
+  if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "people" && !canOpenPeopleDirectory(permissions)) {
@@ -263,6 +265,7 @@ export default function OrgHomePage() {
   }
   const canOpenKnowledge =
     can(permissions, "knowledge.view") ||
+    can(permissions, "knowledge.configure") ||
     can(permissions, "announcements.view") ||
     can(permissions, "people.read");
   const canOpenAnnouncements = can(permissions, "announcements.view");
@@ -625,6 +628,11 @@ export default function OrgHomePage() {
         </Suspense>
       ) : null}
       */}
+      {section === "structure" ? (
+        <Suspense fallback={<LoadingMark label="Loading structure" />}>
+          <OrgEntityStructurePage permissions={permissions} />
+        </Suspense>
+      ) : null}
       {section === "company" ? (
         <OrgCompanyPage
           permissions={permissions}
@@ -753,6 +761,7 @@ function LeaveSection({
           "leave.view",
           "leave.approve",
           "leave.edit",
+          "leave.delete",
           "leave.adjust",
           "leave.create",
           "leave.export",
@@ -766,7 +775,12 @@ function LeaveSection({
     : permissions;
   // The tracker lists team requests, which the API only serves with leave.view.
   // Approvers without it decide from the Approvals page.
-  const canTeamLeave = leaveEnabled && effectivePermissions.includes("leave.view");
+  const canTeamLeave =
+    leaveEnabled &&
+    (effectivePermissions.includes("leave.view") ||
+      effectivePermissions.includes("leave.approve") ||
+      effectivePermissions.includes("leave.edit") ||
+      effectivePermissions.includes("leave.delete"));
   const canAttendance = attendanceEnabled && effectivePermissions.includes("attendance.view");
   const canAdjust = leaveEnabled && effectivePermissions.includes("leave.adjust");
   const canConfigure =
@@ -776,7 +790,7 @@ function LeaveSection({
     (attendanceEnabled && effectivePermissions.includes("attendance.configure"));
   const canPersonal = Boolean(isEmployed);
   const canRecordLeave =
-    permissions.includes("leave.edit") && permissions.includes("leave.approve");
+    effectivePermissions.includes("leave.edit") || effectivePermissions.includes("leave.approve");
   const [recordOpen, setRecordOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -872,6 +886,8 @@ function LeaveSection({
         <OrgLeaveTrackerPage
           key={refreshKey}
           canApprove={effectivePermissions.includes("leave.approve")}
+          canEdit={effectivePermissions.includes("leave.edit")}
+          canCancel={effectivePermissions.includes("leave.delete")}
           canExport={effectivePermissions.includes("leave.export")}
           canRecord={canRecordLeave}
           onAdjustBalance={canAdjust ? () => setAdjustOpen(true) : undefined}

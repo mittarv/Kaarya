@@ -85,6 +85,7 @@ const hrPermissions: Permission[] = [
   "leave.view",
   "leave.create",
   "leave.edit",
+  "leave.delete",
   "leave.approve",
   "leave.adjust",
   "leave.payroll_exception",
