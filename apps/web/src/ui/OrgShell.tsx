@@ -117,6 +117,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   management: Users,
   finance: Wallet,
   admin: Shield,
+  structure: Building2,
   people_ops: Users,
   leave_ops: Timer,
   approvals: ClipboardList,
@@ -254,6 +255,9 @@ const buildSidebar = (
   }
 
   const workforceChildren: NavItem[] = [];
+  if (allows(permissions, "structure.view", "structure.manage")) {
+    workforceChildren.push(link("structure", "Entity Structure", path("structure")));
+  }
   if (employeesOn && canManagePeople) {
     workforceChildren.push(link("people_ops", "Employees", path("people")));
   }
@@ -263,6 +267,7 @@ const buildSidebar = (
       permissions,
       "leave.approve",
       "leave.edit",
+      "leave.delete",
       "leave.adjust",
       "attendance.approve",
       "attendance.correct",

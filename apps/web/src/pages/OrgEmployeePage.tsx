@@ -695,7 +695,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           {activeSection === "identity" && !pending && personId ? (
             <OrgIdentityDocuments
               endpoint={`/api/org/employees/${person.id}/identity-documents`}
-              canEdit={canEdit}
+              canEdit={canEdit && permissions.includes("documents.upload")}
               onChanged={() => void load()}
             />
           ) : null}
@@ -704,6 +704,9 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               <OrgNamedDocuments
                 endpoint={`/api/org/employees/${personId}/documents`}
                 canEdit={canEdit && !pending}
+                canView={permissions.includes("documents.read")}
+                canUpload={permissions.includes("documents.upload")}
+                canDelete={permissions.includes("documents.delete")}
                 documentType="bank_statutory"
                 includeTypes={["bank_statutory", "tax_form"]}
                 title="Related Documents"
@@ -714,7 +717,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           {activeSection === "documents" && !pending && personId ? (
             <OrgNamedDocuments
               endpoint={`/api/org/employees/${personId}/documents`}
-              canEdit={canEdit || permissions.includes("documents.upload")}
+              canEdit={canEdit}
+              canView={permissions.includes("documents.read")}
+              canUpload={permissions.includes("documents.upload")}
+              canDelete={permissions.includes("documents.delete")}
               title="Related Documents"
               hint="Add other documents with a name and a file. Identity, bank, and social security files stay in their own groups."
             />

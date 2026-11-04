@@ -3410,9 +3410,9 @@ html[data-theme="dark"] .progress-done-pill {
 
 .named-documents-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) auto;
   gap: 0.85rem 1rem;
-  align-items: stretch;
+  align-items: flex-end;
 }
 
 .named-documents-field {
@@ -3456,9 +3456,19 @@ html[data-theme="dark"] .progress-done-pill {
 }
 
 .named-documents-actions {
-  grid-column: 1 / -1;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  height: 4.35rem;
+}
+
+.named-documents-actions .btn {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.35rem;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
 }
 
 @media (max-width: 720px) {
