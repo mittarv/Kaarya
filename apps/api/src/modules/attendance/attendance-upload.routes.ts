@@ -162,19 +162,25 @@ attendanceUploadRouter.post(
     let rawRows: Array<RawPunchRow | DailySummaryRow> = [];
 
     if (ext === ".csv") {
-      const text = file.buffer.toString("utf-8");
-      const wb = XLSX.read(text, { type: "string" });
+      const text = file.buffer.toString("utf-8").replace(/^\uFEFF/, "");
+      // Pass raw: true so XLSX preserves date strings (e.g. DD-MM-YYYY) exactly as written
+      // instead of guessing them using US locale (M/D/Y) and converting to distorted serial numbers.
+      const wb = XLSX.read(text, { type: "string", raw: true });
       const firstSheet = wb.SheetNames[0];
       if (firstSheet) {
-        rawRows = XLSX.utils.sheet_to_json<RawPunchRow | DailySummaryRow>(wb.Sheets[firstSheet]!);
+        rawRows = XLSX.utils.sheet_to_json<RawPunchRow | DailySummaryRow>(wb.Sheets[firstSheet]!, {
+          defval: "",
+        });
       }
     } else {
-      const wb = XLSX.read(file.buffer, { type: "buffer" });
+      const wb = XLSX.read(file.buffer, { type: "buffer", cellDates: false });
       // Look for sheet named "Punches", "Daily Summary", "Attendance", or first sheet
       const sheetName =
         wb.SheetNames.find((s) => /punch|summary|attendance/i.test(s)) || wb.SheetNames[0];
       if (sheetName) {
-        rawRows = XLSX.utils.sheet_to_json<RawPunchRow | DailySummaryRow>(wb.Sheets[sheetName]!);
+        rawRows = XLSX.utils.sheet_to_json<RawPunchRow | DailySummaryRow>(wb.Sheets[sheetName]!, {
+          defval: "",
+        });
       }
     }
 
