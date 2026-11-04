@@ -61033,3 +61033,47 @@ fieldset.rr-ballot-list {
   background: #f1f5f9;
   color: #475569;
 }
+
+/* Bulk Onboarding & Attendance Upload Scrollbars */
+.bulk-history-table-wrap,
+.bulk-preview-table-wrap,
+.bulk-modal-scroll-body,
+.att-upload-history-wrap,
+.att-upload-preview-wrap {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+}
+
+.bulk-history-table-wrap::-webkit-scrollbar,
+.bulk-preview-table-wrap::-webkit-scrollbar,
+.bulk-modal-scroll-body::-webkit-scrollbar,
+.att-upload-history-wrap::-webkit-scrollbar,
+.att-upload-preview-wrap::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.bulk-history-table-wrap::-webkit-scrollbar-track,
+.bulk-preview-table-wrap::-webkit-scrollbar-track,
+.bulk-modal-scroll-body::-webkit-scrollbar-track,
+.att-upload-history-wrap::-webkit-scrollbar-track,
+.att-upload-preview-wrap::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bulk-history-table-wrap::-webkit-scrollbar-thumb,
+.bulk-preview-table-wrap::-webkit-scrollbar-thumb,
+.bulk-modal-scroll-body::-webkit-scrollbar-thumb,
+.att-upload-history-wrap::-webkit-scrollbar-thumb,
+.att-upload-preview-wrap::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 4px;
+}
+
+.bulk-history-table-wrap::-webkit-scrollbar-thumb:hover,
+.bulk-preview-table-wrap::-webkit-scrollbar-thumb:hover,
+.bulk-modal-scroll-body::-webkit-scrollbar-thumb:hover,
+.att-upload-history-wrap::-webkit-scrollbar-thumb:hover,
+.att-upload-preview-wrap::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}

@@ -399,7 +399,10 @@ export default function BulkOnboardModal({
         ) : null}
 
         {/* Main Body */}
-        <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
+        <div
+          className="bulk-modal-scroll-body"
+          style={{ flex: 1, overflowY: "auto", minHeight: 0 }}
+        >
           {activeTab === "history" ? (
             /* Tab: Import History */
             <div>
@@ -413,79 +416,99 @@ export default function BulkOnboardModal({
                   <p>No previous employee bulk imports recorded yet.</p>
                 </div>
               ) : (
-                <table className="people-table" style={{ width: "100%", fontSize: "0.875rem" }}>
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>File Name</th>
-                      <th>Uploaded By</th>
-                      <th>Status</th>
-                      <th>Imported / Total</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {historyList.map((b) => (
-                      <tr key={b.id}>
-                        <td>{new Date(b.createdAt).toLocaleString()}</td>
-                        <td style={{ fontWeight: 500 }}>{b.fileName}</td>
-                        <td>
-                          {b.uploadedByUser
-                            ? `${b.uploadedByUser.firstName} ${b.uploadedByUser.lastName || ""}`
-                            : "—"}
-                        </td>
-                        <td>
-                          <span
-                            style={{
-                              padding: "0.2rem 0.5rem",
-                              borderRadius: "4px",
-                              fontSize: "0.75rem",
-                              fontWeight: 600,
-                              textTransform: "capitalize",
-                              background:
-                                b.status === "completed"
-                                  ? "rgba(16, 185, 129, 0.1)"
-                                  : b.status === "failed"
-                                    ? "rgba(239, 68, 68, 0.1)"
-                                    : "rgba(245, 158, 11, 0.1)",
-                              color:
-                                b.status === "completed"
-                                  ? "rgb(16, 185, 129)"
-                                  : b.status === "failed"
-                                    ? "rgb(239, 68, 68)"
-                                    : "rgb(245, 158, 11)",
-                            }}
-                          >
-                            {b.status}
-                          </span>
-                        </td>
-                        <td>
-                          <strong>{b.importedRows}</strong> / {b.totalRows}
-                          {b.errorRows > 0 ? (
-                            <span style={{ color: "var(--danger, #ef4444)", marginLeft: "0.4rem" }}>
-                              ({b.errorRows} errors)
-                            </span>
-                          ) : null}
-                        </td>
-                        <td>
-                          {b.errorRows > 0 || b.warningRows > 0 ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              disabled={downloading === `errors-${b.id}`}
-                              onClick={() => handleDownloadErrors(b.id, "csv")}
-                            >
-                              <Download size={14} style={{ marginRight: "0.3rem" }} />
-                              Error Report
-                            </Button>
-                          ) : (
-                            <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>—</span>
-                          )}
-                        </td>
+                <div
+                  className="bulk-history-table-wrap"
+                  style={{
+                    border: "1px solid var(--border)",
+                    borderRadius: "var(--radius)",
+                    maxHeight: "18.5rem",
+                    overflow: "auto",
+                  }}
+                >
+                  <table className="people-table" style={{ width: "100%", fontSize: "0.875rem" }}>
+                    <thead
+                      style={{
+                        position: "sticky",
+                        top: 0,
+                        background: "var(--surface)",
+                        zIndex: 2,
+                        boxShadow: "0 1px 0 var(--border)",
+                      }}
+                    >
+                      <tr>
+                        <th>Date</th>
+                        <th>File Name</th>
+                        <th>Uploaded By</th>
+                        <th>Status</th>
+                        <th>Imported / Total</th>
+                        <th>Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {historyList.map((b) => (
+                        <tr key={b.id}>
+                          <td>{new Date(b.createdAt).toLocaleString()}</td>
+                          <td style={{ fontWeight: 500 }}>{b.fileName}</td>
+                          <td>
+                            {b.uploadedByUser
+                              ? `${b.uploadedByUser.firstName} ${b.uploadedByUser.lastName || ""}`
+                              : "—"}
+                          </td>
+                          <td>
+                            <span
+                              style={{
+                                padding: "0.2rem 0.5rem",
+                                borderRadius: "4px",
+                                fontSize: "0.75rem",
+                                fontWeight: 600,
+                                textTransform: "capitalize",
+                                background:
+                                  b.status === "completed"
+                                    ? "rgba(16, 185, 129, 0.1)"
+                                    : b.status === "failed"
+                                      ? "rgba(239, 68, 68, 0.1)"
+                                      : "rgba(245, 158, 11, 0.1)",
+                                color:
+                                  b.status === "completed"
+                                    ? "rgb(16, 185, 129)"
+                                    : b.status === "failed"
+                                      ? "rgb(239, 68, 68)"
+                                      : "rgb(245, 158, 11)",
+                              }}
+                            >
+                              {b.status}
+                            </span>
+                          </td>
+                          <td>
+                            <strong>{b.importedRows}</strong> / {b.totalRows}
+                            {b.errorRows > 0 ? (
+                              <span
+                                style={{ color: "var(--danger, #ef4444)", marginLeft: "0.4rem" }}
+                              >
+                                ({b.errorRows} errors)
+                              </span>
+                            ) : null}
+                          </td>
+                          <td>
+                            {b.errorRows > 0 || b.warningRows > 0 ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={downloading === `errors-${b.id}`}
+                                onClick={() => handleDownloadErrors(b.id, "csv")}
+                              >
+                                <Download size={14} style={{ marginRight: "0.3rem" }} />
+                                Error Report
+                              </Button>
+                            ) : (
+                              <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           ) : importResult ? (
@@ -735,6 +758,7 @@ export default function BulkOnboardModal({
 
               {/* Rows preview table */}
               <div
+                className="bulk-preview-table-wrap"
                 style={{
                   border: "1px solid var(--border)",
                   borderRadius: "var(--radius)",
