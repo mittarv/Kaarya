@@ -73,7 +73,7 @@ const versionInclude = {
 
 const targetSchema = z.object({
   targetType: z.enum(["organization", "department", "designation", "location"]),
-  targetValue: z.string().trim().min(1).max(191),
+  targetValue: z.string().trim().max(191).optional().default("*"),
 });
 
 const versionInputSchema = z.object({
@@ -203,13 +203,27 @@ const initialVersionStatus = (input: {
   return "draft" as const;
 };
 
-const canManage = (req: AuthedRequest) => (req.permissions ?? []).includes("knowledge.upload");
+const canManage = (req: AuthedRequest) =>
+  (req.permissions ?? []).some((p) =>
+    [
+      "knowledge.upload",
+      "knowledge.configure",
+      "knowledge.archive",
+      "knowledge.compliance",
+    ].includes(p),
+  );
 
 /** GET /api/org/company-policies */
 router.get(
   "/",
   requireAuth,
-  requirePermission("knowledge.view"),
+  requireAnyPermission(
+    "knowledge.view",
+    "knowledge.upload",
+    "knowledge.configure",
+    "knowledge.archive",
+    "knowledge.compliance",
+  ),
   async (req: AuthedRequest, res) => {
     await promoteDuePolicyVersions(req.organizationId!);
     const isExplicitAdminView = req.query.view === "admin" && canManage(req);
@@ -402,7 +416,13 @@ router.get(
 router.get(
   "/:id",
   requireAuth,
-  requirePermission("knowledge.view"),
+  requireAnyPermission(
+    "knowledge.view",
+    "knowledge.upload",
+    "knowledge.configure",
+    "knowledge.archive",
+    "knowledge.compliance",
+  ),
   async (req: AuthedRequest, res) => {
     await promoteDuePolicyVersions(req.organizationId!);
     const policy = await prisma.companyPolicy.findFirst({

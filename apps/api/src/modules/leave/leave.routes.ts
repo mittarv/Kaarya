@@ -45,7 +45,7 @@ const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
-  permission: "leave.view" | "leave.approve" | "leave.adjust",
+  permission: "leave.view" | "leave.approve" | "leave.adjust" | "leave.edit" | "leave.delete",
 ) => {
   const viewer = await viewerFromReq(req);
   if (!viewer) return { scope: "SELF" as const, membershipIds: [] as string[] };
@@ -69,7 +69,14 @@ const actorMembershipId = (req: AuthedRequest) => req.membershipId || null;
 router.get(
   "/requests",
   requireAuth,
-  requireAnyPermission("leave.view", "leave.create", "space.view"),
+  requireAnyPermission(
+    "leave.view",
+    "leave.create",
+    "space.view",
+    "leave.approve",
+    "leave.edit",
+    "leave.delete",
+  ),
   runAsync(async (req, res) => {
     const status = typeof req.query.status === "string" ? req.query.status.trim() : undefined;
     const leaveTypeId =
@@ -82,8 +89,12 @@ router.get(
       Number.isInteger(requestedLimit) && requestedLimit > 0
         ? Math.min(requestedLimit, MAX_REQUEST_LIST_LIMIT)
         : undefined;
-    const hasTeamView = Boolean(req.permissions?.includes("leave.view"));
-    // Own history is available with space.view or leave.create; team lists still need leave.view.
+    const hasTeamView = Boolean(
+      req.permissions?.some((p) =>
+        ["leave.view", "leave.approve", "leave.edit", "leave.delete"].includes(p),
+      ),
+    );
+    // Own history is available with space.view or leave.create; team lists need leave management permissions.
     if (!mine && !hasTeamView) {
       res.status(403).json({
         success: false,
@@ -92,8 +103,15 @@ router.get(
       });
       return;
     }
+    const scopePerm = req.permissions?.includes("leave.view")
+      ? "leave.view"
+      : req.permissions?.includes("leave.approve")
+        ? "leave.approve"
+        : req.permissions?.includes("leave.edit")
+          ? "leave.edit"
+          : "leave.delete";
     const { membershipIds } = hasTeamView
-      ? await membershipIdsForScope(req, "leave.view")
+      ? await membershipIdsForScope(req, scopePerm)
       : { membershipIds: [] as string[] };
     const memberFilter =
       typeof req.query.membershipId === "string" ? req.query.membershipId.trim() : "";
@@ -127,7 +145,7 @@ router.get(
 router.post(
   "/requests",
   requireAuth,
-  requireAnyPermission("leave.create", "space.view"),
+  requireAnyPermission("leave.create", "space.view", "leave.delete", "leave.edit", "leave.approve"),
   runAsync(async (req, res) => {
     const parsed = parseCreateLeaveRequest(req.body);
     if (!parsed.ok) {
@@ -203,7 +221,7 @@ router.post(
 router.post(
   "/requests/record",
   requireAuth,
-  requirePermission("leave.edit", "leave.approve"),
+  requireAnyPermission("leave.edit", "leave.approve"),
   runAsync(async (req, res) => {
     const parsed = parseCreateLeaveRequest(req.body);
     if (!parsed.ok) {
@@ -309,7 +327,7 @@ router.post(
 router.get(
   "/requests/:id",
   requireAuth,
-  requireAnyPermission("leave.view", "space.view"),
+  requireAnyPermission("leave.view", "space.view", "leave.approve", "leave.edit", "leave.delete"),
   runAsync(async (req, res) => {
     const row = await leaveService.getRequest(req.organizationId!, paramId(req.params.id));
     if (!row) {
@@ -317,11 +335,23 @@ router.get(
       return;
     }
     if (row.membershipId !== req.membershipId) {
-      if (!req.permissions?.includes("leave.view")) {
+      const hasTeamView = Boolean(
+        req.permissions?.some((p) =>
+          ["leave.view", "leave.approve", "leave.edit", "leave.delete"].includes(p),
+        ),
+      );
+      if (!hasTeamView) {
         res.status(403).json({ success: false, message: "Missing permission: leave.view" });
         return;
       }
-      const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+      const scopePerm = req.permissions?.includes("leave.view")
+        ? "leave.view"
+        : req.permissions?.includes("leave.approve")
+          ? "leave.approve"
+          : req.permissions?.includes("leave.edit")
+            ? "leave.edit"
+            : "leave.delete";
+      const { membershipIds } = await membershipIdsForScope(req, scopePerm);
       if (membershipIds && !membershipIds.includes(row.membershipId)) {
         res.status(403).json({ success: false, message: "Outside your leave access scope." });
         return;
@@ -421,25 +451,21 @@ router.post(
     }
     const granted = new Set(req.permissions ?? []);
     if (existing.membershipId !== req.membershipId) {
-      const canEdit = granted.has("leave.edit");
-      if (!canEdit) {
-        if (!granted.has("leave.approve")) {
-          res
-            .status(403)
-            .json({ success: false, message: "You can only cancel your own requests." });
-          return;
-        }
-        const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
-        if (membershipIds && !membershipIds.includes(existing.membershipId)) {
-          res.status(403).json({ success: false, message: "Outside your approval scope." });
-          return;
-        }
-      } else {
-        const { membershipIds } = await membershipIdsForScope(req, "leave.view");
-        if (membershipIds && !membershipIds.includes(existing.membershipId)) {
-          res.status(403).json({ success: false, message: "Outside your leave access scope." });
-          return;
-        }
+      const canCancelOthers =
+        granted.has("leave.delete") || granted.has("leave.edit") || granted.has("leave.approve");
+      if (!canCancelOthers) {
+        res.status(403).json({ success: false, message: "You can only cancel your own requests." });
+        return;
+      }
+      const scopePerm = granted.has("leave.delete")
+        ? "leave.delete"
+        : granted.has("leave.edit")
+          ? "leave.edit"
+          : "leave.approve";
+      const { membershipIds } = await membershipIdsForScope(req, scopePerm);
+      if (membershipIds && !membershipIds.includes(existing.membershipId)) {
+        res.status(403).json({ success: false, message: "Outside your leave access scope." });
+        return;
       }
     }
     const row = await leaveService.cancelRequest({
@@ -449,7 +475,11 @@ router.post(
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       cancelReason: decision.values.cancelReason ?? decision.values.decisionNote,
-      allowCancelStarted: granted.has("leave.edit") && existing.membershipId !== req.membershipId,
+      allowCancelStarted:
+        (granted.has("leave.delete") ||
+          granted.has("leave.edit") ||
+          granted.has("leave.approve")) &&
+        existing.membershipId !== req.membershipId,
       payroll: {
         grantedPermissions: req.permissions,
         payrollOverrideReason:
@@ -464,6 +494,59 @@ router.post(
       },
     });
     res.json({ success: true, data: serializeLeaveRequest(row) });
+  }),
+);
+
+/** PATCH /api/org/leave/requests/:id — Edit leave request */
+router.patch(
+  "/requests/:id",
+  requireAuth,
+  requirePermission("leave.edit"),
+  runAsync(async (req, res) => {
+    const existing = await leaveService.getRequest(req.organizationId!, paramId(req.params.id));
+    if (!existing) {
+      res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
+      return;
+    }
+    if (existing.membershipId !== req.membershipId) {
+      const { membershipIds } = await membershipIdsForScope(req, "leave.edit");
+      if (membershipIds && !membershipIds.includes(existing.membershipId)) {
+        res.status(403).json({ success: false, message: "Outside your leave access scope." });
+        return;
+      }
+    }
+    const updated = await leaveService.updateRequest({
+      organizationId: req.organizationId!,
+      requestId: existing.id,
+      actorMembershipId: actorMembershipId(req),
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      startDate: typeof req.body.startDate === "string" ? req.body.startDate.trim() : undefined,
+      endDate: typeof req.body.endDate === "string" ? req.body.endDate.trim() : undefined,
+      leaveTypeId:
+        typeof req.body.leaveTypeId === "string" ? req.body.leaveTypeId.trim() : undefined,
+      startHalfDay:
+        typeof req.body.startHalfDay === "string"
+          ? req.body.startHalfDay
+          : req.body.startHalfDay === null
+            ? null
+            : undefined,
+      endHalfDay:
+        typeof req.body.endHalfDay === "string"
+          ? req.body.endHalfDay
+          : req.body.endHalfDay === null
+            ? null
+            : undefined,
+      reason: typeof req.body.reason === "string" ? req.body.reason.trim() : undefined,
+      payroll: {
+        grantedPermissions: req.permissions,
+        payrollOverrideReason:
+          typeof req.body.payrollOverrideReason === "string"
+            ? req.body.payrollOverrideReason
+            : undefined,
+      },
+    });
+    res.json({ success: true, data: serializeLeaveRequest(updated) });
   }),
 );
 
@@ -486,7 +569,12 @@ router.get(
       return;
     }
     if (membershipId !== req.membershipId) {
-      if (!req.permissions?.includes("leave.view")) {
+      const hasTeamView = Boolean(
+        req.permissions?.some((p) =>
+          ["leave.view", "leave.approve", "leave.edit", "leave.delete"].includes(p),
+        ),
+      );
+      if (!hasTeamView) {
         res.status(403).json({
           success: false,
           message: "Missing permission: leave.view",
@@ -494,7 +582,14 @@ router.get(
         });
         return;
       }
-      const { membershipIds } = await membershipIdsForScope(req, "leave.view");
+      const scopePerm = req.permissions?.includes("leave.view")
+        ? "leave.view"
+        : req.permissions?.includes("leave.approve")
+          ? "leave.approve"
+          : req.permissions?.includes("leave.edit")
+            ? "leave.edit"
+            : "leave.delete";
+      const { membershipIds } = await membershipIdsForScope(req, scopePerm);
       if (membershipIds && !membershipIds.includes(membershipId)) {
         res.status(403).json({ success: false, message: "Outside your leave access scope." });
         return;

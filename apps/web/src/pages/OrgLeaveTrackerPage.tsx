@@ -8,6 +8,8 @@ import {
   Eye,
   Hourglass,
   ArrowUpDown,
+  Ban,
+  Pencil,
   Search,
   SlidersHorizontal,
   UserRound,
@@ -36,6 +38,7 @@ import {
 } from "../lib/leave-tracker";
 import type { LeaveRequest } from "../lib/types";
 import Button from "../ui/Button";
+import FormModal from "../ui/FormModal";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveRequestModal from "../ui/LeaveRequestModal";
@@ -131,11 +134,15 @@ function StatTile({
 
 export default function OrgLeaveTrackerPage({
   canApprove,
+  canEdit = false,
+  canCancel = false,
   canExport,
   canRecord = false,
   onAdjustBalance,
 }: {
   canApprove: boolean;
+  canEdit?: boolean;
+  canCancel?: boolean;
   canExport: boolean;
   canRecord?: boolean;
   onAdjustBalance?: () => void;
@@ -169,6 +176,9 @@ export default function OrgLeaveTrackerPage({
   );
   const [approving, setApproving] = useState<LeaveRequest | null>(null);
   const [approvingBusy, setApprovingBusy] = useState(false);
+  const [cancellingRow, setCancellingRow] = useState<LeaveRequest | null>(null);
+  const [cancellingBusy, setCancellingBusy] = useState(false);
+  const [editingRow, setEditingRow] = useState<LeaveRequest | null>(null);
   const [typeNames, setTypeNames] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   /** The list is fetched by leave type, so remember every type seen to keep the filter options stable. */
@@ -398,6 +408,24 @@ export default function OrgLeaveTrackerPage({
     } else {
       setPeriod("month");
       setStatus("approved");
+    }
+  };
+
+  const confirmCancel = async () => {
+    if (!cancellingRow || cancellingBusy) return;
+    setCancellingBusy(true);
+    try {
+      await api(`/api/org/leave/requests/${cancellingRow.id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ cancelReason: "Cancelled by manager/admin" }),
+      });
+      showSuccess("Leave request cancelled.");
+      setCancellingRow(null);
+      refresh();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not cancel leave.");
+    } finally {
+      setCancellingBusy(false);
     }
   };
 
@@ -699,7 +727,9 @@ export default function OrgLeaveTrackerPage({
                         </span>
                       </th>
                     ))}
-                    {canApprove ? <th className="lt-actions-col">Actions</th> : null}
+                    {canApprove || canEdit || canCancel ? (
+                      <th className="lt-actions-col">Actions</th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -740,10 +770,10 @@ export default function OrgLeaveTrackerPage({
                         </span>
                       </td>
                       <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
-                      {canApprove ? (
+                      {canApprove || canEdit || canCancel ? (
                         <td className="lt-actions-col">
                           <span className="lt-row-actions">
-                            {row.status === "pending" ? (
+                            {canApprove && row.status === "pending" ? (
                               <>
                                 <button
                                   type="button"
@@ -770,20 +800,48 @@ export default function OrgLeaveTrackerPage({
                                   <X size={15} aria-hidden />
                                 </button>
                               </>
-                            ) : (
+                            ) : null}
+                            {canEdit && row.status === "pending" ? (
                               <button
                                 type="button"
                                 className="lt-icon-btn"
-                                aria-label={`View leave for ${personName(row)}`}
-                                title="View"
+                                aria-label={`Edit leave for ${personName(row)}`}
+                                title="Edit"
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  openRow(row);
+                                  setEditingRow(row);
                                 }}
                               >
-                                <Eye size={15} aria-hidden />
+                                <Pencil size={15} aria-hidden />
                               </button>
-                            )}
+                            ) : null}
+                            {canCancel &&
+                            (row.status === "pending" || row.status === "approved") ? (
+                              <button
+                                type="button"
+                                className="lt-icon-btn is-reject"
+                                aria-label={`Cancel leave for ${personName(row)}`}
+                                title="Cancel leave"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setCancellingRow(row);
+                                }}
+                              >
+                                <Ban size={15} aria-hidden />
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="lt-icon-btn"
+                              aria-label={`View leave for ${personName(row)}`}
+                              title="View"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openRow(row);
+                              }}
+                            >
+                              <Eye size={15} aria-hidden />
+                            </button>
                           </span>
                         </td>
                       ) : null}
@@ -844,11 +902,15 @@ export default function OrgLeaveTrackerPage({
           request={selected.row}
           today={today}
           canApprove={canApprove}
+          canEdit={canEdit}
+          canCancel={canCancel}
           canRecord={canRecord}
           focusReject={selected.focusReject}
           colorFor={colorFor}
           onDecided={refresh}
           onClose={closeDrawer}
+          onEdit={(row) => setEditingRow(row)}
+          onCancel={(row) => setCancellingRow(row)}
         />
       ) : null}
 
@@ -865,6 +927,30 @@ export default function OrgLeaveTrackerPage({
         onClose={() => !approvingBusy && setApproving(null)}
         onConfirm={() => void confirmApprove()}
       />
+      <ConfirmDialog
+        open={Boolean(cancellingRow)}
+        title="Cancel this leave?"
+        description={
+          cancellingRow
+            ? `${personName(cancellingRow)} · ${cancellingRow.leaveType?.name ?? "Leave"} · ${formatRange(cancellingRow.startDate, cancellingRow.endDate)} (${formatDays(cancellingRow.dayCount)})`
+            : undefined
+        }
+        confirmLabel="Cancel leave"
+        busy={cancellingBusy}
+        onClose={() => !cancellingBusy && setCancellingRow(null)}
+        onConfirm={() => void confirmCancel()}
+      />
+      {editingRow ? (
+        <EditLeaveDialog
+          request={editingRow}
+          open={Boolean(editingRow)}
+          onClose={() => setEditingRow(null)}
+          onSaved={() => {
+            setEditingRow(null);
+            refresh();
+          }}
+        />
+      ) : null}
       <CsvExportDialog
         open={csvOpen}
         defaultName={range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv"}
@@ -872,5 +958,99 @@ export default function OrgLeaveTrackerPage({
         onDownload={exportCsv}
       />
     </div>
+  );
+}
+
+function EditLeaveDialog({
+  request,
+  open,
+  onClose,
+  onSaved,
+}: {
+  request: LeaveRequest;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const [startDate, setStartDate] = useState(() =>
+    request.startDate ? request.startDate.slice(0, 10) : "",
+  );
+  const [endDate, setEndDate] = useState(() =>
+    request.endDate ? request.endDate.slice(0, 10) : "",
+  );
+  const [reason, setReason] = useState(request.reason || "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setStartDate(request.startDate);
+    setEndDate(request.endDate);
+    setReason(request.reason || "");
+  }, [request]);
+
+  const handleSubmit = async () => {
+    if (endDate < startDate) {
+      showError("End date cannot be before start date.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api(`/api/org/leave/requests/${request.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          startDate,
+          endDate,
+          reason,
+        }),
+      });
+      showSuccess("Leave request updated.");
+      onSaved();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not update leave request.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormModal
+      open={open}
+      title="Edit leave request"
+      description={`${personName(request)} · ${request.leaveType?.name ?? "Leave"}`}
+      submitLabel="Save changes"
+      busy={saving}
+      onClose={onClose}
+      onSubmit={handleSubmit}
+    >
+      <div className="form-grid">
+        <label>
+          <span>Start date</span>
+          <input
+            type="date"
+            required
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+          />
+        </label>
+        <label>
+          <span>End date</span>
+          <input
+            type="date"
+            required
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+          />
+        </label>
+        <label className="form-full">
+          <span>Reason / Remark</span>
+          <textarea
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason for leave"
+          />
+        </label>
+      </div>
+    </FormModal>
   );
 }

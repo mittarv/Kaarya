@@ -17,6 +17,9 @@ const HIDDEN_TYPES = new Set([
 export default function OrgNamedDocuments({
   endpoint,
   canEdit,
+  canUpload,
+  canDelete,
+  canView = true,
   documentType = "other",
   includeTypes,
   title,
@@ -24,6 +27,9 @@ export default function OrgNamedDocuments({
 }: {
   endpoint: string;
   canEdit: boolean;
+  canUpload?: boolean;
+  canDelete?: boolean;
+  canView?: boolean;
   documentType?: string;
   includeTypes?: string[];
   title?: string;
@@ -35,8 +41,15 @@ export default function OrgNamedDocuments({
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const allowUpload = canUpload ?? canEdit;
+  const allowDelete = canDelete ?? canEdit;
 
   const load = useCallback(async () => {
+    if (!canView) {
+      setDocuments([]);
+      setLoading(false);
+      return;
+    }
     try {
       const body = await api<{ success: true; data: EmployeeDocument[] }>(endpoint);
       const rows = body.data || [];
@@ -56,7 +69,7 @@ export default function OrgNamedDocuments({
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, canView]);
 
   const upload = async () => {
     const titleValue = name.trim();
@@ -112,7 +125,7 @@ export default function OrgNamedDocuments({
             <strong>{row.title}</strong>
             <span>{row.fileName}</span>
           </span>
-          {canEdit ? (
+          {allowDelete ? (
             <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
               <Trash2 size={14} /> Remove
             </Button>
@@ -120,7 +133,7 @@ export default function OrgNamedDocuments({
         </div>
       ))}
       {!loading && documents.length === 0 ? <p className="hint">No documents yet.</p> : null}
-      {canEdit ? (
+      {allowUpload ? (
         <div className="named-documents-form">
           <label className="named-documents-field">
             Document name
