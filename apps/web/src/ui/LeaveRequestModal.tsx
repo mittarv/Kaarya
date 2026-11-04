@@ -434,45 +434,88 @@ export default function LeaveRequestModal({
         </header>
 
         <div className="lt-modal-body" ref={bodyRef}>
-          <section className="lt-card lt-summary">
-            <div className="lt-summary-head">
-              <span
-                className="lt-summary-type"
-                style={{ ["--lt-type" as string]: colorFor(row.leaveTypeId) }}
-              >
-                {row.leaveType?.name ?? "Leave"}
-              </span>
-              <span className={`la-status ${statusClass(row.status)}`}>
-                {statusLabel(row.status)}
-              </span>
-            </div>
-            <p className="lt-summary-range">
-              {row.startDate === row.endDate
-                ? formatDay(row.startDate)
-                : `${formatDay(row.startDate)} – ${formatDay(row.endDate)}`}
-            </p>
-            {halfNote(row) ? <p className="lt-summary-half">{halfNote(row)}</p> : null}
-            <dl className="lt-facts">
-              <div>
-                <dt>Duration</dt>
-                <dd>{formatDays(row.dayCount)}</dd>
+          <div className="lt-col">
+            <section className="lt-card lt-summary">
+              <div className="lt-summary-head">
+                <span
+                  className="lt-summary-type"
+                  style={{ ["--lt-type" as string]: colorFor(row.leaveTypeId) }}
+                >
+                  {row.leaveType?.name ?? "Leave"}
+                </span>
+                <span className={`la-status ${statusClass(row.status)}`}>
+                  {statusLabel(row.status)}
+                </span>
               </div>
-              <div>
-                <dt>Balance at submit</dt>
-                <dd>{formatDays(row.balanceAtSubmit)}</dd>
-              </div>
-              <div>
-                <dt>Reason</dt>
-                <dd>{row.reason?.trim() || "No reason given"}</dd>
-              </div>
-              {row.decisionNote ? (
+              <p className="lt-summary-range">
+                {row.startDate === row.endDate
+                  ? formatDay(row.startDate)
+                  : `${formatDay(row.startDate)} – ${formatDay(row.endDate)}`}
+              </p>
+              {halfNote(row) ? <p className="lt-summary-half">{halfNote(row)}</p> : null}
+              <dl className="lt-facts">
                 <div>
-                  <dt>Decision note</dt>
-                  <dd>{row.decisionNote}</dd>
+                  <dt>Duration</dt>
+                  <dd>{formatDays(row.dayCount)}</dd>
                 </div>
-              ) : null}
-            </dl>
-          </section>
+                <div>
+                  <dt>Balance at submit</dt>
+                  <dd>{formatDays(row.balanceAtSubmit)}</dd>
+                </div>
+                <div>
+                  <dt>Reason</dt>
+                  <dd>{row.reason?.trim() || "No reason given"}</dd>
+                </div>
+                {row.decisionNote ? (
+                  <div>
+                    <dt>Decision note</dt>
+                    <dd>{row.decisionNote}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+
+            <section className="lt-card lt-balance-card">
+              <h3 className="lt-card-title">Leave balance</h3>
+              {!balances ? (
+                <p className="muted">Loading…</p>
+              ) : balances.length ? (
+                <div className="data-table-wrap">
+                  <table className="data-table lt-balance-table">
+                    <thead>
+                      <tr>
+                        <th>Leave type</th>
+                        <th>Total leaves</th>
+                        <th>Leaves taken</th>
+                        <th>Leaves left</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {balances.map((balance) => {
+                        const unpaid = balance.paid === false && !balance.compOff;
+                        const taken = balanceAmount(balance.used);
+                        const left = balanceAmount(balance.available, balance.balance);
+                        return (
+                          <tr
+                            key={balance.leaveTypeId}
+                            className={balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""}
+                          >
+                            <td>{balance.leaveTypeName}</td>
+                            <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
+                            <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
+                            <td>{unpaid || left === null ? "—" : formatNumber(left)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="muted">No leave balances set up for this employee.</p>
+              )}
+            </section>
+          </div>
+
           <div className="lt-cal-stack">
             <section className="lt-card lt-calendar-card">
               <h3 className="lt-card-title is-large">Leave Calendar</h3>
@@ -546,45 +589,6 @@ export default function LeaveRequestModal({
               )}
             </section>
           </div>
-          <section className="lt-card lt-balance-card">
-            <h3 className="lt-card-title">Leave balance</h3>
-            {!balances ? (
-              <p className="muted">Loading…</p>
-            ) : balances.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table lt-balance-table">
-                  <thead>
-                    <tr>
-                      <th>Leave type</th>
-                      <th>Total leaves</th>
-                      <th>Leaves taken</th>
-                      <th>Leaves left</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {balances.map((balance) => {
-                      const unpaid = balance.paid === false && !balance.compOff;
-                      const taken = balanceAmount(balance.used);
-                      const left = balanceAmount(balance.available, balance.balance);
-                      return (
-                        <tr
-                          key={balance.leaveTypeId}
-                          className={balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""}
-                        >
-                          <td>{balance.leaveTypeName}</td>
-                          <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
-                          <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
-                          <td>{unpaid || left === null ? "—" : formatNumber(left)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="muted">No leave balances set up for this employee.</p>
-            )}
-          </section>
         </div>
 
         {pendingForMe ? (
