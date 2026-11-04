@@ -85,7 +85,7 @@ const parseFileUploadMiddleware = (req: RequestWithFile, res: Response, next: Ne
     if (invalidExt) {
       res.status(400).json({
         success: false,
-        message: "Invalid file type. Only .xlsx and .csv files are supported.",
+        message: "Invalid file type. Only .xlsx, .xls, and .csv files are supported.",
       });
       return;
     }
@@ -203,8 +203,17 @@ attendanceUploadRouter.post(
       );
     }
 
+    const hasOverridePermission =
+      Boolean(req.permissions?.includes("attendance.payroll_exception")) ||
+      Boolean(req.permissions?.includes("leave.payroll_exception"));
+    const allowPayrollException =
+      (req.query.allowPayrollException === "true" ||
+        req.body?.allowPayrollException === true ||
+        req.body?.allowPayrollException === "true") &&
+      hasOverridePermission;
+
     const ref = await loadAttendanceEntityReferenceData(req.organizationId!);
-    const validation = validateAttendanceUpload(rawRows, format, ref);
+    const validation = validateAttendanceUpload(rawRows, format, ref, { allowPayrollException });
 
     // Save batch and rows in database
     const batchId = randomUUID();
@@ -311,8 +320,7 @@ attendanceUploadRouter.post(
         ? req.body.payrollExceptionReason.trim()
         : null;
 
-    const grantedPermissions =
-      (req as unknown as { userPermissions?: string[] }).userPermissions || [];
+    const grantedPermissions = req.permissions || [];
 
     const result = await executeAttendanceImport({
       batchId,
