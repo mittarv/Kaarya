@@ -795,6 +795,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "attendance.upload",
+    featureId: "team_attendance",
+    name: "Upload attendance",
+    action: "create",
+    locked: false,
+  },
+  {
     id: "attendance.configure",
     featureId: "team_attendance",
     name: "Configure shifts & day engine",
