@@ -1424,6 +1424,110 @@ export const listPendingApprovals = (args: {
     take: 200,
   });
 
+export const updateRequest = async (args: {
+  organizationId: string;
+  requestId: string;
+  actorMembershipId: string | null;
+  actorUserId: string;
+  actorName: string | null;
+  startDate?: string;
+  endDate?: string;
+  leaveTypeId?: string;
+  startHalfDay?: string | null;
+  endHalfDay?: string | null;
+  reason?: string | null;
+  payroll?: PayrollWriteContext;
+}) => {
+  const existing = await prisma.leaveRequest.findFirst({
+    where: { id: args.requestId, organizationId: args.organizationId },
+    include: { leaveType: true },
+  });
+  if (!existing) {
+    throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
+  }
+  if (existing.status !== "pending") {
+    throw new HttpError(400, "Only pending leave requests can be edited.");
+  }
+  const startDate = args.startDate ?? dateKey(existing.startDate);
+  const endDate = args.endDate ?? dateKey(existing.endDate);
+  const leaveTypeId = args.leaveTypeId ?? existing.leaveTypeId;
+  const startHalfDay = args.startHalfDay !== undefined ? args.startHalfDay : existing.startHalfDay;
+  const endHalfDay = args.endHalfDay !== undefined ? args.endHalfDay : existing.endHalfDay;
+  const reason = args.reason !== undefined ? args.reason : existing.reason;
+
+  if (endDate < startDate) {
+    throw new HttpError(400, LEAVE_MESSAGES.endBeforeStart);
+  }
+
+  const leaveType = await prisma.leaveType.findFirst({
+    where: { id: leaveTypeId, organizationId: args.organizationId },
+  });
+  if (!leaveType) {
+    throw new HttpError(404, LEAVE_MESSAGES.leaveTypeRequired);
+  }
+  if (leaveType.status !== "active") {
+    throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
+  }
+
+  await assertNoOverlap(prisma, {
+    organizationId: args.organizationId,
+    membershipId: existing.membershipId,
+    startDate,
+    endDate,
+    startHalfDay: (startHalfDay as "am" | "pm" | null) ?? null,
+    endHalfDay: (endHalfDay as "am" | "pm" | null) ?? null,
+    excludeRequestId: existing.id,
+  });
+
+  await assertPayrollUnlocked(prisma, args.organizationId, startDate, endDate, args.payroll);
+
+  const preview = await previewRequest({
+    organizationId: args.organizationId,
+    membershipId: existing.membershipId,
+    leaveTypeId,
+    startDate,
+    endDate,
+    startHalfDay: (startHalfDay as "am" | "pm" | null) ?? null,
+    endHalfDay: (endHalfDay as "am" | "pm" | null) ?? null,
+  });
+
+  if (preview.issues.length > 0) {
+    throw new HttpError(400, preview.issues[0]);
+  }
+
+  const updated = await prisma.leaveRequest.update({
+    where: { id: existing.id },
+    data: {
+      leaveTypeId,
+      startDate: toDate(startDate),
+      endDate: toDate(endDate),
+      startHalfDay: (startHalfDay as "am" | "pm" | null) ?? null,
+      endHalfDay: (endHalfDay as "am" | "pm" | null) ?? null,
+      dayCount: preview.dayCount,
+      reason,
+    },
+    include: requestInclude,
+  });
+
+  await writeAuditLog(prisma, {
+    organizationId: args.organizationId,
+    actorUserId: args.actorUserId,
+    action: "UPDATE",
+    entityType: "leave_request",
+    entityId: updated.id,
+    feature: "leave",
+    description: `Updated leave request (${preview.dayCount} days)`,
+    metadata: {
+      membershipId: existing.membershipId,
+      startDate,
+      endDate,
+      dayCount: preview.dayCount,
+    },
+  });
+
+  return updated;
+};
+
 export const getLeaveSettings = async (organizationId: string) => {
   try {
     const row = await prisma.leaveSettings.findUnique({

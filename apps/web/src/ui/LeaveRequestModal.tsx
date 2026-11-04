@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Ban, Check, ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { attendanceStatusLabel } from "../lib/regularization";
@@ -55,11 +55,15 @@ type Props = {
   request: LeaveRequest;
   today: string;
   canApprove: boolean;
+  canEdit?: boolean;
+  canCancel?: boolean;
   canRecord?: boolean;
   focusReject?: boolean;
   colorFor: (leaveTypeId: string) => string;
   onDecided: () => void;
   onClose: () => void;
+  onEdit?: (row: LeaveRequest) => void;
+  onCancel?: (row: LeaveRequest) => void;
 };
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -228,11 +232,15 @@ export default function LeaveRequestModal({
   request,
   today,
   canApprove,
+  canEdit = false,
+  canCancel = false,
   canRecord = false,
   focusReject = false,
   colorFor,
   onDecided,
   onClose,
+  onEdit,
+  onCancel,
 }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const [detail, setDetail] = useState<LeaveRequest | null>(null);
@@ -591,46 +599,93 @@ export default function LeaveRequestModal({
           </div>
         </div>
 
-        {pendingForMe ? (
+        {pendingForMe ||
+        (canEdit && row.status === "pending") ||
+        (canCancel && (row.status === "pending" || row.status === "approved")) ? (
           <footer className="lt-modal-foot">
-            <div className="lt-decide">
-              <label className="lt-decide-note">
-                <span>
-                  Note for {firstName} <small>(required to reject)</small>
-                </span>
-                <textarea
-                  ref={noteRef}
-                  rows={2}
-                  maxLength={500}
-                  value={note}
-                  placeholder="Optional when approving"
-                  aria-invalid={noteError ? true : undefined}
-                  onChange={(event) => {
-                    setNote(event.target.value);
-                    if (noteError) setNoteError("");
+            {pendingForMe ? (
+              <div className="lt-decide">
+                <label className="lt-decide-note">
+                  <span>
+                    Note for {firstName} <small>(required to reject)</small>
+                  </span>
+                  <textarea
+                    ref={noteRef}
+                    rows={2}
+                    maxLength={500}
+                    value={note}
+                    placeholder="Optional when approving"
+                    aria-invalid={noteError ? true : undefined}
+                    onChange={(event) => {
+                      setNote(event.target.value);
+                      if (noteError) setNoteError("");
+                    }}
+                  />
+                  {noteError ? <span className="field-error">{noteError}</span> : null}
+                </label>
+                <div className="lt-decide-actions">
+                  <button
+                    type="button"
+                    className="btn-danger-outline"
+                    disabled={Boolean(deciding)}
+                    onClick={() => void decide("reject")}
+                  >
+                    <X size={15} aria-hidden />
+                    {deciding === "reject" ? "Rejecting…" : "Reject"}
+                  </button>
+                  <Button
+                    type="button"
+                    disabled={Boolean(deciding)}
+                    onClick={() => void decide("approve")}
+                  >
+                    <Check size={15} aria-hidden />
+                    {deciding === "approve" ? "Approving…" : "Approve"}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                justifyContent: "flex-end",
+                marginTop: pendingForMe ? "12px" : 0,
+              }}
+            >
+              {canEdit && row.status === "pending" ? (
+                <button
+                  type="button"
+                  className="lt-icon-btn"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    width: "auto",
+                    padding: "6px 12px",
                   }}
-                />
-                {noteError ? <span className="field-error">{noteError}</span> : null}
-              </label>
-              <div className="lt-decide-actions">
+                  onClick={() => {
+                    onClose();
+                    onEdit?.(row);
+                  }}
+                >
+                  <Pencil size={15} aria-hidden />
+                  Edit request
+                </button>
+              ) : null}
+              {canCancel && (row.status === "pending" || row.status === "approved") ? (
                 <button
                   type="button"
                   className="btn-danger-outline"
-                  disabled={Boolean(deciding)}
-                  onClick={() => void decide("reject")}
+                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                  onClick={() => {
+                    onClose();
+                    onCancel?.(row);
+                  }}
                 >
-                  <X size={15} aria-hidden />
-                  {deciding === "reject" ? "Rejecting…" : "Reject"}
+                  <Ban size={15} aria-hidden />
+                  Cancel leave
                 </button>
-                <Button
-                  type="button"
-                  disabled={Boolean(deciding)}
-                  onClick={() => void decide("approve")}
-                >
-                  <Check size={15} aria-hidden />
-                  {deciding === "approve" ? "Approving…" : "Approve"}
-                </Button>
-              </div>
+              ) : null}
             </div>
           </footer>
         ) : null}

@@ -16,6 +16,7 @@ const readPolicies = [
     "attendance.view",
     "people.read",
     "structure.view",
+    "policies.configure",
   ),
 ] as const;
 const leaveAdmin = [requireAuth, requireAnyPermission("leave.edit", "policies.configure")] as const;

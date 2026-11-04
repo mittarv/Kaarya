@@ -74,6 +74,7 @@ type Policy = {
   inheritanceMode?: string;
   scopeLabel?: string;
   sourceTemplateId?: string | null;
+  targets?: Array<{ targetType: TargetType; targetValue: string }>;
 };
 
 type PolicyPagination = {
@@ -355,10 +356,10 @@ export default function OrgKnowledgePage({
 
   const tabs = useMemo(() => {
     const rows: Array<{ id: TabId; label: string }> = [];
-    if (surface === "all" && canViewPolicies) {
+    if (surface === "all" && (canViewPolicies || canConfigure || canUpload)) {
       rows.push({ id: "policies", label: "Policies" });
       rows.push({ id: "acknowledgements", label: "Policy Acknowledgement" });
-    } else if (surface === "policies" && canViewPolicies) {
+    } else if (surface === "policies" && (canViewPolicies || canConfigure || canUpload)) {
       rows.push({ id: "policies", label: "Policies" });
       if (requestedTab === "acknowledgements") {
         rows.push({ id: "acknowledgements", label: "Policy Acknowledgement" });
@@ -870,6 +871,58 @@ export default function OrgKnowledgePage({
       showError(mapError(err, "Could not open policy document."));
     } finally {
       setOpeningDocVersionId(null);
+    }
+  };
+
+  const [editingRules, setEditingRules] = useState(false);
+  const [ruleCategory, setRuleCategory] = useState("");
+  const [ruleRequiresAck, setRuleRequiresAck] = useState(false);
+  const [ruleTargetType, setRuleTargetType] = useState<TargetType>("organization");
+  const [ruleTargetValue, setRuleTargetValue] = useState("");
+  const [savingRules, setSavingRules] = useState(false);
+
+  useEffect(() => {
+    if (selectedPolicy) {
+      setRuleCategory(selectedPolicy.category || "");
+      const currentVer = selectedPolicy.currentVersion ?? selectedPolicy.versions?.[0];
+      setRuleRequiresAck(Boolean(currentVer?.requiresAcknowledgement));
+      const firstTarget = selectedPolicy.targets?.[0];
+      setRuleTargetType((firstTarget?.targetType as TargetType) || "organization");
+      setRuleTargetValue(firstTarget?.targetValue || "");
+      setEditingRules(false);
+    }
+  }, [selectedPolicy]);
+
+  const savePolicyRules = async () => {
+    if (!selectedPolicy) return;
+    setSavingRules(true);
+    try {
+      const targets =
+        ruleTargetType === "organization"
+          ? [{ targetType: "organization" as const, targetValue: "*" }]
+          : [{ targetType: ruleTargetType, targetValue: ruleTargetValue.trim() || "*" }];
+
+      const body = await api<{ success: true; data: Policy }>(
+        `/api/org/company-policies/${selectedPolicy.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            category: ruleCategory.trim() || "Company Policies",
+            requiresAcknowledgement: ruleRequiresAck,
+            targets,
+          }),
+        },
+      );
+      showSuccess("Policy rules updated.");
+      setSelectedPolicy((curr) =>
+        curr?.id === selectedPolicy.id ? { ...curr, ...body.data } : curr,
+      );
+      setEditingRules(false);
+      void loadPoliciesRef.current?.(false, true);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not update policy rules.");
+    } finally {
+      setSavingRules(false);
     }
   };
 
@@ -2252,6 +2305,157 @@ export default function OrgKnowledgePage({
                         </div>
                       ) : null}
 
+                      {/* Policy Rules Configuration Card */}
+                      {isAdminView && canConfigure ? (
+                        <div className="ep-detail-card">
+                          <div className="ep-detail-card-head">
+                            <div className="ep-icon-box is-blue">
+                              <Shield size={20} />
+                            </div>
+                            <div>
+                              <h3 className="ep-detail-card-title">Policy rules</h3>
+                              <p className="ep-detail-card-desc">
+                                Configure sign-off requirements, category, and target audience.
+                              </p>
+                            </div>
+                          </div>
+                          {!editingRules ? (
+                            <div
+                              style={{
+                                marginTop: "1rem",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "0.5rem",
+                              }}
+                            >
+                              <p>
+                                <strong>Category:</strong>{" "}
+                                {selectedPolicy.category || "Company Policies"}
+                              </p>
+                              <p>
+                                <strong>Mandatory sign-off:</strong>{" "}
+                                {selectedPolicy.currentVersion?.requiresAcknowledgement
+                                  ? "Required"
+                                  : "Optional / Not required"}
+                              </p>
+                              <p>
+                                <strong>Target audience:</strong>{" "}
+                                {selectedPolicy.targets?.length
+                                  ? selectedPolicy.targets
+                                      .map((t) =>
+                                        t.targetType === "organization"
+                                          ? "Entity-wide"
+                                          : `${t.targetType}: ${
+                                              options?.departments?.find(
+                                                (d) => d.id === t.targetValue,
+                                              )?.name || t.targetValue
+                                            }`,
+                                      )
+                                      .join(", ")
+                                  : "Entity-wide"}
+                              </p>
+                              <div style={{ marginTop: "0.5rem" }}>
+                                <button
+                                  type="button"
+                                  className="ep-btn-secondary"
+                                  onClick={() => {
+                                    void loadOptions();
+                                    setEditingRules(true);
+                                  }}
+                                >
+                                  <span>Edit policy rules</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <form
+                              style={{
+                                marginTop: "1rem",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "0.75rem",
+                              }}
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void savePolicyRules();
+                              }}
+                            >
+                              <label className="ep-label">
+                                Category
+                                <input
+                                  type="text"
+                                  className="ep-input"
+                                  value={ruleCategory}
+                                  onChange={(e) => setRuleCategory(e.target.value)}
+                                  placeholder="e.g. HR, Security, Operations"
+                                />
+                              </label>
+                              <label
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "0.5rem",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={ruleRequiresAck}
+                                  onChange={(e) => setRuleRequiresAck(e.target.checked)}
+                                />
+                                <span>Mandatory sign-off (requires employee acknowledgement)</span>
+                              </label>
+                              <label className="ep-label">
+                                Target audience
+                                <select
+                                  className="ep-input"
+                                  value={ruleTargetType}
+                                  onChange={(e) => setRuleTargetType(e.target.value as TargetType)}
+                                >
+                                  <option value="organization">Entity-wide</option>
+                                  <option value="department">Department</option>
+                                </select>
+                              </label>
+                              {ruleTargetType === "department" ? (
+                                <label className="ep-label">
+                                  Department
+                                  <select
+                                    className="ep-input"
+                                    value={ruleTargetValue}
+                                    onChange={(e) => setRuleTargetValue(e.target.value)}
+                                    required
+                                  >
+                                    <option value="">Select department</option>
+                                    {(options?.departments ?? []).map((d) => (
+                                      <option key={d.id} value={d.id}>
+                                        {d.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              ) : null}
+                              <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
+                                <button
+                                  type="submit"
+                                  className="ep-btn-primary"
+                                  disabled={savingRules}
+                                >
+                                  <span>{savingRules ? "Saving…" : "Save rules"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ep-btn-secondary"
+                                  disabled={savingRules}
+                                  onClick={() => setEditingRules(false)}
+                                >
+                                  <span>Cancel</span>
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      ) : null}
+
                       {/* Admin Controls Card */}
                       {isAdminView &&
                       ((selectedPolicy.inheritanceMode === "org_default" &&
@@ -2319,7 +2523,7 @@ export default function OrgKnowledgePage({
 
                       {/* New Version Form Section */}
                       {isAdminView &&
-                      (canUpload || canConfigure) &&
+                      canUpload &&
                       !isPureDraft(selectedPolicy) &&
                       lifecycleStatus(selectedPolicy) !== "archived" ? (
                         <div className="ep-new-version-section">
