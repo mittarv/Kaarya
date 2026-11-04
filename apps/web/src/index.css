@@ -724,7 +724,7 @@ label em {
   color: var(--muted);
 }
 
-input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 select,
 textarea {
   width: 100%;
@@ -8358,7 +8358,8 @@ html[data-theme="dark"] .settings-fold-subtitle {
   min-width: 0;
 }
 
-.profile-settings-form input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+.profile-settings-form
+  input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .profile-settings-form select,
 .profile-settings-form textarea,
 .profile-settings-form .custom-select-trigger {
@@ -21380,7 +21381,7 @@ button.doc-table-open:focus-visible {
 
 .profile-page
   .profile-personal-form.is-editing
-  input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+  input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .profile-page .profile-personal-form.is-editing select,
 .profile-page .profile-personal-form.is-editing textarea,
 .profile-page .profile-personal-form.is-editing .custom-select-trigger {
@@ -22004,7 +22005,7 @@ html[data-theme="dark"]
 html[data-theme="dark"]
   .profile-page
   .profile-personal-form.is-editing
-  input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+  input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 html[data-theme="dark"] .profile-page .profile-personal-form.is-editing select,
 html[data-theme="dark"] .profile-page .profile-personal-form.is-editing textarea,
 html[data-theme="dark"] .profile-page .profile-personal-form.is-editing .custom-select-trigger {
@@ -30294,7 +30295,7 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   padding: 0;
 }
 
-.la-search input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+.la-search input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .la-filterbar .la-select select {
   width: 100%;
   min-width: 0;
@@ -61128,4 +61129,112 @@ fieldset.rr-ballot-list {
 .att-upload-history-wrap::-webkit-scrollbar-thumb:hover,
 .att-upload-preview-wrap::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
+}
+
+/* Attendance Upload & Conflict Choice Cards */
+.att-choice-card {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.45rem !important;
+  padding: 0.95rem 1.1rem !important;
+  border: 1.5px solid var(--line, #e2e8f0) !important;
+  border-radius: 0.75rem !important;
+  background: var(--surface, #ffffff) !important;
+  cursor: pointer;
+  position: relative;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
+  box-sizing: border-box;
+  font-weight: 400 !important;
+  text-align: left;
+}
+
+.att-choice-card:hover:not(.is-disabled) {
+  border-color: var(--primary, #2a3878) !important;
+  background: color-mix(in srgb, var(--primary, #2a3878) 3%, var(--surface, #ffffff)) !important;
+}
+
+.att-choice-card.is-selected {
+  border-color: var(--primary, #2a3878) !important;
+  background: color-mix(in srgb, var(--primary, #2a3878) 6%, var(--surface, #ffffff)) !important;
+  box-shadow: 0 0 0 1px var(--primary, #2a3878);
+}
+
+.att-choice-card.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.att-choice-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.att-choice-radio-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+}
+
+.att-choice-radio-circle {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-width: 1.15rem;
+  min-height: 1.15rem;
+  border-radius: 50%;
+  border: 2px solid var(--line, #cbd5e1);
+  background: var(--surface, #ffffff);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease;
+  box-sizing: border-box;
+}
+
+.att-choice-card:hover:not(.is-disabled) .att-choice-radio-circle {
+  border-color: var(--primary, #2a3878);
+}
+
+.att-choice-card.is-selected .att-choice-radio-circle {
+  border-color: var(--primary, #2a3878);
+}
+
+.att-choice-radio-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--primary, #2a3878);
+}
+
+.att-choice-card-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text, #0f172a);
+  line-height: 1.25;
+}
+
+.att-choice-card-desc {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--muted, #64748b);
+  padding-left: 1.8rem;
+  margin: 0;
+}
+
+html[data-theme="dark"] .att-choice-card {
+  border-color: var(--line, #334155) !important;
+  background: var(--surface, #1e293b) !important;
+}
+
+html[data-theme="dark"] .att-choice-card.is-selected {
+  border-color: var(--primary, #3b82f6) !important;
+  background: color-mix(in srgb, var(--primary, #3b82f6) 12%, var(--surface, #1e293b)) !important;
+  box-shadow: 0 0 0 1px var(--primary, #3b82f6);
 }
