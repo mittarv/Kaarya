@@ -959,9 +959,17 @@ export default function UploadAttendanceModal({
                     }}
                   >
                     <table
-                      style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}
+                      style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.825rem" }}
                     >
-                      <thead>
+                      <thead
+                        style={{
+                          position: "sticky",
+                          top: 0,
+                          background: "var(--surface)",
+                          zIndex: 2,
+                          boxShadow: "0 1px 0 var(--border)",
+                        }}
+                      >
                         <tr
                           style={{
                             background: "var(--surface-subtle, rgba(0,0,0,0.02))",
@@ -969,23 +977,106 @@ export default function UploadAttendanceModal({
                             textAlign: "left",
                           }}
                         >
-                          <th style={{ padding: "0.5rem 0.75rem" }}>#</th>
-                          <th style={{ padding: "0.5rem 0.75rem" }}>Employee ID</th>
-                          <th style={{ padding: "0.5rem 0.75rem" }}>Name</th>
-                          <th style={{ padding: "0.5rem 0.75rem" }}>Date</th>
+                          <th
+                            style={{
+                              padding: "0.65rem 0.85rem",
+                              width: "3.5rem",
+                              whiteSpace: "nowrap",
+                              color: "var(--muted)",
+                              fontWeight: 600,
+                            }}
+                          >
+                            #
+                          </th>
+                          <th
+                            style={{
+                              padding: "0.65rem 0.85rem",
+                              whiteSpace: "nowrap",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Employee ID
+                          </th>
+                          <th
+                            style={{
+                              padding: "0.65rem 0.85rem",
+                              whiteSpace: "nowrap",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Name
+                          </th>
+                          <th
+                            style={{
+                              padding: "0.65rem 0.85rem",
+                              whiteSpace: "nowrap",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Date
+                          </th>
                           {validationResult.format === "raw_punch" ? (
                             <>
-                              <th style={{ padding: "0.5rem 0.75rem" }}>Punch Time</th>
-                              <th style={{ padding: "0.5rem 0.75rem" }}>Direction</th>
+                              <th
+                                style={{
+                                  padding: "0.65rem 0.85rem",
+                                  whiteSpace: "nowrap",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Punch Time
+                              </th>
+                              <th
+                                style={{
+                                  padding: "0.65rem 0.85rem",
+                                  whiteSpace: "nowrap",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Direction
+                              </th>
                             </>
                           ) : (
                             <>
-                              <th style={{ padding: "0.5rem 0.75rem" }}>Check In</th>
-                              <th style={{ padding: "0.5rem 0.75rem" }}>Check Out</th>
+                              <th
+                                style={{
+                                  padding: "0.65rem 0.85rem",
+                                  whiteSpace: "nowrap",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Check In
+                              </th>
+                              <th
+                                style={{
+                                  padding: "0.65rem 0.85rem",
+                                  whiteSpace: "nowrap",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Check Out
+                              </th>
                             </>
                           )}
-                          <th style={{ padding: "0.5rem 0.75rem" }}>Status</th>
-                          <th style={{ padding: "0.5rem 0.75rem" }}>Details</th>
+                          <th
+                            style={{
+                              padding: "0.65rem 0.85rem",
+                              width: "6.5rem",
+                              whiteSpace: "nowrap",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Status
+                          </th>
+                          <th
+                            style={{
+                              padding: "0.65rem 0.85rem",
+                              minWidth: "15rem",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Details
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -994,7 +1085,7 @@ export default function UploadAttendanceModal({
                             <td
                               colSpan={7}
                               style={{
-                                padding: "1.5rem",
+                                padding: "2.5rem 1rem",
                                 textAlign: "center",
                                 color: "var(--muted)",
                               }}
@@ -1019,44 +1110,105 @@ export default function UploadAttendanceModal({
                                       : row.status === "warning"
                                         ? "rgba(245, 158, 11, 0.04)"
                                         : "transparent",
+                                  transition: "background 0.12s ease",
                                 }}
                               >
-                                <td style={{ padding: "0.4rem 0.75rem", color: "var(--muted)" }}>
+                                <td
+                                  style={{
+                                    padding: "0.6rem 0.85rem",
+                                    color: "var(--muted)",
+                                    whiteSpace: "nowrap",
+                                    verticalAlign: "middle",
+                                  }}
+                                >
                                   {row.rowNumber}
                                 </td>
-                                <td style={{ padding: "0.4rem 0.75rem", fontWeight: 600 }}>
+                                <td
+                                  style={{
+                                    padding: "0.6rem 0.85rem",
+                                    fontWeight: 600,
+                                    whiteSpace: "nowrap",
+                                    verticalAlign: "middle",
+                                  }}
+                                >
                                   {row.employeeNumber || "—"}
                                 </td>
-                                <td style={{ padding: "0.4rem 0.75rem" }}>
+                                <td
+                                  style={{
+                                    padding: "0.6rem 0.85rem",
+                                    fontWeight: 500,
+                                    whiteSpace: "nowrap",
+                                    verticalAlign: "middle",
+                                  }}
+                                >
                                   {row.employeeName || "—"}
                                 </td>
-                                <td style={{ padding: "0.4rem 0.75rem" }}>{row.workDate || "—"}</td>
+                                <td
+                                  style={{
+                                    padding: "0.6rem 0.85rem",
+                                    whiteSpace: "nowrap",
+                                    verticalAlign: "middle",
+                                  }}
+                                >
+                                  {row.workDate || "—"}
+                                </td>
                                 {validationResult.format === "raw_punch" ? (
                                   <>
-                                    <td style={{ padding: "0.4rem 0.75rem" }}>
+                                    <td
+                                      style={{
+                                        padding: "0.6rem 0.85rem",
+                                        whiteSpace: "nowrap",
+                                        verticalAlign: "middle",
+                                      }}
+                                    >
                                       {punch.punchTime || "—"}
                                     </td>
-                                    <td style={{ padding: "0.4rem 0.75rem" }}>
+                                    <td
+                                      style={{
+                                        padding: "0.6rem 0.85rem",
+                                        whiteSpace: "nowrap",
+                                        verticalAlign: "middle",
+                                      }}
+                                    >
                                       {punch.direction ? punch.direction.toUpperCase() : "AUTO"}
                                     </td>
                                   </>
                                 ) : (
                                   <>
-                                    <td style={{ padding: "0.4rem 0.75rem" }}>
+                                    <td
+                                      style={{
+                                        padding: "0.6rem 0.85rem",
+                                        whiteSpace: "nowrap",
+                                        verticalAlign: "middle",
+                                      }}
+                                    >
                                       {row.checkIn || "—"}
                                     </td>
-                                    <td style={{ padding: "0.4rem 0.75rem" }}>
+                                    <td
+                                      style={{
+                                        padding: "0.6rem 0.85rem",
+                                        whiteSpace: "nowrap",
+                                        verticalAlign: "middle",
+                                      }}
+                                    >
                                       {row.checkOut || "—"}
                                     </td>
                                   </>
                                 )}
-                                <td style={{ padding: "0.4rem 0.75rem" }}>
+                                <td
+                                  style={{
+                                    padding: "0.6rem 0.85rem",
+                                    whiteSpace: "nowrap",
+                                    verticalAlign: "middle",
+                                  }}
+                                >
                                   <span
                                     style={{
-                                      padding: "0.15rem 0.45rem",
-                                      borderRadius: "0.25rem",
-                                      fontSize: "0.7rem",
-                                      fontWeight: 600,
+                                      padding: "0.2rem 0.5rem",
+                                      borderRadius: "4px",
+                                      fontSize: "0.72rem",
+                                      fontWeight: 650,
+                                      letterSpacing: "0.02em",
                                       background:
                                         row.status === "valid"
                                           ? "rgba(34, 197, 94, 0.15)"
@@ -1076,27 +1228,31 @@ export default function UploadAttendanceModal({
                                 </td>
                                 <td
                                   style={{
-                                    padding: "0.4rem 0.75rem",
-                                    maxWidth: "18rem",
+                                    padding: "0.6rem 0.85rem",
+                                    minWidth: "15rem",
+                                    verticalAlign: "middle",
                                     color: row.messages.length ? "inherit" : "var(--muted)",
                                   }}
                                 >
-                                  {row.messages.length
-                                    ? row.messages.map((m, idx) => (
-                                        <div
-                                          key={idx}
-                                          style={{
-                                            color:
-                                              m.type === "error"
-                                                ? "var(--danger, #ef4444)"
-                                                : "var(--amber, #f59e0b)",
-                                            fontSize: "0.75rem",
-                                          }}
-                                        >
-                                          • {m.message}
-                                        </div>
-                                      ))
-                                    : "Valid"}
+                                  {row.messages.length ? (
+                                    row.messages.map((m, idx) => (
+                                      <div
+                                        key={idx}
+                                        style={{
+                                          color:
+                                            m.type === "error"
+                                              ? "var(--danger, #ef4444)"
+                                              : "var(--amber, #f59e0b)",
+                                          fontSize: "0.75rem",
+                                          lineHeight: 1.45,
+                                        }}
+                                      >
+                                        • {m.message}
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <span style={{ color: "#16a34a", fontWeight: 500 }}>Valid</span>
+                                  )}
                                 </td>
                               </tr>
                             );

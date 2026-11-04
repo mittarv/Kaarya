@@ -51265,6 +51265,7 @@ button.lt-cal-cell:focus-visible {
   flex-direction: column;
   gap: 0.85rem;
   min-width: 0;
+  min-height: 0;
 }
 
 .lt-card {
@@ -51987,8 +51988,7 @@ button.lt-cal-cell:focus-visible {
     padding: 1rem;
   }
 
-  .lt-cal-stack,
-  .lt-balance-card {
+  .lt-cal-stack {
     min-height: 22rem;
   }
 
