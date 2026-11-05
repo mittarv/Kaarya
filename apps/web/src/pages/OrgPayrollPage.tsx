@@ -658,7 +658,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
     <FormModal
       open={customRangeOpen}
       title="Bulk download payslips"
-      description="Download all finalized and published payslips across multiple payroll runs as a single ZIP file. Maximum 1,000 payslips per download."
+      description="Download all finalized and published payslips across multiple payroll runs as a single ZIP file."
       submitLabel={downloading === "range_bulk" ? "Downloading…" : "Download ZIP"}
       busy={downloading === "range_bulk"}
       onClose={() => setCustomRangeOpen(false)}
@@ -678,7 +678,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
             type="month"
             value={customRangeFrom}
             onChange={(e) => setCustomRangeFrom(e.target.value)}
-            required
           />
         </label>
         <label className="payrun-field">
@@ -687,7 +686,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
             type="month"
             value={customRangeTo}
             onChange={(e) => setCustomRangeTo(e.target.value)}
-            required
           />
         </label>
       </div>
@@ -1441,7 +1439,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
               : `Download ZIP (${eligibleSlips.length})`
             : "No eligible payslips"
         }
-        confirmDisabled={eligibleSlips.length === 0 || eligibleSlips.length > 1000}
+        confirmDisabled={eligibleSlips.length === 0}
         busy={downloading === "run_bulk"}
         onClose={() => setBulkDownloadOpen(false)}
         onConfirm={downloadRunPayslips}
@@ -1458,12 +1456,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 {eligibleSlips.length === 1 ? "" : "s"} will be downloaded as a ZIP file.
               </p>
             )}
-            {eligibleSlips.length > 1000 ? (
-              <p style={{ color: "var(--danger, #ef4444)", marginTop: 8 }}>
-                Maximum 1,000 payslips per bulk download. Please filter by department to narrow down
-                your selection.
-              </p>
-            ) : null}
             {draftSlipsCount > 0 ? (
               <p
                 className="payrun-hint"

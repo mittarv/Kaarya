@@ -158,5 +158,50 @@ describe("payslip-bulk-download", () => {
       expect(totalBuffer[0]).toBe(0x50);
       expect(totalBuffer[1]).toBe(0x4b);
     });
+
+    it("streams a valid zip archive in batches using fetchBatch", async () => {
+      const headers: Record<string, string> = {};
+      const chunks: Buffer[] = [];
+      const passThrough = new PassThrough();
+
+      passThrough.on("data", (chunk: Buffer) => {
+        chunks.push(chunk);
+      });
+
+      const fakeRes = Object.assign(passThrough, {
+        setHeader: (name: string, value: string) => {
+          headers[name] = value;
+        },
+        status: () => fakeRes,
+        json: () => fakeRes,
+        headersSent: false,
+      }) as unknown as Response;
+
+      const slip1 = makeFakePayslip({
+        employee: {
+          name: "Batch Person 1",
+          employeeNumber: "EMP-101",
+        },
+      });
+      const slip2 = makeFakePayslip({
+        employee: {
+          name: "Batch Person 2",
+          employeeNumber: "EMP-102",
+        },
+      });
+
+      const all = [slip1, slip2];
+      await streamPayslipsZip({
+        res: fakeRes,
+        zipFileName: "batch_payslips.zip",
+        fetchBatch: async (skip, take) => all.slice(skip, skip + take),
+      });
+
+      expect(headers["Content-Type"]).toBe("application/zip");
+      const totalBuffer = Buffer.concat(chunks);
+      expect(totalBuffer.length).toBeGreaterThan(100);
+      expect(totalBuffer[0]).toBe(0x50);
+      expect(totalBuffer[1]).toBe(0x4b);
+    });
   });
 });

@@ -58,6 +58,7 @@ export const loadPayslipDetails = async (
     platformEntityAccess?: boolean;
   },
   options?: {
+    skip?: number;
     take?: number;
     orderBy?: Prisma.PayslipOrderByWithRelationInput[];
   },
@@ -65,6 +66,7 @@ export const loadPayslipDetails = async (
   const result = await prisma.payslip.findMany({
     where: { ...where, entityId: viewer.organizationId },
     include: detailInclude,
+    skip: options?.skip,
     take: options?.take,
     orderBy: options?.orderBy ?? [
       { run: { periodYear: "desc" } },
