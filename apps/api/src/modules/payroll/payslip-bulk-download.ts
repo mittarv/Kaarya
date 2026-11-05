@@ -40,9 +40,10 @@ export const buildPayslipPdfFileName = (slip: PayslipDetail, usedNames: Set<stri
 export const streamPayslipsZip = async (args: {
   res: Response;
   zipFileName: string;
-  slips: PayslipDetail[];
+  slips?: PayslipDetail[];
+  fetchBatch?: (skip: number, batchSize: number) => Promise<PayslipDetail[]>;
 }): Promise<void> => {
-  const { res, zipFileName, slips } = args;
+  const { res, zipFileName, slips, fetchBatch } = args;
 
   res.setHeader("Content-Type", "application/zip");
   res.setHeader("Content-Disposition", `attachment; filename="${fileSafe(zipFileName)}"`);
@@ -64,10 +65,26 @@ export const streamPayslipsZip = async (args: {
 
   const usedNames = new Set<string>();
 
-  for (const slip of slips) {
-    const pdfBuffer = await renderPayslipPdf(slip);
-    const entryName = buildPayslipPdfFileName(slip, usedNames);
-    archive.append(pdfBuffer, { name: entryName });
+  if (fetchBatch) {
+    const BATCH_SIZE = 100;
+    let skip = 0;
+    while (true) {
+      const batch = await fetchBatch(skip, BATCH_SIZE);
+      if (!batch || batch.length === 0) break;
+      for (const slip of batch) {
+        const pdfBuffer = await renderPayslipPdf(slip);
+        const entryName = buildPayslipPdfFileName(slip, usedNames);
+        archive.append(pdfBuffer, { name: entryName });
+      }
+      skip += batch.length;
+      if (batch.length < BATCH_SIZE) break;
+    }
+  } else if (slips) {
+    for (const slip of slips) {
+      const pdfBuffer = await renderPayslipPdf(slip);
+      const entryName = buildPayslipPdfFileName(slip, usedNames);
+      archive.append(pdfBuffer, { name: entryName });
+    }
   }
 
   await archive.finalize();
