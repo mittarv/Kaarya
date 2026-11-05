@@ -615,88 +615,91 @@ export default function LeaveRequestModal({
         (canEdit && row.status === "pending") ||
         (canCancel && (row.status === "pending" || row.status === "approved")) ? (
           <footer className="lt-modal-foot">
-            {pendingForMe ? (
-              <div className="lt-decide">
-                <label className="lt-decide-note">
-                  <span>
-                    Note for {firstName} <small>(required to reject)</small>
-                  </span>
-                  <textarea
-                    ref={noteRef}
-                    rows={2}
-                    maxLength={500}
-                    value={note}
-                    placeholder="Optional when approving"
-                    aria-invalid={noteError ? true : undefined}
-                    onChange={(event) => {
-                      setNote(event.target.value);
-                      if (noteError) setNoteError("");
-                    }}
-                  />
-                  {noteError ? <span className="field-error">{noteError}</span> : null}
-                </label>
-                <div className="lt-decide-actions">
-                  <button
-                    type="button"
-                    className="btn-danger-outline"
-                    disabled={Boolean(deciding)}
-                    onClick={() => void decide("reject")}
-                  >
-                    <X size={15} aria-hidden />
-                    {deciding === "reject" ? "Rejecting…" : "Reject"}
-                  </button>
-                  <Button
-                    type="button"
-                    disabled={Boolean(deciding)}
-                    onClick={() => void decide("approve")}
-                  >
-                    <Check size={15} aria-hidden />
-                    {deciding === "approve" ? "Approving…" : "Approve"}
-                  </Button>
+            <div className="lt-modal-foot-content">
+              {pendingForMe ? (
+                <div className="lt-decide">
+                  <label className="lt-decide-note">
+                    <span>
+                      Note for {firstName} <small>(required to reject)</small>
+                    </span>
+                    <textarea
+                      ref={noteRef}
+                      rows={2}
+                      maxLength={500}
+                      value={note}
+                      placeholder="Optional when approving"
+                      aria-invalid={noteError ? true : undefined}
+                      onChange={(event) => {
+                        setNote(event.target.value);
+                        if (noteError) setNoteError("");
+                      }}
+                    />
+                    {noteError ? <span className="field-error">{noteError}</span> : null}
+                  </label>
+                  <div className="lt-decide-actions">
+                    <button
+                      type="button"
+                      className="btn-danger-outline"
+                      disabled={Boolean(deciding)}
+                      onClick={() => void decide("reject")}
+                    >
+                      <X size={15} aria-hidden />
+                      {deciding === "reject" ? "Rejecting…" : "Reject"}
+                    </button>
+                    <Button
+                      type="button"
+                      disabled={Boolean(deciding)}
+                      onClick={() => void decide("approve")}
+                    >
+                      <Check size={15} aria-hidden />
+                      {deciding === "approve" ? "Approving…" : "Approve"}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-            <div
-              style={{
-                display: "flex",
-                gap: "8px",
-                justifyContent: "flex-end",
-                marginTop: pendingForMe ? "12px" : 0,
-              }}
-            >
-              {canEdit && row.status === "pending" ? (
-                <button
-                  type="button"
-                  className="lt-icon-btn"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    width: "auto",
-                    padding: "6px 12px",
-                  }}
-                  onClick={() => {
-                    onClose();
-                    onEdit?.(row);
-                  }}
-                >
-                  <Pencil size={15} aria-hidden />
-                  Edit request
-                </button>
               ) : null}
-              {canCancel && (row.status === "pending" || row.status === "approved") ? (
-                <button
-                  type="button"
-                  className="btn-danger-outline"
-                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-                  onClick={() => {
-                    onClose();
-                    onCancel?.(row);
-                  }}
-                >
-                  <Ban size={15} aria-hidden />
-                  Cancel leave
-                </button>
+              {(canEdit && row.status === "pending") ||
+              (canCancel && (row.status === "pending" || row.status === "approved")) ? (
+                <div className="lt-modal-secondary-actions">
+                  {canEdit && row.status === "pending" ? (
+                    <button
+                      type="button"
+                      className="lt-icon-btn"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        width: "auto",
+                        padding: "6px 14px",
+                      }}
+                      onClick={() => {
+                        onClose();
+                        onEdit?.(row);
+                      }}
+                    >
+                      <Pencil size={15} aria-hidden />
+                      Edit request
+                    </button>
+                  ) : null}
+                  {canCancel && (row.status === "pending" || row.status === "approved") ? (
+                    <button
+                      type="button"
+                      className="btn-danger-outline"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "6px 14px",
+                      }}
+                      onClick={() => {
+                        onClose();
+                        onCancel?.(row);
+                      }}
+                    >
+                      <Ban size={15} aria-hidden />
+                      Cancel leave
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           </footer>
