@@ -210,17 +210,14 @@ function EmployeeLeaveCalendar({
 }
 
 const balanceTotal = (balance: LeaveBalance) => {
-  if (typeof balance.annualAllowance === "number") return balance.annualAllowance;
   const entitlement = Number.parseFloat(balance.entitlement ?? "");
   if (!Number.isNaN(entitlement)) return entitlement;
   const used = Number.parseFloat(balance.used ?? "0");
-  const pending = Number.parseFloat(balance.pending ?? "0");
-  const available = Number.parseFloat(balance.available ?? balance.balance ?? "0");
-  return (
-    (Number.isNaN(used) ? 0 : used) +
-    (Number.isNaN(pending) ? 0 : pending) +
-    (Number.isNaN(available) ? 0 : available)
-  );
+  const left = Number.parseFloat(balance.balance ?? balance.available ?? "0");
+  if (!Number.isNaN(left)) return (Number.isNaN(used) ? 0 : used) + left;
+  if (typeof balance.annualAllowance === "number" && !balance.compOff)
+    return balance.annualAllowance;
+  return 0;
 };
 
 const balanceAmount = (value: string | undefined, fallback?: string) => {
@@ -502,7 +499,8 @@ export default function LeaveRequestModal({
                       {balances.map((balance) => {
                         const unpaid = balance.paid === false && !balance.compOff;
                         const taken = balanceAmount(balance.used);
-                        const left = balanceAmount(balance.available, balance.balance);
+                        const left = balanceAmount(balance.balance, balance.available);
+                        const pending = balanceAmount(balance.pending);
                         return (
                           <tr
                             key={balance.leaveTypeId}
@@ -511,7 +509,21 @@ export default function LeaveRequestModal({
                             <td>{balance.leaveTypeName}</td>
                             <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
                             <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
-                            <td>{unpaid || left === null ? "—" : formatNumber(left)}</td>
+                            <td>
+                              {unpaid || left === null ? (
+                                "—"
+                              ) : (
+                                <span
+                                  title={
+                                    pending && pending > 0
+                                      ? `${formatNumber(left - pending)} available after ${formatNumber(pending)} pending`
+                                      : undefined
+                                  }
+                                >
+                                  {formatNumber(left)}
+                                </span>
+                              )}
+                            </td>
                           </tr>
                         );
                       })}
