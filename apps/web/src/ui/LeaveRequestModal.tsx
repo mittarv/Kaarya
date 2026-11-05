@@ -661,16 +661,8 @@ export default function LeaveRequestModal({
               (canCancel && (row.status === "pending" || row.status === "approved")) ? (
                 <div className="lt-modal-secondary-actions">
                   {canEdit && row.status === "pending" ? (
-                    <button
+                    <Button
                       type="button"
-                      className="lt-icon-btn"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        width: "auto",
-                        padding: "6px 14px",
-                      }}
                       onClick={() => {
                         onClose();
                         onEdit?.(row);
@@ -678,18 +670,12 @@ export default function LeaveRequestModal({
                     >
                       <Pencil size={15} aria-hidden />
                       Edit request
-                    </button>
+                    </Button>
                   ) : null}
                   {canCancel && (row.status === "pending" || row.status === "approved") ? (
                     <button
                       type="button"
                       className="btn-danger-outline"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        padding: "6px 14px",
-                      }}
                       onClick={() => {
                         onClose();
                         onCancel?.(row);

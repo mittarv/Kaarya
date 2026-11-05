@@ -51716,6 +51716,7 @@ button.lt-cal-cell:focus-visible {
   color: var(--text);
   font-size: 0.82rem;
   font-weight: 600;
+  min-width: 0;
 }
 
 .lt-decide-note small {
@@ -51745,14 +51746,73 @@ button.lt-cal-cell:focus-visible {
 
 .lt-decide-actions {
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
   flex-shrink: 0;
-  gap: 0.6rem;
+  gap: 0.75rem;
 }
 
-.lt-decide-actions > * {
+.lt-decide-actions button,
+.lt-decide-actions .btn,
+.lt-modal-secondary-actions button,
+.lt-modal-secondary-actions .btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  justify-content: center;
+  gap: 6px;
+  height: 2.375rem;
+  min-height: 2.375rem;
+  padding: 6px 14px !important;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  border-radius: 8px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  width: auto;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.lt-modal-foot .btn-danger-outline {
+  background: var(--danger-surface, #fff5f5);
+  border: 1px solid var(--danger-line, #fecaca);
+  color: var(--danger, #b91c1c);
+}
+
+.lt-modal-foot .btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger, #ef4444);
+  border-color: var(--danger, #ef4444);
+  color: #ffffff;
+}
+
+.lt-modal-foot .btn.ghost {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  color: var(--text, #1e293b);
+}
+
+.lt-modal-foot .btn.ghost:hover:not(:disabled) {
+  background: var(--surface-hover, #f8fafc);
+  border-color: var(--line, #cbd5e1);
+  color: var(--text, #0f172a);
+}
+
+@media (max-width: 640px) {
+  .lt-decide {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+
+  .lt-decide-actions {
+    justify-content: flex-end;
+  }
+
+  .lt-modal-secondary-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
 }
 
 .lt-nowrap {
