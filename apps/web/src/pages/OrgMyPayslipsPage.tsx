@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, ChevronRight, Download, FileText, RefreshCw, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Calendar,
+  ChevronRight,
+  Download,
+  FileText,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
@@ -34,6 +42,13 @@ export default function OrgMyPayslipsPage() {
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [rangeModalOpen, setRangeModalOpen] = useState(false);
+  const now = new Date();
+  const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const startOfYearStr = `${now.getFullYear()}-01`;
+  const [fromMonth, setFromMonth] = useState(startOfYearStr);
+  const [toMonth, setToMonth] = useState(currentMonthStr);
+  const [rangeDownloading, setRangeDownloading] = useState(false);
   const ticket = useRef(0);
 
   const load = useCallback(
@@ -106,6 +121,48 @@ export default function OrgMyPayslipsPage() {
     }
   };
 
+  const downloadYear = async () => {
+    if (!year || downloading) return;
+    if (data?.payslips.length === 1) {
+      await download(data.payslips[0].id);
+      return;
+    }
+    setDownloading("year");
+    try {
+      await downloadFromApi(
+        `/api/org/me/payslips/bulk-download?year=${year}`,
+        `my_payslips_${year}.zip`,
+      );
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not download payslips.");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const downloadCustomRange = async () => {
+    if (!fromMonth || !toMonth) {
+      showError("Please select both 'From' and 'To' months.");
+      return;
+    }
+    if (fromMonth > toMonth) {
+      showError("'From' month cannot be later than 'To' month.");
+      return;
+    }
+    setRangeDownloading(true);
+    try {
+      await downloadFromApi(
+        `/api/org/me/payslips/bulk-download?from=${fromMonth}&to=${toMonth}`,
+        `my_payslips_${fromMonth}_to_${toMonth}.zip`,
+      );
+      setRangeModalOpen(false);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not download payslips.");
+    } finally {
+      setRangeDownloading(false);
+    }
+  };
+
   if (!data) {
     return loadError ? (
       <div className="payrun-page">
@@ -129,17 +186,40 @@ export default function OrgMyPayslipsPage() {
         <div>
           <h1>My Payslips</h1>
         </div>
-        {data.years.length > 1 ? (
-          <div className="payrun-year">
-            <Select
-              value={year ? String(year) : ""}
-              onChange={(value) => void load(Number(value))}
-              options={data.years.map((value) => ({ value: String(value), label: String(value) }))}
-              aria-label="Year"
-              compact
-            />
-          </div>
-        ) : null}
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          {data.years.length > 1 ? (
+            <div className="payrun-year">
+              <Select
+                value={year ? String(year) : ""}
+                onChange={(value) => void load(Number(value))}
+                options={data.years.map((value) => ({
+                  value: String(value),
+                  label: String(value),
+                }))}
+                aria-label="Year"
+                compact
+              />
+            </div>
+          ) : null}
+          {data.payslips.length > 0 ? (
+            <Button
+              variant="ghost"
+              onClick={() => void downloadYear()}
+              disabled={downloading !== null}
+              title={`Download all payslips for ${year}`}
+            >
+              <Download size={15} aria-hidden />{" "}
+              {downloading === "year" ? "Downloading…" : `Download all (${year})`}
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            onClick={() => setRangeModalOpen(true)}
+            disabled={downloading !== null}
+          >
+            <Calendar size={15} aria-hidden /> Custom range
+          </Button>
+        </div>
       </header>
 
       {data.payslips.length === 0 ? (
@@ -240,6 +320,122 @@ export default function OrgMyPayslipsPage() {
                   <PayslipView slip={slip} />
                 </div>
               </aside>
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {rangeModalOpen
+        ? createPortal(
+            <div className="payrun-drawer-overlay" onClick={() => setRangeModalOpen(false)}>
+              <div
+                className="bulk-onboard-card"
+                style={{
+                  maxWidth: 440,
+                  margin: "auto",
+                  position: "relative",
+                  background: "var(--bg-surface, #ffffff)",
+                  padding: "24px",
+                  borderRadius: "12px",
+                  boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1)",
+                }}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Download payslips for custom range"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 12,
+                  }}
+                >
+                  <h3 style={{ margin: 0, fontSize: "1.1rem" }}>
+                    Download Payslips (Custom Range)
+                  </h3>
+                  <button
+                    type="button"
+                    className="payrun-icon-btn"
+                    onClick={() => setRangeModalOpen(false)}
+                    aria-label="Close"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <p style={{ color: "#64748b", fontSize: "0.875rem", marginBottom: 16 }}>
+                  Select a month range to download all published payslips in that period as a ZIP
+                  file.
+                </p>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: 12,
+                    marginBottom: 20,
+                  }}
+                >
+                  <label
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 6,
+                      fontSize: "0.875rem",
+                      fontWeight: 500,
+                    }}
+                  >
+                    From Month
+                    <input
+                      type="month"
+                      value={fromMonth}
+                      onChange={(e) => setFromMonth(e.target.value)}
+                      style={{
+                        padding: "8px 10px",
+                        borderRadius: 6,
+                        border: "1px solid #cbd5e1",
+                      }}
+                    />
+                  </label>
+                  <label
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 6,
+                      fontSize: "0.875rem",
+                      fontWeight: 500,
+                    }}
+                  >
+                    To Month
+                    <input
+                      type="month"
+                      value={toMonth}
+                      onChange={(e) => setToMonth(e.target.value)}
+                      style={{
+                        padding: "8px 10px",
+                        borderRadius: 6,
+                        border: "1px solid #cbd5e1",
+                      }}
+                    />
+                  </label>
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                  <Button
+                    variant="ghost"
+                    onClick={() => setRangeModalOpen(false)}
+                    disabled={rangeDownloading}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={() => void downloadCustomRange()}
+                    disabled={rangeDownloading || !fromMonth || !toMonth}
+                  >
+                    <Download size={15} aria-hidden />{" "}
+                    {rangeDownloading ? "Downloading…" : "Download ZIP"}
+                  </Button>
+                </div>
+              </div>
             </div>,
             document.body,
           )
