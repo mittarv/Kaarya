@@ -8,6 +8,7 @@ import {
   stashInstanceSession,
   takeSignInNotice,
   verifyLoginOtp,
+  writeStoredOrganizationId,
   type AuthMethodsOrganization,
 } from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
@@ -320,6 +321,7 @@ export default function LoginPage() {
           return;
         }
         setSelectedOrganizationId(nextId);
+        writeStoredOrganizationId(nextId);
         const url = await startGoogleLogin(nextId);
         window.location.href = url;
         return;
@@ -338,6 +340,7 @@ export default function LoginPage() {
     }
     setBusy(true);
     try {
+      writeStoredOrganizationId(organizationId);
       const url = await startGoogleLogin(organizationId);
       window.location.href = url;
     } catch (err) {
