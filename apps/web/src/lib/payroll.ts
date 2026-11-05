@@ -263,14 +263,18 @@ const fileNameFrom = (header: string | null, fallback: string) => {
   return match?.[1] ?? fallback;
 };
 
-/** Download a file from an authenticated API route (PDF payslip, CSV export). */
-export const downloadFromApi = async (path: string, fallbackName: string) => {
-  const headers = new Headers();
+/** Download a file from an authenticated API route (PDF payslip, CSV export, ZIP archive). */
+export const downloadFromApi = async (path: string, fallbackName: string, init?: RequestInit) => {
+  const headers = new Headers(init?.headers);
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const organizationId = readStoredOrganizationId();
   if (organizationId) headers.set("x-organization-id", organizationId);
-  const res = await fetch(path, { headers, cache: "no-store" });
+  const res = await fetch(path, {
+    ...init,
+    headers,
+    cache: "no-store",
+  });
   if (!res.ok) {
     let message = "Could not download the file.";
     try {

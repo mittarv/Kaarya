@@ -13,6 +13,7 @@ import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments from "../ui/OrgNamedDocuments";
+import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -196,7 +197,11 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const hasCustomFields =
     sensitivityPolicies.some((row) => row.custom) ||
     Object.keys(person?.customFields ?? {}).length > 0;
-  const groups = profileNavGroups({ pending, hasCustomFields });
+  const canViewPayslips =
+    !pending &&
+    Boolean(person?.membershipId) &&
+    (permissions.includes("payroll.view") || permissions.includes("payroll.export"));
+  const groups = profileNavGroups({ pending, hasCustomFields, canViewPayslips });
   const visibleIds = groups.flatMap((group) => group.items.map((item) => item.id));
   const activeSection = visibleIds.includes(section) ? section : "job";
 
@@ -723,6 +728,13 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               canDelete={permissions.includes("documents.delete")}
               title="Related Documents"
               hint="Add other documents with a name and a file. Identity, bank, and social security files stay in their own groups."
+            />
+          ) : null}
+          {activeSection === "payslips" && !pending && person.membershipId ? (
+            <OrgEmployeePayslips
+              membershipId={person.membershipId}
+              employeeNumber={person.employeeNumber}
+              employeeName={displayName}
             />
           ) : null}
         </section>

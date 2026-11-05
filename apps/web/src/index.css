@@ -3883,13 +3883,13 @@ html[data-theme="dark"] .progress-done-pill {
 
 /* Required fields retain their marker when their input is wrapped by a
    component such as the password reveal control. */
-label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
+label:not(.checkbox-row):not(.color-field):not(.palette-override):not(.payrun-field):has(
     :is(input, textarea, select)[required]
   ):not(:has(.req, .salary-required-star)) {
   grid-template-columns: max-content minmax(0, 1fr);
 }
 
-label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
+label:not(.checkbox-row):not(.color-field):not(.palette-override):not(.payrun-field):has(
     :is(input, textarea, select)[required]
   ):not(:has(.req, .salary-required-star))::after {
   content: "*";
@@ -3900,7 +3900,7 @@ label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
   line-height: 1.2;
 }
 
-label:not(.checkbox-row):not(.color-field):not(.palette-override):has(
+label:not(.checkbox-row):not(.color-field):not(.palette-override):not(.payrun-field):has(
     :is(input, textarea, select)[required]
   ):not(:has(.req, .salary-required-star))
   > :is(input, textarea, select, .custom-select, .password-field) {

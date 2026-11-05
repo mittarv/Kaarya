@@ -124,6 +124,30 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showExcluded, setShowExcluded] = useState(false);
 
+  const [customRangeOpen, setCustomRangeOpen] = useState(false);
+  const now = new Date();
+  const defaultCurrentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const defaultStartOfYear = `${now.getFullYear()}-01`;
+  const [customRangeFrom, setCustomRangeFrom] = useState(defaultStartOfYear);
+  const [customRangeTo, setCustomRangeTo] = useState(defaultCurrentMonth);
+  const [customRangeDept, setCustomRangeDept] = useState("");
+  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
+
+  const [bulkDownloadOpen, setBulkDownloadOpen] = useState(false);
+  const [bulkDownloadSelection, setBulkDownloadSelection] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (canExport) {
+      api<{ success: true; data: Array<{ id: string; name: string }> }>("/api/org/departments")
+        .then((res) => {
+          if (Array.isArray(res.data)) {
+            setDepartments(res.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [canExport]);
+
   const [slip, setSlip] = useState<PayslipDetail | null>(null);
   const [slipLoadingId, setSlipLoadingId] = useState<string | null>(null);
   const [lopDraft, setLopDraft] = useState("");
@@ -330,6 +354,39 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
   };
 
+  const downloadCustomRange = async () => {
+    if (!customRangeFrom || !customRangeTo) {
+      showError("Please specify both 'From' and 'To' months.");
+      return;
+    }
+    if (customRangeFrom > customRangeTo) {
+      showError("'From' month cannot be later than 'To' month.");
+      return;
+    }
+    setDownloading("range_bulk");
+    try {
+      await downloadFromApi(
+        "/api/org/payroll/runs/bulk-download",
+        `payslips_${customRangeFrom}_to_${customRangeTo}.zip`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: customRangeFrom,
+            to: customRangeTo,
+            departmentId: customRangeDept || undefined,
+          }),
+        },
+      );
+      setCustomRangeOpen(false);
+      showSuccess("Payslips ZIP downloaded.");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not download payslips.");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   async function openSlip(id: string, keepOpen = false) {
     if (!detail) return;
     const ticket = ++slipTicket.current;
@@ -469,7 +526,10 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const selectionActions = canEdit
     ? actionsForSelection(selectedRows.map((row) => row.status))
     : [];
-  const selectableRows = visibleRows.filter((row) => row.status !== "published");
+  const canSelect = canEdit || canExport;
+  const selectableRows = canExport
+    ? visibleRows
+    : visibleRows.filter((row) => row.status !== "published");
   const allVisibleSelected =
     selectableRows.length > 0 && selectableRows.every((row) => selected.has(row.id));
 
@@ -489,6 +549,55 @@ export default function OrgPayrollPage({ permissions }: Props) {
       else next.add(id);
       return next;
     });
+
+  const targetSlips = useMemo(() => {
+    if (!detail) return [];
+    if (bulkDownloadSelection && bulkDownloadSelection.length > 0) {
+      const idSet = new Set(bulkDownloadSelection);
+      return detail.payslips.filter((r) => idSet.has(r.id));
+    }
+    return visibleRows;
+  }, [detail, bulkDownloadSelection, visibleRows]);
+
+  const eligibleSlips = useMemo(
+    () => targetSlips.filter((r) => r.status === "finalized" || r.status === "published"),
+    [targetSlips],
+  );
+  const draftSlipsCount = useMemo(
+    () => targetSlips.filter((r) => r.status === "draft").length,
+    [targetSlips],
+  );
+  const skippedSlipsCount = useMemo(
+    () => targetSlips.filter((r) => r.status === "skipped").length,
+    [targetSlips],
+  );
+
+  const downloadRunPayslips = async () => {
+    if (!detail || eligibleSlips.length === 0 || downloading) return;
+    setDownloading("run_bulk");
+    try {
+      const monthStr = String(detail.month).padStart(2, "0");
+      await downloadFromApi(
+        `/api/org/payroll/runs/${detail.id}/payslips/bulk-download`,
+        `payslips_${detail.year}-${monthStr}.zip`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            payslipIds: eligibleSlips.map((r) => r.id),
+          }),
+        },
+      );
+      setBulkDownloadOpen(false);
+      showSuccess(
+        `Downloaded ${eligibleSlips.length} payslip${eligibleSlips.length === 1 ? "" : "s"}.`,
+      );
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not download payslips.");
+    } finally {
+      setDownloading(null);
+    }
+  };
 
   const askAction = (action: PayslipAction, ids: string[]) => {
     if (ids.length === 0) return;
@@ -545,6 +654,60 @@ export default function OrgPayrollPage({ permissions }: Props) {
     </FormModal>
   );
 
+  const customRangeModal = (
+    <FormModal
+      open={customRangeOpen}
+      title="Bulk download payslips"
+      description="Download all finalized and published payslips across multiple payroll runs as a single ZIP file."
+      submitLabel={downloading === "range_bulk" ? "Downloading…" : "Download ZIP"}
+      busy={downloading === "range_bulk"}
+      onClose={() => setCustomRangeOpen(false)}
+      onSubmit={downloadCustomRange}
+    >
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: "12px",
+          marginBottom: "12px",
+        }}
+      >
+        <label className="payrun-field">
+          <span>From Month</span>
+          <input
+            type="month"
+            value={customRangeFrom}
+            onChange={(e) => setCustomRangeFrom(e.target.value)}
+          />
+        </label>
+        <label className="payrun-field">
+          <span>To Month</span>
+          <input
+            type="month"
+            value={customRangeTo}
+            onChange={(e) => setCustomRangeTo(e.target.value)}
+          />
+        </label>
+      </div>
+      {departments.length > 0 ? (
+        <label className="payrun-field">
+          <span>Department (optional)</span>
+          <Select
+            value={customRangeDept}
+            onChange={setCustomRangeDept}
+            options={[
+              { value: "", label: "All departments" },
+              ...departments.map((d) => ({ value: d.id, label: d.name })),
+            ]}
+            placeholder="All departments"
+            aria-label="Department filter"
+            matchTrigger
+          />
+        </label>
+      ) : null}
+    </FormModal>
+  );
+
   if (!runId) {
     return (
       <div className="payrun-page">
@@ -553,16 +716,27 @@ export default function OrgPayrollPage({ permissions }: Props) {
             <h1>Payroll</h1>
             <p>Run monthly payroll, review each payslip, then publish them to employees.</p>
           </div>
-          {canCreate ? (
-            <Button
-              onClick={() => {
-                setNewRunMonth(monthOptions[0]?.value ?? "");
-                setNewRunOpen(true);
-              }}
-            >
-              <Plus size={16} aria-hidden /> Run payroll
-            </Button>
-          ) : null}
+          <div className="payrun-header-actions">
+            {canExport && runs.length > 0 ? (
+              <Button
+                variant="ghost"
+                onClick={() => setCustomRangeOpen(true)}
+                disabled={downloading !== null}
+              >
+                <Download size={15} aria-hidden /> Bulk download payslips
+              </Button>
+            ) : null}
+            {canCreate ? (
+              <Button
+                onClick={() => {
+                  setNewRunMonth(monthOptions[0]?.value ?? "");
+                  setNewRunOpen(true);
+                }}
+              >
+                <Plus size={16} aria-hidden /> Run payroll
+              </Button>
+            ) : null}
+          </div>
         </header>
 
         {runs.length === 0 ? (
@@ -636,6 +810,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
           </div>
         )}
         {newRunModal}
+        {customRangeModal}
       </div>
     );
   }
@@ -698,6 +873,18 @@ export default function OrgPayrollPage({ permissions }: Props) {
               disabled={downloading === "export"}
             >
               <FileSpreadsheet size={15} aria-hidden /> Export CSV
+            </Button>
+          ) : null}
+          {canExport && detail.payslips.length > 0 ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setBulkDownloadSelection(null);
+                setBulkDownloadOpen(true);
+              }}
+              disabled={downloading === "run_bulk"}
+            >
+              <Download size={15} aria-hidden /> Download payslips
             </Button>
           ) : null}
           {canDelete && counts.published === 0 ? (
@@ -835,8 +1022,22 @@ export default function OrgPayrollPage({ permissions }: Props) {
             </button>
           </span>
           <div>
+            {canExport ? (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setBulkDownloadSelection(selectedRows.map((r) => r.id));
+                  setBulkDownloadOpen(true);
+                }}
+                disabled={downloading === "run_bulk"}
+              >
+                <Download size={15} aria-hidden /> Download payslips ({selectedRows.length})
+              </Button>
+            ) : null}
             {selectionActions.length === 0 ? (
-              <em>No action applies to every selected payslip.</em>
+              canEdit && !canExport ? (
+                <em>No action applies to every selected payslip.</em>
+              ) : null
             ) : (
               selectionActions.map((action) => (
                 <Button
@@ -862,7 +1063,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
         <table className="payrun-table data-table">
           <thead>
             <tr>
-              {canEdit ? (
+              {canSelect ? (
                 <th className="payrun-check">
                   <input
                     type="checkbox"
@@ -886,7 +1087,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
           <tbody>
             {visibleRows.length === 0 ? (
               <tr>
-                <td colSpan={canEdit ? 9 : 8} className="payrun-none">
+                <td colSpan={canSelect ? 9 : 8} className="payrun-none">
                   {detail.payslips.length === 0
                     ? "Nobody has a payslip in this payroll yet."
                     : "No payslips match these filters."}
@@ -902,13 +1103,13 @@ export default function OrgPayrollPage({ permissions }: Props) {
                     className={`is-clickable${selected.has(row.id) ? " is-selected" : ""}`}
                     onClick={() => void openSlip(row.id)}
                   >
-                    {canEdit ? (
+                    {canSelect ? (
                       <td className="payrun-check" onClick={(event) => event.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={selected.has(row.id)}
                           onChange={() => toggleOne(row.id)}
-                          disabled={row.status === "published"}
+                          disabled={!canExport && row.status === "published"}
                           aria-label={`Select ${row.employee.name}`}
                         />
                       </td>
@@ -1226,6 +1427,55 @@ export default function OrgPayrollPage({ permissions }: Props) {
         busy={busy}
         onClose={() => setConfirmDelete(false)}
         onConfirm={deleteRun}
+      />
+
+      <ConfirmDialog
+        open={bulkDownloadOpen}
+        title={`Download payslips for ${detail.label}`}
+        confirmLabel={
+          eligibleSlips.length > 0
+            ? downloading === "run_bulk"
+              ? "Downloading…"
+              : `Download ZIP (${eligibleSlips.length})`
+            : "No eligible payslips"
+        }
+        confirmDisabled={eligibleSlips.length === 0}
+        busy={downloading === "run_bulk"}
+        onClose={() => setBulkDownloadOpen(false)}
+        onConfirm={downloadRunPayslips}
+        description={
+          <div className="payrun-confirm">
+            {eligibleSlips.length === 0 ? (
+              <p className="payrun-muted">
+                There are no finalized or published payslips in this selection. Only finalized and
+                published payslips can be downloaded.
+              </p>
+            ) : (
+              <p>
+                <strong>{eligibleSlips.length}</strong> payslip
+                {eligibleSlips.length === 1 ? "" : "s"} will be downloaded as a ZIP file.
+              </p>
+            )}
+            {draftSlipsCount > 0 ? (
+              <p
+                className="payrun-hint"
+                style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 6 }}
+              >
+                <AlertTriangle size={14} aria-hidden /> {draftSlipsCount} draft payslip
+                {draftSlipsCount === 1 ? " is" : "s are"} excluded (draft payslips are not final).
+              </p>
+            ) : null}
+            {skippedSlipsCount > 0 ? (
+              <p
+                className="payrun-hint"
+                style={{ marginTop: 4, display: "flex", alignItems: "center", gap: 6 }}
+              >
+                <Info size={14} aria-hidden /> {skippedSlipsCount} skipped payslip
+                {skippedSlipsCount === 1 ? " is" : "s are"} excluded (skipped payslips have no pay).
+              </p>
+            ) : null}
+          </div>
+        }
       />
       {newRunModal}
     </div>

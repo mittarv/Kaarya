@@ -9,9 +9,10 @@ const { tx, db } = vi.hoisted(() => {
     payslip: { findMany: vi.fn(), findFirst: vi.fn() },
   };
   const db = {
-    payrollRun: { findFirst: vi.fn() },
-    organization: { findUniqueOrThrow: vi.fn() },
-    payslip: { findFirst: vi.fn(), findMany: vi.fn() },
+    payrollRun: { findFirst: vi.fn(), findMany: vi.fn() },
+    organization: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn() },
+    payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    auditLog: { create: vi.fn() },
     $transaction: (work: (client: typeof tx) => unknown) => work(tx),
   };
   return { tx, db };
@@ -97,6 +98,53 @@ describe("employee payslips", () => {
         where: { entityId: "o1", membershipId: "m1", status: "published" },
       }),
     );
+  });
+
+  it("rejects bulk download without year or from/to range", async () => {
+    const res = await call(mePayslipRouter, "get", "/bulk-download", { query: {} });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("rejects invalid date range format", async () => {
+    const res = await call(mePayslipRouter, "get", "/bulk-download", {
+      query: { from: "invalid", to: "2026-10" },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("returns 404 when no published payslips found for period", async () => {
+    db.payslip.findMany.mockResolvedValue([]);
+    const res = await call(mePayslipRouter, "get", "/bulk-download", {
+      query: { year: "2026" },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("payroll bulk download", () => {
+  it("rejects custom range bulk download when from is after to", async () => {
+    const res = await call(payrollRunRouter, "post", "/bulk-download", {
+      body: { from: "2026-10", to: "2026-05" },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("returns 404 when no payroll runs found in date range", async () => {
+    db.payrollRun.findMany.mockResolvedValue([]);
+    const res = await call(payrollRunRouter, "post", "/bulk-download", {
+      body: { from: "2026-01", to: "2026-06" },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("rejects run bulk download when no finalized or published payslips match", async () => {
+    db.payrollRun.findFirst.mockResolvedValue({ id: "run-1", entityId: "o1" });
+    db.payslip.count.mockResolvedValue(0);
+    const res = await call(payrollRunRouter, "post", "/:id/payslips/bulk-download", {
+      params: { id: "run-1" },
+      body: {},
+    });
+    expect(res.statusCode).toBe(400);
   });
 });
 
