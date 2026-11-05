@@ -97,6 +97,38 @@ describe("Attendance Upload Date & Time Parsing", () => {
 
     const res2 = parseAttendanceDate("15/05/2026");
     expect(res2).toEqual({ dateIso: "2026-05-15", valid: true });
+
+    // Ambiguous days (day <= 12) must be parsed strictly as DD-MM-YYYY, not MM-DD-YYYY
+    const res3 = parseAttendanceDate("03-11-2026");
+    expect(res3).toEqual({ dateIso: "2026-11-03", valid: true });
+
+    const res4 = parseAttendanceDate("3-11-2026");
+    expect(res4).toEqual({ dateIso: "2026-11-03", valid: true });
+
+    const res5 = parseAttendanceDate("03/11/2026");
+    expect(res5).toEqual({ dateIso: "2026-11-03", valid: true });
+
+    const res6 = parseAttendanceDate("03.11.2026");
+    expect(res6).toEqual({ dateIso: "2026-11-03", valid: true });
+
+    const res7 = parseAttendanceDate("2026/11/03");
+    expect(res7).toEqual({ dateIso: "2026-11-03", valid: true });
+  });
+
+  it("flags non-existent dates like February 31st as invalid", () => {
+    expect(parseAttendanceDate("31-02-2026")).toEqual({ dateIso: null, valid: false });
+    expect(parseAttendanceDate("2026-02-31")).toEqual({ dateIso: null, valid: false });
+    expect(parseAttendanceDate("32-01-2026")).toEqual({ dateIso: null, valid: false });
+  });
+
+  it("parses CSV with 03-11-2026 using raw: true without US locale date distortion", () => {
+    const csv =
+      "Employee ID,Work Date,Check In,Check Out,Remarks\nRMPDV00,03-11-2026,10:05,13:15,Regular full day\n";
+    const wb = XLSX.read(csv, { type: "string", raw: true });
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]);
+    expect(rows[0]!["Work Date"]).toBe("03-11-2026");
+    const parsed = parseAttendanceDate(rows[0]!["Work Date"]);
+    expect(parsed).toEqual({ dateIso: "2026-11-03", valid: true });
   });
 
   it("parses Excel serial numbers correctly", () => {

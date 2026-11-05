@@ -166,7 +166,13 @@ bulkOnboardRouter.post(
 
     let wb: XLSX.WorkBook;
     try {
-      wb = XLSX.read(file.buffer, { type: "buffer", cellDates: false });
+      const ext = path.extname(file.fileName).toLowerCase();
+      if (ext === ".csv") {
+        const text = file.buffer.toString("utf-8").replace(/^\uFEFF/, "");
+        wb = XLSX.read(text, { type: "string", raw: true });
+      } else {
+        wb = XLSX.read(file.buffer, { type: "buffer", cellDates: false });
+      }
     } catch {
       throw badRequest(
         "Failed to parse the uploaded file. Please ensure it is a valid CSV or Excel file.",

@@ -13,13 +13,12 @@ import type {
   ValidatedPunchRow,
 } from "./attendance-upload.types.js";
 
-const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const DMY_DASH_REGEX = /^(\d{1,2})-(\d{1,2})-(\d{4})$/;
-const DMY_SLASH_REGEX = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+const ISO_DATE_REGEX = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/;
+const DMY_DATE_REGEX = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/;
 
 /**
  * Parses dates into standard YYYY-MM-DD format.
- * Supports ISO, DD-MM-YYYY, DD/MM/YYYY, and Excel serial numbers.
+ * Supports ISO (YYYY-MM-DD, YYYY/MM/DD), DD-MM-YYYY, DD/MM/YYYY, DD.MM.YYYY, and Excel serial numbers.
  */
 export const parseAttendanceDate = (raw: unknown): { dateIso: string | null; valid: boolean } => {
   if (raw === null || raw === undefined || raw === "") {
@@ -41,25 +40,53 @@ export const parseAttendanceDate = (raw: unknown): { dateIso: string | null; val
 
   if (raw instanceof Date) {
     if (!Number.isNaN(raw.getTime())) {
-      return { dateIso: raw.toISOString().slice(0, 10), valid: true };
+      const y = raw.getFullYear();
+      const m = String(raw.getMonth() + 1).padStart(2, "0");
+      const d = String(raw.getDate()).padStart(2, "0");
+      return { dateIso: `${y}-${m}-${d}`, valid: true };
     }
     return { dateIso: null, valid: false };
   }
 
   const str = String(raw).trim();
-  if (ISO_DATE_REGEX.test(str)) {
-    const d = new Date(`${str}T00:00:00.000Z`);
-    return { dateIso: str, valid: !Number.isNaN(d.getTime()) };
+  if (!str) return { dateIso: null, valid: false };
+
+  // Format: YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD
+  const isoMatch = ISO_DATE_REGEX.exec(str);
+  if (isoMatch) {
+    const y = parseInt(isoMatch[1]!, 10);
+    const m = parseInt(isoMatch[2]!, 10);
+    const d = parseInt(isoMatch[3]!, 10);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (
+      !Number.isNaN(dt.getTime()) &&
+      dt.getUTCFullYear() === y &&
+      dt.getUTCMonth() === m - 1 &&
+      dt.getUTCDate() === d
+    ) {
+      const iso = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      return { dateIso: iso, valid: true };
+    }
+    return { dateIso: null, valid: false };
   }
 
-  const dmyMatch = DMY_DASH_REGEX.exec(str) || DMY_SLASH_REGEX.exec(str);
+  // Format: DD-MM-YYYY, DD/MM/YYYY, DD.MM.YYYY
+  const dmyMatch = DMY_DATE_REGEX.exec(str);
   if (dmyMatch) {
-    const day = dmyMatch[1]!.padStart(2, "0");
-    const month = dmyMatch[2]!.padStart(2, "0");
-    const year = dmyMatch[3]!;
-    const iso = `${year}-${month}-${day}`;
-    const d = new Date(`${iso}T00:00:00.000Z`);
-    return { dateIso: iso, valid: !Number.isNaN(d.getTime()) };
+    const d = parseInt(dmyMatch[1]!, 10);
+    const m = parseInt(dmyMatch[2]!, 10);
+    const y = parseInt(dmyMatch[3]!, 10);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (
+      !Number.isNaN(dt.getTime()) &&
+      dt.getUTCFullYear() === y &&
+      dt.getUTCMonth() === m - 1 &&
+      dt.getUTCDate() === d
+    ) {
+      const iso = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      return { dateIso: iso, valid: true };
+    }
+    return { dateIso: null, valid: false };
   }
 
   return { dateIso: null, valid: false };

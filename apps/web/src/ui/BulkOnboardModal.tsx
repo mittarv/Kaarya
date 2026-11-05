@@ -456,28 +456,23 @@ export default function BulkOnboardModal({
                           <tr
                             key={b.id}
                             style={{
-                              borderBottom: isCompleted
-                                ? "2px solid rgba(16, 185, 129, 0.35)"
-                                : "1px solid var(--border)",
-                              background: isCompleted ? "rgba(16, 185, 129, 0.05)" : "transparent",
+                              borderBottom: "1px solid var(--border)",
+                              background: "transparent",
                               transition: "background 0.15s ease",
                             }}
                           >
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
-                                fontWeight: isCompleted ? 600 : 400,
-                                borderLeft: isCompleted
-                                  ? "3px solid rgb(16, 185, 129)"
-                                  : "3px solid transparent",
+                                fontWeight: 400,
                               }}
                             >
                               {new Date(b.createdAt).toLocaleString()}
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                                 fontWeight: 500,
                               }}
@@ -486,7 +481,7 @@ export default function BulkOnboardModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -496,7 +491,7 @@ export default function BulkOnboardModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -505,10 +500,10 @@ export default function BulkOnboardModal({
                                   display: "inline-flex",
                                   alignItems: "center",
                                   gap: "0.3rem",
-                                  padding: isCompleted ? "0.25rem 0.65rem" : "0.2rem 0.5rem",
-                                  borderRadius: "4px",
+                                  padding: "0.2rem 0.55rem",
+                                  borderRadius: "999px",
                                   fontSize: "0.75rem",
-                                  fontWeight: 650,
+                                  fontWeight: 600,
                                   textTransform: "capitalize",
                                   background: isCompleted
                                     ? "rgba(16, 185, 129, 0.15)"
@@ -528,7 +523,7 @@ export default function BulkOnboardModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -543,7 +538,7 @@ export default function BulkOnboardModal({
                             </td>
                             <td
                               style={{
-                                padding: isCompleted ? "1.15rem 1rem" : "0.85rem 1rem",
+                                padding: "0.85rem 1rem",
                                 verticalAlign: "middle",
                               }}
                             >
@@ -832,7 +827,8 @@ export default function BulkOnboardModal({
                 <table
                   style={{
                     width: "100%",
-                    fontSize: "0.825rem",
+                    minWidth: "64rem",
+                    fontSize: "0.85rem",
                     borderCollapse: "collapse",
                     textAlign: "left",
                   }}
@@ -854,7 +850,7 @@ export default function BulkOnboardModal({
                     >
                       <th
                         style={{
-                          padding: "0.65rem 0.85rem",
+                          padding: "0.8rem 1rem",
                           width: "3.5rem",
                           whiteSpace: "nowrap",
                           color: "var(--muted)",
@@ -866,8 +862,8 @@ export default function BulkOnboardModal({
                       </th>
                       <th
                         style={{
-                          padding: "0.65rem 0.85rem",
-                          width: "6.5rem",
+                          padding: "0.8rem 1rem",
+                          width: "7.5rem",
                           whiteSpace: "nowrap",
                           fontWeight: 600,
                           borderBottom: "1px solid var(--border)",
@@ -877,7 +873,8 @@ export default function BulkOnboardModal({
                       </th>
                       <th
                         style={{
-                          padding: "0.65rem 0.85rem",
+                          padding: "0.8rem 1rem",
+                          width: "8.5rem",
                           whiteSpace: "nowrap",
                           fontWeight: 600,
                           borderBottom: "1px solid var(--border)",
@@ -887,7 +884,8 @@ export default function BulkOnboardModal({
                       </th>
                       <th
                         style={{
-                          padding: "0.65rem 0.85rem",
+                          padding: "0.8rem 1rem",
+                          width: "11rem",
                           whiteSpace: "nowrap",
                           fontWeight: 600,
                           borderBottom: "1px solid var(--border)",
@@ -897,7 +895,8 @@ export default function BulkOnboardModal({
                       </th>
                       <th
                         style={{
-                          padding: "0.65rem 0.85rem",
+                          padding: "0.8rem 1rem",
+                          width: "14rem",
                           whiteSpace: "nowrap",
                           fontWeight: 600,
                           borderBottom: "1px solid var(--border)",
@@ -907,7 +906,8 @@ export default function BulkOnboardModal({
                       </th>
                       <th
                         style={{
-                          padding: "0.65rem 0.85rem",
+                          padding: "0.8rem 1rem",
+                          width: "10rem",
                           whiteSpace: "nowrap",
                           fontWeight: 600,
                           borderBottom: "1px solid var(--border)",
@@ -917,7 +917,8 @@ export default function BulkOnboardModal({
                       </th>
                       <th
                         style={{
-                          padding: "0.65rem 0.85rem",
+                          padding: "0.8rem 1rem",
+                          width: "11rem",
                           whiteSpace: "nowrap",
                           fontWeight: 600,
                           borderBottom: "1px solid var(--border)",
@@ -927,8 +928,8 @@ export default function BulkOnboardModal({
                       </th>
                       <th
                         style={{
-                          padding: "0.65rem 0.85rem",
-                          minWidth: "15rem",
+                          padding: "0.8rem 1rem",
+                          minWidth: "16rem",
                           fontWeight: 600,
                           borderBottom: "1px solid var(--border)",
                         }}
@@ -968,7 +969,7 @@ export default function BulkOnboardModal({
                         >
                           <td
                             style={{
-                              padding: "0.65rem 0.85rem",
+                              padding: "0.8rem 1rem",
                               color: "var(--muted)",
                               whiteSpace: "nowrap",
                               verticalAlign: "middle",
@@ -978,7 +979,7 @@ export default function BulkOnboardModal({
                           </td>
                           <td
                             style={{
-                              padding: "0.65rem 0.85rem",
+                              padding: "0.8rem 1rem",
                               whiteSpace: "nowrap",
                               verticalAlign: "middle",
                             }}
@@ -1020,7 +1021,7 @@ export default function BulkOnboardModal({
                           </td>
                           <td
                             style={{
-                              padding: "0.65rem 0.85rem",
+                              padding: "0.8rem 1rem",
                               fontWeight: 600,
                               whiteSpace: "nowrap",
                               verticalAlign: "middle",
@@ -1030,7 +1031,7 @@ export default function BulkOnboardModal({
                           </td>
                           <td
                             style={{
-                              padding: "0.65rem 0.85rem",
+                              padding: "0.8rem 1rem",
                               fontWeight: 500,
                               whiteSpace: "nowrap",
                               verticalAlign: "middle",
@@ -1040,7 +1041,7 @@ export default function BulkOnboardModal({
                           </td>
                           <td
                             style={{
-                              padding: "0.65rem 0.85rem",
+                              padding: "0.8rem 1rem",
                               whiteSpace: "nowrap",
                               verticalAlign: "middle",
                               color: "var(--muted)",
@@ -1050,7 +1051,7 @@ export default function BulkOnboardModal({
                           </td>
                           <td
                             style={{
-                              padding: "0.65rem 0.85rem",
+                              padding: "0.8rem 1rem",
                               whiteSpace: "nowrap",
                               verticalAlign: "middle",
                             }}
@@ -1059,7 +1060,7 @@ export default function BulkOnboardModal({
                           </td>
                           <td
                             style={{
-                              padding: "0.65rem 0.85rem",
+                              padding: "0.8rem 1rem",
                               whiteSpace: "nowrap",
                               verticalAlign: "middle",
                             }}
@@ -1068,9 +1069,9 @@ export default function BulkOnboardModal({
                           </td>
                           <td
                             style={{
-                              padding: "0.65rem 0.85rem",
+                              padding: "0.8rem 1rem",
                               verticalAlign: "middle",
-                              minWidth: "15rem",
+                              minWidth: "16rem",
                             }}
                           >
                             {row.messages.length === 0 ? (
