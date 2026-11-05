@@ -7,11 +7,13 @@ import templateRouter from "./salary-template.routes.js";
 import reimbursementCategoryRouter from "./reimbursement-category.routes.js";
 import reimbursementClaimRouter from "./reimbursement-claim.routes.js";
 import payrollRunRouter from "./payroll-run.routes.js";
+import payrollEmployeeRouter from "./payroll-employee.routes.js";
 
 const router = Router();
 router.use(requireAuth, requireOrgMember, requireModuleEnabled("payroll"));
 
 router.use("/runs", payrollRunRouter);
+router.use("/employees", payrollEmployeeRouter);
 router.use("/salary-components", componentRouter);
 router.use("/salary-templates", templateRouter);
 router.use("/compensations", compensationRouter);

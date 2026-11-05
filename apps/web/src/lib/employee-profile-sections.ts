@@ -11,6 +11,7 @@ export const PROFILE_SECTION_IDS = [
   "identity",
   "bank",
   "documents",
+  "payslips",
   "custom",
 ] as const;
 
@@ -28,6 +29,7 @@ export const PROFILE_SECTIONS: readonly ProfileSection[] = [
   { id: "identity", label: "Identity Details", group: "Information" },
   { id: "bank", label: "Bank and social security details", group: "Additional" },
   { id: "documents", label: "Other Documents", group: "Additional" },
+  { id: "payslips", label: "Payslips", group: "Additional" },
   { id: "custom", label: "Custom fields", group: "Additional" },
 ];
 
@@ -214,7 +216,7 @@ export type ProfileSaveContext = {
   expectedUpdatedAt?: string | null;
 };
 
-export const isSectionEditable = (id: ProfileSectionId) => id !== "documents";
+export const isSectionEditable = (id: ProfileSectionId) => id !== "documents" && id !== "payslips";
 
 export const isWorkEmailEditable = (pending: boolean) => pending;
 
@@ -224,14 +226,23 @@ export const customFieldFormKey = (policyKey: string) =>
 export const customFieldMaskedKey = (formKey: string) =>
   `custom.${formKey.slice("custom:".length)}`;
 
-export const visibleProfileSections = (input: { pending: boolean; hasCustomFields?: boolean }) =>
+export const visibleProfileSections = (input: {
+  pending: boolean;
+  hasCustomFields?: boolean;
+  canViewPayslips?: boolean;
+}) =>
   PROFILE_SECTIONS.filter((section) => {
     if (input.pending) return section.id === "job";
     if (section.id === "custom") return Boolean(input.hasCustomFields);
+    if (section.id === "payslips") return Boolean(input.canViewPayslips);
     return true;
   });
 
-export const profileNavGroups = (input: { pending: boolean; hasCustomFields?: boolean }) => {
+export const profileNavGroups = (input: {
+  pending: boolean;
+  hasCustomFields?: boolean;
+  canViewPayslips?: boolean;
+}) => {
   const groups: Array<{ label: string; items: Array<{ id: ProfileSectionId; label: string }> }> =
     [];
   for (const section of visibleProfileSections(input)) {
