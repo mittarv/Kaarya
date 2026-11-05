@@ -335,8 +335,17 @@ function PendingVerificationsTable({
   );
 }
 
-function ProfileChangeTableSummary({ payload }: { payload: Record<string, unknown> | null }) {
-  const summary = useMemo(() => getProfileChangeSummary(payload), [payload]);
+function ProfileChangeTableSummary({
+  payload,
+  currentProfile,
+}: {
+  payload: Record<string, unknown> | null;
+  currentProfile?: Record<string, unknown> | null;
+}) {
+  const summary = useMemo(
+    () => getProfileChangeSummary(payload, currentProfile),
+    [payload, currentProfile],
+  );
   return (
     <div className="profile-change-chips-container">
       {summary.tags.length > 0 && (
@@ -460,7 +469,10 @@ function PendingProfileChangesTable({
                       <span className="policy-badge is-active">{sectionLabel}</span>
                     </td>
                     <td style={{ maxWidth: "24rem" }}>
-                      <ProfileChangeTableSummary payload={row.payload} />
+                      <ProfileChangeTableSummary
+                        payload={row.payload}
+                        currentProfile={row.currentProfile}
+                      />
                     </td>
                     <td className="la-approval-date">{formatSlashDate(row.createdAt)}</td>
                     <td>

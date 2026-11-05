@@ -27,6 +27,7 @@ import {
   JOINING_DATE_REQUIRED_MESSAGE,
   normalizeEmployeeUpdateBody,
 } from "../../lib/date-only.js";
+import { selfProfileSnapshot } from "../organization/workspace.routes.js";
 import {
   ensureMemberAccessible,
   loadDirectoryViewer,
@@ -1919,7 +1920,8 @@ employeesRouter.get(
         employeeNumber: true,
         department: { select: { name: true } },
         designation: { select: { name: true } },
-        user: { select: { id: true, firstName: true, lastName: true, email: true } },
+        user: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
+        profile: true,
       },
     });
     const byId = new Map(memberships.map((row) => [row.id, row]));
@@ -1930,6 +1932,14 @@ employeesRouter.get(
         const name = member
           ? `${member.user.firstName} ${member.user.lastName}`.trim() || member.user.email
           : "Employee";
+        const currentProfile = member
+          ? selfProfileSnapshot({
+              firstName: member.user.firstName,
+              lastName: member.user.lastName,
+              phone: member.user.phone,
+              profile: member.profile,
+            })
+          : null;
         return {
           id: row.id,
           membershipId: row.membershipId,
@@ -1939,6 +1949,7 @@ employeesRouter.get(
           designationName: member?.designation?.name ?? null,
           section: row.section,
           payload: row.payload,
+          currentProfile,
           status: row.status,
           name,
           email: member?.user.email ?? null,
