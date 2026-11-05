@@ -367,29 +367,13 @@ const handleRangeBulkDownload = async (req: AuthedRequest, res: Response) => {
     return;
   }
 
-  if (totalMatching > 1000) {
-    res.status(400).json({
-      success: false,
-      message: `Selected range contains ${totalMatching} payslips, which exceeds the limit of 1,000. Please narrow your date range or filter by department.`,
-    });
-    return;
-  }
-
-  const slips = await loadPayslipDetails(where, {
-    organizationId: req.organizationId!,
-    self: false,
-    reveal: reveal(req),
-    membershipRole: req.membershipRole,
-    platformEntityAccess: req.platformEntityAccessActive,
-  });
-
   await audit(req, {
     action: "EXPORT",
     entityType: "payroll_run",
     entityId: req.organizationId!,
-    description: `Bulk downloaded ${slips.length} payslips as ZIP for range ${fromStr} to ${toStr}.`,
+    description: `Bulk downloaded ${totalMatching} payslips as ZIP for range ${fromStr} to ${toStr}.`,
     metadata: {
-      count: slips.length,
+      count: totalMatching,
       from: fromStr,
       to: toStr,
     },
@@ -402,10 +386,18 @@ const handleRangeBulkDownload = async (req: AuthedRequest, res: Response) => {
   const entityName = entity?.name || "payroll";
   const zipFileName = `payslips_${fileSafe(entityName)}_${fromStr}_to_${toStr}.zip`;
 
+  const viewer = {
+    organizationId: req.organizationId!,
+    self: false,
+    reveal: reveal(req),
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  };
+
   await streamPayslipsZip({
     res,
     zipFileName,
-    slips,
+    fetchBatch: (skip, take) => loadPayslipDetails(where, viewer, { skip, take }),
   });
 };
 
@@ -650,30 +642,13 @@ const handleRunBulkDownload = async (req: AuthedRequest, res: Response) => {
     return;
   }
 
-  if (totalMatching > 1000) {
-    res.status(400).json({
-      success: false,
-      message:
-        "Maximum 1,000 payslips per bulk download. Please filter by department to narrow down your selection.",
-    });
-    return;
-  }
-
-  const slips = await loadPayslipDetails(where, {
-    organizationId: req.organizationId!,
-    self: false,
-    reveal: reveal(req),
-    membershipRole: req.membershipRole,
-    platformEntityAccess: req.platformEntityAccessActive,
-  });
-
   await audit(req, {
     action: "EXPORT",
     entityType: "payroll_run",
     entityId: run.id,
-    description: `Bulk downloaded ${slips.length} payslips as ZIP for ${periodLabel(run.periodYear, run.periodMonth)}.`,
+    description: `Bulk downloaded ${totalMatching} payslips as ZIP for ${periodLabel(run.periodYear, run.periodMonth)}.`,
     metadata: {
-      count: slips.length,
+      count: totalMatching,
       period: `${run.periodYear}-${run.periodMonth}`,
     },
   });
@@ -686,10 +661,18 @@ const handleRunBulkDownload = async (req: AuthedRequest, res: Response) => {
   const monthStr = String(run.periodMonth).padStart(2, "0");
   const zipFileName = `payslips_${fileSafe(entityName)}_${run.periodYear}-${monthStr}.zip`;
 
+  const viewer = {
+    organizationId: req.organizationId!,
+    self: false,
+    reveal: reveal(req),
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  };
+
   await streamPayslipsZip({
     res,
     zipFileName,
-    slips,
+    fetchBatch: (skip, take) => loadPayslipDetails(where, viewer, { skip, take }),
   });
 };
 
