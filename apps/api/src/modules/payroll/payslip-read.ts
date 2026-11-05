@@ -45,6 +45,56 @@ const detailInclude = {
 } satisfies Prisma.PayslipInclude;
 
 /**
+ * Loads and serializes multiple payslips with their lines, employer header,
+ * tax and bank ids in a single batched query.
+ */
+export const loadPayslipDetails = async (
+  where: Prisma.PayslipWhereInput,
+  viewer: {
+    organizationId: string;
+    self: boolean;
+    reveal: boolean;
+    membershipRole?: string | null;
+    platformEntityAccess?: boolean;
+  },
+  options?: {
+    take?: number;
+    orderBy?: Prisma.PayslipOrderByWithRelationInput[];
+  },
+): Promise<PayslipDetail[]> => {
+  const result = await prisma.payslip.findMany({
+    where: { ...where, entityId: viewer.organizationId },
+    include: detailInclude,
+    take: options?.take,
+    orderBy: options?.orderBy ?? [
+      { run: { periodYear: "desc" } },
+      { run: { periodMonth: "desc" } },
+      { membership: { employeeNumber: "asc" } },
+    ],
+  });
+  const rows = result ?? [];
+  if (rows.length === 0) return [];
+  const plain = seesSensitiveValuesPlain({
+    membershipRole: viewer.membershipRole,
+    platformEntityAccess: viewer.platformEntityAccess,
+  });
+  const reveal = viewer.self || viewer.reveal || plain;
+  const policies = reveal ? [] : await loadFieldPolicies(viewer.organizationId);
+
+  return rows.map((row) => {
+    const frozen = payslipFrozen(row.employee);
+    const detail = serializePayslipDetail(row, {
+      identity: payslipIdentity(frozen?.identity ?? row.membership.profile, {
+        policies,
+        reveal,
+      }),
+      company: frozen?.company ?? payslipCompany(row.entity),
+    });
+    return { ...detail, netPayInWords: amountInWords(detail.netPay, detail.currency) };
+  });
+};
+
+/**
  * One payslip with its lines, the employer header and the employee's tax and bank
  * ids. `self` means the employee is reading their own payslip.
  */
@@ -69,8 +119,6 @@ export const loadPayslipDetail = async (
   });
   const reveal = viewer.self || viewer.reveal || plain;
   const policies = reveal ? [] : await loadFieldPolicies(viewer.organizationId);
-  // Finalized and published payslips read what was frozen then; drafts and older
-  // payslips without a snapshot read the live profile and company.
   const frozen = payslipFrozen(row.employee);
   const detail = serializePayslipDetail(row, {
     identity: payslipIdentity(frozen?.identity ?? row.membership.profile, {
