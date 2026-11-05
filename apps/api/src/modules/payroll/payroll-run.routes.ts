@@ -4,7 +4,7 @@ import { actorDisplayName, logSensitiveRead, writeAuditLog } from "../../lib/aud
 import { seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
 import { HttpError } from "../../lib/http.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { emailFinalPayslips, notifyPayslipsPublished } from "../notifications/events/payroll.js";
@@ -28,7 +28,8 @@ import {
   toCsv,
 } from "./payroll-run.rules.js";
 import { payrollPeriod } from "./payslip-calc.js";
-import { loadPayslipDetail, sendPayslipPdf } from "./payslip-read.js";
+import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
+import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
 import {
   serializePayslipSummary,
   serializeRun,
@@ -59,7 +60,13 @@ const fail = (res: Response, error: unknown) => {
 
 const audit = (
   req: AuthedRequest,
-  input: { action: string; entityType: string; entityId: string; description: string },
+  input: {
+    action: string;
+    entityType: string;
+    entityId: string;
+    description: string;
+    metadata?: Record<string, unknown>;
+  },
 ) =>
   writeAuditLog(prisma, {
     organizationId: req.organizationId!,
@@ -264,6 +271,147 @@ router.post("/", ...create, async (req: AuthedRequest, res) => {
   res.status(201).json({ success: true, data: await runResponse(req, runId) });
 });
 
+/** Custom range bulk download across multiple payroll runs. */
+const handleRangeBulkDownload = async (req: AuthedRequest, res: Response) => {
+  const body = req.body ?? {};
+  const query = req.query ?? {};
+
+  const fromStr =
+    typeof body.from === "string"
+      ? body.from.trim()
+      : typeof query.from === "string"
+        ? query.from.trim()
+        : "";
+  const toStr =
+    typeof body.to === "string"
+      ? body.to.trim()
+      : typeof query.to === "string"
+        ? query.to.trim()
+        : "";
+  if (!fromStr || !toStr) {
+    res.status(400).json({
+      success: false,
+      message: "Please specify both 'from' and 'to' periods (format YYYY-MM).",
+    });
+    return;
+  }
+
+  const fromMatch = /^(\d{4})-(\d{1,2})$/.exec(fromStr);
+  const toMatch = /^(\d{4})-(\d{1,2})$/.exec(toStr);
+  if (!fromMatch || !toMatch) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid period format. Please use YYYY-MM (e.g. 2026-01).",
+    });
+    return;
+  }
+
+  const fromY = Number(fromMatch[1]);
+  const fromM = Number(fromMatch[2]);
+  const toY = Number(toMatch[1]);
+  const toM = Number(toMatch[2]);
+  const fromVal = fromY * 12 + fromM;
+  const toVal = toY * 12 + toM;
+
+  if (fromVal > toVal) {
+    res.status(400).json({
+      success: false,
+      message: "'From' period cannot be later than 'To' period.",
+    });
+    return;
+  }
+
+  const departmentId =
+    typeof body.departmentId === "string" && body.departmentId.trim()
+      ? body.departmentId.trim()
+      : typeof query.departmentId === "string" && query.departmentId.trim()
+        ? query.departmentId.trim()
+        : undefined;
+
+  const candidateRuns = await prisma.payrollRun.findMany({
+    where: { entityId: req.organizationId! },
+    select: { id: true, periodYear: true, periodMonth: true },
+  });
+
+  const matchingRunIds = candidateRuns
+    .filter((r) => {
+      const v = r.periodYear * 12 + r.periodMonth;
+      return v >= fromVal && v <= toVal;
+    })
+    .map((r) => r.id);
+
+  if (matchingRunIds.length === 0) {
+    res.status(404).json({
+      success: false,
+      message: `No payroll runs found between ${fromStr} and ${toStr}.`,
+    });
+    return;
+  }
+
+  const where: Prisma.PayslipWhereInput = {
+    runId: { in: matchingRunIds },
+    entityId: req.organizationId!,
+    status: { in: ["finalized", "published"] },
+  };
+
+  if (departmentId) {
+    where.membership = { departmentId };
+  }
+
+  const totalMatching = await prisma.payslip.count({ where });
+  if (totalMatching === 0) {
+    res.status(400).json({
+      success: false,
+      message: "No finalized or published payslips found in the selected range.",
+    });
+    return;
+  }
+
+  if (totalMatching > 1000) {
+    res.status(400).json({
+      success: false,
+      message: `Selected range contains ${totalMatching} payslips, which exceeds the limit of 1,000. Please narrow your date range or filter by department.`,
+    });
+    return;
+  }
+
+  const slips = await loadPayslipDetails(where, {
+    organizationId: req.organizationId!,
+    self: false,
+    reveal: reveal(req),
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  });
+
+  await audit(req, {
+    action: "EXPORT",
+    entityType: "payroll_run",
+    entityId: req.organizationId!,
+    description: `Bulk downloaded ${slips.length} payslips as ZIP for range ${fromStr} to ${toStr}.`,
+    metadata: {
+      count: slips.length,
+      from: fromStr,
+      to: toStr,
+    },
+  });
+
+  const entity = await prisma.organization.findUnique({
+    where: { id: req.organizationId! },
+    select: { name: true },
+  });
+  const entityName = entity?.name || "payroll";
+  const zipFileName = `payslips_${fileSafe(entityName)}_${fromStr}_to_${toStr}.zip`;
+
+  await streamPayslipsZip({
+    res,
+    zipFileName,
+    slips,
+  });
+};
+
+router.get("/bulk-download", ...exportCsv, handleRangeBulkDownload);
+router.post("/bulk-download", ...exportCsv, handleRangeBulkDownload);
+
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {
   const run = await findRun(req);
   if (!run) {
@@ -451,6 +599,102 @@ router.get("/:id/export", ...exportCsv, async (req: AuthedRequest, res) => {
   );
   res.send(`\uFEFF${csv}\r\n`);
 });
+
+/** Bulk download payslips of a payroll run (all or selected) as a ZIP. */
+const handleRunBulkDownload = async (req: AuthedRequest, res: Response) => {
+  const run = await findRun(req);
+  if (!run) {
+    res.status(404).json({ success: false, message: "Payroll not found." });
+    return;
+  }
+  const body = req.body ?? {};
+  const query = req.query ?? {};
+
+  let payslipIds: string[] = [];
+  if (Array.isArray(body.payslipIds)) {
+    payslipIds = body.payslipIds.map(String).filter(Boolean);
+  } else if (typeof query.payslipIds === "string" && query.payslipIds.trim()) {
+    payslipIds = query.payslipIds
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  const departmentId =
+    typeof body.departmentId === "string" && body.departmentId.trim()
+      ? body.departmentId.trim()
+      : typeof query.departmentId === "string" && query.departmentId.trim()
+        ? query.departmentId.trim()
+        : undefined;
+
+  const where: Prisma.PayslipWhereInput = {
+    runId: run.id,
+    entityId: req.organizationId!,
+    status: { in: ["finalized", "published"] },
+  };
+
+  if (payslipIds.length > 0) {
+    where.id = { in: payslipIds };
+  }
+  if (departmentId) {
+    where.membership = { departmentId };
+  }
+
+  const totalMatching = await prisma.payslip.count({ where });
+  if (totalMatching === 0) {
+    res.status(400).json({
+      success: false,
+      message:
+        "No finalized or published payslips found to download. Draft and skipped payslips cannot be downloaded.",
+    });
+    return;
+  }
+
+  if (totalMatching > 1000) {
+    res.status(400).json({
+      success: false,
+      message:
+        "Maximum 1,000 payslips per bulk download. Please filter by department to narrow down your selection.",
+    });
+    return;
+  }
+
+  const slips = await loadPayslipDetails(where, {
+    organizationId: req.organizationId!,
+    self: false,
+    reveal: reveal(req),
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  });
+
+  await audit(req, {
+    action: "EXPORT",
+    entityType: "payroll_run",
+    entityId: run.id,
+    description: `Bulk downloaded ${slips.length} payslips as ZIP for ${periodLabel(run.periodYear, run.periodMonth)}.`,
+    metadata: {
+      count: slips.length,
+      period: `${run.periodYear}-${run.periodMonth}`,
+    },
+  });
+
+  const entity = await prisma.organization.findUnique({
+    where: { id: req.organizationId! },
+    select: { name: true },
+  });
+  const entityName = entity?.name || "payroll";
+  const monthStr = String(run.periodMonth).padStart(2, "0");
+  const zipFileName = `payslips_${fileSafe(entityName)}_${run.periodYear}-${monthStr}.zip`;
+
+  await streamPayslipsZip({
+    res,
+    zipFileName,
+    slips,
+  });
+};
+
+router.get("/:id/payslips/bulk-download", ...exportCsv, handleRunBulkDownload);
+router.post("/:id/payslips/bulk-download", ...exportCsv, handleRunBulkDownload);
 
 const reveal = (req: AuthedRequest) => (req.permissions ?? []).includes("people.reveal_sensitive");
 
