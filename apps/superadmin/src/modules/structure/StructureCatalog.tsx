@@ -18,6 +18,7 @@ export type StructureRow = {
   sortOrder?: number | null;
   departmentName?: string | null;
   instanceDepartmentId?: string | null;
+  entityCount?: number;
 };
 
 type Field = "code" | "status" | "sortOrder" | "description" | "department";
@@ -44,6 +45,7 @@ type Props = {
   codeRequired?: boolean;
   departments?: DepartmentOption[];
   embedded?: boolean;
+  showEntityCount?: boolean;
 };
 
 const emptyDraft = (): Draft => ({
@@ -84,6 +86,7 @@ export default function StructureCatalog({
   codeRequired = false,
   departments = [],
   embedded = false,
+  showEntityCount = false,
 }: Props) {
   const { setNotice, setError } = usePlatform();
   const [rows, setRows] = useState<StructureRow[]>([]);
@@ -378,6 +381,7 @@ export default function StructureCatalog({
                     <th>{singular}</th>
                     {fields.includes("code") ? <th>Code</th> : null}
                     {fields.includes("department") ? <th>Department</th> : null}
+                    {showEntityCount ? <th>Entities</th> : null}
                     {hasStatus ? <th>Status</th> : null}
                     <th className="is-actions">Actions</th>
                   </tr>
@@ -405,6 +409,7 @@ export default function StructureCatalog({
                         {fields.includes("department") ? (
                           <td>{row.departmentName || "—"}</td>
                         ) : null}
+                        {showEntityCount ? <td>{row.entityCount ?? 0}</td> : null}
                         {hasStatus ? (
                           <td>
                             <span className={`status-pill is-${isActive ? "active" : "inactive"}`}>
