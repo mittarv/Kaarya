@@ -452,7 +452,7 @@ const loadDepartmentTools = async (departmentId: string | null | undefined) => {
   return rows.length ? rows : null;
 };
 
-const selfProfileSnapshot = (input: {
+export const selfProfileSnapshot = (input: {
   firstName: string;
   lastName: string;
   phone: string | null;
@@ -913,10 +913,33 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     membership.roleSlug !== "org_admin" &&
     (section === "personal" || section === "statutory")
   ) {
-    await queueProfileChange(
-      section,
-      JSON.parse(JSON.stringify(sectionUpdate)) as Prisma.InputJsonValue,
-    );
+    const rawUpdate = JSON.parse(JSON.stringify(sectionUpdate)) as Record<string, unknown>;
+    const beforeMap = before as Record<string, unknown>;
+    const onlyChanged: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(rawUpdate)) {
+      const bVal = beforeMap[key];
+      const normB = bVal === undefined || bVal === null ? "" : String(bVal).trim();
+      const normV = value === undefined || value === null ? "" : String(value).trim();
+      if (normB !== normV) {
+        onlyChanged[key] = value;
+      }
+    }
+    if (Object.keys(onlyChanged).length === 0) {
+      res.json({
+        success: true,
+        message: "No profile changes detected.",
+        data: {
+          profileComplete: membership.profileComplete,
+          firstName: membership.user.firstName,
+          lastName: membership.user.lastName,
+          email: membership.user.email,
+          phone: membership.user.phone,
+          avatarUrl: membership.user.avatarUrl ?? null,
+        },
+      });
+      return;
+    }
+    await queueProfileChange(section, onlyChanged as Prisma.InputJsonValue);
     res.json({
       success: true,
       message: "Submitted for admin approval. Your current profile is unchanged.",
@@ -926,10 +949,20 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   }
 
   if (section === "bank" && queueStatutory) {
-    await queueProfileChange(
-      "statutory",
-      JSON.parse(JSON.stringify(statutoryUpdate)) as Prisma.InputJsonValue,
-    );
+    const rawStatUpdate = JSON.parse(JSON.stringify(statutoryUpdate)) as Record<string, unknown>;
+    const beforeMap = before as Record<string, unknown>;
+    const onlyChangedStat: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(rawStatUpdate)) {
+      const bVal = beforeMap[key];
+      const normB = bVal === undefined || bVal === null ? "" : String(bVal).trim();
+      const normV = value === undefined || value === null ? "" : String(value).trim();
+      if (normB !== normV) {
+        onlyChangedStat[key] = value;
+      }
+    }
+    if (Object.keys(onlyChangedStat).length > 0) {
+      await queueProfileChange("statutory", onlyChangedStat as Prisma.InputJsonValue);
+    }
   }
 
   await prisma.$transaction(async (tx) => {
