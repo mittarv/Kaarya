@@ -19,6 +19,7 @@ import * as compOffService from "../leave/comp-off.service.js";
 import * as leaveService from "../leave/leave.service.js";
 import { serializeCompOffRequest } from "../leave/serialize-comp-off.js";
 import { serializeLeaveRequest } from "../leave/serialize-leave.js";
+import { selfProfileSnapshot } from "../organization/workspace.routes.js";
 
 const router = Router();
 router.use(
@@ -145,7 +146,10 @@ router.get(
                 employeeNumber: true,
                 department: { select: { name: true } },
                 designation: { select: { name: true } },
-                user: { select: { id: true, firstName: true, lastName: true, email: true } },
+                user: {
+                  select: { id: true, firstName: true, lastName: true, email: true, phone: true },
+                },
+                profile: true,
               },
             });
             const byId = new Map(memberships.map((row) => [row.id, row]));
@@ -154,6 +158,14 @@ router.get(
               const name = member
                 ? `${member.user.firstName} ${member.user.lastName}`.trim() || member.user.email
                 : "Employee";
+              const currentProfile = member
+                ? selfProfileSnapshot({
+                    firstName: member.user.firstName,
+                    lastName: member.user.lastName,
+                    phone: member.user.phone,
+                    profile: member.profile,
+                  })
+                : null;
               return {
                 id: row.id,
                 membershipId: row.membershipId,
@@ -163,6 +175,7 @@ router.get(
                 designationName: member?.designation?.name ?? null,
                 section: row.section,
                 payload: row.payload,
+                currentProfile,
                 status: row.status,
                 name,
                 email: member?.user.email ?? null,
