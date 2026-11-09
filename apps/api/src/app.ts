@@ -87,7 +87,31 @@ export function createApp(): Express {
   app.use(pinoHttp({ logger }));
   const logoStorage = getLogoStorage();
   if (logoStorage.servesUploadsLocally() && logoStorage.localUploadsRoot) {
-    app.use("/uploads", express.static(logoStorage.localUploadsRoot));
+    app.use(
+      "/uploads",
+      (req, res, next) => {
+        let p = req.path;
+        try {
+          p = decodeURIComponent(req.path);
+        } catch {
+          // malformed uri
+        }
+        const normalized = p.replace(/\\/g, "/");
+        if (
+          normalized.includes("/tax-documents") ||
+          normalized.includes("/employees/") ||
+          normalized.includes("/comp-off/") ||
+          normalized.includes("/reimbursement/") ||
+          normalized.includes("/company-policies/") ||
+          normalized.includes("/handbook-policies/")
+        ) {
+          res.status(404).end();
+          return;
+        }
+        next();
+      },
+      express.static(logoStorage.localUploadsRoot),
+    );
   }
 
   const v1: Router = Router();
