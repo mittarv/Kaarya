@@ -12,7 +12,6 @@ import {
 import {
   countOpenCostCenterAssignments,
   openAssignmentWhere,
-  parseAsOfDate,
   parseStatusFilter,
   resolveOwnerMembership,
   toDateOnly,
@@ -30,6 +29,12 @@ import {
   serializeCostCenter,
   serializeCenterOwner,
 } from "./serialize-centers.js";
+import {
+  getCenterReport,
+  getCenterDrilldown,
+  exportCenterReportToCsv,
+  exportCenterDrilldownToCsv,
+} from "./center-reports.service.js";
 
 const costCenterRouter = Router();
 
@@ -146,39 +151,130 @@ costCenterRouter.get("/options", ...optionsRead, async (req: AuthedRequest, res)
 });
 
 costCenterRouter.get("/reports", ...reportsRead, async (req: AuthedRequest, res) => {
-  const asOfIso = parseAsOfDate(req.query.asOf);
-  const asOf = toDateOnly(asOfIso);
-  const centers = await prisma.costCenter.findMany({
-    where: { organizationId: req.organizationId },
-    orderBy: { name: "asc" },
-  });
-  const assignments = await prisma.membershipCostCenterAssignment.findMany({
-    where: {
-      organizationId: req.organizationId,
-      ...openAssignmentWhere(asOf),
+  const canViewPayroll = Boolean(
+    req.permissions?.includes("payroll.view") ||
+    req.permissions?.includes("payroll.create") ||
+    req.permissions?.includes("payroll.edit"),
+  );
+  const data = await getCenterReport(
+    req.organizationId!,
+    "cost",
+    {
+      period: typeof req.query.period === "string" ? req.query.period : undefined,
+      centerId: typeof req.query.centerId === "string" ? req.query.centerId : undefined,
+      departmentId: typeof req.query.departmentId === "string" ? req.query.departmentId : undefined,
     },
-    select: { costCenterId: true, membershipId: true },
-  });
-  const headcountByCenter = new Map<string, number>();
-  for (const row of assignments) {
-    headcountByCenter.set(row.costCenterId, (headcountByCenter.get(row.costCenterId) ?? 0) + 1);
-  }
-  res.json({
-    success: true,
-    data: {
-      asOf: asOfIso,
-      rows: centers.map((center) => ({
-        costCenterId: center.id,
-        name: center.name,
-        code: center.code,
-        status: center.status,
-        budgetAmount: center.budgetAmount,
-        headcount: headcountByCenter.get(center.id) ?? 0,
-        payrollCost: null,
-      })),
-    },
-  });
+    canViewPayroll,
+  );
+  res.json({ success: true, data });
 });
+
+costCenterRouter.get("/reports/export", ...reportsRead, async (req: AuthedRequest, res) => {
+  const canViewPayroll = Boolean(
+    req.permissions?.includes("payroll.view") ||
+    req.permissions?.includes("payroll.create") ||
+    req.permissions?.includes("payroll.edit"),
+  );
+  const report = await getCenterReport(
+    req.organizationId!,
+    "cost",
+    {
+      period: typeof req.query.period === "string" ? req.query.period : undefined,
+      centerId: typeof req.query.centerId === "string" ? req.query.centerId : undefined,
+      departmentId: typeof req.query.departmentId === "string" ? req.query.departmentId : undefined,
+    },
+    canViewPayroll,
+  );
+  const csv = exportCenterReportToCsv(report, canViewPayroll);
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user),
+    action: "REPORT_EXPORTED",
+    entityType: "organization",
+    entityId: req.organizationId!,
+    description: `Exported Cost Center report for ${report.period}.`,
+    metadata: { period: report.period, type: "cost" },
+  });
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="cost_center_report_${report.period}.csv"`,
+  );
+  res.send(`\uFEFF${csv}\r\n`);
+});
+
+costCenterRouter.get(
+  "/reports/:centerId/drilldown",
+  ...reportsRead,
+  async (req: AuthedRequest, res) => {
+    const canViewPayroll = Boolean(
+      req.permissions?.includes("payroll.view") ||
+      req.permissions?.includes("payroll.create") ||
+      req.permissions?.includes("payroll.edit"),
+    );
+    const data = await getCenterDrilldown(
+      req.organizationId!,
+      "cost",
+      String(req.params.centerId),
+      {
+        period: typeof req.query.period === "string" ? req.query.period : undefined,
+        departmentId:
+          typeof req.query.departmentId === "string" ? req.query.departmentId : undefined,
+      },
+      canViewPayroll,
+    );
+    if (!data) {
+      res.status(404).json({ success: false, message: "Cost center not found." });
+      return;
+    }
+    res.json({ success: true, data });
+  },
+);
+
+costCenterRouter.get(
+  "/reports/:centerId/drilldown/export",
+  ...reportsRead,
+  async (req: AuthedRequest, res) => {
+    const canViewPayroll = Boolean(
+      req.permissions?.includes("payroll.view") ||
+      req.permissions?.includes("payroll.create") ||
+      req.permissions?.includes("payroll.edit"),
+    );
+    const drilldown = await getCenterDrilldown(
+      req.organizationId!,
+      "cost",
+      String(req.params.centerId),
+      {
+        period: typeof req.query.period === "string" ? req.query.period : undefined,
+        departmentId:
+          typeof req.query.departmentId === "string" ? req.query.departmentId : undefined,
+      },
+      canViewPayroll,
+    );
+    if (!drilldown) {
+      res.status(404).json({ success: false, message: "Cost center not found." });
+      return;
+    }
+    const csv = exportCenterDrilldownToCsv(drilldown, canViewPayroll);
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "REPORT_EXPORTED",
+      entityType: "organization",
+      entityId: req.organizationId!,
+      description: `Exported Cost Center drill-down for ${drilldown.center.name} (${drilldown.period}).`,
+      metadata: { period: drilldown.period, type: "cost", centerId: drilldown.center.id },
+    });
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="cost_center_${drilldown.center.code}_drilldown_${drilldown.period}.csv"`,
+    );
+    res.send(`\uFEFF${csv}\r\n`);
+  },
+);
 
 costCenterRouter.post("/", ...manageWrite, async (req: AuthedRequest, res) => {
   const parsed = validateCostCenterCreate(req.body ?? {});
@@ -327,7 +423,11 @@ costCenterRouter.patch("/:id", ...manageWrite, async (req: AuthedRequest, res) =
   if (parsed.values!.status === "inactive" && existing.status !== "inactive") {
     const open = await countOpenCostCenterAssignments(req.organizationId!, existing.id);
     if (open > 0) {
-      res.status(409).json({ success: false, message: COST_CENTER_MESSAGES.assignedEmployees });
+      res.status(409).json({
+        success: false,
+        message: `This Cost Center is currently assigned to ${open} employee${open === 1 ? "" : "s"}. Reassign them before deactivating it.`,
+        assignedCount: open,
+      });
       return;
     }
   }
@@ -401,7 +501,11 @@ costCenterRouter.patch("/:id/status", ...manageWrite, async (req: AuthedRequest,
   if (parsed.data.status === "inactive") {
     const open = await countOpenCostCenterAssignments(req.organizationId!, existing.id);
     if (open > 0) {
-      res.status(409).json({ success: false, message: COST_CENTER_MESSAGES.assignedEmployees });
+      res.status(409).json({
+        success: false,
+        message: `This Cost Center is currently assigned to ${open} employee${open === 1 ? "" : "s"}. Reassign them before deactivating it.`,
+        assignedCount: open,
+      });
       return;
     }
   }

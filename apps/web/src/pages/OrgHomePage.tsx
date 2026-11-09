@@ -50,6 +50,8 @@ import OrgShell from "../ui/OrgShell";
 import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
 import BulkOnboardModal from "../ui/BulkOnboardModal";
 import RecordLeaveModal from "../ui/RecordLeaveModal";
+import OrgBulkCenterAssignModal from "../ui/OrgBulkCenterAssignModal";
+import OrgCenterReportsPage from "./OrgCenterReportsPage";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
 import OrgCompanyPage from "./OrgCompanyPage";
@@ -123,6 +125,7 @@ const KNOWN_SECTIONS = new Set([
   "notifications",
   "rewards",
   "rewards-admin",
+  "center-reports",
 ]);
 
 const SECTION_PERMISSION: Record<string, string> = {
@@ -256,7 +259,10 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   const canOpenStructure =
-    can(permissions, "structure.view") || can(permissions, "structure.manage");
+    can(permissions, "structure.view") ||
+    can(permissions, "structure.manage") ||
+    can(permissions, "cost_center.manage") ||
+    can(permissions, "revenue_center.manage");
   if (section === "structure" && !canOpenStructure) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -333,6 +339,13 @@ export default function OrgHomePage() {
   if (section === "knowledge" && !knowledgeOn) {
     return <Navigate to={navTo("")} replace />;
   }
+  if (
+    section === "center-reports" &&
+    !can(permissions, "cost_center.reports") &&
+    !can(permissions, "revenue_center.reports")
+  ) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (section === "people" && !employeesOn) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -358,6 +371,7 @@ export default function OrgHomePage() {
     section !== "payroll" &&
     section !== "compensation" &&
     section !== "reimbursement" &&
+    section !== "center-reports" &&
     section !== "my-reimbursement" &&
     section !== "compliance" &&
     section !== "announcements" &&
@@ -592,6 +606,7 @@ export default function OrgHomePage() {
           <OrgPayrollLocksPage />
         </Suspense>
       ) : null}
+      {section === "center-reports" ? <OrgCenterReportsPage permissions={permissions} /> : null}
       {section === "payslips" ? (
         workspace.isEmployed !== false ? (
           <Suspense fallback={<LoadingMark label="Loading payslips" />}>
@@ -941,9 +956,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     permissions.includes("people.edit") ||
     permissions.includes("people.reveal_sensitive");
   const canViewEmployeeDetail = permissions.includes("people.read");
+  const canAssignCenters = permissions.includes("centers.assign");
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
   const canManageRoster = canInvite || canBulkOnboard || permissions.includes("people.edit");
+  const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(() => new Set());
+  const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [bulkOnboardOpen, setBulkOnboardOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -1064,6 +1082,41 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setPage(1);
     }
   }, [roster, canViewExit]);
+
+  useEffect(() => {
+    setSelectedMemberIds(new Set());
+  }, [page, roster, debouncedSearch, filterDepartmentId, filterDesignationId]);
+
+  const currentMembers = people?.members ?? [];
+  const currentEligibleIds = currentMembers.map((m) => m.membershipId).filter(Boolean) as string[];
+  const isAllSelected =
+    currentEligibleIds.length > 0 && currentEligibleIds.every((id) => selectedMemberIds.has(id));
+  const isSomeSelected =
+    currentEligibleIds.some((id) => selectedMemberIds.has(id)) && !isAllSelected;
+
+  const toggleSelectMember = (id: string) => {
+    setSelectedMemberIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedMemberIds((prev) => {
+      const next = new Set(prev);
+      if (isAllSelected) {
+        currentEligibleIds.forEach((id) => next.delete(id));
+      } else {
+        currentEligibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
 
   // Once the directory has loaded, leave the onboarding roster if nobody is in it;
   // the tab is hidden in that case, so stay on the onboarded list.
@@ -1803,10 +1856,79 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
                     {roster !== "onboarding" && membersOnPage ? (
                       <div className="people-group">
+                        {selectedMemberIds.size > 0 &&
+                        canAssignCenters &&
+                        roster === "onboarded" &&
+                        !employeeDirectory ? (
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              padding: "0.625rem 1rem",
+                              backgroundColor: "#eff6ff",
+                              border: "1px solid #bfdbfe",
+                              borderRadius: "0.5rem",
+                              marginBottom: "0.75rem",
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.75rem",
+                                fontSize: "0.875rem",
+                                color: "#1e40af",
+                              }}
+                            >
+                              <span style={{ fontWeight: 600 }}>
+                                {selectedMemberIds.size} employee
+                                {selectedMemberIds.size === 1 ? "" : "s"} selected
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedMemberIds(new Set())}
+                                style={{
+                                  fontSize: "0.8rem",
+                                  color: "#2563eb",
+                                  textDecoration: "underline",
+                                  background: "none",
+                                  border: "none",
+                                  cursor: "pointer",
+                                  padding: 0,
+                                }}
+                              >
+                                Clear selection
+                              </button>
+                            </div>
+                            <Button
+                              type="button"
+                              className="btn-sm"
+                              onClick={() => setBulkAssignOpen(true)}
+                            >
+                              Assign Cost / Revenue Center
+                            </Button>
+                          </div>
+                        ) : null}
                         <div className="data-table-wrap">
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
+                                {canAssignCenters &&
+                                roster === "onboarded" &&
+                                !employeeDirectory ? (
+                                  <th style={{ width: "36px", textAlign: "center" }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={isAllSelected}
+                                      ref={(el) => {
+                                        if (el) el.indeterminate = isSomeSelected;
+                                      }}
+                                      onChange={toggleSelectAll}
+                                      aria-label="Select all employees on this page"
+                                    />
+                                  </th>
+                                ) : null}
                                 {sortHeader("name", "Employee")}
                                 {sortHeader("employeeNumber", "Employee ID")}
                                 <th>Department</th>
@@ -1832,6 +1954,25 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                         : undefined
                                     }
                                   >
+                                    {canAssignCenters &&
+                                    roster === "onboarded" &&
+                                    !employeeDirectory ? (
+                                      <td
+                                        style={{ width: "36px", textAlign: "center" }}
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        {member.membershipId ? (
+                                          <input
+                                            type="checkbox"
+                                            checked={selectedMemberIds.has(member.membershipId)}
+                                            onChange={() =>
+                                              toggleSelectMember(member.membershipId!)
+                                            }
+                                            aria-label={`Select ${personName}`}
+                                          />
+                                        ) : null}
+                                      </td>
+                                    ) : null}
                                     <td>
                                       <span className="people-table-name">
                                         <PersonAvatar
@@ -2243,6 +2384,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         canViewHistory={canViewImportHistory}
         onClose={() => setBulkOnboardOpen(false)}
         onSuccess={() => {
+          void load().catch(() => undefined);
+        }}
+      />
+
+      <OrgBulkCenterAssignModal
+        open={bulkAssignOpen}
+        selectedMemberIds={Array.from(selectedMemberIds)}
+        onClose={() => setBulkAssignOpen(false)}
+        onSuccess={() => {
+          setSelectedMemberIds(new Set());
           void load().catch(() => undefined);
         }}
       />
