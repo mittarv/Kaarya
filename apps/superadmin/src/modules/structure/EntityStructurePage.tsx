@@ -10,6 +10,8 @@ const TABS = [
   { id: "titles", label: "Job titles" },
   { id: "levels", label: "Levels" },
   { id: "employeeTypes", label: "Employee types" },
+  { id: "costCenters", label: "Cost centers" },
+  { id: "revenueCenters", label: "Revenue centers" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -59,6 +61,34 @@ export default function EntityStructurePage() {
           searchPlaceholder="Search employee types"
           emptyHint="Add an employee type once. It is created on every entity."
           fields={["code", "description"]}
+        />
+      ) : null}
+      {tab === "costCenters" ? (
+        <StructureCatalog
+          embedded
+          title="Cost centers"
+          singular="Cost center"
+          description="Define cost centers once. They are copied onto every entity, including entities you onboard later."
+          path="/api/platform/structure/cost-centers"
+          searchPlaceholder="Search cost centers"
+          emptyHint="Add a cost center with a name and code. It is created on every entity."
+          fields={["code", "status"]}
+          codeRequired
+          showEntityCount
+        />
+      ) : null}
+      {tab === "revenueCenters" ? (
+        <StructureCatalog
+          embedded
+          title="Revenue centers"
+          singular="Revenue center"
+          description="Define revenue centers once. They are copied onto every entity, including entities you onboard later."
+          path="/api/platform/structure/revenue-centers"
+          searchPlaceholder="Search revenue centers"
+          emptyHint="Add a revenue center with a name and code. It is created on every entity."
+          fields={["code", "status"]}
+          codeRequired
+          showEntityCount
         />
       ) : null}
     </div>

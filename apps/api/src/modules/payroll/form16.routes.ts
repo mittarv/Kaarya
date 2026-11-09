@@ -7,7 +7,12 @@ import {
   directoryScopeFilter,
   ensureMemberAccessible,
   loadDirectoryViewer,
+  memberInDirectoryScope,
   resolvePermissionScope,
+  widerScope,
+  type AccessScope,
+  type DirectoryMember,
+  type DirectoryViewer,
 } from "../../lib/employee-access.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { taxDocumentObjectKey } from "../../lib/storage/document-keys.js";
@@ -61,6 +66,64 @@ const view = requireAnyPermission("form16.view", "form16.manage");
 const manage = requirePermission("form16.manage");
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
+
+const FORM16_READ_PERMISSIONS = ["form16.view", "form16.manage"] as const;
+
+export const resolveForm16ReadScope = async (
+  organizationId: string,
+  viewer: Pick<DirectoryViewer, "roleSlug" | "designationId">,
+  permissions?: string[],
+): Promise<AccessScope> => {
+  if (viewer.roleSlug === "org_admin") return "ORGANIZATION";
+  const held = FORM16_READ_PERMISSIONS.filter((p) => permissions?.includes(p));
+  if (held.length === 0) {
+    return resolvePermissionScope(organizationId, viewer, "form16.view");
+  }
+  let effectiveScope: AccessScope | null = null;
+  for (const perm of held) {
+    const scope = await resolvePermissionScope(organizationId, viewer, perm);
+    effectiveScope = effectiveScope ? widerScope(effectiveScope, scope) : scope;
+  }
+  return effectiveScope ?? "ORGANIZATION";
+};
+
+const ensureForm16ReadAccessible = async (
+  req: AuthedRequest,
+  res: Response,
+  target:
+    | DirectoryMember
+    | {
+        id: string;
+        userId: string;
+        departmentId: string | null;
+        reportsToMembershipId?: string | null;
+      },
+): Promise<boolean> => {
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) {
+    res.status(403).json({ success: false, message: "You do not have access to this entity." });
+    return false;
+  }
+  if (viewer.roleSlug === "org_admin") return true;
+
+  const member: DirectoryMember = {
+    membershipId: "membershipId" in target ? target.membershipId : target.id,
+    userId: target.userId,
+    departmentId: target.departmentId,
+    reportsToMembershipId: target.reportsToMembershipId ?? null,
+  };
+  const held = FORM16_READ_PERMISSIONS.filter((p) => req.permissions?.includes(p));
+  const permissionsToCheck = held.length > 0 ? held : (["form16.view"] as const);
+
+  for (const permission of permissionsToCheck) {
+    const scope = await resolvePermissionScope(req.organizationId!, viewer, permission);
+    if (await memberInDirectoryScope(req.organizationId!, scope, viewer, member)) {
+      return true;
+    }
+  }
+  res.status(403).json({ success: false, message: "You do not have access to this person." });
+  return false;
+};
 
 const audit = (
   req: AuthedRequest,
@@ -176,7 +239,7 @@ router.get("/", view, async (req: AuthedRequest, res) => {
       .json({ success: false, message: "You do not have access to this organization." });
     return;
   }
-  const scope = await resolvePermissionScope(req.organizationId!, viewer, "form16.view");
+  const scope = await resolveForm16ReadScope(req.organizationId!, viewer, req.permissions);
   const scopeFilter = await directoryScopeFilter(req.organizationId!, scope, viewer);
 
   const overview = await listForm16Overview(
@@ -211,7 +274,7 @@ router.get("/employees/:membershipId", view, async (req: AuthedRequest, res) => 
     res.status(404).json({ success: false, message: "Employee not found." });
     return;
   }
-  if (!(await ensureMemberAccessible(req, res, target, "form16.view"))) return;
+  if (!(await ensureForm16ReadAccessible(req, res, target))) return;
 
   const data = await loadEmployeeForm16History(req.organizationId!, targetMemberId, financialYear);
   res.json({ success: true, data });
@@ -235,7 +298,7 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
     },
   });
   if (!doc) throw new HttpError(404, "NOT_FOUND", "Document not found.");
-  if (!(await ensureMemberAccessible(req, res, doc.membership, "form16.view"))) return;
+  if (!(await ensureForm16ReadAccessible(req, res, doc.membership))) return;
   let body: Buffer;
   try {
     body = await getBlobStorage().getObject(taxDocumentObjectKey(organizationId, doc.storageKey));
@@ -475,7 +538,25 @@ router.post("/documents/publish", manage, async (req: AuthedRequest, res) => {
   const scope = await resolvePermissionScope(organizationId, viewer, "form16.manage");
   const scopeFilter = await directoryScopeFilter(organizationId, scope, viewer);
 
-  let ids = parsed.data.documentIds ?? [];
+  const explicitIds = parsed.data.documentIds ?? [];
+  if (scopeFilter && explicitIds.length > 0) {
+    const inScope = await prisma.taxDocument.findMany({
+      where: {
+        organizationId,
+        id: { in: explicitIds },
+        status: "draft",
+        membership: scopeFilter,
+      },
+      select: { id: true },
+    });
+    const inScopeSet = new Set(inScope.map((d) => d.id));
+    const outOfScope = explicitIds.filter((id) => !inScopeSet.has(id));
+    if (outOfScope.length > 0) {
+      throw new HttpError(403, "FORBIDDEN", "Some documents are outside your management scope.");
+    }
+  }
+
+  let ids = [...explicitIds];
   let financialYear: string | undefined;
   if (parsed.data.batchId) {
     const batch = await loadForm16Batch(organizationId, parsed.data.batchId);
@@ -490,21 +571,6 @@ router.post("/documents/publish", manage, async (req: AuthedRequest, res) => {
       select: { id: true },
     });
     ids = [...new Set([...ids, ...drafts.map((row) => row.id)])];
-  } else if (scopeFilter) {
-    const inScope = await prisma.taxDocument.findMany({
-      where: {
-        organizationId,
-        id: { in: ids },
-        status: "draft",
-        membership: scopeFilter,
-      },
-      select: { id: true },
-    });
-    const inScopeSet = new Set(inScope.map((d) => d.id));
-    const outOfScope = ids.filter((id) => !inScopeSet.has(id));
-    if (outOfScope.length > 0) {
-      throw new HttpError(403, "FORBIDDEN", "Some documents are outside your management scope.");
-    }
   }
   if (!ids.length) {
     throw new HttpError(400, "form16_nothing_to_publish", "There are no drafts to publish.");

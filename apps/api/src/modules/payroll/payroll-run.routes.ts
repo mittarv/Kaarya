@@ -544,12 +544,45 @@ router.get("/:id/export", ...exportCsv, async (req: AuthedRequest, res) => {
   const rows = payslips
     .map(serializePayslipSummary)
     .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
+
+  const lastDayOfPeriod = new Date(Date.UTC(run.periodYear, run.periodMonth, 0));
+  const [costAssignments, revAssignments] = await Promise.all([
+    prisma.membershipCostCenterAssignment.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        effectiveFrom: { lte: lastDayOfPeriod },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: lastDayOfPeriod } }],
+      },
+      include: { costCenter: { select: { name: true, code: true } } },
+    }),
+    prisma.membershipRevenueCenterAssignment.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        effectiveFrom: { lte: lastDayOfPeriod },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: lastDayOfPeriod } }],
+      },
+      include: { revenueCenter: { select: { name: true, code: true } } },
+    }),
+  ]);
+
+  const costCenterByMembership = new Map(
+    costAssignments.map((a) => [a.membershipId, `${a.costCenter.name} (${a.costCenter.code})`]),
+  );
+  const revCenterByMembership = new Map(
+    revAssignments.map((a) => [
+      a.membershipId,
+      `${a.revenueCenter.name} (${a.revenueCenter.code})`,
+    ]),
+  );
+
   const csv = toCsv([
     [
       "Employee code",
       "Name",
       "Department",
       "Designation",
+      "Cost center",
+      "Revenue center",
       "Status",
       "Days in month",
       "Paid days",
@@ -566,6 +599,8 @@ router.get("/:id/export", ...exportCsv, async (req: AuthedRequest, res) => {
       row.employee.name,
       row.employee.department,
       row.employee.designation,
+      costCenterByMembership.get(row.membershipId) ?? "",
+      revCenterByMembership.get(row.membershipId) ?? "",
       row.status,
       row.daysInPeriod,
       row.paidDays,

@@ -73,7 +73,38 @@ function humanizeKey(key: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function getProfileChangeSummary(payload: Record<string, unknown> | null | undefined): {
+const DATE_PROFILE_KEYS = new Set(["dateOfBirth", "identityExpiresOn"]);
+
+export function isFieldModified(
+  key: string,
+  proposedVal: unknown,
+  currentProfile?: Record<string, unknown> | null,
+): boolean {
+  if (!hasValue(proposedVal)) return false;
+  if (!currentProfile) return true;
+  const currentVal = currentProfile[key];
+  if (currentVal === undefined || currentVal === null || currentVal === "") {
+    return hasValue(proposedVal);
+  }
+
+  const strProposed = String(proposedVal).trim();
+  const strCurrent = String(currentVal).trim();
+
+  if (strProposed === strCurrent) return false;
+
+  if (DATE_PROFILE_KEYS.has(key)) {
+    const d1Iso = strProposed.includes("T") ? strProposed.slice(0, 10) : strProposed;
+    const d2Iso = strCurrent.includes("T") ? strCurrent.slice(0, 10) : strCurrent;
+    return d1Iso !== d2Iso;
+  }
+
+  return strProposed !== strCurrent;
+}
+
+export function getProfileChangeSummary(
+  payload: Record<string, unknown> | null | undefined,
+  currentProfile?: Record<string, unknown> | null,
+): {
   tags: Array<{ label: string; tone: "blue" | "purple" | "green" | "amber" | "indigo" }>;
   previewText: string;
 } {
@@ -81,29 +112,58 @@ export function getProfileChangeSummary(payload: Record<string, unknown> | null 
     return { tags: [], previewText: "Profile update request" };
   }
 
+  const isMod = (k: string) => isFieldModified(k, payload[k], currentProfile);
   const tags: Array<{ label: string; tone: "blue" | "purple" | "green" | "amber" | "indigo" }> = [];
   const textParts: string[] = [];
 
-  const hasAddress = Boolean(
-    payload.addressLine1 || payload.city || payload.state || payload.postalCode,
-  );
-  const hasPermanent = Boolean(
-    payload.permanentAddressLine1 || payload.permanentCity || payload.permanentState,
-  );
-  const hasEmergency = Boolean(payload.emergencyContactName || payload.emergencyContactPhone);
-  const hasPersonal = Boolean(
-    payload.dateOfBirth ||
-    payload.gender ||
-    payload.maritalStatus ||
-    payload.bloodGroup ||
-    payload.nationality ||
-    payload.personalEmail,
-  );
-  const hasBank = Boolean(payload.bankName || payload.bankAccountNumber || payload.bankCode);
-  const hasStatutory = Boolean(
-    payload.taxIdentifier || payload.uan || payload.pfNumber || payload.esicNumber,
-  );
-  const hasIdentity = Boolean(payload.identityDocumentType || payload.governmentId);
+  const hasAddress = [
+    "addressLine1",
+    "addressLine2",
+    "city",
+    "state",
+    "postalCode",
+    "country",
+  ].some(isMod);
+  const hasPermanent = [
+    "permanentAddressLine1",
+    "permanentAddressLine2",
+    "permanentCity",
+    "permanentState",
+    "permanentPostalCode",
+    "permanentCountry",
+  ].some(isMod);
+  const hasEmergency = [
+    "emergencyContactName",
+    "emergencyContactPhone",
+    "emergencyContactRelation",
+    "emergencyContactAddress",
+  ].some(isMod);
+  const hasPersonal = [
+    "dateOfBirth",
+    "gender",
+    "maritalStatus",
+    "bloodGroup",
+    "nationality",
+    "personalEmail",
+    "phone",
+    "alternatePhone",
+    "preferredName",
+  ].some(isMod);
+  const hasBank = [
+    "bankName",
+    "bankAccountHolderName",
+    "bankAccountNumber",
+    "bankCode",
+    "bankBranch",
+    "bankAccountType",
+  ].some(isMod);
+  const hasStatutory = ["taxIdentifier", "uan", "pfNumber", "esicNumber"].some(isMod);
+  const hasIdentity = [
+    "identityDocumentType",
+    "governmentId",
+    "identityIssuingCountry",
+    "identityExpiresOn",
+  ].some(isMod);
 
   if (hasPersonal) tags.push({ label: "Personal Details", tone: "blue" });
   if (hasEmergency) tags.push({ label: "Emergency Contact", tone: "purple" });
@@ -113,29 +173,30 @@ export function getProfileChangeSummary(payload: Record<string, unknown> | null 
   if (hasStatutory) tags.push({ label: "Tax & Statutory", tone: "amber" });
   if (hasIdentity) tags.push({ label: "Identity Proof", tone: "purple" });
 
-  if (payload.city || payload.state) {
+  if (isMod("city") || isMod("state")) {
     const loc = [payload.city, payload.state].filter(Boolean).join(", ");
     textParts.push(`Address: ${loc}`);
   }
-  if (payload.emergencyContactName) {
+  if (isMod("emergencyContactName")) {
     const rel = payload.emergencyContactRelation ? ` (${payload.emergencyContactRelation})` : "";
     textParts.push(`Emergency: ${payload.emergencyContactName}${rel}`);
   }
-  if (payload.dateOfBirth) {
+  if (isMod("dateOfBirth")) {
     textParts.push(`DOB: ${formatPrettyDate(payload.dateOfBirth)}`);
   }
-  if (payload.bloodGroup) {
+  if (isMod("bloodGroup")) {
     textParts.push(`Blood: ${String(payload.bloodGroup).toUpperCase()}`);
   }
-  if (payload.taxIdentifier) {
+  if (isMod("taxIdentifier")) {
     textParts.push(`PAN: ${String(payload.taxIdentifier).toUpperCase()}`);
   }
-  if (payload.bankName) {
+  if (isMod("bankName")) {
     textParts.push(`Bank: ${String(payload.bankName)}`);
   }
 
   if (!textParts.length) {
-    const keys = Object.keys(payload);
+    const changedKeys = Object.keys(payload).filter(isMod);
+    const keys = changedKeys.length ? changedKeys : Object.keys(payload);
     if (keys.length) {
       textParts.push(
         `${keys.slice(0, 3).map(humanizeKey).join(", ")}${keys.length > 3 ? "…" : ""}`,
@@ -158,6 +219,7 @@ function ModifiedFieldItem({
   isMonospace,
   isTag,
   icon,
+  isModified = true,
 }: {
   label: string;
   value: ReactNode;
@@ -165,12 +227,22 @@ function ModifiedFieldItem({
   isMonospace?: boolean;
   isTag?: boolean;
   icon?: ReactNode;
+  isModified?: boolean;
 }) {
   return (
-    <div className="profile-review-item is-modified">
+    <div className={`profile-review-item${isModified ? " is-modified" : " is-unchanged"}`}>
       <div className="profile-review-field-header">
         <span className="profile-review-field-label">{label}</span>
-        <span className="profile-review-change-tag">Updated</span>
+        {isModified ? (
+          <span className="profile-review-change-tag">Updated</span>
+        ) : (
+          <span
+            className="profile-review-change-tag is-neutral"
+            style={{ background: "var(--line, #e2e8f0)", color: "var(--muted, #64748b)" }}
+          >
+            Unchanged
+          </span>
+        )}
       </div>
       <div
         className="profile-review-field-value"
@@ -204,7 +276,7 @@ export function ProfileChangeReviewModal({
 }) {
   const [rejectingMode, setRejectingMode] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
-
+  const [showOnlyModified, setShowOnlyModified] = useState(true);
   const payload = useMemo(
     () =>
       request.payload && typeof request.payload === "object"
@@ -222,77 +294,9 @@ export function ProfileChangeReviewModal({
       .map((s) => s[0]?.toUpperCase() || "")
       .join("") || "E";
 
-  const hasAddress = Boolean(
-    hasValue(payload.addressLine1) ||
-    hasValue(payload.addressLine2) ||
-    hasValue(payload.city) ||
-    hasValue(payload.state) ||
-    hasValue(payload.postalCode) ||
-    hasValue(payload.country),
-  );
-  const hasPermanent = Boolean(
-    hasValue(payload.permanentAddressLine1) ||
-    hasValue(payload.permanentAddressLine2) ||
-    hasValue(payload.permanentCity) ||
-    hasValue(payload.permanentState) ||
-    hasValue(payload.permanentPostalCode) ||
-    hasValue(payload.permanentCountry),
-  );
-  const hasEmergency = Boolean(
-    hasValue(payload.emergencyContactName) ||
-    hasValue(payload.emergencyContactPhone) ||
-    hasValue(payload.emergencyContactRelation) ||
-    hasValue(payload.emergencyContactAddress),
-  );
-  const hasPersonal = Boolean(
-    hasValue(payload.dateOfBirth) ||
-    hasValue(payload.gender) ||
-    hasValue(payload.maritalStatus) ||
-    hasValue(payload.bloodGroup) ||
-    hasValue(payload.nationality) ||
-    hasValue(payload.personalEmail) ||
-    hasValue(payload.phone) ||
-    hasValue(payload.alternatePhone) ||
-    hasValue(payload.preferredName),
-  );
-  const hasBank = Boolean(
-    hasValue(payload.bankName) ||
-    hasValue(payload.bankAccountHolderName) ||
-    hasValue(payload.bankAccountNumber) ||
-    hasValue(payload.bankCode) ||
-    hasValue(payload.bankBranch) ||
-    hasValue(payload.bankAccountType),
-  );
-  const hasStatutory = Boolean(
-    hasValue(payload.taxIdentifier) ||
-    hasValue(payload.uan) ||
-    hasValue(payload.pfNumber) ||
-    hasValue(payload.esicNumber),
-  );
-  const hasIdentity = Boolean(
-    hasValue(payload.identityDocumentType) ||
-    hasValue(payload.governmentId) ||
-    hasValue(payload.identityIssuingCountry) ||
-    hasValue(payload.identityExpiresOn),
-  );
+  const isMod = (k: string) => isFieldModified(k, payload[k], request.currentProfile);
 
-  const recognizedKeys = new Set([
-    "addressLine1",
-    "addressLine2",
-    "city",
-    "state",
-    "postalCode",
-    "country",
-    "permanentAddressLine1",
-    "permanentAddressLine2",
-    "permanentCity",
-    "permanentState",
-    "permanentPostalCode",
-    "permanentCountry",
-    "emergencyContactName",
-    "emergencyContactPhone",
-    "emergencyContactRelation",
-    "emergencyContactAddress",
+  const personalKeys = [
     "dateOfBirth",
     "gender",
     "maritalStatus",
@@ -302,85 +306,82 @@ export function ProfileChangeReviewModal({
     "phone",
     "alternatePhone",
     "preferredName",
+  ];
+  const emergencyKeys = [
+    "emergencyContactName",
+    "emergencyContactPhone",
+    "emergencyContactRelation",
+    "emergencyContactAddress",
+  ];
+  const addressKeys = ["addressLine1", "addressLine2", "city", "state", "postalCode", "country"];
+  const permanentKeys = [
+    "permanentAddressLine1",
+    "permanentAddressLine2",
+    "permanentCity",
+    "permanentState",
+    "permanentPostalCode",
+    "permanentCountry",
+  ];
+  const bankKeys = [
     "bankName",
     "bankAccountHolderName",
     "bankAccountNumber",
     "bankCode",
     "bankBranch",
     "bankAccountType",
-    "taxIdentifier",
-    "uan",
-    "pfNumber",
-    "esicNumber",
+  ];
+  const statutoryKeys = ["taxIdentifier", "uan", "pfNumber", "esicNumber"];
+  const identityKeys = [
     "identityDocumentType",
     "governmentId",
     "identityIssuingCountry",
     "identityExpiresOn",
+  ];
+
+  const personalFields = personalKeys.filter(isMod).length;
+  const emergencyFields = emergencyKeys.filter(isMod).length;
+  const addressFields = addressKeys.filter(isMod).length;
+  const permanentFields = permanentKeys.filter(isMod).length;
+  const bankFields = bankKeys.filter(isMod).length;
+  const statutoryFields = statutoryKeys.filter(isMod).length;
+  const identityFields = identityKeys.filter(isMod).length;
+
+  const hasAddress = showOnlyModified
+    ? addressFields > 0
+    : addressKeys.some((k) => hasValue(payload[k]));
+  const hasPermanent = showOnlyModified
+    ? permanentFields > 0
+    : permanentKeys.some((k) => hasValue(payload[k]));
+  const hasEmergency = showOnlyModified
+    ? emergencyFields > 0
+    : emergencyKeys.some((k) => hasValue(payload[k]));
+  const hasPersonal = showOnlyModified
+    ? personalFields > 0
+    : personalKeys.some((k) => hasValue(payload[k]));
+  const hasBank = showOnlyModified ? bankFields > 0 : bankKeys.some((k) => hasValue(payload[k]));
+  const hasStatutory = showOnlyModified
+    ? statutoryFields > 0
+    : statutoryKeys.some((k) => hasValue(payload[k]));
+  const hasIdentity = showOnlyModified
+    ? identityFields > 0
+    : identityKeys.some((k) => hasValue(payload[k]));
+
+  const recognizedKeys = new Set([
+    ...personalKeys,
+    ...emergencyKeys,
+    ...addressKeys,
+    ...permanentKeys,
+    ...bankKeys,
+    ...statutoryKeys,
+    ...identityKeys,
   ]);
 
   const otherEntries = Object.entries(payload).filter(
-    ([k, v]) => !recognizedKeys.has(k) && hasValue(v),
+    ([k, v]) => !recognizedKeys.has(k) && (showOnlyModified ? isMod(k) : hasValue(v)),
   );
-
-  const personalFields = [
-    payload.dateOfBirth,
-    payload.gender,
-    payload.maritalStatus,
-    payload.bloodGroup,
-    payload.nationality,
-    payload.personalEmail,
-    payload.phone,
-    payload.alternatePhone,
-    payload.preferredName,
-  ].filter(hasValue).length;
-
-  const emergencyFields = [
-    payload.emergencyContactName,
-    payload.emergencyContactPhone,
-    payload.emergencyContactRelation,
-    payload.emergencyContactAddress,
-  ].filter(hasValue).length;
-
-  const addressFields = [
-    payload.addressLine1,
-    payload.addressLine2,
-    payload.city,
-    payload.state,
-    payload.postalCode,
-    payload.country,
-  ].filter(hasValue).length;
-
-  const permanentFields = [
-    payload.permanentAddressLine1,
-    payload.permanentAddressLine2,
-    payload.permanentCity,
-    payload.permanentState,
-    payload.permanentPostalCode,
-    payload.permanentCountry,
-  ].filter(hasValue).length;
-
-  const bankFields = [
-    payload.bankName,
-    payload.bankAccountHolderName,
-    payload.bankAccountNumber,
-    payload.bankCode,
-    payload.bankBranch,
-    payload.bankAccountType,
-  ].filter(hasValue).length;
-
-  const statutoryFields = [
-    payload.taxIdentifier,
-    payload.uan,
-    payload.pfNumber,
-    payload.esicNumber,
-  ].filter(hasValue).length;
-
-  const identityFields = [
-    payload.identityDocumentType,
-    payload.governmentId,
-    payload.identityIssuingCountry,
-    payload.identityExpiresOn,
-  ].filter(hasValue).length;
+  const otherModifiedCount = Object.entries(payload).filter(
+    ([k]) => !recognizedKeys.has(k) && isMod(k),
+  ).length;
 
   const totalModifiedCount =
     personalFields +
@@ -390,9 +391,7 @@ export function ProfileChangeReviewModal({
     bankFields +
     statutoryFields +
     identityFields +
-    otherEntries.length;
-
-  const [showOnlyModified, setShowOnlyModified] = useState(true);
+    otherModifiedCount;
 
   const hasAnyChanges =
     hasPersonal ||
@@ -567,62 +566,83 @@ export function ProfileChangeReviewModal({
                     <span className="profile-review-count-badge">{personalFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
-                    {hasValue(payload.dateOfBirth) && (
+                    {(!showOnlyModified || isMod("dateOfBirth")) &&
+                      hasValue(payload.dateOfBirth) && (
+                        <ModifiedFieldItem
+                          label="Date of Birth"
+                          value={formatPrettyDate(payload.dateOfBirth)}
+                          isModified={isMod("dateOfBirth")}
+                          sub={
+                            calculateAge(payload.dateOfBirth)
+                              ? `(${calculateAge(payload.dateOfBirth)})`
+                              : undefined
+                          }
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("gender")) && hasValue(payload.gender) && (
                       <ModifiedFieldItem
-                        label="Date of Birth"
-                        value={formatPrettyDate(payload.dateOfBirth)}
-                        sub={
-                          calculateAge(payload.dateOfBirth)
-                            ? `(${calculateAge(payload.dateOfBirth)})`
-                            : undefined
-                        }
+                        label="Gender"
+                        value={capitalizeFirst(payload.gender)}
+                        isModified={isMod("gender")}
                       />
                     )}
-                    {hasValue(payload.gender) && (
-                      <ModifiedFieldItem label="Gender" value={capitalizeFirst(payload.gender)} />
-                    )}
-                    {hasValue(payload.maritalStatus) && (
-                      <ModifiedFieldItem
-                        label="Marital Status"
-                        value={capitalizeFirst(payload.maritalStatus)}
-                      />
-                    )}
-                    {hasValue(payload.bloodGroup) && (
+                    {(!showOnlyModified || isMod("maritalStatus")) &&
+                      hasValue(payload.maritalStatus) && (
+                        <ModifiedFieldItem
+                          label="Marital Status"
+                          value={capitalizeFirst(payload.maritalStatus)}
+                          isModified={isMod("maritalStatus")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("bloodGroup")) && hasValue(payload.bloodGroup) && (
                       <ModifiedFieldItem
                         label="Blood Group"
                         value={String(payload.bloodGroup).toUpperCase()}
                         isTag
+                        isModified={isMod("bloodGroup")}
                       />
                     )}
-                    {hasValue(payload.nationality) && (
-                      <ModifiedFieldItem label="Nationality" value={String(payload.nationality)} />
-                    )}
-                    {hasValue(payload.personalEmail) && (
-                      <ModifiedFieldItem
-                        label="Personal Email"
-                        value={String(payload.personalEmail)}
-                      />
-                    )}
-                    {hasValue(payload.phone) && (
+                    {(!showOnlyModified || isMod("nationality")) &&
+                      hasValue(payload.nationality) && (
+                        <ModifiedFieldItem
+                          label="Nationality"
+                          value={String(payload.nationality)}
+                          isModified={isMod("nationality")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("personalEmail")) &&
+                      hasValue(payload.personalEmail) && (
+                        <ModifiedFieldItem
+                          label="Personal Email"
+                          value={String(payload.personalEmail)}
+                          isModified={isMod("personalEmail")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("phone")) && hasValue(payload.phone) && (
                       <ModifiedFieldItem
                         label="Phone"
                         value={String(payload.phone)}
+                        isModified={isMod("phone")}
                         icon={<Phone size={13} className="text-muted" />}
                       />
                     )}
-                    {hasValue(payload.alternatePhone) && (
-                      <ModifiedFieldItem
-                        label="Alternate Phone"
-                        value={String(payload.alternatePhone)}
-                        icon={<Phone size={13} className="text-muted" />}
-                      />
-                    )}
-                    {hasValue(payload.preferredName) && (
-                      <ModifiedFieldItem
-                        label="Preferred Name"
-                        value={String(payload.preferredName)}
-                      />
-                    )}
+                    {(!showOnlyModified || isMod("alternatePhone")) &&
+                      hasValue(payload.alternatePhone) && (
+                        <ModifiedFieldItem
+                          label="Alternate Phone"
+                          value={String(payload.alternatePhone)}
+                          isModified={isMod("alternatePhone")}
+                          icon={<Phone size={13} className="text-muted" />}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("preferredName")) &&
+                      hasValue(payload.preferredName) && (
+                        <ModifiedFieldItem
+                          label="Preferred Name"
+                          value={String(payload.preferredName)}
+                          isModified={isMod("preferredName")}
+                        />
+                      )}
                   </div>
                 </div>
               )}
@@ -636,33 +656,41 @@ export function ProfileChangeReviewModal({
                     <span className="profile-review-count-badge">{emergencyFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
-                    {hasValue(payload.emergencyContactName) && (
-                      <ModifiedFieldItem
-                        label="Contact Name"
-                        value={String(payload.emergencyContactName)}
-                      />
-                    )}
-                    {hasValue(payload.emergencyContactRelation) && (
-                      <ModifiedFieldItem
-                        label="Relationship"
-                        value={capitalizeFirst(payload.emergencyContactRelation)}
-                      />
-                    )}
-                    {hasValue(payload.emergencyContactPhone) && (
-                      <ModifiedFieldItem
-                        label="Contact Phone"
-                        value={String(payload.emergencyContactPhone)}
-                        icon={<Phone size={13} className="text-muted" />}
-                      />
-                    )}
-                    {hasValue(payload.emergencyContactAddress) && (
-                      <div style={{ gridColumn: "1 / -1" }}>
+                    {(!showOnlyModified || isMod("emergencyContactName")) &&
+                      hasValue(payload.emergencyContactName) && (
                         <ModifiedFieldItem
-                          label="Contact Address"
-                          value={String(payload.emergencyContactAddress)}
+                          label="Contact Name"
+                          value={String(payload.emergencyContactName)}
+                          isModified={isMod("emergencyContactName")}
                         />
-                      </div>
-                    )}
+                      )}
+                    {(!showOnlyModified || isMod("emergencyContactRelation")) &&
+                      hasValue(payload.emergencyContactRelation) && (
+                        <ModifiedFieldItem
+                          label="Relationship"
+                          value={capitalizeFirst(payload.emergencyContactRelation)}
+                          isModified={isMod("emergencyContactRelation")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("emergencyContactPhone")) &&
+                      hasValue(payload.emergencyContactPhone) && (
+                        <ModifiedFieldItem
+                          label="Contact Phone"
+                          value={String(payload.emergencyContactPhone)}
+                          isModified={isMod("emergencyContactPhone")}
+                          icon={<Phone size={13} className="text-muted" />}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("emergencyContactAddress")) &&
+                      hasValue(payload.emergencyContactAddress) && (
+                        <div style={{ gridColumn: "1 / -1" }}>
+                          <ModifiedFieldItem
+                            label="Contact Address"
+                            value={String(payload.emergencyContactAddress)}
+                            isModified={isMod("emergencyContactAddress")}
+                          />
+                        </div>
+                      )}
                   </div>
                 </div>
               )}
@@ -675,13 +703,27 @@ export function ProfileChangeReviewModal({
                     <h3 className="profile-review-group-title">Current Residential Address</h3>
                     <span className="profile-review-count-badge">{addressFields} updated</span>
                   </div>
-                  <div className="profile-review-address-block is-modified">
+                  <div
+                    className={`profile-review-address-block ${addressFields > 0 ? "is-modified" : "is-unchanged"}`}
+                  >
                     <div
                       className="profile-review-field-header"
                       style={{ marginBottom: "0.25rem" }}
                     >
-                      <span className="profile-review-field-label">Updated Address</span>
-                      <span className="profile-review-change-tag">Updated</span>
+                      <span className="profile-review-field-label">Residential Address</span>
+                      {addressFields > 0 ? (
+                        <span className="profile-review-change-tag">Updated</span>
+                      ) : (
+                        <span
+                          className="profile-review-change-tag is-neutral"
+                          style={{
+                            background: "var(--line, #e2e8f0)",
+                            color: "var(--muted, #64748b)",
+                          }}
+                        >
+                          Unchanged
+                        </span>
+                      )}
                     </div>
                     {[payload.addressLine1, payload.addressLine2].filter(hasValue).length > 0 && (
                       <div className="profile-review-address-line">
@@ -711,13 +753,27 @@ export function ProfileChangeReviewModal({
                     <h3 className="profile-review-group-title">Permanent Address</h3>
                     <span className="profile-review-count-badge">{permanentFields} updated</span>
                   </div>
-                  <div className="profile-review-address-block is-modified">
+                  <div
+                    className={`profile-review-address-block ${permanentFields > 0 ? "is-modified" : "is-unchanged"}`}
+                  >
                     <div
                       className="profile-review-field-header"
                       style={{ marginBottom: "0.25rem" }}
                     >
-                      <span className="profile-review-field-label">Updated Address</span>
-                      <span className="profile-review-change-tag">Updated</span>
+                      <span className="profile-review-field-label">Permanent Address</span>
+                      {permanentFields > 0 ? (
+                        <span className="profile-review-change-tag">Updated</span>
+                      ) : (
+                        <span
+                          className="profile-review-change-tag is-neutral"
+                          style={{
+                            background: "var(--line, #e2e8f0)",
+                            color: "var(--muted, #64748b)",
+                          }}
+                        >
+                          Unchanged
+                        </span>
+                      )}
                     </div>
                     {[payload.permanentAddressLine1, payload.permanentAddressLine2].filter(hasValue)
                       .length > 0 && (
@@ -756,38 +812,53 @@ export function ProfileChangeReviewModal({
                     <span className="profile-review-count-badge">{bankFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
-                    {hasValue(payload.bankName) && (
-                      <ModifiedFieldItem label="Bank Name" value={String(payload.bankName)} />
-                    )}
-                    {hasValue(payload.bankAccountHolderName) && (
+                    {(!showOnlyModified || isMod("bankName")) && hasValue(payload.bankName) && (
                       <ModifiedFieldItem
-                        label="Account Holder"
-                        value={String(payload.bankAccountHolderName)}
+                        label="Bank Name"
+                        value={String(payload.bankName)}
+                        isModified={isMod("bankName")}
                       />
                     )}
-                    {hasValue(payload.bankAccountNumber) && (
-                      <ModifiedFieldItem
-                        label="Account Number"
-                        value={String(payload.bankAccountNumber)}
-                        isMonospace
-                      />
-                    )}
-                    {hasValue(payload.bankCode) && (
+                    {(!showOnlyModified || isMod("bankAccountHolderName")) &&
+                      hasValue(payload.bankAccountHolderName) && (
+                        <ModifiedFieldItem
+                          label="Account Holder"
+                          value={String(payload.bankAccountHolderName)}
+                          isModified={isMod("bankAccountHolderName")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("bankAccountNumber")) &&
+                      hasValue(payload.bankAccountNumber) && (
+                        <ModifiedFieldItem
+                          label="Account Number"
+                          value={String(payload.bankAccountNumber)}
+                          isMonospace
+                          isModified={isMod("bankAccountNumber")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("bankCode")) && hasValue(payload.bankCode) && (
                       <ModifiedFieldItem
                         label="IFSC / Bank Code"
                         value={String(payload.bankCode).toUpperCase()}
                         isMonospace
+                        isModified={isMod("bankCode")}
                       />
                     )}
-                    {hasValue(payload.bankBranch) && (
-                      <ModifiedFieldItem label="Branch" value={String(payload.bankBranch)} />
-                    )}
-                    {hasValue(payload.bankAccountType) && (
+                    {(!showOnlyModified || isMod("bankBranch")) && hasValue(payload.bankBranch) && (
                       <ModifiedFieldItem
-                        label="Account Type"
-                        value={capitalizeFirst(payload.bankAccountType)}
+                        label="Branch"
+                        value={String(payload.bankBranch)}
+                        isModified={isMod("bankBranch")}
                       />
                     )}
+                    {(!showOnlyModified || isMod("bankAccountType")) &&
+                      hasValue(payload.bankAccountType) && (
+                        <ModifiedFieldItem
+                          label="Account Type"
+                          value={capitalizeFirst(payload.bankAccountType)}
+                          isModified={isMod("bankAccountType")}
+                        />
+                      )}
                   </div>
                 </div>
               )}
@@ -801,32 +872,37 @@ export function ProfileChangeReviewModal({
                     <span className="profile-review-count-badge">{statutoryFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
-                    {hasValue(payload.taxIdentifier) && (
-                      <ModifiedFieldItem
-                        label="PAN / Tax ID"
-                        value={String(payload.taxIdentifier).toUpperCase()}
-                        isMonospace
-                      />
-                    )}
-                    {hasValue(payload.uan) && (
+                    {(!showOnlyModified || isMod("taxIdentifier")) &&
+                      hasValue(payload.taxIdentifier) && (
+                        <ModifiedFieldItem
+                          label="PAN / Tax ID"
+                          value={String(payload.taxIdentifier).toUpperCase()}
+                          isMonospace
+                          isModified={isMod("taxIdentifier")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("uan")) && hasValue(payload.uan) && (
                       <ModifiedFieldItem
                         label="Universal Account Number (UAN)"
                         value={String(payload.uan)}
                         isMonospace
+                        isModified={isMod("uan")}
                       />
                     )}
-                    {hasValue(payload.pfNumber) && (
+                    {(!showOnlyModified || isMod("pfNumber")) && hasValue(payload.pfNumber) && (
                       <ModifiedFieldItem
                         label="Provident Fund (PF)"
                         value={String(payload.pfNumber)}
                         isMonospace
+                        isModified={isMod("pfNumber")}
                       />
                     )}
-                    {hasValue(payload.esicNumber) && (
+                    {(!showOnlyModified || isMod("esicNumber")) && hasValue(payload.esicNumber) && (
                       <ModifiedFieldItem
                         label="ESIC Number"
                         value={String(payload.esicNumber)}
                         isMonospace
+                        isModified={isMod("esicNumber")}
                       />
                     )}
                   </div>
@@ -842,31 +918,39 @@ export function ProfileChangeReviewModal({
                     <span className="profile-review-count-badge">{identityFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
-                    {hasValue(payload.identityDocumentType) && (
-                      <ModifiedFieldItem
-                        label="Document Type"
-                        value={humanizeKey(String(payload.identityDocumentType))}
-                      />
-                    )}
-                    {hasValue(payload.governmentId) && (
-                      <ModifiedFieldItem
-                        label="Document / ID Number"
-                        value={String(payload.governmentId)}
-                        isMonospace
-                      />
-                    )}
-                    {hasValue(payload.identityIssuingCountry) && (
-                      <ModifiedFieldItem
-                        label="Issuing Country"
-                        value={formatCountry(payload.identityIssuingCountry)}
-                      />
-                    )}
-                    {hasValue(payload.identityExpiresOn) && (
-                      <ModifiedFieldItem
-                        label="Expiry Date"
-                        value={formatPrettyDate(payload.identityExpiresOn)}
-                      />
-                    )}
+                    {(!showOnlyModified || isMod("identityDocumentType")) &&
+                      hasValue(payload.identityDocumentType) && (
+                        <ModifiedFieldItem
+                          label="Document Type"
+                          value={humanizeKey(String(payload.identityDocumentType))}
+                          isModified={isMod("identityDocumentType")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("governmentId")) &&
+                      hasValue(payload.governmentId) && (
+                        <ModifiedFieldItem
+                          label="Document / ID Number"
+                          value={String(payload.governmentId)}
+                          isMonospace
+                          isModified={isMod("governmentId")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("identityIssuingCountry")) &&
+                      hasValue(payload.identityIssuingCountry) && (
+                        <ModifiedFieldItem
+                          label="Issuing Country"
+                          value={formatCountry(payload.identityIssuingCountry)}
+                          isModified={isMod("identityIssuingCountry")}
+                        />
+                      )}
+                    {(!showOnlyModified || isMod("identityExpiresOn")) &&
+                      hasValue(payload.identityExpiresOn) && (
+                        <ModifiedFieldItem
+                          label="Expiry Date"
+                          value={formatPrettyDate(payload.identityExpiresOn)}
+                          isModified={isMod("identityExpiresOn")}
+                        />
+                      )}
                   </div>
                 </div>
               )}

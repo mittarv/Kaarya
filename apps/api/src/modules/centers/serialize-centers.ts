@@ -15,6 +15,7 @@ export const serializeCenterOwner = (owner: OwnerRecord | null | undefined) =>
         name: personName(owner.user),
         title: owner.designation?.name ?? null,
         employmentStatus: owner.employmentStatus,
+        inactive: owner.employmentStatus === "exited" || owner.employmentStatus === "inactive",
       }
     : null;
 
@@ -92,9 +93,13 @@ export const serializeCenterAssignmentSummary = (input: {
   effectiveFrom: Date;
   effectiveTo: Date | null;
   center: { id: string; name: string; code: string; status: string };
+  changedBy?: string | null;
+  changedAt?: string | null;
 }) => ({
   id: input.id,
   effectiveFrom: input.effectiveFrom.toISOString().slice(0, 10),
   effectiveTo: input.effectiveTo ? input.effectiveTo.toISOString().slice(0, 10) : null,
   center: input.center,
+  changedBy: input.changedBy ?? null,
+  changedAt: input.changedAt ?? null,
 });

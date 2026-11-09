@@ -13,6 +13,7 @@ import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments from "../ui/OrgNamedDocuments";
+import OrgEmployeeCenterCard from "../ui/OrgEmployeeCenterCard";
 import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import { PersonAvatar } from "../ui/PersonAvatar";
@@ -697,6 +698,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             </div>
             <EmployeeProfileFields section={activeSection} editor={editor} />
           </form>
+          {activeSection === "job" && !pending && person.membershipId ? (
+            <OrgEmployeeCenterCard
+              membershipId={person.membershipId}
+              joiningDate={person.joinedOn}
+              permissions={permissions}
+              canEdit={canEdit}
+            />
+          ) : null}
           {activeSection === "identity" && !pending && personId ? (
             <OrgIdentityDocuments
               endpoint={`/api/org/employees/${person.id}/identity-documents`}
