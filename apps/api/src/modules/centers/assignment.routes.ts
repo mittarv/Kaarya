@@ -1,17 +1,27 @@
 import { Router } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { HttpError } from "../../lib/http.js";
 import { type Prisma, prisma } from "../../lib/prisma.js";
-import { ensureMemberAccessible } from "../../lib/employee-access.js";
+import {
+  directoryScopeFilter,
+  ensureMemberAccessible,
+  loadDirectoryViewer,
+  resolvePermissionScope,
+} from "../../lib/employee-access.js";
 import {
   requireAuth,
   requireAnyPermission,
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { payrollPeriod } from "../payroll/payslip-calc.js";
-import { periodLockActive } from "../payroll/payroll-run.service.js";
-import { planCloseOpenAssignment, todayIsoDate, toDateOnly } from "./centers.shared.js";
+import { assertPayrollUnlockedForDates } from "../../lib/payroll-lock.js";
+import {
+  isValidIsoDateString,
+  planCloseOpenAssignment,
+  todayIsoDate,
+  toDateOnly,
+} from "./centers.shared.js";
 import { loadCurrentMemberCenters } from "./member-centers.js";
 import { serializeCenterAssignmentSummary } from "./serialize-centers.js";
 
@@ -24,7 +34,10 @@ const readAccess = [
   requireAnyPermission("centers.assign", "people.read", "people.edit"),
 ] as const;
 
-const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date.");
+const dateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date.")
+  .refine(isValidIsoDateString, "Enter a valid calendar date.");
 
 const loadMembership = async (organizationId: string, membershipId: string) =>
   prisma.membership.findFirst({
@@ -260,6 +273,7 @@ const centersBodySchema = z.object({
   costCenterId: z.string().trim().min(1).nullable().optional(),
   revenueCenterId: z.string().trim().min(1).nullable().optional(),
   effectiveFrom: dateSchema.optional(),
+  payrollOverrideReason: z.string().trim().optional(),
 });
 
 assignmentRouter.put("/:membershipId/centers", ...assignWrite, async (req, res) => {
@@ -302,16 +316,26 @@ assignmentRouter.put("/:membershipId/centers", ...assignWrite, async (req, res) 
     }
   }
 
-  const [yearStr, monthStr] = effectiveFromIso.slice(0, 7).split("-");
-  const lockPeriod = payrollPeriod(Number(yearStr), Number(monthStr));
-  const isLocked = await periodLockActive(prisma, authed.organizationId!, lockPeriod);
-  const canBypassLock = authed.permissions?.includes("payroll.edit") ?? false;
-  if (isLocked && !canBypassLock) {
-    res.status(400).json({
-      success: false,
-      message: "Backdating into a locked payroll period is not allowed.",
-    });
-    return;
+  try {
+    await assertPayrollUnlockedForDates(
+      prisma,
+      authed.organizationId!,
+      effectiveFromIso,
+      effectiveFromIso,
+      {
+        grantedPermissions: authed.permissions,
+        payrollOverrideReason: parsed.data.payrollOverrideReason,
+        actorUserId: authed.user?.id,
+        actorName: actorDisplayName(authed.user),
+        feature: "centers",
+      },
+    );
+  } catch (error) {
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ success: false, message: error.message });
+      return;
+    }
+    throw error;
   }
 
   const organizationId = authed.organizationId!;
@@ -383,6 +407,7 @@ const bulkAssignSchema = z.object({
   costCenterId: z.string().trim().min(1).nullable().optional(),
   revenueCenterId: z.string().trim().min(1).nullable().optional(),
   effectiveFrom: dateSchema.optional(),
+  payrollOverrideReason: z.string().trim().optional(),
 });
 
 assignmentRouter.post("/bulk-center-assignment", ...assignWrite, async (req, res) => {
@@ -398,17 +423,36 @@ assignmentRouter.post("/bulk-center-assignment", ...assignWrite, async (req, res
 
   const organizationId = authed.organizationId!;
   const effectiveFromIso = parsed.data.effectiveFrom ?? todayIsoDate();
-  const [yearStr, monthStr] = effectiveFromIso.slice(0, 7).split("-");
-  const lockPeriod = payrollPeriod(Number(yearStr), Number(monthStr));
-  const isLocked = await periodLockActive(prisma, organizationId, lockPeriod);
-  const canBypassLock = authed.permissions?.includes("payroll.edit") ?? false;
-  if (isLocked && !canBypassLock) {
-    res.status(400).json({
-      success: false,
-      message: "Backdating into a locked payroll period is not allowed.",
-    });
+
+  try {
+    await assertPayrollUnlockedForDates(
+      prisma,
+      organizationId,
+      effectiveFromIso,
+      effectiveFromIso,
+      {
+        grantedPermissions: authed.permissions,
+        payrollOverrideReason: parsed.data.payrollOverrideReason,
+        actorUserId: authed.user?.id,
+        actorName: actorDisplayName(authed.user),
+        feature: "centers",
+      },
+    );
+  } catch (error) {
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ success: false, message: error.message });
+      return;
+    }
+    throw error;
+  }
+
+  const viewer = await loadDirectoryViewer(authed);
+  if (!viewer) {
+    res.status(403).json({ success: false, message: "You do not have access to this entity." });
     return;
   }
+  const scope = await resolvePermissionScope(organizationId, viewer, "centers.assign");
+  const scopeWhere = await directoryScopeFilter(organizationId, scope, viewer);
 
   if (parsed.data.costCenterId !== undefined && parsed.data.costCenterId !== null) {
     const center = await prisma.costCenter.findFirst({
@@ -430,8 +474,14 @@ assignmentRouter.post("/bulk-center-assignment", ...assignWrite, async (req, res
     }
   }
 
+  const where: Prisma.MembershipWhereInput = {
+    id: { in: parsed.data.membershipIds },
+    organizationId,
+    ...(scopeWhere ? { AND: [scopeWhere] } : {}),
+  };
+
   const memberships = await prisma.membership.findMany({
-    where: { id: { in: parsed.data.membershipIds }, organizationId },
+    where,
     include: {
       user: { select: { firstName: true, lastName: true, email: true } },
     },
@@ -475,9 +525,15 @@ assignmentRouter.post("/bulk-center-assignment", ...assignWrite, async (req, res
   }
 
   let updatedCount = 0;
-  if (eligible.length > 0) {
-    await prisma.$transaction(async (tx) => {
-      for (const m of eligible) {
+  for (const m of eligible) {
+    const name =
+      [m.user?.firstName, m.user?.lastName].filter(Boolean).join(" ") ||
+      m.user?.email ||
+      "Employee";
+    const employeeNumber = m.employeeNumber || "";
+
+    try {
+      await prisma.$transaction(async (tx) => {
         await applyMemberCenterAssignment(tx, {
           organizationId,
           membershipId: m.id,
@@ -487,23 +543,41 @@ assignmentRouter.post("/bulk-center-assignment", ...assignWrite, async (req, res
           revenueCenterId: parsed.data.revenueCenterId,
           effectiveFromIso,
         });
-        updatedCount++;
-      }
-
-      await writeAuditLog(tx, {
-        ...actor,
-        action: "EMPLOYEES_BULK_CENTER_ASSIGNED",
-        entityType: "organization",
-        entityId: organizationId,
-        description: `Bulk assigned center(s) to ${updatedCount} employees (${skipped.length} skipped).`,
-        metadata: {
-          updatedCount,
-          skippedCount: skipped.length,
-          effectiveFrom: effectiveFromIso,
-          costCenterId: parsed.data.costCenterId ?? null,
-          revenueCenterId: parsed.data.revenueCenterId ?? null,
-        },
       });
+      updatedCount++;
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        Number((error as { status: number }).status) === 400
+      ) {
+        skipped.push({
+          membershipId: m.id,
+          employeeNumber,
+          name,
+          reason: error instanceof Error ? error.message : "Invalid center assignment.",
+        });
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  if (updatedCount > 0) {
+    await writeAuditLog(prisma, {
+      ...actor,
+      action: "EMPLOYEES_BULK_CENTER_ASSIGNED",
+      entityType: "organization",
+      entityId: organizationId,
+      description: `Bulk assigned center(s) to ${updatedCount} employees (${skipped.length} skipped).`,
+      metadata: {
+        updatedCount,
+        skippedCount: skipped.length,
+        effectiveFrom: effectiveFromIso,
+        costCenterId: parsed.data.costCenterId ?? null,
+        revenueCenterId: parsed.data.revenueCenterId ?? null,
+      },
     });
   }
 

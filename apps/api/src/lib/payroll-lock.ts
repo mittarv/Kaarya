@@ -13,13 +13,18 @@ export type PayrollWriteContext = {
   payrollOverrideReason?: string | null;
   actorUserId?: string | null;
   actorName?: string | null;
-  feature?: "leave" | "attendance";
+  feature?: "leave" | "attendance" | "centers";
 };
 
-const canOverridePayrollLock = (granted: Set<string>, feature: "leave" | "attendance") =>
-  feature === "leave"
-    ? granted.has("leave.payroll_exception")
-    : granted.has("attendance.payroll_exception") || granted.has("leave.payroll_exception");
+const canOverridePayrollLock = (
+  granted: Set<string>,
+  feature: "leave" | "attendance" | "centers",
+) =>
+  feature === "centers"
+    ? granted.has("payroll.edit")
+    : feature === "leave"
+      ? granted.has("leave.payroll_exception")
+      : granted.has("attendance.payroll_exception") || granted.has("leave.payroll_exception");
 
 export const assertPayrollUnlockedForDates = async (
   db: Db,
@@ -67,6 +72,10 @@ export const assertPayrollUnlockedForDates = async (
   }
 
   const message =
-    feature === "attendance" ? ATTENDANCE_MESSAGES.payrollLocked : LEAVE_MESSAGES.payrollLocked;
+    feature === "centers"
+      ? "Backdating into a locked payroll period is not allowed."
+      : feature === "attendance"
+        ? ATTENDANCE_MESSAGES.payrollLocked
+        : LEAVE_MESSAGES.payrollLocked;
   throw new HttpError(409, message);
 };
