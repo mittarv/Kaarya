@@ -24,10 +24,14 @@ export const PAYROLL_RUN_PERMISSIONS = [
   "payroll.export",
 ] as const;
 
+/** Form 16 administration. Own Form 16 (`form16.self.view`) is not included. */
+export const FORM16_ACCESS_PERMISSIONS = ["form16.view", "form16.manage"] as const;
+
 export const FINANCE_ACCESS_PERMISSIONS = [
   ...SALARY_ACCESS_PERMISSIONS,
   ...REIMBURSEMENT_OPS_PERMISSIONS,
   ...PAYROLL_RUN_PERMISSIONS,
+  ...FORM16_ACCESS_PERMISSIONS,
 ] as const;
 
 const hasAny = (permissions: readonly string[] | undefined, ids: readonly string[]) =>
@@ -41,6 +45,12 @@ export const hasReimbursementOpsAccess = (permissions: readonly string[] | undef
 
 export const hasPayrollAccess = (permissions: readonly string[] | undefined) =>
   hasAny(permissions, PAYROLL_RUN_PERMISSIONS);
+
+export const hasForm16Access = (permissions: readonly string[] | undefined) =>
+  hasAny(permissions, FORM16_ACCESS_PERMISSIONS);
+
+export const canManageForm16 = (permissions: readonly string[] | undefined) =>
+  hasAny(permissions, ["form16.manage"]);
 
 /** Who can freeze or reopen a payroll period. */
 export const PAYROLL_LOCK_PERMISSIONS = [
@@ -60,4 +70,5 @@ export const payrollModuleEnabled = (modules: ReadonlyArray<{ id: string }> | un
 export const hasFinanceAccess = (permissions: readonly string[] | undefined) =>
   hasSalaryAccess(permissions) ||
   hasReimbursementOpsAccess(permissions) ||
-  hasPayrollAccess(permissions);
+  hasPayrollAccess(permissions) ||
+  hasForm16Access(permissions);

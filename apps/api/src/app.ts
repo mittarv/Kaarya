@@ -45,6 +45,7 @@ import payrollRouter from "./modules/payroll/payroll.routes.js";
 import meCompensationRouter from "./modules/payroll/me-compensation.routes.js";
 import meReimbursementRouter from "./modules/payroll/me-reimbursement.routes.js";
 import mePayslipRouter from "./modules/payroll/me-payslip.routes.js";
+import meForm16Router from "./modules/payroll/me-form16.routes.js";
 import meRewardsRouter from "./modules/rewards/me-rewards.routes.js";
 import rewardsRouter from "./modules/rewards/rewards.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
@@ -139,6 +140,7 @@ export function createApp(): Express {
   app.use("/api/org/me/compensation", meCompensationRouter);
   app.use("/api/org/me/reimbursement-claims", meReimbursementRouter);
   app.use("/api/org/me/payslips", mePayslipRouter);
+  app.use("/api/org/me/form16", meForm16Router);
   app.use("/api/org/rewards", rewardsRouter);
   app.use("/api/org/me/rewards", meRewardsRouter);
   app.use("/api/org", workspaceRouter);

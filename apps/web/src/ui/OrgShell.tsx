@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { shortDisplayName } from "../lib/display-name";
 import {
+  hasForm16Access,
   hasPayrollAccess,
   hasPayrollLockAccess,
   hasReimbursementOpsAccess,
@@ -127,6 +128,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   reimbursement: Receipt,
   payroll_runs: HandCoins,
   payroll_locks: Lock,
+  form16: FileText,
   entity: Building2,
   access: Shield,
   audit: Fingerprint,
@@ -320,6 +322,9 @@ const buildSidebar = (
   }
   if (payrollOn && hasReimbursementOpsAccess(permissions)) {
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
+  }
+  if (payrollOn && hasForm16Access(permissions)) {
+    financeChildren.push(link("form16", "Form 16", path("form16")));
   }
   const finance = group("finance", "Finance", financeChildren);
   if (finance) management.push(finance);

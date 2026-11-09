@@ -33,6 +33,7 @@ describe("validateAccessConfig", () => {
       "reimbursement.self.view",
       "reimbursement.self.submit",
       "payslip.self.view",
+      "form16.self.view",
       "rewards.self.participate",
       "leave.view",
       "leave.approve",
