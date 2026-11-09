@@ -12,6 +12,17 @@ const { mockPrisma, mockEmployeeAccess, mockForm16Service } = vi.hoisted(() => {
     resolvePermissionScope: vi.fn(),
     directoryScopeFilter: vi.fn(),
     ensureMemberAccessible: vi.fn(),
+    memberInDirectoryScope: vi.fn(),
+    widerScope: (left: string, right: string) => {
+      const rank: Record<string, number> = {
+        SELF: 0,
+        TEAM: 1,
+        DEPARTMENT: 2,
+        ENTITY: 3,
+        ORGANIZATION: 4,
+      };
+      return rank[left] >= rank[right] ? left : right;
+    },
   };
   const mockForm16Service = {
     listForm16Overview: vi.fn(),
@@ -91,9 +102,10 @@ describe("form16.routes directory scoping", () => {
     });
     mockEmployeeAccess.resolvePermissionScope.mockResolvedValue("DEPARTMENT");
     mockEmployeeAccess.directoryScopeFilter.mockResolvedValue({ departmentId: "dept-1" });
+    mockEmployeeAccess.memberInDirectoryScope.mockResolvedValue(true);
   });
 
-  it("GET / passes directory scope filter to listForm16Overview", async () => {
+  it("GET / resolves form16.manage when caller only holds manage permission", async () => {
     mockForm16Service.listForm16Overview.mockResolvedValueOnce({
       summary: {},
       departments: [],
@@ -107,6 +119,44 @@ describe("form16.routes directory scoping", () => {
         organizationId: "org-1",
         query: { financialYear: "2025-26" },
         user: { id: "u-1" },
+        permissions: ["form16.manage"],
+      } as never,
+      res as never,
+    );
+
+    expect(mockEmployeeAccess.resolvePermissionScope).toHaveBeenCalledWith(
+      "org-1",
+      expect.anything(),
+      "form16.manage",
+    );
+    expect(mockEmployeeAccess.resolvePermissionScope).not.toHaveBeenCalledWith(
+      "org-1",
+      expect.anything(),
+      "form16.view",
+    );
+    expect(mockForm16Service.listForm16Overview).toHaveBeenCalledWith(
+      "org-1",
+      "2025-26",
+      expect.anything(),
+      { departmentId: "dept-1" },
+    );
+  });
+
+  it("GET / resolves form16.view when caller holds view permission", async () => {
+    mockForm16Service.listForm16Overview.mockResolvedValueOnce({
+      summary: {},
+      departments: [],
+      rows: [],
+    });
+
+    const handler = handlerFor(form16Router, "get", "/");
+    const res = makeRes();
+    await handler(
+      {
+        organizationId: "org-1",
+        query: { financialYear: "2025-26" },
+        user: { id: "u-1" },
+        permissions: ["form16.view"],
       } as never,
       res as never,
     );
@@ -124,19 +174,14 @@ describe("form16.routes directory scoping", () => {
     );
   });
 
-  it("GET /employees/:membershipId enforces ensureMemberAccessible", async () => {
+  it("GET /employees/:membershipId enforces directory scope on read", async () => {
     mockPrisma.membership.findFirst.mockResolvedValueOnce({
       id: "mem-2",
       userId: "u-2",
       departmentId: "dept-2",
       reportsToMembershipId: null,
     });
-    mockEmployeeAccess.ensureMemberAccessible.mockImplementationOnce(
-      (_req: unknown, res: Response) => {
-        res.status(403).json({ success: false, message: "You do not have access to this person." });
-        return null;
-      },
-    );
+    mockEmployeeAccess.memberInDirectoryScope.mockResolvedValueOnce(false);
 
     const handler = handlerFor(form16Router, "get", "/employees/:membershipId");
     const res = makeRes();
@@ -146,21 +191,21 @@ describe("form16.routes directory scoping", () => {
         params: { membershipId: "mem-2" },
         query: { financialYear: "2025-26" },
         user: { id: "u-1" },
+        permissions: ["form16.manage"],
       } as never,
       res as never,
     );
 
-    expect(mockEmployeeAccess.ensureMemberAccessible).toHaveBeenCalledWith(
+    expect(mockEmployeeAccess.resolvePermissionScope).toHaveBeenCalledWith(
+      "org-1",
       expect.anything(),
-      expect.anything(),
-      expect.objectContaining({ id: "mem-2" }),
-      "form16.view",
+      "form16.manage",
     );
     expect(res.statusCode).toBe(403);
     expect(mockForm16Service.loadEmployeeForm16History).not.toHaveBeenCalled();
   });
 
-  it("POST /documents/publish rejects drafts outside caller's directory scope", async () => {
+  it("POST /documents/publish rejects drafts outside caller's directory scope even when batchId is sent", async () => {
     mockPrisma.taxDocument.findMany.mockResolvedValueOnce([
       { id: "in-scope-doc" }, // only 1 of 2 is in scope
     ]);
@@ -172,8 +217,9 @@ describe("form16.routes directory scoping", () => {
       handler(
         {
           organizationId: "org-1",
-          body: { documentIds: ["in-scope-doc", "out-of-scope-doc"] },
+          body: { batchId: "batch-1", documentIds: ["in-scope-doc", "out-of-scope-doc"] },
           user: { id: "u-1" },
+          permissions: ["form16.manage"],
         } as never,
         res as never,
       ),

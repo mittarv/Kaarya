@@ -337,7 +337,6 @@ const buildSidebar = (
   if (allows(permissions, "cost_center.reports", "revenue_center.reports")) {
     financeChildren.push(link("center_reports", "Cost & Revenue Reports", path("center-reports")));
   }
-  }
   const finance = group("finance", "Finance", financeChildren);
   if (finance) management.push(finance);
 
