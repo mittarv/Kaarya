@@ -5,6 +5,7 @@ import {
 import { prisma } from "../../../lib/prisma.js";
 import { financialYearLabel } from "../../payroll/form16.rules.js";
 import { notifyAfter, notifySafely } from "../notification.service.js";
+import { escapeHtml } from "../mailer.js";
 import { personName } from "./format.js";
 
 type Actor = { membershipId: string | null; name: string | null };
@@ -128,10 +129,13 @@ export const notifyForm16Requested = (
       entityId: input.requestId,
       linkPath: `form16?fy=${input.financialYear}&status=requested`,
       recipients,
-      content: () => ({
-        title: `${who} requested their Form 16 for ${fy}`,
-        body: input.note?.trim() || "Upload and publish it from Finance → Form 16.",
-        ctaLabel: "Open Form 16",
-      }),
+      content: () => {
+        const cleanNote = input.note?.trim();
+        return {
+          title: `${who} requested their Form 16 for ${fy}`,
+          body: cleanNote ? escapeHtml(cleanNote) : "Upload and publish it from Finance → Form 16.",
+          ctaLabel: "Open Form 16",
+        };
+      },
     });
   });
