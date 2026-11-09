@@ -1,20 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
 import { readLogoFile } from "../../lib/org";
 import type { HrmsModule } from "../../lib/types";
-import Button from "../../ui/Button";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
-import AuthMethodFields, { type AuthMethodValue } from "../../ui/AuthMethodFields";
-import {
-  adminDisplayName,
-  initials,
-  orgStatusLabel,
-  uniqueEntityAdmins,
-  type OrgRow,
-} from "../admin/utils";
+import type { AuthMethodValue } from "../../ui/AuthMethodFields";
+import { adminDisplayName, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
-import EntityModulesSelector from "./EntityModulesSelector";
+import {
+  IconArrowLeft,
+  IconCalendars,
+  IconChevronDown,
+  IconEmail,
+  IconKey,
+  IconLock,
+  IconPolicies,
+  IconTrash,
+  IconUsers,
+} from "../admin/icons";
 
 type Props = {
   org: OrgRow;
@@ -66,6 +70,63 @@ const authFromOrg = (org: OrgRow): AuthMethodValue => ({
   googleClientSecret: "",
 });
 
+const ENTITY_AVATAR_COLORS = [
+  { bg: "#DBEAFE", color: "#1D4ED8" },
+  { bg: "#EDE9FE", color: "#6D28D9" },
+  { bg: "#D1FAE5", color: "#047857" },
+  { bg: "#FEE2E2", color: "#B91C1C" },
+  { bg: "#FEF3C7", color: "#B45309" },
+  { bg: "#F3E8FF", color: "#7E22CE" },
+];
+
+function getEntityAvatarStyle(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const index = Math.abs(hash) % ENTITY_AVATAR_COLORS.length;
+  return ENTITY_AVATAR_COLORS[index]!;
+}
+
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2 && parts[0] && parts[1]) {
+    return (parts[0][0]! + parts[1][0]!).toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase();
+}
+
+function IconUserPlus({
+  width = 18,
+  height = 18,
+  strokeWidth = 1.8,
+  className = "",
+}: {
+  width?: number;
+  height?: number;
+  strokeWidth?: number;
+  className?: string;
+}) {
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <line x1="19" y1="8" x2="19" y2="14" />
+      <line x1="22" y1="11" x2="16" y2="11" />
+    </svg>
+  );
+}
+
 export default function EditOrganizationModal({
   org,
   orgs,
@@ -82,25 +143,32 @@ export default function EditOrganizationModal({
   onRequestDelete,
 }: Props) {
   const [name, setName] = useState(org.name);
+  const [country, setCountry] = useState(org.country || "India");
   const [logoPreview, setLogoPreview] = useState<string | null>(org.logoUrl ?? null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoRemoved, setLogoRemoved] = useState(false);
   const [nameInvalid, setNameInvalid] = useState(false);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [selectedModuleIds, setSelectedModuleIds] = useState(() => moduleIdsFromOrg(org, modules));
+  const [isEditing, setIsEditing] = useState(false);
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (modules.length > 0) {
       setSelectedModuleIds((prev) => (prev.length === 0 ? moduleIdsFromOrg(org, modules) : prev));
     }
   }, [modules, org]);
+
   const [auth, setAuth] = useState(() => authFromOrg(org));
   const [savedAuth, setSavedAuth] = useState(() => authFromOrg(org));
   const [guide, setGuide] = useState<"google" | null>(null);
   const [editingAdmin, setEditingAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
   const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
-  const pendingInvites = org.invites ?? [];
+  const _pendingInvites = org.invites ?? [];
   const admin = admins[0];
   const allAdmins = useMemo(() => uniqueEntityAdmins(orgs), [orgs]);
   const currentAdminIds = useMemo(
@@ -116,9 +184,7 @@ export default function EditOrganizationModal({
     lastName: admin?.lastName ?? "",
     email: admin?.email ?? "",
   });
-  const [section, setSection] = useState<
-    "details" | "features" | "cal" | "sign" | "adm" | "danger"
-  >("details");
+  const [section, setSection] = useState<"details" | "cal" | "sign" | "adm" | "danger">("details");
   const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
   const [adminAssignment, setAdminAssignment] = useState<"replace" | "add">("replace");
   const [removingAdmin, setRemovingAdmin] = useState<{
@@ -136,6 +202,7 @@ export default function EditOrganizationModal({
 
   useEffect(() => {
     setName(org.name);
+    setCountry(org.country || "India");
     setLogoPreview(org.logoUrl ?? null);
     setLogoFile(null);
     setLogoRemoved(false);
@@ -145,6 +212,7 @@ export default function EditOrganizationModal({
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
     setGuide(null);
+    setIsEditing(false);
     setEditingAdmin(false);
     setConfirmReplaceAdmin(false);
     setAdminAssignment("replace");
@@ -156,7 +224,7 @@ export default function EditOrganizationModal({
     });
   }, [org, modules]);
 
-  const handlePickLogo = async (file: File) => {
+  const _handlePickLogo = async (file: File) => {
     try {
       const dataUrl = await readLogoFile(file);
       setLogoFile(file);
@@ -168,7 +236,7 @@ export default function EditOrganizationModal({
     }
   };
 
-  const handleRemoveLogo = () => {
+  const _handleRemoveLogo = () => {
     setLogoFile(null);
     setLogoRemoved(Boolean(org.logoUrl) || Boolean(logoPreview));
     setLogoPreview(null);
@@ -176,9 +244,6 @@ export default function EditOrganizationModal({
 
   const logoDirty = Boolean(logoFile) || (logoRemoved && Boolean(org.logoUrl));
 
-  const enabled = new Set(org.modules?.filter((item) => item.enabled).map((item) => item.moduleId));
-  const enabledModules = modules.filter((module) => enabled.has(module.id));
-  void enabledModules;
   const editingCurrentAdmin =
     adminPick.mode === "existing" &&
     Boolean(adminPick.userId) &&
@@ -209,6 +274,7 @@ export default function EditOrganizationModal({
         year: row.year,
         country: row.country,
         status: row.status,
+        holidayCount: (row as any).holidayCount ?? (row as any).holidays?.length ?? 0,
       })),
     [org.holidayCalendars],
   );
@@ -254,6 +320,7 @@ export default function EditOrganizationModal({
 
   const onCloseEdit = () => {
     setName(org.name);
+    setCountry(org.country || "India");
     setLogoPreview(org.logoUrl ?? null);
     setLogoFile(null);
     setLogoRemoved(false);
@@ -262,6 +329,7 @@ export default function EditOrganizationModal({
     setSelectedModuleIds(moduleIdsFromOrg(org, modules));
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
+    setIsEditing(false);
     resetAdminForm();
   };
 
@@ -318,7 +386,6 @@ export default function EditOrganizationModal({
         notice = notice ? `${notice} Entity logo removed.` : "Entity logo removed.";
       }
 
-      // Persist name, calendars, and enabled features even when an admin edit is also in progress.
       if (trimmedName !== org.name || calendarsChanged || modulesChanged) {
         const payload: Record<string, unknown> = {};
         if (trimmedName !== org.name) payload.name = trimmedName;
@@ -397,14 +464,20 @@ export default function EditOrganizationModal({
           `/api/platform/organizations/${org.id}/admin`,
           { method: "PATCH", body: JSON.stringify(payload) },
         );
-        onSaved(notice ? `${notice} ${body.message}` : body.message);
+        const finalMsg = notice ? `${notice} ${body.message}` : body.message;
+        setSuccessMessage(finalMsg);
+        setShowSuccessModal(true);
+        onSaved(finalMsg);
+        setIsEditing(false);
         resetAdminForm();
         return;
       }
 
-      if (notice) {
-        onSaved(notice);
-      }
+      const finalMsg = notice || "Entity details updated successfully.";
+      setSuccessMessage(finalMsg);
+      setShowSuccessModal(true);
+      onSaved(finalMsg);
+      setIsEditing(false);
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save entity settings.");
     } finally {
@@ -412,95 +485,169 @@ export default function EditOrganizationModal({
     }
   };
 
-  const detailsDirty = name.trim() !== org.name || logoDirty;
-  const sectionDirty =
-    section === "details"
-      ? detailsDirty
-      : section === "features"
-        ? modulesChanged
-        : section === "cal"
-          ? calendarsChanged
-          : section === "sign"
-            ? authChanged
-            : section === "adm"
-              ? editingAdmin
-              : false;
+  const detailsDirty =
+    name.trim() !== org.name || country !== (org.country || "India") || logoDirty;
 
   const sections = [
-    ["details", "Details", detailsDirty],
-    ["features", "Features", modulesChanged],
-    ["cal", "Holiday calendars", calendarsChanged],
-    ["sign", "Sign-in methods", authChanged],
-    ["adm", "Administrators", editingAdmin],
-    ["danger", "Danger zone", false],
+    { id: "details", label: "Details", Icon: IconPolicies, dirty: detailsDirty },
+    { id: "cal", label: "Holiday calendars", Icon: IconCalendars, dirty: calendarsChanged },
+    { id: "sign", label: "Sign-in methods", Icon: IconKey, dirty: authChanged },
+    { id: "adm", label: "Administrators", Icon: IconUsers, dirty: editingAdmin },
+    { id: "danger", label: "Danger zone", Icon: IconTrash, dirty: false },
   ] as const;
 
+  const avatarStyle = getEntityAvatarStyle(name || org.name);
+
   return (
-    <div className="sa-page">
-      <button type="button" className="sa-back" onClick={onClose}>
-        ← Entities
-      </button>
+    <div
+      className={`entity-details-dashboard ${
+        section === "cal"
+          ? "is-calendars"
+          : section === "sign"
+            ? "is-signin"
+            : section === "adm"
+              ? "is-admins"
+              : section === "danger"
+                ? "is-danger-zone"
+                : ""
+      }`}
+    >
+      {/* Top Page Header */}
       <div
-        className="top"
-        style={{
-          display: "flex",
-          gap: 12,
-          alignItems: "center",
-          flexWrap: "wrap",
-          marginBottom: 16,
-        }}
+        className={`entity-details-header ${
+          section === "cal"
+            ? "is-calendars"
+            : section === "sign"
+              ? "is-signin"
+              : section === "adm"
+                ? "is-admins"
+                : section === "danger"
+                  ? "is-danger-zone"
+                  : ""
+        }`}
       >
+        <button
+          type="button"
+          className="entity-details-back-btn"
+          onClick={onClose}
+          aria-label="Back to entities"
+        >
+          <IconArrowLeft width={18} height={18} />
+        </button>
+
         {logoPreview ? (
-          <img
-            src={logoPreview}
-            alt={name || org.name}
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 8,
-              objectFit: "contain",
-              background: "var(--surface, #fff)",
-              border: "1px solid var(--line, #cbd5e1)",
-            }}
-          />
+          <img src={logoPreview} alt={name || org.name} className="entity-details-avatar-img" />
         ) : (
-          <span className="sa-avatar" style={{ width: 44, height: 44, fontSize: 14 }}>
-            {initials(name || org.name)}
-          </span>
+          <div
+            className="entity-details-avatar"
+            style={{ backgroundColor: avatarStyle.bg, color: avatarStyle.color }}
+          >
+            {(name || org.name).charAt(0).toUpperCase()}
+          </div>
         )}
-        <h1 style={{ margin: 0, fontSize: 22 }}>{name || org.name}</h1>
-        <span className={`sa-pill${org.status === "ACTIVE" ? "" : " is-danger"}`}>
-          {orgStatusLabel(org.status)}
+
+        <h1 className="entity-details-title">{name || org.name}</h1>
+
+        <span
+          className={`entity-details-status-badge ${org.status === "ACTIVE" ? "is-active" : "is-inactive"}`}
+        >
+          <span className="entity-details-status-dot" />
+          {org.status === "ACTIVE" ? "Active" : orgStatusLabel(org.status)}
         </span>
       </div>
-      <div className="sa-lay">
-        <nav className="sa-sn" role="tablist" aria-label="Entity settings">
-          {sections.map(([id, label, dirty]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={section === id}
-              className={id === "danger" ? "is-danger" : undefined}
-              onClick={() => setSection(id)}
-            >
-              {label}
-              {dirty ? <span className="sa-dot" title="Unsaved changes" /> : null}
-            </button>
-          ))}
+
+      {/* Grid: Secondary Sidebar + Main Content Panel */}
+      <div
+        className={`entity-details-grid ${
+          section === "cal"
+            ? "is-calendars"
+            : section === "sign"
+              ? "is-signin"
+              : section === "adm"
+                ? "is-admins"
+                : section === "danger"
+                  ? "is-danger-zone"
+                  : ""
+        }`}
+      >
+        {/* Left Secondary Sidebar */}
+        <nav
+          className={`entity-details-sidebar ${section === "adm" ? "is-admins" : ""}`}
+          role="tablist"
+          aria-label="Entity settings tabs"
+        >
+          {sections.map(({ id, label, Icon, dirty }) => {
+            const isActive = section === id;
+            const isDanger = id === "danger";
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`entity-details-tab-btn ${isActive ? "is-active" : ""} ${isDanger ? "is-danger" : ""}`}
+                onClick={() => setSection(id as typeof section)}
+              >
+                <Icon className="entity-details-tab-icon" width={18} height={18} />
+                <span className={isDanger ? "entity-details-tab-danger-name" : undefined}>
+                  {label}
+                </span>
+                {dirty ? <span className="entity-details-tab-dot" title="Unsaved changes" /> : null}
+              </button>
+            );
+          })}
         </nav>
-        <div className="admin-card" data-section={section}>
-          <div className="org-edit-layout">
-            <section className="org-edit-section is-details">
-              <div className="sa-card-head">
-                <h2>Details</h2>
-                <p>Basic details for this legal entity.</p>
+
+        {/* Right Main Content Card */}
+        <div
+          className={`entity-details-card ${
+            section === "cal"
+              ? "is-calendars"
+              : section === "sign"
+                ? "is-signin"
+                : section === "adm"
+                  ? "is-admins"
+                  : section === "danger"
+                    ? "is-danger-zone"
+                    : ""
+          }`}
+        >
+          {section === "details" && (
+            <div className="entity-details-panel">
+              <div className="entity-details-card-header">
+                <div className="entity-details-card-intro">
+                  <h2 className="entity-details-card-title">Details</h2>
+                  <p className="entity-details-card-subtitle">
+                    Basic details for this legal entity.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={`entity-details-edit-btn ${isEditing ? "is-disabled" : "is-active"}`}
+                  disabled={isEditing}
+                  onClick={() => {
+                    setIsEditing(true);
+                    setTimeout(() => {
+                      nameInputRef.current?.focus();
+                    }, 50);
+                  }}
+                >
+                  Edit
+                </button>
               </div>
-              <div className="sa-card-body">
-                <label className={`admin-field${nameInvalid ? " is-invalid" : ""}`}>
-                  <span>Entity name</span>
+
+              <div className="entity-details-form">
+                <div className="entity-details-field-name">
+                  <label htmlFor="entity-name-input" className="entity-details-label">
+                    Entity name
+                  </label>
                   <input
+                    ref={nameInputRef}
+                    id="entity-name-input"
+                    type="text"
+                    className={`entity-details-input ${nameInvalid ? "is-invalid" : ""} ${isEditing ? "is-editing" : ""}`}
                     value={name}
+                    readOnly={!isEditing}
                     onChange={(event) => {
                       setName(event.target.value);
                       if (nameInvalid) setNameInvalid(false);
@@ -508,136 +655,79 @@ export default function EditOrganizationModal({
                     required
                     minLength={2}
                     aria-invalid={nameInvalid}
+                    placeholder="Enter entity name"
                   />
                   {nameInvalid ? (
-                    <small className="field-error">Entity name is required.</small>
+                    <small className="entity-details-field-error">Entity name is required.</small>
                   ) : null}
-                </label>
-                <div className="admin-field">
-                  <span>Entity logo</span>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "1rem",
-                      marginTop: "0.35rem",
-                    }}
-                  >
-                    {logoPreview ? (
-                      <div
-                        style={{
-                          width: 52,
-                          height: 52,
-                          borderRadius: 8,
-                          border: "1px solid var(--line, #cbd5e1)",
-                          overflow: "hidden",
-                          background: "var(--surface, #fff)",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <img
-                          src={logoPreview}
-                          alt="Entity logo"
-                          style={{ width: "100%", height: "100%", objectFit: "contain" }}
-                        />
-                      </div>
-                    ) : null}
-                    <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                      <label
-                        className="button button--secondary"
-                        style={{
-                          cursor: "pointer",
-                          fontSize: "0.85rem",
-                          padding: "0.4rem 0.8rem",
-                          margin: 0,
-                        }}
-                      >
-                        {logoPreview ? "Change logo" : "Upload logo"}
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                          style={{ display: "none" }}
-                          disabled={saving}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = "";
-                            if (file) void handlePickLogo(file);
-                          }}
-                        />
-                      </label>
-                      {logoPreview ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          disabled={saving}
-                          onClick={() => void handleRemoveLogo()}
-                          style={{ fontSize: "0.85rem" }}
-                        >
-                          Remove logo
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                  <span
-                    className="hint"
-                    style={{
-                      fontSize: "0.8rem",
-                      color: "var(--muted, #64748b)",
-                      marginTop: "0.25rem",
-                      display: "block",
-                    }}
-                  >
-                    PNG, JPEG, WebP, or SVG (under 1.5 MB)
-                  </span>
                 </div>
-                {org.parentCompanyName?.trim() || org.country?.trim() ? (
-                  <dl className="org-edit-facts">
-                    {org.parentCompanyName?.trim() ? (
-                      <div>
-                        <dt>Parent company</dt>
-                        <dd>{org.parentCompanyName.trim()}</dd>
-                      </div>
-                    ) : null}
-                    {org.country?.trim() ? (
-                      <div>
-                        <dt>Country of Incorporation</dt>
-                        <dd>{org.country.trim()}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                ) : null}
-              </div>
-            </section>
 
-            <section className="org-edit-section is-features">
-              <div className="sa-card-head">
-                <h2>Features & Capabilities</h2>
-                <p>
-                  Choose which features are available for employees and managers in this entity.
-                  Core features cannot be disabled.
-                </p>
+                <div className="entity-details-field-country">
+                  <label htmlFor="entity-country-select" className="entity-details-label">
+                    Country
+                  </label>
+                  <div className="entity-details-select-wrap">
+                    <select
+                      id="entity-country-select"
+                      className={`entity-details-select ${isEditing ? "is-editing" : ""}`}
+                      value={country}
+                      disabled={!isEditing}
+                      onChange={(e) => setCountry(e.target.value)}
+                    >
+                      <option value="India">India</option>
+                      <option value="Canada">Canada</option>
+                      <option value="United States">United States</option>
+                      <option value="United Kingdom">United Kingdom</option>
+                      <option value="Australia">Australia</option>
+                      <option value="Germany">Germany</option>
+                      <option value="Singapore">Singapore</option>
+                      <option value="United Arab Emirates">United Arab Emirates</option>
+                    </select>
+                    <IconChevronDown
+                      className="entity-details-select-chevron"
+                      width={16}
+                      height={16}
+                    />
+                  </div>
+                  <p className="entity-details-helper-text">
+                    Country sets the currency and statutory rules for this entity.
+                  </p>
+                </div>
               </div>
-              <div className="sa-card-body">
-                <EntityModulesSelector
-                  modules={modules}
-                  selectedIds={selectedModuleIds}
-                  onChange={setSelectedModuleIds}
-                  disabled={saving}
-                />
-              </div>
-            </section>
 
-            <section className="org-edit-section is-cal">
-              <div className="sa-card-head">
-                <h2>Holiday calendars</h2>
-                <p>
-                  Choose the calendars employees in this entity can use, then pick one as the
-                  default for new employees.
-                </p>
+              <div className="entity-details-form-actions">
+                <button
+                  type="button"
+                  className="entity-details-btn-discard"
+                  disabled={!isEditing && !detailsDirty}
+                  onClick={onCloseEdit}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  className={`entity-details-btn-save ${isEditing || (detailsDirty && !saving) ? "is-active" : "is-disabled"}`}
+                  disabled={(!isEditing && !detailsDirty) || saving}
+                  onClick={() => void onSave()}
+                >
+                  {saving ? "Saving…" : "Save changes"}
+                </button>
               </div>
-              <div className="sa-card-body">
+            </div>
+          )}
+
+          {section === "cal" && (
+            <div className="entity-details-panel">
+              <div className="entity-details-card-header is-calendars">
+                <div className="entity-details-card-intro">
+                  <h2 className="entity-details-card-title">Holiday calendars</h2>
+                  <p className="entity-details-card-subtitle">
+                    Choose the calendars employees in this entity can use, then pick one as the
+                    default for new employees.
+                  </p>
+                </div>
+              </div>
+              <div className="holiday-calendars-select-container">
                 <HolidayCalendarMultiSelect
                   hideLabel
                   selectedIds={holidayCalendarIds}
@@ -645,36 +735,141 @@ export default function EditOrganizationModal({
                   attachedOptions={attachedCalendarOptions}
                 />
               </div>
-            </section>
-
-            <section className="org-edit-section is-sign">
-              <div className="sa-card-head">
-                <h2>Sign-in methods</h2>
-                <p>
-                  Employees sign in with a one-time code sent to their work email. You can also
-                  allow Google sign-in.
-                </p>
+              <div className="entity-details-footer is-calendars">
+                <button
+                  type="button"
+                  className="entity-details-btn-discard"
+                  disabled={!calendarsChanged || saving}
+                  onClick={onCloseEdit}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  className={`entity-details-btn-save ${calendarsChanged && !saving ? "is-active" : "is-disabled"}`}
+                  disabled={!calendarsChanged || saving}
+                  onClick={() => void onSave()}
+                >
+                  {saving ? "Saving…" : "Save changes"}
+                </button>
               </div>
-              <div className="sa-card-body">
-                <AuthMethodFields
-                  value={auth}
-                  onChange={setAuth}
-                  instanceGoogleConfigured={instanceGoogleConfigured}
-                  googleConfigured={Boolean(org.googleConfigured)}
-                  redirectUri={redirectUri}
-                  onOpenGoogleGuide={() => setGuide("google")}
-                />
-              </div>
-            </section>
+            </div>
+          )}
 
-            <section className="org-edit-section is-adm">
-              <div className="sa-card-head">
-                <div className="sa-card-head-row">
-                  <h2>Administrators</h2>
-                  {!editingAdmin ? (
-                    <Button
+          {section === "sign" && (
+            <div className="entity-details-panel">
+              <div className="signin-methods-content">
+                <div className="signin-methods-header">
+                  <h2 className="entity-details-card-title">Sign-in methods</h2>
+                  <p className="entity-details-card-subtitle">
+                    Employees sign in with a one-time code sent to their work email. You can also
+                    allow Google sign-in.
+                  </p>
+                </div>
+
+                <div className="signin-methods-list">
+                  {/* Item 1: Email one-time code */}
+                  <div className="signin-method-row">
+                    <div className="signin-method-icon-box is-email">
+                      <IconEmail width={20} height={20} className="signin-method-email-icon" />
+                    </div>
+                    <div className="signin-method-details">
+                      <h3 className="signin-method-title">Email one-time code</h3>
+                      <p className="signin-method-subtitle">
+                        Always on. Codes are sent through your organization's email server.
+                      </p>
+                    </div>
+                    <div className="signin-method-badge-required">
+                      <IconLock width={12} height={12} />
+                      <span>Required</span>
+                    </div>
+                  </div>
+
+                  {/* Item 2: Google sign-in */}
+                  <div className="signin-method-row">
+                    <div className="signin-method-icon-box is-google">
+                      <svg viewBox="0 0 24 24" width={22} height={22}>
+                        <path
+                          fill="#4285F4"
+                          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                        />
+                      </svg>
+                    </div>
+                    <div className="signin-method-details">
+                      <h3 className="signin-method-title">Google sign-in</h3>
+                      <p className="signin-method-subtitle">
+                        Uses your organization's Google connection, set up in Organization admin →
+                        Sign-in.
+                      </p>
+                    </div>
+                    <button
                       type="button"
-                      className="admin-btn-primary"
+                      role="switch"
+                      aria-checked={auth.googleLoginEnabled}
+                      className={`signin-method-toggle ${auth.googleLoginEnabled ? "is-checked" : ""}`}
+                      onClick={() =>
+                        setAuth((prev) => ({
+                          ...prev,
+                          googleLoginEnabled: !prev.googleLoginEnabled,
+                        }))
+                      }
+                    >
+                      <span className="signin-method-toggle-thumb" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Settings actions: Fixed 84px height, Border Top 1px solid #E1EAF5, Padding 18px 20px, Gap 12px */}
+              <div className="signin-methods-actions">
+                <button
+                  type="button"
+                  className="entity-details-btn-discard"
+                  disabled={!authChanged || saving}
+                  onClick={onCloseEdit}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  className={`entity-details-btn-save ${authChanged && !saving ? "is-active" : "is-disabled"}`}
+                  disabled={!authChanged || saving}
+                  onClick={() => void onSave()}
+                >
+                  {saving ? "Saving…" : "Save changes"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {section === "adm" && (
+            <div className="entity-details-panel">
+              <div className="admin-settings-content">
+                {/* Header */}
+                <div className="admin-settings-header">
+                  <div className="admin-settings-intro">
+                    <h2 className="entity-details-card-title">Administrators</h2>
+                    <p className="entity-details-card-subtitle">
+                      Administrators can manage settings, members and policies for this entity.
+                      Every entity needs at least one.
+                    </p>
+                  </div>
+                  {!editingAdmin ? (
+                    <button
+                      type="button"
+                      className="admin-settings-add-btn"
                       disabled={saving}
                       onClick={() => {
                         setEditingAdmin(true);
@@ -684,212 +879,484 @@ export default function EditOrganizationModal({
                         setAdminForm({ firstName: "", lastName: "", email: "" });
                       }}
                     >
-                      {admins.length ? "Add another admin" : "Add administrator"}
-                    </Button>
+                      <IconUserPlus width={18} height={18} strokeWidth={1.8} />
+                      <span>Add administrator</span>
+                    </button>
                   ) : null}
                 </div>
-              </div>
-              <div className="sa-card-body org-edit-admin-list">
-                {admins.length ? (
-                  admins.map((item) => (
-                    <div key={item.id || item.email} className="org-edit-admin-row">
-                      <div className="org-edit-admin-identity">
-                        <strong>{adminDisplayName(item)}</strong>
-                        <span>{item.email}</span>
+
+                {!editingAdmin ? (
+                  <div className="admin-settings-list">
+                    {/* List of current administrators */}
+                    {admins.map((item) => {
+                      const dName = adminDisplayName(item);
+                      const inits = getInitials(dName || item.email);
+                      return (
+                        <div key={item.id || item.email} className="admin-card-row">
+                          <div className="admin-card-avatar">{inits}</div>
+                          <div className="admin-card-details">
+                            <h3 className="admin-card-name">{dName}</h3>
+                            <p className="admin-card-email">{item.email}</p>
+                          </div>
+                          {item.id ? (
+                            <button
+                              type="button"
+                              className="admin-card-remove-btn"
+                              disabled={saving || admins.length < 2}
+                              title={
+                                admins.length < 2
+                                  ? "Add another administrator before revoking the last one."
+                                  : undefined
+                              }
+                              onClick={() =>
+                                setRemovingAdmin({
+                                  id: item.id!,
+                                  email: item.email,
+                                  firstName: item.firstName,
+                                  lastName: item.lastName,
+                                })
+                              }
+                            >
+                              Remove
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+
+                    {/* Add administrator guidance card */}
+                    <div
+                      className="admin-guidance-card"
+                      onClick={() => {
+                        setEditingAdmin(true);
+                        setAdminAssignment("add");
+                        setConfirmReplaceAdmin(false);
+                        setAdminPick({ mode: "invite", email: "" });
+                        setAdminForm({ firstName: "", lastName: "", email: "" });
+                      }}
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="admin-guidance-icon-box">
+                        <IconUserPlus width={20} height={20} strokeWidth={1.8} />
                       </div>
-                      <div className="org-edit-admin-actions">
-                        {item.id ? (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="admin-btn-danger"
-                            disabled={saving || admins.length < 2}
-                            title={
-                              admins.length < 2
-                                ? "Add another administrator before revoking the last one."
-                                : undefined
-                            }
-                            onClick={() =>
-                              setRemovingAdmin({
-                                id: item.id!,
-                                email: item.email,
-                                firstName: item.firstName,
-                                lastName: item.lastName,
-                              })
-                            }
-                          >
-                            Revoke access
-                          </Button>
-                        ) : null}
+                      <div className="admin-guidance-details">
+                        <h3 className="admin-guidance-title">Add administrator</h3>
+                        <p className="admin-guidance-subtitle">
+                          To change a person's name or email, edit their profile in Directory.
+                        </p>
                       </div>
                     </div>
-                  ))
-                ) : pendingInvites.length ? null : (
-                  <div className="org-edit-admin-row">
-                    <p className="org-edit-admin-summary">No administrator assigned</p>
+                  </div>
+                ) : (
+                  <div className="org-edit-admin-form" style={{ marginTop: 8 }}>
+                    <EntityAdministratorPicker
+                      admins={allAdmins.filter((item) => !currentAdminIds.has(item.id))}
+                      value={adminPick}
+                      onChange={(next) => {
+                        setAdminPick(next);
+                        setConfirmReplaceAdmin(false);
+                        if (admins.length > 0) setAdminAssignment("add");
+                        syncAdminFormFromPick(next);
+                      }}
+                      label="Add administrator"
+                      hint={
+                        admin
+                          ? "Search for someone who already manages another entity, or enter a work email to invite."
+                          : null
+                      }
+                    />
+
+                    {addingAdmin ? (
+                      <p className="org-edit-note">
+                        Current administrators stay in place. This person is added for this entity
+                        only.
+                      </p>
+                    ) : null}
+                    <div className="org-edit-admin-actions" style={{ marginTop: 16 }}>
+                      <button
+                        type="button"
+                        className="entity-details-btn-discard"
+                        disabled={saving}
+                        onClick={resetAdminForm}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="entity-details-btn-save is-active"
+                        disabled={saving || (!addingAdmin && !replacingAdmin)}
+                        onClick={() => void onSave()}
+                      >
+                        {saving ? "Adding…" : "Add administrator"}
+                      </button>
+                    </div>
                   </div>
                 )}
-                {pendingInvites.map((invite) => (
-                  <p key={invite.email} className="org-edit-note">
-                    Invitation pending · {invite.email}
-                  </p>
-                ))}
               </div>
-              {editingAdmin ? (
-                <div className="org-edit-admin-form">
-                  <EntityAdministratorPicker
-                    admins={allAdmins.filter((item) => !currentAdminIds.has(item.id))}
-                    value={adminPick}
-                    onChange={(next) => {
-                      setAdminPick(next);
-                      setConfirmReplaceAdmin(false);
-                      if (admins.length > 0) setAdminAssignment("add");
-                      syncAdminFormFromPick(next);
-                    }}
-                    label="Add administrator"
-                    hint={
-                      admin
-                        ? "Search for someone who already manages another entity, or enter a work email to invite."
-                        : null
-                    }
-                  />
 
-                  {addingAdmin ? (
-                    <p className="org-edit-note">
-                      Current administrators stay in place. This person is added for this entity
-                      only.
-                    </p>
-                  ) : null}
-                  <div className="org-edit-admin-actions">
-                    <Button
+              {/* Bottom Actions Bar */}
+              {!editingAdmin && (
+                <div className="admin-settings-actions">
+                  <div className="admin-settings-note">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width={20}
+                      height={20}
+                      fill="none"
+                      stroke="#2563EB"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="16" x2="12" y2="12" />
+                      <line x1="12" y1="8" x2="12.01" y2="8" />
+                    </svg>
+                    <span>Changes apply to this entity only.</span>
+                  </div>
+                  <div className="admin-settings-buttons">
+                    <button
                       type="button"
-                      variant="ghost"
+                      className="entity-details-btn-discard"
                       disabled={saving}
-                      onClick={resetAdminForm}
+                      onClick={onCloseEdit}
                     >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      className="admin-btn-primary"
-                      disabled={saving || (!addingAdmin && !replacingAdmin)}
-                      onClick={() => void onSave()}
-                    >
-                      {saving ? "Adding…" : "Add administrator"}
-                    </Button>
+                      Discard
+                    </button>
+                    <button type="button" className="entity-details-btn-save is-disabled" disabled>
+                      Save changes
+                    </button>
                   </div>
                 </div>
-              ) : null}
-            </section>
-
-            <section className="org-edit-section is-danger">
-              <div className="sa-card-head">
-                <h2 style={{ color: "var(--sa-dg)" }}>Danger zone</h2>
-              </div>
-              <div className="sa-card-body danger-actions">
-                <div className="danger-action">
-                  <div className="sa-item-copy">
-                    <strong>
-                      {org.status === "ACTIVE" ? "Suspend entity" : "Reactivate entity"}
-                    </strong>
-                    <small>
-                      {org.status === "ACTIVE"
-                        ? "Blocks all members from signing in. Data is kept, and you can reactivate at any time."
-                        : "Members will be able to sign in again."}
-                    </small>
-                  </div>
-                  {org.status === "ACTIVE" ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={actionBusy}
-                      onClick={onPauseAccess}
-                    >
-                      Suspend
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      className="admin-btn-primary"
-                      disabled={actionBusy}
-                      onClick={onRestoreAccess}
-                    >
-                      Reactivate
-                    </Button>
-                  )}
-                </div>
-                <div className="danger-action">
-                  <div className="sa-item-copy">
-                    <strong>Delete entity</strong>
-                    <small>
-                      Permanently removes this entity and its data. This can't be undone.
-                    </small>
-                  </div>
-                  <Button
-                    type="button"
-                    className="admin-btn-danger"
-                    disabled={actionBusy}
-                    onClick={onRequestDelete}
-                  >
-                    Delete entity
-                  </Button>
-                </div>
-              </div>
-            </section>
-          </div>
-          {section !== "danger" && section !== "adm" ? (
-            <div className="sa-foot">
-              <span className="sa-mute">{sectionDirty ? "You have unsaved changes." : ""}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={!sectionDirty || saving}
-                onClick={onCloseEdit}
-              >
-                Discard
-              </Button>
-              <Button
-                type="button"
-                className="admin-btn-primary"
-                disabled={!sectionDirty || saving || (replacingAdmin && !confirmReplaceAdmin)}
-                onClick={() => void onSave()}
-              >
-                {saving ? "Saving…" : "Save changes"}
-              </Button>
+              )}
             </div>
-          ) : null}
+          )}
+
+          {section === "danger" && (
+            <div className="entity-details-panel">
+              <div className="danger-zone-content">
+                <div className="danger-zone-header">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width={22}
+                    height={22}
+                    fill="none"
+                    stroke="#E31932"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                    <line x1="12" y1="9" x2="12" y2="13" />
+                    <line x1="12" y1="17" x2="12.01" y2="17" />
+                  </svg>
+                  <h2 className="danger-zone-title">Danger zone</h2>
+                </div>
+
+                <div className="danger-zone-list">
+                  <div className="danger-zone-row">
+                    <div className="danger-zone-copy">
+                      <h3 className="danger-zone-row-title">
+                        {org.status === "ACTIVE" ? "Suspend entity" : "Reactivate entity"}
+                      </h3>
+                      <p className="danger-zone-row-subtitle">
+                        {org.status === "ACTIVE"
+                          ? "Blocks all members from signing in. Data is kept, and you can reactivate at any time."
+                          : "Members will be able to sign in again."}
+                      </p>
+                    </div>
+                    {org.status === "ACTIVE" ? (
+                      <button
+                        type="button"
+                        className="danger-zone-btn-suspend"
+                        disabled={actionBusy}
+                        onClick={onPauseAccess}
+                      >
+                        Suspend
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="danger-zone-btn-reactivate"
+                        disabled={actionBusy}
+                        onClick={onRestoreAccess}
+                      >
+                        Reactivate
+                      </button>
+                    )}
+                  </div>
+
+                  <hr className="danger-zone-divider" />
+
+                  <div className="danger-zone-row">
+                    <div className="danger-zone-copy">
+                      <h3 className="danger-zone-row-title">Delete entity</h3>
+                      <p className="danger-zone-row-subtitle">
+                        Permanently removes this entity and its data. This can't be undone.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="danger-zone-btn-delete"
+                      disabled={actionBusy}
+                      onClick={onRequestDelete}
+                    >
+                      Delete entity
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
-      {removingAdmin ? (
-        <GuideModal
-          title={`Revoke access for ${adminDisplayName(removingAdmin)}?`}
-          onClose={() => setRemovingAdmin(null)}
-          confirmLabel={null}
-        >
-          <p>
-            They keep their employee record and lose organization-admin access for {org.name}. At
-            least one administrator remains.
-          </p>
-          <div className="admin-form-actions">
-            <Button type="button" variant="ghost" onClick={() => setRemovingAdmin(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              className="admin-btn-danger"
-              disabled={saving}
-              onClick={() => void onRemoveAdmin()}
+
+      {removingAdmin &&
+        createPortal(
+          <div
+            className="guide-overlay admin-modal-overlay"
+            role="presentation"
+            onClick={() => setRemovingAdmin(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15, 23, 42, 0.45)",
+              backdropFilter: "blur(2px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 99999,
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "#ffffff",
+                borderRadius: "14px",
+                padding: "32px 28px",
+                width: "420px",
+                maxWidth: "92vw",
+                boxShadow:
+                  "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+                textAlign: "center",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                animation: "modalFadeIn 0.2s ease-out",
+                boxSizing: "border-box",
+              }}
             >
-              {saving ? "Revoking…" : "Revoke access"}
-            </Button>
-          </div>
-        </GuideModal>
-      ) : null}
+              <div
+                style={{
+                  width: "56px",
+                  height: "56px",
+                  borderRadius: "50%",
+                  background: "#fee2e2",
+                  color: "#dc2626",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginBottom: "16px",
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="28"
+                  height="28"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+              </div>
+
+              <h3
+                style={{
+                  margin: "0 0 8px 0",
+                  fontSize: "19px",
+                  fontWeight: "700",
+                  color: "#080d2d",
+                }}
+              >
+                Revoke administrator access?
+              </h3>
+
+              <p
+                style={{
+                  margin: "0 0 24px 0",
+                  fontSize: "14px",
+                  color: "#526080",
+                  lineHeight: "1.5",
+                }}
+              >
+                Are you sure you want to remove <strong>{adminDisplayName(removingAdmin)}</strong>{" "}
+                as an administrator?
+              </p>
+
+              <div style={{ display: "flex", gap: "12px", width: "100%" }}>
+                <button
+                  type="button"
+                  onClick={() => setRemovingAdmin(null)}
+                  style={{
+                    flex: 1,
+                    height: "40px",
+                    borderRadius: "8px",
+                    background: "#ffffff",
+                    border: "1px solid #e2e8f0",
+                    color: "#334155",
+                    fontSize: "14px",
+                    fontWeight: "600",
+                    cursor: "pointer",
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void onRemoveAdmin()}
+                  style={{
+                    flex: 1,
+                    height: "40px",
+                    borderRadius: "8px",
+                    background: "#dc2626",
+                    border: "none",
+                    color: "#ffffff",
+                    fontSize: "14px",
+                    fontWeight: "600",
+                    cursor: saving ? "not-allowed" : "pointer",
+                    opacity: saving ? 0.7 : 1,
+                  }}
+                >
+                  {saving ? "Revoking…" : "Revoke access"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
       {guide === "google" ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
           <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
         </GuideModal>
       ) : null}
+
+      {showSuccessModal &&
+        createPortal(
+          <div
+            className="guide-overlay admin-modal-overlay"
+            role="presentation"
+            onClick={() => setShowSuccessModal(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15, 23, 42, 0.45)",
+              backdropFilter: "blur(2px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 99999,
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "#ffffff",
+                borderRadius: "14px",
+                padding: "32px 28px",
+                width: "420px",
+                maxWidth: "92vw",
+                boxShadow:
+                  "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+                textAlign: "center",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                animation: "modalFadeIn 0.2s ease-out",
+                boxSizing: "border-box",
+              }}
+            >
+              <div
+                style={{
+                  width: "56px",
+                  height: "56px",
+                  borderRadius: "50%",
+                  background: "#eaf8f0",
+                  color: "#16a34a",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginBottom: "16px",
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="28"
+                  height="28"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </div>
+
+              <h3
+                style={{
+                  margin: "0 0 8px 0",
+                  fontSize: "19px",
+                  fontWeight: "700",
+                  color: "#080d2d",
+                }}
+              >
+                Changes saved successfully!
+              </h3>
+
+              <p
+                style={{
+                  margin: "0 0 24px 0",
+                  fontSize: "14px",
+                  color: "#526080",
+                  lineHeight: "1.5",
+                }}
+              >
+                {successMessage || `The details for ${name} have been updated.`}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setShowSuccessModal(false)}
+                style={{
+                  background: "var(--primary-70, #4255cb)",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "8px",
+                  height: "40px",
+                  padding: "0 32px",
+                  fontSize: "14px",
+                  fontWeight: "600",
+                  cursor: "pointer",
+                  width: "100%",
+                }}
+              >
+                Okay
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

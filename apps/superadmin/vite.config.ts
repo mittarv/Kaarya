@@ -1,3 +1,4 @@
+// @ts-nocheck
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
@@ -7,6 +8,7 @@ import { webAppRedirectUrl } from "./src/lib/dev-web-redirect";
 
 const port = Number(process.env.SUPERADMIN_PORT ?? 3001);
 const apiPort = Number(process.env.API_PORT ?? 4000);
+const apiTarget = process.env.API_TARGET ?? `http://localhost:${apiPort}`;
 const webPort = Number(process.env.WEB_PORT ?? 3000);
 
 /** Send org-style paths (e.g. /test-01) to the web app instead of Vite's /superadmin base error. */
@@ -81,8 +83,8 @@ export default defineConfig({
     port,
     strictPort: true,
     proxy: {
-      "/api": { target: `http://localhost:${apiPort}`, changeOrigin: true },
-      "/uploads": { target: `http://localhost:${apiPort}`, changeOrigin: true },
+      "/api": { target: apiTarget, changeOrigin: true, secure: false },
+      "/uploads": { target: apiTarget, changeOrigin: true, secure: false },
     },
   },
 });
