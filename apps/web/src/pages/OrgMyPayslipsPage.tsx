@@ -22,6 +22,7 @@ import {
 } from "../lib/payroll";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import MyForm16Panel from "../ui/MyForm16Panel";
 import PayslipView from "../ui/PayslipView";
 import Select from "../ui/Select";
 
@@ -163,9 +164,56 @@ export default function OrgMyPayslipsPage() {
     }
   };
 
+  const tab = searchParams.get("tab") === "form16" ? "form16" : "payslips";
+  const setTab = (next: "payslips" | "form16") => {
+    const params = new URLSearchParams(searchParams);
+    params.delete("fy");
+    params.delete("payslip");
+    if (next === "form16") params.set("tab", "form16");
+    else params.delete("tab");
+    setSearchParams(params);
+  };
+  const tabs = (
+    <div className="people-tabs-row" role="tablist" aria-label="Pay documents">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === "payslips"}
+        className={`people-tab-pill${tab === "payslips" ? " is-active" : ""}`}
+        onClick={() => setTab("payslips")}
+      >
+        Payslips
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === "form16"}
+        className={`people-tab-pill${tab === "form16" ? " is-active" : ""}`}
+        onClick={() => setTab("form16")}
+      >
+        Form 16
+      </button>
+    </div>
+  );
+
+  if (tab === "form16") {
+    return (
+      <div className="payrun-page">
+        <header className="payrun-header">
+          <div>
+            <h1>My Payslips</h1>
+          </div>
+        </header>
+        {tabs}
+        <MyForm16Panel focusYear={searchParams.get("fy")} />
+      </div>
+    );
+  }
+
   if (!data) {
     return loadError ? (
       <div className="payrun-page">
+        {tabs}
         <div className="payrun-empty">
           <AlertTriangle size={28} aria-hidden />
           <h3>Payslips could not be loaded</h3>
@@ -221,6 +269,8 @@ export default function OrgMyPayslipsPage() {
           </Button>
         </div>
       </header>
+
+      {tabs}
 
       {data.payslips.length === 0 ? (
         <div className="payrun-empty">
