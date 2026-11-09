@@ -3,6 +3,12 @@ import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
+import {
+  directoryScopeFilter,
+  ensureMemberAccessible,
+  loadDirectoryViewer,
+  resolvePermissionScope,
+} from "../../lib/employee-access.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { taxDocumentObjectKey } from "../../lib/storage/document-keys.js";
 import {
@@ -162,11 +168,27 @@ router.get("/", view, async (req: AuthedRequest, res) => {
   const years = offeredYears();
   const requested = typeof req.query.financialYear === "string" ? req.query.financialYear : "";
   const financialYear = years.includes(requested) ? requested : years[0];
-  const overview = await listForm16Overview(req.organizationId!, financialYear, {
-    status: typeof req.query.status === "string" ? req.query.status : undefined,
-    departmentId: typeof req.query.departmentId === "string" ? req.query.departmentId : undefined,
-    search: typeof req.query.search === "string" ? req.query.search : undefined,
-  });
+
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) {
+    res
+      .status(403)
+      .json({ success: false, message: "You do not have access to this organization." });
+    return;
+  }
+  const scope = await resolvePermissionScope(req.organizationId!, viewer, "form16.view");
+  const scopeFilter = await directoryScopeFilter(req.organizationId!, scope, viewer);
+
+  const overview = await listForm16Overview(
+    req.organizationId!,
+    financialYear,
+    {
+      status: typeof req.query.status === "string" ? req.query.status : undefined,
+      departmentId: typeof req.query.departmentId === "string" ? req.query.departmentId : undefined,
+      search: typeof req.query.search === "string" ? req.query.search : undefined,
+    },
+    scopeFilter,
+  );
   res.json({
     success: true,
     data: {
@@ -180,11 +202,18 @@ router.get("/", view, async (req: AuthedRequest, res) => {
 
 router.get("/employees/:membershipId", view, async (req: AuthedRequest, res) => {
   const financialYear = requireYear(req.query.financialYear);
-  const data = await loadEmployeeForm16History(
-    req.organizationId!,
-    paramId(req.params.membershipId),
-    financialYear,
-  );
+  const targetMemberId = paramId(req.params.membershipId);
+  const target = await prisma.membership.findFirst({
+    where: { id: targetMemberId, organizationId: req.organizationId! },
+    select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+  });
+  if (!target) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  if (!(await ensureMemberAccessible(req, res, target, "form16.view"))) return;
+
+  const data = await loadEmployeeForm16History(req.organizationId!, targetMemberId, financialYear);
   res.json({ success: true, data });
 });
 
@@ -195,6 +224,10 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
     include: {
       membership: {
         select: {
+          id: true,
+          userId: true,
+          departmentId: true,
+          reportsToMembershipId: true,
           employeeNumber: true,
           user: { select: { firstName: true, lastName: true, email: true } },
         },
@@ -202,6 +235,7 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
     },
   });
   if (!doc) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+  if (!(await ensureMemberAccessible(req, res, doc.membership, "form16.view"))) return;
   let body: Buffer;
   try {
     body = await getBlobStorage().getObject(taxDocumentObjectKey(organizationId, doc.storageKey));
@@ -242,9 +276,16 @@ router.post(
       if (files.some((file) => /\.zip$/i.test(file.fileName))) {
         throw new HttpError(400, "form16_zip_single", "Use Bulk upload for ZIP files.");
       }
-      const [employee] = membershipId
-        ? await loadForm16Employees(organizationId, [membershipId])
-        : [];
+      const member = membershipId
+        ? await prisma.membership.findFirst({
+            where: { id: membershipId, organizationId },
+            select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+          })
+        : null;
+      if (!member) throw new HttpError(404, "NOT_FOUND", "Choose an employee.");
+      if (!(await ensureMemberAccessible(req, res, member, "form16.manage"))) return;
+
+      const [employee] = await loadForm16Employees(organizationId, [membershipId]);
       if (!employee) throw new HttpError(404, "NOT_FOUND", "Choose an employee.");
       if (!employedDuringFinancialYear(employee, financialYear)) {
         throw new HttpError(
@@ -334,8 +375,14 @@ router.post(
       }
       const current = await prisma.taxDocument.findFirst({
         where: { id: paramId(req.params.id), organizationId },
+        include: {
+          membership: {
+            select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+          },
+        },
       });
       if (!current) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+      if (!(await ensureMemberAccessible(req, res, current.membership, "form16.manage"))) return;
       if (current.status !== "published") {
         throw new HttpError(
           409,
@@ -418,16 +465,46 @@ router.post("/documents/publish", manage, async (req: AuthedRequest, res) => {
     throw new HttpError(400, "form16_publish_input", "Choose what to publish.");
   }
   const organizationId = req.organizationId!;
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) {
+    res
+      .status(403)
+      .json({ success: false, message: "You do not have access to this organization." });
+    return;
+  }
+  const scope = await resolvePermissionScope(organizationId, viewer, "form16.manage");
+  const scopeFilter = await directoryScopeFilter(organizationId, scope, viewer);
+
   let ids = parsed.data.documentIds ?? [];
   let financialYear: string | undefined;
   if (parsed.data.batchId) {
     const batch = await loadForm16Batch(organizationId, parsed.data.batchId);
     financialYear = batch.financialYear;
     const drafts = await prisma.taxDocument.findMany({
-      where: { organizationId, uploadBatchId: batch.id, status: "draft" },
+      where: {
+        organizationId,
+        uploadBatchId: batch.id,
+        status: "draft",
+        ...(scopeFilter ? { membership: scopeFilter } : {}),
+      },
       select: { id: true },
     });
     ids = [...new Set([...ids, ...drafts.map((row) => row.id)])];
+  } else if (scopeFilter) {
+    const inScope = await prisma.taxDocument.findMany({
+      where: {
+        organizationId,
+        id: { in: ids },
+        status: "draft",
+        membership: scopeFilter,
+      },
+      select: { id: true },
+    });
+    const inScopeSet = new Set(inScope.map((d) => d.id));
+    const outOfScope = ids.filter((id) => !inScopeSet.has(id));
+    if (outOfScope.length > 0) {
+      throw new HttpError(403, "FORBIDDEN", "Some documents are outside your management scope.");
+    }
   }
   if (!ids.length) {
     throw new HttpError(400, "form16_nothing_to_publish", "There are no drafts to publish.");
@@ -455,9 +532,20 @@ router.post("/documents/:id/withdraw", manage, async (req: AuthedRequest, res) =
   if (!parsed.success) {
     throw new HttpError(400, "form16_reason_required", "Enter a reason for withdrawing it.");
   }
+  const target = await prisma.taxDocument.findFirst({
+    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    include: {
+      membership: {
+        select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+      },
+    },
+  });
+  if (!target) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+  if (!(await ensureMemberAccessible(req, res, target.membership, "form16.manage"))) return;
+
   const doc = await withdrawForm16(
     req.organizationId!,
-    paramId(req.params.id),
+    target.id,
     parsed.data.reason,
     req.user!.id,
   );
@@ -478,7 +566,18 @@ router.post("/documents/:id/withdraw", manage, async (req: AuthedRequest, res) =
 });
 
 router.delete("/documents/:id", manage, async (req: AuthedRequest, res) => {
-  const doc = await discardForm16Draft(req.organizationId!, paramId(req.params.id));
+  const target = await prisma.taxDocument.findFirst({
+    where: { id: paramId(req.params.id), organizationId: req.organizationId! },
+    include: {
+      membership: {
+        select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+      },
+    },
+  });
+  if (!target) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+  if (!(await ensureMemberAccessible(req, res, target.membership, "form16.manage"))) return;
+
+  const doc = await discardForm16Draft(req.organizationId!, target.id);
   const name = await memberName(req.organizationId!, doc.membershipId);
   await audit(req, {
     action: "DELETE",
@@ -504,6 +603,16 @@ router.post(
       const { fields, files } = req.form16Upload!;
       const financialYear = requireYear(fields.financialYear);
       const documentType = requireType(fields.documentType);
+      const viewer = await loadDirectoryViewer(req);
+      if (!viewer) {
+        res
+          .status(403)
+          .json({ success: false, message: "You do not have access to this organization." });
+        return;
+      }
+      const scope = await resolvePermissionScope(organizationId, viewer, "form16.manage");
+      const scopeFilter = await directoryScopeFilter(organizationId, scope, viewer);
+
       await cancelStaleForm16Batches(organizationId);
       const staged = await stageForm16Files(organizationId, files);
       if (!staged.length) {
@@ -517,6 +626,7 @@ router.post(
           documentType,
           uploadedByUserId: req.user!.id,
           staged,
+          scopeFilter,
         });
       } catch (error) {
         await deleteStagedFiles(organizationId, staged);
@@ -535,7 +645,10 @@ router.post(
       });
       res.status(201).json({
         success: true,
-        data: await serializeForm16Batch(await loadForm16Batch(organizationId, batch.id)),
+        data: await serializeForm16Batch(
+          await loadForm16Batch(organizationId, batch.id),
+          scopeFilter,
+        ),
       });
     } finally {
       await discardForm16Upload(req);
@@ -544,8 +657,18 @@ router.post(
 );
 
 router.get("/batches/:id", manage, async (req: AuthedRequest, res) => {
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) {
+    res
+      .status(403)
+      .json({ success: false, message: "You do not have access to this organization." });
+    return;
+  }
+  const scope = await resolvePermissionScope(req.organizationId!, viewer, "form16.manage");
+  const scopeFilter = await directoryScopeFilter(req.organizationId!, scope, viewer);
+
   const batch = await loadForm16Batch(req.organizationId!, paramId(req.params.id));
-  res.json({ success: true, data: await serializeForm16Batch(batch) });
+  res.json({ success: true, data: await serializeForm16Batch(batch, scopeFilter) });
 });
 
 const fileUpdateSchema = z
@@ -561,11 +684,30 @@ router.patch("/batches/:id/files/:fileId", manage, async (req: AuthedRequest, re
   if (!parsed.success) {
     throw new HttpError(400, "form16_file_input", "Nothing to change.");
   }
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) {
+    res
+      .status(403)
+      .json({ success: false, message: "You do not have access to this organization." });
+    return;
+  }
+  const scope = await resolvePermissionScope(req.organizationId!, viewer, "form16.manage");
+  const scopeFilter = await directoryScopeFilter(req.organizationId!, scope, viewer);
+
+  if (parsed.data.membershipId) {
+    const member = await prisma.membership.findFirst({
+      where: { id: parsed.data.membershipId, organizationId: req.organizationId! },
+      select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+    });
+    if (!member || !(await ensureMemberAccessible(req, res, member, "form16.manage"))) return;
+  }
+
   const result = await updateForm16BatchFile({
     organizationId: req.organizationId!,
     batchId: paramId(req.params.id),
     fileId: paramId(req.params.fileId),
     ...parsed.data,
+    scopeFilter,
   });
   if (result.assignment) {
     const who =
@@ -583,15 +725,26 @@ router.patch("/batches/:id/files/:fileId", manage, async (req: AuthedRequest, re
       metadata: { fileId: result.file.id },
     });
   }
-  res.json({ success: true, data: await serializeForm16Batch(result.batch) });
+  res.json({ success: true, data: await serializeForm16Batch(result.batch, scopeFilter) });
 });
 
 router.post("/batches/:id/confirm", manage, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) {
+    res
+      .status(403)
+      .json({ success: false, message: "You do not have access to this organization." });
+    return;
+  }
+  const scope = await resolvePermissionScope(organizationId, viewer, "form16.manage");
+  const scopeFilter = await directoryScopeFilter(organizationId, scope, viewer);
+
   const result = await confirmForm16Batch({
     organizationId,
     batchId: paramId(req.params.id),
     actorUserId: req.user!.id,
+    scopeFilter,
   });
   await audit(req, {
     action: "CREATE",

@@ -40,12 +40,16 @@ export type Form16Employee = {
 export const loadForm16Employees = async (
   organizationId: string,
   membershipIds?: string[],
+  scopeFilter?: Prisma.MembershipWhereInput | null,
 ): Promise<Form16Employee[]> => {
   const rows = await prisma.membership.findMany({
     where: {
       organizationId,
       ...(membershipIds ? { id: { in: membershipIds } } : {}),
-      OR: [{ isEmployed: true }, { employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS }],
+      AND: [
+        { OR: [{ isEmployed: true }, { employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS }] },
+        ...(scopeFilter ? [scopeFilter] : []),
+      ],
     },
     select: {
       id: true,
@@ -94,9 +98,10 @@ export const listForm16Overview = async (
   organizationId: string,
   financialYear: string,
   filters: { status?: string; departmentId?: string; search?: string },
+  scopeFilter?: Prisma.MembershipWhereInput | null,
 ) => {
   const [employees, docs, requests] = await Promise.all([
-    loadForm16Employees(organizationId),
+    loadForm16Employees(organizationId, undefined, scopeFilter),
     prisma.taxDocument.findMany({
       where: { organizationId, financialYear, status: { in: LIVE_STATUSES } },
     }),
@@ -349,6 +354,27 @@ export type PublishedForm16 = {
   revised: boolean;
 };
 
+/**
+ * Deletes staged files from storage only if the storageKey is not referenced
+ * by any tax document row in this organization.
+ */
+export const deleteSafeStagedFiles = async (organizationId: string, keys: string[]) => {
+  const candidateKeys = [...new Set(keys.filter(Boolean))];
+  if (!candidateKeys.length) return;
+  const inUse = await prisma.taxDocument.findMany({
+    where: { organizationId, storageKey: { in: candidateKeys } },
+    select: { storageKey: true },
+  });
+  const inUseSet = new Set(inUse.map((row) => row.storageKey));
+  const toDelete = candidateKeys.filter((key) => !inUseSet.has(key));
+  if (toDelete.length) {
+    await deleteStagedFiles(
+      organizationId,
+      toDelete.map((storageKey) => ({ storageKey })),
+    );
+  }
+};
+
 /** Publishes drafts one at a time so one failure does not undo the rest. */
 export const publishForm16Drafts = async (
   organizationId: string,
@@ -388,8 +414,8 @@ export const publishForm16Drafts = async (
           where: { slotKey: publishedSlotKey(doc.membershipId, doc.financialYear, type) },
         });
         if (previous) {
-          await tx.taxDocument.update({
-            where: { id: previous.id },
+          const sup = await tx.taxDocument.updateMany({
+            where: { id: previous.id, status: "published" },
             data: {
               status: "superseded",
               slotKey: retiredSlotKey(previous.id),
@@ -397,9 +423,16 @@ export const publishForm16Drafts = async (
               supersededAt: now,
             },
           });
+          if (sup.count !== 1) {
+            throw new HttpError(
+              409,
+              "form16_not_published",
+              "Previous version was concurrently modified.",
+            );
+          }
         }
-        await tx.taxDocument.update({
-          where: { id: doc.id },
+        const pub = await tx.taxDocument.updateMany({
+          where: { id: doc.id, status: "draft" },
           data: {
             status: "published",
             slotKey: publishedSlotKey(doc.membershipId, doc.financialYear, type),
@@ -407,6 +440,9 @@ export const publishForm16Drafts = async (
             publishedByUserId: actorUserId,
           },
         });
+        if (pub.count !== 1) {
+          throw new HttpError(409, "form16_not_draft", "Only drafts can be published.");
+        }
         await tx.taxDocumentRequest.updateMany({
           where: {
             organizationId,
@@ -456,8 +492,8 @@ export const withdrawForm16 = async (
         "Only published documents can be withdrawn.",
       );
     }
-    return tx.taxDocument.update({
-      where: { id: doc.id },
+    const updated = await tx.taxDocument.updateMany({
+      where: { id: doc.id, organizationId, status: "published" },
       data: {
         status: "withdrawn",
         slotKey: retiredSlotKey(doc.id),
@@ -466,6 +502,15 @@ export const withdrawForm16 = async (
         withdrawnAt: new Date(),
       },
     });
+    if (updated.count !== 1) {
+      throw new HttpError(
+        409,
+        "form16_not_published",
+        "Only published documents can be withdrawn.",
+      );
+    }
+    const fresh = await tx.taxDocument.findUnique({ where: { id: doc.id } });
+    return fresh!;
   });
 
 /** Drafts were never visible to anyone but Finance, so discarding removes them. */
@@ -475,8 +520,13 @@ export const discardForm16Draft = async (organizationId: string, documentId: str
   if (doc.status !== "draft") {
     throw new HttpError(409, "form16_not_draft", "Only drafts can be discarded.");
   }
-  await prisma.taxDocument.delete({ where: { id: doc.id } });
-  await deleteStagedFiles(organizationId, [doc]);
+  const deleted = await prisma.taxDocument.deleteMany({
+    where: { id: doc.id, organizationId, status: "draft" },
+  });
+  if (deleted.count !== 1) {
+    throw new HttpError(409, "form16_not_draft", "Only drafts can be discarded.");
+  }
+  await deleteSafeStagedFiles(organizationId, [doc.storageKey]);
   return doc;
 };
 
@@ -505,9 +555,10 @@ export const loadClassifyContext = async (
   organizationId: string,
   financialYear: string,
   documentType: Form16DocumentType,
+  scopeFilter?: Prisma.MembershipWhereInput | null,
 ): Promise<ClassifyContext & { employees: Form16Employee[] }> => {
   const [employees, existing, conflicting] = await Promise.all([
-    loadForm16Employees(organizationId),
+    loadForm16Employees(organizationId, undefined, scopeFilter),
     liveMembersFor(organizationId, financialYear, [documentType]),
     liveMembersFor(organizationId, financialYear, conflictingForm16Types(documentType)),
   ]);
@@ -539,11 +590,13 @@ export const cancelStaleForm16Batches = async (organizationId: string) => {
     select: { id: true, files: { select: { storageKey: true } } },
   });
   for (const batch of stale) {
-    await deleteStagedFiles(organizationId, batch.files);
-    await prisma.taxDocumentUploadBatch.update({
-      where: { id: batch.id },
+    const claim = await prisma.taxDocumentUploadBatch.updateMany({
+      where: { id: batch.id, organizationId, status: "uploaded" },
       data: { status: "cancelled" },
     });
+    if (claim.count === 0) continue;
+    const keys = batch.files.map((f) => f.storageKey).filter((k): k is string => Boolean(k));
+    await deleteSafeStagedFiles(organizationId, keys);
   }
 };
 
@@ -565,11 +618,13 @@ export const createForm16Batch = async (input: {
   documentType: Form16DocumentType;
   uploadedByUserId: string;
   staged: StagedForm16File[];
+  scopeFilter?: Prisma.MembershipWhereInput | null;
 }) => {
   const ctx = await loadClassifyContext(
     input.organizationId,
     input.financialYear,
     input.documentType,
+    input.scopeFilter,
   );
   const classified = classifyUploadFiles(input.staged, ctx);
   const files = input.staged.map((file, index) => ({ ...file, ...classified[index] }));
@@ -606,7 +661,10 @@ export const loadForm16Batch = async (organizationId: string, batchId: string) =
   return batch;
 };
 
-export const serializeForm16Batch = async (batch: Awaited<ReturnType<typeof loadForm16Batch>>) => {
+export const serializeForm16Batch = async (
+  batch: Awaited<ReturnType<typeof loadForm16Batch>>,
+  scopeFilter?: Prisma.MembershipWhereInput | null,
+) => {
   const ids = [
     ...new Set(
       batch.files.flatMap((file) => [
@@ -615,7 +673,9 @@ export const serializeForm16Batch = async (batch: Awaited<ReturnType<typeof load
       ]),
     ),
   ];
-  const employees = ids.length ? await loadForm16Employees(batch.organizationId, ids) : [];
+  const employees = ids.length
+    ? await loadForm16Employees(batch.organizationId, ids, scopeFilter)
+    : [];
   const byId = new Map(employees.map((row) => [row.membershipId, row]));
   const person = (id: string) => {
     const row = byId.get(id);
@@ -670,6 +730,7 @@ export const updateForm16BatchFile = async (input: {
   membershipId?: string | null;
   removed?: boolean;
   replaceExisting?: boolean;
+  scopeFilter?: Prisma.MembershipWhereInput | null;
 }) => {
   const batch = await loadForm16Batch(input.organizationId, input.batchId);
   assertOpenBatch(batch);
@@ -699,6 +760,7 @@ export const updateForm16BatchFile = async (input: {
         input.organizationId,
         batch.financialYear,
         batch.documentType as Form16DocumentType,
+        input.scopeFilter,
       );
       if (!ctx.names.has(input.membershipId)) {
         throw new HttpError(404, "NOT_FOUND", "Employee not found.");
@@ -749,15 +811,47 @@ export const confirmForm16Batch = async (input: {
   organizationId: string;
   batchId: string;
   actorUserId: string;
+  scopeFilter?: Prisma.MembershipWhereInput | null;
 }) => {
   const batch = await loadForm16Batch(input.organizationId, input.batchId);
   assertOpenBatch(batch);
+  const claim = await prisma.taxDocumentUploadBatch.updateMany({
+    where: { id: input.batchId, organizationId: input.organizationId, status: "uploaded" },
+    data: { status: "confirmed" },
+  });
+  if (claim.count !== 1) {
+    throw new HttpError(
+      409,
+      "form16_batch_closed",
+      "This upload has already been saved or cancelled.",
+    );
+  }
   const documentType = batch.documentType as Form16DocumentType;
   const conflicting = await liveMembersFor(
     input.organizationId,
     batch.financialYear,
     conflictingForm16Types(documentType),
   );
+
+  let inScopeMemberIds: Set<string> | null = null;
+  if (input.scopeFilter) {
+    const batchMemberIds = batch.files
+      .map((f) => f.membershipId)
+      .filter((id): id is string => Boolean(id));
+    if (batchMemberIds.length > 0) {
+      const inScope = await prisma.membership.findMany({
+        where: {
+          organizationId: input.organizationId,
+          id: { in: batchMemberIds },
+          AND: [input.scopeFilter],
+        },
+        select: { id: true },
+      });
+      inScopeMemberIds = new Set(inScope.map((m) => m.id));
+    } else {
+      inScopeMemberIds = new Set();
+    }
+  }
 
   const created: string[] = [];
   const failed: Array<{ fileId: string; fileName: string; message: string }> = [];
@@ -772,6 +866,15 @@ export const confirmForm16Batch = async (input: {
       (file.result === "matched" || (file.result === "exists" && file.replaceExisting));
     if (!wanted) {
       if (file.storageKey) removedKeys.push(file.storageKey);
+      continue;
+    }
+    if (inScopeMemberIds && !inScopeMemberIds.has(file.membershipId!)) {
+      failed.push({
+        fileId: file.id,
+        fileName: file.fileName,
+        message: "The employee is outside your management scope.",
+      });
+      removedKeys.push(file.storageKey!);
       continue;
     }
     if (conflicting.has(file.membershipId!)) {
@@ -809,24 +912,28 @@ export const confirmForm16Batch = async (input: {
     }
   }
 
-  await prisma.taxDocumentUploadBatch.update({
-    where: { id: batch.id },
-    data: { status: "confirmed" },
-  });
-  await deleteStagedFiles(
+  await deleteSafeStagedFiles(
     input.organizationId,
-    removedKeys.filter((key) => !used.has(key)).map((storageKey) => ({ storageKey })),
+    removedKeys.filter((key) => !used.has(key)),
   );
-  return { batch, created, failed };
+  return { batch: { ...batch, status: "confirmed" }, created, failed };
 };
 
 export const cancelForm16Batch = async (organizationId: string, batchId: string) => {
   const batch = await loadForm16Batch(organizationId, batchId);
   assertOpenBatch(batch);
-  await prisma.taxDocumentUploadBatch.update({
-    where: { id: batch.id },
+  const claim = await prisma.taxDocumentUploadBatch.updateMany({
+    where: { id: batch.id, organizationId, status: "uploaded" },
     data: { status: "cancelled" },
   });
-  await deleteStagedFiles(organizationId, batch.files);
-  return batch;
+  if (claim.count !== 1) {
+    throw new HttpError(
+      409,
+      "form16_batch_closed",
+      "This upload has already been saved or cancelled.",
+    );
+  }
+  const keys = batch.files.map((f) => f.storageKey).filter((k): k is string => Boolean(k));
+  await deleteSafeStagedFiles(organizationId, keys);
+  return { ...batch, status: "cancelled" };
 };
