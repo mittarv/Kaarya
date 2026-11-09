@@ -452,7 +452,7 @@ const loadDepartmentTools = async (departmentId: string | null | undefined) => {
   return rows.length ? rows : null;
 };
 
-const selfProfileSnapshot = (input: {
+export const selfProfileSnapshot = (input: {
   firstName: string;
   lastName: string;
   phone: string | null;
@@ -474,6 +474,12 @@ const selfProfileSnapshot = (input: {
     state: string | null | undefined;
     postalCode: string | null | undefined;
     country: string | null | undefined;
+    permanentAddressLine1?: string | null | undefined;
+    permanentAddressLine2?: string | null | undefined;
+    permanentCity?: string | null | undefined;
+    permanentState?: string | null | undefined;
+    permanentPostalCode?: string | null | undefined;
+    permanentCountry?: string | null | undefined;
     identityDocumentType: string | null | undefined;
     identityIssuingCountry: string | null | undefined;
     identityExpiresOn: Date | string | null | undefined;
@@ -515,6 +521,12 @@ const selfProfileSnapshot = (input: {
     state: input.profile?.state ?? null,
     postalCode: input.profile?.postalCode ?? null,
     country: input.profile?.country ?? null,
+    permanentAddressLine1: input.profile?.permanentAddressLine1 ?? null,
+    permanentAddressLine2: input.profile?.permanentAddressLine2 ?? null,
+    permanentCity: input.profile?.permanentCity ?? null,
+    permanentState: input.profile?.permanentState ?? null,
+    permanentPostalCode: input.profile?.permanentPostalCode ?? null,
+    permanentCountry: input.profile?.permanentCountry ?? null,
     identityDocumentType: input.profile?.identityDocumentType ?? null,
     identityIssuingCountry: input.profile?.identityIssuingCountry ?? null,
     identityExpiresOn: dateOnly(input.profile?.identityExpiresOn),
@@ -868,6 +880,24 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   });
 
   const queueProfileChange = async (changeSection: string, payload: Prisma.InputJsonValue) => {
+    const existingPending = await prisma.profileChangeRequest.findFirst({
+      where: {
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        section: changeSection,
+        status: "pending",
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    const newPayload = payload as Record<string, unknown>;
+    const merged = {
+      ...(existingPending &&
+      typeof existingPending.payload === "object" &&
+      existingPending.payload !== null
+        ? (existingPending.payload as Record<string, unknown>)
+        : {}),
+      ...newPayload,
+    };
     await prisma.$transaction(async (tx) => {
       await tx.profileChangeRequest.updateMany({
         where: {
@@ -883,7 +913,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
           organizationId: req.organizationId!,
           membershipId: membership.id,
           section: changeSection,
-          payload,
+          payload: merged as Prisma.InputJsonValue,
         },
       });
     });
@@ -913,10 +943,37 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     membership.roleSlug !== "org_admin" &&
     (section === "personal" || section === "statutory")
   ) {
-    await queueProfileChange(
-      section,
-      JSON.parse(JSON.stringify(sectionUpdate)) as Prisma.InputJsonValue,
-    );
+    const rawUpdate = JSON.parse(JSON.stringify(sectionUpdate)) as Record<string, unknown>;
+    const beforeMap = before as Record<string, unknown>;
+    const onlyChanged: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(rawUpdate)) {
+      const bVal = beforeMap[key];
+      let normB = bVal === undefined || bVal === null ? "" : String(bVal).trim();
+      let normV = value === undefined || value === null ? "" : String(value).trim();
+      if (key === "dateOfBirth" || key === "identityExpiresOn") {
+        if (normB.includes("T")) normB = normB.slice(0, 10);
+        if (normV.includes("T")) normV = normV.slice(0, 10);
+      }
+      if (normB !== normV) {
+        onlyChanged[key] = value;
+      }
+    }
+    if (Object.keys(onlyChanged).length === 0) {
+      res.json({
+        success: true,
+        message: "No profile changes detected.",
+        data: {
+          profileComplete: membership.profileComplete,
+          firstName: membership.user.firstName,
+          lastName: membership.user.lastName,
+          email: membership.user.email,
+          phone: membership.user.phone,
+          avatarUrl: membership.user.avatarUrl ?? null,
+        },
+      });
+      return;
+    }
+    await queueProfileChange(section, onlyChanged as Prisma.InputJsonValue);
     res.json({
       success: true,
       message: "Submitted for admin approval. Your current profile is unchanged.",
@@ -926,10 +983,24 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   }
 
   if (section === "bank" && queueStatutory) {
-    await queueProfileChange(
-      "statutory",
-      JSON.parse(JSON.stringify(statutoryUpdate)) as Prisma.InputJsonValue,
-    );
+    const rawStatUpdate = JSON.parse(JSON.stringify(statutoryUpdate)) as Record<string, unknown>;
+    const beforeMap = before as Record<string, unknown>;
+    const onlyChangedStat: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(rawStatUpdate)) {
+      const bVal = beforeMap[key];
+      let normB = bVal === undefined || bVal === null ? "" : String(bVal).trim();
+      let normV = value === undefined || value === null ? "" : String(value).trim();
+      if (key === "dateOfBirth" || key === "identityExpiresOn") {
+        if (normB.includes("T")) normB = normB.slice(0, 10);
+        if (normV.includes("T")) normV = normV.slice(0, 10);
+      }
+      if (normB !== normV) {
+        onlyChangedStat[key] = value;
+      }
+    }
+    if (Object.keys(onlyChangedStat).length > 0) {
+      await queueProfileChange("statutory", onlyChangedStat as Prisma.InputJsonValue);
+    }
   }
 
   await prisma.$transaction(async (tx) => {
