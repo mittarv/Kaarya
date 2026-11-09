@@ -358,6 +358,9 @@ model Organization {
   employeeImportBatches              EmployeeImportBatch[]
   attendanceImportBatches            AttendanceImportBatch[]
   attendancePunches                  AttendancePunch[]
+  taxDocuments                       TaxDocument[]
+  taxDocumentUploadBatches           TaxDocumentUploadBatch[]
+  taxDocumentRequests                TaxDocumentRequest[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -478,6 +481,9 @@ model Membership {
   employeeImportRows            EmployeeImportRow[]
   attendanceImportRows          AttendanceImportRow[]
   attendancePunches             AttendancePunch[]
+  taxDocuments                  TaxDocument[]
+  taxDocumentUploadFiles        TaxDocumentUploadFile[]
+  taxDocumentRequests           TaxDocumentRequest[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -2741,4 +2747,123 @@ model AttendancePunch {
 
   @@index([organizationId, membershipId, punchedAt], map: "hrms_ce_att_punches_org_mem_punch_idx")
   @@map("hrms_ce_attendance_punches")
+}
+
+/// Employer-issued tax certificates (Form 16 today). draft → published → superseded,
+/// or withdrawn. Employees only ever see published rows.
+model TaxDocument {
+  id                  String    @id @default(uuid(7)) @db.Char(36)
+  organizationId      String
+  membershipId        String
+  /// form16_part_a | form16_part_b | form16_combined
+  documentType        String    @db.VarChar(32)
+  /// Indian financial year, e.g. "2025-26" (1 April 2025 – 31 March 2026).
+  financialYear       String    @db.VarChar(7)
+  version             Int
+  status              String    @db.VarChar(16)
+  /// `published:<member>:<fy>:<type>` or `draft:<member>:<fy>:<type>` while live, and
+  /// `retired:<id>` once superseded or withdrawn. MySQL has no partial indexes, so this
+  /// column is what limits each slot to one published and one pending version.
+  slotKey             String    @db.VarChar(191)
+  fileName            String    @db.VarChar(255)
+  storageKey          String    @db.VarChar(191)
+  fileSize            Int
+  uploadBatchId       String?   @db.Char(36)
+  uploadedByUserId    String?
+  /// Why a revised version replaced the previous one.
+  reissueReason       String?   @db.VarChar(500)
+  publishedByUserId   String?
+  publishedAt         DateTime?
+  supersededById      String?   @db.Char(36)
+  supersededAt        DateTime?
+  withdrawnReason     String?   @db.VarChar(500)
+  withdrawnByUserId   String?
+  withdrawnAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership              @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  uploadBatch  TaxDocumentUploadBatch? @relation(fields: [uploadBatchId], references: [id], onDelete: SetNull)
+
+  @@unique([slotKey], map: "hrms_ce_tax_documents_slot_key")
+  @@index([organizationId, financialYear, status], map: "hrms_ce_tax_documents_org_fy_status_idx")
+  @@index([organizationId, membershipId, financialYear], map: "hrms_ce_tax_documents_org_member_fy_idx")
+  @@index([membershipId], map: "hrms_ce_tax_documents_member_idx")
+  @@index([uploadBatchId], map: "hrms_ce_tax_documents_batch_idx")
+  @@map("hrms_ce_tax_documents")
+}
+
+/// One bulk upload: files are matched to employees, reviewed, then saved as drafts.
+model TaxDocumentUploadBatch {
+  id               String    @id @default(uuid(7)) @db.Char(36)
+  organizationId   String
+  financialYear    String    @db.VarChar(7)
+  documentType     String    @db.VarChar(32)
+  uploadedByUserId String
+  totalFiles       Int       @default(0)
+  matchedFiles     Int       @default(0)
+  unmatchedFiles   Int       @default(0)
+  /// uploaded | confirmed | published | cancelled
+  status           String    @default("uploaded") @db.VarChar(16)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  files        TaxDocumentUploadFile[]
+  documents    TaxDocument[]
+
+  @@index([organizationId, createdAt], map: "hrms_ce_tax_doc_batches_org_created_idx")
+  @@map("hrms_ce_tax_document_upload_batches")
+}
+
+/// A file inside a bulk upload and how it was matched. Staged in private storage until
+/// the batch is confirmed or cancelled.
+model TaxDocumentUploadFile {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  batchId         String   @db.Char(36)
+  fileName        String   @db.VarChar(255)
+  /// Null when the file was rejected before it was stored.
+  storageKey      String?  @db.VarChar(191)
+  fileSize        Int      @default(0)
+  /// matched | unmatched | ambiguous | exists | invalid
+  result          String   @db.VarChar(16)
+  /// pan | employee_id | manual
+  matchedBy       String?  @db.VarChar(16)
+  membershipId    String?
+  candidateIds    Json
+  message         String?  @db.VarChar(500)
+  replaceExisting Boolean  @default(false)
+  removed         Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  batch      TaxDocumentUploadBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  membership Membership?            @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+
+  @@index([batchId], map: "hrms_ce_tax_doc_files_batch_idx")
+  @@index([membershipId], map: "hrms_ce_tax_doc_files_member_idx")
+  @@map("hrms_ce_tax_document_upload_files")
+}
+
+/// An employee asking Finance for a Form 16 that has not been published yet.
+model TaxDocumentRequest {
+  id             String    @id @default(uuid(7)) @db.Char(36)
+  organizationId String
+  membershipId   String
+  financialYear  String    @db.VarChar(7)
+  /// open | fulfilled
+  status         String    @default("open") @db.VarChar(16)
+  note           String?   @db.VarChar(500)
+  requestedAt    DateTime  @default(now())
+  fulfilledAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, financialYear], map: "hrms_ce_tax_doc_requests_member_fy_key")
+  @@index([organizationId, financialYear, status], map: "hrms_ce_tax_doc_requests_org_fy_status_idx")
+  @@map("hrms_ce_tax_document_requests")
 }

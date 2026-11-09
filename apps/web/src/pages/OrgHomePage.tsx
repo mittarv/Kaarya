@@ -21,6 +21,7 @@ import {
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import {
+  hasForm16Access,
   hasPayrollAccess,
   hasPayrollLockAccess,
   hasReimbursementOpsAccess,
@@ -86,6 +87,7 @@ const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
 const OrgPayrollPage = lazy(() => import("./OrgPayrollPage"));
 const OrgPayrollLocksPage = lazy(() => import("./OrgPayrollLocksPage"));
 const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
+const OrgForm16Page = lazy(() => import("./OrgForm16Page"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 const OrgRewardsPage = lazy(() => import("./OrgRewardsPage"));
 const OrgRewardsAdminPage = lazy(() => import("./OrgRewardsAdminPage"));
@@ -102,6 +104,7 @@ const KNOWN_SECTIONS = new Set([
   "payslips",
   "payroll-runs",
   "payroll-locks",
+  "form16",
   "complete-profile",
   "overview",
   "access",
@@ -307,6 +310,9 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "payroll-runs" && (!payrollOn || !hasPayrollAccess(permissions))) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "form16" && (!payrollOn || !hasForm16Access(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
   if (
@@ -604,6 +610,11 @@ export default function OrgHomePage() {
       {section === "payroll-locks" ? (
         <Suspense fallback={<LoadingMark label="Loading payroll locks" />}>
           <OrgPayrollLocksPage />
+        </Suspense>
+      ) : null}
+      {section === "form16" ? (
+        <Suspense fallback={<LoadingMark label="Loading Form 16" />}>
+          <OrgForm16Page permissions={permissions} />
         </Suspense>
       ) : null}
       {section === "center-reports" ? <OrgCenterReportsPage permissions={permissions} /> : null}
