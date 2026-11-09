@@ -20,6 +20,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  Network,
   // Moon,
   Receipt,
   Settings,
@@ -102,6 +103,8 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   leave_balance: CalendarDays,
   holidays: CalendarDays,
   people: Users,
+  org_chart: Network,
+  org_chart_admin: Network,
   policies: BookOpen,
   pay_benefits: Wallet,
   finance_self: Wallet,
@@ -216,11 +219,13 @@ const buildSidebar = (
   if (hasPeople && hasPolicies) {
     const entityGroup = group("entity_policies_self", "People & Policies", [
       link("people", "People directory", `${path("people")}?view=directory`),
+      link("org_chart", "Org Chart", path("org-chart")),
       link("policies", "Policies", path("knowledge")),
     ]);
     if (entityGroup) mySpace.push(entityGroup);
   } else if (hasPeople) {
     mySpace.push(link("people", "People", `${path("people")}?view=directory`));
+    mySpace.push(link("org_chart", "Org Chart", path("org-chart")));
   } else if (hasPolicies) {
     mySpace.push(link("policies", "Policies", path("knowledge")));
   }
@@ -268,6 +273,7 @@ const buildSidebar = (
   }
   if (employeesOn && canManagePeople) {
     workforceChildren.push(link("people_ops", "Employees", path("people")));
+    workforceChildren.push(link("org_chart_admin", "Org Chart", path("org-chart")));
   }
   if (
     (leaveOn || attendanceOn) &&

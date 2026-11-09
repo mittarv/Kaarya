@@ -89,6 +89,7 @@ const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
 const OrgRewardsPage = lazy(() => import("./OrgRewardsPage"));
 const OrgRewardsAdminPage = lazy(() => import("./OrgRewardsAdminPage"));
+const OrgChartPage = lazy(() => import("./OrgChartPage"));
 /** Exit / resignation surfaces live under People (ops) and My Space (employees). */
 const EXIT_UI_ENABLED = true;
 
@@ -126,12 +127,14 @@ const KNOWN_SECTIONS = new Set([
   "rewards",
   "rewards-admin",
   "center-reports",
+  "org-chart",
 ]);
 
 const SECTION_PERMISSION: Record<string, string> = {
   company: "company.read",
   structure: "structure.view",
   people: "people.read",
+  "org-chart": "people.read",
   access: "roles.manage",
   audit: "audit.view",
   settings: "settings.manage",
@@ -607,6 +610,11 @@ export default function OrgHomePage() {
         </Suspense>
       ) : null}
       {section === "center-reports" ? <OrgCenterReportsPage permissions={permissions} /> : null}
+      {section === "org-chart" ? (
+        <Suspense fallback={<LoadingMark label="Loading organizational chart" />}>
+          <OrgChartPage permissions={permissions} orgSlug={slug} />
+        </Suspense>
+      ) : null}
       {section === "payslips" ? (
         workspace.isEmployed !== false ? (
           <Suspense fallback={<LoadingMark label="Loading payslips" />}>
