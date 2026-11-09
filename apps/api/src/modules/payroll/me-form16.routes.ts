@@ -1,0 +1,232 @@
+import { Router, type Response } from "express";
+import { z } from "zod";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { HttpError } from "../../lib/errors.js";
+import { prisma } from "../../lib/prisma.js";
+import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { taxDocumentObjectKey } from "../../lib/storage/document-keys.js";
+import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
+import { notifyForm16Requested } from "../notifications/events/form16.js";
+import {
+  FORM16_DOCUMENT_TYPES,
+  FORM16_TYPE_LABEL,
+  completedFinancialYears,
+  employedDuringFinancialYear,
+  financialYearLabel,
+  form16DownloadName,
+  type Form16DocumentType,
+} from "./form16.rules.js";
+
+const router = Router();
+const self = [
+  requireAuth,
+  requirePermission("form16.self.view"),
+  requireModuleEnabled("payroll"),
+] as const;
+
+const requireMembership = (req: AuthedRequest, res: Response) => {
+  if (req.membershipId) return true;
+  res.status(403).json({ success: false, message: "No membership in this organization." });
+  return false;
+};
+
+const loadSelf = async (req: AuthedRequest) => {
+  const member = await prisma.membership.findFirst({
+    where: { id: req.membershipId!, organizationId: req.organizationId! },
+    select: {
+      joinedOn: true,
+      lastWorkingDay: true,
+      employeeNumber: true,
+      organization: { select: { name: true } },
+    },
+  });
+  if (!member) throw new HttpError(404, "NOT_FOUND", "Membership not found.");
+  return member;
+};
+
+/** Completed years the employee worked in, plus any year Finance has published for. */
+const yearsFor = (
+  member: { joinedOn: Date | null; lastWorkingDay: Date | null },
+  extra: string[],
+) =>
+  [
+    ...new Set([
+      ...completedFinancialYears(new Date()).filter((fy) =>
+        employedDuringFinancialYear(member, fy),
+      ),
+      ...extra,
+    ]),
+  ].toSorted((a, b) => b.localeCompare(a));
+
+router.get("/", ...self, async (req: AuthedRequest, res) => {
+  if (!requireMembership(req, res)) return;
+  const organizationId = req.organizationId!;
+  const membershipId = req.membershipId!;
+  const [member, docs, requests] = await Promise.all([
+    loadSelf(req),
+    prisma.taxDocument.findMany({
+      where: { organizationId, membershipId, status: "published" },
+      orderBy: [{ financialYear: "desc" }, { documentType: "asc" }],
+    }),
+    prisma.taxDocumentRequest.findMany({ where: { organizationId, membershipId } }),
+  ]);
+  const years = yearsFor(
+    member,
+    docs.map((doc) => doc.financialYear),
+  );
+  res.json({
+    success: true,
+    data: {
+      entityName: member.organization.name,
+      years: years.map((financialYear) => {
+        const own = docs.filter((doc) => doc.financialYear === financialYear);
+        const request = requests.find((row) => row.financialYear === financialYear);
+        return {
+          financialYear,
+          label: financialYearLabel(financialYear),
+          documents: own
+            .toSorted(
+              (a, b) =>
+                FORM16_DOCUMENT_TYPES.indexOf(a.documentType as Form16DocumentType) -
+                FORM16_DOCUMENT_TYPES.indexOf(b.documentType as Form16DocumentType),
+            )
+            .map((doc) => ({
+              id: doc.id,
+              documentType: doc.documentType,
+              documentLabel:
+                FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? doc.documentType,
+              version: doc.version,
+              revised: doc.version > 1,
+              publishedAt: doc.publishedAt,
+              fileSize: doc.fileSize,
+            })),
+          request:
+            request && !own.length
+              ? { status: request.status, requestedAt: request.requestedAt }
+              : null,
+        };
+      }),
+    },
+  });
+});
+
+router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
+  if (!requireMembership(req, res)) return;
+  const organizationId = req.organizationId!;
+  const doc = await prisma.taxDocument.findFirst({
+    where: {
+      id: String(req.params.id ?? ""),
+      organizationId,
+      membershipId: req.membershipId!,
+      status: "published",
+    },
+  });
+  if (!doc) throw new HttpError(404, "NOT_FOUND", "Form 16 not found.");
+  let body: Buffer;
+  try {
+    body = await getBlobStorage().getObject(taxDocumentObjectKey(organizationId, doc.storageKey));
+  } catch {
+    throw new HttpError(404, "form16_file_missing", "The file is not available right now.");
+  }
+  const member = await loadSelf(req);
+  await writeAuditLog(prisma, {
+    organizationId,
+    actorUserId: req.user?.id ?? null,
+    actorName: actorDisplayName(req.user),
+    action: "EXPORT",
+    module: "payroll",
+    feature: "form16",
+    entityType: "tax_document",
+    entityId: doc.id,
+    description: `Downloaded own ${FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? "Form 16"} for ${financialYearLabel(doc.financialYear)}.`,
+  });
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${form16DownloadName({
+      documentType: doc.documentType as Form16DocumentType,
+      financialYear: doc.financialYear,
+      employeeNumber: member.employeeNumber,
+    })}"`,
+  );
+  res.setHeader("Cache-Control", "private, no-store");
+  res.send(body);
+});
+
+const requestSchema = z.object({
+  financialYear: z.string(),
+  note: z.string().trim().max(500).optional(),
+});
+
+/** Asks Finance for a Form 16 that has not been published. Asking twice changes nothing. */
+router.post("/requests", ...self, async (req: AuthedRequest, res) => {
+  if (!requireMembership(req, res)) return;
+  const parsed = requestSchema.safeParse(req.body ?? {});
+  if (!parsed.success) throw new HttpError(400, "form16_request_input", "Choose a financial year.");
+  const organizationId = req.organizationId!;
+  const membershipId = req.membershipId!;
+  const { financialYear } = parsed.data;
+  const member = await loadSelf(req);
+  if (!yearsFor(member, []).includes(financialYear)) {
+    throw new HttpError(
+      400,
+      "form16_bad_year",
+      `You cannot request a Form 16 for ${financialYearLabel(financialYear)}.`,
+    );
+  }
+  const published = await prisma.taxDocument.count({
+    where: { organizationId, membershipId, financialYear, status: "published" },
+  });
+  if (published) {
+    throw new HttpError(
+      409,
+      "form16_already_published",
+      `Your Form 16 for ${financialYearLabel(financialYear)} is already available.`,
+    );
+  }
+  const existing = await prisma.taxDocumentRequest.findUnique({
+    where: { membershipId_financialYear: { membershipId, financialYear } },
+  });
+  if (existing?.status === "open") {
+    res.json({
+      success: true,
+      data: { status: existing.status, requestedAt: existing.requestedAt, alreadyRequested: true },
+    });
+    return;
+  }
+  const now = new Date();
+  const note = parsed.data.note || null;
+  const request = existing
+    ? await prisma.taxDocumentRequest.update({
+        where: { id: existing.id },
+        data: { status: "open", requestedAt: now, fulfilledAt: null, note },
+      })
+    : await prisma.taxDocumentRequest.create({
+        data: { organizationId, membershipId, financialYear, note, requestedAt: now },
+      });
+  await writeAuditLog(prisma, {
+    organizationId,
+    actorUserId: req.user?.id ?? null,
+    actorName: actorDisplayName(req.user),
+    action: "SUBMIT",
+    module: "payroll",
+    feature: "form16",
+    entityType: "tax_document_request",
+    entityId: request.id,
+    description: `Requested Form 16 for ${financialYearLabel(financialYear)}.`,
+  });
+  await notifyForm16Requested(organizationId, {
+    requestId: request.id,
+    requestedAt: request.requestedAt,
+    membershipId,
+    financialYear,
+    note,
+  });
+  res.status(201).json({
+    success: true,
+    data: { status: request.status, requestedAt: request.requestedAt, alreadyRequested: false },
+  });
+});
+
+export default router;

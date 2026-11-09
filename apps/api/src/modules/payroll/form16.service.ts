@@ -1,0 +1,832 @@
+import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
+import { HttpError } from "../../lib/errors.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
+import { personName } from "../notifications/events/format.js";
+import { deleteStagedFiles, type StagedForm16File } from "./form16-upload.js";
+import {
+  FORM16_DOCUMENT_TYPES,
+  FORM16_TYPE_LABEL,
+  buildForm16MatchIndex,
+  classifyAssignedFile,
+  classifyUploadFiles,
+  conflictingForm16Types,
+  draftSlotKey,
+  employedDuringFinancialYear,
+  financialYearLabel,
+  normalizePan,
+  publishedSlotKey,
+  retiredSlotKey,
+  type ClassifyContext,
+  type Form16DocumentType,
+} from "./form16.rules.js";
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+const LIVE_STATUSES = ["draft", "published"];
+
+export type Form16Employee = {
+  membershipId: string;
+  name: string;
+  employeeNumber: string | null;
+  departmentId: string | null;
+  departmentName: string | null;
+  pan: string | null;
+  joinedOn: Date | null;
+  lastWorkingDay: Date | null;
+  exited: boolean;
+};
+
+/** Everyone who has been on the employee roster, including people who have since left. */
+export const loadForm16Employees = async (
+  organizationId: string,
+  membershipIds?: string[],
+): Promise<Form16Employee[]> => {
+  const rows = await prisma.membership.findMany({
+    where: {
+      organizationId,
+      ...(membershipIds ? { id: { in: membershipIds } } : {}),
+      OR: [{ isEmployed: true }, { employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS }],
+    },
+    select: {
+      id: true,
+      employeeNumber: true,
+      departmentId: true,
+      joinedOn: true,
+      lastWorkingDay: true,
+      employmentStatus: true,
+      department: { select: { name: true } },
+      user: { select: { firstName: true, lastName: true, email: true } },
+      profile: { select: { taxIdentifier: true } },
+    },
+  });
+  return rows
+    .map((row) => ({
+      membershipId: row.id,
+      name: personName(row.user, "Employee"),
+      employeeNumber: row.employeeNumber,
+      departmentId: row.departmentId,
+      departmentName: row.department?.name ?? null,
+      pan: normalizePan(row.profile?.taxIdentifier) || null,
+      joinedOn: row.joinedOn,
+      lastWorkingDay: row.lastWorkingDay,
+      exited: row.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS,
+    }))
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+};
+
+type DocRow = Prisma.TaxDocumentGetPayload<object>;
+
+const slotSummary = (docs: DocRow[], type: Form16DocumentType) => {
+  const published = docs.find((doc) => doc.documentType === type && doc.status === "published");
+  const draft = docs.find((doc) => doc.documentType === type && doc.status === "draft");
+  return {
+    status: published ? "published" : draft ? "draft" : "not_uploaded",
+    published: published
+      ? { id: published.id, version: published.version, publishedAt: published.publishedAt }
+      : null,
+    draft: draft ? { id: draft.id, version: draft.version, createdAt: draft.createdAt } : null,
+  };
+};
+
+export type Form16RowStatus = "published" | "draft" | "not_uploaded";
+
+export const listForm16Overview = async (
+  organizationId: string,
+  financialYear: string,
+  filters: { status?: string; departmentId?: string; search?: string },
+) => {
+  const [employees, docs, requests] = await Promise.all([
+    loadForm16Employees(organizationId),
+    prisma.taxDocument.findMany({
+      where: { organizationId, financialYear, status: { in: LIVE_STATUSES } },
+    }),
+    prisma.taxDocumentRequest.findMany({
+      where: { organizationId, financialYear, status: "open" },
+      select: { membershipId: true, requestedAt: true, note: true },
+    }),
+  ]);
+  const docsByMember = new Map<string, DocRow[]>();
+  for (const doc of docs) {
+    docsByMember.set(doc.membershipId, [...(docsByMember.get(doc.membershipId) ?? []), doc]);
+  }
+  const requestByMember = new Map(requests.map((row) => [row.membershipId, row]));
+
+  const rows = employees
+    .map((employee) => {
+      const own = docsByMember.get(employee.membershipId) ?? [];
+      const eligible = employedDuringFinancialYear(employee, financialYear);
+      const parts = Object.fromEntries(
+        FORM16_DOCUMENT_TYPES.map((type) => [type, slotSummary(own, type)]),
+      ) as Record<Form16DocumentType, ReturnType<typeof slotSummary>>;
+      const status: Form16RowStatus = own.some((doc) => doc.status === "published")
+        ? "published"
+        : own.length
+          ? "draft"
+          : "not_uploaded";
+      const publishedAt =
+        own
+          .filter((doc) => doc.status === "published" && doc.publishedAt)
+          .map((doc) => doc.publishedAt!)
+          .toSorted((a, b) => b.getTime() - a.getTime())[0] ?? null;
+      const request = requestByMember.get(employee.membershipId);
+      return {
+        membershipId: employee.membershipId,
+        name: employee.name,
+        employeeNumber: employee.employeeNumber,
+        departmentId: employee.departmentId,
+        department: employee.departmentName,
+        exited: employee.exited,
+        hasPan: Boolean(employee.pan),
+        eligible,
+        status,
+        parts,
+        publishedAt,
+        request: request ? { requestedAt: request.requestedAt, note: request.note } : null,
+      };
+    })
+    .filter((row) => row.eligible || row.status !== "not_uploaded");
+
+  const eligibleRows = rows.filter((row) => row.eligible);
+  const summary = {
+    eligible: eligibleRows.length,
+    uploaded: rows.filter((row) => row.status !== "not_uploaded").length,
+    published: rows.filter((row) => row.status === "published").length,
+    missing: eligibleRows.filter((row) => row.status === "not_uploaded").length,
+    requested: rows.filter((row) => row.request).length,
+    withoutPan: eligibleRows.filter((row) => !row.hasPan).length,
+  };
+
+  const search = filters.search?.trim().toLowerCase() ?? "";
+  const visible = rows.filter(
+    (row) =>
+      (!filters.status ||
+        filters.status === "all" ||
+        (filters.status === "requested" ? Boolean(row.request) : row.status === filters.status)) &&
+      (!filters.departmentId || row.departmentId === filters.departmentId) &&
+      (!search ||
+        row.name.toLowerCase().includes(search) ||
+        (row.employeeNumber ?? "").toLowerCase().includes(search)),
+  );
+
+  const departments = [
+    ...new Map(
+      rows
+        .filter((row) => row.departmentId && row.department)
+        .map((row) => [row.departmentId!, { id: row.departmentId!, name: row.department! }]),
+    ).values(),
+  ].toSorted((a, b) => a.name.localeCompare(b.name));
+
+  return { summary, departments, rows: visible };
+};
+
+const userNames = async (ids: Array<string | null | undefined>) => {
+  const wanted = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+  if (!wanted.length) return new Map<string, string>();
+  const users = await prisma.user.findMany({
+    where: { id: { in: wanted } },
+    select: { id: true, firstName: true, lastName: true, email: true },
+  });
+  return new Map(users.map((user) => [user.id, personName(user, "Someone")]));
+};
+
+export const serializeTaxDocument = (doc: DocRow, names: ReadonlyMap<string, string>) => ({
+  id: doc.id,
+  membershipId: doc.membershipId,
+  documentType: doc.documentType,
+  documentLabel: FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? doc.documentType,
+  financialYear: doc.financialYear,
+  version: doc.version,
+  status: doc.status,
+  fileName: doc.fileName,
+  fileSize: doc.fileSize,
+  uploadedBy: doc.uploadedByUserId ? (names.get(doc.uploadedByUserId) ?? null) : null,
+  uploadedAt: doc.createdAt,
+  reissueReason: doc.reissueReason,
+  publishedBy: doc.publishedByUserId ? (names.get(doc.publishedByUserId) ?? null) : null,
+  publishedAt: doc.publishedAt,
+  supersededAt: doc.supersededAt,
+  withdrawnReason: doc.withdrawnReason,
+  withdrawnBy: doc.withdrawnByUserId ? (names.get(doc.withdrawnByUserId) ?? null) : null,
+  withdrawnAt: doc.withdrawnAt,
+});
+
+/** Every version for one employee and year, including superseded and withdrawn ones. */
+export const loadEmployeeForm16History = async (
+  organizationId: string,
+  membershipId: string,
+  financialYear: string,
+) => {
+  const [employee] = await loadForm16Employees(organizationId, [membershipId]);
+  if (!employee) throw new HttpError(404, "NOT_FOUND", "Employee not found.");
+  const docs = await prisma.taxDocument.findMany({
+    where: { organizationId, membershipId, financialYear },
+    orderBy: [{ documentType: "asc" }, { version: "desc" }],
+  });
+  const names = await userNames(
+    docs.flatMap((doc) => [doc.uploadedByUserId, doc.publishedByUserId, doc.withdrawnByUserId]),
+  );
+  return {
+    employee: {
+      membershipId: employee.membershipId,
+      name: employee.name,
+      employeeNumber: employee.employeeNumber,
+      department: employee.departmentName,
+      exited: employee.exited,
+      hasPan: Boolean(employee.pan),
+      eligible: employedDuringFinancialYear(employee, financialYear),
+    },
+    documents: docs.map((doc) => serializeTaxDocument(doc, names)),
+  };
+};
+
+const uniqueViolation = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+
+export type DraftInput = {
+  organizationId: string;
+  membershipId: string;
+  financialYear: string;
+  documentType: Form16DocumentType;
+  fileName: string;
+  storageKey: string;
+  fileSize: number;
+  uploadBatchId?: string | null;
+  uploadedByUserId: string;
+  reissueReason?: string | null;
+  /** Replace a pending draft of the same slot instead of refusing. */
+  replaceDraft: boolean;
+};
+
+/**
+ * Saves a file as the pending draft of its slot. Returns storage keys of any draft it
+ * replaced so the caller can delete those files once the transaction commits.
+ */
+export const createForm16Draft = async (tx: Db, input: DraftInput) => {
+  const { organizationId, membershipId, financialYear, documentType } = input;
+  const label = FORM16_TYPE_LABEL[documentType];
+  const fy = financialYearLabel(financialYear);
+  const conflict = await tx.taxDocument.findFirst({
+    where: {
+      organizationId,
+      membershipId,
+      financialYear,
+      documentType: { in: conflictingForm16Types(documentType) },
+      status: { in: LIVE_STATUSES },
+    },
+    select: { documentType: true },
+  });
+  if (conflict) {
+    throw new HttpError(
+      409,
+      "form16_layout_conflict",
+      documentType === "form16_combined"
+        ? `This employee already has Part A / Part B for ${fy}. Withdraw or discard them before uploading a combined Form 16.`
+        : `This employee already has a combined Form 16 for ${fy}. Withdraw or discard it before uploading Part A / Part B.`,
+    );
+  }
+
+  const removedStorageKeys: string[] = [];
+  const pending = await tx.taxDocument.findUnique({
+    where: { slotKey: draftSlotKey(membershipId, financialYear, documentType) },
+  });
+  if (pending) {
+    if (!input.replaceDraft) {
+      throw new HttpError(
+        409,
+        "form16_draft_exists",
+        `A draft ${label} for ${fy} is already waiting to be published. Replace it to continue.`,
+      );
+    }
+    await tx.taxDocument.delete({ where: { id: pending.id } });
+    removedStorageKeys.push(pending.storageKey);
+  }
+
+  const latest = await tx.taxDocument.aggregate({
+    where: { organizationId, membershipId, financialYear, documentType },
+    _max: { version: true },
+  });
+  const published = await tx.taxDocument.findUnique({
+    where: { slotKey: publishedSlotKey(membershipId, financialYear, documentType) },
+    select: { id: true },
+  });
+
+  try {
+    const document = await tx.taxDocument.create({
+      data: {
+        organizationId,
+        membershipId,
+        financialYear,
+        documentType,
+        version: (latest._max.version ?? 0) + 1,
+        status: "draft",
+        slotKey: draftSlotKey(membershipId, financialYear, documentType),
+        fileName: input.fileName,
+        storageKey: input.storageKey,
+        fileSize: input.fileSize,
+        uploadBatchId: input.uploadBatchId ?? null,
+        uploadedByUserId: input.uploadedByUserId,
+        reissueReason: published ? input.reissueReason?.trim() || null : null,
+      },
+    });
+    return { document, removedStorageKeys, revisesPublished: Boolean(published) };
+  } catch (error) {
+    if (uniqueViolation(error)) {
+      throw new HttpError(
+        409,
+        "form16_draft_exists",
+        `A draft ${label} for ${fy} was just uploaded by someone else. Refresh and try again.`,
+      );
+    }
+    throw error;
+  }
+};
+
+export type PublishedForm16 = {
+  id: string;
+  membershipId: string;
+  financialYear: string;
+  documentType: Form16DocumentType;
+  revised: boolean;
+};
+
+/** Publishes drafts one at a time so one failure does not undo the rest. */
+export const publishForm16Drafts = async (
+  organizationId: string,
+  documentIds: string[],
+  actorUserId: string,
+) => {
+  const published: PublishedForm16[] = [];
+  const failed: Array<{ id: string; message: string }> = [];
+  for (const id of new Set(documentIds)) {
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const doc = await tx.taxDocument.findFirst({ where: { id, organizationId } });
+        if (!doc) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+        if (doc.status !== "draft") {
+          throw new HttpError(409, "form16_not_draft", "Only drafts can be published.");
+        }
+        const type = doc.documentType as Form16DocumentType;
+        const conflict = await tx.taxDocument.findFirst({
+          where: {
+            organizationId,
+            membershipId: doc.membershipId,
+            financialYear: doc.financialYear,
+            documentType: { in: conflictingForm16Types(type) },
+            status: "published",
+          },
+          select: { id: true },
+        });
+        if (conflict) {
+          throw new HttpError(
+            409,
+            "form16_layout_conflict",
+            "The employee already has a published Form 16 in the other layout. Withdraw it first.",
+          );
+        }
+        const now = new Date();
+        const previous = await tx.taxDocument.findUnique({
+          where: { slotKey: publishedSlotKey(doc.membershipId, doc.financialYear, type) },
+        });
+        if (previous) {
+          await tx.taxDocument.update({
+            where: { id: previous.id },
+            data: {
+              status: "superseded",
+              slotKey: retiredSlotKey(previous.id),
+              supersededById: doc.id,
+              supersededAt: now,
+            },
+          });
+        }
+        await tx.taxDocument.update({
+          where: { id: doc.id },
+          data: {
+            status: "published",
+            slotKey: publishedSlotKey(doc.membershipId, doc.financialYear, type),
+            publishedAt: now,
+            publishedByUserId: actorUserId,
+          },
+        });
+        await tx.taxDocumentRequest.updateMany({
+          where: {
+            organizationId,
+            membershipId: doc.membershipId,
+            financialYear: doc.financialYear,
+            status: "open",
+          },
+          data: { status: "fulfilled", fulfilledAt: now },
+        });
+        return {
+          id: doc.id,
+          membershipId: doc.membershipId,
+          financialYear: doc.financialYear,
+          documentType: type,
+          revised: Boolean(previous),
+        } satisfies PublishedForm16;
+      });
+      published.push(result);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        failed.push({ id, message: error.message });
+        continue;
+      }
+      if (uniqueViolation(error)) {
+        failed.push({ id, message: "Someone else published this slot at the same time." });
+        continue;
+      }
+      throw error;
+    }
+  }
+  return { published, failed };
+};
+
+export const withdrawForm16 = async (
+  organizationId: string,
+  documentId: string,
+  reason: string,
+  actorUserId: string,
+) =>
+  prisma.$transaction(async (tx) => {
+    const doc = await tx.taxDocument.findFirst({ where: { id: documentId, organizationId } });
+    if (!doc) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+    if (doc.status !== "published") {
+      throw new HttpError(
+        409,
+        "form16_not_published",
+        "Only published documents can be withdrawn.",
+      );
+    }
+    return tx.taxDocument.update({
+      where: { id: doc.id },
+      data: {
+        status: "withdrawn",
+        slotKey: retiredSlotKey(doc.id),
+        withdrawnReason: reason,
+        withdrawnByUserId: actorUserId,
+        withdrawnAt: new Date(),
+      },
+    });
+  });
+
+/** Drafts were never visible to anyone but Finance, so discarding removes them. */
+export const discardForm16Draft = async (organizationId: string, documentId: string) => {
+  const doc = await prisma.taxDocument.findFirst({ where: { id: documentId, organizationId } });
+  if (!doc) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+  if (doc.status !== "draft") {
+    throw new HttpError(409, "form16_not_draft", "Only drafts can be discarded.");
+  }
+  await prisma.taxDocument.delete({ where: { id: doc.id } });
+  await deleteStagedFiles(organizationId, [doc]);
+  return doc;
+};
+
+/* ------------------------------------------------------------------ bulk upload */
+
+const liveMembersFor = async (
+  organizationId: string,
+  financialYear: string,
+  types: Form16DocumentType[],
+) =>
+  new Set(
+    (
+      await prisma.taxDocument.findMany({
+        where: {
+          organizationId,
+          financialYear,
+          documentType: { in: types },
+          status: { in: LIVE_STATUSES },
+        },
+        select: { membershipId: true },
+      })
+    ).map((row) => row.membershipId),
+  );
+
+export const loadClassifyContext = async (
+  organizationId: string,
+  financialYear: string,
+  documentType: Form16DocumentType,
+): Promise<ClassifyContext & { employees: Form16Employee[] }> => {
+  const [employees, existing, conflicting] = await Promise.all([
+    loadForm16Employees(organizationId),
+    liveMembersFor(organizationId, financialYear, [documentType]),
+    liveMembersFor(organizationId, financialYear, conflictingForm16Types(documentType)),
+  ]);
+  return {
+    employees,
+    financialYear,
+    index: buildForm16MatchIndex(employees),
+    names: new Map(employees.map((row) => [row.membershipId, row.name])),
+    eligible: new Set(
+      employees
+        .filter((row) => employedDuringFinancialYear(row, financialYear))
+        .map((row) => row.membershipId),
+    ),
+    existing,
+    conflicting,
+  };
+};
+
+const STALE_BATCH_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Batches nobody confirmed within a week are cancelled and their staged files removed. */
+export const cancelStaleForm16Batches = async (organizationId: string) => {
+  const stale = await prisma.taxDocumentUploadBatch.findMany({
+    where: {
+      organizationId,
+      status: "uploaded",
+      createdAt: { lt: new Date(Date.now() - STALE_BATCH_MS) },
+    },
+    select: { id: true, files: { select: { storageKey: true } } },
+  });
+  for (const batch of stale) {
+    await deleteStagedFiles(organizationId, batch.files);
+    await prisma.taxDocumentUploadBatch.update({
+      where: { id: batch.id },
+      data: { status: "cancelled" },
+    });
+  }
+};
+
+const countResults = (files: Array<{ result: string; removed: boolean }>) => {
+  const live = files.filter((file) => !file.removed);
+  return {
+    totalFiles: files.length,
+    matchedFiles: live.filter((file) => file.result === "matched" || file.result === "exists")
+      .length,
+    unmatchedFiles: live.filter(
+      (file) => file.result === "unmatched" || file.result === "ambiguous",
+    ).length,
+  };
+};
+
+export const createForm16Batch = async (input: {
+  organizationId: string;
+  financialYear: string;
+  documentType: Form16DocumentType;
+  uploadedByUserId: string;
+  staged: StagedForm16File[];
+}) => {
+  const ctx = await loadClassifyContext(
+    input.organizationId,
+    input.financialYear,
+    input.documentType,
+  );
+  const classified = classifyUploadFiles(input.staged, ctx);
+  const files = input.staged.map((file, index) => ({ ...file, ...classified[index] }));
+  return prisma.taxDocumentUploadBatch.create({
+    data: {
+      organizationId: input.organizationId,
+      financialYear: input.financialYear,
+      documentType: input.documentType,
+      uploadedByUserId: input.uploadedByUserId,
+      status: "uploaded",
+      ...countResults(files.map((file) => ({ result: file.result, removed: false }))),
+      files: {
+        create: files.map((file) => ({
+          fileName: file.fileName,
+          storageKey: file.storageKey,
+          fileSize: file.size,
+          result: file.result,
+          matchedBy: file.matchedBy,
+          membershipId: file.membershipId,
+          candidateIds: file.candidateIds,
+          message: file.message,
+        })),
+      },
+    },
+  });
+};
+
+export const loadForm16Batch = async (organizationId: string, batchId: string) => {
+  const batch = await prisma.taxDocumentUploadBatch.findFirst({
+    where: { id: batchId, organizationId },
+    include: { files: { orderBy: { createdAt: "asc" } } },
+  });
+  if (!batch) throw new HttpError(404, "NOT_FOUND", "Upload not found.");
+  return batch;
+};
+
+export const serializeForm16Batch = async (batch: Awaited<ReturnType<typeof loadForm16Batch>>) => {
+  const ids = [
+    ...new Set(
+      batch.files.flatMap((file) => [
+        ...(file.membershipId ? [file.membershipId] : []),
+        ...((file.candidateIds as string[] | null) ?? []),
+      ]),
+    ),
+  ];
+  const employees = ids.length ? await loadForm16Employees(batch.organizationId, ids) : [];
+  const byId = new Map(employees.map((row) => [row.membershipId, row]));
+  const person = (id: string) => {
+    const row = byId.get(id);
+    return row
+      ? { membershipId: id, name: row.name, employeeNumber: row.employeeNumber }
+      : { membershipId: id, name: "Former member", employeeNumber: null };
+  };
+  const drafts = await prisma.taxDocument.count({
+    where: { organizationId: batch.organizationId, uploadBatchId: batch.id, status: "draft" },
+  });
+  return {
+    id: batch.id,
+    financialYear: batch.financialYear,
+    documentType: batch.documentType,
+    documentLabel:
+      FORM16_TYPE_LABEL[batch.documentType as Form16DocumentType] ?? batch.documentType,
+    status: batch.status,
+    totalFiles: batch.totalFiles,
+    matchedFiles: batch.matchedFiles,
+    unmatchedFiles: batch.unmatchedFiles,
+    draftsToPublish: drafts,
+    createdAt: batch.createdAt,
+    files: batch.files.map((file) => ({
+      id: file.id,
+      fileName: file.fileName,
+      fileSize: file.fileSize,
+      result: file.result,
+      matchedBy: file.matchedBy,
+      message: file.message,
+      removed: file.removed,
+      replaceExisting: file.replaceExisting,
+      employee: file.membershipId ? person(file.membershipId) : null,
+      candidates: ((file.candidateIds as string[] | null) ?? []).map(person),
+    })),
+  };
+};
+
+const assertOpenBatch = (batch: { status: string }) => {
+  if (batch.status !== "uploaded") {
+    throw new HttpError(
+      409,
+      "form16_batch_closed",
+      "This upload has already been saved or cancelled.",
+    );
+  }
+};
+
+export const updateForm16BatchFile = async (input: {
+  organizationId: string;
+  batchId: string;
+  fileId: string;
+  membershipId?: string | null;
+  removed?: boolean;
+  replaceExisting?: boolean;
+}) => {
+  const batch = await loadForm16Batch(input.organizationId, input.batchId);
+  assertOpenBatch(batch);
+  const file = batch.files.find((row) => row.id === input.fileId);
+  if (!file) throw new HttpError(404, "NOT_FOUND", "File not found in this upload.");
+  if (file.result === "invalid" && input.membershipId) {
+    throw new HttpError(400, "form16_invalid_file", "This file cannot be used. Remove it instead.");
+  }
+
+  const data: Prisma.TaxDocumentUploadFileUpdateInput = {};
+  if (input.removed !== undefined) data.removed = input.removed;
+  if (input.replaceExisting !== undefined) data.replaceExisting = input.replaceExisting;
+
+  let assignment: "assigned" | "cleared" | null = null;
+  if (input.membershipId !== undefined) {
+    if (input.membershipId === null) {
+      Object.assign(data, {
+        membership: { disconnect: true },
+        result: "unmatched",
+        matchedBy: null,
+        message: "Assign an employee or remove the file.",
+        replaceExisting: false,
+      });
+      assignment = "cleared";
+    } else {
+      const ctx = await loadClassifyContext(
+        input.organizationId,
+        batch.financialYear,
+        batch.documentType as Form16DocumentType,
+      );
+      if (!ctx.names.has(input.membershipId)) {
+        throw new HttpError(404, "NOT_FOUND", "Employee not found.");
+      }
+      const takenBy = new Set(
+        batch.files
+          .filter(
+            (row) =>
+              row.id !== file.id &&
+              !row.removed &&
+              row.membershipId &&
+              (row.result === "matched" || row.result === "exists"),
+          )
+          .map((row) => row.membershipId!),
+      );
+      if (takenBy.has(input.membershipId)) {
+        throw new HttpError(
+          409,
+          "form16_already_assigned",
+          `Another file in this upload is already assigned to ${ctx.names.get(input.membershipId)}.`,
+        );
+      }
+      const classified = classifyAssignedFile(input.membershipId, "manual", ctx, takenBy);
+      if (!classified.membershipId) {
+        throw new HttpError(400, "form16_not_eligible", classified.message ?? "Not eligible.");
+      }
+      Object.assign(data, {
+        membership: { connect: { id: classified.membershipId } },
+        result: classified.result,
+        matchedBy: "manual",
+        message: classified.message,
+        candidateIds: classified.candidateIds,
+      });
+      assignment = "assigned";
+    }
+  }
+
+  await prisma.taxDocumentUploadFile.update({ where: { id: file.id }, data });
+  const fresh = await loadForm16Batch(input.organizationId, input.batchId);
+  await prisma.taxDocumentUploadBatch.update({
+    where: { id: fresh.id },
+    data: countResults(fresh.files),
+  });
+  return { batch: await loadForm16Batch(input.organizationId, input.batchId), file, assignment };
+};
+
+export const confirmForm16Batch = async (input: {
+  organizationId: string;
+  batchId: string;
+  actorUserId: string;
+}) => {
+  const batch = await loadForm16Batch(input.organizationId, input.batchId);
+  assertOpenBatch(batch);
+  const documentType = batch.documentType as Form16DocumentType;
+  const conflicting = await liveMembersFor(
+    input.organizationId,
+    batch.financialYear,
+    conflictingForm16Types(documentType),
+  );
+
+  const created: string[] = [];
+  const failed: Array<{ fileId: string; fileName: string; message: string }> = [];
+  const used = new Set<string>();
+  const removedKeys: string[] = [];
+
+  for (const file of batch.files) {
+    const wanted =
+      !file.removed &&
+      file.storageKey &&
+      file.membershipId &&
+      (file.result === "matched" || (file.result === "exists" && file.replaceExisting));
+    if (!wanted) {
+      if (file.storageKey) removedKeys.push(file.storageKey);
+      continue;
+    }
+    if (conflicting.has(file.membershipId!)) {
+      failed.push({
+        fileId: file.id,
+        fileName: file.fileName,
+        message: "The employee has a Form 16 in the other layout for this year.",
+      });
+      removedKeys.push(file.storageKey!);
+      continue;
+    }
+    try {
+      const result = await prisma.$transaction((tx) =>
+        createForm16Draft(tx, {
+          organizationId: input.organizationId,
+          membershipId: file.membershipId!,
+          financialYear: batch.financialYear,
+          documentType,
+          fileName: file.fileName,
+          storageKey: file.storageKey!,
+          fileSize: file.fileSize,
+          uploadBatchId: batch.id,
+          uploadedByUserId: input.actorUserId,
+          reissueReason: "Revised Form 16 uploaded in bulk.",
+          replaceDraft: file.result === "exists",
+        }),
+      );
+      created.push(result.document.id);
+      used.add(file.storageKey!);
+      removedKeys.push(...result.removedStorageKeys);
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error;
+      failed.push({ fileId: file.id, fileName: file.fileName, message: error.message });
+      removedKeys.push(file.storageKey!);
+    }
+  }
+
+  await prisma.taxDocumentUploadBatch.update({
+    where: { id: batch.id },
+    data: { status: "confirmed" },
+  });
+  await deleteStagedFiles(
+    input.organizationId,
+    removedKeys.filter((key) => !used.has(key)).map((storageKey) => ({ storageKey })),
+  );
+  return { batch, created, failed };
+};
+
+export const cancelForm16Batch = async (organizationId: string, batchId: string) => {
+  const batch = await loadForm16Batch(organizationId, batchId);
+  assertOpenBatch(batch);
+  await prisma.taxDocumentUploadBatch.update({
+    where: { id: batch.id },
+    data: { status: "cancelled" },
+  });
+  await deleteStagedFiles(organizationId, batch.files);
+  return batch;
+};
