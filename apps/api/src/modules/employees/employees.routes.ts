@@ -27,7 +27,6 @@ import {
   JOINING_DATE_REQUIRED_MESSAGE,
   normalizeEmployeeUpdateBody,
 } from "../../lib/date-only.js";
-import { selfProfileSnapshot } from "../organization/workspace.routes.js";
 import {
   ensureMemberAccessible,
   loadDirectoryViewer,
@@ -100,7 +99,13 @@ import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.ro
 import { bulkOnboardRouter } from "./bulk-onboard.routes.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
 import { loadCurrentLegalEntity } from "../statutory/statutory.shared.js";
-import { emptyProfile, memberInclude, serializeMember } from "./serialize-member.js";
+import {
+  buildReviewSectionProfile,
+  emptyProfile,
+  memberInclude,
+  sanitizeReviewPayload,
+  serializeMember,
+} from "./serialize-member.js";
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 
 const employeesRouter = Router();
@@ -1909,12 +1914,15 @@ employeesRouter.get(
   requirePermission("people.edit"),
   async (req: AuthedRequest, res) => {
     const rows = await prisma.profileChangeRequest.findMany({
-      where: { organizationId: req.organizationId, status: "pending" },
+      where: { organizationId: req.organizationId!, status: "pending" },
       orderBy: { createdAt: "desc" },
       take: 100,
     });
     const memberships = await prisma.membership.findMany({
-      where: { id: { in: rows.map((row) => row.membershipId) } },
+      where: {
+        id: { in: rows.map((row) => row.membershipId) },
+        organizationId: req.organizationId!,
+      },
       select: {
         id: true,
         employeeNumber: true,
@@ -1924,6 +1932,13 @@ employeesRouter.get(
         profile: true,
       },
     });
+    const canRevealSensitive =
+      (req.permissions || []).includes("people.reveal_sensitive") ||
+      seesSensitiveValuesPlain({
+        viewerUserId: req.user?.id,
+        membershipRole: req.membershipRole,
+        platformEntityAccess: req.platformEntityAccessActive,
+      });
     const byId = new Map(memberships.map((row) => [row.id, row]));
     res.json({
       success: true,
@@ -1933,13 +1948,19 @@ employeesRouter.get(
           ? `${member.user.firstName} ${member.user.lastName}`.trim() || member.user.email
           : "Employee";
         const currentProfile = member
-          ? selfProfileSnapshot({
-              firstName: member.user.firstName,
-              lastName: member.user.lastName,
-              phone: member.user.phone,
-              profile: member.profile,
-            })
+          ? buildReviewSectionProfile(
+              {
+                user: member.user,
+                profile: member.profile as Record<string, unknown> | null,
+              },
+              row.section,
+              canRevealSensitive,
+            )
           : null;
+        const payload = sanitizeReviewPayload(
+          row.payload as Record<string, unknown>,
+          canRevealSensitive,
+        );
         return {
           id: row.id,
           membershipId: row.membershipId,
@@ -1948,7 +1969,7 @@ employeesRouter.get(
           departmentName: member?.department?.name ?? null,
           designationName: member?.designation?.name ?? null,
           section: row.section,
-          payload: row.payload,
+          payload,
           currentProfile,
           status: row.status,
           name,
