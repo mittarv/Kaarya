@@ -472,9 +472,21 @@ const centerRoutes = (kind: "cost" | "revenue") => {
     runAsync(async (_req, res) => {
       const rows =
         kind === "cost"
-          ? await prisma.instanceCostCenter.findMany({ orderBy: { name: "asc" } })
-          : await prisma.instanceRevenueCenter.findMany({ orderBy: { name: "asc" } });
-      res.json({ success: true, data: rows });
+          ? await prisma.instanceCostCenter.findMany({
+              orderBy: { name: "asc" },
+              include: { _count: { select: { replicas: true } } },
+            })
+          : await prisma.instanceRevenueCenter.findMany({
+              orderBy: { name: "asc" },
+              include: { _count: { select: { replicas: true } } },
+            });
+      res.json({
+        success: true,
+        data: rows.map((r) => ({
+          ...r,
+          entityCount: (r as unknown as { _count?: { replicas: number } })._count?.replicas ?? 0,
+        })),
+      });
     }),
   );
 

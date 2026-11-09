@@ -80,6 +80,7 @@ const SIDEBAR_SECTIONS = [
     featureIds: [
       "people_directory",
       "org_structure",
+      "cost_revenue_centers",
       "leave_management",
       "team_attendance",
       "approvals",
@@ -898,7 +899,6 @@ export default function OrgAccessPage({
       catalog.features.filter(
         (feature) =>
           !feature.locked &&
-          feature.id !== "cost_revenue_centers" &&
           // UI-only: announcements permissions still exist on the API until that feature ships.
           feature.id !== "announcements",
       ),

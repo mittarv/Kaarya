@@ -238,7 +238,7 @@ export default function CompOffTeamPanel({
             </select>
           </div>
         ) : null}
-        <label className="la-select-wrap comp-off-range-field">
+        <label className="comp-off-range-field">
           <span>From</span>
           <input
             type="date"
@@ -248,7 +248,7 @@ export default function CompOffTeamPanel({
             onChange={(event) => setRange((c) => ({ ...c, from: event.target.value }))}
           />
         </label>
-        <label className="la-select-wrap comp-off-range-field">
+        <label className="comp-off-range-field">
           <span>To</span>
           <input
             type="date"

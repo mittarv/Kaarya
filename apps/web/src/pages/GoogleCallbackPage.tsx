@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { acceptSession, completeGoogleLogin, stashInstanceSession } from "../lib/auth";
+import {
+  acceptSession,
+  completeGoogleLogin,
+  readStoredOrganizationId,
+  stashInstanceSession,
+} from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { godPath } from "../lib/paths";
 import TypingLoader from "../ui/TypingLoader";
@@ -38,7 +43,14 @@ export default function GoogleCallbackPage() {
           window.location.assign(godPath("platform/overview"));
           return;
         }
-        navigate(acceptSession(body.data.token, body.data.user), { replace: true });
+        const preferredOrganizationId =
+          body.data.organizationId || readStoredOrganizationId() || undefined;
+        navigate(
+          acceptSession(body.data.token, body.data.user, {
+            preferredOrganizationId,
+          }),
+          { replace: true },
+        );
       })
       .catch((err: unknown) => {
         exchanging.current = false;
