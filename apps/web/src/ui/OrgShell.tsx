@@ -257,7 +257,15 @@ const buildSidebar = (
   }
 
   const workforceChildren: NavItem[] = [];
-  if (allows(permissions, "structure.view", "structure.manage")) {
+  if (
+    allows(
+      permissions,
+      "structure.view",
+      "structure.manage",
+      "cost_center.manage",
+      "revenue_center.manage",
+    )
+  ) {
     workforceChildren.push(link("structure", "Entity Structure", path("structure")));
   }
   if (employeesOn && canManagePeople) {
@@ -325,6 +333,10 @@ const buildSidebar = (
   }
   if (payrollOn && hasForm16Access(permissions)) {
     financeChildren.push(link("form16", "Form 16", path("form16")));
+  }
+  if (allows(permissions, "cost_center.reports", "revenue_center.reports")) {
+    financeChildren.push(link("center_reports", "Cost & Revenue Reports", path("center-reports")));
+  }
   }
   const finance = group("finance", "Finance", financeChildren);
   if (finance) management.push(finance);

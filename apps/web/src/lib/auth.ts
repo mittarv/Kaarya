@@ -29,6 +29,7 @@ export {
   membershipBySlug,
   needsEntityPicker,
   orgSlugFromUser,
+  readStoredOrganizationId,
   roleLabelForMembership,
   SELECT_ENTITY_PATH,
   userOrgPath,
@@ -38,7 +39,7 @@ export type { UserMembership } from "./org-routes";
 
 type AuthResponse = {
   success: true;
-  data: { token: string; user: User };
+  data: { token: string; user: User; organizationId?: string };
 };
 
 type MeResponse = {

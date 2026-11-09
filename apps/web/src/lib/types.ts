@@ -451,6 +451,7 @@ export type PendingProfileChangeRequest = {
   designationName: string | null;
   section: string;
   payload: Record<string, unknown> | null;
+  currentProfile?: Record<string, unknown> | null;
   status: string;
   name: string;
   email: string | null;
