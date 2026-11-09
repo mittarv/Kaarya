@@ -42,6 +42,7 @@ const FEATURE_LABELS: Record<string, string> = {
   salary_structure: "Salary Structure",
   reimbursement: "Reimbursement",
   payroll_admin: "Payroll Processing",
+  form16_admin: "Form 16",
   company_profile: "Entity Profile",
   access_permissions: "Access & Permissions (UAM)",
   audit_trail: "Activity Log",
@@ -64,6 +65,7 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   salary_structure: "Configure salary grade templates, allowances, and CTC components.",
   reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
   payroll_admin: "Run monthly payroll, review and publish payslips, and export pay registers.",
+  form16_admin: "Upload, publish, re-issue and withdraw employee Form 16 certificates.",
   company_profile: "Manage legal company details, registration, and office locations.",
   access_permissions: "Control administrative roles and security permissions across job titles.",
   audit_trail: "Search through system security audit logs and change histories.",
@@ -94,7 +96,7 @@ const SIDEBAR_SECTIONS = [
     name: "Finance",
     description: "Compensation structure, salary components, and expense reimbursements.",
     Icon: Wallet,
-    featureIds: ["salary_structure", "reimbursement", "payroll_admin"],
+    featureIds: ["salary_structure", "reimbursement", "payroll_admin", "form16_admin"],
   },
   {
     id: "admin",
@@ -317,6 +319,14 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   "payroll.export": {
     label: "Export Pay Register",
     description: "Download the payroll register as a spreadsheet",
+  },
+  "form16.view": {
+    label: "View Form 16",
+    description: "See and download other employees' Form 16 documents",
+  },
+  "form16.manage": {
+    label: "Manage Form 16",
+    description: "Upload, match, publish, replace and withdraw Form 16 documents",
   },
   "compensation.view": {
     label: "View Salary Slabs",
