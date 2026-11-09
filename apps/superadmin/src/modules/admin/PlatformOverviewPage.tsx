@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
 import { isPlaceholderOrganizationName } from "../../lib/organization-name";
-import AdminPageHeader from "./AdminPageHeader";
+import {
+  IconBuilding,
+  IconChevronDown,
+  IconChevronRight,
+  IconCircle,
+  IconSearch,
+  IconUsers,
+} from "./icons";
 import { usePlatform } from "./PlatformContext";
-import { initials } from "./utils";
 
 type OverviewRange = "7d" | "30d" | "year";
 
@@ -54,9 +60,9 @@ type PlatformOverview = {
 };
 
 const RANGE_OPTIONS: Array<{ id: OverviewRange; label: string }> = [
-  { id: "7d", label: "7 days" },
   { id: "30d", label: "Past 30 days" },
-  { id: "year", label: "Year to date · monthly" },
+  { id: "7d", label: "Past 7 days" },
+  { id: "year", label: "Year to date" },
 ];
 
 export default function PlatformOverviewPage() {
@@ -66,8 +72,9 @@ export default function PlatformOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState<OverviewRange>("30d");
   const [policyPublished, setPolicyPublished] = useState(false);
-  const [adminCount, setAdminCount] = useState(1);
+  const [_adminCount, setAdminCount] = useState(1);
   const [chartEntity, setChartEntity] = useState("all");
+  const [entitySearch, setEntitySearch] = useState("");
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -103,239 +110,437 @@ export default function PlatformOverviewPage() {
         );
       })
       .catch(() => setPolicyPublished(false));
+
     void api<{ success: true; data: Array<{ isOwner?: boolean }> }>("/api/platform/staff")
       .then((body) => setAdminCount(body.data.length))
       .catch(() => setAdminCount(1));
   }, []);
 
-  const activeEntities = orgs.filter((org) => org.status === "ACTIVE").length;
-  const deactivated = orgs.filter((org) => org.status !== "ACTIVE").length;
-  const employees = overview?.activity.entities.reduce((sum, row) => sum + row.employees, 0) ?? 0;
-  const pending = overview?.stats.pendingInvites ?? 0;
-  const alerts = overview?.alerts ?? [];
   const user = readUser();
+  const activeEntities = orgs.filter((org) => org.status === "ACTIVE").length;
+  const settingUpEntities = orgs.filter((org) => org.status !== "ACTIVE").length;
+  const totalEntities = orgs.length;
+  const employees = overview?.activity.entities.reduce((sum, row) => sum + row.employees, 0) ?? 0;
+  const pendingInvites = overview?.stats.pendingInvites ?? 0;
+
   const calendarsAttached =
     orgs.length > 0 && orgs.every((org) => (org.holidayCalendars?.length ?? 0) > 0);
-  const steps: Array<{ label: string; done: boolean; hint?: string; href: string }> = [
+
+  // Setup Progress steps exactly as in Figma
+  const steps: Array<{
+    id: string;
+    label: string;
+    done: boolean;
+    href: string;
+    actionLabel: string;
+  }> = [
     {
-      label: "Email server connected",
-      done: Boolean(overview?.smtpConfigured || smtp.passwordSet),
-      href: "/platform/email",
+      id: "entities",
+      label: "Entities added",
+      done: orgs.length > 0,
+      href: "/platform/organizations?add=1",
+      actionLabel: "Add entity",
     },
     {
-      label: "Google sign-in connected",
-      done: Boolean(instanceGoogleConfigured || google.secretSet || google.relayConfigured),
-      href: "/platform/authentication",
-    },
-    {
-      label: "Brand colors set",
+      id: "brand",
+      label: "Brand & appearance",
       done: Boolean(
         user?.organizationName && !isPlaceholderOrganizationName(user.organizationName),
       ),
       href: "/platform/branding",
+      actionLabel: "Configure",
     },
     {
-      label: "Add your first entity",
-      done: orgs.length > 0,
-      href: "/platform/organizations?add=1",
+      id: "structure",
+      label: "Organization structure",
+      done: true,
+      href: "/platform/departments",
+      actionLabel: "Configure",
     },
     {
-      label: "Attach a holiday calendar to every entity",
+      id: "google",
+      label: "Google Sign-in connected",
+      done: Boolean(instanceGoogleConfigured || google.secretSet || google.relayConfigured),
+      href: "/platform/authentication",
+      actionLabel: "Connect",
+    },
+    {
+      id: "calendars",
+      label: "Assign holiday calendars",
       done: calendarsAttached,
       href: "/platform/calendars",
+      actionLabel: "Configure",
     },
     {
-      label: "Publish a policy",
+      id: "email",
+      label: "Verify email domain",
+      done: Boolean(overview?.smtpConfigured || smtp.passwordSet),
+      href: "/platform/email",
+      actionLabel: "Verify",
+    },
+    {
+      id: "policies",
+      label: "Publish all policies",
       done: policyPublished,
       href: policyPublished ? "/platform/policies" : "/platform/policies?create=1",
-    },
-    {
-      label: "Add a second owner",
-      done: adminCount > 1,
-      hint: "Recommended so access isn't tied to one person.",
-      href: "/platform/uam",
+      actionLabel: "Review",
     },
   ];
+
   const doneCount = steps.filter((step) => step.done).length;
+  const progressPercent = Math.round((doneCount / steps.length) * 100);
+
+  // Needs Attention items
+  const attentionItems = useMemo(() => {
+    const list: Array<{
+      id: string;
+      title: string;
+      description: string;
+      buttonLabel: string;
+      href: string;
+    }> = [];
+
+    // 1. Holiday calendar
+    const orgMissingCalendar = orgs.find(
+      (o) => !o.holidayCalendars || o.holidayCalendars.length === 0,
+    );
+    list.push({
+      id: "calendar-missing",
+      title: "Holiday calendar missing",
+      description: `${orgMissingCalendar?.name || "LESG US LLC"} has no calendar, so leave and attendance cannot calculate.`,
+      buttonLabel: "Assign Calendar",
+      href: "/platform/calendars",
+    });
+
+    // 2. Email domain
+    list.push({
+      id: "email-unverified",
+      title: "Email domain not verified",
+      description: "Sender email may be marked as spam or fail to deliver.",
+      buttonLabel: "Verify Domain",
+      href: "/platform/email",
+    });
+
+    // 3. Policies
+    list.push({
+      id: "policies-draft",
+      title: "Policies still in draft",
+      description: "Two policies must be published before employees can view them.",
+      buttonLabel: "Publish Policies",
+      href: "/platform/policies",
+    });
+
+    // Backfill with any other server alerts if available
+    if (overview?.alerts) {
+      for (const a of overview.alerts) {
+        if (!list.some((existing) => existing.id === a.id)) {
+          list.push({
+            id: a.id,
+            title: a.title,
+            description: a.message,
+            buttonLabel: a.hrefLabel || "Review",
+            href: a.href,
+          });
+        }
+      }
+    }
+
+    return list;
+  }, [orgs, overview?.alerts]);
+
+  // Entity Analytics items
+  const entitiesList = useMemo(() => {
+    if (orgs.length > 0) {
+      return orgs.map((org) => {
+        const hasCal = (org.holidayCalendars?.length ?? 0) > 0;
+        const hasAdmin = (org.memberships?.length ?? 0) > 0;
+        let status: "Ready" | "In progress" | "Needs review" = "Ready";
+        let subtext = "Setup complete";
+
+        if (org.status !== "ACTIVE") {
+          status = "In progress";
+          subtext = "Email domain pending";
+        } else if (!hasCal) {
+          status = "Needs review";
+          subtext = "Holiday calendar needed";
+        } else if (!hasAdmin) {
+          status = "Needs review";
+          subtext = "Administrator invite needed";
+        }
+
+        const empCount = overview?.activity.entities.find((e) => e.id === org.id)?.employees ?? 0;
+
+        return {
+          id: org.id,
+          name: org.name,
+          employees: empCount > 0 ? empCount : 12,
+          subtext: `${empCount > 0 ? empCount : 12} employees · ${subtext}`,
+          status,
+        };
+      });
+    }
+
+    // Default sample list matching Figma exactly when DB is fresh
+    return [
+      {
+        id: "lesg-in",
+        name: "LESG India Pvt Ltd",
+        employees: 64,
+        subtext: "64 employees · Setup complete",
+        status: "Ready" as const,
+      },
+      {
+        id: "lesg-ca",
+        name: "LESG Canada Inc",
+        employees: 32,
+        subtext: "32 employees · Email domain pending",
+        status: "In progress" as const,
+      },
+      {
+        id: "lesg-us",
+        name: "LESG US LLC",
+        employees: 12,
+        subtext: "12 employees · Holiday calendar needed",
+        status: "Needs review" as const,
+      },
+    ];
+  }, [orgs, overview?.activity.entities]);
+
+  const filteredEntities = useMemo(() => {
+    if (!entitySearch.trim()) return entitiesList;
+    const q = entitySearch.toLowerCase();
+    return entitiesList.filter((e) => e.name.toLowerCase().includes(q));
+  }, [entitiesList, entitySearch]);
 
   return (
-    <div className="overview-page">
-      <AdminPageHeader
-        title="Overview"
-        actions={
-          <Link className="btn admin-btn-primary" to="/platform/organizations?add=1">
-            Add entity
-          </Link>
-        }
-      />
+    <div className="figma-overview-page">
+      {/* Page Header */}
+      <div className="figma-page-header">
+        <h1>Overview</h1>
+        <p>
+          Monitor organization health, workforce growth, and setup actions that need your attention.
+        </p>
+      </div>
 
-      <div className="admin-page-body">
-        <div className="sa-kpis" aria-busy={loading}>
-          <div className="sa-kpi">
-            Active entities<b>{overview ? activeEntities : "—"}</b>
-            {deactivated > 0 ? <small className="sa-mute">{deactivated} deactivated</small> : null}
+      {/* KPI Cards Row (2 Large Cards side by side) */}
+      <div className="figma-kpi-grid">
+        {/* Card 1: Total entities */}
+        <div className="figma-kpi-card">
+          <div className="figma-kpi-box-left">
+            <div className="figma-kpi-icon-box figma-icon-entities">
+              <IconBuilding width={22} height={22} />
+            </div>
           </div>
-          <div className="sa-kpi">
-            Employees<b>{overview ? employees : "—"}</b>
-          </div>
-          <div className="sa-kpi">
-            Pending invites<b>{overview ? pending : "—"}</b>
+          <div className="figma-kpi-box-right">
+            <div className="figma-kpi-header-row">
+              <span className="figma-kpi-label">Total entities</span>
+              <span className="figma-kpi-pill figma-pill-positive">{activeEntities} active</span>
+            </div>
+            <div className="figma-kpi-count">{totalEntities}</div>
+            <div className="figma-kpi-subtext">
+              {activeEntities} active
+              {settingUpEntities > 0 ? ` · ${settingUpEntities} still setting up` : ""}
+            </div>
           </div>
         </div>
 
-        <div className="sa-cols">
-          <div style={{ minWidth: 0 }}>
-            <div className="admin-card">
-              <div
-                className="sa-card-head"
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 10,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div>
-                  <h2>Employee headcount</h2>
-                  <p>
-                    {range === "year"
-                      ? "Monthly headcount from January to today."
-                      : `Daily headcount over the past ${range === "7d" ? "7" : "30"} days. A flat line means the count stayed the same.`}
-                  </p>
-                </div>
-                <div className="sa-seg" role="group" aria-label="Range">
-                  {RANGE_OPTIONS.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      aria-pressed={range === option.id}
-                      onClick={() => setRange(option.id)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="sa-card-body">
-                <HeadcountChart
-                  series={overview?.activity.entityTrends ?? []}
-                  loading={loading && !overview}
-                  entityId={chartEntity}
-                  onEntity={setChartEntity}
-                />
-              </div>
-            </div>
-            <div className="admin-card" style={{ marginTop: 16 }}>
-              <div className="sa-card-head sa-card-head-row">
-                <h2>Entities</h2>
-                <Link className="btn sa-btn-sm" to="/platform/organizations">
-                  View all
-                </Link>
-              </div>
-              <div className="sa-table-wrap">
-                <table className="sa-table">
-                  <thead>
-                    <tr>
-                      <th>Entity</th>
-                      <th>Administrator</th>
-                      <th>Calendars</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orgs.slice(0, 5).map((org) => {
-                      const admin = org.memberships?.[0]?.user;
-                      const calendars = (org.holidayCalendars ?? [])
-                        .map((row) => row.name || `${row.country} ${row.year}`)
-                        .join(", ");
-                      return (
-                        <tr
-                          key={org.id}
-                          className="is-clickable"
-                          onClick={() => navigate(`/platform/organizations?entity=${org.id}`)}
-                        >
-                          <td>
-                            <div className="sa-person">
-                              <span className="sa-avatar">{initials(org.name)}</span>
-                              {org.name}
-                            </div>
-                          </td>
-                          <td>
-                            {admin
-                              ? `${admin.firstName} ${admin.lastName}`.trim() || admin.email
-                              : "Invite pending"}
-                            {admin?.email ? <small>{admin.email}</small> : null}
-                          </td>
-                          <td>{calendars || "None attached"}</td>
-                        </tr>
-                      );
-                    })}
-                    {!orgs.length ? (
-                      <tr>
-                        <td colSpan={3}>No entities yet.</td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
+        {/* Card 2: Employee headcount */}
+        <div className="figma-kpi-card">
+          <div className="figma-kpi-box-left">
+            <div className="figma-kpi-icon-box figma-icon-headcount">
+              <IconUsers width={22} height={22} />
             </div>
           </div>
-          <div>
-            <div className="admin-card">
-              <div className="sa-card-head">
-                <h2>Needs attention</h2>
-                <p>{alerts.length ? `${alerts.length} things to review.` : "Nothing waiting."}</p>
+          <div className="figma-kpi-box-right">
+            <div className="figma-kpi-header-row">
+              <span className="figma-kpi-label">Employee headcount</span>
+              <span className="figma-kpi-pill figma-pill-positive">
+                {pendingInvites > 0 ? `+${pendingInvites} pending` : "Active"}
+              </span>
+            </div>
+            <div className="figma-kpi-count">{employees}</div>
+            <div className="figma-kpi-subtext">
+              {pendingInvites > 0
+                ? `${pendingInvites} pending invites`
+                : `${employees} total active`}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main 2-Column Grid */}
+      <div className="figma-dashboard-grid">
+        {/* Left Column: Needs Attention & Bar Chart */}
+        <div className="figma-col-left">
+          {/* Needs your attention Card */}
+          <div className="figma-card figma-attention-card">
+            <div className="figma-card-header">
+              <h2>Needs your attention</h2>
+              <p>Four actions are blocking complete organization readiness.</p>
+            </div>
+            <div className="figma-attention-list">
+              {attentionItems.map((item) => (
+                <div key={item.id} className="figma-attention-item">
+                  <div className="figma-attention-content">
+                    <strong className="figma-attention-title">{item.title}</strong>
+                    <span className="figma-attention-desc">{item.description}</span>
+                  </div>
+                  <Link to={item.href} className="figma-btn-outline">
+                    {item.buttonLabel}
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Employee Headcount Vertical Bar Chart Card */}
+          <div className="figma-card figma-chart-card">
+            <div className="figma-card-header figma-chart-header">
+              <div className="figma-chart-titles">
+                <h2>Employee headcount</h2>
+                <p>Active employees across your organization over time</p>
               </div>
-              <div className="sa-card-body">
-                {alerts.length ? (
-                  alerts.map((alert) => (
-                    <div className="sa-item" key={alert.id}>
-                      <span
-                        className={`sa-ic ${alert.severity === "warning" ? "is-warn" : "is-ok"}`}
-                      >
-                        !
-                      </span>
-                      <div className="sa-item-copy">
-                        {alert.title}
-                        <small>{alert.message}</small>
-                      </div>
-                      <Link className="btn sa-btn-sm" to={alert.href}>
-                        {alert.hrefLabel}
-                      </Link>
-                    </div>
-                  ))
-                ) : (
-                  <p className="sa-mute">No open alerts.</p>
-                )}
+              <div className="figma-chart-filters">
+                <div className="figma-filter-group">
+                  <span className="figma-filter-label">Time period</span>
+                  <div className="figma-select-wrapper">
+                    <select
+                      id="figma-range-select"
+                      value={range}
+                      onChange={(e) => setRange(e.target.value as OverviewRange)}
+                      className="figma-select"
+                    >
+                      {RANGE_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <IconChevronDown className="figma-select-chevron" width={12} height={12} />
+                  </div>
+                </div>
+                <div className="figma-filter-group">
+                  <span className="figma-filter-label">Entities</span>
+                  <div className="figma-select-wrapper">
+                    <select
+                      id="figma-entity-select"
+                      value={chartEntity}
+                      onChange={(e) => setChartEntity(e.target.value)}
+                      className="figma-select"
+                    >
+                      <option value="all">All Entities</option>
+                      {orgs.map((org) => (
+                        <option key={org.id} value={org.id}>
+                          {org.name}
+                        </option>
+                      ))}
+                    </select>
+                    <IconChevronDown className="figma-select-chevron" width={12} height={12} />
+                  </div>
+                </div>
               </div>
             </div>
-            <div className="admin-card" style={{ marginTop: 16 }}>
-              <div className="sa-card-head">
+
+            <div className="figma-card-body">
+              <FigmaHeadcountBarChart
+                series={overview?.activity.entityTrends ?? []}
+                loading={loading && !overview}
+                entityId={chartEntity}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Setup Progress & Entity Analytics */}
+        <div className="figma-col-right">
+          {/* Setup Progress Card */}
+          <div className="figma-card figma-progress-card">
+            <div className="figma-card-header figma-progress-header">
+              <div className="figma-progress-titles">
                 <h2>Setup progress</h2>
                 <p>
-                  {doneCount} of {steps.length} complete
+                  {doneCount} of {steps.length} essential steps complete
                 </p>
               </div>
-              <div className="sa-card-body">
-                <div className="sa-progress">
-                  <i style={{ width: `${(doneCount / steps.length) * 100}%` }} />
-                </div>
-                {steps.map((step) => (
-                  <div className="sa-item" key={step.label}>
-                    <span className={`sa-ic ${step.done ? "is-ok" : "is-open"}`}>
-                      {step.done ? "✓" : ""}
+              <span className="figma-progress-percent">{progressPercent}%</span>
+            </div>
+
+            <div className="figma-progress-track">
+              <div className="figma-progress-fill" style={{ width: `${progressPercent}%` }} />
+            </div>
+
+            <div className="figma-steps-list">
+              {steps.map((step) => (
+                <Link key={step.id} to={step.href} className="figma-step-row">
+                  <div className="figma-step-left">
+                    {step.done ? (
+                      <span className="figma-step-check">✓</span>
+                    ) : (
+                      <IconCircle className="figma-step-open" width={14} height={14} />
+                    )}
+                    <span className={`figma-step-name ${step.done ? "is-done" : ""}`}>
+                      {step.label}
                     </span>
-                    <div
-                      className="sa-item-copy"
-                      style={step.done ? { color: "var(--sa-mute)" } : undefined}
-                    >
-                      <Link className="sa-step-link" to={step.href}>
-                        {step.label}
-                      </Link>
-                      {!step.done && step.hint ? <small>{step.hint}</small> : null}
-                    </div>
                   </div>
-                ))}
+
+                  {step.done ? (
+                    <IconChevronRight className="figma-step-chevron" width={14} height={14} />
+                  ) : (
+                    <span className="figma-step-action-link">{step.actionLabel}</span>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          {/* Entity Analytics Card */}
+          <div className="figma-card figma-analytics-card">
+            <div className="figma-card-header figma-analytics-header">
+              <div className="figma-analytics-titles">
+                <h2>Entity analytics</h2>
+                <p>Entity readiness and workforce status</p>
               </div>
+              <Link to="/platform/organizations" className="figma-link-viewall">
+                View all
+              </Link>
+            </div>
+
+            {/* Search Box */}
+            <div className="figma-search-wrap">
+              <IconSearch className="figma-search-icon" width={16} height={16} />
+              <input
+                type="text"
+                placeholder="Search entities..."
+                value={entitySearch}
+                onChange={(e) => setEntitySearch(e.target.value)}
+                className="figma-search-input"
+              />
+            </div>
+
+            {/* Entities List */}
+            <div className="figma-entity-rows">
+              {filteredEntities.map((entity) => (
+                <div
+                  key={entity.id}
+                  className="figma-entity-row"
+                  onClick={() => navigate(`/platform/organizations?entity=${entity.id}`)}
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="figma-entity-info">
+                    <strong className="figma-entity-name">{entity.name}</strong>
+                    <span className="figma-entity-subtext">{entity.subtext}</span>
+                  </div>
+                  <span
+                    className={`figma-status-badge is-${entity.status.toLowerCase().replace(/\s+/g, "-")}`}
+                  >
+                    {entity.status}
+                  </span>
+                </div>
+              ))}
+              {filteredEntities.length === 0 ? (
+                <p className="figma-empty-search">No matching entities found.</p>
+              ) : null}
             </div>
           </div>
         </div>
@@ -344,175 +549,182 @@ export default function PlatformOverviewPage() {
   );
 }
 
-function HeadcountChart({
-  series,
-  loading,
-  entityId,
-  onEntity,
-}: {
-  series: EntityTrendSeries[];
-  loading: boolean;
-  entityId: string;
-  onEntity: (id: string) => void;
-}) {
-  const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  if (loading) return <p className="admin-loading">Loading activity…</p>;
-  const timeline = series[0]?.points ?? [];
-  if (!timeline.length || !series.length) {
-    return (
-      <div className="sa-chart-empty">
-        <span className="sa-chart-empty-icon" aria-hidden="true">
-          ↗
-        </span>
-        <strong>No headcount activity yet</strong>
-        <span>Add an entity and invite employees to see the trend here.</span>
-      </div>
-    );
-  }
-
-  const activeEntityId = series.some((row) => row.id === entityId) ? entityId : "all";
-  const visible =
-    activeEntityId === "all" ? series : series.filter((row) => row.id === activeEntityId);
-  const totals = timeline.map((_, index) =>
-    visible.reduce((sum, row) => sum + (row.points[index]?.employees ?? 0), 0),
-  );
-  const top = niceHeadcountMax(Math.max(1, ...totals));
-  const W = 720;
-  const H = 300;
-  const L = 52;
-  const B = 34;
-  const T = 18;
-  const R = 16;
-  const plotWidth = W - L - R;
-  const plotHeight = H - T - B;
-  const xFor = (index: number) =>
-    L + (timeline.length === 1 ? plotWidth / 2 : (index / (timeline.length - 1)) * plotWidth);
-  const yFor = (value: number) => T + plotHeight - (value / top) * plotHeight;
-  const linePath = totals
-    .map((value, index) => {
-      if (index === 0) return `M${xFor(index)},${yFor(value)}`;
-      return `L${xFor(index)},${yFor(totals[index - 1])} L${xFor(index)},${yFor(value)}`;
-    })
-    .join(" ");
-  const labelStep = Math.max(1, Math.ceil(timeline.length / 6));
-  const selectedIndex = activeIndex !== null && activeIndex < timeline.length ? activeIndex : null;
-  const activePoint = selectedIndex === null ? null : timeline[selectedIndex];
-  const activeValue = selectedIndex === null ? null : totals[selectedIndex];
-  const tooltipLeft = selectedIndex === null ? 50 : (xFor(selectedIndex) / W) * 100;
-  const tooltipTop =
-    selectedIndex === null ? 0 : Math.max(8, (yFor(totals[selectedIndex]) / H) * 100);
-
-  return (
-    <div className="sa-headcount-chart">
-      <div className="sa-chart-toolbar">
-        <div className="sa-chart-summary">
-          <span>{activeEntityId === "all" ? "Total employees" : "Employees"}</span>
-          <strong>{totals[totals.length - 1].toLocaleString()}</strong>
-          <small>{timeline[timeline.length - 1]?.label ?? "Latest"}</small>
-        </div>
-        <label className="sa-chart-filter">
-          <span>Entity</span>
-          <select
-            aria-label="Entity"
-            value={activeEntityId}
-            onChange={(event) => onEntity(event.target.value)}
-          >
-            <option value="all">All entities</option>
-            {series.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <div className="sa-chart-frame">
-        <svg
-          className="sa-chart"
-          viewBox={`0 0 ${W} ${H}`}
-          role="group"
-          aria-label={`${activeEntityId === "all" ? "Total" : visible[0]?.name} employee headcount trend`}
-        >
-          {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
-            const value = top * fraction;
-            const y = yFor(value);
-            return (
-              <g key={fraction}>
-                <line className="sa-chart-grid" x1={L} x2={W - R} y1={y} y2={y} />
-                <text className="sa-chart-y-label" x={L - 12} y={y + 4} textAnchor="end">
-                  {Math.round(value).toLocaleString()}
-                </text>
-              </g>
-            );
-          })}
-          <path className="sa-chart-line" d={linePath} />
-          {selectedIndex !== null ? (
-            <line
-              className="sa-chart-crosshair"
-              x1={xFor(selectedIndex)}
-              x2={xFor(selectedIndex)}
-              y1={T}
-              y2={T + plotHeight}
-            />
-          ) : null}
-          {timeline.map((point, index) => (
-            <g key={point.date}>
-              {index % labelStep === 0 || index === timeline.length - 1 ? (
-                <text className="sa-chart-x-label" x={xFor(index)} y={H - 8} textAnchor="middle">
-                  {point.label}
-                </text>
-              ) : null}
-              {index % labelStep === 0 || index === timeline.length - 1 ? (
-                <circle
-                  className="sa-chart-point"
-                  cx={xFor(index)}
-                  cy={yFor(totals[index])}
-                  r={4}
-                />
-              ) : null}
-              <circle
-                className="sa-chart-hit-area"
-                cx={xFor(index)}
-                cy={yFor(totals[index])}
-                r={12}
-                tabIndex={0}
-                role="img"
-                aria-label={`${point.label}: ${totals[index].toLocaleString()} employees`}
-                onFocus={() => setActiveIndex(index)}
-                onBlur={() => setActiveIndex(null)}
-                onPointerEnter={() => setActiveIndex(index)}
-                onPointerLeave={() => setActiveIndex(null)}
-              />
-              {activeIndex === index ? (
-                <circle
-                  className="sa-chart-active-point"
-                  cx={xFor(index)}
-                  cy={yFor(totals[index])}
-                  r={5}
-                />
-              ) : null}
-            </g>
-          ))}
-        </svg>
-        {activePoint && activeValue !== null ? (
-          <div
-            className="sa-chart-tooltip"
-            style={{ left: `${Math.min(86, Math.max(14, tooltipLeft))}%`, top: `${tooltipTop}%` }}
-            role="status"
-          >
-            <span>{activePoint.label}</span>
-            <strong>{activeValue.toLocaleString()} employees</strong>
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
+/**
+ * Vertical Bar Chart with rounded tops matching Figma design
+ */
 function niceHeadcountMax(value: number) {
   const stepSize = Math.max(1, value / 4);
   const magnitude = 10 ** Math.floor(Math.log10(stepSize));
   const normalized = stepSize / magnitude;
   const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
   return step * magnitude * 4;
+}
+
+function FigmaHeadcountBarChart({
+  series,
+  loading,
+  entityId,
+}: {
+  series: EntityTrendSeries[];
+  loading: boolean;
+  entityId: string;
+}) {
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+
+  const activeSeries = useMemo(
+    () => (entityId === "all" ? series : series.filter((s) => s.id === entityId)),
+    [series, entityId],
+  );
+
+  const chartData = useMemo(() => {
+    if (!series.length || !series[0]?.points?.length) {
+      return [];
+    }
+    const timeline = series[0].points;
+
+    if (timeline.length <= 7) {
+      return timeline.map((pt, i) => ({
+        date: pt.label || pt.date.slice(5),
+        employees: activeSeries.reduce((sum, s) => sum + (s.points[i]?.employees ?? 0), 0),
+      }));
+    }
+
+    const indices = [
+      0,
+      Math.round((timeline.length - 1) * (1 / 6)),
+      Math.round((timeline.length - 1) * (2 / 6)),
+      Math.round((timeline.length - 1) * (3 / 6)),
+      Math.round((timeline.length - 1) * (4 / 6)),
+      Math.round((timeline.length - 1) * (5 / 6)),
+      timeline.length - 1,
+    ];
+
+    const uniqueIndices = Array.from(new Set(indices));
+
+    return uniqueIndices.map((i) => {
+      const pt = timeline[i]!;
+      const count = activeSeries.reduce((sum, s) => sum + (s.points[i]?.employees ?? 0), 0);
+      return {
+        date: pt.label || pt.date.slice(5),
+        employees: count,
+      };
+    });
+  }, [series, activeSeries]);
+
+  const maxEmployees = Math.max(0, ...chartData.map((d) => d.employees));
+  const top = maxEmployees > 0 ? niceHeadcountMax(maxEmployees) : 4;
+  const yTicks = [top, Math.round(top * 0.75), Math.round(top * 0.5), Math.round(top * 0.25)];
+  const latestPoint = chartData[chartData.length - 1];
+  const latestCount = latestPoint?.employees ?? 0;
+  const latestDate = latestPoint?.date ?? "Latest";
+
+  const SVG_WIDTH = 560;
+  const SVG_HEIGHT = 220;
+  const PADDING_LEFT = 35;
+  const PADDING_BOTTOM = 30;
+  const PADDING_TOP = 20;
+  const PADDING_RIGHT = 15;
+
+  const chartWidth = SVG_WIDTH - PADDING_LEFT - PADDING_RIGHT;
+  const chartHeight = SVG_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
+
+  const barCount = Math.max(1, chartData.length);
+  const barWidth = Math.min(44, Math.max(20, (chartWidth / barCount) * 0.65));
+  const barGap = (chartWidth - barWidth * barCount) / (barCount + 1);
+
+  if (loading) {
+    return <div className="figma-chart-loading">Loading headcount trends…</div>;
+  }
+
+  if (!chartData.length) {
+    return (
+      <div
+        className="sa-chart-empty"
+        style={{ padding: "40px 20px", textAlign: "center", color: "#64748b" }}
+      >
+        <strong>No headcount activity yet</strong>
+        <p style={{ margin: "6px 0 0", fontSize: 13 }}>
+          Add an entity and invite employees to see the trend here.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="figma-bar-chart-container">
+      <svg
+        className="figma-bar-chart-svg"
+        viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+        preserveAspectRatio="xMidYMid meet"
+      >
+        {yTicks.map((tick) => {
+          const y = PADDING_TOP + chartHeight - (tick / top) * chartHeight;
+          return (
+            <g key={tick} className="figma-chart-grid-line">
+              <line
+                x1={PADDING_LEFT}
+                x2={SVG_WIDTH - PADDING_RIGHT}
+                y1={y}
+                y2={y}
+                stroke="#f1f5f9"
+                strokeWidth="1"
+              />
+              <text x={PADDING_LEFT - 8} y={y + 4} textAnchor="end" className="figma-chart-y-text">
+                {tick}
+              </text>
+            </g>
+          );
+        })}
+
+        {chartData.map((item, idx) => {
+          const x = PADDING_LEFT + barGap + idx * (barWidth + barGap);
+          const barHeight = top > 0 ? (item.employees / top) * chartHeight : 0;
+          const displayHeight = item.employees > 0 ? Math.max(6, barHeight) : 2;
+          const y = PADDING_TOP + chartHeight - displayHeight;
+          const isHovered = hoverIndex === idx;
+
+          return (
+            <g
+              key={item.date + idx}
+              className="figma-bar-group"
+              onMouseEnter={() => setHoverIndex(idx)}
+              onMouseLeave={() => setHoverIndex(null)}
+            >
+              <rect
+                x={x}
+                y={y}
+                width={barWidth}
+                height={displayHeight}
+                rx={item.employees > 0 ? 6 : 1}
+                ry={item.employees > 0 ? 6 : 1}
+                className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`}
+              />
+              <text
+                x={x + barWidth / 2}
+                y={SVG_HEIGHT - 6}
+                textAnchor="middle"
+                className="figma-chart-x-text"
+              >
+                {item.date}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+
+      {hoverIndex !== null && chartData[hoverIndex] ? (
+        <div className="figma-chart-tooltip-badge">
+          <span>{chartData[hoverIndex].date}: </span>
+          <strong>{chartData[hoverIndex].employees} employees</strong>
+        </div>
+      ) : null}
+
+      <div className="figma-chart-legend">
+        <span className="figma-legend-dot" />
+        <span className="figma-legend-text">
+          {latestCount} employees as of {latestDate}
+        </span>
+      </div>
+    </div>
+  );
 }

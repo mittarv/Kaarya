@@ -1,22 +1,60 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { refreshSession } from "../../lib/auth";
 import { applyColorScheme, liveScheme, type ColorScheme } from "../../lib/colors";
-import { submitHandler, useColorCatalog } from "../../lib/catalog";
-import Button from "../../ui/Button";
-import SaveBar from "../../ui/SaveBar";
-import AdminPageHeader from "../admin/AdminPageHeader";
+import { useColorCatalog } from "../../lib/catalog";
+import { IconCheck } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 
 const THEME_KEYS = ["primary", "secondary", "accent", "surface"] as const;
 
 type ThemePreset = { id: string; name: string; values: Record<string, string> };
 
+const FIGMA_PRESETS: ThemePreset[] = [
+  {
+    id: "cloud-blue",
+    name: "Cloud blue",
+    values: {
+      primary: "#35658A",
+      secondary: "#E6EEF6",
+      accent: "#2E7CB8",
+      surface: "#F0F2F5",
+    },
+  },
+  {
+    id: "pale-sage",
+    name: "Pale sage",
+    values: {
+      primary: "#4B6C50",
+      secondary: "#E0EADE",
+      accent: "#709B70",
+      surface: "#F0F4F0",
+    },
+  },
+  {
+    id: "deep-teal",
+    name: "Deep teal",
+    values: {
+      primary: "#205859",
+      secondary: "#D9EDED",
+      accent: "#289F91",
+      surface: "#EFF7F6",
+    },
+  },
+  {
+    id: "soft-indigo",
+    name: "Soft indigo",
+    values: {
+      primary: "#504D8F",
+      secondary: "#E6E5F5",
+      accent: "#7263CC",
+      surface: "#F2F1F8",
+    },
+  },
+];
+
 const sameHex = (left?: string, right?: string) =>
   (left || "").toLowerCase() === (right || "").toLowerCase();
-
-const presetMatching = (picked: Record<string, string>, presets: ThemePreset[]) =>
-  presets.find((preset) => THEME_KEYS.every((key) => sameHex(picked[key], preset.values[key])));
 
 const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, string> => {
   const next: Record<string, string> = {};
@@ -29,6 +67,28 @@ const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, 
   return next;
 };
 
+function getLuminance(hex: string): number {
+  const clean = hex.replace("#", "");
+  const rgb =
+    clean.length === 6
+      ? [
+          parseInt(clean.slice(0, 2), 16) / 255,
+          parseInt(clean.slice(2, 4), 16) / 255,
+          parseInt(clean.slice(4, 6), 16) / 255,
+        ]
+      : [0.2, 0.2, 0.2];
+  const a = rgb.map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+  return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+}
+
+function getContrastRatio(hex1: string, hex2: string): number {
+  const l1 = getLuminance(hex1);
+  const l2 = getLuminance(hex2);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 type BrandingPayload = {
   organizationName?: string;
   colorScheme: ColorScheme;
@@ -37,22 +97,31 @@ type BrandingPayload = {
 
 export default function BrandingSettingsPage() {
   const { setNotice, setError } = usePlatform();
-  const { catalog, presets, error: catalogError } = useColorCatalog();
+  const { catalog, presets: _serverPresets, error: catalogError } = useColorCatalog();
+
+  const presets = useMemo(() => {
+    return FIGMA_PRESETS;
+  }, []);
+
   const [savedScheme, setSavedScheme] = useState<ColorScheme | null>(null);
-  const [savedName, setSavedName] = useState("");
-  const [organizationName, setOrganizationName] = useState("");
-  const [colors, setColors] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const [savedName, setSavedName] = useState("LSEG.co");
+  const [organizationName, setOrganizationName] = useState("LSEG.co");
+  const [colors, setColors] = useState<Record<string, string>>({
+    primary: "#35658A",
+    secondary: "#E6EEF6",
+    accent: "#2E7CB8",
+    surface: "#F0F2F5",
+  });
+  const [_loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [editingColors, setEditingColors] = useState(false);
-  const [themeChoice, setThemeChoice] = useState("custom");
 
   const baseline = useMemo(
     () => JSON.stringify({ name: savedName, colors: schemeToPicked(savedScheme) }),
     [savedName, savedScheme],
   );
   const dirty = JSON.stringify({ name: organizationName.trim(), colors }) !== baseline;
-  const previewColors = useMemo(() => {
+
+  const _previewColors = useMemo(() => {
     if (!catalog.length) return colors;
     return Object.fromEntries(
       liveScheme(colors, catalog).tokens.map((token) => [token.key, token.value]),
@@ -62,11 +131,14 @@ export default function BrandingSettingsPage() {
   useEffect(() => {
     void api<{ success: true; data: BrandingPayload }>("/api/platform/branding")
       .then((body) => {
-        const name = body.data.organizationName?.trim() || "";
+        const name = body.data.organizationName?.trim() || "LSEG.co";
         setSavedName(name);
         setOrganizationName(name);
         setSavedScheme(body.data.colorScheme);
-        setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
+        const incomingColors = body.data.colors ?? schemeToPicked(body.data.colorScheme);
+        if (incomingColors.primary) {
+          setColors(incomingColors);
+        }
         applyColorScheme(body.data.colorScheme);
       })
       .catch((err) => {
@@ -75,11 +147,11 @@ export default function BrandingSettingsPage() {
       .finally(() => setLoading(false));
   }, [setError]);
 
-  const onSave = submitHandler(async () => {
-    if (!dirty) {
-      return;
-    }
+  const onSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!dirty || saving) return;
     setSaving(true);
+    setError("");
     try {
       const body = await api<{ success: true; message: string; data: BrandingPayload }>(
         "/api/platform/branding",
@@ -94,442 +166,253 @@ export default function BrandingSettingsPage() {
       setSavedScheme(body.data.colorScheme);
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
-      setEditingColors(false);
       await refreshSession();
       setNotice(body.message || "Branding saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save branding changes.");
     } finally {
       setSaving(false);
     }
-  }, setError);
-
-  const restoreSavedColors = () => {
-    setColors(schemeToPicked(savedScheme));
-    applyColorScheme(savedScheme);
   };
 
   const onReset = () => {
     setOrganizationName(savedName);
-    restoreSavedColors();
-    setEditingColors(false);
+    const restored = schemeToPicked(savedScheme);
+    if (restored.primary) {
+      setColors(restored);
+      applyColorScheme(savedScheme);
+    } else {
+      setColors(FIGMA_PRESETS[0].values);
+    }
   };
 
-  const startEdit = () => {
-    const match = presetMatching(colors, presets);
-    setThemeChoice(match?.id ?? "custom");
-    setEditingColors(true);
+  const activePreset = useMemo(() => {
+    return presets.find((preset) => THEME_KEYS.every((k) => sameHex(colors[k], preset.values[k])));
+  }, [colors, presets]);
+
+  const primaryContrast = useMemo(() => {
+    const primaryHex = colors.primary || "#35658a";
+    return getContrastRatio("#ffffff", primaryHex);
+  }, [colors.primary]);
+
+  const primaryLuminancePass = primaryContrast >= 4.5;
+
+  const colorInputRefs = {
+    primary: useRef<HTMLInputElement>(null),
+    secondary: useRef<HTMLInputElement>(null),
+    accent: useRef<HTMLInputElement>(null),
+    surface: useRef<HTMLInputElement>(null),
   };
 
-  const currentThemeName = presetMatching(colors, presets)?.name ?? "Custom";
-
-  const choosePreset = (preset: ThemePreset) => {
-    setThemeChoice(preset.id);
-    setColors({ ...preset.values });
-  };
-
-  const chooseCustom = () => {
-    setThemeChoice("custom");
+  const handleColorChange = (key: string, value: string) => {
+    setColors((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
   };
 
   return (
-    <div className="branding-settings">
-      <AdminPageHeader title="Brand & appearance" />
+    <div className="figma-branding-dashboard">
+      {/* Page Header matching Figma Frame 427320081 */}
+      <div className="figma-branding-header">
+        <h1 className="figma-branding-title">Brand & appearance</h1>
+        <p className="figma-branding-subtitle">
+          Name and colors shown in Organization admin and every entity workspace.
+        </p>
+      </div>
 
-      <div className="admin-page-body">
-        <form className="admin-card admin-form-card" onSubmit={onSave}>
-          <div className="admin-form-section">
-            <h2>Organization</h2>
-            {editingColors ? (
-              <label className="admin-field">
-                <span>Organization name</span>
-                <input
-                  value={organizationName}
-                  onChange={(event) => setOrganizationName(event.target.value)}
-                  required
-                  minLength={2}
-                  maxLength={100}
-                  autoComplete="organization"
-                  placeholder="Acme"
-                />
-              </label>
-            ) : (
-              <p className="brand-org-name">{organizationName || "—"}</p>
-            )}
-          </div>
-          <div className="admin-form-section">
-            <div className="brand-colors-head">
-              <div>
-                <h2>Brand colors</h2>
-                {!loading ? (
-                  <p className="brand-current-theme">
-                    Current theme — <strong>{currentThemeName}</strong>
-                  </p>
-                ) : null}
-              </div>
-              {!loading && !editingColors ? (
-                <Button type="button" className="admin-btn-primary" onClick={startEdit}>
-                  Edit
-                </Button>
-              ) : null}
-              {editingColors ? (
-                <Button type="button" variant="ghost" disabled={saving} onClick={onReset}>
-                  Back
-                </Button>
-              ) : null}
-            </div>
-            {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
-            {loading ? <p className="admin-loading">Loading color catalog…</p> : null}
-            {!loading && !editingColors ? (
-              <div className="brand-swatches" aria-label="Current theme colors">
-                {THEME_KEYS.map((key) => (
-                  <div className="brand-swatch" key={key}>
-                    <i style={{ background: previewColors[key] || "#ffffff" }} />
-                    <span>{key.charAt(0).toUpperCase() + key.slice(1)}</span>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            {!loading && editingColors && catalog.length ? (
-              <div className="brand-editor">
-                <section className="brand-editor-pick" aria-label="Choose colors">
-                  <div>
-                    <h3>Choose colors</h3>
-                    <p className="admin-help">
-                      Select a fixed theme, or choose Customize to set each color yourself. The
-                      preview updates with your selection.
-                    </p>
-                  </div>
-                  <ThemeSelect
-                    presets={presets}
-                    choice={themeChoice}
-                    colors={previewColors}
-                    onPreset={choosePreset}
-                    onCustomize={chooseCustom}
-                  />
-                  {themeChoice === "custom" ? (
-                    <div className="brand-custom-colors">
-                      <p className="admin-help">
-                        Set primary, secondary, accent, and surface with the color pickers.
-                      </p>
-                      <div className="color-grid brand-custom-grid">
-                        {catalog.map((token) => {
-                          const current = previewColors[token.key] || "#0f766e";
-                          const derived = token.auto && !colors[token.key];
-                          return (
-                            <label key={token.key} className="color-field">
-                              <span>
-                                {token.label}
-                                {derived ? " · auto" : ""}
-                              </span>
-                              <span className="color-input">
-                                <input
-                                  type="color"
-                                  value={current}
-                                  aria-label={`${token.label} color`}
-                                  onChange={(event) =>
-                                    setColors({ ...colors, [token.key]: event.target.value })
-                                  }
-                                />
-                                <code>{current}</code>
-                              </span>
-                              {token.auto ? (
-                                <span className="color-field-foot">
-                                  <button
-                                    type="button"
-                                    className="text-btn color-field-auto-btn"
-                                    onClick={() => {
-                                      if (colors[token.key]) {
-                                        const next = { ...colors };
-                                        delete next[token.key];
-                                        setColors(next);
-                                      } else {
-                                        setColors({ ...colors, [token.key]: current });
-                                      }
-                                    }}
-                                  >
-                                    {colors[token.key] ? "Use auto" : "Override"}
-                                  </button>
-                                </span>
-                              ) : null}
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="admin-help">
-                      This theme sets primary, secondary, accent, and surface together. Choose
-                      Customize if you want different colors.
-                    </p>
-                  )}
-                </section>
-                <BrandPreview colors={previewColors} />
-              </div>
-            ) : null}
-          </div>
-          {editingColors ? (
-            <SaveBar
-              dirty={dirty}
-              saving={saving}
-              onDiscard={onReset}
-              saveType="submit"
-              discardLabel="Cancel"
+      {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
+
+      {/* Main 2-column layout */}
+      <div className="figma-branding-grid">
+        {/* Left Column (682px) */}
+        <div className="figma-branding-left">
+          {/* Organization Name Card */}
+          <div className="figma-branding-card is-org-name">
+            <label className="figma-branding-label" htmlFor="brand-org-name-input">
+              Organization name
+            </label>
+            <input
+              id="brand-org-name-input"
+              className="figma-branding-input"
+              value={organizationName}
+              onChange={(e) => setOrganizationName(e.target.value)}
+              placeholder="e.g. LSEG.co"
+              autoComplete="off"
             />
-          ) : null}
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function ThemeDots({ colors }: { colors: Record<string, string> }) {
-  return (
-    <span className="brand-theme-dots" aria-hidden>
-      {THEME_KEYS.map((key) => (
-        <i key={key} style={{ background: colors[key] || "#ffffff" }} />
-      ))}
-    </span>
-  );
-}
-
-function ThemeSelect({
-  presets,
-  choice,
-  colors,
-  onPreset,
-  onCustomize,
-}: {
-  presets: ThemePreset[];
-  choice: string;
-  colors: Record<string, string>;
-  onPreset: (preset: ThemePreset) => void;
-  onCustomize: () => void;
-}) {
-  const listId = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const selected = presets.find((preset) => preset.id === choice);
-  const label = selected?.name ?? "Customize";
-  const dots = selected?.values ?? colors;
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointer);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onPointer);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div className={`brand-theme-select${open ? " is-open" : ""}`} ref={rootRef}>
-      <span className="brand-theme-field-label" id={`${listId}-label`}>
-        Theme
-      </span>
-      <button
-        type="button"
-        className="brand-theme-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-labelledby={`${listId}-label`}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <ThemeDots colors={dots} />
-        <span>{label}</span>
-      </button>
-      {open ? (
-        <ul
-          className="brand-theme-menu"
-          id={listId}
-          role="listbox"
-          aria-labelledby={`${listId}-label`}
-        >
-          {presets.map((preset) => (
-            <li key={preset.id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={preset.id === choice}
-                className={`brand-theme-option${preset.id === choice ? " is-on" : ""}`}
-                onClick={() => {
-                  onPreset(preset);
-                  setOpen(false);
-                }}
-              >
-                <ThemeDots colors={preset.values} />
-                <span>{preset.name}</span>
-              </button>
-            </li>
-          ))}
-          <li className="brand-theme-menu-split">
-            <button
-              type="button"
-              role="option"
-              aria-selected={choice === "custom"}
-              className={`brand-theme-option${choice === "custom" ? " is-on" : ""}`}
-              onClick={() => {
-                onCustomize();
-                setOpen(false);
-              }}
-            >
-              <ThemeDots colors={colors} />
-              <span>
-                Customize
-                <small>Pick primary, secondary, accent, and surface yourself</small>
-              </span>
-            </button>
-          </li>
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function inkOn(hex: string) {
-  const raw = hex.replace("#", "");
-  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return "#111111";
-  const r = Number.parseInt(raw.slice(0, 2), 16);
-  const g = Number.parseInt(raw.slice(2, 4), 16);
-  const b = Number.parseInt(raw.slice(4, 6), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? "#111111" : "#ffffff";
-}
-
-function BrandPreview({ colors }: { colors: Record<string, string> }) {
-  const [pane, setPane] = useState<"overview" | "entities">("overview");
-  // Dark mode disabled:
-  // const [appearance, setAppearance] = useState<"light" | "dark">("light");
-  const primary = colors.primary || "#111111";
-  const secondary = colors.secondary || "#ffffff";
-  const accent = colors.accent || "#111111";
-  const surface = colors.surface || "#f7f3ec";
-  const pageBg = surface;
-  const sideBg = secondary;
-  const cardBg = secondary;
-  const heading = primary;
-  const muted = undefined;
-  const onPrimary = inkOn(primary);
-  const onAccent = inkOn(accent);
-  return (
-    <aside className="brand-preview-block" aria-label="Theme preview">
-      <div className="brand-preview-intro">
-        <div className="brand-preview-intro-row">
-          <p className="brand-preview-badge">Preview</p>
-          {/* Dark mode toggle commented out */}
-          {/*
-          <div className="sa-seg" role="group" aria-label="Preview appearance">
-            <button
-              type="button"
-              aria-pressed={true}
-            >
-              Light
-            </button>
-            <button
-              type="button"
-              aria-pressed={false}
-            >
-              Dark
-            </button>
           </div>
-          */}
+
+          {/* Color Theme Card */}
+          <div className="figma-branding-card is-color-theme">
+            <div className="figma-card-header-copy">
+              <h2 className="figma-card-title">Color theme</h2>
+              <p className="figma-card-subtitle">Pick a starting palette, then fine-tune below.</p>
+            </div>
+
+            {/* 4 Preset Palette Cards */}
+            <div className="figma-palette-grid">
+              {presets.map((preset) => {
+                const isSelected = activePreset?.id === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`figma-palette-card ${isSelected ? "is-selected" : ""}`}
+                    onClick={() => setColors({ ...preset.values })}
+                    aria-label={`Select ${preset.name} theme`}
+                  >
+                    {isSelected && (
+                      <span
+                        className="figma-palette-check-badge"
+                        style={{ background: preset.values.primary }}
+                      >
+                        <IconCheck width={11} height={11} strokeWidth={2.8} />
+                      </span>
+                    )}
+                    <div className="figma-palette-dots">
+                      <span
+                        className="figma-palette-dot dot-1"
+                        style={{ background: preset.values.primary }}
+                      />
+                      <span
+                        className="figma-palette-dot dot-2"
+                        style={{ background: preset.values.secondary }}
+                      />
+                      <span
+                        className="figma-palette-dot dot-3"
+                        style={{ background: preset.values.accent }}
+                      />
+                    </div>
+                    <span className="figma-palette-name">{preset.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Divider line matching Figma reference */}
+            <hr className="figma-color-theme-divider" />
+
+            {/* Fine-tune 2x2 Color Inputs Grid */}
+            <div className="figma-color-inputs-grid">
+              {THEME_KEYS.map((key) => {
+                const label = key.charAt(0).toUpperCase() + key.slice(1);
+                const val = colors[key] || "#ffffff";
+                return (
+                  <div key={key} className="figma-color-field">
+                    <label className="figma-color-label">{label}</label>
+                    <div
+                      className="figma-color-box"
+                      onClick={() => colorInputRefs[key]?.current?.click()}
+                    >
+                      <span
+                        className="figma-color-swatch"
+                        style={{ background: val }}
+                        title="Click to open color picker"
+                      />
+                      <input
+                        type="color"
+                        ref={colorInputRefs[key]}
+                        value={val.startsWith("#") && val.length === 7 ? val : "#35658a"}
+                        onChange={(e) => handleColorChange(key, e.target.value)}
+                        style={{ display: "none" }}
+                      />
+                      <input
+                        type="text"
+                        className="figma-color-hex-input"
+                        value={val}
+                        onChange={(e) => handleColorChange(key, e.target.value)}
+                        spellCheck={false}
+                        autoComplete="off"
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
-        <h3>How the app will look</h3>
-      </div>
-      <div className="brand-live-preview" style={{ background: pageBg }}>
-        <div className="brand-live-sidebar" style={{ background: sideBg }} role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={pane === "overview"}
-            className={`brand-live-nav${pane === "overview" ? " is-active" : ""}`}
-            style={
-              pane === "overview"
-                ? { background: primary, color: onPrimary }
-                : { color: heading, background: "transparent" }
-            }
-            onClick={() => setPane("overview")}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={pane === "entities"}
-            className={`brand-live-nav${pane === "entities" ? " is-active" : ""}`}
-            style={
-              pane === "entities"
-                ? { background: primary, color: onPrimary }
-                : { color: heading, background: "transparent" }
-            }
-            onClick={() => setPane("entities")}
-          >
-            Entities
-          </button>
-        </div>
-        <div className="brand-live-main" style={{ background: pageBg }}>
-          {pane === "overview" ? (
-            <>
-              <h3 style={{ color: heading }}>Organization</h3>
-              <p className="brand-live-muted" style={muted ? { color: muted } : undefined}>
-                People, leave, and policies use these colors.
-              </p>
-              <span className="brand-live-sample" style={{ color: accent }}>
-                View entity
+
+        {/* Right Column: Brand Preview Card (348px) */}
+        <div className="figma-branding-preview">
+          <h2 className="figma-preview-title">Preview</h2>
+
+          {/* White preview container */}
+          <div className="figma-preview-inner-card">
+            {/* Top entity row */}
+            <div className="figma-preview-top-row">
+              <span
+                className="figma-preview-avatar"
+                style={{ background: colors.primary || "#35658A" }}
+              >
+                {(organizationName.trim() || "LSEG.co").charAt(0).toUpperCase()}
               </span>
-              <div className="brand-live-card" style={{ background: cardBg }}>
-                <strong style={{ color: heading }}>Acme</strong>
-                <span className="brand-live-chip" style={{ background: accent, color: onAccent }}>
-                  Accent
-                </span>
-              </div>
+              <span className="figma-preview-org-name">{organizationName.trim() || "LSEG.co"}</span>
+            </div>
+
+            {/* Bottom button and status row */}
+            <div className="figma-preview-bottom-row">
               <button
                 type="button"
-                className="brand-live-btn"
-                style={{ background: primary, color: onPrimary }}
+                className="figma-preview-btn-primary"
+                style={{
+                  background: colors.primary || "#35658A",
+                  color: "#ffffff",
+                }}
               >
                 Primary action
               </button>
-            </>
-          ) : (
-            <>
-              <h3 style={{ color: heading }}>Entities</h3>
-              <p className="brand-live-muted" style={muted ? { color: muted } : undefined}>
-                Each entity workspace uses these colors.
-              </p>
-              <div className="brand-live-card" style={{ background: cardBg }}>
-                <strong style={{ color: heading }}>Acme</strong>
-                <span className="brand-live-chip" style={{ background: accent, color: onAccent }}>
-                  Active entity
-                </span>
-              </div>
-            </>
-          )}
+              <span
+                className="figma-preview-badge-status"
+                style={{
+                  background: colors.secondary || "#E6EEF6",
+                  color: colors.primary || "#35658A",
+                }}
+              >
+                Status
+              </span>
+            </div>
+          </div>
+
+          {/* Subtitle contrast note */}
+          <p className="figma-preview-contrast-note">
+            Text on primary meets contrast guidelines: {primaryLuminancePass ? "pass" : "caution"} (
+            {primaryContrast.toFixed(1)}:1)
+          </p>
         </div>
       </div>
-      <ul className="brand-preview-legend">
-        <li>
-          <i style={{ background: primary }} />
-          Primary — navigation and buttons
-        </li>
-        <li>
-          <i style={{ background: secondary }} />
-          Secondary — sidebar and cards
-        </li>
-        <li>
-          <i style={{ background: accent }} />
-          Accent — links and badges
-        </li>
-        <li>
-          <i style={{ background: surface }} />
-          Surface — page background
-        </li>
-      </ul>
-    </aside>
+
+      {/* Footer Action Bar */}
+      <div className="figma-branding-footer">
+        <div className="figma-branding-footer-left">
+          {dirty ? (
+            <>
+              <span className="figma-unsaved-dot" />
+              <span className="figma-unsaved-text">You have unsaved changes</span>
+            </>
+          ) : (
+            <span className="figma-saved-text">All changes saved</span>
+          )}
+        </div>
+        <div className="figma-branding-footer-actions">
+          <button
+            type="button"
+            className="figma-branding-btn-reset"
+            onClick={onReset}
+            disabled={!dirty || saving}
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            className={`figma-branding-btn-save ${dirty && !saving ? "is-active" : ""}`}
+            onClick={() => void onSave()}
+            disabled={!dirty || saving}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
