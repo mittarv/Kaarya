@@ -31,7 +31,7 @@ const SCOPE_RANK: Record<AccessScope, number> = {
   ORGANIZATION: 4,
 };
 
-const widerScope = (left: AccessScope, right: AccessScope): AccessScope =>
+export const widerScope = (left: AccessScope, right: AccessScope): AccessScope =>
   SCOPE_RANK[left] >= SCOPE_RANK[right] ? left : right;
 
 /**

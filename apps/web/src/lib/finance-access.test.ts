@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   hasFinanceAccess,
+  hasForm16Access,
   hasPayrollAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
@@ -33,6 +34,14 @@ describe("finance access", () => {
     assert.equal(hasReimbursementOpsAccess(["compensation.view"]), false);
     assert.equal(hasFinanceAccess(["reimbursement.claims.review"]), true);
     assert.equal(hasSalaryAccess(["reimbursement.claims.review"]), false);
+  });
+
+  it("opens Form 16 for view or manage, but not for an employee's own copy", () => {
+    assert.equal(hasForm16Access(["form16.view"]), true);
+    assert.equal(hasForm16Access(["form16.manage"]), true);
+    assert.equal(hasForm16Access(["form16.self.view"]), false);
+    assert.equal(hasFinanceAccess(["form16.view"]), true);
+    assert.equal(hasFinanceAccess(["form16.self.view", "payslip.self.view"]), false);
   });
 
   it("opens payroll runs for any payroll permission on its own", () => {

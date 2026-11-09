@@ -7,13 +7,14 @@ import {
   directoryScopeFilter,
   memberInDirectoryScope,
   resolvePermissionScope,
+  widerScope,
   type DirectoryMember,
   type DirectoryViewer,
 } from "./people-directory-scope.js";
 
 export type { DirectoryMember, DirectoryViewer, AccessScope };
 
-export { directoryScopeFilter, memberInDirectoryScope, resolvePermissionScope };
+export { directoryScopeFilter, memberInDirectoryScope, resolvePermissionScope, widerScope };
 
 export const loadDirectoryViewer = async (req: AuthedRequest): Promise<DirectoryViewer | null> => {
   if (!req.user || !req.organizationId) {

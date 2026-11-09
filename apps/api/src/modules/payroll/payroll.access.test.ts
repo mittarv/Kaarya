@@ -24,6 +24,18 @@ describe("payroll access catalog", () => {
     expect(FINANCE_ACCESS_PERMISSIONS).not.toContain("payslip.self.view");
   });
 
+  it("ships Form 16 to Finance and lets every member see their own", () => {
+    expect(SHIPPED_ACCESS_FEATURE_IDS.has("form16_admin")).toBe(true);
+    const own = ACCESS_PERMISSIONS.find((p) => p.id === "form16.self.view");
+    expect(own?.locked).toBe(true);
+    const finance = ROLE_TEMPLATES.find((role) => role.slug === "finance");
+    expect(finance?.permissions).toEqual(expect.arrayContaining(["form16.view", "form16.manage"]));
+    expect(FINANCE_ACCESS_PERMISSIONS).toEqual(
+      expect.arrayContaining(["form16.view", "form16.manage"]),
+    );
+    expect(FINANCE_ACCESS_PERMISSIONS).not.toContain("form16.self.view");
+  });
+
   it("exposes granular compensation permissions", () => {
     const ids = new Set(ACCESS_PERMISSIONS.map((p) => p.id));
     expect(ids.has("compensation.components.manage")).toBe(true);
