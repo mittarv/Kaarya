@@ -73,6 +73,8 @@ function humanizeKey(key: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+const DATE_PROFILE_KEYS = new Set(["dateOfBirth", "identityExpiresOn"]);
+
 export function isFieldModified(
   key: string,
   proposedVal: unknown,
@@ -81,20 +83,22 @@ export function isFieldModified(
   if (!hasValue(proposedVal)) return false;
   if (!currentProfile) return true;
   const currentVal = currentProfile[key];
-  if (currentVal === undefined || currentVal === null) {
+  if (currentVal === undefined || currentVal === null || currentVal === "") {
     return hasValue(proposedVal);
   }
-  const normProposed = String(proposedVal).trim().toLowerCase();
-  const normCurrent = String(currentVal).trim().toLowerCase();
-  if (normProposed === normCurrent) return false;
-  if (normProposed.includes("-") && normCurrent.includes("-")) {
-    const d1 = new Date(String(proposedVal));
-    const d2 = new Date(String(currentVal));
-    if (!Number.isNaN(d1.getTime()) && !Number.isNaN(d2.getTime())) {
-      return d1.toISOString().slice(0, 10) !== d2.toISOString().slice(0, 10);
-    }
+
+  const strProposed = String(proposedVal).trim();
+  const strCurrent = String(currentVal).trim();
+
+  if (strProposed === strCurrent) return false;
+
+  if (DATE_PROFILE_KEYS.has(key)) {
+    const d1Iso = strProposed.includes("T") ? strProposed.slice(0, 10) : strProposed;
+    const d2Iso = strCurrent.includes("T") ? strCurrent.slice(0, 10) : strCurrent;
+    return d1Iso !== d2Iso;
   }
-  return normProposed !== normCurrent;
+
+  return strProposed !== strCurrent;
 }
 
 export function getProfileChangeSummary(

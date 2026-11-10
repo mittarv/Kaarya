@@ -1,4 +1,8 @@
-import { applyFieldMasking, type ResolvedFieldPolicy } from "../../lib/field-sensitivity.js";
+import {
+  applyFieldMasking,
+  maskValue,
+  type ResolvedFieldPolicy,
+} from "../../lib/field-sensitivity.js";
 import { resolveMemberTools } from "../../lib/member-tools.js";
 import { roleLabel } from "./provision.js";
 
@@ -352,4 +356,119 @@ export const serializeMember = (
     };
   }
   return { ...result, updatedAt: membership.updatedAt?.toISOString() ?? null };
+};
+
+export const SECTION_FIELD_KEYS: Record<string, string[]> = {
+  personal: [
+    "firstName",
+    "lastName",
+    "phone",
+    "preferredName",
+    "alternatePhone",
+    "dateOfBirth",
+    "gender",
+    "nationality",
+    "maritalStatus",
+    "personalEmail",
+    "bloodGroup",
+    "emergencyContactName",
+    "emergencyContactPhone",
+    "emergencyContactRelation",
+    "emergencyContactAddress",
+    "addressLine1",
+    "addressLine2",
+    "city",
+    "state",
+    "postalCode",
+    "country",
+    "permanentAddressLine1",
+    "permanentAddressLine2",
+    "permanentCity",
+    "permanentState",
+    "permanentPostalCode",
+    "permanentCountry",
+  ],
+  identity: [
+    "identityDocumentType",
+    "identityIssuingCountry",
+    "identityExpiresOn",
+    "identityVerificationStatus",
+    "governmentId",
+  ],
+  bank: [
+    "bankAccountHolderName",
+    "bankName",
+    "bankCode",
+    "bankBranch",
+    "bankAccountType",
+    "bankVerificationStatus",
+    "bankAccountNumber",
+  ],
+  statutory: ["taxIdentifier", "uan", "pfNumber", "esicNumber"],
+};
+
+export const SENSITIVE_PROFILE_KEYS = new Set([
+  "governmentId",
+  "bankAccountNumber",
+  "bankCode",
+  "taxIdentifier",
+  "uan",
+  "pfNumber",
+  "esicNumber",
+]);
+
+export const buildReviewSectionProfile = (
+  member: {
+    user: { firstName: string; lastName: string; phone?: string | null; email: string };
+    profile?: Record<string, unknown> | null;
+  },
+  section: string,
+  canRevealSensitive: boolean,
+): Record<string, unknown> => {
+  const allowedKeys = SECTION_FIELD_KEYS[section] || SECTION_FIELD_KEYS.personal;
+  const result: Record<string, unknown> = {};
+  const fullProfile: Record<string, unknown> = {
+    firstName: member.user.firstName,
+    lastName: member.user.lastName,
+    phone: member.user.phone ?? null,
+    ...member.profile,
+  };
+  if (fullProfile.dateOfBirth instanceof Date) {
+    fullProfile.dateOfBirth = fullProfile.dateOfBirth.toISOString().slice(0, 10);
+  }
+  if (fullProfile.identityExpiresOn instanceof Date) {
+    fullProfile.identityExpiresOn = fullProfile.identityExpiresOn.toISOString().slice(0, 10);
+  }
+
+  for (const key of allowedKeys) {
+    const val = fullProfile[key] ?? null;
+    if (val === null || val === undefined) {
+      result[key] = null;
+      continue;
+    }
+    if (!canRevealSensitive && SENSITIVE_PROFILE_KEYS.has(key)) {
+      result[key] = maskValue(String(val), "last4");
+    } else {
+      result[key] = val;
+    }
+  }
+  return result;
+};
+
+export const sanitizeReviewPayload = (
+  payload: Record<string, unknown> | null | undefined,
+  canRevealSensitive: boolean,
+): Record<string, unknown> => {
+  if (!payload || typeof payload !== "object") return {};
+  if (canRevealSensitive) return payload;
+  const sanitized: Record<string, unknown> = { ...payload };
+  for (const key of Object.keys(sanitized)) {
+    if (SENSITIVE_PROFILE_KEYS.has(key)) {
+      const val = sanitized[key];
+      if (val !== null && val !== undefined) {
+        sanitized[key] = maskValue(String(val), "last4");
+      }
+    }
+  }
+  return sanitized;
 };
