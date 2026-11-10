@@ -2406,7 +2406,7 @@ input.color-hex {
   flex-wrap: wrap;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Employee Profile / View Page (Enterprise Grade)
    ========================================================================== */
 
@@ -17584,7 +17584,7 @@ html[data-theme="dark"] .palette-preset.is-active {
   border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
 }
 
-/* ==========================================================================
+/* ===================================================================
    Employee Documents Section Redesign (Modern, User-Friendly & Clean)
    ========================================================================== */
 
@@ -18912,7 +18912,7 @@ button.doc-table-open:focus-visible {
   justify-content: flex-end;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Upload Modal Form (Clean, Compact, Focused)
    ========================================================================== */
 
@@ -19139,7 +19139,7 @@ button.doc-table-open:focus-visible {
   gap: 0.65rem;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Document Preview Modal (Sleek, Clean, Professional)
    ========================================================================== */
 
@@ -19431,7 +19431,7 @@ button.doc-table-open:focus-visible {
   flex-shrink: 0;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Offboarding Section Redesign
    ========================================================================== */
 
@@ -31775,7 +31775,7 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   }
 }
 
-/* ==========================================================================
+/* ===================================================================
    Entity Management (Structure) Screen Styles
    ========================================================================== */
 
@@ -32953,7 +32953,7 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   border-color: rgba(99, 102, 241, 0.5);
 }
 
-/* ==========================================================================
+/* ===================================================================
    Department Detail View & Modals (Figma Specs)
    ========================================================================== */
 
@@ -33396,7 +33396,7 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   background: #1d4ed8;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Job Titles Split Layout (Figma Specification)
    ========================================================================== */
 
@@ -34275,7 +34275,7 @@ textarea.text-input {
   color: #94a3b8;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Compliance & Statutory Module (.compl-*)
    ========================================================================== */
 
@@ -35909,7 +35909,7 @@ html[data-theme="dark"] .compl-form-group .custom-select-trigger,
   color: var(--text);
 }
 
-/* ==========================================================================
+/* ===================================================================
    Salary Structure UI Redesign
    ========================================================================== */
 
@@ -37054,7 +37054,7 @@ span.salary-form-label {
   color: var(--primary);
 }
 
-/* ==========================================================================
+/* ===================================================================
    My Compensation Page (Employee Self-Service)
    ========================================================================== */
 
@@ -37645,7 +37645,7 @@ html[data-theme="dark"] .salary-status-badge.is-draft {
   }
 }
 
-/* ==========================================================================
+/* ===================================================================
    CTC Allocation Meter & UX (PR #133)
    ========================================================================== */
 
@@ -37884,7 +37884,7 @@ html[data-theme="dark"] .salary-status-badge.is-draft {
   align-items: center;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Dark Mode Overrides for Salary Structure Page
    ========================================================================== */
 
@@ -39205,7 +39205,7 @@ html[data-theme="dark"] .dash-anniversary-icon-box.is-green {
   }
 }
 
-/* ==========================================================================
+/* ===================================================================
    Employee & Admin Personal Reimbursement Module (.myreim-*)
    ========================================================================== */
 
@@ -40503,7 +40503,7 @@ html[data-theme="dark"] .myreim-btn-danger,
   color: #f87171 !important;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Employee reimbursements — summary, list, claim form, details
    ========================================================================== */
 
@@ -41988,7 +41988,7 @@ html[data-theme="dark"] .myr-overlay {
   background: rgba(2, 6, 23, 0.72);
 }
 
-/* ==========================================================================
+/* ===================================================================
    Entity Policies (Figma Refined Layout)
    Scoped to .ep-*
    ========================================================================== */
@@ -44436,7 +44436,7 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
   }
 }
 
-/* ==========================================================================
+/* ===================================================================
    Exit & Offboarding: Field Configuration, Notice Policy & Clearance Checklist
    ========================================================================== */
 
@@ -45222,7 +45222,7 @@ html[data-theme="dark"] .exit-field-key-code {
   background: color-mix(in srgb, var(--surface) 98%, var(--bg) 2%);
 }
 
-/* ==========================================================================
+/* ===================================================================
    Modals: Guide Modals, Document Upload, and Exit Modals
    ========================================================================== */
 
@@ -45441,7 +45441,7 @@ textarea.doc-modal-input {
   text-align: center;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Employee View: Offboarding Section
    ========================================================================== */
 
@@ -45540,7 +45540,7 @@ textarea.doc-modal-input {
   margin-top: 0.5rem;
 }
 
-/* ==========================================================================
+/* ===================================================================
    People Overview & Top Tabs
    ========================================================================== */
 
@@ -45685,7 +45685,7 @@ html[data-theme="dark"] .employee-directory-table thead th .people-col-sort.is-a
   color: var(--primary) !important;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Onboard Employee Modal - Refined UI (Matches Reference)
    ========================================================================== */
 
@@ -46004,7 +46004,7 @@ html[data-theme="dark"] .people-btn-submit:hover {
   cursor: not-allowed;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Reimbursement Redesign (Categories, Review, Disbursement)
    ========================================================================== */
 
@@ -47484,7 +47484,7 @@ html[data-theme="dark"] .people-btn-submit:hover {
   margin-top: 0.25rem;
 }
 
-/* ==========================================================================
+/* ===================================================================
    SETTINGS SECTION REDESIGN
    ========================================================================== */
 
@@ -48354,7 +48354,7 @@ html[data-theme="dark"] .settings-btn-primary:hover:not(:disabled) {
   }
 }
 
-/* ==========================================================================
+/* ===================================================================
    Profile Section: Resignation & Exit (Design Tokens Compliant)
    ========================================================================== */
 
@@ -48955,7 +48955,7 @@ html[data-theme="dark"] .badge.is-danger,
   border-color: color-mix(in srgb, var(--danger) 30%, var(--line));
 }
 
-/* ==========================================================================
+/* ===================================================================
    Salary structure: component type tabs, template builder, assign CTC
    ========================================================================== */
 
@@ -61742,4 +61742,1124 @@ html[data-theme="dark"] .att-choice-card.is-selected {
 
 .payrun-table.is-loading {
   opacity: 0.6;
+}
+
+/* ==========================================================================
+   ORGANIZATIONAL CHART (.oc-*)
+   ========================================================================== */
+.oc-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--workspace-chrome-height, 3.5rem) - 2rem);
+  min-height: 600px;
+  background: var(--cream, #f7f8fc);
+  border-radius: 0.85rem;
+  border: 1px solid var(--line, #e2e8f0);
+  overflow: hidden;
+  position: relative;
+  font-family: var(--sans);
+  box-sizing: border-box;
+}
+
+.oc-loading-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 480px;
+}
+
+.oc-error-box {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+.oc-error-icon {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: #fef2f2;
+  color: #dc2626;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1rem;
+}
+
+/* Toolbar & Header */
+.oc-toolbar-header {
+  flex: 0 0 auto;
+  background: var(--surface, #ffffff);
+  border-bottom: 1px solid var(--line, #e5e7eb);
+  padding: 0.85rem 1.25rem;
+  z-index: 20;
+}
+
+.oc-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.oc-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.oc-title-icon-box {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--primary, #2a3878) 10%, #ffffff);
+  color: var(--primary, #2a3878);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.oc-title {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text, #000f2d);
+  line-height: 1.2;
+}
+
+.oc-subtitle {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: var(--muted, #62677b);
+}
+
+/* View Mode Switcher */
+.oc-view-switch {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f4f9;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 0.5rem;
+  padding: 0.2rem;
+  gap: 0.15rem;
+  margin-left: 0.5rem;
+}
+
+.oc-view-pill {
+  border: none;
+  background: transparent;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted, #62677b);
+  border-radius: 0.35rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  transition: all 0.15s ease;
+}
+
+.oc-view-pill:hover {
+  color: var(--text, #000f2d);
+}
+
+.oc-view-pill.is-active {
+  background: var(--surface, #ffffff);
+  color: var(--primary, #2a3878);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Actions & Search */
+.oc-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.oc-search-box {
+  position: relative;
+  width: 17rem;
+}
+
+.oc-search-icon {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.oc-search-input {
+  width: 100%;
+  padding: 0.42rem 2rem 0.42rem 2.2rem;
+  font-size: 0.8rem;
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 0.5rem;
+  background: #f8fafc;
+  color: var(--text, #000f2d);
+  outline: none;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+}
+
+.oc-search-input:focus {
+  background: #ffffff;
+  border-color: var(--primary, #2a3878);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #2a3878) 20%, transparent);
+}
+
+.oc-search-clear {
+  position: absolute;
+  right: 0.6rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0.2rem;
+  display: flex;
+  align-items: center;
+}
+
+.oc-search-clear:hover {
+  color: var(--text, #000f2d);
+}
+
+.oc-search-results {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.6rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  max-height: 20rem;
+  overflow-y: auto;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+}
+
+.oc-search-item {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: none;
+  background: transparent;
+  border-bottom: 1px solid #f1f5f9;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.oc-search-item:last-child {
+  border-bottom: none;
+}
+
+.oc-search-item:hover {
+  background: color-mix(in srgb, var(--primary, #2a3878) 5%, transparent);
+}
+
+.oc-search-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text, #000f2d);
+}
+
+.oc-search-role {
+  font-size: 0.72rem;
+  color: var(--muted, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-search-id {
+  font-size: 0.68rem;
+  font-family: monospace;
+  color: #94a3b8;
+  margin-left: auto;
+}
+
+/* Tool Buttons */
+.oc-btn-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line, #cbd5e1);
+  background: var(--surface, #ffffff);
+  color: var(--text, #1e293b);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.oc-btn-tool:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.oc-btn-tool.is-active {
+  background: color-mix(in srgb, var(--primary, #2a3878) 8%, #ffffff);
+  border-color: var(--primary, #2a3878);
+  color: var(--primary, #2a3878);
+}
+
+.oc-filter-indicator {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--primary, #2a3878);
+}
+
+.oc-expand-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-left: 1px solid var(--line, #e2e8f0);
+  padding-left: 0.65rem;
+}
+
+.oc-expand-btn {
+  border: none;
+  background: transparent;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+  border-radius: 0.35rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.oc-expand-btn:hover {
+  color: var(--text, #0f172a);
+  background: #f1f5f9;
+}
+
+/* Collapsible Filter Bar */
+.oc-filter-bar {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.oc-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.oc-filter-label {
+  font-size: 0.75rem;
+  color: var(--muted, #64748b);
+}
+
+.oc-filter-select {
+  font-size: 0.75rem;
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 0.38rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  outline: none;
+}
+
+.oc-filter-select:focus {
+  border-color: var(--primary, #2a3878);
+}
+
+.oc-filter-clear {
+  border: none;
+  background: none;
+  font-size: 0.75rem;
+  color: var(--primary, #2a3878);
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.oc-filter-clear:hover {
+  text-decoration: underline;
+}
+
+/* Admin Banner */
+.oc-admin-banner {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+}
+
+.oc-admin-title {
+  font-weight: 600;
+  color: var(--text, #1e293b);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.oc-admin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.73rem;
+}
+
+.oc-admin-chip.is-warning {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.oc-admin-chip.is-danger {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.oc-admin-chip.is-neutral {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.oc-admin-chip-action {
+  background: none;
+  border: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0 0.15rem;
+}
+
+/* Canvas Viewport */
+.oc-canvas-wrap {
+  flex: 1 1 auto;
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  background-color: #f8fafc;
+  background-image: radial-gradient(circle, #cbd5e1 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.oc-canvas-wrap.is-panning {
+  cursor: grabbing !important;
+}
+
+.oc-canvas-wrap:not(.is-panning) {
+  cursor: grab;
+}
+
+/* Floating Zoom Bar */
+.oc-zoom-bar {
+  position: absolute;
+  bottom: 1.25rem;
+  left: 1.25rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #cbd5e1);
+  border-radius: 0.6rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  padding: 0.25rem;
+}
+
+.oc-zoom-btn {
+  border: none;
+  background: transparent;
+  padding: 0.35rem;
+  border-radius: 0.35rem;
+  color: var(--muted, #64748b);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.oc-zoom-btn:hover {
+  background: #f1f5f9;
+  color: var(--text, #0f172a);
+}
+
+.oc-zoom-pct {
+  font-family: monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+  width: 2.75rem;
+  text-align: center;
+  user-select: none;
+}
+
+.oc-zoom-sep {
+  width: 1px;
+  height: 1rem;
+  background: var(--line, #e2e8f0);
+  margin: 0 0.15rem;
+}
+
+/* Transform surface */
+.oc-canvas-surface {
+  min-width: max-content;
+  padding: 3rem 4rem 6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+/* Company Entity Root Node */
+.oc-entity-node {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  color: #ffffff;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.85rem;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+  border: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 20rem;
+}
+
+.oc-entity-logo {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  object-fit: contain;
+  background: #ffffff;
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.oc-entity-avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--primary, #2a3878);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+.oc-entity-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.oc-entity-badge {
+  font-size: 0.65rem;
+  color: #94a3b8;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 0.15rem;
+}
+
+/* Connectors */
+.oc-stem-down {
+  width: 2px;
+  height: 1.5rem;
+  background: #cbd5e1;
+}
+
+.oc-branch-container {
+  display: flex;
+  align-items: flex-start;
+}
+
+.oc-branch-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  padding: 0 0.85rem;
+}
+
+.oc-branch-bar {
+  position: absolute;
+  top: 0;
+  height: 2px;
+  background: #cbd5e1;
+}
+
+.oc-branch-bar.is-first {
+  left: 50%;
+  right: 0;
+}
+
+.oc-branch-bar.is-last {
+  left: 0;
+  right: 50%;
+}
+
+.oc-branch-bar.is-middle {
+  left: 0;
+  right: 0;
+}
+
+/* Employee Card (.oc-card) */
+.oc-card {
+  width: 15rem;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.75rem;
+  padding: 0.85rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+  position: relative;
+  transition: all 0.15s ease;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.oc-card:hover {
+  border-color: #94a3b8;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.07);
+  transform: translateY(-2px);
+}
+
+.oc-card.is-selected {
+  border-color: var(--primary, #2a3878);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--primary, #2a3878) 30%, transparent),
+    0 6px 20px rgba(42, 56, 120, 0.12);
+}
+
+.oc-card.is-highlighted {
+  border-color: #f59e0b;
+  box-shadow:
+    0 0 0 3px rgba(245, 158, 11, 0.35),
+    0 6px 20px rgba(245, 158, 11, 0.15);
+}
+
+.oc-card.is-faded {
+  opacity: 0.45;
+}
+
+.oc-card.is-faded:hover {
+  opacity: 0.9;
+}
+
+.oc-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+  gap: 0.35rem;
+}
+
+.oc-dept-pill {
+  font-size: 0.65rem;
+  font-weight: 600;
+  background: #eef2ff;
+  color: var(--primary, #2a3878);
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 9rem;
+}
+
+.oc-dept-pill.is-unassigned {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+
+.oc-tag-new {
+  font-size: 0.6rem;
+  font-weight: 700;
+  background: #dcfce7;
+  color: #15803d;
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.25rem;
+}
+
+.oc-tag-exited {
+  font-size: 0.6rem;
+  font-weight: 700;
+  background: #ffe4e6;
+  color: #be123c;
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.25rem;
+}
+
+.oc-card-body {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.oc-card-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.oc-card-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-card-title {
+  font-size: 0.73rem;
+  color: var(--muted, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 0.15rem;
+}
+
+.oc-card-location {
+  font-size: 0.68rem;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-card-bottom {
+  margin-top: 0.65rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.oc-reports-badge {
+  font-size: 0.68rem;
+  color: var(--muted, #64748b);
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.oc-toggle-btn {
+  border: none;
+  background: transparent;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary, #2a3878);
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.3rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: all 0.15s ease;
+}
+
+.oc-toggle-btn:hover {
+  background: #eef2ff;
+}
+
+.oc-more-btn {
+  border: 1px solid var(--line, #cbd5e1);
+  background: #f8fafc;
+  color: var(--primary, #2a3878);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: all 0.15s ease;
+}
+
+.oc-more-btn:hover {
+  background: #eef2ff;
+}
+
+/* Department View (.oc-dept-*) */
+.oc-dept-container {
+  flex: 1 1 auto;
+  height: 100%;
+  overflow-y: auto;
+  padding: 1.5rem;
+  box-sizing: border-box;
+}
+
+.oc-dept-list {
+  max-width: 72rem;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.oc-dept-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.85rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+}
+
+.oc-dept-card-header {
+  background: #f8fafc;
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--line, #e2e8f0);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.oc-dept-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.oc-dept-icon-box {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  background: #eef2ff;
+  color: var(--primary, #2a3878);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.oc-dept-name {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.oc-dept-code {
+  font-family: monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #e2e8f0;
+  color: #334155;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.25rem;
+}
+
+.oc-dept-count {
+  font-size: 0.75rem;
+  color: var(--muted, #64748b);
+  margin-top: 0.15rem;
+}
+
+.oc-dept-head-box {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.oc-dept-head-name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text, #0f172a);
+}
+
+.oc-dept-head-role {
+  font-size: 0.68rem;
+  color: var(--primary, #2a3878);
+  font-weight: 600;
+}
+
+.oc-dept-members-grid {
+  padding: 1.25rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.85rem;
+}
+
+.oc-dept-member-item {
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--line, #e2e8f0);
+  background: var(--surface, #ffffff);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.oc-dept-member-item:hover {
+  border-color: var(--primary, #2a3878);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  transform: translateY(-1px);
+}
+
+/* Side Drawer (.oc-drawer) */
+.oc-drawer {
+  width: 24rem;
+  max-width: 90vw;
+  flex: 0 0 auto;
+  background: var(--surface, #ffffff);
+  border-left: 1px solid var(--line, #e2e8f0);
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.1);
+  display: flex;
+  flex-direction: column;
+  z-index: 30;
+  animation: ocSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ocSlideIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.oc-drawer-header {
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--line, #e2e8f0);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.oc-drawer-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted, #64748b);
+}
+
+.oc-drawer-close {
+  border: none;
+  background: transparent;
+  padding: 0.35rem;
+  border-radius: 0.35rem;
+  color: #94a3b8;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.oc-drawer-close:hover {
+  color: var(--text, #0f172a);
+  background: #f1f5f9;
+}
+
+.oc-drawer-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.oc-drawer-hero {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.oc-drawer-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+}
+
+.oc-drawer-designation {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: var(--muted, #64748b);
+}
+
+.oc-drawer-id {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.68rem;
+  font-family: monospace;
+  background: #f1f5f9;
+  color: #475569;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.25rem;
+}
+
+.oc-drawer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.oc-drawer-tag-dept {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  background: #eef2ff;
+  color: var(--primary, #2a3878);
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.38rem;
+  font-weight: 600;
+}
+
+.oc-drawer-tag-type {
+  font-size: 0.75rem;
+  background: #f1f5f9;
+  color: #334155;
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.38rem;
+  font-weight: 500;
+}
+
+.oc-drawer-section {
+  border-top: 1px solid #f1f5f9;
+  padding-top: 0.85rem;
+}
+
+.oc-drawer-section-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #64748b);
+}
+
+.oc-drawer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  margin-bottom: 0.45rem;
+}
+
+.oc-drawer-row-label {
+  color: var(--muted, #64748b);
+}
+
+.oc-drawer-row-val {
+  font-weight: 500;
+  color: var(--text, #0f172a);
+}
+
+.oc-drawer-row-link {
+  color: var(--primary, #2a3878);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.oc-drawer-row-link:hover {
+  text-decoration: underline;
+}
+
+.oc-person-btn {
+  width: 100%;
+  padding: 0.65rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line, #e2e8f0);
+  background: var(--surface, #ffffff);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  margin-bottom: 0.5rem;
+}
+
+.oc-person-btn:hover {
+  border-color: var(--primary, #2a3878);
+  background: color-mix(in srgb, var(--primary, #2a3878) 4%, #ffffff);
+}
+
+.oc-drawer-footer {
+  padding: 1rem 1.25rem;
+  border-top: 1px solid var(--line, #e2e8f0);
+  background: #f8fafc;
+}
+
+/* Dark theme overrides */
+html[data-theme="dark"] .oc-page {
+  background: var(--bg, #0b1320);
+  border-color: var(--line, #223249);
+}
+html[data-theme="dark"] .oc-toolbar-header,
+html[data-theme="dark"] .oc-card,
+html[data-theme="dark"] .oc-dept-card,
+html[data-theme="dark"] .oc-drawer,
+html[data-theme="dark"] .oc-zoom-bar,
+html[data-theme="dark"] .oc-search-results,
+html[data-theme="dark"] .oc-btn-tool,
+html[data-theme="dark"] .oc-person-btn {
+  background: var(--surface, #131d2e);
+  border-color: var(--line, #223249);
+  color: var(--text, #f1f5f9);
+}
+html[data-theme="dark"] .oc-search-input {
+  background: #0e1726;
+  border-color: var(--line, #223249);
+  color: var(--text, #f1f5f9);
+}
+html[data-theme="dark"] .oc-canvas-wrap {
+  background-color: #0b1320;
+  background-image: radial-gradient(circle, #223249 1.2px, transparent 1.2px);
+}
+html[data-theme="dark"] .oc-dept-card-header,
+html[data-theme="dark"] .oc-drawer-footer {
+  background: #0e1726;
+  border-color: var(--line, #223249);
 }
