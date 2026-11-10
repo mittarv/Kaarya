@@ -100,39 +100,65 @@ export default function OrgChartPage({ permissions = [] }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // View state: "hierarchy" or "department"
+  // View mode: hierarchy or department
   const [viewMode, setViewMode] = useState<"hierarchy" | "department">("hierarchy");
 
-  // Search & Filter state
+  // Search & highlighting
   const [searchQuery, setSearchQuery] = useState("");
+  const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
+
+  // Detail drawer
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
+  // Filters
+  const [showFilters, setShowFilters] = useState(false);
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>("all");
   const [selectedLocationFilter, setSelectedLocationFilter] = useState<string>("all");
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>("all");
-  const [showFilters, setShowFilters] = useState(false);
 
-  // Focus & selection
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  // Hierarchy expand / collapse state
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
 
-  // Canvas pan & zoom
+  // Pan and zoom canvas state
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
-  const startPanRef = useRef({ x: 0, y: 0 });
+  const panStartRef = useRef({ x: 0, y: 0, panX: 0, panY: 0 });
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const canManagePeople = permissions.includes("people.edit");
-  const canViewPeopleDetail = permissions.includes("people.read");
+  const canViewPeopleDetail = permissions.includes("people.read") || canManagePeople;
 
-  // Load org chart data from API
+  // Load chart data
   const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-      const res = await api<{ success: true; data: OrgChartData }>("/api/org/org-chart");
-      setData(res.data);
-    } catch (err) {
+      const res = await api<OrgChartData>("/knowledge/org-chart");
+      setData(res);
+
+      // Default expand state: expand manager chain of logged-in user or top 2 levels
+      const nodes = res.nodes;
+      const { nodesMap } = buildTreeMaps(nodes);
+      const toKeepExpanded = new Set<string>();
+
+      if (res.currentUser.membershipId) {
+        const path = expandPathToNode(res.currentUser.membershipId, nodesMap);
+        for (const id of path) {
+          toKeepExpanded.add(id);
+        }
+        toKeepExpanded.add(res.currentUser.membershipId);
+      }
+
+      // Automatically collapse nodes deeper than level 2 if not in user's direct chain
+      const initialCollapsed = new Set<string>();
+      for (const node of nodes) {
+        if (!toKeepExpanded.has(node.membershipId) && node.directReportsCount > 0) {
+          initialCollapsed.add(node.membershipId);
+        }
+      }
+      setCollapsedIds(initialCollapsed);
+    } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load organizational chart";
       setError(msg);
       showError(msg);
@@ -145,156 +171,77 @@ export default function OrgChartPage({ permissions = [] }: Props) {
     void loadData();
   }, [loadData]);
 
-  // Tree maps: nodesMap, childrenMap, rootNodes
-  const { nodesMap, childrenMap, rootNodes } = useMemo(() => {
-    return buildTreeMaps(data?.nodes ?? []);
-  }, [data?.nodes]);
-
-  // Available filter options
-  const filterOptions = useMemo(() => {
-    const locations = new Set<string>();
-    const types = new Set<string>();
-    for (const node of data?.nodes ?? []) {
-      if (node.workLocation) locations.add(node.workLocation);
-      if (node.employmentType) types.add(node.employmentType);
+  // Build tree data structures
+  const { rootNodes, childrenMap, nodesMap } = useMemo(() => {
+    if (!data) {
+      return {
+        rootNodes: [] as OrgChartNode[],
+        childrenMap: new Map<string, OrgChartNode[]>(),
+        nodesMap: new Map<string, OrgChartNode>(),
+      };
     }
-    return {
-      locations: Array.from(locations).sort(),
-      types: Array.from(types).sort(),
-    };
-  }, [data?.nodes]);
+    return buildTreeMaps(data.nodes);
+  }, [data]);
 
-  const { hasActiveFilters, matchingNodeIds, pathToMatchIds } = useMemo(() => {
-    return filterTreeNodes(data?.nodes ?? [], nodesMap, {
+  // Filter calculation
+  const hasActiveFilters =
+    selectedDeptFilter !== "all" ||
+    selectedLocationFilter !== "all" ||
+    selectedTypeFilter !== "all";
+
+  const { matchingNodeIds, pathToMatchIds } = useMemo(() => {
+    if (!data || !hasActiveFilters) {
+      return { matchingNodeIds: new Set<string>(), pathToMatchIds: new Set<string>() };
+    }
+    return filterTreeNodes(data.nodes, nodesMap, {
       dept: selectedDeptFilter,
       location: selectedLocationFilter,
       type: selectedTypeFilter,
     });
-  }, [data?.nodes, nodesMap, selectedDeptFilter, selectedLocationFilter, selectedTypeFilter]);
+  }, [
+    data,
+    hasActiveFilters,
+    selectedDeptFilter,
+    selectedLocationFilter,
+    selectedTypeFilter,
+    nodesMap,
+  ]);
+
+  // Unique filter options
+  const filterOptions = useMemo(() => {
+    if (!data) return { locations: [], types: [] };
+    const locations = Array.from(
+      new Set(data.nodes.map((n) => n.workLocation).filter(Boolean) as string[]),
+    ).sort();
+    const types = Array.from(
+      new Set(data.nodes.map((n) => n.employmentType).filter(Boolean) as string[]),
+    ).sort();
+    return { locations, types };
+  }, [data]);
 
   // Search results
   const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q || !data?.nodes) return [];
+    if (!data || !searchQuery.trim()) return [];
+    const q = searchQuery.toLowerCase().trim();
     return data.nodes
-      .filter(
-        (n) =>
-          n.name.toLowerCase().includes(q) ||
-          (n.employeeNumber && n.employeeNumber.toLowerCase().includes(q)) ||
-          (n.designation && n.designation.toLowerCase().includes(q)) ||
-          (n.department && n.department.toLowerCase().includes(q)),
-      )
+      .filter((n) => {
+        const nameMatch = n.name.toLowerCase().includes(q);
+        const titleMatch = n.designation?.toLowerCase().includes(q);
+        const empIdMatch = n.employeeNumber?.toLowerCase().includes(q);
+        const deptMatch = n.department?.toLowerCase().includes(q);
+        return nameMatch || titleMatch || empIdMatch || deptMatch;
+      })
       .slice(0, 10);
-  }, [data?.nodes, searchQuery]);
+  }, [data, searchQuery]);
 
-  // Initial expand to show logged-in user's chain
-  useEffect(() => {
-    if (!data?.nodes.length) return;
-    const currentMemberId = data.currentUser.membershipId;
-    const newCollapsed = new Set<string>();
-
-    // By default, collapse nodes at level 3 and deeper to keep chart clean for 2000+ employees
-    const collapseDeepNodes = (node: OrgChartNode, level: number) => {
-      const children = childrenMap.get(node.membershipId) ?? [];
-      if (level >= 2 && children.length > 0) {
-        newCollapsed.add(node.membershipId);
-      }
-      for (const child of children) {
-        collapseDeepNodes(child, level + 1);
-      }
-    };
-
-    for (const root of rootNodes) {
-      collapseDeepNodes(root, 0);
-    }
-
-    // Ensure path to current logged-in employee is expanded
-    if (currentMemberId && nodesMap.has(currentMemberId)) {
-      let cur: OrgChartNode | undefined = nodesMap.get(currentMemberId);
-      while (cur?.reportsToMembershipId) {
-        newCollapsed.delete(cur.reportsToMembershipId);
-        cur = nodesMap.get(cur.reportsToMembershipId);
-      }
-      // Also expand direct reports of current user
-      newCollapsed.delete(currentMemberId);
-    }
-
-    setCollapsedIds(newCollapsed);
-  }, [childrenMap, data?.currentUser.membershipId, data?.nodes.length, nodesMap, rootNodes]);
-
-  // Toggle collapse for a node
-  const toggleCollapse = useCallback((membershipId: string) => {
-    setCollapsedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(membershipId)) {
-        next.delete(membershipId);
-      } else {
-        next.add(membershipId);
-      }
-      return next;
-    });
-  }, []);
-
-  // Expand all (up to 3 levels)
-  const handleExpandAll = () => {
-    setCollapsedIds(new Set());
-  };
-
-  // Collapse all below root level
-  const handleCollapseAll = () => {
-    const allParentIds = new Set<string>();
-    for (const [parentId, children] of childrenMap.entries()) {
-      if (children.length > 0) {
-        allParentIds.add(parentId);
-      }
-    }
-    setCollapsedIds(allParentIds);
-  };
-
-  // Zoom controls
-  const handleZoomIn = () => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))));
-  const handleZoomOut = () => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))));
-  const handleResetZoom = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  };
-
-  // Center on logged-in user
-  const handleMyPosition = useCallback(() => {
-    const currentMemberId = data?.currentUser.membershipId;
-    if (!currentMemberId || !nodesMap.has(currentMemberId)) return;
-
-    // Expand path to user
-    setCollapsedIds((prev) => {
-      const next = new Set(prev);
-      for (const id of expandPathToNode(currentMemberId, nodesMap)) {
-        next.delete(id);
-      }
-      return next;
-    });
-
-    setHighlightedNodeId(currentMemberId);
-    setSelectedNodeId(currentMemberId);
-    setPan({ x: 0, y: 50 });
-    setZoom(1);
-
-    setTimeout(() => {
-      const el = document.getElementById(`node-${currentMemberId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
-      }
-    }, 150);
-  }, [data?.currentUser.membershipId, nodesMap]);
-
-  // Center on any employee from search result or manager click
+  // Focus on a particular employee card
   const focusEmployee = useCallback(
     (membershipId: string) => {
-      if (!nodesMap.has(membershipId)) return;
-
-      // Expand all ancestors
+      // Expand entire path to this employee
+      const path = expandPathToNode(membershipId, nodesMap);
       setCollapsedIds((prev) => {
         const next = new Set(prev);
-        for (const id of expandPathToNode(membershipId, nodesMap)) {
+        for (const id of path) {
           next.delete(id);
         }
         return next;
@@ -304,147 +251,193 @@ export default function OrgChartPage({ permissions = [] }: Props) {
       setSelectedNodeId(membershipId);
       setSearchQuery("");
 
+      // Smooth scroll/center
       setTimeout(() => {
         const el = document.getElementById(`node-${membershipId}`);
-        if (el) {
-          el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+        if (el && canvasRef.current) {
+          const rect = el.getBoundingClientRect();
+          const canvasRect = canvasRef.current.getBoundingClientRect();
+          const targetX = canvasRect.width / 2 - (rect.left + rect.width / 2 - pan.x);
+          const targetY = canvasRect.height / 3 - (rect.top + rect.height / 2 - pan.y);
+          setPan({ x: targetX, y: targetY });
         }
-      }, 150);
+      }, 100);
     },
-    [nodesMap],
+    [nodesMap, pan.x, pan.y],
   );
 
-  // Pan canvas via drag
+  // My Position action
+  const handleMyPosition = useCallback(() => {
+    if (data?.currentUser.membershipId) {
+      focusEmployee(data.currentUser.membershipId);
+    }
+  }, [data?.currentUser.membershipId, focusEmployee]);
+
+  // Collapse / Expand toggle
+  const toggleCollapse = useCallback((id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleExpandAll = useCallback(() => {
+    setCollapsedIds(new Set());
+  }, []);
+
+  const handleCollapseAll = useCallback(() => {
+    if (!data) return;
+    const allParentIds = new Set<string>();
+    for (const node of data.nodes) {
+      if (node.directReportsCount > 0) {
+        allParentIds.add(node.membershipId);
+      }
+    }
+    setCollapsedIds(allParentIds);
+  }, [data]);
+
+  // Canvas zoom & pan
   const onMouseDown = (e: MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return; // primary click only
+    if (e.button !== 0) return;
     setIsPanning(true);
-    startPanRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+    panStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      panX: pan.x,
+      panY: pan.y,
+    };
   };
 
   const onMouseMove = (e: MouseEvent<HTMLDivElement>) => {
     if (!isPanning) return;
+    const dx = e.clientX - panStartRef.current.x;
+    const dy = e.clientY - panStartRef.current.y;
     setPan({
-      x: e.clientX - startPanRef.current.x,
-      y: e.clientY - startPanRef.current.y,
+      x: panStartRef.current.panX + dx,
+      y: panStartRef.current.panY + dy,
     });
   };
 
-  const onMouseUp = () => setIsPanning(false);
-
-  // Wheel zoom
-  const onWheel = (e: WheelEvent<HTMLDivElement>) => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.08 : -0.08;
-      setZoom((z) => Math.min(1.8, Math.max(0.4, Number((z + delta).toFixed(2)))));
-    }
+  const onMouseUp = () => {
+    setIsPanning(false);
   };
 
-  // Selected employee detail
+  const onWheel = (e: WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
+    setZoom((curr) => Math.min(Math.max(curr * zoomFactor, 0.4), 1.8));
+  };
+
+  const handleZoomIn = () => setZoom((z) => Math.min(z + 0.15, 1.8));
+  const handleZoomOut = () => setZoom((z) => Math.max(z - 0.15, 0.4));
+  const handleResetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
   const selectedNode = selectedNodeId ? nodesMap.get(selectedNodeId) : null;
-  const selectedNodeReports = selectedNodeId ? (childrenMap.get(selectedNodeId) ?? []) : [];
   const selectedNodeManager = selectedNode?.reportsToMembershipId
     ? nodesMap.get(selectedNode.reportsToMembershipId)
     : null;
+  const selectedNodeReports = selectedNodeId ? (childrenMap.get(selectedNodeId) ?? []) : [];
 
   if (loading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[480px]">
-        <LoadingMark label="Loading organizational chart..." />
+      <div className="oc-page">
+        <div className="oc-loading-wrap">
+          <LoadingMark label="Loading organizational chart..." />
+        </div>
       </div>
     );
   }
 
   if (error && !data) {
     return (
-      <div className="p-8 text-center max-w-lg mx-auto">
-        <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
-          <Network size={24} />
+      <div className="oc-page">
+        <div className="oc-error-box">
+          <div className="oc-error-icon">
+            <Network size={26} />
+          </div>
+          <h2 className="oc-title" style={{ marginBottom: "0.5rem" }}>
+            Unable to load chart
+          </h2>
+          <p className="oc-subtitle" style={{ marginBottom: "1.25rem" }}>
+            {error}
+          </p>
+          <Button variant="primary" onClick={() => void loadData()}>
+            Try Again
+          </Button>
         </div>
-        <h2 className="text-lg font-semibold text-slate-900 mb-2">Unable to load chart</h2>
-        <p className="text-sm text-slate-500 mb-6">{error}</p>
-        <Button variant="primary" onClick={() => void loadData()}>
-          Try Again
-        </Button>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-64px)] overflow-hidden bg-slate-50 relative">
+    <div className="oc-page">
       {/* Top Header & Toolbar */}
-      <div className="flex-none bg-white border-b border-slate-200 px-6 py-3.5 z-20 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <header className="oc-toolbar-header">
+        <div className="oc-toolbar-row">
           {/* Title & View toggle */}
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                <Network size={20} />
-              </div>
-              <div>
-                <h1 className="text-base font-bold text-slate-900 leading-tight">
-                  Organizational Chart
-                </h1>
-                <p className="text-xs text-slate-500">
-                  {data?.nodes.length ?? 0} active members across {data?.departments.length ?? 0}{" "}
-                  departments
-                </p>
-              </div>
+          <div className="oc-title-group">
+            <div className="oc-title-icon-box">
+              <Network size={20} />
+            </div>
+            <div>
+              <h1 className="oc-title">Organizational Chart</h1>
+              <p className="oc-subtitle">
+                {data?.nodes.length ?? 0} active members across {data?.departments.length ?? 0}{" "}
+                departments
+              </p>
             </div>
 
             {/* View Mode Toggle */}
-            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 ml-2">
+            <div className="oc-view-switch" role="tablist" aria-label="View mode">
               <button
                 type="button"
+                role="tab"
+                aria-selected={viewMode === "hierarchy"}
                 onClick={() => setViewMode("hierarchy")}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-                  viewMode === "hierarchy"
-                    ? "bg-white text-indigo-600 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+                className={`oc-view-pill${viewMode === "hierarchy" ? " is-active" : ""}`}
               >
-                <span className="flex items-center gap-1.5">
-                  <Network size={14} />
-                  Hierarchy View
-                </span>
+                <Network size={14} />
+                <span>Hierarchy View</span>
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={viewMode === "department"}
                 onClick={() => setViewMode("department")}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-                  viewMode === "department"
-                    ? "bg-white text-indigo-600 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+                className={`oc-view-pill${viewMode === "department" ? " is-active" : ""}`}
               >
-                <span className="flex items-center gap-1.5">
-                  <Building2 size={14} />
-                  By Department
-                </span>
+                <Building2 size={14} />
+                <span>By Department</span>
               </button>
             </div>
           </div>
 
           {/* Search bar & Controls */}
-          <div className="flex items-center gap-3">
+          <div className="oc-actions-group">
             {/* Search Input */}
-            <div className="relative w-64 md:w-72">
-              <Search
-                size={16}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-              />
+            <div className="oc-search-box">
+              <Search size={16} className="oc-search-icon" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search name, ID, title..."
-                className="w-full pl-9 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+                className="oc-search-input"
               />
               {searchQuery ? (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="oc-search-clear"
+                  title="Clear search"
                 >
                   <X size={14} />
                 </button>
@@ -452,13 +445,13 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
               {/* Live search dropdown */}
               {searchResults.length > 0 ? (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-50 max-h-80 overflow-y-auto divide-y divide-slate-100">
+                <div className="oc-search-results">
                   {searchResults.map((emp) => (
                     <button
                       key={emp.membershipId}
                       type="button"
                       onClick={() => focusEmployee(emp.membershipId)}
-                      className="w-full px-3 py-2 text-left hover:bg-indigo-50/60 flex items-center gap-2.5 transition-colors"
+                      className="oc-search-item"
                     >
                       <PersonAvatar
                         firstName={emp.firstName}
@@ -467,19 +460,15 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                         avatarUrl={emp.avatarUrl}
                         size="sm"
                       />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold text-slate-900 truncate">
-                          {emp.name}
-                        </div>
-                        <div className="text-[11px] text-slate-500 truncate">
+                      <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+                        <div className="oc-search-name">{emp.name}</div>
+                        <div className="oc-search-role">
                           {emp.designation || "No title"}
                           {emp.department ? ` · ${emp.department}` : ""}
                         </div>
                       </div>
                       {emp.employeeNumber ? (
-                        <span className="text-[10px] font-mono text-slate-400">
-                          {emp.employeeNumber}
-                        </span>
+                        <span className="oc-search-id">{emp.employeeNumber}</span>
                       ) : null}
                     </button>
                   ))}
@@ -491,15 +480,11 @@ export default function OrgChartPage({ permissions = [] }: Props) {
             <button
               type="button"
               onClick={() => setShowFilters((s) => !s)}
-              className={`p-1.5 text-xs font-medium rounded-lg border flex items-center gap-1.5 transition-all ${
-                hasActiveFilters || showFilters
-                  ? "bg-indigo-50 border-indigo-200 text-indigo-700"
-                  : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
-              }`}
+              className={`oc-btn-tool${hasActiveFilters || showFilters ? " is-active" : ""}`}
             >
-              <Filter size={15} />
-              <span className="hidden sm:inline">Filters</span>
-              {hasActiveFilters ? <span className="w-2 h-2 rounded-full bg-indigo-600" /> : null}
+              <Filter size={14} />
+              <span>Filters</span>
+              {hasActiveFilters ? <span className="oc-filter-indicator" /> : null}
             </button>
 
             {/* My Position shortcut */}
@@ -508,30 +493,30 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                 type="button"
                 onClick={handleMyPosition}
                 title="Center on my position"
-                className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 shadow-2xs"
+                className="oc-btn-tool"
               >
-                <Zap size={14} className="text-amber-500" />
+                <Zap size={14} style={{ color: "#f59e0b" }} />
                 <span>My position</span>
               </button>
             ) : null}
 
             {/* Tree expansion toggles (hierarchy view only) */}
             {viewMode === "hierarchy" ? (
-              <div className="flex items-center gap-1 border-l border-slate-200 pl-3">
+              <div className="oc-expand-tools">
                 <button
                   type="button"
                   onClick={handleExpandAll}
                   title="Expand all levels"
-                  className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md text-xs font-medium"
+                  className="oc-expand-btn"
                 >
                   Expand
                 </button>
-                <span className="text-slate-300">/</span>
+                <span style={{ color: "var(--line)" }}>/</span>
                 <button
                   type="button"
                   onClick={handleCollapseAll}
                   title="Collapse all levels"
-                  className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md text-xs font-medium"
+                  className="oc-expand-btn"
                 >
                   Collapse
                 </button>
@@ -542,14 +527,14 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
         {/* Filter bar collapsible drawer */}
         {showFilters ? (
-          <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3">
+          <div className="oc-filter-bar">
             {/* Department */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-slate-500">Department:</span>
+            <div className="oc-filter-group">
+              <span className="oc-filter-label">Department:</span>
               <select
                 value={selectedDeptFilter}
                 onChange={(e) => setSelectedDeptFilter(e.target.value)}
-                className="text-xs border border-slate-300 rounded-md px-2 py-1 bg-white focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                className="oc-filter-select"
               >
                 <option value="all">All Departments</option>
                 {data?.departments.map((dept) => (
@@ -562,12 +547,12 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
             {/* Work Location */}
             {filterOptions.locations.length > 0 ? (
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-slate-500">Location:</span>
+              <div className="oc-filter-group">
+                <span className="oc-filter-label">Location:</span>
                 <select
                   value={selectedLocationFilter}
                   onChange={(e) => setSelectedLocationFilter(e.target.value)}
-                  className="text-xs border border-slate-300 rounded-md px-2 py-1 bg-white focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  className="oc-filter-select"
                 >
                   <option value="all">All Locations</option>
                   {filterOptions.locations.map((loc) => (
@@ -581,12 +566,12 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
             {/* Employment Type */}
             {filterOptions.types.length > 0 ? (
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-slate-500">Type:</span>
+              <div className="oc-filter-group">
+                <span className="oc-filter-label">Type:</span>
                 <select
                   value={selectedTypeFilter}
                   onChange={(e) => setSelectedTypeFilter(e.target.value)}
-                  className="text-xs border border-slate-300 rounded-md px-2 py-1 bg-white focus:outline-hidden focus:ring-1 focus:ring-indigo-500"
+                  className="oc-filter-select"
                 >
                   <option value="all">All Types</option>
                   {filterOptions.types.map((type) => (
@@ -606,7 +591,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                   setSelectedLocationFilter("all");
                   setSelectedTypeFilter("all");
                 }}
-                className="text-xs text-indigo-600 hover:text-indigo-800 font-medium ml-auto"
+                className="oc-filter-clear"
               >
                 Clear filters
               </button>
@@ -616,14 +601,14 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
         {/* Admin indicators bar (HR / Admins with people.edit) */}
         {canManagePeople && data?.adminSummary ? (
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-semibold text-slate-700 flex items-center gap-1">
-              <SlidersHorizontal size={13} className="text-slate-500" />
+          <div className="oc-admin-banner">
+            <span className="oc-admin-title">
+              <SlidersHorizontal size={13} style={{ color: "var(--muted)" }} />
               Admin checks:
             </span>
             {data.adminSummary.missingManagerCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full">
-                <UserMinus size={13} className="text-amber-600" />
+              <span className="oc-admin-chip is-warning">
+                <UserMinus size={13} />
                 <span>
                   <strong>{data.adminSummary.missingManagerCount}</strong> employees without
                   reporting manager
@@ -631,7 +616,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                 <button
                   type="button"
                   onClick={() => navigate("/app/people?view=directory")}
-                  className="underline font-medium hover:text-amber-950 ml-1"
+                  className="oc-admin-chip-action"
                 >
                   View
                 </button>
@@ -639,8 +624,8 @@ export default function OrgChartPage({ permissions = [] }: Props) {
             ) : null}
 
             {data.adminSummary.managerExitedCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 bg-rose-50 text-rose-800 border border-rose-200 px-2.5 py-0.5 rounded-full">
-                <UserCheck size={13} className="text-rose-600" />
+              <span className="oc-admin-chip is-danger">
+                <UserCheck size={13} />
                 <span>
                   <strong>{data.adminSummary.managerExitedCount}</strong> manager exited
                 </span>
@@ -648,8 +633,8 @@ export default function OrgChartPage({ permissions = [] }: Props) {
             ) : null}
 
             {data.adminSummary.departmentsWithoutHeadCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-full">
-                <Building2 size={13} className="text-slate-500" />
+              <span className="oc-admin-chip is-neutral">
+                <Building2 size={13} />
                 <span>
                   <strong>{data.adminSummary.departmentsWithoutHeadCount}</strong> departments
                   without head
@@ -658,10 +643,10 @@ export default function OrgChartPage({ permissions = [] }: Props) {
             ) : null}
           </div>
         ) : null}
-      </div>
+      </header>
 
       {/* Main Content Area */}
-      <div className="flex-1 relative overflow-hidden flex">
+      <div style={{ flex: "1 1 auto", position: "relative", overflow: "hidden", display: "flex" }}>
         {viewMode === "hierarchy" ? (
           /* Hierarchy Interactive Canvas */
           <div
@@ -670,39 +655,30 @@ export default function OrgChartPage({ permissions = [] }: Props) {
             onMouseMove={onMouseMove}
             onMouseUp={onMouseUp}
             onWheel={onWheel}
-            className={`flex-1 h-full overflow-hidden relative ${
-              isPanning ? "cursor-grabbing" : "cursor-grab"
-            }`}
+            className={`oc-canvas-wrap${isPanning ? " is-panning" : ""}`}
           >
             {/* Zoom & Canvas controls overlay */}
-            <div className="absolute bottom-5 left-5 z-20 flex items-center gap-1 bg-white border border-slate-200 rounded-lg shadow-md p-1">
-              <button
-                type="button"
-                onClick={handleZoomIn}
-                title="Zoom in"
-                className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md"
-              >
-                <Plus size={16} />
+            <div className="oc-zoom-bar">
+              <button type="button" onClick={handleZoomIn} title="Zoom in" className="oc-zoom-btn">
+                <Plus size={15} />
               </button>
-              <span className="text-[11px] font-mono font-medium text-slate-500 w-12 text-center select-none">
-                {Math.round(zoom * 100)}%
-              </span>
+              <span className="oc-zoom-pct">{Math.round(zoom * 100)}%</span>
               <button
                 type="button"
                 onClick={handleZoomOut}
                 title="Zoom out"
-                className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md"
+                className="oc-zoom-btn"
               >
-                <Minus size={16} />
+                <Minus size={15} />
               </button>
-              <div className="w-px h-4 bg-slate-200 mx-1" />
+              <div className="oc-zoom-sep" />
               <button
                 type="button"
                 onClick={handleResetZoom}
-                title="Fit to screen"
-                className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md"
+                title="Fit / Reset canvas"
+                className="oc-zoom-btn"
               >
-                <RefreshCw size={14} />
+                <RefreshCw size={13} />
               </button>
             </div>
 
@@ -713,55 +689,46 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                 transformOrigin: "center top",
                 transition: isPanning ? "none" : "transform 0.15s ease-out",
               }}
-              className="min-w-max p-16 flex flex-col items-center select-none"
+              className="oc-canvas-surface"
             >
               {/* If multiple roots, show Organization Entity Node on top */}
               {rootNodes.length > 1 ? (
-                <div className="flex flex-col items-center">
-                  <div className="bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-md border border-slate-800 flex items-center gap-3">
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+                  <div className="oc-entity-node">
                     {data?.organization.logoUrl ? (
-                      <img
-                        src={data.organization.logoUrl}
-                        alt=""
-                        className="w-8 h-8 rounded-full object-cover bg-white p-0.5"
-                      />
+                      <img src={data.organization.logoUrl} alt="" className="oc-entity-logo" />
                     ) : (
-                      <div className="w-8 h-8 rounded-full bg-indigo-500 text-white flex items-center justify-center font-bold text-xs">
+                      <div className="oc-entity-avatar">
                         {data?.organization.name[0]?.toUpperCase() ?? "O"}
                       </div>
                     )}
                     <div>
-                      <div className="text-sm font-bold tracking-tight">
-                        {data?.organization.name}
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-medium">Entity Root</div>
+                      <div className="oc-entity-title">{data?.organization.name}</div>
+                      <div className="oc-entity-badge">Company Entity Root</div>
                     </div>
                   </div>
 
                   {/* Vertical connector down from entity root */}
-                  <div className="w-0.5 h-8 bg-slate-300" />
+                  <div className="oc-stem-down" />
 
                   {/* Horizontal branches to root nodes */}
-                  <div className="flex items-start">
+                  <div className="oc-branch-container">
                     {rootNodes.map((root, idx) => (
-                      <div
-                        key={root.membershipId}
-                        className="flex flex-col items-center relative px-4"
-                      >
+                      <div key={root.membershipId} className="oc-branch-item">
                         {/* Horizontal branch bar */}
                         {rootNodes.length > 1 ? (
                           <div
-                            className={`absolute top-0 h-0.5 bg-slate-300 ${
+                            className={`oc-branch-bar ${
                               idx === 0
-                                ? "left-1/2 right-0"
+                                ? "is-first"
                                 : idx === rootNodes.length - 1
-                                  ? "left-0 right-1/2"
-                                  : "left-0 right-0"
+                                  ? "is-last"
+                                  : "is-middle"
                             }`}
                           />
                         ) : null}
                         {/* Vertical stem down to node card */}
-                        <div className="w-0.5 h-6 bg-slate-300" />
+                        <div className="oc-stem-down" />
                         <TreeBranchNode
                           node={root}
                           childrenMap={childrenMap}
@@ -780,7 +747,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                   </div>
                 </div>
               ) : rootNodes.length === 1 ? (
-                <div className="flex flex-col items-center">
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
                   <TreeBranchNode
                     node={rootNodes[0]!}
                     childrenMap={childrenMap}
@@ -796,7 +763,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                   />
                 </div>
               ) : (
-                <div className="text-slate-400 text-sm italic">
+                <div style={{ color: "var(--muted)", fontStyle: "italic", fontSize: "0.85rem" }}>
                   No active members found to display in the chart.
                 </div>
               )}
@@ -804,31 +771,24 @@ export default function OrgChartPage({ permissions = [] }: Props) {
           </div>
         ) : (
           /* Department View */
-          <div className="flex-1 h-full overflow-y-auto p-6 md:p-8">
-            <div className="max-w-6xl mx-auto space-y-8">
+          <div className="oc-dept-container">
+            <div className="oc-dept-list">
               {data?.departments.map((dept) => {
                 const deptMembers = (data?.nodes ?? []).filter((n) => n.departmentId === dept.id);
                 return (
-                  <div
-                    key={dept.id}
-                    className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden"
-                  >
+                  <div key={dept.id} className="oc-dept-card">
                     {/* Department Header */}
-                    <div className="bg-slate-50/80 px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
+                    <div className="oc-dept-card-header">
+                      <div className="oc-dept-header-left">
+                        <div className="oc-dept-icon-box">
                           <Building2 size={20} />
                         </div>
                         <div>
-                          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                            {dept.name}
-                            {dept.code ? (
-                              <span className="text-xs font-mono font-medium bg-slate-200 text-slate-700 px-2 py-0.5 rounded">
-                                {dept.code}
-                              </span>
-                            ) : null}
+                          <h2 className="oc-dept-name">
+                            <span>{dept.name}</span>
+                            {dept.code ? <span className="oc-dept-code">{dept.code}</span> : null}
                           </h2>
-                          <div className="text-xs text-slate-500">
+                          <div className="oc-dept-count">
                             {deptMembers.length} {deptMembers.length === 1 ? "member" : "members"}
                           </div>
                         </div>
@@ -836,7 +796,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
                       {/* Head of Department display */}
                       {dept.headName ? (
-                        <div className="flex items-center gap-2.5 bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-2xs">
+                        <div className="oc-dept-head-box">
                           <PersonAvatar
                             firstName={dept.headName.split(" ")[0]}
                             lastName={dept.headName.split(" ").slice(1).join(" ")}
@@ -844,58 +804,57 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                             size="sm"
                           />
                           <div>
-                            <div className="text-[11px] font-semibold text-slate-900">
-                              {dept.headName}
-                            </div>
-                            <div className="text-[10px] text-indigo-600 font-medium">
-                              Department Head
-                            </div>
+                            <div className="oc-dept-head-name">{dept.headName}</div>
+                            <div className="oc-dept-head-role">Department Head</div>
                           </div>
                         </div>
                       ) : canManagePeople ? (
-                        <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg font-medium">
+                        <span className="oc-admin-chip is-warning">
                           ⚠️ No Department Head Assigned
-                        </div>
+                        </span>
                       ) : null}
                     </div>
 
                     {/* Department Members Grid */}
-                    <div className="p-6">
+                    <div className="oc-dept-members-grid">
                       {deptMembers.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                          {deptMembers.map((member) => (
-                            <button
-                              key={member.membershipId}
-                              type="button"
-                              onClick={() => setSelectedNodeId(member.membershipId)}
-                              className="p-3.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:shadow-xs transition-all text-left flex items-start gap-3 bg-white"
-                            >
-                              <PersonAvatar
-                                firstName={member.firstName}
-                                lastName={member.lastName}
-                                email={member.email}
-                                avatarUrl={member.avatarUrl}
-                                size="md"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-semibold text-slate-900 truncate">
-                                  {member.name}
-                                </div>
-                                <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                                  {member.designation || "No title"}
-                                </div>
-                                {member.workLocation ? (
-                                  <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-1">
-                                    <MapPin size={10} />
-                                    <span className="truncate">{member.workLocation}</span>
-                                  </div>
-                                ) : null}
+                        deptMembers.map((member) => (
+                          <button
+                            key={member.membershipId}
+                            type="button"
+                            onClick={() => setSelectedNodeId(member.membershipId)}
+                            className="oc-dept-member-item"
+                          >
+                            <PersonAvatar
+                              firstName={member.firstName}
+                              lastName={member.lastName}
+                              email={member.email}
+                              avatarUrl={member.avatarUrl}
+                              size="md"
+                            />
+                            <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+                              <div className="oc-card-name">{member.name}</div>
+                              <div className="oc-card-title">
+                                {member.designation || "No title"}
                               </div>
-                            </button>
-                          ))}
-                        </div>
+                              {member.workLocation ? (
+                                <div className="oc-card-location">
+                                  <MapPin size={10} style={{ flexShrink: 0 }} />
+                                  <span>{member.workLocation}</span>
+                                </div>
+                              ) : null}
+                            </div>
+                          </button>
+                        ))
                       ) : (
-                        <p className="text-xs text-slate-400 italic">
+                        <p
+                          style={{
+                            color: "var(--muted)",
+                            fontStyle: "italic",
+                            fontSize: "0.8rem",
+                            margin: 0,
+                          }}
+                        >
                           No members currently assigned to this department.
                         </p>
                       )}
@@ -909,22 +868,24 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                 const unassignedMembers = (data?.nodes ?? []).filter((n) => !n.departmentId);
                 if (unassignedMembers.length === 0) return null;
                 return (
-                  <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-                    <div className="bg-slate-50 px-6 py-4 border-b border-slate-200">
-                      <h2 className="text-base font-bold text-slate-800">
-                        Unassigned Department ({unassignedMembers.length})
-                      </h2>
-                      <p className="text-xs text-slate-500">
-                        Employees not yet allocated to any department
-                      </p>
+                  <div className="oc-dept-card">
+                    <div className="oc-dept-card-header">
+                      <div>
+                        <h2 className="oc-dept-name">
+                          Unassigned Department ({unassignedMembers.length})
+                        </h2>
+                        <div className="oc-dept-count">
+                          Employees not yet allocated to any department
+                        </div>
+                      </div>
                     </div>
-                    <div className="p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    <div className="oc-dept-members-grid">
                       {unassignedMembers.map((member) => (
                         <button
                           key={member.membershipId}
                           type="button"
                           onClick={() => setSelectedNodeId(member.membershipId)}
-                          className="p-3.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:shadow-xs transition-all text-left flex items-start gap-3 bg-white"
+                          className="oc-dept-member-item"
                         >
                           <PersonAvatar
                             firstName={member.firstName}
@@ -933,13 +894,9 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                             avatarUrl={member.avatarUrl}
                             size="md"
                           />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-semibold text-slate-900 truncate">
-                              {member.name}
-                            </div>
-                            <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                              {member.designation || "No title"}
-                            </div>
+                          <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+                            <div className="oc-card-name">{member.name}</div>
+                            <div className="oc-card-title">{member.designation || "No title"}</div>
                           </div>
                         </button>
                       ))}
@@ -953,189 +910,208 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
         {/* Side Detail Drawer (Employee Profile) */}
         {selectedNode ? (
-          <aside className="w-80 md:w-96 flex-none bg-white border-l border-slate-200 shadow-xl flex flex-col z-30 animate-in slide-in-from-right duration-200">
+          <aside className="oc-drawer">
             {/* Drawer Header */}
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Employee Details
-              </span>
+            <div className="oc-drawer-header">
+              <span className="oc-drawer-title">Employee Details</span>
               <button
                 type="button"
                 onClick={() => setSelectedNodeId(null)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="oc-drawer-close"
+                title="Close drawer"
               >
                 <X size={18} />
               </button>
             </div>
 
             {/* Drawer Content */}
-            <div className="flex-1 overflow-y-auto p-5 space-y-6">
+            <div className="oc-drawer-body">
               {/* Avatar & Core Profile */}
-              <div className="flex items-center gap-4">
+              <div className="oc-drawer-hero">
                 <PersonAvatar
                   firstName={selectedNode.firstName}
                   lastName={selectedNode.lastName}
                   email={selectedNode.email}
                   avatarUrl={selectedNode.avatarUrl}
                   size="lg"
-                  className="w-16 h-16 text-lg rounded-2xl"
                 />
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-base font-bold text-slate-900 leading-snug">
-                    {selectedNode.name}
-                  </h3>
-                  <p className="text-xs font-medium text-slate-600 mt-0.5">
+                <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+                  <h3 className="oc-drawer-name">{selectedNode.name}</h3>
+                  <p className="oc-drawer-designation">
                     {selectedNode.designation || "No job title"}
                   </p>
                   {selectedNode.employeeNumber ? (
-                    <span className="inline-block mt-1 text-[11px] font-mono text-slate-400 bg-slate-100 px-2 py-0.5 rounded">
-                      ID: {selectedNode.employeeNumber}
-                    </span>
+                    <span className="oc-drawer-id">ID: {selectedNode.employeeNumber}</span>
                   ) : null}
                 </div>
               </div>
 
               {/* Status & Badges */}
-              <div className="flex flex-wrap gap-2">
+              <div className="oc-drawer-tags">
                 {selectedNode.department ? (
-                  <span className="inline-flex items-center gap-1 text-xs bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md font-medium border border-indigo-100">
+                  <span className="oc-drawer-tag-dept">
                     <Building2 size={13} />
-                    {selectedNode.department}
+                    <span>{selectedNode.department}</span>
                   </span>
                 ) : null}
                 {selectedNode.employmentType ? (
-                  <span className="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md font-medium">
-                    {selectedNode.employmentType}
-                  </span>
+                  <span className="oc-drawer-tag-type">{selectedNode.employmentType}</span>
                 ) : null}
                 {selectedNode.isNew ? (
-                  <span className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-md font-medium">
+                  <span
+                    className="oc-tag-new"
+                    style={{ fontSize: "0.72rem", padding: "0.2rem 0.5rem" }}
+                  >
                     New Joiner
                   </span>
                 ) : null}
                 {selectedNode.isDepartmentHead ? (
-                  <span className="text-xs bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-1 rounded-md font-medium">
+                  <span className="oc-admin-chip is-neutral" style={{ fontSize: "0.72rem" }}>
                     Department Head
                   </span>
                 ) : null}
                 {selectedNode.managerExited ? (
-                  <span className="text-xs bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-1 rounded-md font-medium">
+                  <span
+                    className="oc-tag-exited"
+                    style={{ fontSize: "0.72rem", padding: "0.2rem 0.5rem" }}
+                  >
                     Manager Exited
                   </span>
                 ) : null}
               </div>
 
               {/* Contact & Location Info */}
-              <div className="space-y-3 pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Work Email</span>
+              <div className="oc-drawer-section">
+                <div className="oc-drawer-row">
+                  <span className="oc-drawer-row-label">Work Email</span>
                   <a
                     href={`mailto:${selectedNode.email}`}
-                    className="text-indigo-600 hover:underline font-medium truncate max-w-[200px]"
+                    className="oc-drawer-row-link"
+                    style={{ maxWidth: "12rem", overflow: "hidden", textOverflow: "ellipsis" }}
                   >
                     {selectedNode.email}
                   </a>
                 </div>
                 {selectedNode.workLocation ? (
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500">Location</span>
-                    <span className="text-slate-900 font-medium">{selectedNode.workLocation}</span>
+                  <div className="oc-drawer-row">
+                    <span className="oc-drawer-row-label">Location</span>
+                    <span className="oc-drawer-row-val">{selectedNode.workLocation}</span>
                   </div>
                 ) : null}
               </div>
 
               {/* Reporting Manager */}
-              <div className="pt-2 border-t border-slate-100">
-                <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wide mb-2.5">
-                  Reports To
-                </h4>
+              <div className="oc-drawer-section">
+                <h4 className="oc-drawer-section-title">Reports To</h4>
                 {selectedNodeManager ? (
                   <button
                     type="button"
                     onClick={() => focusEmployee(selectedNodeManager.membershipId)}
-                    className="w-full p-3 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition-all text-left flex items-center justify-between gap-3 group"
+                    className="oc-person-btn"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      style={{ display: "flex", alignItems: "center", gap: "0.65rem", minWidth: 0 }}
+                    >
                       <PersonAvatar
                         firstName={selectedNodeManager.firstName}
                         lastName={selectedNodeManager.lastName}
                         avatarUrl={selectedNodeManager.avatarUrl}
                         size="sm"
                       />
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate group-hover:text-indigo-600">
-                          {selectedNodeManager.name}
-                        </div>
-                        <div className="text-[11px] text-slate-500 truncate">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="oc-card-name">{selectedNodeManager.name}</div>
+                        <div className="oc-card-title">
                           {selectedNodeManager.designation || "No title"}
                         </div>
                       </div>
                     </div>
-                    <ChevronRight
-                      size={16}
-                      className="text-slate-400 group-hover:text-indigo-600 flex-none"
-                    />
+                    <ChevronRight size={16} style={{ color: "var(--muted)", flexShrink: 0 }} />
                   </button>
                 ) : selectedNode.managerExited ? (
-                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800">
+                  <div
+                    className="oc-admin-chip is-danger"
+                    style={{ width: "100%", boxSizing: "border-box" }}
+                  >
                     ⚠️ Reporting manager has exited the company. A new manager should be assigned.
                   </div>
                 ) : (
-                  <div className="p-3 bg-slate-50 rounded-lg text-xs text-slate-500 italic">
+                  <p
+                    style={{
+                      color: "var(--muted)",
+                      fontStyle: "italic",
+                      fontSize: "0.78rem",
+                      margin: 0,
+                    }}
+                  >
                     Top-level executive (no reporting manager).
-                  </div>
+                  </p>
                 )}
               </div>
 
               {/* Direct Reports */}
-              <div className="pt-2 border-t border-slate-100">
-                <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wide mb-2.5">
+              <div className="oc-drawer-section">
+                <h4 className="oc-drawer-section-title">
                   Direct Reports ({selectedNodeReports.length})
                 </h4>
                 {selectedNodeReports.length > 0 ? (
-                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  <div style={{ maxHeight: "14rem", overflowY: "auto" }}>
                     {selectedNodeReports.map((report) => (
                       <button
                         key={report.membershipId}
                         type="button"
                         onClick={() => focusEmployee(report.membershipId)}
-                        className="w-full p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition-all text-left flex items-center justify-between gap-2.5 group"
+                        className="oc-person-btn"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "0.65rem",
+                            minWidth: 0,
+                          }}
+                        >
                           <PersonAvatar
                             firstName={report.firstName}
                             lastName={report.lastName}
                             avatarUrl={report.avatarUrl}
                             size="sm"
                           />
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate group-hover:text-indigo-600">
-                              {report.name}
-                            </div>
-                            <div className="text-[10px] text-slate-500 truncate">
-                              {report.designation || "No title"}
-                            </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="oc-card-name">{report.name}</div>
+                            <div className="oc-card-title">{report.designation || "No title"}</div>
                           </div>
                         </div>
-                        <ChevronRight
-                          size={14}
-                          className="text-slate-400 group-hover:text-indigo-600 flex-none"
-                        />
+                        <ChevronRight size={14} style={{ color: "var(--muted)", flexShrink: 0 }} />
                       </button>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400 italic">No direct reports.</p>
+                  <p
+                    style={{
+                      color: "var(--muted)",
+                      fontStyle: "italic",
+                      fontSize: "0.78rem",
+                      margin: 0,
+                    }}
+                  >
+                    No direct reports.
+                  </p>
                 )}
               </div>
             </div>
 
             {/* Drawer Footer Actions */}
             {canViewPeopleDetail ? (
-              <div className="p-4 border-t border-slate-200 bg-slate-50">
+              <div className="oc-drawer-footer">
                 <Button
                   variant="primary"
-                  className="w-full flex items-center justify-center gap-2"
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "0.5rem",
+                  }}
                   onClick={() => navigate(`/app/people/${selectedNode.membershipId}`)}
                 >
                   <span>View Full Profile</span>
@@ -1194,41 +1170,30 @@ function TreeBranchNode({
   const remainingCount = children.length - visibleChildren.length;
 
   return (
-    <div className="flex flex-col items-center">
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
       {/* Node Card */}
       <div
         id={`node-${node.membershipId}`}
         onClick={() => onSelectNode(node.membershipId)}
-        className={`w-60 rounded-xl border bg-white p-3.5 shadow-xs hover:shadow-md transition-all cursor-pointer relative ${
-          isSelected
-            ? "border-indigo-500 ring-2 ring-indigo-500/20 shadow-md"
-            : isHighlighted
-              ? "border-amber-400 ring-4 ring-amber-300/40"
-              : "border-slate-200 hover:border-slate-300"
-        } ${isFaded ? "opacity-45 hover:opacity-90" : "opacity-100"}`}
+        className={`oc-card${isSelected ? " is-selected" : ""}${
+          isHighlighted ? " is-highlighted" : ""
+        }${isFaded ? " is-faded" : ""}`}
       >
         {/* Top Department Accent */}
-        <div className="flex items-center justify-between mb-2">
+        <div className="oc-card-top">
           {node.department ? (
-            <span className="text-[10px] font-semibold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full truncate max-w-[140px]">
+            <span className="oc-dept-pill" title={node.department}>
               {node.department}
             </span>
           ) : (
-            <span className="text-[10px] font-medium text-slate-400">Unassigned</span>
+            <span className="oc-dept-pill is-unassigned">Unassigned</span>
           )}
 
           {/* Badges */}
-          <div className="flex items-center gap-1">
-            {node.isNew ? (
-              <span className="text-[9px] font-bold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
-                NEW
-              </span>
-            ) : null}
+          <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+            {node.isNew ? <span className="oc-tag-new">NEW</span> : null}
             {canManagePeople && node.managerExited ? (
-              <span
-                title="Reporting manager has exited"
-                className="text-[9px] font-bold bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded"
-              >
+              <span title="Reporting manager has exited" className="oc-tag-exited">
                 EXITED
               </span>
             ) : null}
@@ -1236,24 +1201,25 @@ function TreeBranchNode({
         </div>
 
         {/* Profile info */}
-        <div className="flex items-center gap-3">
+        <div className="oc-card-body">
           <PersonAvatar
             firstName={node.firstName}
             lastName={node.lastName}
             email={node.email}
             avatarUrl={node.avatarUrl}
             size="md"
-            className="flex-none"
           />
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold text-slate-900 truncate">{node.name}</div>
-            <div className="text-[11px] text-slate-500 truncate mt-0.5">
+          <div className="oc-card-meta">
+            <div className="oc-card-name" title={node.name}>
+              {node.name}
+            </div>
+            <div className="oc-card-title" title={node.designation || "No title"}>
               {node.designation || "No title"}
             </div>
             {node.workLocation ? (
-              <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-1 truncate">
-                <MapPin size={10} className="flex-none" />
-                <span className="truncate">{node.workLocation}</span>
+              <div className="oc-card-location" title={node.workLocation}>
+                <MapPin size={10} style={{ flexShrink: 0 }} />
+                <span>{node.workLocation}</span>
               </div>
             ) : null}
           </div>
@@ -1261,10 +1227,12 @@ function TreeBranchNode({
 
         {/* Reports Badge & Collapse Toggle */}
         {children.length > 0 ? (
-          <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between">
-            <span className="text-[10px] text-slate-500 flex items-center gap-1">
+          <div className="oc-card-bottom">
+            <span className="oc-reports-badge">
               <Users size={12} />
-              {children.length} {children.length === 1 ? "report" : "reports"}
+              <span>
+                {children.length} {children.length === 1 ? "report" : "reports"}
+              </span>
             </span>
 
             <button
@@ -1273,10 +1241,10 @@ function TreeBranchNode({
                 e.stopPropagation();
                 toggleCollapse(node.membershipId);
               }}
-              className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 px-2 py-0.5 rounded-md hover:bg-indigo-50 flex items-center gap-1 transition-colors"
+              className="oc-toggle-btn"
             >
               <span>{isCollapsed ? "Expand" : "Collapse"}</span>
-              {isCollapsed ? <Plus size={12} /> : <Minus size={12} />}
+              {isCollapsed ? <Plus size={11} /> : <Minus size={11} />}
             </button>
           </div>
         ) : null}
@@ -1284,28 +1252,28 @@ function TreeBranchNode({
 
       {/* Children Branches */}
       {children.length > 0 && !isCollapsed ? (
-        <div className="flex flex-col items-center">
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
           {/* Vertical stem down from parent card */}
-          <div className="w-0.5 h-6 bg-slate-300" />
+          <div className="oc-stem-down" />
 
           {/* Children row */}
-          <div className="flex items-start">
+          <div className="oc-branch-container">
             {visibleChildren.map((child, idx) => (
-              <div key={child.membershipId} className="flex flex-col items-center relative px-3">
+              <div key={child.membershipId} className="oc-branch-item">
                 {/* Horizontal branch bar */}
                 {visibleChildren.length > 1 ? (
                   <div
-                    className={`absolute top-0 h-0.5 bg-slate-300 ${
+                    className={`oc-branch-bar ${
                       idx === 0
-                        ? "left-1/2 right-0"
+                        ? "is-first"
                         : idx === visibleChildren.length - 1
-                          ? "left-0 right-1/2"
-                          : "left-0 right-0"
+                          ? "is-last"
+                          : "is-middle"
                     }`}
                   />
                 ) : null}
                 {/* Vertical stem down to child card */}
-                <div className="w-0.5 h-6 bg-slate-300" />
+                <div className="oc-stem-down" />
 
                 <TreeBranchNode
                   node={child}
@@ -1325,11 +1293,11 @@ function TreeBranchNode({
 
             {/* Show all control for very large teams (50+ reports) */}
             {remainingCount > 0 ? (
-              <div className="flex flex-col items-center px-3 pt-6">
+              <div className="oc-branch-item" style={{ paddingTop: "1.5rem" }}>
                 <button
                   type="button"
                   onClick={() => setShowAllLimit((prev) => prev + 50)}
-                  className="px-3 py-1.5 bg-slate-100 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-lg border border-slate-300 shadow-2xs transition-colors"
+                  className="oc-more-btn"
                 >
                   +{remainingCount} more
                 </button>
