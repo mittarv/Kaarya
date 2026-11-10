@@ -111,14 +111,14 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         reloadOrgs().catch(() => undefined),
         api<{
           success: true;
-          data: Omit<SmtpForm, "password"> & { port: number; isEditable?: boolean };
+          data: Omit<SmtpForm, "password"> & { port: number; password?: string; isEditable?: boolean };
         }>("/api/platform/smtp")
           .then((smtpBody) => {
             setSmtp({
               host: smtpBody.data.host,
               port: String(smtpBody.data.port),
               username: smtpBody.data.username,
-              password: "",
+              password: smtpBody.data.password || "",
               fromEmail: smtpBody.data.fromEmail,
               fromName: smtpBody.data.fromName,
               passwordSet: smtpBody.data.passwordSet,
