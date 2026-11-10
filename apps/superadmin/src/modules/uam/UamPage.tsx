@@ -5,17 +5,15 @@ import { readUser } from "../../lib/auth";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
-import GuideModal from "../../ui/GuideModal";
 import {
   IconChevronDown,
   IconChevronRight,
   IconInfo,
-  IconLock,
   IconSearch,
   IconTrash,
   IconX,
 } from "../admin/icons";
-import { adminNav, type AdminSectionId } from "../admin/nav";
+import type { AdminSectionId } from "../admin/nav";
 import { usePlatform } from "../admin/PlatformContext";
 import { initials } from "../admin/utils";
 
@@ -406,13 +404,27 @@ export default function UamPage() {
         {removedSuccessName ? (
           <div className="uam-toast" role="status" aria-live="polite">
             <div className="uam-toast-icon" aria-hidden="true">
-              <svg width="10" height="8" viewBox="0 0 10 8" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M1.25 4L3.75 6.5L8.75 1.5" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <svg
+                width="10"
+                height="8"
+                viewBox="0 0 10 8"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M1.25 4L3.75 6.5L8.75 1.5"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             </div>
             <div className="uam-toast-body">
               <div className="uam-toast-title">Admin removed successfully</div>
-              <div className="uam-toast-desc">{removedSuccessName}&apos;s admin access has been removed.</div>
+              <div className="uam-toast-desc">
+                {removedSuccessName}&apos;s admin access has been removed.
+              </div>
             </div>
             <button
               type="button"
@@ -426,11 +438,7 @@ export default function UamPage() {
         ) : null}
 
         {canManage ? (
-          <button
-            type="button"
-            className="uam-add-admin-btn"
-            onClick={() => setAdding(true)}
-          >
+          <button type="button" className="uam-add-admin-btn" onClick={() => setAdding(true)}>
             Add Admin
           </button>
         ) : null}
@@ -440,9 +448,7 @@ export default function UamPage() {
       <div className="uam-board">
         {/* Left Card: Organization Admins */}
         <aside className="uam-card uam-left-card">
-          <h3 className="uam-left-title">
-            Organization admins ({loading ? "…" : members.length})
-          </h3>
+          <h3 className="uam-left-title">Organization admins ({loading ? "…" : members.length})</h3>
           <div className="uam-search-wrap">
             <IconSearch className="uam-search-icon" width={16} height={16} aria-hidden />
             <input
@@ -465,8 +471,6 @@ export default function UamPage() {
               const isSelected = selected?.id === row.id;
               const name = displayName(row);
               const inits = initials(name);
-              const isFullAccess =
-                row.isOwner || row.user.instancePanels?.length === FIGMA_PANEL_ORDER.length;
 
               return (
                 <button
@@ -595,7 +599,8 @@ export default function UamPage() {
               <div className="uam-info-banner">
                 <IconInfo width={16} height={16} className="uam-info-icon" aria-hidden="true" />
                 <span>
-                  Role permissions are fixed. Choose Custom to pick sections one by one. Only owners can change who has access.
+                  Role permissions are fixed. Choose Custom to pick sections one by one. Only owners
+                  can change who has access.
                 </span>
               </div>
 
@@ -690,7 +695,9 @@ export default function UamPage() {
             <div className="uam-access-head" style={{ marginTop: "1rem" }}>
               <div className="uam-access-head-copy">
                 <h3>Panel access</h3>
-                <p>{panels.length} of {FIGMA_PANEL_ORDER.length} panels granted</p>
+                <p>
+                  {panels.length} of {FIGMA_PANEL_ORDER.length} panels granted
+                </p>
               </div>
               <div className="uam-select-all">
                 <button
@@ -700,11 +707,7 @@ export default function UamPage() {
                 >
                   Select all
                 </button>
-                <button
-                  type="button"
-                  className="btn sa-btn-sm"
-                  onClick={() => setPanels([])}
-                >
+                <button type="button" className="btn sa-btn-sm" onClick={() => setPanels([])}>
                   Clear all
                 </button>
               </div>
@@ -728,7 +731,7 @@ export default function UamPage() {
                         setPanels((prev) =>
                           prev.includes(panelId)
                             ? prev.filter((p) => p !== panelId)
-                            : [...prev, panelId]
+                            : [...prev, panelId],
                         )
                       }
                     >
