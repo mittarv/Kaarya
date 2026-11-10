@@ -29,3 +29,9 @@ export const reimbursementReceiptObjectKey = (
   claimId: string,
   storageKey: string,
 ) => path.posix.join("entity", entityId, "reimbursement", claimId, storageKey);
+
+export const employeeRequestAttachmentObjectKey = (
+  organizationId: string,
+  requestId: string,
+  storageKey: string,
+) => path.posix.join("orgs", organizationId, "employee-requests", requestId, storageKey);
