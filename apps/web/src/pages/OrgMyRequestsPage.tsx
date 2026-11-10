@@ -3,8 +3,6 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Download,
   ExternalLink,
@@ -13,16 +11,19 @@ import {
   FileText,
   FileUp,
   Filter,
+  ListChecks,
   Paperclip,
   Plus,
   RotateCcw,
   Search,
   Send,
+  Settings,
   Trash2,
   X,
   XCircle,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, getToken } from "../lib/api";
+import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import type {
@@ -31,6 +32,16 @@ import type {
   UnifiedMyRequestItem,
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
+import TablePagination from "../ui/TablePagination";
+
+const authHeaders = () => {
+  const token = getToken();
+  const orgId = readSessionItem(SESSION_ORG_KEY);
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (orgId) headers["x-organization-id"] = orgId;
+  return headers;
+};
 
 const CATEGORY_NAMES: Record<string, string> = {
   all: "All Categories",
@@ -78,6 +89,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
   // Data
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<UnifiedMyRequestItem[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [counts, setCounts] = useState({
     all: 0,
@@ -190,6 +202,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
       }>(`/api/org/my-requests?${q.toString()}`);
 
       setItems(res.data.items);
+      setTotalCount(res.data.total || 0);
       setTotalPages(res.data.totalPages || 1);
       setCounts(res.data.counts);
     } catch (err: unknown) {
@@ -304,6 +317,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
 
       const res = await fetch(`/api/org/my-requests/${requestDetail.id}/comments`, {
         method: "POST",
+        headers: authHeaders(),
         body: formData,
       });
       const data = await res.json();
@@ -339,6 +353,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
 
       const res = await fetch(`/api/org/my-requests/documents/${documentToReupload.id}/reupload`, {
         method: "POST",
+        headers: authHeaders(),
         body: formData,
       });
       const data = await res.json();
@@ -407,6 +422,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
 
       const res = await fetch("/api/org/my-requests", {
         method: "POST",
+        headers: authHeaders(),
         body: formData,
       });
       const data = await res.json();
@@ -504,18 +520,14 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
         </div>
         <div className="mr-head-actions">
           {canReviewApprovals ? (
-            <Link
-              to={`/${orgSlug}/approvals?pane=service-requests`}
-              className="btn-secondary mr-nav-link-btn"
-            >
+            <Link to={`/${orgSlug}/approvals?pane=service-requests`} className="mr-nav-link-btn">
+              <ListChecks size={15} aria-hidden />
               <span>Review Requests</span>
             </Link>
           ) : null}
           {canManageTypes ? (
-            <Link
-              to={`/${orgSlug}/approvals?pane=request-types`}
-              className="btn-secondary mr-nav-link-btn"
-            >
+            <Link to={`/${orgSlug}/approvals?pane=request-types`} className="mr-nav-link-btn">
+              <Settings size={15} aria-hidden />
               <span>Manage Request Types</span>
             </Link>
           ) : null}
@@ -795,32 +807,14 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
           </div>
 
           {/* Pagination Controls */}
-          <div className="mr-pagination">
-            <span className="mr-page-info">
-              Showing page <strong>{page}</strong> of <strong>{totalPages}</strong> ({counts.all}{" "}
-              total requests)
-            </span>
-            <div className="mr-page-buttons">
-              <button
-                type="button"
-                className="btn-secondary mr-page-btn"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                <ChevronLeft size={16} aria-hidden />
-                <span>Previous</span>
-              </button>
-              <button
-                type="button"
-                className="btn-secondary mr-page-btn"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                <span>Next</span>
-                <ChevronRight size={16} aria-hidden />
-              </button>
-            </div>
-          </div>
+          <TablePagination
+            page={page}
+            pageSize={limit}
+            totalItems={totalCount}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            itemLabel="requests"
+          />
         </div>
       ) : (
         <div className="mr-empty-card">

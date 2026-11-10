@@ -1,18 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  ArrowLeft,
-  Check,
-  Edit2,
-  FileCheck2,
-  Paperclip,
-  Plus,
-  Power,
-  Settings,
-  X,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, FileCheck2, Paperclip, Plus, Search, Settings, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import LoadingMark from "../ui/LoadingMark";
+import TablePagination from "../ui/TablePagination";
 
 export type RequestTypeCatalogRow = {
   id: string;
@@ -45,6 +36,15 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
 
   const [loading, setLoading] = useState(true);
   const [types, setTypes] = useState<RequestTypeCatalogRow[]>([]);
+
+  // Search & Filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  // Pagination
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -81,6 +81,44 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
   useEffect(() => {
     void loadTypes();
   }, [loadTypes]);
+
+  // Client-side deduplication guard in case legacy duplicates exist
+  const uniqueTypes = useMemo(() => {
+    const seen = new Set<string>();
+    return types.filter((t) => {
+      const key = t.name.toLowerCase().trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [types]);
+
+  // Filter types based on search and filters
+  const filteredTypes = useMemo(() => {
+    return uniqueTypes.filter((t) => {
+      if (categoryFilter !== "all" && t.category !== categoryFilter) return false;
+      if (statusFilter !== "all" && t.status !== statusFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchName = t.name.toLowerCase().includes(q);
+        const matchDesc = t.description?.toLowerCase().includes(q);
+        if (!matchName && !matchDesc) return false;
+      }
+      return true;
+    });
+  }, [uniqueTypes, categoryFilter, statusFilter, searchQuery]);
+
+  // Reset to first page when filters change
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, categoryFilter, statusFilter]);
+
+  // Paginated slice
+  const totalPages = Math.max(1, Math.ceil(filteredTypes.length / pageSize));
+  const paginatedTypes = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredTypes.slice(start, start + pageSize);
+  }, [filteredTypes, page, pageSize]);
 
   const handleOpenCreate = () => {
     setEditingType(null);
@@ -205,10 +243,44 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
         </button>
       </div>
 
+      {/* Filter Bar */}
+      <div className="la-filterbar rtc-filterbar">
+        <div className="la-search-wrap">
+          <Search size={15} className="la-search-icon" aria-hidden />
+          <input
+            type="search"
+            className="la-search-input"
+            placeholder="Search request types..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <select
+          className="la-filter-select"
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+        >
+          <option value="all">All Categories</option>
+          <option value="hr_admin">HR Administration</option>
+          <option value="finance">Finance</option>
+          <option value="forms">Forms</option>
+          <option value="other">Other</option>
+        </select>
+        <select
+          className="la-filter-select"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+        >
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+
       {/* Table */}
       {loading ? (
         <LoadingMark label="Loading request types..." />
-      ) : types.length ? (
+      ) : paginatedTypes.length ? (
         <div className="data-table-wrap rtc-table-wrap">
           <table className="data-table la-table rtc-table">
             <thead>
@@ -223,7 +295,7 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
               </tr>
             </thead>
             <tbody>
-              {types.map((t) => (
+              {paginatedTypes.map((t) => (
                 <tr key={t.id} className={t.status === "inactive" ? "is-inactive-row" : ""}>
                   <td>
                     <div className="rtc-type-cell">
@@ -250,7 +322,7 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
                       )}
                       {t.responseDocumentRequired && (
                         <span
-                          className="rtc-badge is-highlight"
+                          className="rtc-badge"
                           title="Reviewer must issue a document on approval"
                         >
                           <FileCheck2 size={11} aria-hidden /> Response Doc
@@ -280,34 +352,29 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
                   </td>
                   <td>
                     <span
-                      className={`mr-status-pill ${t.status === "active" ? "is-approved" : "is-withdrawn"}`}
+                      className={`la-status-badge ${t.status === "active" ? "is-approved" : "is-cancelled"}`}
                     >
-                      {t.status === "active" ? (
-                        <Check size={12} aria-hidden />
-                      ) : (
-                        <X size={12} aria-hidden />
-                      )}
-                      <span>{t.status === "active" ? "Active" : "Inactive"}</span>
+                      {t.status === "active" ? "Active" : "Inactive"}
                     </span>
                   </td>
                   <td>
                     <div className="la-action-buttons">
                       <button
                         type="button"
-                        className="la-view-link view-action"
+                        className="la-view-link"
                         onClick={() => handleOpenEdit(t)}
                         title="Edit request type"
                       >
-                        <Edit2 size={13} aria-hidden />
-                        <span>Edit</span>
+                        Edit
                       </button>
                       <button
                         type="button"
-                        className={`la-action-btn ${t.status === "active" ? "is-reject" : "is-approve"}`}
+                        className="la-view-link"
+                        style={{ color: t.status === "active" ? "#64748b" : "#0284c7" }}
                         onClick={() => handleToggleStatus(t)}
                         title={t.status === "active" ? "Deactivate type" : "Activate type"}
                       >
-                        <Power size={14} aria-hidden />
+                        {t.status === "active" ? "Deactivate" : "Activate"}
                       </button>
                     </div>
                   </td>
@@ -315,14 +382,29 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
               ))}
             </tbody>
           </table>
+
+          {/* Standard Karya Table Pagination */}
+          <TablePagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filteredTypes.length}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            itemLabel="request types"
+          />
         </div>
       ) : (
         <div className="la-empty-state">
           <Settings size={42} className="muted" aria-hidden />
-          <strong className="la-empty-title">No request types configured</strong>
+          <strong className="la-empty-title">
+            {searchQuery || categoryFilter !== "all" || statusFilter !== "all"
+              ? "No matching request types"
+              : "No request types configured"}
+          </strong>
           <p className="la-empty-message">
-            Click &quot;Add Request Type&quot; above to create custom request types for your
-            organization.
+            {searchQuery || categoryFilter !== "all" || statusFilter !== "all"
+              ? "Try adjusting your search query or filters to find what you are looking for."
+              : 'Click "Add Request Type" above to create custom request types for your organization.'}
           </p>
         </div>
       )}
