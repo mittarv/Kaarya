@@ -153,6 +153,9 @@ const SECTION_PERMISSION: Record<string, string> = {
 const can = (permissions: string[] | undefined, permission: string) =>
   Boolean(permissions?.includes(permission));
 
+const canAny = (permissions: string[] | undefined, ...checks: string[]) =>
+  checks.some((p) => permissions?.includes(p));
+
 const canOpenPeopleDirectory = (permissions: string[] | undefined) =>
   can(permissions, "people.read") ||
   can(permissions, "people.invite") ||
@@ -367,7 +370,15 @@ export default function OrgHomePage() {
   const canOpenApprovals =
     (leaveOn && can(permissions, "leave.approve")) ||
     (attendanceOn && can(permissions, "attendance.approve")) ||
-    (employeesOn && can(permissions, "documents.verify"));
+    (employeesOn && canAny(permissions, "documents.verify", "people.edit")) ||
+    canAny(
+      permissions,
+      "requests.hr.review",
+      "requests.finance.review",
+      "requests.types.manage",
+      "reimbursement.claims.review",
+      "exit.acknowledge",
+    );
   if (section === "approvals" && !canOpenApprovals) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -449,7 +460,7 @@ export default function OrgHomePage() {
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
       {section === "my-requests" ? (
         workspace.isEmployed !== false ? (
-          <OrgMyRequestsPage />
+          <OrgMyRequestsPage permissions={permissions} />
         ) : (
           <OnboardAsEmployee
             onDismiss={() => navigate(navTo(""))}

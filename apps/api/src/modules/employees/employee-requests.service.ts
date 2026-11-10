@@ -7,6 +7,9 @@ import { employeeRequestAttachmentObjectKey } from "../../lib/storage/document-k
 import {
   notifyEmployeeRequestComment,
   notifyEmployeeRequestSubmitted,
+  notifyEmployeeRequestUnderReview,
+  notifyEmployeeRequestApproved,
+  notifyEmployeeRequestRejected,
   notifyEmployeeRequestWithdrawn,
   type EmployeeRequestNotice,
 } from "../notifications/events/employee-requests.js";
@@ -1580,4 +1583,1033 @@ export const getMyRequestsDashboardWidget = async (
     openCount: result.counts.open,
     recentOpen: result.items,
   };
+};
+
+// =========================================================================
+// Catalog Management & Approvals Review Services (HRMS-134 & HRMS-135)
+// =========================================================================
+
+export type CreateRequestTypeInput = {
+  organizationId: string;
+  name: string;
+  category: ServiceRequestCategory;
+  description?: string;
+  reviewerPermission?: "hr" | "finance";
+  attachmentRequired?: boolean;
+  needsAddressedTo?: boolean;
+  needsRequiredBy?: boolean;
+  needsFinancialYear?: boolean;
+  responseDocumentRequired?: boolean;
+  allowMultipleOpen?: boolean;
+  status?: "active" | "inactive";
+  actorUserId?: string;
+};
+
+export type UpdateRequestTypeInput = {
+  organizationId: string;
+  id: string;
+  name?: string;
+  category?: ServiceRequestCategory;
+  description?: string | null;
+  reviewerPermission?: "hr" | "finance";
+  attachmentRequired?: boolean;
+  needsAddressedTo?: boolean;
+  needsRequiredBy?: boolean;
+  needsFinancialYear?: boolean;
+  responseDocumentRequired?: boolean;
+  allowMultipleOpen?: boolean;
+  status?: "active" | "inactive";
+  actorUserId?: string;
+};
+
+export const listAllRequestTypes = async (organizationId: string) => {
+  await seedDefaultRequestTypes(organizationId);
+  const rows = await prisma.employeeRequestType.findMany({
+    where: { organizationId },
+    include: {
+      _count: {
+        select: { requests: true },
+      },
+    },
+    orderBy: [{ category: "asc" }, { name: "asc" }],
+  });
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    category: r.category as ServiceRequestCategory,
+    categoryLabel: CATEGORY_LABELS[r.category as UnifiedRequestCategory] || r.category,
+    description: r.description,
+    reviewerPermission: r.reviewerPermission,
+    attachmentRequired: r.attachmentRequired,
+    needsAddressedTo: r.needsAddressedTo,
+    needsRequiredBy: r.needsRequiredBy,
+    needsFinancialYear: r.needsFinancialYear,
+    responseDocumentRequired: r.responseDocumentRequired,
+    allowMultipleOpen: r.allowMultipleOpen,
+    status: r.status,
+    totalRequestsCount: r._count.requests,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+  }));
+};
+
+export const createRequestType = async (input: CreateRequestTypeInput) => {
+  if (!input.name || !input.name.trim()) {
+    const error = new Error("Request type name is required.");
+    (error as unknown as { status: number }).status = 400;
+    throw error;
+  }
+  const category = input.category || "hr_admin";
+  const reviewerPermission =
+    input.reviewerPermission || (category === "finance" ? "finance" : "hr");
+
+  const created = await prisma.employeeRequestType.create({
+    data: {
+      organizationId: input.organizationId,
+      name: input.name.trim(),
+      category,
+      description: input.description?.trim() || null,
+      reviewerPermission,
+      attachmentRequired: Boolean(input.attachmentRequired),
+      needsAddressedTo: Boolean(input.needsAddressedTo),
+      needsRequiredBy: Boolean(input.needsRequiredBy),
+      needsFinancialYear: Boolean(input.needsFinancialYear),
+      responseDocumentRequired: Boolean(input.responseDocumentRequired),
+      allowMultipleOpen: input.allowMultipleOpen !== false,
+      status: input.status || "active",
+    },
+  });
+
+  if (input.actorUserId) {
+    await writeAuditLog(prisma, {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "CREATE",
+      entityType: "employee_request_type",
+      entityId: created.id,
+      updatedValues: created as unknown as Record<string, unknown>,
+      description: `Created request type "${created.name}"`,
+    });
+  }
+
+  return created;
+};
+
+export const updateRequestType = async (input: UpdateRequestTypeInput) => {
+  const existing = await prisma.employeeRequestType.findFirst({
+    where: { id: input.id, organizationId: input.organizationId },
+  });
+  if (!existing) {
+    const error = new Error("Request type not found.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  const updated = await prisma.employeeRequestType.update({
+    where: { id: input.id },
+    data: {
+      name: input.name !== undefined ? input.name.trim() : existing.name,
+      category: input.category !== undefined ? input.category : existing.category,
+      description:
+        input.description !== undefined ? input.description?.trim() || null : existing.description,
+      reviewerPermission:
+        input.reviewerPermission !== undefined
+          ? input.reviewerPermission
+          : existing.reviewerPermission,
+      attachmentRequired:
+        input.attachmentRequired !== undefined
+          ? input.attachmentRequired
+          : existing.attachmentRequired,
+      needsAddressedTo:
+        input.needsAddressedTo !== undefined ? input.needsAddressedTo : existing.needsAddressedTo,
+      needsRequiredBy:
+        input.needsRequiredBy !== undefined ? input.needsRequiredBy : existing.needsRequiredBy,
+      needsFinancialYear:
+        input.needsFinancialYear !== undefined
+          ? input.needsFinancialYear
+          : existing.needsFinancialYear,
+      responseDocumentRequired:
+        input.responseDocumentRequired !== undefined
+          ? input.responseDocumentRequired
+          : existing.responseDocumentRequired,
+      allowMultipleOpen:
+        input.allowMultipleOpen !== undefined
+          ? input.allowMultipleOpen
+          : existing.allowMultipleOpen,
+      status: input.status !== undefined ? input.status : existing.status,
+    },
+  });
+
+  if (input.actorUserId) {
+    await writeAuditLog(prisma, {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      action: "UPDATE",
+      entityType: "employee_request_type",
+      entityId: updated.id,
+      previousValues: existing as unknown as Record<string, unknown>,
+      updatedValues: updated as unknown as Record<string, unknown>,
+      description: `Updated request type "${updated.name}"`,
+    });
+  }
+
+  return updated;
+};
+
+export const deleteRequestType = async (
+  organizationId: string,
+  id: string,
+  actorUserId?: string,
+) => {
+  const existing = await prisma.employeeRequestType.findFirst({
+    where: { id, organizationId },
+    include: { _count: { select: { requests: true } } },
+  });
+  if (!existing) {
+    const error = new Error("Request type not found.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  if (existing._count.requests > 0) {
+    const updated = await prisma.employeeRequestType.update({
+      where: { id },
+      data: { status: "inactive" },
+    });
+    if (actorUserId) {
+      await writeAuditLog(prisma, {
+        organizationId,
+        actorUserId,
+        action: "UPDATE",
+        entityType: "employee_request_type",
+        entityId: id,
+        previousValues: existing as unknown as Record<string, unknown>,
+        updatedValues: updated as unknown as Record<string, unknown>,
+        description: `Deactivated request type "${existing.name}"`,
+      });
+    }
+    return { deactivated: true };
+  }
+
+  await prisma.employeeRequestType.delete({
+    where: { id },
+  });
+  if (actorUserId) {
+    await writeAuditLog(prisma, {
+      organizationId,
+      actorUserId,
+      action: "DELETE",
+      entityType: "employee_request_type",
+      entityId: id,
+      previousValues: existing as unknown as Record<string, unknown>,
+      description: `Deleted request type "${existing.name}"`,
+    });
+  }
+  return { deleted: true };
+};
+
+export type ListServiceRequestsParams = {
+  organizationId: string;
+  viewerMembershipId?: string;
+  viewerUserId?: string;
+  permissions?: string[];
+  isOrgAdmin?: boolean;
+  category?: string;
+  status?: string;
+  search?: string;
+  assignedTo?: string;
+  page?: number;
+  limit?: number;
+};
+
+export const listServiceRequestsForApproval = async (params: ListServiceRequestsParams) => {
+  const permissions = params.permissions || [];
+  const isOrgAdmin = Boolean(params.isOrgAdmin);
+  const canSeeHr =
+    isOrgAdmin ||
+    permissions.includes("requests.hr.review") ||
+    permissions.includes("people.edit") ||
+    permissions.includes("documents.verify") ||
+    permissions.includes("leave.approve");
+  const canSeeFinance =
+    isOrgAdmin ||
+    permissions.includes("requests.finance.review") ||
+    permissions.includes("payroll.view") ||
+    permissions.includes("payroll.edit") ||
+    permissions.includes("reimbursement.claims.review") ||
+    permissions.includes("reimbursement.claims.finance_approve");
+
+  const categoryFilterConditions: Array<{ category: string; reviewerPermission?: string }> = [];
+  if (canSeeHr && canSeeFinance) {
+    // sees all
+  } else if (canSeeHr) {
+    categoryFilterConditions.push(
+      { category: "hr_admin" },
+      { category: "other" },
+      { category: "forms", reviewerPermission: "hr" },
+    );
+  } else if (canSeeFinance) {
+    categoryFilterConditions.push(
+      { category: "finance" },
+      { category: "forms", reviewerPermission: "finance" },
+    );
+  }
+
+  // biome-ignore lint/suspicious/noExplicitAny: dynamic Prisma query builder
+  const where: any = {
+    organizationId: params.organizationId,
+  };
+
+  if (categoryFilterConditions.length > 0) {
+    where.requestType = {
+      OR: categoryFilterConditions.map((cond) => ({
+        category: cond.category,
+        ...(cond.reviewerPermission ? { reviewerPermission: cond.reviewerPermission } : {}),
+      })),
+    };
+  }
+
+  if (params.category && params.category !== "all") {
+    where.requestType = {
+      ...where.requestType,
+      category: params.category,
+    };
+  }
+
+  if (!params.status || params.status === "open") {
+    where.status = { in: ["pending", "under_review"] };
+  } else if (params.status !== "all") {
+    where.status = params.status;
+  }
+
+  if (params.assignedTo === "me" && params.viewerMembershipId) {
+    where.assignedToMembershipId = params.viewerMembershipId;
+  } else if (params.assignedTo === "unassigned") {
+    where.assignedToMembershipId = null;
+  }
+
+  if (params.search && params.search.trim()) {
+    const s = params.search.trim();
+    where.OR = [
+      { reference: { contains: s } },
+      {
+        membership: {
+          OR: [
+            { employeeNumber: { contains: s } },
+            { user: { firstName: { contains: s } } },
+            { user: { lastName: { contains: s } } },
+            { user: { email: { contains: s } } },
+          ],
+        },
+      },
+    ];
+  }
+
+  const page = Math.max(1, params.page || 1);
+  const limit = Math.max(1, Math.min(50, params.limit || 15));
+  const skip = (page - 1) * limit;
+
+  // biome-ignore lint/suspicious/noExplicitAny: dynamic Prisma query builder
+  const openBaseWhere: any = {
+    organizationId: params.organizationId,
+    status: { in: ["pending", "under_review"] },
+  };
+  if (categoryFilterConditions.length > 0) {
+    openBaseWhere.requestType = {
+      OR: categoryFilterConditions.map((cond) => ({
+        category: cond.category,
+        ...(cond.reviewerPermission ? { reviewerPermission: cond.reviewerPermission } : {}),
+      })),
+    };
+  }
+
+  const [total, openRequests, rows] = await Promise.all([
+    prisma.employeeRequest.count({ where }),
+    prisma.employeeRequest.findMany({
+      where: openBaseWhere,
+      select: {
+        id: true,
+        requestType: { select: { category: true } },
+      },
+    }),
+    prisma.employeeRequest.findMany({
+      where,
+      include: {
+        requestType: true,
+        membership: {
+          include: {
+            user: { select: { firstName: true, lastName: true, email: true } },
+            department: { select: { name: true } },
+            designation: { select: { name: true } },
+          },
+        },
+        assignedTo: {
+          include: {
+            user: { select: { firstName: true, lastName: true } },
+          },
+        },
+        decidedBy: { select: { firstName: true, lastName: true } },
+        _count: {
+          select: {
+            comments: true,
+            attachments: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }],
+      skip,
+      take: limit,
+    }),
+  ]);
+
+  const counts = {
+    all: openRequests.length,
+    hr_admin: openRequests.filter((r) => r.requestType.category === "hr_admin").length,
+    finance: openRequests.filter((r) => r.requestType.category === "finance").length,
+    forms: openRequests.filter((r) => r.requestType.category === "forms").length,
+    other: openRequests.filter((r) => r.requestType.category === "other").length,
+  };
+
+  const now = Date.now();
+  const items = rows.map((r) => {
+    const ageDays = Math.max(0, Math.floor((now - r.createdAt.getTime()) / (1000 * 60 * 60 * 24)));
+    const employeeName = `${r.membership.user.firstName} ${r.membership.user.lastName}`.trim();
+    const assignedName = r.assignedTo
+      ? `${r.assignedTo.user.firstName} ${r.assignedTo.user.lastName}`.trim()
+      : null;
+    const deciderName = r.decidedBy
+      ? `${r.decidedBy.firstName} ${r.decidedBy.lastName}`.trim()
+      : null;
+
+    return {
+      id: r.id,
+      reference: r.reference,
+      status: r.status as CommonRequestStatus,
+      category: r.requestType.category as ServiceRequestCategory,
+      categoryLabel:
+        CATEGORY_LABELS[r.requestType.category as UnifiedRequestCategory] || r.requestType.category,
+      requestTypeId: r.requestTypeId,
+      requestTypeName: r.requestType.name,
+      responseDocumentRequired: r.requestType.responseDocumentRequired,
+      details: r.details,
+      addressedTo: r.addressedTo,
+      requiredBy: r.requiredBy?.toISOString().slice(0, 10) ?? null,
+      financialYear: r.financialYear,
+      submittedAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+      ageDays,
+      commentsCount: r._count.comments,
+      attachmentsCount: r._count.attachments,
+      isSelfRequest: params.viewerMembershipId === r.membershipId,
+      employee: {
+        membershipId: r.membershipId,
+        name: employeeName || r.membership.user.email,
+        employeeNumber: r.membership.employeeNumber,
+        department: r.membership.department?.name ?? null,
+        designation: r.membership.designation?.name ?? null,
+      },
+      assignedTo: assignedName
+        ? { name: assignedName, membershipId: r.assignedToMembershipId }
+        : null,
+      decidedBy: deciderName ? { name: deciderName, userId: r.decidedByUserId } : null,
+      decidedAt: r.decidedAt?.toISOString() ?? null,
+      decisionReason: r.decisionReason,
+    };
+  });
+
+  return {
+    items,
+    counts,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
+};
+
+export const getServiceRequestDetailForApproval = async (
+  organizationId: string,
+  requestId: string,
+  viewerMembershipId?: string,
+) => {
+  const req = await prisma.employeeRequest.findFirst({
+    where: { id: requestId, organizationId },
+    include: {
+      requestType: true,
+      membership: {
+        include: {
+          user: { select: { firstName: true, lastName: true, email: true } },
+          department: { select: { name: true } },
+          designation: { select: { name: true } },
+          reportsTo: {
+            include: {
+              user: { select: { firstName: true, lastName: true } },
+            },
+          },
+        },
+      },
+      assignedTo: {
+        include: {
+          user: { select: { firstName: true, lastName: true } },
+        },
+      },
+      decidedBy: { select: { firstName: true, lastName: true } },
+      attachments: {
+        orderBy: { createdAt: "asc" },
+      },
+      comments: {
+        include: {
+          author: { select: { id: true, firstName: true, lastName: true } },
+          attachments: true,
+        },
+        orderBy: { createdAt: "asc" },
+      },
+      events: {
+        include: {
+          actor: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+
+  if (!req) {
+    const error = new Error("Request not found.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  const employeeName = `${req.membership.user.firstName} ${req.membership.user.lastName}`.trim();
+  const managerName = req.membership.reportsTo
+    ? `${req.membership.reportsTo.user.firstName} ${req.membership.reportsTo.user.lastName}`.trim()
+    : null;
+  const isSelf = viewerMembershipId === req.membershipId;
+
+  return {
+    id: req.id,
+    reference: req.reference,
+    category: req.requestType.category as ServiceRequestCategory,
+    categoryLabel:
+      CATEGORY_LABELS[req.requestType.category as UnifiedRequestCategory] ||
+      req.requestType.category,
+    status: req.status as CommonRequestStatus,
+    details: req.details,
+    addressedTo: req.addressedTo,
+    requiredBy: req.requiredBy?.toISOString().slice(0, 10) ?? null,
+    financialYear: req.financialYear,
+    submittedAt: req.createdAt.toISOString(),
+    updatedAt: req.updatedAt.toISOString(),
+    decidedAt: req.decidedAt?.toISOString() ?? null,
+    decisionReason: req.decisionReason,
+    isSelfRequest: isSelf,
+    canStartReview: req.status === "pending",
+    canApprove: (req.status === "pending" || req.status === "under_review") && !isSelf,
+    canReject: (req.status === "pending" || req.status === "under_review") && !isSelf,
+    responseDocumentRequired: req.requestType.responseDocumentRequired,
+    requestType: {
+      id: req.requestType.id,
+      name: req.requestType.name,
+      category: req.requestType.category,
+      description: req.requestType.description,
+      responseDocumentRequired: req.requestType.responseDocumentRequired,
+      attachmentRequired: req.requestType.attachmentRequired,
+    },
+    employee: {
+      membershipId: req.membershipId,
+      name: employeeName || req.membership.user.email,
+      email: req.membership.user.email,
+      employeeNumber: req.membership.employeeNumber,
+      department: req.membership.department?.name ?? null,
+      designation: req.membership.designation?.name ?? null,
+      reportingManager: managerName,
+      joiningDate: req.membership.joinedOn?.toISOString().slice(0, 10) ?? null,
+      employmentStatus: req.membership.employmentStatus,
+    },
+    assignedTo: req.assignedTo
+      ? {
+          membershipId: req.assignedToMembershipId,
+          name: `${req.assignedTo.user.firstName} ${req.assignedTo.user.lastName}`.trim(),
+        }
+      : null,
+    decidedBy: req.decidedBy
+      ? {
+          userId: req.decidedByUserId,
+          name: `${req.decidedBy.firstName} ${req.decidedBy.lastName}`.trim(),
+        }
+      : null,
+    attachments: req.attachments.map((a) => ({
+      id: a.id,
+      fileName: a.fileName,
+      mimeType: a.mimeType,
+      fileSize: a.fileSize,
+      kind: a.kind,
+      downloadUrl: `/api/org/my-requests/attachments/${a.id}/download`,
+      createdAt: a.createdAt.toISOString(),
+    })),
+    comments: req.comments.map((c) => ({
+      id: c.id,
+      authorName: `${c.author.firstName} ${c.author.lastName}`.trim(),
+      body: c.body,
+      createdAt: c.createdAt.toISOString(),
+      attachments: c.attachments.map((a) => ({
+        id: a.id,
+        fileName: a.fileName,
+        mimeType: a.mimeType,
+        fileSize: a.fileSize,
+        downloadUrl: `/api/org/my-requests/attachments/${a.id}/download`,
+      })),
+    })),
+    timeline: req.events.map((e) => ({
+      id: e.id,
+      action: e.action,
+      actorName: `${e.actor.firstName} ${e.actor.lastName}`.trim(),
+      fromStatus: e.fromStatus,
+      toStatus: e.toStatus,
+      metadata: e.metadata,
+      createdAt: e.createdAt.toISOString(),
+    })),
+  };
+};
+
+export const startReviewServiceRequest = async (params: {
+  organizationId: string;
+  requestId: string;
+  reviewerMembershipId: string;
+  reviewerUserId: string;
+  reviewerName: string;
+}) => {
+  const req = await prisma.employeeRequest.findFirst({
+    where: { id: params.requestId, organizationId: params.organizationId },
+    include: { requestType: true },
+  });
+
+  if (!req) {
+    const error = new Error("Request not found.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  if (req.status !== "pending") {
+    const error = new Error(`This request is already ${req.status.replace("_", " ")}.`);
+    (error as unknown as { status: number }).status = 400;
+    throw error;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.employeeRequest.update({
+      where: { id: req.id },
+      data: {
+        status: "under_review",
+        assignedToMembershipId: params.reviewerMembershipId,
+      },
+    });
+
+    await tx.employeeRequestEvent.create({
+      data: {
+        requestId: req.id,
+        action: "review_started",
+        actorUserId: params.reviewerUserId,
+        fromStatus: "pending",
+        toStatus: "under_review",
+      },
+    });
+
+    await syncRequestIndex({
+      organizationId: params.organizationId,
+      sourceType: "service_request",
+      sourceId: req.id,
+      reference: req.reference,
+      membershipId: req.membershipId,
+      category: req.requestType.category as UnifiedRequestCategory,
+      requestTypeLabel: req.requestType.name,
+      commonStatus: "under_review",
+      nativeStatus: "under_review",
+      assignedToMembershipId: params.reviewerMembershipId,
+      submittedAt: req.createdAt,
+    });
+  });
+
+  notifyEmployeeRequestUnderReview(
+    {
+      id: req.id,
+      reference: req.reference,
+      organizationId: params.organizationId,
+      membershipId: req.membershipId,
+      requestTypeId: req.requestTypeId,
+      status: "under_review",
+      category: req.requestType.category,
+      requestTypeName: req.requestType.name,
+      createdAt: req.createdAt,
+    },
+    { membershipId: params.reviewerMembershipId, name: params.reviewerName },
+    params.reviewerName,
+  );
+
+  return { success: true };
+};
+
+export const assignServiceRequest = async (params: {
+  organizationId: string;
+  requestId: string;
+  assigneeMembershipId: string;
+  actorUserId: string;
+}) => {
+  const req = await prisma.employeeRequest.findFirst({
+    where: { id: params.requestId, organizationId: params.organizationId },
+    include: { requestType: true },
+  });
+
+  if (!req) {
+    const error = new Error("Request not found.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  if (req.status === "approved" || req.status === "rejected" || req.status === "withdrawn") {
+    const error = new Error("Cannot assign a decided or withdrawn request.");
+    (error as unknown as { status: number }).status = 400;
+    throw error;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.employeeRequest.update({
+      where: { id: req.id },
+      data: { assignedToMembershipId: params.assigneeMembershipId },
+    });
+
+    await tx.employeeRequestEvent.create({
+      data: {
+        requestId: req.id,
+        action: "assigned",
+        actorUserId: params.actorUserId,
+        metadata: JSON.stringify({ assigneeMembershipId: params.assigneeMembershipId }),
+      },
+    });
+
+    await syncRequestIndex({
+      organizationId: params.organizationId,
+      sourceType: "service_request",
+      sourceId: req.id,
+      reference: req.reference,
+      membershipId: req.membershipId,
+      category: req.requestType.category as UnifiedRequestCategory,
+      requestTypeLabel: req.requestType.name,
+      commonStatus: req.status as CommonRequestStatus,
+      nativeStatus: req.status,
+      assignedToMembershipId: params.assigneeMembershipId,
+      submittedAt: req.createdAt,
+    });
+  });
+
+  return { success: true };
+};
+
+export const approveServiceRequest = async (params: {
+  organizationId: string;
+  requestId: string;
+  reviewerMembershipId: string;
+  reviewerUserId: string;
+  reviewerName: string;
+  comment?: string;
+  responseFile?: { fileName: string; mimeType: string; buffer: Buffer };
+}) => {
+  const req = await prisma.employeeRequest.findFirst({
+    where: { id: params.requestId, organizationId: params.organizationId },
+    include: {
+      requestType: true,
+      decidedBy: { select: { firstName: true, lastName: true } },
+    },
+  });
+
+  if (!req) {
+    const error = new Error("Request not found.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  if (req.membershipId === params.reviewerMembershipId) {
+    const error = new Error("You cannot approve your own request.");
+    (error as unknown as { status: number }).status = 403;
+    throw error;
+  }
+
+  if (req.status === "approved" || req.status === "rejected") {
+    const decider = req.decidedBy
+      ? `${req.decidedBy.firstName} ${req.decidedBy.lastName}`.trim()
+      : "another reviewer";
+    const error = new Error(`This request was already decided by ${decider}.`);
+    (error as unknown as { status: number }).status = 409;
+    throw error;
+  }
+  if (req.status === "withdrawn") {
+    const error = new Error("This request was withdrawn by the employee.");
+    (error as unknown as { status: number }).status = 400;
+    throw error;
+  }
+
+  if (req.requestType.responseDocumentRequired && !params.responseFile) {
+    const error = new Error("A response document is required to approve this request type.");
+    (error as unknown as { status: number }).status = 400;
+    throw error;
+  }
+
+  let responseAttachmentId: string | null = null;
+  if (params.responseFile) {
+    if (!allowedDocumentMime(params.responseFile.mimeType.toLowerCase())) {
+      const error = new Error("Response document must be a PDF, DOCX, JPG, or PNG file.");
+      (error as unknown as { status: number }).status = 400;
+      throw error;
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    if (params.responseFile) {
+      const attachmentId = randomUUID();
+      const ext =
+        params.responseFile.mimeType === "application/pdf"
+          ? "pdf"
+          : params.responseFile.mimeType.includes("wordprocessingml")
+            ? "docx"
+            : params.responseFile.mimeType === "image/png"
+              ? "png"
+              : "jpg";
+      const storageKey = `${attachmentId}.${ext}`;
+      const objectKey = employeeRequestAttachmentObjectKey(
+        params.organizationId,
+        req.reference,
+        storageKey,
+      );
+
+      const storage = getBlobStorage();
+      await storage.putObject(objectKey, params.responseFile.buffer, params.responseFile.mimeType);
+
+      const att = await tx.employeeRequestAttachment.create({
+        data: {
+          id: attachmentId,
+          requestId: req.id,
+          kind: "response",
+          fileName: params.responseFile.fileName,
+          mimeType: params.responseFile.mimeType,
+          fileSize: params.responseFile.buffer.length,
+          storageKey,
+          uploadedByUserId: params.reviewerUserId,
+        },
+      });
+      responseAttachmentId = att.id;
+    }
+
+    if (params.comment && params.comment.trim()) {
+      await tx.employeeRequestComment.create({
+        data: {
+          requestId: req.id,
+          authorUserId: params.reviewerUserId,
+          body: params.comment.trim(),
+        },
+      });
+    }
+
+    await tx.employeeRequest.update({
+      where: { id: req.id },
+      data: {
+        status: "approved",
+        decidedByUserId: params.reviewerUserId,
+        decidedAt: new Date(),
+      },
+    });
+
+    await tx.employeeRequestEvent.create({
+      data: {
+        requestId: req.id,
+        action: "approved",
+        actorUserId: params.reviewerUserId,
+        fromStatus: req.status,
+        toStatus: "approved",
+        metadata: responseAttachmentId ? JSON.stringify({ responseAttachmentId }) : null,
+      },
+    });
+
+    await syncRequestIndex({
+      organizationId: params.organizationId,
+      sourceType: "service_request",
+      sourceId: req.id,
+      reference: req.reference,
+      membershipId: req.membershipId,
+      category: req.requestType.category as UnifiedRequestCategory,
+      requestTypeLabel: req.requestType.name,
+      commonStatus: "approved",
+      nativeStatus: "approved",
+      assignedToMembershipId: req.assignedToMembershipId || params.reviewerMembershipId,
+      submittedAt: req.createdAt,
+    });
+  });
+
+  notifyEmployeeRequestApproved(
+    {
+      id: req.id,
+      reference: req.reference,
+      organizationId: params.organizationId,
+      membershipId: req.membershipId,
+      requestTypeId: req.requestTypeId,
+      status: "approved",
+      category: req.requestType.category,
+      requestTypeName: req.requestType.name,
+      createdAt: req.createdAt,
+    },
+    { membershipId: params.reviewerMembershipId, name: params.reviewerName },
+    Boolean(responseAttachmentId),
+  );
+
+  await writeAuditLog(prisma, {
+    organizationId: params.organizationId,
+    actorUserId: params.reviewerUserId,
+    action: "service_request.approved",
+    entityType: "employee_request",
+    entityId: req.id,
+    metadata: {
+      reference: req.reference,
+      hasResponseDocument: Boolean(responseAttachmentId),
+    },
+  });
+
+  return { success: true };
+};
+
+export const rejectServiceRequest = async (params: {
+  organizationId: string;
+  requestId: string;
+  reviewerMembershipId: string;
+  reviewerUserId: string;
+  reviewerName: string;
+  reason: string;
+}) => {
+  const req = await prisma.employeeRequest.findFirst({
+    where: { id: params.requestId, organizationId: params.organizationId },
+    include: {
+      requestType: true,
+      decidedBy: { select: { firstName: true, lastName: true } },
+    },
+  });
+
+  if (!req) {
+    const error = new Error("Request not found.");
+    (error as unknown as { status: number }).status = 404;
+    throw error;
+  }
+
+  if (req.membershipId === params.reviewerMembershipId) {
+    const error = new Error("You cannot reject your own request.");
+    (error as unknown as { status: number }).status = 403;
+    throw error;
+  }
+
+  if (req.status === "approved" || req.status === "rejected") {
+    const decider = req.decidedBy
+      ? `${req.decidedBy.firstName} ${req.decidedBy.lastName}`.trim()
+      : "another reviewer";
+    const error = new Error(`This request was already decided by ${decider}.`);
+    (error as unknown as { status: number }).status = 409;
+    throw error;
+  }
+  if (req.status === "withdrawn") {
+    const error = new Error("This request was withdrawn by the employee.");
+    (error as unknown as { status: number }).status = 400;
+    throw error;
+  }
+
+  if (!params.reason || !params.reason.trim()) {
+    const error = new Error("Rejection reason is required.");
+    (error as unknown as { status: number }).status = 400;
+    throw error;
+  }
+
+  const cleanReason = params.reason.trim();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.employeeRequest.update({
+      where: { id: req.id },
+      data: {
+        status: "rejected",
+        decidedByUserId: params.reviewerUserId,
+        decidedAt: new Date(),
+        decisionReason: cleanReason,
+      },
+    });
+
+    await tx.employeeRequestEvent.create({
+      data: {
+        requestId: req.id,
+        action: "rejected",
+        actorUserId: params.reviewerUserId,
+        fromStatus: req.status,
+        toStatus: "rejected",
+        metadata: JSON.stringify({ reason: cleanReason }),
+      },
+    });
+
+    await syncRequestIndex({
+      organizationId: params.organizationId,
+      sourceType: "service_request",
+      sourceId: req.id,
+      reference: req.reference,
+      membershipId: req.membershipId,
+      category: req.requestType.category as UnifiedRequestCategory,
+      requestTypeLabel: req.requestType.name,
+      commonStatus: "rejected",
+      nativeStatus: "rejected",
+      assignedToMembershipId: req.assignedToMembershipId || params.reviewerMembershipId,
+      submittedAt: req.createdAt,
+    });
+  });
+
+  notifyEmployeeRequestRejected(
+    {
+      id: req.id,
+      reference: req.reference,
+      organizationId: params.organizationId,
+      membershipId: req.membershipId,
+      requestTypeId: req.requestTypeId,
+      status: "rejected",
+      category: req.requestType.category,
+      requestTypeName: req.requestType.name,
+      createdAt: req.createdAt,
+    },
+    { membershipId: params.reviewerMembershipId, name: params.reviewerName },
+    cleanReason,
+  );
+
+  await writeAuditLog(prisma, {
+    organizationId: params.organizationId,
+    actorUserId: params.reviewerUserId,
+    action: "service_request.rejected",
+    entityType: "employee_request",
+    entityId: req.id,
+    metadata: {
+      reference: req.reference,
+      reason: cleanReason,
+    },
+  });
+
+  return { success: true };
+};
+
+export const addReviewerServiceRequestComment = async (params: {
+  organizationId: string;
+  requestId: string;
+  reviewerUserId: string;
+  reviewerName: string;
+  reviewerMembershipId: string;
+  body: string;
+  attachments?: Array<{ fileName: string; mimeType: string; buffer: Buffer }>;
+}) => {
+  return addServiceRequestComment({
+    organizationId: params.organizationId,
+    membershipId: params.reviewerMembershipId,
+    userId: params.reviewerUserId,
+    requestId: params.requestId,
+    body: params.body,
+    attachments: params.attachments,
+  });
 };

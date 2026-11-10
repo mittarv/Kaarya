@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
@@ -49,9 +49,22 @@ const CATEGORY_NAMES: Record<string, string> = {
 
 const FY_OPTIONS = ["2025-26", "2024-25", "2023-24", "2022-23"];
 
-export default function OrgMyRequestsPage() {
+export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: string[] }) {
+  const { orgSlug = "" } = useParams();
   const { showSuccess, showError } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const canReviewApprovals =
+    permissions.includes("requests.hr.review") ||
+    permissions.includes("requests.finance.review") ||
+    permissions.includes("people.edit") ||
+    permissions.includes("documents.verify") ||
+    permissions.includes("leave.approve");
+
+  const canManageTypes =
+    permissions.includes("requests.types.manage") ||
+    permissions.includes("people.edit") ||
+    permissions.includes("structure.manage");
 
   // Filters & pagination
   const [statusTab, setStatusTab] = useState<string>("all");
@@ -137,6 +150,15 @@ export default function OrgMyRequestsPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isNewModalOpen) return;
+    api<{ success: true; data: EmployeeRequestTypeCatalogItem[] }>("/api/org/my-requests/catalog")
+      .then((res) => {
+        if (res.data) setCatalog(res.data);
+      })
+      .catch(() => {});
+  }, [isNewModalOpen]);
 
   // Fetch unified requests list
   const fetchRequests = useCallback(async () => {
@@ -480,18 +502,36 @@ export default function OrgMyRequestsPage() {
             Raise and track letters, certificates, finance inquiries, forms, and approvals.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn-primary mr-new-btn"
-          onClick={() => {
-            setDuplicateOpenError(null);
-            setForm16PublishedId(null);
-            setIsNewModalOpen(true);
-          }}
-        >
-          <Plus size={16} aria-hidden />
-          <span>New Request</span>
-        </button>
+        <div className="mr-head-actions">
+          {canReviewApprovals ? (
+            <Link
+              to={`/${orgSlug}/approvals?pane=service-requests`}
+              className="btn-secondary mr-nav-link-btn"
+            >
+              <span>Review Requests</span>
+            </Link>
+          ) : null}
+          {canManageTypes ? (
+            <Link
+              to={`/${orgSlug}/approvals?pane=request-types`}
+              className="btn-secondary mr-nav-link-btn"
+            >
+              <span>Manage Request Types</span>
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            className="btn-primary mr-new-btn"
+            onClick={() => {
+              setDuplicateOpenError(null);
+              setForm16PublishedId(null);
+              setIsNewModalOpen(true);
+            }}
+          >
+            <Plus size={16} aria-hidden />
+            <span>New Request</span>
+          </button>
+        </div>
       </header>
 
       {/* Summary KPI Count Cards */}

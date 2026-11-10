@@ -1032,6 +1032,27 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     action: "edit",
     locked: false,
   },
+  {
+    id: "requests.hr.review",
+    featureId: "approvals",
+    name: "Review HR requests",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "requests.finance.review",
+    featureId: "approvals",
+    name: "Review Finance requests",
+    action: "approve",
+    locked: false,
+  },
+  {
+    id: "requests.types.manage",
+    featureId: "approvals",
+    name: "Manage request types",
+    action: "edit",
+    locked: false,
+  },
 ];
 
 export const LOCKED_MODULE_IDS = ACCESS_MODULES.filter((row) => row.locked).map((row) => row.id);
@@ -1239,7 +1260,17 @@ export const buildNavigation = (
   const granted = new Set([...LOCKED_PERMISSION_IDS, ...permissionIds]);
   const features = catalog.features.filter((feature) => {
     if (feature.id === "approvals") {
-      return granted.has("leave.approve") || granted.has("attendance.approve");
+      return (
+        granted.has("leave.approve") ||
+        granted.has("attendance.approve") ||
+        granted.has("documents.verify") ||
+        granted.has("people.edit") ||
+        granted.has("requests.hr.review") ||
+        granted.has("requests.finance.review") ||
+        granted.has("requests.types.manage") ||
+        granted.has("reimbursement.claims.review") ||
+        granted.has("exit.acknowledge")
+      );
     }
     if (feature.locked) {
       return true;
