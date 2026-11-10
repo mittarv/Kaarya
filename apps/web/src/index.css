@@ -62895,6 +62895,34 @@ html[data-theme="dark"] .oc-drawer-footer {
   margin: 0.25rem 0 0 0;
 }
 
+.mr-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-wrap: wrap;
+}
+
+.mr-nav-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--navy, #0f172a);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: var(--btn-radius, 0.5rem);
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.mr-nav-link-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: var(--navy, #0f172a);
+}
+
 .mr-new-btn {
   display: inline-flex;
   align-items: center;
@@ -64255,6 +64283,13 @@ html[data-theme="dark"] .mr-cat-tag {
   font-size: 0.875rem;
 }
 
+.rtc-filterbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
 .rtc-table-wrap {
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2e8f0);
@@ -64283,9 +64318,10 @@ html[data-theme="dark"] .mr-cat-tag {
   padding: 0.2rem 0.55rem;
   border-radius: 4px;
   font-size: 0.775rem;
-  font-weight: 600;
-  background: #e0e7ff;
-  color: #3730a3;
+  font-weight: 500;
+  background: var(--surface-muted, #f1f5f9);
+  color: var(--text, #334155);
+  border: 1px solid var(--line, #e2e8f0);
 }
 
 .rtc-badges-group {
@@ -64301,15 +64337,16 @@ html[data-theme="dark"] .mr-cat-tag {
   font-size: 0.72rem;
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
-  background: var(--surface-muted, #f1f5f9);
+  background: var(--surface-muted, #f8fafc);
   color: var(--muted, #64748b);
   border: 1px solid var(--line, #e2e8f0);
+  font-weight: 500;
 }
 
 .rtc-badge.is-highlight {
-  background: #fef3c7;
-  color: #92400e;
-  border-color: #fde68a;
+  background: var(--surface, #ffffff);
+  color: var(--navy, #0f172a);
+  border-color: var(--line, #cbd5e1);
   font-weight: 600;
 }
 
@@ -64395,8 +64432,9 @@ html[data-theme="dark"] .sra-self-warning {
 }
 
 html[data-theme="dark"] .rtc-reviewer-tag {
-  background: #1e1b4b;
-  color: #a5b4fc;
+  background: #1e293b;
+  color: #e2e8f0;
+  border-color: #334155;
 }
 
 html[data-theme="dark"] .rtc-badge {
@@ -64406,7 +64444,18 @@ html[data-theme="dark"] .rtc-badge {
 }
 
 html[data-theme="dark"] .rtc-badge.is-highlight {
-  background: #451a03;
-  color: #fde68a;
-  border-color: #78350f;
+  background: #0f172a;
+  color: #f1f5f9;
+  border-color: #475569;
+}
+
+.la-pager-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 32px;
+  color: var(--muted, #64748b);
+  font-size: 13px;
+  user-select: none;
 }

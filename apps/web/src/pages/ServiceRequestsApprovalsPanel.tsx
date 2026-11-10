@@ -3,8 +3,6 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Download,
   Eye,
@@ -20,9 +18,20 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
+import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import LoadingMark from "../ui/LoadingMark";
+import TablePagination from "../ui/TablePagination";
+
+const authHeaders = () => {
+  const token = getToken();
+  const orgId = readSessionItem(SESSION_ORG_KEY);
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (orgId) headers["x-organization-id"] = orgId;
+  return headers;
+};
 
 export type ServiceRequestApprovalItem = {
   id: string;
@@ -151,6 +160,7 @@ export default function ServiceRequestsApprovalsPanel({
   // Data
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<ServiceRequestApprovalItem[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [counts, setCounts] = useState({
     all: 0,
@@ -203,6 +213,7 @@ export default function ServiceRequestsApprovalsPanel({
 
       setItems(res.data.items || []);
       setCounts(res.data.counts || { all: 0, hr_admin: 0, finance: 0, forms: 0, other: 0 });
+      setTotalCount(res.data.pagination?.total || 0);
       setTotalPages(res.data.pagination?.totalPages || 1);
       onCountChange?.(res.data.counts?.all ?? 0);
     } catch (err: unknown) {
@@ -286,10 +297,9 @@ export default function ServiceRequestsApprovalsPanel({
       if (approvalComment.trim()) formData.append("comment", approvalComment.trim());
       if (responseFile) formData.append("file", responseFile);
 
-      const token = getToken();
       const res = await fetch(`/api/org/approvals/service-requests/${selectedRequestId}/approve`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: authHeaders(),
         body: formData,
       });
 
@@ -353,10 +363,9 @@ export default function ServiceRequestsApprovalsPanel({
         formData.append("files", file);
       }
 
-      const token = getToken();
       const res = await fetch(`/api/org/approvals/service-requests/${selectedRequestId}/comments`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: authHeaders(),
         body: formData,
       });
 
@@ -615,32 +624,15 @@ export default function ServiceRequestsApprovalsPanel({
           </table>
 
           {/* Pagination */}
-          <footer className="la-table-foot sra-foot">
-            <span className="sra-page-count">
-              Showing page <strong>{page}</strong> of <strong>{totalPages}</strong>
-            </span>
-            <div className="la-pager">
-              <button
-                type="button"
-                className="la-page-btn"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button type="button" className="la-page-btn is-active">
-                {page}
-              </button>
-              <button
-                type="button"
-                className="la-page-btn"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </footer>
+          <TablePagination
+            page={page}
+            pageSize={limit}
+            totalItems={totalCount}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            itemLabel="requests"
+            className="sra-foot"
+          />
         </div>
       ) : (
         <div className="la-empty-state sra-empty">
