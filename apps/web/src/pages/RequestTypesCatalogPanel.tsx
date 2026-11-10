@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, FileCheck2, Paperclip, Plus, Search, Settings, X } from "lucide-react";
+import { FileCheck2, Paperclip, Plus, Search, Settings, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import LoadingMark from "../ui/LoadingMark";
@@ -31,7 +31,7 @@ const CATEGORY_NAMES: Record<string, string> = {
   other: "Other",
 };
 
-export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => void }) {
+export default function RequestTypesCatalogPanel(_props: { onClose?: () => void } = {}) {
   const { showSuccess, showError } = useAppSnackbar();
 
   const [loading, setLoading] = useState(true);
@@ -217,20 +217,7 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
       {/* Header */}
       <div className="rtc-head">
         <div>
-          <div className="rtc-title-row">
-            {onClose && (
-              <button
-                type="button"
-                className="btn-secondary rtc-back-btn"
-                onClick={onClose}
-                title="Back to approvals"
-              >
-                <ArrowLeft size={16} aria-hidden />
-                <span>Back</span>
-              </button>
-            )}
-            <h2 className="rtc-title">Request Types Catalog</h2>
-          </div>
+          <h2 className="rtc-title">Request Types Catalog</h2>
           <p className="muted rtc-subtitle">
             Configure request types, required fields, and reviewer routing for employee service
             requests.
@@ -244,19 +231,19 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
       </div>
 
       {/* Filter Bar */}
-      <div className="la-filterbar rtc-filterbar">
-        <div className="la-search-wrap">
-          <Search size={15} className="la-search-icon" aria-hidden />
+      <div className="rtc-filterbar">
+        <div className="rtc-search-wrap">
+          <Search size={14} className="rtc-search-icon" aria-hidden />
           <input
             type="search"
-            className="la-search-input"
+            className="rtc-search-input"
             placeholder="Search request types..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
         <select
-          className="la-filter-select"
+          className="rtc-select"
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
         >
@@ -267,7 +254,7 @@ export default function RequestTypesCatalogPanel({ onClose }: { onClose?: () => 
           <option value="other">Other</option>
         </select>
         <select
-          className="la-filter-select"
+          className="rtc-select"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
