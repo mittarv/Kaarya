@@ -62646,16 +62646,19 @@ html[data-theme="dark"] .att-choice-card.is-selected {
 
 /* Side Drawer (.oc-drawer) */
 .oc-drawer {
-  width: 24rem;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 25rem;
   max-width: 90vw;
-  flex: 0 0 auto;
   background: var(--surface, #ffffff);
   border-left: 1px solid var(--line, #e2e8f0);
-  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.1);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.12);
   display: flex;
   flex-direction: column;
-  z-index: 30;
-  animation: ocSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 40;
+  animation: ocSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes ocSlideIn {

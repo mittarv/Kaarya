@@ -256,13 +256,27 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
         if (el && canvasRef.current) {
           const rect = el.getBoundingClientRect();
           const canvasRect = canvasRef.current.getBoundingClientRect();
-          const targetX = canvasRect.width / 2 - (rect.left + rect.width / 2 - pan.x);
-          const targetY = canvasRect.height / 3 - (rect.top + rect.height / 2 - pan.y);
-          setPan({ x: targetX, y: targetY });
+          // Drawer is overlay on right (~400px)
+          const drawerWidth = 400;
+          const availableWidth =
+            canvasRect.width > 768 ? canvasRect.width - drawerWidth : canvasRect.width;
+          const targetCenterX = canvasRect.left + availableWidth / 2;
+          const targetCenterY = canvasRect.top + canvasRect.height / 3;
+
+          const currentCenterX = rect.left + rect.width / 2;
+          const currentCenterY = rect.top + rect.height / 2;
+
+          const deltaX = targetCenterX - currentCenterX;
+          const deltaY = targetCenterY - currentCenterY;
+
+          setPan((prev) => ({
+            x: Math.round(prev.x + deltaX),
+            y: Math.round(prev.y + deltaY),
+          }));
         }
       }, 100);
     },
-    [nodesMap, pan.x, pan.y],
+    [nodesMap],
   );
 
   // My Position action
@@ -325,6 +339,13 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
   const onMouseUp = () => {
     setIsPanning(false);
   };
+
+  useEffect(() => {
+    if (!isPanning) return;
+    const onGlobalMouseUp = () => setIsPanning(false);
+    window.addEventListener("mouseup", onGlobalMouseUp);
+    return () => window.removeEventListener("mouseup", onGlobalMouseUp);
+  }, [isPanning]);
 
   const onWheel = (e: WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -686,7 +707,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
               style={{
                 transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 transformOrigin: "center top",
-                transition: isPanning ? "none" : "transform 0.15s ease-out",
+                transition: isPanning ? "none" : "transform 0.28s cubic-bezier(0.16, 1, 0.3, 1)",
               }}
               className="oc-canvas-surface"
             >
@@ -1179,7 +1200,10 @@ function TreeBranchNode({
       {/* Node Card */}
       <div
         id={`node-${node.membershipId}`}
-        onClick={() => onSelectNode(node.membershipId)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectNode(node.membershipId);
+        }}
         className={`oc-card${isSelected ? " is-selected" : ""}${
           isHighlighted ? " is-highlighted" : ""
         }${isFaded ? " is-faded" : ""}`}
