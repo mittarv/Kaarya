@@ -151,9 +151,29 @@ export function IconDepartments(props: IconProps) {
 
 export function IconUam(props: IconProps) {
   return (
-    <svg {...base} {...props}>
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-      <path d="m9 12 2 2 4-4" />
+    <svg
+      width="12"
+      height="13"
+      viewBox="0 0 12 13"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M9.601 1.30978C8.4971 0.760562 7.14634 0.4375 5.68748 0.4375C4.22864 0.4375 2.87788 0.760562 1.77401 1.30978C1.23269 1.57912 0.962028 1.71379 0.699767 2.13721C0.4375 2.56063 0.4375 2.97061 0.4375 3.79058V5.82581C0.4375 9.14113 3.0872 10.9844 4.62179 11.7739C5.04972 11.9941 5.26369 12.1042 5.68748 12.1042C6.11127 12.1042 6.32524 11.9941 6.75323 11.7739C8.2878 10.9844 10.9375 9.14113 10.9375 5.82581V3.79058C10.9375 2.97062 10.9375 2.56064 10.6752 2.13721C10.4129 1.71378 10.1423 1.57912 9.601 1.30978Z"
+        strokeWidth="0.875"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="#4255CB"
+      />
+      <path
+        d="M5.68617 5.6888C6.33052 5.6888 6.85284 5.16649 6.85284 4.52214C6.85284 3.8778 6.33052 3.35547 5.68617 3.35547C5.04188 3.35547 4.51953 3.8778 4.51953 4.52214C4.51953 5.16649 5.04188 5.6888 5.68617 5.6888ZM5.68617 5.6888V7.14714M5.68617 7.14714V8.02214C5.68617 8.34431 5.94739 8.60547 6.26951 8.60547H6.85284M5.68617 7.14714H6.56117"
+        strokeWidth="0.875"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="#4255CB"
+      />
     </svg>
   );
 }
@@ -433,6 +453,16 @@ export function IconCircle(props: IconProps) {
   return (
     <svg {...base} {...props}>
       <circle cx="12" cy="12" r="9" />
+    </svg>
+  );
+}
+
+export function IconMenu(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <line x1="3" y1="18" x2="21" y2="18" />
     </svg>
   );
 }
