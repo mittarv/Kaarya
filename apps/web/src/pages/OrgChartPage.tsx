@@ -26,6 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
+import { orgSlugFromUser, readUser } from "../lib/auth";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
@@ -95,7 +96,7 @@ interface Props {
 export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }: Props) {
   const navigate = useNavigate();
   const { orgSlug: paramOrgSlug } = useParams<{ orgSlug?: string }>();
-  const orgSlug = propOrgSlug || paramOrgSlug || "";
+  const orgSlug = propOrgSlug || paramOrgSlug || orgSlugFromUser(readUser()) || "";
   const { showError } = useAppSnackbar();
 
   const [data, setData] = useState<OrgChartData | null>(null);
@@ -145,7 +146,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
       // Default expand state: expand manager chain of logged-in user or top 2 levels
       const nodes = chartData.nodes;
-      const { nodesMap } = buildTreeMaps(nodes);
+      const { nodesMap, childrenMap, rootNodes } = buildTreeMaps(nodes);
       const toKeepExpanded = new Set<string>();
 
       if (chartData.currentUser?.membershipId) {
@@ -158,10 +159,18 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
       // Automatically collapse nodes deeper than level 2 if not in user's direct chain
       const initialCollapsed = new Set<string>();
-      for (const node of nodes) {
-        if (!toKeepExpanded.has(node.membershipId) && node.directReportsCount > 0) {
+      const collapseDeepNodes = (node: OrgChartNode, level: number) => {
+        const children = childrenMap.get(node.membershipId) ?? [];
+        if (level >= 2 && children.length > 0 && !toKeepExpanded.has(node.membershipId)) {
           initialCollapsed.add(node.membershipId);
         }
+        for (const child of children) {
+          collapseDeepNodes(child, level + 1);
+        }
+      };
+
+      for (const root of rootNodes) {
+        collapseDeepNodes(root, 0);
       }
       setCollapsedIds(initialCollapsed);
     } catch (err: unknown) {
@@ -635,7 +644,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                 </span>
                 <button
                   type="button"
-                  onClick={() => navigate(orgSlug ? `/${orgSlug}/people` : "/people")}
+                  onClick={() => navigate(orgSlug ? `/${orgSlug}/people` : "/login")}
                   className="oc-admin-chip-action"
                 >
                   View
@@ -1133,11 +1142,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                     gap: "0.5rem",
                   }}
                   onClick={() =>
-                    navigate(
-                      orgSlug
-                        ? `/${orgSlug}/people/${selectedNode.membershipId}`
-                        : `/people/${selectedNode.membershipId}`,
-                    )
+                    navigate(orgSlug ? `/${orgSlug}/people/${selectedNode.membershipId}` : "/login")
                   }
                 >
                   <span>View Full Profile</span>
