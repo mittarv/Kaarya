@@ -437,6 +437,22 @@ organizationRouter.post(
     }
 
     const assigned = created.assignedAdmin!;
+    try {
+      await sendMail(
+        assigned.email,
+        "adminAssigned",
+        {
+          orgName: name,
+          inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+          firstName: assigned.firstName || "there",
+          appUrl: `${env.appUrl}/${created.organization.slug}`,
+        },
+        { organizationId: created.organization.id },
+      );
+    } catch (error) {
+      console.error("[mail] admin assignment notice failed", error);
+    }
+
     res.status(201).json({
       success: true,
       message: `Entity created. ${assigned.firstName} ${assigned.lastName} (${assigned.email}) now administers this entity.`,
@@ -947,6 +963,21 @@ organizationRouter.patch(
             description: "Added an additional organization administrator",
           });
         });
+        try {
+          await sendMail(
+            assignedUser.email,
+            "adminAssigned",
+            {
+              orgName: existing.name,
+              inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+              firstName: assignedUser.firstName || "there",
+              appUrl: `${env.appUrl}/${existing.slug}`,
+            },
+            { organizationId: existing.id },
+          );
+        } catch (error) {
+          console.error("[mail] admin assignment notice failed", error);
+        }
         res.json({
           success: true,
           message: `${assignedUser.firstName} ${assignedUser.lastName} was added as an administrator for ${existing.name}.`,
@@ -987,6 +1018,33 @@ organizationRouter.patch(
           },
           { timeout: 30000 },
         );
+
+        try {
+          for (const organizationId of targetIds) {
+            const org =
+              targetIds.length === 1 && organizationId === existing.id
+                ? existing
+                : await prisma.organization.findUnique({
+                    where: { id: organizationId },
+                    select: { name: true, slug: true },
+                  });
+            if (org) {
+              await sendMail(
+                assignedUser.email,
+                "adminAssigned",
+                {
+                  orgName: org.name,
+                  inviterName: `${req.user!.firstName} ${req.user!.lastName}`.trim(),
+                  firstName: assignedUser.firstName || "there",
+                  appUrl: `${env.appUrl}/${org.slug}`,
+                },
+                { organizationId },
+              );
+            }
+          }
+        } catch (error) {
+          console.error("[mail] admin assignment notice failed", error);
+        }
       }
 
       const scope = applyToAll ? "all entities" : existing.name;

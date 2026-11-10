@@ -131,6 +131,14 @@ export const mailTemplates = {
       ui.button(vars.inviteUrl, "Accept invitation") +
       ui.note("This link expires in 7 days."),
   }),
+  adminAssigned: (vars: MailVars, ui: MailUi): MailContent => ({
+    subject: `You have been added as an administrator of ${vars.orgName}`,
+    title: `Hi ${vars.firstName}`,
+    body:
+      ui.p(
+        `${vars.inviterName} added you as an entity administrator for ${ui.strong(vars.orgName)} on Kaarya. You can now access and manage this entity using your Kaarya account.`,
+      ) + ui.button(vars.appUrl, "Open Kaarya"),
+  }),
   profileChangePending: (vars: MailVars, ui: MailUi): MailContent => ({
     subject: `Profile change waiting for approval · ${vars.orgName}`,
     title: "Profile change to review",

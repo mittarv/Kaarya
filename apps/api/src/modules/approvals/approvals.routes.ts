@@ -19,7 +19,8 @@ import * as compOffService from "../leave/comp-off.service.js";
 import * as leaveService from "../leave/leave.service.js";
 import { serializeCompOffRequest } from "../leave/serialize-comp-off.js";
 import { serializeLeaveRequest } from "../leave/serialize-leave.js";
-import { selfProfileSnapshot } from "../organization/workspace.routes.js";
+import { buildReviewSectionProfile, sanitizeReviewPayload } from "../employees/serialize-member.js";
+import { seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 
 const router = Router();
 router.use(
@@ -140,7 +141,10 @@ router.get(
               take: 100,
             });
             const memberships = await prisma.membership.findMany({
-              where: { id: { in: rows.map((row) => row.membershipId) } },
+              where: {
+                id: { in: rows.map((row) => row.membershipId) },
+                organizationId: req.organizationId!,
+              },
               select: {
                 id: true,
                 employeeNumber: true,
@@ -152,6 +156,13 @@ router.get(
                 profile: true,
               },
             });
+            const canRevealSensitive =
+              (req.permissions || []).includes("people.reveal_sensitive") ||
+              seesSensitiveValuesPlain({
+                viewerUserId: req.user?.id,
+                membershipRole: req.membershipRole,
+                platformEntityAccess: req.platformEntityAccessActive,
+              });
             const byId = new Map(memberships.map((row) => [row.id, row]));
             return rows.map((row) => {
               const member = byId.get(row.membershipId);
@@ -159,13 +170,19 @@ router.get(
                 ? `${member.user.firstName} ${member.user.lastName}`.trim() || member.user.email
                 : "Employee";
               const currentProfile = member
-                ? selfProfileSnapshot({
-                    firstName: member.user.firstName,
-                    lastName: member.user.lastName,
-                    phone: member.user.phone,
-                    profile: member.profile,
-                  })
+                ? buildReviewSectionProfile(
+                    {
+                      user: member.user,
+                      profile: member.profile as Record<string, unknown> | null,
+                    },
+                    row.section,
+                    canRevealSensitive,
+                  )
                 : null;
+              const payload = sanitizeReviewPayload(
+                row.payload as Record<string, unknown>,
+                canRevealSensitive,
+              );
               return {
                 id: row.id,
                 membershipId: row.membershipId,
@@ -174,7 +191,7 @@ router.get(
                 departmentName: member?.department?.name ?? null,
                 designationName: member?.designation?.name ?? null,
                 section: row.section,
-                payload: row.payload,
+                payload,
                 currentProfile,
                 status: row.status,
                 name,

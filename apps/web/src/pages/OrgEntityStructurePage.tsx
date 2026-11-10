@@ -148,12 +148,15 @@ export default function OrgEntityStructurePage({
   // Compute visible tabs based purely on permissions
   const visibleTabs = useMemo(() => {
     return ALL_ENTITY_TABS.filter((tab) => {
-      if (tab.key === "costCenters" || tab.key === "revenueCenters") {
-        return false;
+      if (tab.key === "costCenters") {
+        return canManageCostCenters || canViewStructure;
+      }
+      if (tab.key === "revenueCenters") {
+        return canManageRevenueCenters || canViewStructure;
       }
       return canViewStructure;
     });
-  }, [canViewStructure]);
+  }, [canViewStructure, canManageCostCenters, canManageRevenueCenters]);
 
   // Navigation State
   const [activeTab, setActiveTab] = useState<EntityTabKey>(
@@ -2417,7 +2420,28 @@ export default function OrgEntityStructurePage({
                                 </td>
                                 <td className="is-muted-cell">{row.code || "—"}</td>
                                 <td className="is-muted-cell">
-                                  {(row.raw.owner as any)?.name || "—"}
+                                  {(row.raw.owner as any)?.name ? (
+                                    <span>
+                                      {(row.raw.owner as any).name}
+                                      {(row.raw.owner as any).inactive ? (
+                                        <span
+                                          style={{
+                                            marginLeft: "0.4rem",
+                                            fontSize: "0.725rem",
+                                            color: "#b91c1c",
+                                            backgroundColor: "#fee2e2",
+                                            padding: "0.1rem 0.4rem",
+                                            borderRadius: "0.25rem",
+                                            fontWeight: 500,
+                                          }}
+                                        >
+                                          Owner inactive
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  ) : (
+                                    "—"
+                                  )}
                                 </td>
                                 <td className="entity-employees-cell">
                                   {formatEmployeeCount(row.employeesCount)}
@@ -2446,7 +2470,28 @@ export default function OrgEntityStructurePage({
                                 </td>
                                 <td className="is-muted-cell">{row.code || "—"}</td>
                                 <td className="is-muted-cell">
-                                  {(row.raw.owner as any)?.name || "—"}
+                                  {(row.raw.owner as any)?.name ? (
+                                    <span>
+                                      {(row.raw.owner as any).name}
+                                      {(row.raw.owner as any).inactive ? (
+                                        <span
+                                          style={{
+                                            marginLeft: "0.4rem",
+                                            fontSize: "0.725rem",
+                                            color: "#b91c1c",
+                                            backgroundColor: "#fee2e2",
+                                            padding: "0.1rem 0.4rem",
+                                            borderRadius: "0.25rem",
+                                            fontWeight: 500,
+                                          }}
+                                        >
+                                          Owner inactive
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  ) : (
+                                    "—"
+                                  )}
                                 </td>
                                 <td className="entity-employees-cell">
                                   {formatEmployeeCount(row.employeesCount)}
