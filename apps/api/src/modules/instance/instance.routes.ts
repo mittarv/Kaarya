@@ -331,6 +331,7 @@ instanceRouter.get(
         username: config?.username ?? "",
         fromEmail: config?.fromEmail ?? "",
         fromName: config?.fromName ?? "Kaarya",
+        password: config?.password ?? "",
         passwordSet: Boolean(config?.password),
         storedInDatabase: Boolean(stored),
       },
