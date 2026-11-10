@@ -1213,3 +1213,113 @@ export type ExitNoticePolicy = {
   defaultNoticeDays: number;
   rules: ExitNoticePolicyRule[];
 };
+
+export type EmployeeRequestTypeCatalogItem = {
+  id: string;
+  name: string;
+  category: "hr_admin" | "finance" | "forms" | "other";
+  description?: string | null;
+  reviewerPermission: "hr" | "finance";
+  attachmentRequired: boolean;
+  needsAddressedTo: boolean;
+  needsRequiredBy: boolean;
+  needsFinancialYear: boolean;
+  responseDocumentRequired: boolean;
+  allowMultipleOpen: boolean;
+  status: "active" | "inactive";
+};
+
+export type UnifiedMyRequestItem = {
+  id: string;
+  sourceType:
+    | "service_request"
+    | "leave"
+    | "comp_off"
+    | "regularization"
+    | "document"
+    | "profile_change"
+    | "reimbursement"
+    | "resignation"
+    | "form16";
+  sourceId: string;
+  reference: string;
+  category: string;
+  categoryLabel: string;
+  requestTypeLabel: string;
+  commonStatus: "pending" | "under_review" | "approved" | "rejected" | "withdrawn";
+  nativeStatus: string;
+  displayStatus: string;
+  submittedAt: string;
+  updatedAt: string;
+  assignedTo?: string | null;
+  details?: string | null;
+  decisionReason?: string | null;
+  canWithdraw: boolean;
+  canReupload?: boolean;
+  hasResponseDocument: boolean;
+  link?: string;
+  attachmentsCount?: number;
+  commentsCount?: number;
+};
+
+export type EmployeeRequestDetail = {
+  id: string;
+  organizationId: string;
+  reference: string;
+  membershipId: string;
+  requestTypeId: string;
+  details: string;
+  addressedTo?: string | null;
+  requiredBy?: string | null;
+  financialYear?: string | null;
+  status: "pending" | "under_review" | "approved" | "rejected" | "withdrawn";
+  assignedToMembershipId?: string | null;
+  decidedByUserId?: string | null;
+  decidedAt?: string | null;
+  decisionReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  requestType: EmployeeRequestTypeCatalogItem;
+  assignedTo?: {
+    id: string;
+    user: { firstName: string; lastName: string; email: string; avatarUrl?: string | null };
+  } | null;
+  decidedBy?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+  } | null;
+  attachments: Array<{
+    id: string;
+    kind: "submission" | "comment" | "response";
+    fileName: string;
+    mimeType: string;
+    fileSize: number;
+    createdAt: string;
+    uploadedBy: { id: string; firstName: string; lastName: string };
+  }>;
+  comments: Array<{
+    id: string;
+    authorUserId: string;
+    body: string;
+    createdAt: string;
+    author: { id: string; firstName: string; lastName: string; avatarUrl?: string | null };
+    attachments?: Array<{
+      id: string;
+      fileName: string;
+      mimeType: string;
+      fileSize: number;
+    }>;
+  }>;
+  events: Array<{
+    id: string;
+    action: string;
+    actorUserId: string;
+    fromStatus?: string | null;
+    toStatus?: string | null;
+    metadata?: string | null;
+    createdAt: string;
+    actor: { id: string; firstName: string; lastName: string };
+  }>;
+};

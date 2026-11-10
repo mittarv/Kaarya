@@ -76,6 +76,7 @@ type NavLinkItem = {
   name: string;
   to: string;
   end?: boolean;
+  badge?: number | string;
 };
 
 type NavGroupItem = {
@@ -143,12 +144,19 @@ const iconFor = (id: string): LucideIcon => ICON_BY_ID[id] ?? LayoutDashboard;
 const allows = (permissions: string[], ...ids: string[]) =>
   ids.some((id) => permissions.includes(id));
 
-const link = (id: string, name: string, to: string, end?: boolean): NavLinkItem => ({
+const link = (
+  id: string,
+  name: string,
+  to: string,
+  end?: boolean,
+  badge?: number | string,
+): NavLinkItem => ({
   kind: "link",
   id,
   name,
   to,
   end,
+  badge,
 });
 
 const group = (
@@ -172,6 +180,9 @@ const buildSidebar = (
 ): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
   const mySpace: NavItem[] = [link("dashboard", "Dashboard", path(), true)];
+  if (isEmployed) {
+    mySpace.push(link("my_requests", "My Requests", path("my-requests")));
+  }
 
   const attendanceOn = modules ? isModuleEnabled(modules, "attendance") : true;
   const leaveOn = modules ? isModuleEnabled(modules, "leave") : true;
@@ -253,8 +264,6 @@ const buildSidebar = (
   if (isEmployed && rewardsOn && canParticipateInRewards(permissions)) {
     mySpace.push(link("rewards", "Rewards & Recognition", path("rewards")));
   }
-
-  // My Requests stays routable for saved links while its navigation item is hidden.
 
   const management: NavItem[] = [];
   if (allows(permissions, "dashboard.view")) {
@@ -520,6 +529,9 @@ export default function OrgShell({
       >
         <Icon size={16} strokeWidth={2.15} aria-hidden />
         <span>{item.name}</span>
+        {item.badge !== undefined && item.badge !== null && item.badge !== 0 ? (
+          <span className="workspace-nav-badge">{item.badge}</span>
+        ) : null}
       </NavLink>
     );
   };

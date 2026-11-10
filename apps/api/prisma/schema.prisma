@@ -228,6 +228,10 @@ model User {
   appNotifications                AppNotification[]
   employeeImportBatches           EmployeeImportBatch[]               @relation("UploadedImportBatches")
   attendanceImportBatches         AttendanceImportBatch[]             @relation("UploadedAttendanceImportBatches")
+  employeeRequestDecisions        EmployeeRequest[]                   @relation("EmployeeRequestDecider")
+  employeeRequestComments         EmployeeRequestComment[]            @relation("EmployeeRequestCommentAuthor")
+  employeeRequestAttachments      EmployeeRequestAttachment[]         @relation("EmployeeRequestAttachmentUploader")
+  employeeRequestEvents           EmployeeRequestEvent[]              @relation("EmployeeRequestEventActor")
 
   @@map("hrms_ce_users")
 }
@@ -361,6 +365,9 @@ model Organization {
   taxDocuments                       TaxDocument[]
   taxDocumentUploadBatches           TaxDocumentUploadBatch[]
   taxDocumentRequests                TaxDocumentRequest[]
+  employeeRequestTypes               EmployeeRequestType[]
+  employeeRequests                   EmployeeRequest[]
+  requestIndexes                     RequestIndex[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -484,6 +491,9 @@ model Membership {
   taxDocuments                  TaxDocument[]
   taxDocumentUploadFiles        TaxDocumentUploadFile[]
   taxDocumentRequests           TaxDocumentRequest[]
+  employeeRequests              EmployeeRequest[]                   @relation("EmployeeRequestRequester")
+  assignedEmployeeRequests      EmployeeRequest[]                   @relation("EmployeeRequestAssignee")
+  requestIndexes                RequestIndex[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -2866,4 +2876,154 @@ model TaxDocumentRequest {
   @@unique([membershipId, financialYear], map: "hrms_ce_tax_doc_requests_member_fy_key")
   @@index([organizationId, financialYear, status], map: "hrms_ce_tax_doc_requests_org_fy_status_idx")
   @@map("hrms_ce_tax_document_requests")
+}
+
+/// HR / Finance / Forms / Other request types configured per organization.
+model EmployeeRequestType {
+  id                       String   @id @default(uuid(7)) @db.Char(36)
+  organizationId           String
+  name                     String   @db.VarChar(128)
+  /// hr_admin | finance | forms | other
+  category                 String   @db.VarChar(32)
+  description              String?  @db.Text
+  /// hr | finance
+  reviewerPermission       String   @default("hr") @db.VarChar(32)
+  attachmentRequired       Boolean  @default(false)
+  needsAddressedTo         Boolean  @default(false)
+  needsRequiredBy          Boolean  @default(false)
+  needsFinancialYear       Boolean  @default(false)
+  responseDocumentRequired Boolean  @default(false)
+  allowMultipleOpen        Boolean  @default(true)
+  /// active | inactive
+  status                   String   @default("active") @db.VarChar(16)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requests     EmployeeRequest[]
+
+  @@index([organizationId, category, status], map: "hrms_ce_emp_req_type_org_cat_status_idx")
+  @@map("hrms_ce_employee_request_types")
+}
+
+/// Service requests raised by employees (letters, certificates, queries, forms).
+model EmployeeRequest {
+  id                     String    @id @default(uuid(7)) @db.Char(36)
+  organizationId         String
+  reference              String    @db.VarChar(32)
+  membershipId           String
+  requestTypeId          String    @db.Char(36)
+  details                String    @db.Text
+  addressedTo            String?   @db.VarChar(255)
+  requiredBy             DateTime? @db.Date
+  financialYear          String?   @db.VarChar(16)
+  /// pending | under_review | approved | rejected | withdrawn
+  status                 String    @default("pending") @db.VarChar(32)
+  assignedToMembershipId String?
+  decidedByUserId        String?
+  decidedAt              DateTime?
+  decisionReason         String?   @db.Text
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  organization Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership                  @relation("EmployeeRequestRequester", fields: [membershipId], references: [id], onDelete: Cascade)
+  requestType  EmployeeRequestType         @relation(fields: [requestTypeId], references: [id], onDelete: Restrict)
+  assignedTo   Membership?                 @relation("EmployeeRequestAssignee", fields: [assignedToMembershipId], references: [id], onDelete: SetNull)
+  decidedBy    User?                       @relation("EmployeeRequestDecider", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+  comments     EmployeeRequestComment[]
+  attachments  EmployeeRequestAttachment[]
+  events       EmployeeRequestEvent[]
+
+  @@unique([organizationId, reference], map: "hrms_ce_emp_req_org_ref_key")
+  @@index([organizationId, status], map: "hrms_ce_emp_req_org_status_idx")
+  @@index([membershipId, status], map: "hrms_ce_emp_req_member_status_idx")
+  @@index([requestTypeId], map: "hrms_ce_emp_req_type_idx")
+  @@map("hrms_ce_employee_requests")
+}
+
+/// Comments on an employee request exchanged between employee and reviewers.
+model EmployeeRequestComment {
+  id           String   @id @default(uuid(7)) @db.Char(36)
+  requestId    String   @db.Char(36)
+  authorUserId String
+  body         String   @db.Text
+  createdAt    DateTime @default(now())
+
+  request     EmployeeRequest             @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author      User                        @relation("EmployeeRequestCommentAuthor", fields: [authorUserId], references: [id], onDelete: Cascade)
+  attachments EmployeeRequestAttachment[]
+
+  @@index([requestId, createdAt], map: "hrms_ce_emp_req_comment_req_created_idx")
+  @@map("hrms_ce_employee_request_comments")
+}
+
+/// Attachments uploaded during submission, in a comment, or as a response document.
+model EmployeeRequestAttachment {
+  id               String   @id @default(uuid(7)) @db.Char(36)
+  requestId        String   @db.Char(36)
+  commentId        String?  @db.Char(36)
+  /// submission | comment | response
+  kind             String   @default("submission") @db.VarChar(32)
+  fileName         String   @db.VarChar(255)
+  mimeType         String   @db.VarChar(128)
+  fileSize         Int
+  storageKey       String   @db.VarChar(512)
+  uploadedByUserId String
+  createdAt        DateTime @default(now())
+
+  request    EmployeeRequest         @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  comment    EmployeeRequestComment? @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  uploadedBy User                    @relation("EmployeeRequestAttachmentUploader", fields: [uploadedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, kind], map: "hrms_ce_emp_req_att_req_kind_idx")
+  @@index([commentId], map: "hrms_ce_emp_req_att_comment_idx")
+  @@map("hrms_ce_employee_request_attachments")
+}
+
+/// Audit event trail for status changes and actions on an employee request.
+model EmployeeRequestEvent {
+  id          String   @id @default(uuid(7)) @db.Char(36)
+  requestId   String   @db.Char(36)
+  /// submitted | review_started | assigned | commented | approved | rejected | withdrawn
+  action      String   @db.VarChar(64)
+  actorUserId String
+  fromStatus  String?  @db.VarChar(32)
+  toStatus    String?  @db.VarChar(32)
+  metadata    String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  request EmployeeRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  actor   User            @relation("EmployeeRequestEventActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt], map: "hrms_ce_emp_req_event_req_created_idx")
+  @@map("hrms_ce_employee_request_events")
+}
+
+/// Unified index entry connecting all request types for fast cross-feature queries and counts.
+model RequestIndex {
+  id                     String   @id @default(uuid(7)) @db.Char(36)
+  organizationId         String
+  /// service_request | leave | comp_off | regularization | document | profile_change | reimbursement | resignation | form16
+  sourceType             String   @db.VarChar(32)
+  sourceId               String   @db.VarChar(64)
+  reference              String   @db.VarChar(64)
+  membershipId           String
+  /// hr_admin | finance | forms | document_review | leave | comp_off | regularization | reimbursement | profile_change | resignation | other
+  category               String   @db.VarChar(32)
+  requestTypeLabel       String   @db.VarChar(128)
+  /// pending | under_review | approved | rejected | withdrawn
+  commonStatus           String   @db.VarChar(32)
+  nativeStatus           String   @db.VarChar(64)
+  assignedToMembershipId String?
+  submittedAt            DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceType, sourceId], map: "hrms_ce_req_idx_source_key")
+  @@index([organizationId, membershipId, commonStatus], map: "hrms_ce_req_idx_org_member_status_idx")
+  @@index([organizationId, commonStatus], map: "hrms_ce_req_idx_org_status_idx")
+  @@map("hrms_ce_request_indexes")
 }
