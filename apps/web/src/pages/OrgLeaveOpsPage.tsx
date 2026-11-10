@@ -35,6 +35,8 @@ import type {
 import Button from "../ui/Button";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import CompOffTeamPanel from "./CompOffTeamPanel";
+import ServiceRequestsApprovalsPanel from "./ServiceRequestsApprovalsPanel";
+import RequestTypesCatalogPanel from "./RequestTypesCatalogPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import EmployeeDocumentModal from "../ui/EmployeeDocumentModal";
 import FormModal from "../ui/FormModal";
@@ -589,8 +591,29 @@ export default function OrgLeaveOpsPage({
   const canApproveAttendance = attendanceEnabled && permissions.includes("attendance.approve");
   const canReviewDocuments = employeesEnabled && permissions.includes("documents.verify");
   const canReviewProfileChanges = employeesEnabled && permissions.includes("people.edit");
+  const canReviewHrRequests =
+    permissions.includes("requests.hr.review") ||
+    permissions.includes("people.edit") ||
+    permissions.includes("documents.verify") ||
+    permissions.includes("leave.approve");
+  const canReviewFinanceRequests =
+    permissions.includes("requests.finance.review") ||
+    permissions.includes("payroll.view") ||
+    permissions.includes("payroll.edit") ||
+    permissions.includes("reimbursement.claims.review") ||
+    permissions.includes("reimbursement.claims.finance_approve");
+  const canReviewServiceRequests = canReviewHrRequests || canReviewFinanceRequests;
+  const canManageRequestTypes =
+    permissions.includes("requests.types.manage") ||
+    permissions.includes("people.edit") ||
+    permissions.includes("structure.manage");
   const canApprove = canApproveLeave || canApproveAttendance;
-  const canOpenApprovalQueue = canApprove || canReviewDocuments || canReviewProfileChanges;
+  const canOpenApprovalQueue =
+    canApprove ||
+    canReviewDocuments ||
+    canReviewProfileChanges ||
+    canReviewServiceRequests ||
+    canManageRequestTypes;
   const showApprovals = mode === "approvals" || mode === "inbox";
   const showLeave = mode === "leave" || mode === "request";
   const showRequests = mode === "leave" || mode === "requests";
@@ -630,10 +653,6 @@ export default function OrgLeaveOpsPage({
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
   const [teamRequests, setTeamRequests] = useState<LeaveRequest[]>([]);
-  // Attendance regularization is not in use yet; restore the permission-based default to re-enable it.
-  // const [approvalPane, setApprovalPane] = useState<"leave" | "regularization">(
-  //   permissions.includes("leave.approve") ? "leave" : "regularization",
-  // );
   const canReviewExit = permissions.includes("exit.view");
   const [voluntaryExits, setVoluntaryExits] = useState<
     Array<{
@@ -644,12 +663,23 @@ export default function OrgLeaveOpsPage({
     }>
   >([]);
   const [approvalPane, setApprovalPane] = useState<
-    "leave" | "regularization" | "comp-off" | "exit" | "documents" | "profile-changes"
+    | "leave"
+    | "regularization"
+    | "comp-off"
+    | "exit"
+    | "documents"
+    | "profile-changes"
+    | "service-requests"
+    | "request-types"
   >(() => {
     const pane = searchParams.get("pane");
+    if (pane === "service-requests" && canReviewServiceRequests) return "service-requests";
+    if (pane === "request-types" && canManageRequestTypes) return "request-types";
     if (pane === "documents" && canReviewDocuments) return "documents";
     if (pane === "comp-off" && canApproveLeave) return "comp-off";
     if (pane === "profile-changes" && canReviewProfileChanges) return "profile-changes";
+    if (pane === "regularization" && canApproveAttendance) return "regularization";
+    if (canReviewServiceRequests) return "service-requests";
     if (canApproveLeave) return "leave";
     if (canApproveAttendance) return "regularization";
     if (canReviewDocuments) return "documents";
@@ -658,6 +688,7 @@ export default function OrgLeaveOpsPage({
     return "leave";
   });
   const [pendingCompOffCount, setPendingCompOffCount] = useState(0);
+  const [pendingServiceRequestsCount, setPendingServiceRequestsCount] = useState(0);
   const [pendingDocuments, setPendingDocuments] = useState<PendingDocumentVerification[]>([]);
   const [documentQuery, setDocumentQuery] = useState("");
   const [viewingDocument, setViewingDocument] = useState<PendingDocumentVerification | null>(null);
@@ -776,6 +807,8 @@ export default function OrgLeaveOpsPage({
                 compOff?: CompOffRequest[];
                 documents?: PendingDocumentVerification[];
                 profileChanges?: PendingProfileChangeRequest[];
+                serviceRequests?: unknown[];
+                serviceRequestsCount?: number;
               };
             }>("/api/org/approvals/pending")
           : Promise.resolve({
@@ -786,6 +819,8 @@ export default function OrgLeaveOpsPage({
                 compOff: [] as CompOffRequest[],
                 documents: [] as PendingDocumentVerification[],
                 profileChanges: [] as PendingProfileChangeRequest[],
+                serviceRequests: [] as unknown[],
+                serviceRequestsCount: 0,
               },
             }),
         canAdjust || canApprove
@@ -813,6 +848,11 @@ export default function OrgLeaveOpsPage({
     setPendingCompOffCount(pendingCombined.data.compOff?.length ?? 0);
     setPendingDocuments(pendingCombined.data.documents ?? []);
     setPendingProfileChanges(pendingCombined.data.profileChanges ?? []);
+    setPendingServiceRequestsCount(
+      pendingCombined.data.serviceRequestsCount ??
+        pendingCombined.data.serviceRequests?.length ??
+        0,
+    );
     if (optionsBody.data) setDirectory(optionsBody.data);
     setTeamRequests(teamBody.data);
   }, [
@@ -820,6 +860,8 @@ export default function OrgLeaveOpsPage({
     canApproveLeave,
     canOpenApprovalQueue,
     canReviewProfileChanges,
+    canReviewServiceRequests,
+    canManageRequestTypes,
     canAdjust,
     canViewTeam,
     historyFilters,
@@ -1551,6 +1593,20 @@ export default function OrgLeaveOpsPage({
       {showApprovals && canOpenApprovalQueue ? (
         <section className="la-panel">
           <div className="people-tabs-row" role="tablist" aria-label="Approval type">
+            {canReviewServiceRequests ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={approvalPane === "service-requests"}
+                className={`people-tab-pill${approvalPane === "service-requests" ? " is-active" : ""}`}
+                onClick={() => {
+                  setApprovalPane("service-requests");
+                  setApprovalPage(1);
+                }}
+              >
+                Service Requests ({pendingServiceRequestsCount})
+              </button>
+            ) : null}
             {canApproveLeave ? (
               <button
                 type="button"
@@ -1563,6 +1619,20 @@ export default function OrgLeaveOpsPage({
                 }}
               >
                 Leave Requests({allLeaveList.length})
+              </button>
+            ) : null}
+            {canApproveAttendance ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={approvalPane === "regularization"}
+                className={`people-tab-pill${approvalPane === "regularization" ? " is-active" : ""}`}
+                onClick={() => {
+                  setApprovalPane("regularization");
+                  setApprovalPage(1);
+                }}
+              >
+                Attendance Regularization ({pendingRegs.length})
               </button>
             ) : null}
             {canReviewExit ? (
@@ -1615,22 +1685,20 @@ export default function OrgLeaveOpsPage({
                 Profile Changes({pendingProfileChanges.length})
               </button>
             ) : null}
-            {/* Attendance regularization is not in use yet.
-            {canApproveAttendance ? (
+            {canManageRequestTypes ? (
               <button
                 type="button"
                 role="tab"
-                aria-selected={approvalPane === "regularization"}
-                className={`people-tab-pill${approvalPane === "regularization" ? " is-active" : ""}`}
+                aria-selected={approvalPane === "request-types"}
+                className={`people-tab-pill${approvalPane === "request-types" ? " is-active" : ""}`}
                 onClick={() => {
-                  setApprovalPane("regularization");
+                  setApprovalPane("request-types");
                   setApprovalPage(1);
                 }}
               >
-                Attendance Regularization({pendingRegs.length})
+                Request Types Catalog
               </button>
             ) : null}
-            */}
           </div>
 
           {approvalPane === "exit" ? (
@@ -1706,6 +1774,14 @@ export default function OrgLeaveOpsPage({
                 setProfileChangeRejectReason("");
               }}
             />
+          ) : approvalPane === "service-requests" ? (
+            <ServiceRequestsApprovalsPanel
+              canManageCatalog={canManageRequestTypes}
+              onOpenCatalog={() => setApprovalPane("request-types")}
+              onCountChange={setPendingServiceRequestsCount}
+            />
+          ) : approvalPane === "request-types" ? (
+            <RequestTypesCatalogPanel onClose={() => setApprovalPane("service-requests")} />
           ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
             <>
               <div className="la-empty-state">
