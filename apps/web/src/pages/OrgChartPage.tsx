@@ -25,7 +25,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
@@ -92,8 +92,10 @@ interface Props {
   orgSlug?: string;
 }
 
-export default function OrgChartPage({ permissions = [] }: Props) {
+export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }: Props) {
   const navigate = useNavigate();
+  const { orgSlug: paramOrgSlug } = useParams<{ orgSlug?: string }>();
+  const orgSlug = propOrgSlug || paramOrgSlug || "";
   const { showError } = useAppSnackbar();
 
   const [data, setData] = useState<OrgChartData | null>(null);
@@ -612,7 +614,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                 </span>
                 <button
                   type="button"
-                  onClick={() => navigate("/app/people?view=directory")}
+                  onClick={() => navigate(orgSlug ? `/${orgSlug}/people` : "/people")}
                   className="oc-admin-chip-action"
                 >
                   View
@@ -1109,7 +1111,13 @@ export default function OrgChartPage({ permissions = [] }: Props) {
                     justifyContent: "center",
                     gap: "0.5rem",
                   }}
-                  onClick={() => navigate(`/app/people/${selectedNode.membershipId}`)}
+                  onClick={() =>
+                    navigate(
+                      orgSlug
+                        ? `/${orgSlug}/people/${selectedNode.membershipId}`
+                        : `/people/${selectedNode.membershipId}`,
+                    )
+                  }
                 >
                   <span>View Full Profile</span>
                   <ExternalLink size={14} />

@@ -4,6 +4,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
   useParams,
   useSearchParams,
 } from "react-router-dom";
@@ -257,6 +258,7 @@ export default function App() {
                 </OrgSlugGuard>
               }
             />
+            <Route path="/app/*" element={<LegacyAppRedirect />} />
             <Route
               path="/:orgSlug/*"
               element={
@@ -273,6 +275,18 @@ export default function App() {
       </AppSnackbarProvider>
     </AppErrorBoundary>
   );
+}
+
+function LegacyAppRedirect() {
+  const user = readUser();
+  const slug = user ? orgSlugFromUser(user) : null;
+  const location = useLocation();
+  const rest = location.pathname.replace(/^\/app\/?/, "");
+  if (!slug) {
+    return <Navigate to="/login" replace />;
+  }
+  const destination = rest ? `/${slug}/${rest}` : `/${slug}/overview`;
+  return <Navigate to={`${destination}${location.search}${location.hash}`} replace />;
 }
 
 function LegacyOnboardRedirect() {
