@@ -6,14 +6,15 @@ export interface OrgChartNodeLike {
   employmentType: string | null;
 }
 
-export function buildTreeMaps<T extends OrgChartNodeLike>(nodes: T[]) {
+export function buildTreeMaps<T extends OrgChartNodeLike>(nodes: T[] = []) {
+  const safeNodes = Array.isArray(nodes) ? nodes : [];
   const nodesMap = new Map<string, T>();
-  for (const node of nodes) {
+  for (const node of safeNodes) {
     nodesMap.set(node.membershipId, node);
   }
 
   const childrenMap = new Map<string, T[]>();
-  for (const node of nodes) {
+  for (const node of safeNodes) {
     if (node.reportsToMembershipId && nodesMap.has(node.reportsToMembershipId)) {
       const list = childrenMap.get(node.reportsToMembershipId) ?? [];
       list.push(node);
@@ -21,7 +22,7 @@ export function buildTreeMaps<T extends OrgChartNodeLike>(nodes: T[]) {
     }
   }
 
-  const rootNodes = nodes.filter(
+  const rootNodes = safeNodes.filter(
     (node) => !node.reportsToMembershipId || !nodesMap.has(node.reportsToMembershipId),
   );
 
@@ -29,10 +30,11 @@ export function buildTreeMaps<T extends OrgChartNodeLike>(nodes: T[]) {
 }
 
 export function filterTreeNodes<T extends OrgChartNodeLike>(
-  nodes: T[],
+  nodes: T[] = [],
   nodesMap: Map<string, T>,
   filters: { dept?: string; location?: string; type?: string },
 ) {
+  const safeNodes = Array.isArray(nodes) ? nodes : [];
   const { dept = "all", location = "all", type = "all" } = filters;
   const hasActiveFilters = dept !== "all" || location !== "all" || type !== "all";
 
@@ -47,7 +49,7 @@ export function filterTreeNodes<T extends OrgChartNodeLike>(
   const matching = new Set<string>();
   const pathToMatch = new Set<string>();
 
-  for (const node of nodes) {
+  for (const node of safeNodes) {
     const matchDept = dept === "all" || node.departmentId === dept;
     const matchLoc = location === "all" || node.workLocation === location;
     const matchType = type === "all" || node.employmentType === type;

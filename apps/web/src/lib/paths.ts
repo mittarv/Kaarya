@@ -1,5 +1,6 @@
 /** Reserved first path segments — never valid organization slugs. */
 export const RESERVED_ORG_SLUGS = new Set([
+  "app",
   "god",
   "god-mode",
   "superadmin",
