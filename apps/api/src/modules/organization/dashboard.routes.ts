@@ -119,7 +119,13 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   const canApproveLeave = has(granted, "leave.approve");
   const canApproveAttendance = has(granted, "attendance.approve");
   const canReviewDocuments = has(granted, "documents.verify");
-  const canApprovals = canApproveLeave || canApproveAttendance || canReviewDocuments;
+  const canReviewServiceRequests =
+    has(granted, "requests.hr.review") ||
+    has(granted, "requests.finance.review") ||
+    has(granted, "people.edit") ||
+    has(granted, "requests.types.manage");
+  const canApprovals =
+    canApproveLeave || canApproveAttendance || canReviewDocuments || canReviewServiceRequests;
 
   let employedWhere: Prisma.MembershipWhereInput = {
     organizationId,
@@ -180,6 +186,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     pendingRegs,
     pendingCompOff,
     pendingDocuments,
+    pendingServiceRequests,
   ] = await Promise.all([
     canUsers
       ? prisma.membership.groupBy({
@@ -266,9 +273,18 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           }),
         })
       : Promise.resolve(0),
+    canReviewServiceRequests
+      ? prisma.employeeRequest.count({
+          where: {
+            organizationId,
+            status: { in: ["pending", "under_review"] },
+          },
+        })
+      : Promise.resolve(0),
   ]);
 
-  const pendingApprovalsCount = pendingLeaves + pendingRegs + pendingCompOff + pendingDocuments;
+  const pendingApprovalsCount =
+    pendingLeaves + pendingRegs + pendingCompOff + pendingDocuments + pendingServiceRequests;
 
   let active = 0;
   let onLeave = 0;
