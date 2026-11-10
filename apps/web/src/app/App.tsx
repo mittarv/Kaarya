@@ -52,6 +52,10 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: bool
     return { failed: true };
   }
 
+  override componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error("AppErrorBoundary caught error:", error, errorInfo);
+  }
+
   override render() {
     if (this.state.failed) {
       return (
