@@ -782,7 +782,10 @@ identityRouter.post("/google", async (req, res) => {
 
   res.json({
     success: true,
-    data: await signInPayload(user),
+    data: {
+      ...(await signInPayload(user)),
+      organizationId: org.id,
+    },
   });
 });
 

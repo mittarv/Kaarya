@@ -16,6 +16,17 @@ export const parseStatusFilter = (raw: unknown): "active" | "inactive" | "all" =
 
 export const toDateOnly = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 
+export const isValidIsoDateString = (isoDate: string): boolean => {
+  if (typeof isoDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    return false;
+  }
+  const date = toDateOnly(isoDate);
+  if (Number.isNaN(date.getTime())) {
+    return false;
+  }
+  return date.toISOString().slice(0, 10) === isoDate;
+};
+
 export const isoDateFromDb = (value: Date | null | undefined) =>
   value ? value.toISOString().slice(0, 10) : null;
 
