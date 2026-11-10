@@ -267,11 +267,37 @@ export const DEFAULT_REQUEST_TYPES = [
  * Ensures default request types are seeded for the organization.
  */
 export const seedDefaultRequestTypes = async (organizationId: string) => {
-  const count = await prisma.employeeRequestType.count({ where: { organizationId } });
-  if (count > 0) return;
+  const existing = await prisma.employeeRequestType.findMany({
+    where: { organizationId },
+    select: { id: true, name: true, _count: { select: { requests: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+
+  // Prune any duplicate request types by name, keeping the one with requests or created first
+  const seenNames = new Map<string, string>();
+  const duplicateIdsToDelete: string[] = [];
+  for (const row of existing) {
+    const key = row.name.toLowerCase().trim();
+    if (seenNames.has(key)) {
+      if (row._count.requests === 0) {
+        duplicateIdsToDelete.push(row.id);
+      }
+    } else {
+      seenNames.set(key, row.id);
+    }
+  }
+
+  if (duplicateIdsToDelete.length > 0) {
+    await prisma.employeeRequestType.deleteMany({
+      where: { id: { in: duplicateIdsToDelete } },
+    });
+  }
+
+  const toCreate = DEFAULT_REQUEST_TYPES.filter((t) => !seenNames.has(t.name.toLowerCase().trim()));
+  if (toCreate.length === 0) return;
 
   await prisma.employeeRequestType.createMany({
-    data: DEFAULT_REQUEST_TYPES.map((t) => ({
+    data: toCreate.map((t) => ({
       organizationId,
       name: t.name,
       category: t.category,
@@ -1634,7 +1660,16 @@ export const listAllRequestTypes = async (organizationId: string) => {
     orderBy: [{ category: "asc" }, { name: "asc" }],
   });
 
-  return rows.map((r) => ({
+  // Guarantee uniqueness by name in case of legacy duplicates
+  const seen = new Set<string>();
+  const uniqueRows = rows.filter((r) => {
+    const key = r.name.toLowerCase().trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return uniqueRows.map((r) => ({
     id: r.id,
     name: r.name,
     category: r.category as ServiceRequestCategory,

@@ -77,6 +77,7 @@ const mocks = vi.hoisted(() => {
         }),
       ),
       delete: vi.fn().mockResolvedValue({ id: "type-1" }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
     employeeRequest: {
       count: vi.fn().mockResolvedValue(0),
@@ -241,7 +242,7 @@ describe("employee-requests.service", () => {
 
   describe("seedDefaultRequestTypes and getActiveRequestTypes", () => {
     it("seeds default request types if none exist", async () => {
-      mocks.mockPrisma.employeeRequestType.count.mockResolvedValueOnce(0);
+      mocks.mockPrisma.employeeRequestType.findMany.mockResolvedValueOnce([]);
       await seedDefaultRequestTypes("org-empty");
       expect(mocks.mockPrisma.employeeRequestType.createMany).toHaveBeenCalledTimes(1);
     });
