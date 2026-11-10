@@ -134,20 +134,24 @@ export default function OrgChartPage({ permissions = [] }: Props) {
     setLoading(true);
     setError(null);
     try {
-      const res = await api<OrgChartData>("/knowledge/org-chart");
-      setData(res);
+      const res = await api<{ success: true; data: OrgChartData }>("/api/org/org-chart");
+      const chartData = res?.data;
+      if (!chartData || !Array.isArray(chartData.nodes)) {
+        throw new Error("Invalid organizational chart response format");
+      }
+      setData(chartData);
 
       // Default expand state: expand manager chain of logged-in user or top 2 levels
-      const nodes = res.nodes;
+      const nodes = chartData.nodes;
       const { nodesMap } = buildTreeMaps(nodes);
       const toKeepExpanded = new Set<string>();
 
-      if (res.currentUser.membershipId) {
-        const path = expandPathToNode(res.currentUser.membershipId, nodesMap);
+      if (chartData.currentUser?.membershipId) {
+        const path = expandPathToNode(chartData.currentUser.membershipId, nodesMap);
         for (const id of path) {
           toKeepExpanded.add(id);
         }
-        toKeepExpanded.add(res.currentUser.membershipId);
+        toKeepExpanded.add(chartData.currentUser.membershipId);
       }
 
       // Automatically collapse nodes deeper than level 2 if not in user's direct chain
@@ -173,14 +177,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
   // Build tree data structures
   const { rootNodes, childrenMap, nodesMap } = useMemo(() => {
-    if (!data) {
-      return {
-        rootNodes: [] as OrgChartNode[],
-        childrenMap: new Map<string, OrgChartNode[]>(),
-        nodesMap: new Map<string, OrgChartNode>(),
-      };
-    }
-    return buildTreeMaps(data.nodes);
+    return buildTreeMaps(data?.nodes ?? []);
   }, [data]);
 
   // Filter calculation
@@ -190,7 +187,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
     selectedTypeFilter !== "all";
 
   const { matchingNodeIds, pathToMatchIds } = useMemo(() => {
-    if (!data || !hasActiveFilters) {
+    if (!data?.nodes || !hasActiveFilters) {
       return { matchingNodeIds: new Set<string>(), pathToMatchIds: new Set<string>() };
     }
     return filterTreeNodes(data.nodes, nodesMap, {
@@ -209,7 +206,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
   // Unique filter options
   const filterOptions = useMemo(() => {
-    if (!data) return { locations: [], types: [] };
+    if (!data?.nodes) return { locations: [], types: [] };
     const locations = Array.from(
       new Set(data.nodes.map((n) => n.workLocation).filter(Boolean) as string[]),
     ).sort();
@@ -221,7 +218,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
 
   // Search results
   const searchResults = useMemo(() => {
-    if (!data || !searchQuery.trim()) return [];
+    if (!data?.nodes || !searchQuery.trim()) return [];
     const q = searchQuery.toLowerCase().trim();
     return data.nodes
       .filter((n) => {
@@ -291,7 +288,7 @@ export default function OrgChartPage({ permissions = [] }: Props) {
   }, []);
 
   const handleCollapseAll = useCallback(() => {
-    if (!data) return;
+    if (!data?.nodes) return;
     const allParentIds = new Set<string>();
     for (const node of data.nodes) {
       if (node.directReportsCount > 0) {
