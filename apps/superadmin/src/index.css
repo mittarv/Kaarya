@@ -13564,3 +13564,480 @@ body.is-instance-admin .instance-admin-main.figma-main,
     grid-template-columns: repeat(2, 1fr) !important;
   }
 }
+
+
+/* =====================================================================
+   EMAILS & NOTIFICATIONS PAGE (Pixel-perfect Figma Redesign)
+   ===================================================================== */
+
+.email-page-container {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.email-page-header {
+  margin-bottom: 20px;
+}
+
+.email-page-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 4px 0;
+  letter-spacing: -0.02em;
+}
+
+.email-page-subtitle {
+  font-size: 13.5px;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.email-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  border-bottom: 1px solid #e2e8f0;
+  margin: 20px 0 24px 0;
+}
+
+.email-tab-button {
+  background: transparent;
+  border: none;
+  padding: 6px 0 14px 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #64748b;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.15s ease;
+}
+
+.email-tab-button:hover {
+  color: #0f172a;
+}
+
+.email-tab-button.is-active {
+  color: #4361ee;
+  font-weight: 600;
+}
+
+.email-tab-button.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background-color: #4361ee;
+  border-radius: 2px;
+}
+
+.email-settings-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 28px 32px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  box-sizing: border-box;
+}
+
+.email-card-head {
+  margin-bottom: 22px;
+}
+
+.email-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 4px 0;
+}
+
+.email-card-subtitle {
+  font-size: 13px;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.email-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.email-form-row {
+  display: flex;
+  gap: 20px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.email-form-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.email-form-col.email-full-width {
+  width: 100%;
+}
+
+.email-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  margin-bottom: 6px;
+  display: block;
+}
+
+.email-star {
+  color: #ef4444;
+  margin-left: 2px;
+  font-weight: 700;
+}
+
+.email-input-field {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.email-input-field:focus {
+  border-color: #4361ee;
+  box-shadow: 0 0 0 2px rgba(67, 97, 238, 0.15);
+}
+
+.email-select-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.email-select-field {
+  width: 100%;
+  height: 42px;
+  padding: 0 32px 0 14px;
+  appearance: none;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: #0f172a;
+  background: #ffffff;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.email-select-field:focus {
+  border-color: #4361ee;
+  box-shadow: 0 0 0 2px rgba(67, 97, 238, 0.15);
+}
+
+.email-select-chevron {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+  color: #64748b;
+}
+
+.email-password-input-group {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+}
+
+.email-password-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.email-password-field {
+  padding-right: 38px;
+}
+
+.email-eye-btn {
+  position: absolute;
+  right: 12px;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.email-replace-button {
+  height: 42px;
+  padding: 0 20px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0f172a;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.email-replace-button:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.email-hint-text {
+  font-size: 12px;
+  color: #64748b;
+  margin: 6px 0 0 0;
+  line-height: 1.4;
+}
+
+.email-card-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.email-footer-left-group {
+  display: flex;
+  align-items: center;
+}
+
+.email-send-test-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0f172a;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.email-send-test-button:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.email-footer-v-divider {
+  width: 1px;
+  height: 20px;
+  background: #cbd5e1;
+  margin: 0 16px;
+  display: inline-block;
+}
+
+.email-unsaved-text {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.email-footer-right-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.email-discard-button {
+  height: 38px;
+  padding: 0 20px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.email-discard-button:hover {
+  background: #f8fafc;
+}
+
+.email-discard-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.email-save-button {
+  height: 38px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #cbd5e1;
+  color: #94a3b8;
+  cursor: not-allowed;
+  transition: background 0.15s ease;
+}
+
+.email-save-button.is-active {
+  background: #4361ee;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.email-save-button.is-active:hover {
+  background: #3451db;
+}
+
+/* Tab 2: Notifications List */
+.email-templates-header-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #f1f5f9;
+  padding: 11px 20px;
+  border-radius: 10px;
+  margin: 20px 0 4px 0;
+}
+
+.email-strip-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.email-templates-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.email-template-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.email-template-item-row:last-child {
+  border-bottom: none;
+}
+
+.email-template-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  padding-right: 16px;
+}
+
+.email-template-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.email-template-desc {
+  font-size: 12.5px;
+  color: #64748b;
+  margin: 3px 0 0 0;
+  line-height: 1.35;
+}
+
+.email-template-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-shrink: 0;
+}
+
+.email-edit-template-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #0f172a;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.email-edit-template-button:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+/* Figma iOS Toggle Switch */
+.figma-ios-toggle {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.figma-ios-toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.figma-ios-toggle-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: #cbd5e1;
+  transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 24px;
+}
+
+.figma-ios-toggle-slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.figma-ios-toggle input:checked + .figma-ios-toggle-slider {
+  background-color: #4361ee;
+}
+
+.figma-ios-toggle input:checked + .figma-ios-toggle-slider:before {
+  transform: translateX(20px);
+}
