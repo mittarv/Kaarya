@@ -5,12 +5,16 @@ import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { employeeRequestAttachmentObjectKey } from "../../lib/storage/document-keys.js";
+import { permissionsForMember } from "../../lib/job-role-access.js";
 import {
   canReviewServiceRequest,
+  hasDesignatedReviewer,
   memberCanReviewServiceRequest,
   reviewableRequestsWhere,
+  reviewPermissionFor,
   type ServiceRequestReviewer,
 } from "./request-review-access.js";
+import { reindexRequestSources } from "./request-index.js";
 import {
   notifyEmployeeRequestAssigned,
   notifyEmployeeRequestComment,
@@ -50,6 +54,9 @@ export type UnifiedRequestItem = {
     | "resignation"
     | "form16";
   sourceId: string;
+  membershipId: string;
+  /** Service requests only. */
+  assignedToMembershipId?: string | null;
   reference: string;
   category: UnifiedRequestCategory;
   categoryLabel: string;
@@ -365,52 +372,28 @@ export const getNextReferenceNumber = async (organizationId: string): Promise<st
 /**
  * Upserts a row into RequestIndex for unified lookups.
  */
-export const syncRequestIndex = async (data: {
-  organizationId: string;
-  sourceType: string;
-  sourceId: string;
-  reference: string;
-  membershipId: string;
-  category: string;
-  requestTypeLabel: string;
-  commonStatus: string;
-  nativeStatus: string;
-  assignedToMembershipId?: string | null;
-  submittedAt?: Date;
-}) => {
-  try {
-    await prisma.requestIndex.upsert({
-      where: {
-        sourceType_sourceId: {
-          sourceType: data.sourceType,
-          sourceId: data.sourceId,
-        },
-      },
-      create: {
-        organizationId: data.organizationId,
-        sourceType: data.sourceType,
-        sourceId: data.sourceId,
-        reference: data.reference,
-        membershipId: data.membershipId,
-        category: data.category,
-        requestTypeLabel: data.requestTypeLabel,
-        commonStatus: data.commonStatus,
-        nativeStatus: data.nativeStatus,
-        assignedToMembershipId: data.assignedToMembershipId,
-        submittedAt: data.submittedAt || new Date(),
-      },
-      update: {
-        reference: data.reference,
-        category: data.category,
-        requestTypeLabel: data.requestTypeLabel,
-        commonStatus: data.commonStatus,
-        nativeStatus: data.nativeStatus,
-        assignedToMembershipId: data.assignedToMembershipId,
-      },
-    });
-  } catch {
-    // Non-blocking sync
-  }
+export const syncRequestIndex = async (
+  data: {
+    organizationId: string;
+    sourceType: string;
+    sourceId: string;
+    reference?: string;
+    membershipId?: string;
+    category?: string;
+    requestTypeLabel?: string;
+    commonStatus?: string;
+    nativeStatus?: string;
+    assignedToMembershipId?: string | null;
+    submittedAt?: Date;
+  },
+  db?: Prisma.TransactionClient,
+) => {
+  await reindexRequestSources(
+    data.organizationId,
+    data.sourceType as UnifiedSourceType,
+    [data.sourceId],
+    db,
+  );
 };
 
 export type CreateServiceRequestInput = {
@@ -632,18 +615,7 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
       },
     });
 
-    await syncRequestIndex({
-      organizationId: input.organizationId,
-      sourceType: "service_request",
-      sourceId: created.id,
-      reference: created.reference,
-      membershipId: input.membershipId,
-      category: requestType.category,
-      requestTypeLabel: requestType.name,
-      commonStatus: "pending",
-      nativeStatus: "pending",
-      submittedAt: created.createdAt,
-    });
+    await reindexRequestSources(input.organizationId, "service_request", [created.id]);
 
     const user = await prisma.user.findUnique({
       where: { id: input.userId },
@@ -697,6 +669,88 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
 /**
  * Fetches all requests across all modules for the employee and produces a unified list.
  */
+/** My Requests sources whose notifications count as "new updates" for the employee. */
+const UPDATE_ENTITY_TYPES = {
+  service_request: "employee_request",
+  profile_change: "profile_change_request",
+  document: "employee_document",
+} as const;
+
+type UpdateSource = keyof typeof UPDATE_ENTITY_TYPES;
+
+export const isUpdateSource = (value: string): value is UpdateSource =>
+  Object.prototype.hasOwnProperty.call(UPDATE_ENTITY_TYPES, value);
+
+/**
+ * The employee's own requests with unread notifications. Reviewers also receive request
+ * notifications about other people, so each entity is checked against its owner.
+ */
+export const listMyRequestUpdates = async (organizationId: string, membershipId: string) => {
+  const unread = await prisma.notification.findMany({
+    where: {
+      organizationId,
+      recipientMembershipId: membershipId,
+      readAt: null,
+      entityType: { in: Object.values(UPDATE_ENTITY_TYPES) },
+      entityId: { not: null },
+    },
+    select: { entityType: true, entityId: true },
+    distinct: ["entityType", "entityId"],
+  });
+  const idsFor = (entityType: string) =>
+    unread.filter((row) => row.entityType === entityType).map((row) => row.entityId!);
+
+  const [requests, profileChanges, documents] = await Promise.all([
+    prisma.employeeRequest.findMany({
+      where: {
+        organizationId,
+        membershipId,
+        id: { in: idsFor(UPDATE_ENTITY_TYPES.service_request) },
+      },
+      select: { id: true },
+    }),
+    prisma.profileChangeRequest.findMany({
+      where: {
+        organizationId,
+        membershipId,
+        id: { in: idsFor(UPDATE_ENTITY_TYPES.profile_change) },
+      },
+      select: { id: true },
+    }),
+    prisma.employeeDocument.findMany({
+      where: { organizationId, membershipId, id: { in: idsFor(UPDATE_ENTITY_TYPES.document) } },
+      select: { id: true },
+    }),
+  ]);
+
+  const items = [
+    ...requests.map((row) => ({ sourceType: "service_request" as const, sourceId: row.id })),
+    ...profileChanges.map((row) => ({ sourceType: "profile_change" as const, sourceId: row.id })),
+    ...documents.map((row) => ({ sourceType: "document" as const, sourceId: row.id })),
+  ];
+  return { count: items.length, items };
+};
+
+/** Marks the employee's notifications about one of their requests as read. */
+export const markMyRequestSeen = async (
+  organizationId: string,
+  membershipId: string,
+  sourceType: UpdateSource,
+  sourceId: string,
+) => {
+  const result = await prisma.notification.updateMany({
+    where: {
+      organizationId,
+      recipientMembershipId: membershipId,
+      entityType: UPDATE_ENTITY_TYPES[sourceType],
+      entityId: sourceId,
+      readAt: null,
+    },
+    data: { readAt: new Date() },
+  });
+  return { marked: result.count };
+};
+
 const COMMON_STATUS_LABEL: Record<CommonRequestStatus, string> = {
   pending: "Pending",
   under_review: "Under review",
@@ -714,105 +768,141 @@ export const withCommonStatus = (common: CommonRequestStatus, display: string) =
   return `${label} · ${display}`;
 };
 
-export const getUnifiedMyRequests = async (params: {
+type UnifiedSourceType = UnifiedRequestItem["sourceType"];
+
+export type CollectRequestsFilter = {
   organizationId: string;
-  membershipId: string;
-  status?: string;
-  category?: string;
-  search?: string;
-  from?: string;
-  to?: string;
-  page?: number;
-  limit?: number;
-}) => {
-  const { organizationId, membershipId } = params;
+  /** One employee's requests (My Requests); omit for organization-wide reads. */
+  membershipId?: string;
+  /** Only these records, per source; sources not listed are skipped. */
+  sourceIds?: Partial<Record<UnifiedSourceType, string[]>>;
+  /** Only records created on or after this date. */
+  since?: Date;
+  /** Read inside an open transaction so uncommitted changes are seen. */
+  db?: Prisma.TransactionClient;
+};
+
+/**
+ * Every request an employee can see in My Requests, mapped to the common shape. Also the
+ * single source of truth for the request index, so both always agree on statuses.
+ */
+export const collectUnifiedRequests = async (
+  filter: CollectRequestsFilter,
+): Promise<UnifiedRequestItem[]> => {
+  const { organizationId } = filter;
+  const db = filter.db ?? prisma;
+  const skip = (type: UnifiedSourceType) =>
+    filter.sourceIds !== undefined && !filter.sourceIds[type]?.length;
+  const scoped = (type: UnifiedSourceType) => ({
+    ...(filter.membershipId ? { membershipId: filter.membershipId } : {}),
+    ...(filter.sourceIds ? { id: { in: filter.sourceIds[type] ?? [] } } : {}),
+    ...(filter.since ? { createdAt: { gte: filter.since } } : {}),
+  });
 
   // 1. Service requests
-  const serviceRequests = await prisma.employeeRequest.findMany({
-    where: { organizationId, membershipId },
-    include: {
-      requestType: true,
-      assignedTo: {
-        select: {
-          id: true,
-          user: { select: { firstName: true, lastName: true } },
+  const serviceRequests = skip("service_request")
+    ? []
+    : await db.employeeRequest.findMany({
+        where: { organizationId, ...scoped("service_request") },
+        include: {
+          requestType: true,
+          assignedTo: {
+            select: {
+              id: true,
+              user: { select: { firstName: true, lastName: true } },
+            },
+          },
+          attachments: { select: { id: true, kind: true } },
+          _count: { select: { comments: true, attachments: true } },
         },
-      },
-      attachments: { select: { id: true, kind: true } },
-      _count: { select: { comments: true, attachments: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+        orderBy: { createdAt: "desc" },
+      });
 
   // 2. Leave requests
-  const leaves = await prisma.leaveRequest.findMany({
-    where: { organizationId, membershipId },
-    include: {
-      leaveType: { select: { name: true } },
-      approvedBy: {
-        select: {
-          user: { select: { firstName: true, lastName: true } },
+  const leaves = skip("leave")
+    ? []
+    : await db.leaveRequest.findMany({
+        where: { organizationId, ...scoped("leave") },
+        include: {
+          leaveType: { select: { name: true } },
+          approvedBy: {
+            select: {
+              user: { select: { firstName: true, lastName: true } },
+            },
+          },
         },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+        orderBy: { createdAt: "desc" },
+      });
 
   // 3. Comp-off requests
-  const compOffs = await prisma.compOffRequest.findMany({
-    where: { organizationId, membershipId },
-    include: {
-      reviewedBy: {
-        select: {
-          user: { select: { firstName: true, lastName: true } },
+  const compOffs = skip("comp_off")
+    ? []
+    : await db.compOffRequest.findMany({
+        where: { organizationId, ...scoped("comp_off") },
+        include: {
+          reviewedBy: {
+            select: {
+              user: { select: { firstName: true, lastName: true } },
+            },
+          },
         },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+        orderBy: { createdAt: "desc" },
+      });
 
   // 4. Regularization requests
-  const regularizations = await prisma.attendanceRegularizationRequest.findMany({
-    where: { organizationId, membershipId },
-    include: {
-      approvedBy: {
-        select: {
-          user: { select: { firstName: true, lastName: true } },
+  const regularizations = skip("regularization")
+    ? []
+    : await db.attendanceRegularizationRequest.findMany({
+        where: { organizationId, ...scoped("regularization") },
+        include: {
+          approvedBy: {
+            select: {
+              user: { select: { firstName: true, lastName: true } },
+            },
+          },
         },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+        orderBy: { createdAt: "desc" },
+      });
 
   // 5. Employee Documents
-  const documents = await prisma.employeeDocument.findMany({
-    where: { organizationId, membershipId },
-    orderBy: { createdAt: "desc" },
-  });
+  const documents = skip("document")
+    ? []
+    : await db.employeeDocument.findMany({
+        where: { organizationId, ...scoped("document") },
+        orderBy: { createdAt: "desc" },
+      });
 
   // 6. Profile Change requests
-  const profileChanges = await prisma.profileChangeRequest.findMany({
-    where: { organizationId, membershipId },
-    orderBy: { createdAt: "desc" },
-  });
+  const profileChanges = skip("profile_change")
+    ? []
+    : await db.profileChangeRequest.findMany({
+        where: { organizationId, ...scoped("profile_change") },
+        orderBy: { createdAt: "desc" },
+      });
 
   // 7. Reimbursement claims
-  const reimbursements = await prisma.reimbursementClaim.findMany({
-    where: { entityId: organizationId, membershipId },
-    orderBy: { createdAt: "desc" },
-  });
+  const reimbursements = skip("reimbursement")
+    ? []
+    : await db.reimbursementClaim.findMany({
+        where: { entityId: organizationId, ...scoped("reimbursement") },
+        orderBy: { createdAt: "desc" },
+      });
 
   // 8. Resignation / Exit case
-  const exitCases = await prisma.exitCase.findMany({
-    where: { organizationId, membershipId },
-    orderBy: { createdAt: "desc" },
-  });
+  const exitCases = skip("resignation")
+    ? []
+    : await db.exitCase.findMany({
+        where: { organizationId, ...scoped("resignation") },
+        orderBy: { createdAt: "desc" },
+      });
 
   // 9. Tax Document (Form 16) requests
-  const taxDocRequests = await prisma.taxDocumentRequest.findMany({
-    where: { organizationId, membershipId },
-    orderBy: { createdAt: "desc" },
-  });
+  const taxDocRequests = skip("form16")
+    ? []
+    : await db.taxDocumentRequest.findMany({
+        where: { organizationId, ...scoped("form16") },
+        orderBy: { createdAt: "desc" },
+      });
 
   const allItems: UnifiedRequestItem[] = [];
 
@@ -823,6 +913,8 @@ export const getUnifiedMyRequests = async (params: {
       id: sr.id,
       sourceType: "service_request",
       sourceId: sr.id,
+      membershipId: sr.membershipId,
+      assignedToMembershipId: sr.assignedToMembershipId,
       reference: sr.reference,
       category: sr.requestType.category as ServiceRequestCategory,
       categoryLabel: CATEGORY_LABELS[sr.requestType.category as UnifiedRequestCategory] || "Other",
@@ -859,6 +951,7 @@ export const getUnifiedMyRequests = async (params: {
       id: `leave_${lv.id}`,
       sourceType: "leave",
       sourceId: lv.id,
+      membershipId: lv.membershipId,
       reference: `LV-${lv.id.slice(0, 8).toUpperCase()}`,
       category: "leave",
       categoryLabel: CATEGORY_LABELS.leave,
@@ -894,6 +987,7 @@ export const getUnifiedMyRequests = async (params: {
       id: `comp_off_${co.id}`,
       sourceType: "comp_off",
       sourceId: co.id,
+      membershipId: co.membershipId,
       reference: `CO-${co.id.slice(0, 8).toUpperCase()}`,
       category: "comp_off",
       categoryLabel: CATEGORY_LABELS.comp_off,
@@ -929,6 +1023,7 @@ export const getUnifiedMyRequests = async (params: {
       id: `reg_${reg.id}`,
       sourceType: "regularization",
       sourceId: reg.id,
+      membershipId: reg.membershipId,
       reference: `REG-${reg.id.slice(0, 8).toUpperCase()}`,
       category: "regularization",
       categoryLabel: CATEGORY_LABELS.regularization,
@@ -962,6 +1057,7 @@ export const getUnifiedMyRequests = async (params: {
       id: `doc_${doc.id}`,
       sourceType: "document",
       sourceId: doc.id,
+      membershipId: doc.membershipId,
       reference: `DOC-${doc.id.slice(0, 8).toUpperCase()}`,
       category: "document_review",
       categoryLabel: CATEGORY_LABELS.document_review,
@@ -1000,6 +1096,7 @@ export const getUnifiedMyRequests = async (params: {
       id: `prof_${pc.id}`,
       sourceType: "profile_change",
       sourceId: pc.id,
+      membershipId: pc.membershipId,
       reference: `PROF-${pc.id.slice(0, 8).toUpperCase()}`,
       category: "profile_change",
       categoryLabel: CATEGORY_LABELS.profile_change,
@@ -1048,6 +1145,7 @@ export const getUnifiedMyRequests = async (params: {
       id: `rmb_${rmb.id}`,
       sourceType: "reimbursement",
       sourceId: rmb.id,
+      membershipId: rmb.membershipId,
       reference: `CLM-${rmb.id.slice(0, 8).toUpperCase()}`,
       category: "reimbursement",
       categoryLabel: CATEGORY_LABELS.reimbursement,
@@ -1078,6 +1176,7 @@ export const getUnifiedMyRequests = async (params: {
       id: `exit_${ec.id}`,
       sourceType: "resignation",
       sourceId: ec.id,
+      membershipId: ec.membershipId,
       reference: `EXT-${ec.id.slice(0, 8).toUpperCase()}`,
       category: "resignation",
       categoryLabel: CATEGORY_LABELS.resignation,
@@ -1101,6 +1200,7 @@ export const getUnifiedMyRequests = async (params: {
       id: `tax_${tdr.id}`,
       sourceType: "form16",
       sourceId: tdr.id,
+      membershipId: tdr.membershipId,
       reference: `TAX-${tdr.id.slice(0, 8).toUpperCase()}`,
       category: "forms",
       categoryLabel: CATEGORY_LABELS.forms,
@@ -1116,6 +1216,25 @@ export const getUnifiedMyRequests = async (params: {
       link: "payslips",
     });
   }
+
+  return allItems;
+};
+
+export const getUnifiedMyRequests = async (params: {
+  organizationId: string;
+  membershipId: string;
+  status?: string;
+  category?: string;
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}) => {
+  const allItems = await collectUnifiedRequests({
+    organizationId: params.organizationId,
+    membershipId: params.membershipId,
+  });
 
   // Counts across all requests
   const counts = {
@@ -1177,7 +1296,9 @@ export const getUnifiedMyRequests = async (params: {
   const limit = Math.max(1, Math.min(100, params.limit || 15));
   const total = filtered.length;
   const totalPages = Math.ceil(total / limit) || 1;
-  const items = filtered.slice((page - 1) * limit, page * limit);
+  const items = filtered
+    .slice((page - 1) * limit, page * limit)
+    .map(({ assignedToMembershipId: _assignee, ...item }) => item);
 
   return {
     items,
@@ -1302,17 +1423,7 @@ export const withdrawServiceRequest = async (
     return { id: existing.id, reference: existing.reference, status: "withdrawn" as const };
   });
 
-  await syncRequestIndex({
-    organizationId,
-    sourceType: "service_request",
-    sourceId: requestId,
-    reference: existing.reference,
-    membershipId,
-    category: existing.requestType.category,
-    requestTypeLabel: existing.requestType.name,
-    commonStatus: "withdrawn",
-    nativeStatus: "withdrawn",
-  });
+  await reindexRequestSources(organizationId, "service_request", [requestId]);
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -1695,17 +1806,7 @@ export const reuploadRejectedDocument = async (input: {
     expiresOn: existing.expiresOn,
   });
 
-  await syncRequestIndex({
-    organizationId: input.organizationId,
-    sourceType: "document",
-    sourceId: existing.id,
-    reference: `DOC-${existing.id.slice(0, 8).toUpperCase()}`,
-    membershipId: input.membershipId,
-    category: "document_review",
-    requestTypeLabel: existing.title,
-    commonStatus: "pending",
-    nativeStatus: "pending",
-  });
+  await reindexRequestSources(input.organizationId, "document", [existing.id]);
 
   return updated;
 };
@@ -1971,11 +2072,91 @@ export type ListServiceRequestsParams = {
   status?: string;
   search?: string;
   assignedTo?: string;
+  requestTypeId?: string;
+  departmentId?: string;
+  /** Submitted on or after, YYYY-MM-DD. */
+  from?: string;
+  /** Submitted on or before, YYYY-MM-DD. */
+  to?: string;
   page?: number;
   limit?: number;
 };
 
+const isIsoDate = (value?: string) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
+
 const OPEN_STATUSES = ["pending", "under_review"];
+
+/**
+ * Returns requests to the shared queue when their assignee can no longer review them
+ * (review permission removed or employment ended). Checked whenever the queue is read.
+ */
+export const releaseStaleServiceRequestAssignments = async (organizationId: string) => {
+  const assigned = await prisma.employeeRequest.findMany({
+    where: {
+      organizationId,
+      status: { in: OPEN_STATUSES },
+      assignedToMembershipId: { not: null },
+    },
+    select: {
+      id: true,
+      reference: true,
+      membershipId: true,
+      status: true,
+      createdAt: true,
+      assignedToMembershipId: true,
+      requestType: { select: { name: true, category: true, reviewerPermission: true } },
+    },
+  });
+  if (assigned.length === 0) return 0;
+
+  const assignees = await prisma.membership.findMany({
+    where: {
+      organizationId,
+      id: { in: [...new Set(assigned.map((row) => row.assignedToMembershipId!))] },
+    },
+    select: { id: true, roleSlug: true, designationId: true, employmentStatus: true },
+  });
+  const permissionsByAssignee = new Map<string, Set<string>>();
+  for (const assignee of assignees) {
+    if (assignee.employmentStatus === "exited") continue;
+    const granted = await permissionsForMember(organizationId, {
+      roleSlug: assignee.roleSlug,
+      designationId: assignee.designationId,
+    });
+    permissionsByAssignee.set(assignee.id, new Set(granted));
+  }
+
+  let released = 0;
+  for (const row of assigned) {
+    const granted = permissionsByAssignee.get(row.assignedToMembershipId!);
+    if (granted?.has(reviewPermissionFor(row.requestType))) continue;
+
+    const cleared = await prisma.employeeRequest.updateMany({
+      where: { id: row.id, assignedToMembershipId: row.assignedToMembershipId },
+      data: { assignedToMembershipId: null },
+    });
+    if (cleared.count === 0) continue;
+    released += 1;
+
+    await reindexRequestSources(organizationId, "service_request", [row.id]);
+    await writeAuditLog(prisma, {
+      organizationId,
+      actorType: "system",
+      actorName: "System",
+      action: "service_request.unassigned",
+      entityType: "employee_request",
+      entityId: row.id,
+      feature: "employee_requests",
+      description: `Returned ${row.reference} to the queue: its reviewer no longer has review access.`,
+      metadata: {
+        reference: row.reference,
+        previousAssigneeMembershipId: row.assignedToMembershipId,
+        reason: granted ? "permission_removed" : "assignee_inactive",
+      },
+    });
+  }
+  return released;
+};
 
 /** Open service requests the reviewer can act on — shared by Approvals and the Overview count. */
 export const countReviewableOpenServiceRequests = async (
@@ -1998,8 +2179,11 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
       items: [],
       counts: { all: 0, hr_admin: 0, finance: 0, forms: 0, other: 0 },
       pagination: { page, limit, total: 0, totalPages: 1 },
+      filterOptions: { requestTypes: [], departments: [] },
     };
   }
+
+  await releaseStaleServiceRequestAssignments(params.organizationId);
 
   // biome-ignore lint/suspicious/noExplicitAny: dynamic Prisma query builder
   const where: any = {
@@ -2009,6 +2193,18 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
 
   if (params.category && params.category !== "all") {
     where.requestType = { category: params.category };
+  }
+  if (params.requestTypeId) {
+    where.requestTypeId = params.requestTypeId;
+  }
+  if (params.departmentId) {
+    where.membership = { departmentId: params.departmentId };
+  }
+  if (isIsoDate(params.from) || isIsoDate(params.to)) {
+    where.createdAt = {
+      ...(isIsoDate(params.from) ? { gte: new Date(`${params.from}T00:00:00.000Z`) } : {}),
+      ...(isIsoDate(params.to) ? { lte: new Date(`${params.to}T23:59:59.999Z`) } : {}),
+    };
   }
 
   if (!params.status || params.status === "open") {
@@ -2046,7 +2242,7 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
     AND: [{ organizationId: params.organizationId, status: { in: OPEN_STATUSES } }, reviewable],
   };
 
-  const [total, openRequests, rows] = await Promise.all([
+  const [total, openRequests, rows, typeOptions, departmentOptions] = await Promise.all([
     prisma.employeeRequest.count({ where }),
     prisma.employeeRequest.findMany({
       where: openBaseWhere,
@@ -2084,6 +2280,19 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
       skip,
       take: limit,
     }),
+    prisma.employeeRequestType.findMany({
+      where: { organizationId: params.organizationId, requests: { some: reviewable } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.department.findMany({
+      where: {
+        organizationId: params.organizationId,
+        memberships: { some: { employeeRequests: { some: reviewable } } },
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
 
   const counts = {
@@ -2093,6 +2302,24 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
     forms: openRequests.filter((r) => r.requestType.category === "forms").length,
     other: openRequests.filter((r) => r.requestType.category === "other").length,
   };
+
+  // Open requests nobody but the entity admins can review are flagged for those admins.
+  const designated = new Map<string, boolean>();
+  const designatedKey = (r: (typeof rows)[number]) =>
+    `${r.membershipId}:${reviewPermissionFor(r.requestType)}`;
+  await Promise.all(
+    rows
+      .filter((r) => OPEN_STATUSES.includes(r.status) && !designated.has(designatedKey(r)))
+      .map(async (r) => {
+        const key = designatedKey(r);
+        if (designated.has(key)) return;
+        designated.set(key, true);
+        designated.set(
+          key,
+          await hasDesignatedReviewer(params.organizationId, r.membershipId, r.requestType),
+        );
+      }),
+  );
 
   const now = Date.now();
   const items = rows.map((r) => {
@@ -2125,6 +2352,8 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
       commentsCount: r._count.comments,
       attachmentsCount: r._count.attachments,
       isSelfRequest: params.reviewer.membershipId === r.membershipId,
+      noReviewerConfigured:
+        OPEN_STATUSES.includes(r.status) && designated.get(designatedKey(r)) === false,
       employee: {
         membershipId: r.membershipId,
         name: employeeName || r.membership.user.email,
@@ -2144,6 +2373,7 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
   return {
     items,
     counts,
+    filterOptions: { requestTypes: typeOptions, departments: departmentOptions },
     pagination: {
       page,
       limit,
@@ -2165,7 +2395,7 @@ export const getServiceRequestDetailForApproval = async (
       requestType: true,
       membership: {
         include: {
-          user: { select: { firstName: true, lastName: true, email: true } },
+          user: { select: { firstName: true, lastName: true, email: true, avatarUrl: true } },
           department: { select: { name: true } },
           designation: { select: { name: true } },
           reportsTo: {
@@ -2204,6 +2434,9 @@ export const getServiceRequestDetailForApproval = async (
     throw notFound();
   }
 
+  const noReviewerConfigured =
+    OPEN_STATUSES.includes(req.status) &&
+    !(await hasDesignatedReviewer(organizationId, req.membershipId, req.requestType));
   const downloadUrl = (attachmentId: string) =>
     `/api/org/approvals/service-requests/${req.id}/attachments/${attachmentId}/download`;
   const employeeName = `${req.membership.user.firstName} ${req.membership.user.lastName}`.trim();
@@ -2229,6 +2462,7 @@ export const getServiceRequestDetailForApproval = async (
     decidedAt: req.decidedAt?.toISOString() ?? null,
     decisionReason: req.decisionReason,
     isSelfRequest: isSelf,
+    noReviewerConfigured,
     canStartReview: req.status === "pending",
     canApprove: (req.status === "pending" || req.status === "under_review") && !isSelf,
     canReject: (req.status === "pending" || req.status === "under_review") && !isSelf,
@@ -2244,6 +2478,9 @@ export const getServiceRequestDetailForApproval = async (
     employee: {
       membershipId: req.membershipId,
       name: employeeName || req.membership.user.email,
+      firstName: req.membership.user.firstName,
+      lastName: req.membership.user.lastName,
+      avatarUrl: req.membership.user.avatarUrl,
       email: req.membership.user.email,
       employeeNumber: req.membership.employeeNumber,
       department: req.membership.department?.name ?? null,
@@ -2333,19 +2570,7 @@ export const startReviewServiceRequest = async (params: {
       },
     });
 
-    await syncRequestIndex({
-      organizationId: params.organizationId,
-      sourceType: "service_request",
-      sourceId: req.id,
-      reference: req.reference,
-      membershipId: req.membershipId,
-      category: req.requestType.category as UnifiedRequestCategory,
-      requestTypeLabel: req.requestType.name,
-      commonStatus: "under_review",
-      nativeStatus: "under_review",
-      assignedToMembershipId: reviewer.membershipId,
-      submittedAt: req.createdAt,
-    });
+    await reindexRequestSources(params.organizationId, "service_request", [req.id], tx);
   });
 
   notifyEmployeeRequestUnderReview(
@@ -2405,19 +2630,7 @@ export const assignServiceRequest = async (params: {
       },
     });
 
-    await syncRequestIndex({
-      organizationId: params.organizationId,
-      sourceType: "service_request",
-      sourceId: req.id,
-      reference: req.reference,
-      membershipId: req.membershipId,
-      category: req.requestType.category as UnifiedRequestCategory,
-      requestTypeLabel: req.requestType.name,
-      commonStatus: req.status as CommonRequestStatus,
-      nativeStatus: req.status,
-      assignedToMembershipId: params.assigneeMembershipId,
-      submittedAt: req.createdAt,
-    });
+    await reindexRequestSources(params.organizationId, "service_request", [req.id], tx);
   });
 
   notifyEmployeeRequestAssigned(
@@ -2578,19 +2791,7 @@ export const approveServiceRequest = async (params: {
       },
     });
 
-    await syncRequestIndex({
-      organizationId: params.organizationId,
-      sourceType: "service_request",
-      sourceId: req.id,
-      reference: req.reference,
-      membershipId: req.membershipId,
-      category: req.requestType.category as UnifiedRequestCategory,
-      requestTypeLabel: req.requestType.name,
-      commonStatus: "approved",
-      nativeStatus: "approved",
-      assignedToMembershipId: req.assignedToMembershipId || reviewer.membershipId,
-      submittedAt: req.createdAt,
-    });
+    await reindexRequestSources(params.organizationId, "service_request", [req.id], tx);
   });
 
   notifyEmployeeRequestApproved(
@@ -2657,19 +2858,7 @@ export const rejectServiceRequest = async (params: {
       },
     });
 
-    await syncRequestIndex({
-      organizationId: params.organizationId,
-      sourceType: "service_request",
-      sourceId: req.id,
-      reference: req.reference,
-      membershipId: req.membershipId,
-      category: req.requestType.category as UnifiedRequestCategory,
-      requestTypeLabel: req.requestType.name,
-      commonStatus: "rejected",
-      nativeStatus: "rejected",
-      assignedToMembershipId: req.assignedToMembershipId || reviewer.membershipId,
-      submittedAt: req.createdAt,
-    });
+    await reindexRequestSources(params.organizationId, "service_request", [req.id], tx);
   });
 
   notifyEmployeeRequestRejected(

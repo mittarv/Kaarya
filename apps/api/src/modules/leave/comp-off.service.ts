@@ -17,6 +17,7 @@ import {
 } from "./comp-off.constants.js";
 import { formatUnits, parseUnits } from "./leave-units.js";
 import { assertActiveMembership, balanceSummary } from "./leave.service.js";
+import { withRequestIndex } from "../employees/request-index.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -213,88 +214,91 @@ export const restoreCompOffCredits = async (
 const liveKeyFor = (workDate: string) => workDate;
 const voidKeyFor = (requestId: string) => `void:${requestId}`;
 
-export const createCompOffRequest = async (args: {
-  organizationId: string;
-  membershipId: string;
-  actorUserId: string;
-  actorName: string | null;
-  workDate: string;
-  dayPortion: CompOffDayPortion;
-  reason: string;
-}) => {
-  await assertActiveMembership(prisma, args.organizationId, args.membershipId);
-  const leaveType = await findCompOffLeaveType(prisma, args.organizationId);
-  if (!leaveType) throw new HttpError(409, COMP_OFF_MESSAGES.notConfigured);
+export const createCompOffRequest = withRequestIndex(
+  "comp_off",
+  async (args: {
+    organizationId: string;
+    membershipId: string;
+    actorUserId: string;
+    actorName: string | null;
+    workDate: string;
+    dayPortion: CompOffDayPortion;
+    reason: string;
+  }) => {
+    await assertActiveMembership(prisma, args.organizationId, args.membershipId);
+    const leaveType = await findCompOffLeaveType(prisma, args.organizationId);
+    if (!leaveType) throw new HttpError(409, COMP_OFF_MESSAGES.notConfigured);
 
-  const today = todayKey();
-  if (args.workDate > today) throw new HttpError(400, COMP_OFF_MESSAGES.futureDate);
-  if (addDays(args.workDate, leaveType.compOffValidityDays) < today) {
-    throw new HttpError(400, COMP_OFF_MESSAGES.tooOld(leaveType.compOffValidityDays));
-  }
+    const today = todayKey();
+    if (args.workDate > today) throw new HttpError(400, COMP_OFF_MESSAGES.futureDate);
+    if (addDays(args.workDate, leaveType.compOffValidityDays) < today) {
+      throw new HttpError(400, COMP_OFF_MESSAGES.tooOld(leaveType.compOffValidityDays));
+    }
 
-  const workDate = toDate(args.workDate);
-  const leaveOnDay = await prisma.leaveRequest.findFirst({
-    where: {
-      organizationId: args.organizationId,
-      membershipId: args.membershipId,
-      status: { in: ["pending", "approved"] },
-      startDate: { lte: workDate },
-      endDate: { gte: workDate },
-    },
-    select: { id: true },
-  });
-  if (leaveOnDay) throw new HttpError(409, COMP_OFF_MESSAGES.leaveOnDay);
-
-  const creditOnDay = await prisma.compOffCredit.findFirst({
-    where: { membershipId: args.membershipId, sourceWorkDate: workDate },
-    select: { id: true },
-  });
-  if (creditOnDay) throw new HttpError(409, COMP_OFF_MESSAGES.duplicate);
-
-  const liveRequest = await prisma.compOffRequest.findFirst({
-    where: { membershipId: args.membershipId, liveKey: liveKeyFor(args.workDate) },
-    select: { id: true },
-  });
-  if (liveRequest) throw new HttpError(409, COMP_OFF_MESSAGES.duplicate);
-
-  const amount = COMP_OFF_AMOUNTS[args.dayPortion];
-  let created;
-  try {
-    created = await prisma.$transaction(async (tx) => {
-      const row = await tx.compOffRequest.create({
-        data: {
-          organizationId: args.organizationId,
-          membershipId: args.membershipId,
-          leaveTypeId: leaveType.id,
-          workDate,
-          dayPortion: args.dayPortion,
-          amount,
-          reason: args.reason,
-          liveKey: liveKeyFor(args.workDate),
-        },
-        include: compOffRequestInclude,
-      });
-      await writeAuditLog(tx, {
+    const workDate = toDate(args.workDate);
+    const leaveOnDay = await prisma.leaveRequest.findFirst({
+      where: {
         organizationId: args.organizationId,
-        actorUserId: args.actorUserId,
-        actorName: args.actorName,
-        action: "CREATE",
-        entityType: "comp_off_request",
-        entityId: row.id,
-        feature: "leave",
-        description: `Requested ${amount} comp-off day(s) for ${args.workDate}.`,
-        metadata: { workDate: args.workDate, dayPortion: args.dayPortion },
-      });
-      return row;
+        membershipId: args.membershipId,
+        status: { in: ["pending", "approved"] },
+        startDate: { lte: workDate },
+        endDate: { gte: workDate },
+      },
+      select: { id: true },
     });
-  } catch (error) {
-    if (isUniqueViolation(error)) throw new HttpError(409, COMP_OFF_MESSAGES.duplicate);
-    throw error;
-  }
+    if (leaveOnDay) throw new HttpError(409, COMP_OFF_MESSAGES.leaveOnDay);
 
-  await notifyCompOffRequested(created);
-  return created;
-};
+    const creditOnDay = await prisma.compOffCredit.findFirst({
+      where: { membershipId: args.membershipId, sourceWorkDate: workDate },
+      select: { id: true },
+    });
+    if (creditOnDay) throw new HttpError(409, COMP_OFF_MESSAGES.duplicate);
+
+    const liveRequest = await prisma.compOffRequest.findFirst({
+      where: { membershipId: args.membershipId, liveKey: liveKeyFor(args.workDate) },
+      select: { id: true },
+    });
+    if (liveRequest) throw new HttpError(409, COMP_OFF_MESSAGES.duplicate);
+
+    const amount = COMP_OFF_AMOUNTS[args.dayPortion];
+    let created;
+    try {
+      created = await prisma.$transaction(async (tx) => {
+        const row = await tx.compOffRequest.create({
+          data: {
+            organizationId: args.organizationId,
+            membershipId: args.membershipId,
+            leaveTypeId: leaveType.id,
+            workDate,
+            dayPortion: args.dayPortion,
+            amount,
+            reason: args.reason,
+            liveKey: liveKeyFor(args.workDate),
+          },
+          include: compOffRequestInclude,
+        });
+        await writeAuditLog(tx, {
+          organizationId: args.organizationId,
+          actorUserId: args.actorUserId,
+          actorName: args.actorName,
+          action: "CREATE",
+          entityType: "comp_off_request",
+          entityId: row.id,
+          feature: "leave",
+          description: `Requested ${amount} comp-off day(s) for ${args.workDate}.`,
+          metadata: { workDate: args.workDate, dayPortion: args.dayPortion },
+        });
+        return row;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new HttpError(409, COMP_OFF_MESSAGES.duplicate);
+      throw error;
+    }
+
+    await notifyCompOffRequested(created);
+    return created;
+  },
+);
 
 const loadForDecision = async (db: Db, organizationId: string, requestId: string) => {
   const row = await db.compOffRequest.findFirst({
@@ -314,70 +318,132 @@ const assertNotOwnRequest = (
   }
 };
 
-export const approveCompOffRequest = async (args: {
-  organizationId: string;
-  requestId: string;
-  reviewerMembershipId: string | null;
-  reviewerUserId: string;
-  reviewerName: string | null;
-  decisionNote?: string | null;
-}) => {
-  const approved = await prisma
-    .$transaction(async (tx) => {
+export const approveCompOffRequest = withRequestIndex(
+  "comp_off",
+  async (args: {
+    organizationId: string;
+    requestId: string;
+    reviewerMembershipId: string | null;
+    reviewerUserId: string;
+    reviewerName: string | null;
+    decisionNote?: string | null;
+  }) => {
+    const approved = await prisma
+      .$transaction(async (tx) => {
+        const pending = await loadForDecision(tx, args.organizationId, args.requestId);
+        assertNotOwnRequest(pending, args.reviewerMembershipId);
+
+        const leaveType = await tx.leaveType.findFirst({
+          where: { id: pending.leaveTypeId, organizationId: args.organizationId },
+        });
+        if (!leaveType) throw new HttpError(404, COMP_OFF_MESSAGES.notConfigured);
+
+        const workDate = dateKey(pending.workDate);
+        const expiresOn = addDays(workDate, leaveType.compOffValidityDays);
+        if (expiresOn < todayKey()) {
+          throw new HttpError(409, COMP_OFF_MESSAGES.expiredBeforeApproval(expiresOn));
+        }
+
+        const credit = await tx.compOffCredit.create({
+          data: {
+            organizationId: args.organizationId,
+            membershipId: pending.membershipId,
+            leaveTypeId: pending.leaveTypeId,
+            sourceWorkDate: pending.workDate,
+            sourceNote: pending.reason,
+            amount: pending.amount,
+            expiresOn: toDate(expiresOn),
+            creditedById: args.reviewerMembershipId,
+          },
+        });
+        await tx.leaveBalanceLedger.create({
+          data: {
+            organizationId: args.organizationId,
+            membershipId: pending.membershipId,
+            leaveTypeId: pending.leaveTypeId,
+            amount: pending.amount,
+            entryType: "comp_off",
+            sourceType: COMP_OFF_SOURCE,
+            sourceId: credit.id,
+            note: `Comp off for working on ${workDate}`,
+            effectiveFrom: pending.workDate,
+            effectiveTo: toDate(expiresOn),
+            createdByUserId: args.reviewerUserId,
+          },
+        });
+
+        const updated = await tx.compOffRequest.updateMany({
+          where: { id: pending.id, organizationId: args.organizationId, status: "pending" },
+          data: {
+            status: "approved",
+            reviewedByMembershipId: args.reviewerMembershipId,
+            reviewedAt: new Date(),
+            decisionNote: args.decisionNote ?? null,
+            compOffCreditId: credit.id,
+          },
+        });
+        if (updated.count !== 1) throw new HttpError(409, COMP_OFF_MESSAGES.notPending);
+
+        await writeAuditLog(tx, {
+          organizationId: args.organizationId,
+          actorUserId: args.reviewerUserId,
+          actorName: args.reviewerName,
+          action: "UPDATE",
+          entityType: "comp_off_request",
+          entityId: pending.id,
+          feature: "leave",
+          description: `Approved ${pending.amount} comp-off day(s) for ${workDate}, valid until ${expiresOn}.`,
+          metadata: {
+            status: "approved",
+            compOffCreditId: credit.id,
+            expiresOn,
+            decisionNote: args.decisionNote ?? null,
+          },
+        });
+
+        return tx.compOffRequest.findFirstOrThrow({
+          where: { id: pending.id },
+          include: compOffRequestInclude,
+        });
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error)) throw new HttpError(409, COMP_OFF_MESSAGES.duplicate);
+        throw error;
+      });
+
+    await notifyCompOffDecision(
+      { ...approved, expiresOn: approved.credit?.expiresOn ?? null },
+      { membershipId: args.reviewerMembershipId, name: args.reviewerName },
+      args.decisionNote,
+    );
+    return approved;
+  },
+);
+
+export const rejectCompOffRequest = withRequestIndex(
+  "comp_off",
+  async (args: {
+    organizationId: string;
+    requestId: string;
+    reviewerMembershipId: string | null;
+    reviewerUserId: string;
+    reviewerName: string | null;
+    decisionNote: string;
+  }) => {
+    const rejected = await prisma.$transaction(async (tx) => {
       const pending = await loadForDecision(tx, args.organizationId, args.requestId);
       assertNotOwnRequest(pending, args.reviewerMembershipId);
-
-      const leaveType = await tx.leaveType.findFirst({
-        where: { id: pending.leaveTypeId, organizationId: args.organizationId },
-      });
-      if (!leaveType) throw new HttpError(404, COMP_OFF_MESSAGES.notConfigured);
-
-      const workDate = dateKey(pending.workDate);
-      const expiresOn = addDays(workDate, leaveType.compOffValidityDays);
-      if (expiresOn < todayKey()) {
-        throw new HttpError(409, COMP_OFF_MESSAGES.expiredBeforeApproval(expiresOn));
-      }
-
-      const credit = await tx.compOffCredit.create({
-        data: {
-          organizationId: args.organizationId,
-          membershipId: pending.membershipId,
-          leaveTypeId: pending.leaveTypeId,
-          sourceWorkDate: pending.workDate,
-          sourceNote: pending.reason,
-          amount: pending.amount,
-          expiresOn: toDate(expiresOn),
-          creditedById: args.reviewerMembershipId,
-        },
-      });
-      await tx.leaveBalanceLedger.create({
-        data: {
-          organizationId: args.organizationId,
-          membershipId: pending.membershipId,
-          leaveTypeId: pending.leaveTypeId,
-          amount: pending.amount,
-          entryType: "comp_off",
-          sourceType: COMP_OFF_SOURCE,
-          sourceId: credit.id,
-          note: `Comp off for working on ${workDate}`,
-          effectiveFrom: pending.workDate,
-          effectiveTo: toDate(expiresOn),
-          createdByUserId: args.reviewerUserId,
-        },
-      });
-
       const updated = await tx.compOffRequest.updateMany({
         where: { id: pending.id, organizationId: args.organizationId, status: "pending" },
         data: {
-          status: "approved",
+          status: "rejected",
+          liveKey: voidKeyFor(pending.id),
           reviewedByMembershipId: args.reviewerMembershipId,
           reviewedAt: new Date(),
-          decisionNote: args.decisionNote ?? null,
-          compOffCreditId: credit.id,
+          decisionNote: args.decisionNote,
         },
       });
       if (updated.count !== 1) throw new HttpError(409, COMP_OFF_MESSAGES.notPending);
-
       await writeAuditLog(tx, {
         organizationId: args.organizationId,
         actorUserId: args.reviewerUserId,
@@ -386,179 +452,129 @@ export const approveCompOffRequest = async (args: {
         entityType: "comp_off_request",
         entityId: pending.id,
         feature: "leave",
-        description: `Approved ${pending.amount} comp-off day(s) for ${workDate}, valid until ${expiresOn}.`,
-        metadata: {
-          status: "approved",
-          compOffCreditId: credit.id,
-          expiresOn,
-          decisionNote: args.decisionNote ?? null,
-        },
+        description: `Rejected comp-off request for ${dateKey(pending.workDate)}.`,
+        metadata: { status: "rejected", decisionNote: args.decisionNote },
       });
-
       return tx.compOffRequest.findFirstOrThrow({
         where: { id: pending.id },
         include: compOffRequestInclude,
       });
-    })
-    .catch((error: unknown) => {
-      if (isUniqueViolation(error)) throw new HttpError(409, COMP_OFF_MESSAGES.duplicate);
-      throw error;
     });
 
-  await notifyCompOffDecision(
-    { ...approved, expiresOn: approved.credit?.expiresOn ?? null },
-    { membershipId: args.reviewerMembershipId, name: args.reviewerName },
-    args.decisionNote,
-  );
-  return approved;
-};
-
-export const rejectCompOffRequest = async (args: {
-  organizationId: string;
-  requestId: string;
-  reviewerMembershipId: string | null;
-  reviewerUserId: string;
-  reviewerName: string | null;
-  decisionNote: string;
-}) => {
-  const rejected = await prisma.$transaction(async (tx) => {
-    const pending = await loadForDecision(tx, args.organizationId, args.requestId);
-    assertNotOwnRequest(pending, args.reviewerMembershipId);
-    const updated = await tx.compOffRequest.updateMany({
-      where: { id: pending.id, organizationId: args.organizationId, status: "pending" },
-      data: {
-        status: "rejected",
-        liveKey: voidKeyFor(pending.id),
-        reviewedByMembershipId: args.reviewerMembershipId,
-        reviewedAt: new Date(),
-        decisionNote: args.decisionNote,
-      },
-    });
-    if (updated.count !== 1) throw new HttpError(409, COMP_OFF_MESSAGES.notPending);
-    await writeAuditLog(tx, {
-      organizationId: args.organizationId,
-      actorUserId: args.reviewerUserId,
-      actorName: args.reviewerName,
-      action: "UPDATE",
-      entityType: "comp_off_request",
-      entityId: pending.id,
-      feature: "leave",
-      description: `Rejected comp-off request for ${dateKey(pending.workDate)}.`,
-      metadata: { status: "rejected", decisionNote: args.decisionNote },
-    });
-    return tx.compOffRequest.findFirstOrThrow({
-      where: { id: pending.id },
-      include: compOffRequestInclude,
-    });
-  });
-
-  await notifyCompOffDecision(
-    rejected,
-    { membershipId: args.reviewerMembershipId, name: args.reviewerName },
-    args.decisionNote,
-  );
-  return rejected;
-};
+    await notifyCompOffDecision(
+      rejected,
+      { membershipId: args.reviewerMembershipId, name: args.reviewerName },
+      args.decisionNote,
+    );
+    return rejected;
+  },
+);
 
 /** Employees may withdraw their own request while it is still waiting for review. */
-export const cancelCompOffRequest = async (args: {
-  organizationId: string;
-  requestId: string;
-  membershipId: string;
-  actorUserId: string;
-  actorName: string | null;
-}) =>
-  prisma.$transaction(async (tx) => {
-    const row = await tx.compOffRequest.findFirst({
+export const cancelCompOffRequest = withRequestIndex(
+  "comp_off",
+  async (args: {
+    organizationId: string;
+    requestId: string;
+    membershipId: string;
+    actorUserId: string;
+    actorName: string | null;
+  }) =>
+    prisma.$transaction(async (tx) => {
+      const row = await tx.compOffRequest.findFirst({
+        where: { id: args.requestId, organizationId: args.organizationId },
+      });
+      if (!row || row.membershipId !== args.membershipId) {
+        throw new HttpError(404, COMP_OFF_MESSAGES.notFound);
+      }
+      if (row.status !== "pending") throw new HttpError(409, COMP_OFF_MESSAGES.notCancellable);
+      const updated = await tx.compOffRequest.updateMany({
+        where: { id: row.id, organizationId: args.organizationId, status: "pending" },
+        data: { status: "cancelled", liveKey: voidKeyFor(row.id), cancelledAt: new Date() },
+      });
+      if (updated.count !== 1) throw new HttpError(409, COMP_OFF_MESSAGES.notCancellable);
+      await writeAuditLog(tx, {
+        organizationId: args.organizationId,
+        actorUserId: args.actorUserId,
+        actorName: args.actorName,
+        action: "CANCEL",
+        entityType: "comp_off_request",
+        entityId: row.id,
+        feature: "leave",
+        description: `Withdrew comp-off request for ${dateKey(row.workDate)}.`,
+      });
+      return tx.compOffRequest.findFirstOrThrow({
+        where: { id: row.id },
+        include: compOffRequestInclude,
+      });
+    }),
+);
+
+/** Stores proof for the employee's own pending request, replacing any earlier file. */
+export const attachCompOffProof = withRequestIndex(
+  "comp_off",
+  async (args: {
+    organizationId: string;
+    requestId: string;
+    membershipId: string;
+    actorUserId: string;
+    actorName: string | null;
+    upload: SingleDocumentUpload;
+  }) => {
+    const row = await prisma.compOffRequest.findFirst({
       where: { id: args.requestId, organizationId: args.organizationId },
     });
     if (!row || row.membershipId !== args.membershipId) {
       throw new HttpError(404, COMP_OFF_MESSAGES.notFound);
     }
-    if (row.status !== "pending") throw new HttpError(409, COMP_OFF_MESSAGES.notCancellable);
-    const updated = await tx.compOffRequest.updateMany({
-      where: { id: row.id, organizationId: args.organizationId, status: "pending" },
-      data: { status: "cancelled", liveKey: voidKeyFor(row.id), cancelledAt: new Date() },
-    });
-    if (updated.count !== 1) throw new HttpError(409, COMP_OFF_MESSAGES.notCancellable);
-    await writeAuditLog(tx, {
-      organizationId: args.organizationId,
-      actorUserId: args.actorUserId,
-      actorName: args.actorName,
-      action: "CANCEL",
-      entityType: "comp_off_request",
-      entityId: row.id,
-      feature: "leave",
-      description: `Withdrew comp-off request for ${dateKey(row.workDate)}.`,
-    });
-    return tx.compOffRequest.findFirstOrThrow({
-      where: { id: row.id },
-      include: compOffRequestInclude,
-    });
-  });
+    if (row.status !== "pending") throw new HttpError(409, COMP_OFF_MESSAGES.proofNotAttachable);
 
-/** Stores proof for the employee's own pending request, replacing any earlier file. */
-export const attachCompOffProof = async (args: {
-  organizationId: string;
-  requestId: string;
-  membershipId: string;
-  actorUserId: string;
-  actorName: string | null;
-  upload: SingleDocumentUpload;
-}) => {
-  const row = await prisma.compOffRequest.findFirst({
-    where: { id: args.requestId, organizationId: args.organizationId },
-  });
-  if (!row || row.membershipId !== args.membershipId) {
-    throw new HttpError(404, COMP_OFF_MESSAGES.notFound);
-  }
-  if (row.status !== "pending") throw new HttpError(409, COMP_OFF_MESSAGES.proofNotAttachable);
+    const storageKey = documentStorageKeyFor(args.upload.fileName);
+    const storage = getBlobStorage();
+    await storage.putObject(
+      compOffProofObjectKey(args.organizationId, row.id, storageKey),
+      args.upload.buffer,
+      args.upload.mime,
+    );
 
-  const storageKey = documentStorageKeyFor(args.upload.fileName);
-  const storage = getBlobStorage();
-  await storage.putObject(
-    compOffProofObjectKey(args.organizationId, row.id, storageKey),
-    args.upload.buffer,
-    args.upload.mime,
-  );
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.compOffRequest.update({
+        where: { id: row.id },
+        data: {
+          proofStorageKey: storageKey,
+          proofFileName: args.upload.fileName.slice(0, 255),
+          proofMimeType: args.upload.mime,
+          proofFileSize: args.upload.buffer.length,
+        },
+      });
+      await writeAuditLog(tx, {
+        organizationId: args.organizationId,
+        actorUserId: args.actorUserId,
+        actorName: args.actorName,
+        action: "UPDATE",
+        entityType: "comp_off_request",
+        entityId: row.id,
+        feature: "leave",
+        description: `Attached proof to comp-off request for ${dateKey(row.workDate)}.`,
+      });
+      return tx.compOffRequest.findFirstOrThrow({
+        where: { id: row.id },
+        include: compOffRequestInclude,
+      });
+    });
 
-  const updated = await prisma.$transaction(async (tx) => {
-    await tx.compOffRequest.update({
-      where: { id: row.id },
-      data: {
-        proofStorageKey: storageKey,
-        proofFileName: args.upload.fileName.slice(0, 255),
-        proofMimeType: args.upload.mime,
-        proofFileSize: args.upload.buffer.length,
-      },
-    });
-    await writeAuditLog(tx, {
-      organizationId: args.organizationId,
-      actorUserId: args.actorUserId,
-      actorName: args.actorName,
-      action: "UPDATE",
-      entityType: "comp_off_request",
-      entityId: row.id,
-      feature: "leave",
-      description: `Attached proof to comp-off request for ${dateKey(row.workDate)}.`,
-    });
-    return tx.compOffRequest.findFirstOrThrow({
-      where: { id: row.id },
-      include: compOffRequestInclude,
-    });
-  });
-
-  if (row.proofStorageKey) {
-    try {
-      await storage.deleteObject(
-        compOffProofObjectKey(args.organizationId, row.id, row.proofStorageKey),
-      );
-    } catch {
-      /* ignore missing prior */
+    if (row.proofStorageKey) {
+      try {
+        await storage.deleteObject(
+          compOffProofObjectKey(args.organizationId, row.id, row.proofStorageKey),
+        );
+      } catch {
+        /* ignore missing prior */
+      }
     }
-  }
-  return updated;
-};
+    return updated;
+  },
+);
 
 /** Reads the proof file. Callers check access to the request first. */
 export const readCompOffProof = async (row: {

@@ -585,6 +585,7 @@ export default function OrgHomePage() {
           attendanceEnabled={attendanceOn}
           leaveEnabled={leaveOn}
           employeesEnabled={employeesOn}
+          payrollEnabled={payrollOn}
         />
       ) : null}
       {section === "knowledge" ? (
