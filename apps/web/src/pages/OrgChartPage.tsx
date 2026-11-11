@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ExternalLink,
   Filter,
+  LayoutGrid,
   MapPin,
   Minus,
   Network,
@@ -31,8 +32,14 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import OrgChartCompactView from "../ui/OrgChartCompactView";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import { buildTreeMaps, expandPathToNode, filterTreeNodes } from "../lib/org-chart-utils";
+import {
+  buildTreeMaps,
+  expandPathToNode,
+  filterTreeNodes,
+  initialCompactCollapsed,
+} from "../lib/org-chart-utils";
 
 export interface OrgChartNode {
   membershipId: string;
@@ -93,6 +100,20 @@ interface Props {
   orgSlug?: string;
 }
 
+type ViewMode = "hierarchy" | "compact" | "department";
+
+const VIEW_MODE_KEY = "hrms_org_chart_view";
+
+// The canvas hierarchy view is kept but hidden; Compact View replaces it.
+const HIERARCHY_VIEW_ENABLED = false;
+
+const readViewMode = (): ViewMode => {
+  const stored = localStorage.getItem(VIEW_MODE_KEY);
+  if (stored === "department") return stored;
+  if (stored === "hierarchy" && HIERARCHY_VIEW_ENABLED) return stored;
+  return "compact";
+};
+
 export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }: Props) {
   const navigate = useNavigate();
   const { orgSlug: paramOrgSlug } = useParams<{ orgSlug?: string }>();
@@ -103,8 +124,11 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // View mode: hierarchy or department
-  const [viewMode, setViewMode] = useState<"hierarchy" | "department">("hierarchy");
+  const [viewMode, setViewModeState] = useState<ViewMode>(readViewMode);
+  const setViewMode = (mode: ViewMode) => {
+    localStorage.setItem(VIEW_MODE_KEY, mode);
+    setViewModeState(mode);
+  };
 
   // Search & highlighting
   const [searchQuery, setSearchQuery] = useState("");
@@ -121,6 +145,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
   // Hierarchy expand / collapse state
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+  const [compactCollapsedIds, setCompactCollapsedIds] = useState<Set<string>>(new Set());
 
   // Pan and zoom canvas state
   const [zoom, setZoom] = useState(1);
@@ -173,6 +198,9 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
         collapseDeepNodes(root, 0);
       }
       setCollapsedIds(initialCollapsed);
+      setCompactCollapsedIds(
+        initialCompactCollapsed(rootNodes, childrenMap, toKeepExpanded, nodes.length),
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load organizational chart";
       setError(msg);
@@ -247,17 +275,40 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
     (membershipId: string) => {
       // Expand entire path to this employee
       const path = expandPathToNode(membershipId, nodesMap);
-      setCollapsedIds((prev) => {
+      const expandPath = (prev: Set<string>) => {
         const next = new Set(prev);
         for (const id of path) {
           next.delete(id);
         }
         return next;
-      });
+      };
+      setCollapsedIds(expandPath);
+      setCompactCollapsedIds(expandPath);
 
       setHighlightedNodeId(membershipId);
       setSelectedNodeId(membershipId);
       setSearchQuery("");
+
+      if (viewMode === "compact") {
+        setTimeout(() => {
+          const tile = document.getElementById(`occ-node-${membershipId}`);
+          const wrap = tile?.closest(".occ-wrap");
+          if (!tile || !(wrap instanceof HTMLElement)) return;
+          const area = wrap.getBoundingClientRect();
+          const box = tile.getBoundingClientRect();
+          // Center within the part of the chart not covered by the details drawer
+          // (25rem, capped at 90vw). On narrow screens the drawer covers it all anyway.
+          const drawerWidth = Math.min(400, window.innerWidth * 0.9);
+          const visibleRight =
+            area.width - drawerWidth >= 320 ? area.right - drawerWidth : area.right;
+          wrap.scrollBy({
+            left: box.left + box.width / 2 - (area.left + (visibleRight - area.left) / 2),
+            top: box.top + box.height / 2 - (area.top + area.height / 2),
+            behavior: "smooth",
+          });
+        }, 120);
+        return;
+      }
 
       // Smooth scroll/center
       setTimeout(() => {
@@ -285,7 +336,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
         }
       }, 100);
     },
-    [nodesMap],
+    [nodesMap, viewMode],
   );
 
   // My Position action
@@ -308,11 +359,25 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
     });
   }, []);
 
-  const handleExpandAll = useCallback(() => {
-    setCollapsedIds(new Set());
+  const toggleCompactCollapse = useCallback((id: string) => {
+    setCompactCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   }, []);
 
-  const handleCollapseAll = useCallback(() => {
+  const setActiveCollapsed = viewMode === "compact" ? setCompactCollapsedIds : setCollapsedIds;
+
+  const handleExpandAll = () => {
+    setActiveCollapsed(new Set());
+  };
+
+  const handleCollapseAll = () => {
     if (!data?.nodes) return;
     const allParentIds = new Set<string>();
     for (const node of data.nodes) {
@@ -320,8 +385,8 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
         allParentIds.add(node.membershipId);
       }
     }
-    setCollapsedIds(allParentIds);
-  }, [data]);
+    setActiveCollapsed(allParentIds);
+  };
 
   // Canvas zoom & pan
   const onMouseDown = (e: MouseEvent<HTMLDivElement>) => {
@@ -426,15 +491,27 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
             {/* View Mode Toggle */}
             <div className="oc-view-switch" role="tablist" aria-label="View mode">
+              {HIERARCHY_VIEW_ENABLED ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === "hierarchy"}
+                  onClick={() => setViewMode("hierarchy")}
+                  className={`oc-view-pill${viewMode === "hierarchy" ? " is-active" : ""}`}
+                >
+                  <Network size={14} />
+                  <span>Hierarchy View</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="tab"
-                aria-selected={viewMode === "hierarchy"}
-                onClick={() => setViewMode("hierarchy")}
-                className={`oc-view-pill${viewMode === "hierarchy" ? " is-active" : ""}`}
+                aria-selected={viewMode === "compact"}
+                onClick={() => setViewMode("compact")}
+                className={`oc-view-pill${viewMode === "compact" ? " is-active" : ""}`}
               >
-                <Network size={14} />
-                <span>Hierarchy View</span>
+                <LayoutGrid size={14} />
+                <span>Compact View</span>
               </button>
               <button
                 type="button"
@@ -529,8 +606,8 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
               </button>
             ) : null}
 
-            {/* Tree expansion toggles (hierarchy view only) */}
-            {viewMode === "hierarchy" ? (
+            {/* Tree expansion toggles (tree views only) */}
+            {viewMode !== "department" ? (
               <div className="oc-expand-tools">
                 <button
                   type="button"
@@ -798,6 +875,24 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
               )}
             </div>
           </div>
+        ) : viewMode === "compact" ? (
+          <OrgChartCompactView
+            rootNodes={rootNodes}
+            childrenMap={childrenMap}
+            nodesMap={nodesMap}
+            organization={data?.organization}
+            collapsedIds={compactCollapsedIds}
+            toggleCollapse={toggleCompactCollapse}
+            onSelectNode={setSelectedNodeId}
+            selectedNodeId={selectedNodeId}
+            highlightedNodeId={highlightedNodeId}
+            currentMembershipId={data?.currentUser.membershipId ?? null}
+            hasActiveFilters={hasActiveFilters}
+            matchingNodeIds={matchingNodeIds}
+            pathToMatchIds={pathToMatchIds}
+            canManagePeople={canManagePeople}
+            drawerOpen={Boolean(selectedNode)}
+          />
         ) : (
           /* Department View */
           <div className="oc-dept-container">

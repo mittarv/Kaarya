@@ -108,7 +108,6 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   holidays: CalendarDays,
   people: Users,
   org_chart: Network,
-  org_chart_admin: Network,
   policies: BookOpen,
   pay_benefits: Wallet,
   finance_self: Wallet,
@@ -297,7 +296,6 @@ const buildSidebar = (
   }
   if (employeesOn && canManagePeople) {
     workforceChildren.push(link("people_ops", "Employees", path("people")));
-    workforceChildren.push(link("org_chart_admin", "Org Chart", path("org-chart")));
   }
   if (
     (leaveOn || attendanceOn) &&
