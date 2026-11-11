@@ -97,6 +97,40 @@ describe("my-requests helpers", () => {
       canWithdraw: false,
       hasResponseDocument: false,
     },
+    {
+      id: "reimb-1",
+      sourceType: "reimbursement",
+      sourceId: "clm-1",
+      reference: "CLM-2026-0001",
+      category: "reimbursement",
+      categoryLabel: "Reimbursement",
+      requestTypeLabel: "Client dinner",
+      commonStatus: "approved",
+      nativeStatus: "paid",
+      displayStatus: "Approved · Paid",
+      submittedAt: "2026-02-01T10:00:00.000Z",
+      updatedAt: "2026-02-03T10:00:00.000Z",
+      details: "Team dinner with client",
+      canWithdraw: false,
+      hasResponseDocument: false,
+    },
+    {
+      id: "prof-1",
+      sourceType: "profile_change",
+      sourceId: "pch-1",
+      reference: "PCH-2026-0001",
+      category: "profile_change",
+      categoryLabel: "Profile Change",
+      requestTypeLabel: "Personal details",
+      commonStatus: "pending",
+      nativeStatus: "submitted",
+      displayStatus: "Pending",
+      submittedAt: "2026-03-05T10:00:00.000Z",
+      updatedAt: "2026-03-05T10:00:00.000Z",
+      details: "Address change",
+      canWithdraw: false,
+      hasResponseDocument: false,
+    },
   ];
 
   it("identifies open requests correctly", () => {
@@ -115,9 +149,9 @@ describe("my-requests helpers", () => {
 
   it("computes accurate counts for all status buckets", () => {
     const counts = computeRequestCounts(sampleItems);
-    assert.equal(counts.all, 5);
-    assert.equal(counts.open, 2); // 1 pending + 1 under_review
-    assert.equal(counts.approved, 1);
+    assert.equal(counts.all, 7);
+    assert.equal(counts.open, 3); // 1 pending + 1 under_review + 1 pending (profile_change)
+    assert.equal(counts.approved, 2); // 1 leave + 1 reimbursement
     assert.equal(counts.rejected, 1);
     assert.equal(counts.withdrawn, 1);
   });
@@ -127,21 +161,33 @@ describe("my-requests helpers", () => {
     assert.equal(CATEGORY_LABELS.finance, "Finance");
     assert.equal(CATEGORY_LABELS.forms, "Forms");
     assert.equal(CATEGORY_LABELS.document_review, "Document Review");
+    assert.equal(CATEGORY_LABELS.reimbursement, "Reimbursement");
+    assert.equal(CATEGORY_LABELS.profile_change, "Profile Change");
     assert.equal(COMMON_STATUS_LABELS.open, "Open");
     assert.equal(COMMON_STATUS_LABELS.under_review, "Under Review");
   });
 
   it("filters requests by status 'open'", () => {
     const filtered = filterRequests(sampleItems, { status: "open" });
-    assert.equal(filtered.length, 2);
+    assert.equal(filtered.length, 3);
     assert.equal(filtered[0].reference, "REQ-2026-00001");
     assert.equal(filtered[1].reference, "REQ-2026-00002");
+    assert.equal(filtered[2].reference, "PCH-2026-0001");
   });
 
   it("filters requests by category", () => {
-    const filtered = filterRequests(sampleItems, { category: "hr_admin" });
-    assert.equal(filtered.length, 1);
-    assert.equal(filtered[0].requestTypeLabel, "Employment verification letter");
+    const hrFiltered = filterRequests(sampleItems, { category: "hr_admin" });
+    assert.equal(hrFiltered.length, 1);
+    assert.equal(hrFiltered[0].requestTypeLabel, "Employment verification letter");
+
+    const reimbFiltered = filterRequests(sampleItems, { category: "reimbursement" });
+    assert.equal(reimbFiltered.length, 1);
+    assert.equal(reimbFiltered[0].reference, "CLM-2026-0001");
+    assert.equal(reimbFiltered[0].displayStatus, "Approved · Paid");
+
+    const profFiltered = filterRequests(sampleItems, { category: "profile_change" });
+    assert.equal(profFiltered.length, 1);
+    assert.equal(profFiltered[0].reference, "PCH-2026-0001");
   });
 
   it("filters requests by search term across reference, label, or details", () => {
@@ -156,5 +202,9 @@ describe("my-requests helpers", () => {
     const byLabel = filterRequests(sampleItems, { search: "pan card" });
     assert.equal(byLabel.length, 1);
     assert.equal(byLabel[0].reference, "DOC-DOC-1");
+
+    const byReimb = filterRequests(sampleItems, { search: "dinner" });
+    assert.equal(byReimb.length, 1);
+    assert.equal(byReimb[0].reference, "CLM-2026-0001");
   });
 });

@@ -1,4 +1,15 @@
+import { api } from "./api";
+import { announceNotificationsChanged } from "./notifications";
 import type { UnifiedMyRequestItem } from "./types";
+
+/** Clears the "new updates" state of one of my requests (sidebar badge and bell). */
+export const markMyRequestSeen = async (sourceType: string, sourceId: string) => {
+  const res = await api<{ success: true; data: { marked: number } }>("/api/org/my-requests/seen", {
+    method: "POST",
+    body: JSON.stringify({ sourceType, sourceId }),
+  });
+  if (res.data.marked > 0) announceNotificationsChanged();
+};
 
 export const CATEGORY_LABELS: Record<string, string> = {
   all: "All Categories",

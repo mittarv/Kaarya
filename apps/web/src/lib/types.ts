@@ -439,6 +439,8 @@ export type PendingDocumentVerification = EmployeeDocument & {
     name: string;
     email: string;
   };
+  /** Profile details to compare with the document, masked per field privacy. */
+  relatedFields?: Array<{ key: string; label: string; value: string | null }>;
 };
 
 /** An employee profile data change request waiting in Approvals → Profile Changes. */

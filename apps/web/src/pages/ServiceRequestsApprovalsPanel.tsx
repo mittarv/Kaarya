@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Check,
@@ -23,6 +24,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import { downloadFromApi } from "../lib/payroll";
 import LoadingMark from "../ui/LoadingMark";
+import { PersonAvatar } from "../ui/PersonAvatar";
 import TablePagination from "../ui/TablePagination";
 
 const authHeaders = () => {
@@ -53,6 +55,8 @@ export type ServiceRequestApprovalItem = {
   commentsCount: number;
   attachmentsCount: number;
   isSelfRequest: boolean;
+  /** Open, and nobody but the entity admins can review it. */
+  noReviewerConfigured?: boolean;
   employee: {
     membershipId: string;
     name: string;
@@ -81,6 +85,8 @@ export type ServiceRequestApprovalDetail = {
   decidedAt?: string | null;
   decisionReason?: string | null;
   isSelfRequest: boolean;
+  /** Open, and nobody but the entity admins can review it. */
+  noReviewerConfigured?: boolean;
   canStartReview: boolean;
   canApprove: boolean;
   canReject: boolean;
@@ -96,6 +102,9 @@ export type ServiceRequestApprovalDetail = {
   employee: {
     membershipId: string;
     name: string;
+    firstName?: string;
+    lastName?: string;
+    avatarUrl?: string | null;
     email: string;
     employeeNumber: string | null;
     department: string | null;
@@ -144,12 +153,15 @@ export default function ServiceRequestsApprovalsPanel({
   onOpenCatalog,
   onCountChange,
   initialRequestId = null,
+  employeeRecordPath,
 }: {
   canManageCatalog: boolean;
   onOpenCatalog: () => void;
   onCountChange?: (count: number) => void;
   /** Opens this request's detail on load, e.g. from a notification link. */
   initialRequestId?: string | null;
+  /** Link to an employee's record; omitted when the viewer cannot open people records. */
+  employeeRecordPath?: (membershipId: string) => string;
 }) {
   const { showSuccess, showError } = useAppSnackbar();
   const downloadAttachment = (url: string, fileName: string) => {
@@ -163,6 +175,14 @@ export default function ServiceRequestsApprovalsPanel({
   const [statusFilter, setStatusFilter] = useState("open");
   const [searchQuery, setSearchQuery] = useState("");
   const [assignedFilter, setAssignedFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [filterOptions, setFilterOptions] = useState<{
+    requestTypes: Array<{ id: string; name: string }>;
+    departments: Array<{ id: string; name: string }>;
+  }>({ requestTypes: [], departments: [] });
   const [page, setPage] = useState(1);
   const limit = 15;
 
@@ -205,9 +225,13 @@ export default function ServiceRequestsApprovalsPanel({
     try {
       const q = new URLSearchParams();
       if (categoryFilter !== "all") q.set("category", categoryFilter);
-      if (statusFilter !== "all") q.set("status", statusFilter);
+      q.set("status", statusFilter);
       if (searchQuery.trim()) q.set("search", searchQuery.trim());
       if (assignedFilter !== "all") q.set("assignedTo", assignedFilter);
+      if (typeFilter) q.set("requestTypeId", typeFilter);
+      if (departmentFilter) q.set("departmentId", departmentFilter);
+      if (dateFrom) q.set("from", dateFrom);
+      if (dateTo) q.set("to", dateTo);
       q.set("page", String(page));
       q.set("limit", String(limit));
 
@@ -217,10 +241,15 @@ export default function ServiceRequestsApprovalsPanel({
           items: ServiceRequestApprovalItem[];
           counts: { all: number; hr_admin: number; finance: number; forms: number; other: number };
           pagination: { page: number; limit: number; total: number; totalPages: number };
+          filterOptions?: {
+            requestTypes: Array<{ id: string; name: string }>;
+            departments: Array<{ id: string; name: string }>;
+          };
         };
       }>(`/api/org/approvals/service-requests?${q.toString()}`);
 
       setItems(res.data.items || []);
+      if (res.data.filterOptions) setFilterOptions(res.data.filterOptions);
       setCounts(res.data.counts || { all: 0, hr_admin: 0, finance: 0, forms: 0, other: 0 });
       setTotalCount(res.data.pagination?.total || 0);
       setTotalPages(res.data.pagination?.totalPages || 1);
@@ -235,6 +264,10 @@ export default function ServiceRequestsApprovalsPanel({
     statusFilter,
     searchQuery,
     assignedFilter,
+    typeFilter,
+    departmentFilter,
+    dateFrom,
+    dateTo,
     page,
     limit,
     showError,
@@ -532,6 +565,73 @@ export default function ServiceRequestsApprovalsPanel({
           </select>
         </div>
 
+        {/* Request Type Filter */}
+        <div className="la-select-wrap sra-select">
+          <select
+            value={typeFilter}
+            onChange={(e) => {
+              setTypeFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by request type"
+          >
+            <option value="">All Request Types</option>
+            {filterOptions.requestTypes.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Department Filter */}
+        <div className="la-select-wrap sra-select">
+          <select
+            value={departmentFilter}
+            onChange={(e) => {
+              setDepartmentFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter by department"
+          >
+            <option value="">All Departments</option>
+            {filterOptions.departments.map((department) => (
+              <option key={department.id} value={department.id}>
+                {department.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Submitted Date Range */}
+        <div className="mr-date-range sra-date-range">
+          <input
+            type="date"
+            value={dateFrom}
+            max={dateTo || undefined}
+            onChange={(e) => {
+              setDateFrom(e.target.value);
+              setPage(1);
+            }}
+            className="mr-date-input"
+            aria-label="Submitted from"
+            title="Submitted from"
+          />
+          <span className="mr-date-sep">–</span>
+          <input
+            type="date"
+            value={dateTo}
+            min={dateFrom || undefined}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setPage(1);
+            }}
+            className="mr-date-input"
+            aria-label="Submitted to"
+            title="Submitted to"
+          />
+        </div>
+
         {canManageCatalog ? (
           <button
             type="button"
@@ -592,6 +692,9 @@ export default function ServiceRequestsApprovalsPanel({
                       <strong>{row.requestTypeName}</strong>
                       {row.responseDocumentRequired ? (
                         <span className="sra-resp-badge">Response Doc Required</span>
+                      ) : null}
+                      {row.noReviewerConfigured ? (
+                        <span className="sra-no-reviewer-badge">No reviewer configured</span>
                       ) : null}
                     </div>
                   </td>
@@ -698,6 +801,19 @@ export default function ServiceRequestsApprovalsPanel({
                 <LoadingMark label="Loading review details..." />
               ) : detail ? (
                 <>
+                  {detail.noReviewerConfigured ? (
+                    <div className="sra-self-warning is-info" role="status">
+                      <AlertCircle size={18} aria-hidden />
+                      <div>
+                        <strong>No reviewer configured</strong>
+                        <p>
+                          Nobody besides entity admins can review this category for this employee.
+                          Grant the review permission to a job role to route requests like this.
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
+
                   {/* Self-approval Warning */}
                   {detail.isSelfRequest ? (
                     <div className="sra-self-warning" role="alert">
@@ -718,6 +834,27 @@ export default function ServiceRequestsApprovalsPanel({
                       <User size={16} aria-hidden />
                       <span>Employee Details</span>
                     </h3>
+                    <div className="sra-emp-identity">
+                      <PersonAvatar
+                        firstName={detail.employee.firstName}
+                        lastName={detail.employee.lastName}
+                        email={detail.employee.email}
+                        avatarUrl={detail.employee.avatarUrl}
+                        size="md"
+                      />
+                      <div className="sra-emp-identity-copy">
+                        <strong>{detail.employee.name}</strong>
+                        <span>{detail.employee.email}</span>
+                      </div>
+                      {employeeRecordPath ? (
+                        <Link
+                          className="btn-secondary sra-emp-record-link"
+                          to={employeeRecordPath(detail.employee.membershipId)}
+                        >
+                          Open employee record
+                        </Link>
+                      ) : null}
+                    </div>
                     <div className="sra-emp-grid">
                       <div className="sra-emp-field">
                         <span className="sra-label">Name</span>
@@ -740,9 +877,19 @@ export default function ServiceRequestsApprovalsPanel({
                         <span>{detail.employee.reportingManager || "—"}</span>
                       </div>
                       <div className="sra-emp-field">
+                        <span className="sra-label">Joined</span>
+                        <span>
+                          {detail.employee.joiningDate
+                            ? formatDmy(detail.employee.joiningDate)
+                            : "—"}
+                        </span>
+                      </div>
+                      <div className="sra-emp-field">
                         <span className="sra-label">Employment Status</span>
                         <span className="sra-status-text">
-                          {detail.employee.employmentStatus || "Active"}
+                          {detail.employee.employmentStatus === "exited"
+                            ? "Exited"
+                            : detail.employee.employmentStatus || "Active"}
                         </span>
                       </div>
                     </div>

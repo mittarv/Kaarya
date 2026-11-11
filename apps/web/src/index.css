@@ -24175,6 +24175,65 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   justify-content: center;
 }
 
+.employee-doc-modal-body.has-related {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 1rem;
+}
+
+.employee-doc-modal-body.has-related > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.employee-doc-related {
+  flex: 0 0 15rem;
+  align-self: flex-start;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.employee-doc-related h3 {
+  margin: 0 0 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.employee-doc-related dl {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.employee-doc-related dt {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.employee-doc-related dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .employee-doc-modal-body.has-related {
+    flex-direction: column;
+  }
+
+  .employee-doc-related {
+    flex-basis: auto;
+    align-self: stretch;
+  }
+}
+
 .employee-doc-preview-canvas {
   width: 100%;
   display: flex;
@@ -64210,6 +64269,33 @@ html[data-theme="dark"] .mr-cat-tag {
   padding: 1rem;
 }
 
+.sra-emp-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.sra-emp-identity-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.sra-emp-identity-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.sra-emp-record-link {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  text-decoration: none;
+}
+
 .sra-emp-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -64242,6 +64328,24 @@ html[data-theme="dark"] .mr-cat-tag {
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
+}
+
+.sra-no-reviewer-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.sra-self-warning.is-info {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
 }
 
 .sra-self-warning {

@@ -26,6 +26,7 @@ import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
+import { markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
 import type {
   EmployeeRequestDetail,
@@ -246,7 +247,9 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
     setDetailLoading(true);
     api<{ success: true; data: EmployeeRequestDetail }>(`/api/org/my-requests/${selectedRequestId}`)
       .then((res) => {
-        if (!cancelled) setRequestDetail(res.data);
+        if (cancelled) return;
+        setRequestDetail(res.data);
+        void markMyRequestSeen("service_request", res.data.id).catch(() => undefined);
       })
       .catch((err) => {
         if (!cancelled) {
@@ -268,6 +271,9 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
 
   // Handle open request detail
   const handleOpenDetail = (item: UnifiedMyRequestItem) => {
+    if (item.sourceType === "profile_change" || item.sourceType === "document") {
+      void markMyRequestSeen(item.sourceType, item.sourceId).catch(() => undefined);
+    }
     if (item.sourceType !== "service_request") {
       // If external link exists, navigate to native page or show modal
       if (item.link) {

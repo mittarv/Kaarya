@@ -35,6 +35,7 @@ import type {
 import Button from "../ui/Button";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import CompOffTeamPanel from "./CompOffTeamPanel";
+import ReimbursementApprovalsPanel from "./ReimbursementApprovalsPanel";
 import ServiceRequestsApprovalsPanel from "./ServiceRequestsApprovalsPanel";
 import RequestTypesCatalogPanel from "./RequestTypesCatalogPanel";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -569,6 +570,7 @@ export default function OrgLeaveOpsPage({
   attendanceEnabled = true,
   leaveEnabled = true,
   employeesEnabled = true,
+  payrollEnabled = false,
 }: {
   permissions: string[];
   mode?:
@@ -580,6 +582,7 @@ export default function OrgLeaveOpsPage({
   attendanceEnabled?: boolean;
   leaveEnabled?: boolean;
   employeesEnabled?: boolean;
+  payrollEnabled?: boolean;
 }) {
   const { orgSlug = "" } = useParams();
   const { showError, showSuccess } = useAppSnackbar();
@@ -597,12 +600,15 @@ export default function OrgLeaveOpsPage({
     permissions.includes("requests.types.manage") ||
     permissions.includes("people.edit") ||
     permissions.includes("structure.manage");
+  const canReviewReimbursements =
+    payrollEnabled && permissions.includes("reimbursement.claims.review");
   const canApprove = canApproveLeave || canApproveAttendance;
   const canOpenApprovalQueue =
     canApprove ||
     canReviewDocuments ||
     canReviewProfileChanges ||
     canReviewServiceRequests ||
+    canReviewReimbursements ||
     canManageRequestTypes;
   const showApprovals = mode === "approvals" || mode === "inbox";
   const showLeave = mode === "leave" || mode === "request";
@@ -661,8 +667,10 @@ export default function OrgLeaveOpsPage({
     | "profile-changes"
     | "service-requests"
     | "request-types"
+    | "reimbursements"
   >(() => {
     const pane = searchParams.get("pane");
+    if (pane === "reimbursements" && canReviewReimbursements) return "reimbursements";
     if (pane === "service-requests" && canReviewServiceRequests) return "service-requests";
     if (pane === "request-types" && canManageRequestTypes) return "request-types";
     if (pane === "documents" && canReviewDocuments) return "documents";
@@ -675,10 +683,12 @@ export default function OrgLeaveOpsPage({
     if (canReviewDocuments) return "documents";
     if (canReviewProfileChanges) return "profile-changes";
     if (canReviewExit) return "exit";
+    if (canReviewReimbursements) return "reimbursements";
     return "leave";
   });
   const [pendingCompOffCount, setPendingCompOffCount] = useState(0);
   const [pendingServiceRequestsCount, setPendingServiceRequestsCount] = useState(0);
+  const [pendingReimbursementCount, setPendingReimbursementCount] = useState(0);
   const [pendingDocuments, setPendingDocuments] = useState<PendingDocumentVerification[]>([]);
   const [documentQuery, setDocumentQuery] = useState("");
   const [viewingDocument, setViewingDocument] = useState<PendingDocumentVerification | null>(null);
@@ -799,6 +809,7 @@ export default function OrgLeaveOpsPage({
                 profileChanges?: PendingProfileChangeRequest[];
                 serviceRequests?: unknown[];
                 serviceRequestsCount?: number;
+                reimbursementClaimsCount?: number;
               };
             }>("/api/org/approvals/pending")
           : Promise.resolve({
@@ -811,6 +822,7 @@ export default function OrgLeaveOpsPage({
                 profileChanges: [] as PendingProfileChangeRequest[],
                 serviceRequests: [] as unknown[],
                 serviceRequestsCount: 0,
+                reimbursementClaimsCount: 0,
               },
             }),
         canAdjust || canApprove
@@ -843,6 +855,7 @@ export default function OrgLeaveOpsPage({
         pendingCombined.data.serviceRequests?.length ??
         0,
     );
+    setPendingReimbursementCount(pendingCombined.data.reimbursementClaimsCount ?? 0);
     if (optionsBody.data) setDirectory(optionsBody.data);
     setTeamRequests(teamBody.data);
   }, [
@@ -1597,6 +1610,17 @@ export default function OrgLeaveOpsPage({
                 Service Requests ({pendingServiceRequestsCount})
               </button>
             ) : null}
+            {canReviewReimbursements ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={approvalPane === "reimbursements"}
+                className={`people-tab-pill${approvalPane === "reimbursements" ? " is-active" : ""}`}
+                onClick={() => setApprovalPane("reimbursements")}
+              >
+                Reimbursements ({pendingReimbursementCount})
+              </button>
+            ) : null}
             {canApproveLeave ? (
               <button
                 type="button"
@@ -1770,6 +1794,16 @@ export default function OrgLeaveOpsPage({
               onOpenCatalog={() => setApprovalPane("request-types")}
               onCountChange={setPendingServiceRequestsCount}
               initialRequestId={searchParams.get("request")}
+              employeeRecordPath={
+                permissions.includes("people.read") || permissions.includes("people.edit")
+                  ? (membershipId) => orgPath(orgSlug, `people/${membershipId}`)
+                  : undefined
+              }
+            />
+          ) : approvalPane === "reimbursements" ? (
+            <ReimbursementApprovalsPanel
+              reimbursementPath={orgPath(orgSlug, "reimbursement")}
+              onCountChange={setPendingReimbursementCount}
             />
           ) : approvalPane === "request-types" ? (
             <RequestTypesCatalogPanel onClose={() => setApprovalPane("service-requests")} />
@@ -3276,6 +3310,7 @@ export default function OrgLeaveOpsPage({
       {viewingDocument ? (
         <EmployeeDocumentModal
           document={viewingDocument}
+          relatedFields={viewingDocument.relatedFields}
           blobUrl={documentBlobUrl}
           loading={documentPreviewLoading}
           error={documentPreviewError}
