@@ -26,6 +26,8 @@ export type EmployeeDocumentModalProps = {
   onDownload: () => void;
   onRetry?: () => void;
   onOpenInNewTab?: () => void;
+  /** Profile details shown beside the preview so a verifier can compare them. */
+  relatedFields?: Array<{ key: string; label: string; value: string | null }>;
 };
 
 const formatFileSize = (bytes?: number | null) => {
@@ -76,6 +78,7 @@ export default function EmployeeDocumentModal({
   onDownload,
   onRetry,
   onOpenInNewTab,
+  relatedFields,
 }: EmployeeDocumentModalProps) {
   useBodyScrollLock(Boolean(document));
 
@@ -240,7 +243,7 @@ export default function EmployeeDocumentModal({
         </header>
 
         {/* Preview content area */}
-        <div className="employee-doc-modal-body">
+        <div className={`employee-doc-modal-body${relatedFields?.length ? " has-related" : ""}`}>
           {loading ? (
             <div className="employee-doc-preview-loading">
               <LoadingMark label="Loading document preview" />
@@ -310,6 +313,19 @@ export default function EmployeeDocumentModal({
               </div>
             </div>
           )}
+          {relatedFields?.length ? (
+            <aside className="employee-doc-related" aria-label="Profile details to compare">
+              <h3>Profile details</h3>
+              <dl>
+                {relatedFields.map((field) => (
+                  <div key={field.key}>
+                    <dt>{field.label}</dt>
+                    <dd>{field.value || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </aside>
+          ) : null}
         </div>
 
         {/* Footer with file summary */}

@@ -8,6 +8,7 @@ import {
 } from "../../lib/employee-documents.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
+import { REVIEWABLE_STATUSES } from "../payroll/reimbursement-policy.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -135,7 +136,8 @@ const parseMultipart = (
 
 const membershipIdsForScope = async (
   req: AuthedRequest,
-  permission: "leave.approve" | "attendance.approve" | "documents.verify",
+  permission:
+    "leave.approve" | "attendance.approve" | "documents.verify" | "reimbursement.claims.review",
 ) => {
   const viewer = await viewerFromReq(req);
   if (!viewer) return { membershipIds: [] as string[] };
@@ -152,6 +154,78 @@ const membershipIdsForScope = async (
   return { membershipIds: rows.map((row) => row.id) };
 };
 
+const canRevealSensitiveFor = (req: AuthedRequest) =>
+  (req.permissions || []).includes("people.reveal_sensitive") ||
+  seesSensitiveValuesPlain({
+    viewerUserId: req.user?.id,
+    membershipRole: req.membershipRole,
+    platformEntityAccess: req.platformEntityAccessActive,
+  });
+
+const ADDRESS_KEYS = [
+  "addressLine1",
+  "addressLine2",
+  "city",
+  "state",
+  "postalCode",
+  "country",
+] as const;
+
+const REVIEW_FIELD_LABELS: Record<string, string> = {
+  identityDocumentType: "ID type",
+  identityIssuingCountry: "Issuing country",
+  identityExpiresOn: "Expires on",
+  identityVerificationStatus: "ID verification",
+  governmentId: "ID number",
+  bankAccountHolderName: "Account holder",
+  bankName: "Bank",
+  bankCode: "Bank code",
+  bankBranch: "Branch",
+  bankAccountType: "Account type",
+  bankVerificationStatus: "Bank verification",
+  bankAccountNumber: "Account number",
+  taxIdentifier: "Tax ID",
+  uan: "UAN",
+  pfNumber: "PF number",
+  esicNumber: "ESIC number",
+  addressLine1: "Address line 1",
+  addressLine2: "Address line 2",
+  city: "City",
+  state: "State",
+  postalCode: "Postal code",
+  country: "Country",
+};
+
+const REVIEW_SECTION_BY_DOCUMENT: Record<string, string> = {
+  id_proof: "identity",
+  identity_document: "identity",
+  bank_statutory: "bank",
+  tax_form: "statutory",
+  address_proof: "personal",
+};
+
+/**
+ * Profile details a verifier compares against the uploaded document (e.g. the ID number
+ * next to the ID card). Sensitive values stay masked unless the viewer may reveal them.
+ */
+export const documentReviewFields = (
+  documentType: string,
+  member: Parameters<typeof buildReviewSectionProfile>[0],
+  canReveal: boolean,
+) => {
+  const section = REVIEW_SECTION_BY_DOCUMENT[documentType];
+  if (!section) return [];
+  const values = buildReviewSectionProfile(member, section, canReveal);
+  const keys = section === "personal" ? ADDRESS_KEYS : Object.keys(values);
+  return keys
+    .filter((key) => REVIEW_FIELD_LABELS[key])
+    .map((key) => ({
+      key,
+      label: REVIEW_FIELD_LABELS[key]!,
+      value: values[key] === null || values[key] === undefined ? null : String(values[key]),
+    }));
+};
+
 /** GET /api/org/approvals/pending */
 router.get(
   "/pending",
@@ -164,14 +238,33 @@ router.get(
     "requests.hr.review",
     "requests.finance.review",
     "requests.types.manage",
+    "reimbursement.claims.review",
   ),
   runAsync(async (req, res) => {
     const granted = new Set(req.permissions ?? []);
-    const [leaveOn, attendanceOn, employeesOn] = await Promise.all([
+    const [leaveOn, attendanceOn, employeesOn, payrollOn] = await Promise.all([
       moduleEnabled(req.organizationId!, "leave"),
       moduleEnabled(req.organizationId!, "attendance"),
       moduleEnabled(req.organizationId!, "employees"),
+      moduleEnabled(req.organizationId!, "payroll"),
     ]);
+
+    const reimbursementCountPromise =
+      payrollOn && granted.has("reimbursement.claims.review")
+        ? (async () => {
+            const { membershipIds } = await membershipIdsForScope(
+              req,
+              "reimbursement.claims.review",
+            );
+            return prisma.reimbursementClaim.count({
+              where: {
+                entityId: req.organizationId!,
+                status: { in: REVIEWABLE_STATUSES },
+                ...(membershipIds === null ? {} : { membershipId: { in: membershipIds } }),
+              },
+            });
+          })()
+        : Promise.resolve(0);
 
     const canReviewRequests = REQUEST_REVIEW_PERMISSIONS.some((p) => granted.has(p));
 
@@ -240,13 +333,25 @@ router.get(
                 membership: {
                   select: {
                     userId: true,
-                    user: { select: { firstName: true, lastName: true, email: true } },
+                    user: { select: { firstName: true, lastName: true, email: true, phone: true } },
+                    profile: true,
                   },
                 },
               },
               orderBy: { createdAt: "desc" },
             });
-            return rows.map(serializePendingVerification);
+            const canReveal = canRevealSensitiveFor(req);
+            return rows.map((row) => ({
+              ...serializePendingVerification(row),
+              relatedFields: documentReviewFields(
+                row.documentType,
+                {
+                  user: row.membership.user,
+                  profile: row.membership.profile as Record<string, unknown> | null,
+                },
+                canReveal,
+              ),
+            }));
           })()
         : Promise.resolve([]);
 
@@ -274,13 +379,7 @@ router.get(
                 profile: true,
               },
             });
-            const canRevealSensitive =
-              (req.permissions || []).includes("people.reveal_sensitive") ||
-              seesSensitiveValuesPlain({
-                viewerUserId: req.user?.id,
-                membershipRole: req.membershipRole,
-                platformEntityAccess: req.platformEntityAccessActive,
-              });
+            const canRevealSensitive = canRevealSensitiveFor(req);
             const byId = new Map(memberships.map((row) => [row.id, row]));
             return rows.map((row) => {
               const member = byId.get(row.membershipId);
@@ -320,15 +419,23 @@ router.get(
           })()
         : Promise.resolve([]);
 
-    const [leave, regularizations, compOff, documents, profileChanges, serviceRequestsResult] =
-      await Promise.all([
-        leavePromise,
-        regPromise,
-        compOffPromise,
-        documentsPromise,
-        profileChangesPromise,
-        serviceRequestsPromise,
-      ]);
+    const [
+      leave,
+      regularizations,
+      compOff,
+      documents,
+      profileChanges,
+      serviceRequestsResult,
+      reimbursementClaimsCount,
+    ] = await Promise.all([
+      leavePromise,
+      regPromise,
+      compOffPromise,
+      documentsPromise,
+      profileChangesPromise,
+      serviceRequestsPromise,
+      reimbursementCountPromise,
+    ]);
     res.json({
       success: true,
       data: {
@@ -339,6 +446,7 @@ router.get(
         profileChanges,
         serviceRequests: serviceRequestsResult.items,
         serviceRequestsCount: serviceRequestsResult.counts.all,
+        reimbursementClaimsCount,
       },
     });
   }),
@@ -356,6 +464,8 @@ router.get(
     const status = typeof req.query.status === "string" ? req.query.status : undefined;
     const search = typeof req.query.search === "string" ? req.query.search : undefined;
     const assignedTo = typeof req.query.assignedTo === "string" ? req.query.assignedTo : undefined;
+    const text = (key: string) =>
+      typeof req.query[key] === "string" && req.query[key] ? String(req.query[key]) : undefined;
     const page = req.query.page ? Number.parseInt(String(req.query.page), 10) : 1;
     const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : 15;
 
@@ -366,6 +476,10 @@ router.get(
       status,
       search,
       assignedTo,
+      requestTypeId: text("requestTypeId"),
+      departmentId: text("departmentId"),
+      from: text("from"),
+      to: text("to"),
       page,
       limit,
     });

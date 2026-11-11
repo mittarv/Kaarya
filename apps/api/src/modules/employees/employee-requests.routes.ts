@@ -10,6 +10,9 @@ import {
   getMyRequestsDashboardWidget,
   getEmployeeRequestDetail,
   getUnifiedMyRequests,
+  isUpdateSource,
+  listMyRequestUpdates,
+  markMyRequestSeen,
   reuploadRejectedDocument,
   withdrawServiceRequest,
 } from "./employee-requests.service.js";
@@ -112,6 +115,40 @@ router.get("/dashboard-widget", async (req: AuthedRequest, res: Response) => {
   } catch (err: unknown) {
     const status = (err as { status?: number })?.status || 500;
     const message = (err as Error)?.message || "Failed to load dashboard widget.";
+    res.status(status).json({ success: false, message });
+  }
+});
+
+// GET /api/org/my-requests/updates — own requests with unread updates (sidebar badge)
+router.get("/updates", async (req: AuthedRequest, res: Response) => {
+  try {
+    const data = await listMyRequestUpdates(req.organizationId!, req.membershipId!);
+    res.json({ success: true, data });
+  } catch (err: unknown) {
+    const status = (err as { status?: number })?.status || 500;
+    const message = (err as Error)?.message || "Failed to load request updates.";
+    res.status(status).json({ success: false, message });
+  }
+});
+
+// POST /api/org/my-requests/seen — marks updates on one of my requests as read
+router.post("/seen", async (req: AuthedRequest, res: Response) => {
+  const { sourceType, sourceId } = (req.body ?? {}) as { sourceType?: string; sourceId?: string };
+  if (!sourceType || !isUpdateSource(sourceType) || !sourceId) {
+    res.status(400).json({ success: false, message: "A request source and id are required." });
+    return;
+  }
+  try {
+    const data = await markMyRequestSeen(
+      req.organizationId!,
+      req.membershipId!,
+      sourceType,
+      sourceId,
+    );
+    res.json({ success: true, data });
+  } catch (err: unknown) {
+    const status = (err as { status?: number })?.status || 500;
+    const message = (err as Error)?.message || "Failed to update request.";
     res.status(status).json({ success: false, message });
   }
 });

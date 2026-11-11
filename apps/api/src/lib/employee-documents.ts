@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getBlobStorage } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
 import { prisma } from "./prisma.js";
+import { withRequestIndex } from "../modules/employees/request-index.js";
 
 const DOC_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
@@ -100,192 +101,132 @@ export const HIDDEN_FROM_OTHER_DOCUMENTS = new Set([
 export const isRequiredDocumentType = (type: string) =>
   (REQUIRED_EMPLOYEE_DOCUMENT_TYPES as readonly string[]).includes(type);
 
-export const saveEmployeeDocument = async (input: {
-  organizationId: string;
-  membershipId: string;
-  uploadedByUserId: string | null;
-  documentType: string;
-  title: string;
-  fileName: string;
-  mimeType: string;
-  buffer: Buffer;
-  expiresOn?: Date | null;
-  verificationStatus?: string;
-  rejectionReason?: string | null;
-}) => {
-  const mime = input.mimeType.toLowerCase();
-  if (!allowedDocumentMime(mime)) {
-    throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
-  }
-  if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
-    throw new Error(`Document must be ${documentSizeRangeLabel}.`);
-  }
-  const ext = DOC_TYPES[mime]!;
-  const storageKey = `${randomUUID()}.${ext}`;
-  const objectKey = employeeDocumentObjectKey(input.organizationId, input.membershipId, storageKey);
-  await getBlobStorage().putObject(objectKey, input.buffer, mime);
-  return prisma.employeeDocument.create({
-    data: {
-      organizationId: input.organizationId,
-      membershipId: input.membershipId,
-      documentType: input.documentType,
-      title: input.title,
-      fileName: input.fileName,
-      mimeType: mime,
-      fileSize: input.buffer.length,
-      storageKey,
-      uploadedByUserId: input.uploadedByUserId,
-      expiresOn: input.expiresOn ?? null,
-      verificationStatus: normalizeVerificationStatus(input.verificationStatus),
-      rejectionReason: input.rejectionReason ?? null,
-    },
-    include: {
-      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-    },
-  });
-};
-
-export const replaceEmployeeDocumentFile = async (input: {
-  organizationId: string;
-  membershipId: string;
-  documentId: string;
-  documentType?: string;
-  title?: string;
-  fileName: string;
-  mimeType: string;
-  buffer: Buffer;
-  expiresOn?: Date | null;
-  verificationStatus?: string;
-}) => {
-  const row = await prisma.employeeDocument.findFirst({
-    where: {
-      id: input.documentId,
-      organizationId: input.organizationId,
-      membershipId: input.membershipId,
-    },
-  });
-  if (!row) {
-    throw new Error("Document not found.");
-  }
-  const mime = input.mimeType.toLowerCase();
-  if (!allowedDocumentMime(mime)) {
-    throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
-  }
-  if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
-    throw new Error(`Document must be ${documentSizeRangeLabel}.`);
-  }
-  const ext = DOC_TYPES[mime]!;
-  const newStorageKey = `${randomUUID()}.${ext}`;
-  const newObjectKey = employeeDocumentObjectKey(
-    input.organizationId,
-    input.membershipId,
-    newStorageKey,
-  );
-  await getBlobStorage().putObject(newObjectKey, input.buffer, mime);
-
-  const oldStorageKey = row.storageKey;
-
-  const updateData: {
-    storageKey: string;
+export const saveEmployeeDocument = withRequestIndex(
+  "document",
+  async (input: {
+    organizationId: string;
+    membershipId: string;
+    uploadedByUserId: string | null;
+    documentType: string;
+    title: string;
     fileName: string;
     mimeType: string;
-    fileSize: number;
-    title?: string;
-    documentType?: string;
+    buffer: Buffer;
     expiresOn?: Date | null;
     verificationStatus?: string;
     rejectionReason?: string | null;
-  } = {
-    storageKey: newStorageKey,
-    fileName: input.fileName,
-    mimeType: mime,
-    fileSize: input.buffer.length,
-  };
-
-  if (input.title) updateData.title = input.title;
-  if (input.documentType) updateData.documentType = input.documentType;
-  if (input.expiresOn !== undefined) updateData.expiresOn = input.expiresOn;
-  if (input.verificationStatus !== undefined) {
-    updateData.verificationStatus = normalizeVerificationStatus(input.verificationStatus);
-    if (updateData.verificationStatus === "pending") {
-      updateData.rejectionReason = null;
+  }) => {
+    const mime = input.mimeType.toLowerCase();
+    if (!allowedDocumentMime(mime)) {
+      throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
     }
-  }
-
-  let updated;
-  try {
-    updated = await prisma.employeeDocument.update({
-      where: { id: row.id },
-      data: updateData,
+    if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
+      throw new Error(`Document must be ${documentSizeRangeLabel}.`);
+    }
+    const ext = DOC_TYPES[mime]!;
+    const storageKey = `${randomUUID()}.${ext}`;
+    const objectKey = employeeDocumentObjectKey(
+      input.organizationId,
+      input.membershipId,
+      storageKey,
+    );
+    await getBlobStorage().putObject(objectKey, input.buffer, mime);
+    return prisma.employeeDocument.create({
+      data: {
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        documentType: input.documentType,
+        title: input.title,
+        fileName: input.fileName,
+        mimeType: mime,
+        fileSize: input.buffer.length,
+        storageKey,
+        uploadedByUserId: input.uploadedByUserId,
+        expiresOn: input.expiresOn ?? null,
+        verificationStatus: normalizeVerificationStatus(input.verificationStatus),
+        rejectionReason: input.rejectionReason ?? null,
+      },
       include: {
         uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
-  } catch (error) {
-    try {
-      await deleteEmployeeDocumentFile({
+  },
+);
+
+export const replaceEmployeeDocumentFile = withRequestIndex(
+  "document",
+  async (input: {
+    organizationId: string;
+    membershipId: string;
+    documentId: string;
+    documentType?: string;
+    title?: string;
+    fileName: string;
+    mimeType: string;
+    buffer: Buffer;
+    expiresOn?: Date | null;
+    verificationStatus?: string;
+  }) => {
+    const row = await prisma.employeeDocument.findFirst({
+      where: {
+        id: input.documentId,
         organizationId: input.organizationId,
         membershipId: input.membershipId,
-        storageKey: newStorageKey,
-      });
-    } catch {
-      // Best-effort cleanup of newly uploaded file if DB update fails
-    }
-    throw error;
-  }
-
-  try {
-    await deleteEmployeeDocumentFile({
-      organizationId: input.organizationId,
-      membershipId: input.membershipId,
-      storageKey: oldStorageKey,
+      },
     });
-  } catch {
-    // Silently ignore if old file removal fails; new file and DB record are intact
-  }
+    if (!row) {
+      throw new Error("Document not found.");
+    }
+    const mime = input.mimeType.toLowerCase();
+    if (!allowedDocumentMime(mime)) {
+      throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
+    }
+    if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
+      throw new Error(`Document must be ${documentSizeRangeLabel}.`);
+    }
+    const ext = DOC_TYPES[mime]!;
+    const newStorageKey = `${randomUUID()}.${ext}`;
+    const newObjectKey = employeeDocumentObjectKey(
+      input.organizationId,
+      input.membershipId,
+      newStorageKey,
+    );
+    await getBlobStorage().putObject(newObjectKey, input.buffer, mime);
 
-  return updated;
-};
+    const oldStorageKey = row.storageKey;
 
-export const supersedeEmployeeDocument = async (input: {
-  existingDocumentId: string;
-  organizationId: string;
-  membershipId: string;
-  uploadedByUserId: string | null;
-  oldStorageKey: string;
-  title: string;
-  fileName: string;
-  mimeType: string;
-  buffer: Buffer;
-  expiresOn?: Date | null;
-}) => {
-  const mime = input.mimeType.toLowerCase();
-  if (!allowedDocumentMime(mime)) {
-    throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
-  }
-  if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
-    throw new Error(`Document must be ${documentSizeRangeLabel}.`);
-  }
-  const ext = DOC_TYPES[mime]!;
-  const storageKey = `${randomUUID()}.${ext}`;
-  const objectKey = employeeDocumentObjectKey(input.organizationId, input.membershipId, storageKey);
-  await getBlobStorage().putObject(objectKey, input.buffer, mime);
-  const updated = await (async () => {
+    const updateData: {
+      storageKey: string;
+      fileName: string;
+      mimeType: string;
+      fileSize: number;
+      title?: string;
+      documentType?: string;
+      expiresOn?: Date | null;
+      verificationStatus?: string;
+      rejectionReason?: string | null;
+    } = {
+      storageKey: newStorageKey,
+      fileName: input.fileName,
+      mimeType: mime,
+      fileSize: input.buffer.length,
+    };
+
+    if (input.title) updateData.title = input.title;
+    if (input.documentType) updateData.documentType = input.documentType;
+    if (input.expiresOn !== undefined) updateData.expiresOn = input.expiresOn;
+    if (input.verificationStatus !== undefined) {
+      updateData.verificationStatus = normalizeVerificationStatus(input.verificationStatus);
+      if (updateData.verificationStatus === "pending") {
+        updateData.rejectionReason = null;
+      }
+    }
+
+    let updated;
     try {
-      return await prisma.employeeDocument.update({
-        where: { id: input.existingDocumentId },
-        data: {
-          title: input.title,
-          fileName: input.fileName,
-          mimeType: mime,
-          fileSize: input.buffer.length,
-          storageKey,
-          uploadedByUserId: input.uploadedByUserId,
-          expiresOn: input.expiresOn ?? null,
-          verificationStatus: "pending",
-          rejectionReason: null,
-          createdAt: new Date(),
-        },
+      updated = await prisma.employeeDocument.update({
+        where: { id: row.id },
+        data: updateData,
         include: {
           uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
         },
@@ -295,25 +236,102 @@ export const supersedeEmployeeDocument = async (input: {
         await deleteEmployeeDocumentFile({
           organizationId: input.organizationId,
           membershipId: input.membershipId,
-          storageKey,
+          storageKey: newStorageKey,
         });
       } catch {
-        // Best-effort cleanup of the newly uploaded file after the row update failed.
+        // Best-effort cleanup of newly uploaded file if DB update fails
       }
       throw error;
     }
-  })();
-  try {
-    await deleteEmployeeDocumentFile({
-      organizationId: input.organizationId,
-      membershipId: input.membershipId,
-      storageKey: input.oldStorageKey,
-    });
-  } catch {
-    // Best-effort cleanup of replaced storage file
-  }
-  return updated;
-};
+
+    try {
+      await deleteEmployeeDocumentFile({
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        storageKey: oldStorageKey,
+      });
+    } catch {
+      // Silently ignore if old file removal fails; new file and DB record are intact
+    }
+
+    return updated;
+  },
+);
+
+export const supersedeEmployeeDocument = withRequestIndex(
+  "document",
+  async (input: {
+    existingDocumentId: string;
+    organizationId: string;
+    membershipId: string;
+    uploadedByUserId: string | null;
+    oldStorageKey: string;
+    title: string;
+    fileName: string;
+    mimeType: string;
+    buffer: Buffer;
+    expiresOn?: Date | null;
+  }) => {
+    const mime = input.mimeType.toLowerCase();
+    if (!allowedDocumentMime(mime)) {
+      throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
+    }
+    if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
+      throw new Error(`Document must be ${documentSizeRangeLabel}.`);
+    }
+    const ext = DOC_TYPES[mime]!;
+    const storageKey = `${randomUUID()}.${ext}`;
+    const objectKey = employeeDocumentObjectKey(
+      input.organizationId,
+      input.membershipId,
+      storageKey,
+    );
+    await getBlobStorage().putObject(objectKey, input.buffer, mime);
+    const updated = await (async () => {
+      try {
+        return await prisma.employeeDocument.update({
+          where: { id: input.existingDocumentId },
+          data: {
+            title: input.title,
+            fileName: input.fileName,
+            mimeType: mime,
+            fileSize: input.buffer.length,
+            storageKey,
+            uploadedByUserId: input.uploadedByUserId,
+            expiresOn: input.expiresOn ?? null,
+            verificationStatus: "pending",
+            rejectionReason: null,
+            createdAt: new Date(),
+          },
+          include: {
+            uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+          },
+        });
+      } catch (error) {
+        try {
+          await deleteEmployeeDocumentFile({
+            organizationId: input.organizationId,
+            membershipId: input.membershipId,
+            storageKey,
+          });
+        } catch {
+          // Best-effort cleanup of the newly uploaded file after the row update failed.
+        }
+        throw error;
+      }
+    })();
+    try {
+      await deleteEmployeeDocumentFile({
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        storageKey: input.oldStorageKey,
+      });
+    } catch {
+      // Best-effort cleanup of replaced storage file
+    }
+    return updated;
+  },
+);
 
 export const readEmployeeDocumentFile = async (input: {
   organizationId: string;

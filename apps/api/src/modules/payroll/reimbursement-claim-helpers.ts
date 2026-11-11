@@ -1,6 +1,8 @@
+import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
 import { decimalToNumber } from "./payroll.helpers.js";
 import { amountsEqual, monthBoundsUtc, MONTH_USAGE_STATUSES } from "./reimbursement-policy.js";
+import { reindexRequestSources } from "../employees/request-index.js";
 
 /** Names and job titles for claim events, limited to people in this organization. */
 export const loadClaimActors = async (
@@ -67,7 +69,7 @@ export const inlineFileDisposition = (fileName: string) => {
 };
 
 export const appendEvent = async (
-  tx: Pick<typeof prisma, "reimbursementClaimEvent">,
+  tx: Prisma.TransactionClient,
   input: {
     claimId: string;
     actorUserId: string | null;
@@ -91,6 +93,12 @@ export const appendEvent = async (
       comment: input.comment ?? null,
     },
   });
+  // Every claim event records or updates state; keep the request index in the same transaction.
+  const claim = await tx.reimbursementClaim.findUnique({
+    where: { id: input.claimId },
+    select: { entityId: true },
+  });
+  if (claim) await reindexRequestSources(claim.entityId, "reimbursement", [input.claimId], tx);
 };
 
 export const monthOtherTotal = async (

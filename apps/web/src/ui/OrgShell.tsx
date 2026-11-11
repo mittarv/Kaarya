@@ -41,7 +41,9 @@ import {
 } from "../lib/finance-access";
 import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
 import { isModuleEnabled, type ModuleLike } from "../lib/module-access";
+import { api } from "../lib/api";
 import { logout, readUser } from "../lib/auth";
+import { NOTIFICATIONS_EVENT } from "../lib/notifications";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
 import ConfirmDialog from "./ConfirmDialog";
@@ -158,6 +160,17 @@ const link = (
   end,
   badge,
 });
+
+/** Sets the badge on one link, wherever it sits in the sidebar. */
+const withBadge = (blocks: NavBlock[], id: string, badge: number | undefined): NavBlock[] => {
+  const apply = (item: NavItem): NavItem =>
+    item.kind === "link"
+      ? item.id === id
+        ? { ...item, badge }
+        : item
+      : { ...item, children: item.children.map(apply) };
+  return blocks.map((block) => ({ ...block, items: block.items.map(apply) }));
+};
 
 const group = (
   id: string,
@@ -457,9 +470,15 @@ export default function OrgShell({
     setLogoFailed(false);
   }, [logoUrl]);
 
+  const [requestUpdates, setRequestUpdates] = useState(0);
   const navBlocks = useMemo(
-    () => buildSidebar(orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled, modules),
-    [orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled, modules],
+    () =>
+      withBadge(
+        buildSidebar(orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled, modules),
+        "my_requests",
+        requestUpdates || undefined,
+      ),
+    [orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled, modules, requestUpdates],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);
@@ -481,6 +500,25 @@ export default function OrgShell({
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname, location.search]);
+
+  // My Requests badge: the employee's requests with unread updates.
+  useEffect(() => {
+    if (!isEmployed) return;
+    let cancelled = false;
+    const load = () => {
+      api<{ success: true; data: { count: number } }>("/api/org/my-requests/updates")
+        .then((res) => {
+          if (!cancelled) setRequestUpdates(res.data.count);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    window.addEventListener(NOTIFICATIONS_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(NOTIFICATIONS_EVENT, load);
+    };
+  }, [isEmployed, location.pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return;

@@ -183,6 +183,13 @@ const mocks = vi.hoisted(() => {
     user: {
       findUnique: vi.fn().mockResolvedValue({ firstName: "Alice", lastName: "Smith" }),
     },
+    department: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    notification: {
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   };
 
   return {
@@ -191,6 +198,8 @@ const mocks = vi.hoisted(() => {
     mockBlobStorage,
     mockPrisma,
     memberCanReview: vi.fn().mockResolvedValue(true),
+    permissionsForMember: vi.fn().mockResolvedValue([]),
+    hasDesignatedReviewer: vi.fn().mockResolvedValue(true),
   };
 });
 
@@ -211,9 +220,13 @@ vi.mock("../notifications/events/employee-requests.js", () => ({
   notifyEmployeeRequestWithdrawn: vi.fn(),
   notifyEmployeeRequestAssigned: vi.fn(),
 }));
+vi.mock("../../lib/job-role-access.js", () => ({
+  permissionsForMember: mocks.permissionsForMember,
+}));
 vi.mock("./request-review-access.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./request-review-access.js")>()),
   memberCanReviewServiceRequest: mocks.memberCanReview,
+  hasDesignatedReviewer: mocks.hasDesignatedReviewer,
 }));
 vi.mock("../../lib/employee-documents.js", () => ({
   allowedDocumentMime: (mime: string) =>
@@ -244,7 +257,10 @@ import {
   addReviewerServiceRequestComment,
   downloadServiceRequestAttachmentForReviewer,
   getServiceRequestDetailForApproval,
+  listMyRequestUpdates,
   listServiceRequestsForApproval,
+  markMyRequestSeen,
+  releaseStaleServiceRequestAssignments,
   withCommonStatus,
 } from "./employee-requests.service.js";
 import { notifyEmployeeRequestComment } from "../notifications/events/employee-requests.js";
@@ -682,13 +698,17 @@ describe("employee-requests.service", () => {
     });
 
     it("limits the list to the reviewer's categories and scope", async () => {
-      mocks.mockPrisma.employeeRequest.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      mocks.mockPrisma.employeeRequest.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
       await listServiceRequestsForApproval({
         organizationId: "org-1",
         reviewer: outOfScopeHrReviewer,
       });
 
       const where = mocks.mockPrisma.employeeRequest.count.mock.calls[0]![0].where;
+      expect(where.status).toEqual({ in: ["pending", "under_review"] });
       expect(where.AND).toEqual([
         {
           OR: [
@@ -698,6 +718,185 @@ describe("employee-requests.service", () => {
           ],
         },
       ]);
+    });
+  });
+
+  describe("listServiceRequestsForApproval filters", () => {
+    it("applies request type, department and submitted date filters", async () => {
+      mocks.mockPrisma.employeeRequest.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+      await listServiceRequestsForApproval({
+        organizationId: "org-1",
+        reviewer: hrReviewer,
+        status: "all",
+        requestTypeId: "type-1",
+        departmentId: "dept-1",
+        from: "2026-02-01",
+        to: "2026-02-28",
+      });
+
+      const where = mocks.mockPrisma.employeeRequest.count.mock.calls[0]![0].where;
+      expect(where.requestTypeId).toBe("type-1");
+      expect(where.membership).toEqual({ departmentId: "dept-1" });
+      expect(where.createdAt).toEqual({
+        gte: new Date("2026-02-01T00:00:00.000Z"),
+        lte: new Date("2026-02-28T23:59:59.999Z"),
+      });
+      expect(where.status).toBeUndefined();
+    });
+
+    it("ignores malformed dates", async () => {
+      mocks.mockPrisma.employeeRequest.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+      await listServiceRequestsForApproval({
+        organizationId: "org-1",
+        reviewer: hrReviewer,
+        from: "yesterday",
+      });
+
+      const where = mocks.mockPrisma.employeeRequest.count.mock.calls[0]![0].where;
+      expect(where.createdAt).toBeUndefined();
+    });
+  });
+
+  describe("My Requests updates badge", () => {
+    it("counts only the employee's own requests with unread notifications", async () => {
+      mocks.mockPrisma.notification.findMany.mockResolvedValueOnce([
+        { entityType: "employee_request", entityId: "req-1" },
+        { entityType: "employee_request", entityId: "req-someone-else" },
+        { entityType: "profile_change_request", entityId: "pc-1" },
+      ]);
+      mocks.mockPrisma.employeeRequest.findMany.mockResolvedValueOnce([{ id: "req-1" }]);
+      mocks.mockPrisma.profileChangeRequest.findMany.mockResolvedValueOnce([{ id: "pc-1" }]);
+      mocks.mockPrisma.employeeDocument.findMany.mockResolvedValueOnce([]);
+
+      const res = await listMyRequestUpdates("org-1", "mem-1");
+
+      expect(res.count).toBe(2);
+      expect(mocks.mockPrisma.employeeRequest.findMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          id: { in: ["req-1", "req-someone-else"] },
+        },
+        select: { id: true },
+      });
+    });
+
+    it("marks only this employee's notifications for that request as read", async () => {
+      mocks.mockPrisma.notification.updateMany.mockResolvedValueOnce({ count: 2 });
+
+      const res = await markMyRequestSeen("org-1", "mem-1", "service_request", "req-1");
+
+      expect(res.marked).toBe(2);
+      expect(mocks.mockPrisma.notification.updateMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: "org-1",
+          recipientMembershipId: "mem-1",
+          entityType: "employee_request",
+          entityId: "req-1",
+          readAt: null,
+        },
+        data: { readAt: expect.any(Date) },
+      });
+    });
+  });
+
+  describe("no reviewer configured", () => {
+    it("flags open requests that only entity admins can review", async () => {
+      const row = {
+        ...mocks.mockEmployeeRequest,
+        status: "pending",
+        membership: {
+          user: { firstName: "Asha", lastName: "Rao", email: "asha@example.com" },
+          employeeNumber: "E1",
+          department: null,
+          designation: null,
+        },
+      };
+      mocks.mockPrisma.employeeRequest.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([row]);
+      mocks.hasDesignatedReviewer.mockResolvedValueOnce(false);
+
+      const res = await listServiceRequestsForApproval({
+        organizationId: "org-1",
+        reviewer: hrReviewer,
+      });
+
+      expect(res.items[0]!.noReviewerConfigured).toBe(true);
+      expect(mocks.hasDesignatedReviewer).toHaveBeenCalledWith(
+        "org-1",
+        "mem-1",
+        mocks.mockRequestType,
+      );
+    });
+  });
+
+  describe("releaseStaleServiceRequestAssignments", () => {
+    const assignedRow = {
+      id: "req-1",
+      reference: "REQ-2026-00001",
+      membershipId: "mem-1",
+      status: "under_review",
+      createdAt: new Date("2026-02-01T10:00:00.000Z"),
+      assignedToMembershipId: "mem-assignee",
+      requestType: { name: "ID card request", category: "hr_admin", reviewerPermission: "hr" },
+    };
+
+    it("returns a request to the queue when its assignee lost the review permission", async () => {
+      mocks.mockPrisma.employeeRequest.findMany.mockResolvedValueOnce([assignedRow]);
+      mocks.mockPrisma.membership.findMany.mockResolvedValueOnce([
+        {
+          id: "mem-assignee",
+          roleSlug: "member",
+          designationId: "d-1",
+          employmentStatus: "active",
+        },
+      ]);
+      mocks.permissionsForMember.mockResolvedValueOnce(["requests.finance.review"]);
+
+      await expect(releaseStaleServiceRequestAssignments("org-1")).resolves.toBe(1);
+      expect(mocks.mockPrisma.employeeRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: "req-1", assignedToMembershipId: "mem-assignee" },
+        data: { assignedToMembershipId: null },
+      });
+    });
+
+    it("returns a request to the queue when its assignee has exited", async () => {
+      mocks.mockPrisma.employeeRequest.findMany.mockResolvedValueOnce([assignedRow]);
+      mocks.mockPrisma.membership.findMany.mockResolvedValueOnce([
+        {
+          id: "mem-assignee",
+          roleSlug: "member",
+          designationId: "d-1",
+          employmentStatus: "exited",
+        },
+      ]);
+
+      await expect(releaseStaleServiceRequestAssignments("org-1")).resolves.toBe(1);
+      expect(mocks.permissionsForMember).not.toHaveBeenCalled();
+    });
+
+    it("keeps assignments that are still valid", async () => {
+      mocks.mockPrisma.employeeRequest.findMany.mockResolvedValueOnce([assignedRow]);
+      mocks.mockPrisma.membership.findMany.mockResolvedValueOnce([
+        {
+          id: "mem-assignee",
+          roleSlug: "member",
+          designationId: "d-1",
+          employmentStatus: "active",
+        },
+      ]);
+      mocks.permissionsForMember.mockResolvedValueOnce(["requests.hr.review"]);
+
+      await expect(releaseStaleServiceRequestAssignments("org-1")).resolves.toBe(0);
+      expect(mocks.mockPrisma.employeeRequest.updateMany).not.toHaveBeenCalled();
     });
   });
 

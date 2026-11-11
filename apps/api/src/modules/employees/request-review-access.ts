@@ -1,5 +1,6 @@
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { permissionsForMember } from "../../lib/job-role-access.js";
+import { resolveSubjectAudience } from "../../lib/notification-recipients.js";
 import {
   directoryScopeFilter,
   memberInDirectoryScope,
@@ -116,6 +117,25 @@ export const loadServiceRequestReviewer = async (
     "Reviewer",
   scopes: await reviewerScopesFor(req),
 });
+
+/**
+ * Whether someone other than the entity admins can review this employee's request.
+ * Admins always can, so without a designated reviewer the request is flagged for them.
+ */
+export const hasDesignatedReviewer = async (
+  organizationId: string,
+  subjectMembershipId: string,
+  type: RequestTypeRouting,
+) => {
+  const audience = await resolveSubjectAudience(prisma, {
+    organizationId,
+    subjectMembershipId,
+    permissions: [reviewPermissionFor(type)],
+    includeManager: false,
+    includeDepartmentHead: false,
+  });
+  return audience.some((recipient) => recipient.reason === "approver");
+};
 
 /** Whether another member could review this request: holds the permission and has the employee in scope. */
 export const memberCanReviewServiceRequest = async (

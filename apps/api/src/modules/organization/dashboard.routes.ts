@@ -20,7 +20,9 @@ import {
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { countReviewableOpenServiceRequests } from "../employees/employee-requests.service.js";
+import { moduleEnabled } from "../../middleware/module-enabled.js";
 import { parseDraft, roleLabel } from "../employees/provision.js";
+import { REVIEWABLE_STATUSES } from "../payroll/reimbursement-policy.js";
 import {
   loadServiceRequestReviewer,
   REQUEST_REVIEW_PERMISSIONS,
@@ -36,7 +38,8 @@ const has = (granted: Set<string>, permission: string) => granted.has(permission
 /** Same scope resolution as `/api/org/approvals/pending` so Overview counts match that queue. */
 const membershipIdsForApprovalScope = async (
   req: AuthedRequest,
-  permission: "leave.approve" | "attendance.approve" | "documents.verify",
+  permission:
+    "leave.approve" | "attendance.approve" | "documents.verify" | "reimbursement.claims.review",
 ) => {
   const viewer = await loadDirectoryViewer(req);
   if (!viewer) return [] as string[];
@@ -129,8 +132,14 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     has(granted, "requests.finance.review") ||
     has(granted, "people.edit") ||
     has(granted, "requests.types.manage");
+  const canReviewReimbursements =
+    has(granted, "reimbursement.claims.review") && (await moduleEnabled(organizationId, "payroll"));
   const canApprovals =
-    canApproveLeave || canApproveAttendance || canReviewDocuments || canReviewServiceRequests;
+    canApproveLeave ||
+    canApproveAttendance ||
+    canReviewDocuments ||
+    canReviewServiceRequests ||
+    canReviewReimbursements;
 
   let employedWhere: Prisma.MembershipWhereInput = {
     organizationId,
@@ -192,6 +201,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     pendingCompOff,
     pendingDocuments,
     pendingServiceRequests,
+    pendingReimbursements,
   ] = await Promise.all([
     canUsers
       ? prisma.membership.groupBy({
@@ -283,10 +293,26 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           countReviewableOpenServiceRequests(organizationId, reviewer),
         )
       : Promise.resolve(0),
+    canReviewReimbursements
+      ? membershipIdsForApprovalScope(req, "reimbursement.claims.review").then((ids) =>
+          prisma.reimbursementClaim.count({
+            where: {
+              entityId: organizationId,
+              status: { in: REVIEWABLE_STATUSES },
+              ...pendingMembershipFilter(ids),
+            },
+          }),
+        )
+      : Promise.resolve(0),
   ]);
 
   const pendingApprovalsCount =
-    pendingLeaves + pendingRegs + pendingCompOff + pendingDocuments + pendingServiceRequests;
+    pendingLeaves +
+    pendingRegs +
+    pendingCompOff +
+    pendingDocuments +
+    pendingServiceRequests +
+    pendingReimbursements;
 
   let active = 0;
   let onLeave = 0;
