@@ -511,7 +511,7 @@ export default function OrgShell({
         className={() => `workspace-nav-link${active ? " is-active" : ""}`}
         onClick={(event) => {
           if (groupId) setNavFocus(groupId);
-          setOpenGroups({});
+          setOpenGroups(groupId ? onlyThisOpen(groupId) : {});
           setHoverGroup(null);
           if (onNavigate && !onNavigate(item.to)) {
             event.preventDefault();
@@ -576,7 +576,9 @@ export default function OrgShell({
       if (!(target instanceof Node)) return;
       const element = target instanceof Element ? target : target.parentElement;
       if (element?.closest(".workspace-nav-nest")) return;
-      setOpenGroups(focusedGroupId ? onlyThisOpen(focusedGroupId) : {});
+      setOpenGroups((currentGroups) =>
+        focusedGroupId && currentGroups[focusedGroupId] ? onlyThisOpen(focusedGroupId) : {},
+      );
       setHoverGroup(null);
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -642,7 +644,7 @@ export default function OrgShell({
         <button
           type="button"
           className={`workspace-nav-link workspace-nav-toggle${current ? " is-active" : ""}${
-            open || (!sidebarCollapsed && current) || hovering ? " is-open" : ""
+            open || hovering ? " is-open" : ""
           }`}
           aria-expanded={hovering || open}
           aria-haspopup={item.children.length ? "true" : undefined}
@@ -658,10 +660,8 @@ export default function OrgShell({
             }
             setHoverGroup(null);
             setOpenGroups((currentGroups) => {
-              if (current) return onlyThisOpen(item.id);
-              const next = { ...currentGroups, [item.id]: !currentGroups[item.id] };
-              if (focusedGroupId) next[focusedGroupId] = true;
-              return next;
+              if (currentGroups[item.id]) return { ...currentGroups, [item.id]: false };
+              return current ? onlyThisOpen(item.id) : { ...currentGroups, [item.id]: true };
             });
           }}
         >
