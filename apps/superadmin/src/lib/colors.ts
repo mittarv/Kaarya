@@ -119,6 +119,10 @@ export const resetInstanceTheme = () => {
     "color-surface",
     "admin-primary",
     "admin-primary-hover",
+    "admin-primary-light",
+    "admin-sidebar-gradient",
+    "admin-avatar-gradient",
+    "primary-70",
     "admin-surface",
     "admin-bg",
     "admin-text",
@@ -199,9 +203,19 @@ const applyAdminShellTokens = (
   root: HTMLElement,
 ) => {
   root.style.setProperty("--admin-primary", primary);
+  root.style.setProperty("--primary-70", primary);
   root.style.setProperty(
     "--admin-primary-hover",
     mix(primary, "#000000", isLight(primary) ? 0.14 : 0.08),
+  );
+  root.style.setProperty("--admin-primary-light", mix(primary, "#ffffff", 0.88));
+  root.style.setProperty(
+    "--admin-sidebar-gradient",
+    `linear-gradient(180deg, ${primary} 0%, ${mix(primary, "#ffffff", 0.12)} 50%, ${mix(primary, "#000000", 0.08)} 100%)`,
+  );
+  root.style.setProperty(
+    "--admin-avatar-gradient",
+    `linear-gradient(135deg, ${primary} 0%, ${mix(primary, "#000000", 0.18)} 100%)`,
   );
   root.style.setProperty("--admin-surface", surface);
   root.style.setProperty("--admin-bg", mix(surface, primary, isLight(surface) ? 0.06 : 0.12));

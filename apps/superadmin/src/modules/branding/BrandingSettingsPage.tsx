@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { refreshSession } from "../../lib/auth";
+import { readUser, refreshSession } from "../../lib/auth";
 import { applyColorScheme, liveScheme, type ColorScheme } from "../../lib/colors";
 import { useColorCatalog } from "../../lib/catalog";
 import { IconCheck } from "../admin/icons";
@@ -67,6 +67,16 @@ const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, 
   return next;
 };
 
+const getInitialBranding = () => {
+  const user = readUser();
+  const picked = schemeToPicked(user?.colorScheme);
+  return {
+    name: user?.organizationName?.trim() || "LSEG.co",
+    scheme: user?.colorScheme ?? null,
+    colors: picked.primary ? picked : FIGMA_PRESETS[0].values,
+  };
+};
+
 function getLuminance(hex: string): number {
   const clean = hex.replace("#", "");
   const rgb =
@@ -103,23 +113,48 @@ export default function BrandingSettingsPage() {
     return FIGMA_PRESETS;
   }, []);
 
-  const [savedScheme, setSavedScheme] = useState<ColorScheme | null>(null);
-  const [savedName, setSavedName] = useState("LSEG.co");
-  const [organizationName, setOrganizationName] = useState("LSEG.co");
-  const [colors, setColors] = useState<Record<string, string>>({
-    primary: "#35658A",
-    secondary: "#E6EEF6",
-    accent: "#2E7CB8",
-    surface: "#F0F2F5",
-  });
+  const initialBranding = useMemo(() => getInitialBranding(), []);
+  const [savedScheme, setSavedScheme] = useState<ColorScheme | null>(initialBranding.scheme);
+  const savedSchemeRef = useRef<ColorScheme | null>(initialBranding.scheme);
+  const [savedName, setSavedName] = useState(initialBranding.name);
+  const [organizationName, setOrganizationName] = useState(initialBranding.name);
+  const [colors, setColors] = useState<Record<string, string>>(initialBranding.colors);
   const [_loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const isLoaded = useRef(false);
+
+  useEffect(() => {
+    savedSchemeRef.current = savedScheme;
+  }, [savedScheme]);
 
   const baseline = useMemo(
     () => JSON.stringify({ name: savedName, colors: schemeToPicked(savedScheme) }),
     [savedName, savedScheme],
   );
   const dirty = JSON.stringify({ name: organizationName.trim(), colors }) !== baseline;
+
+  // Apply colors live ONLY when the user actively modifies colors
+  useEffect(() => {
+    if (!isLoaded.current && !dirty) return;
+    if (!dirty) return;
+    if (!colors.primary) return;
+    const tokens = Object.entries(colors).map(([key, value]) => ({
+      key,
+      label: key.charAt(0).toUpperCase() + key.slice(1),
+      value,
+      source: "picked" as const,
+    }));
+    applyColorScheme({ tokens });
+  }, [colors, dirty]);
+
+  // Revert preview if navigating away with unsaved changes
+  useEffect(() => {
+    return () => {
+      if (savedSchemeRef.current) {
+        applyColorScheme(savedSchemeRef.current);
+      }
+    };
+  }, []);
 
   const _previewColors = useMemo(() => {
     if (!catalog.length) return colors;
@@ -135,6 +170,7 @@ export default function BrandingSettingsPage() {
         setSavedName(name);
         setOrganizationName(name);
         setSavedScheme(body.data.colorScheme);
+        savedSchemeRef.current = body.data.colorScheme;
         const incomingColors = body.data.colors ?? schemeToPicked(body.data.colorScheme);
         if (incomingColors.primary) {
           setColors(incomingColors);
@@ -144,7 +180,10 @@ export default function BrandingSettingsPage() {
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Could not load branding.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        isLoaded.current = true;
+      });
   }, [setError]);
 
   const onSave = async (e?: React.FormEvent) => {
@@ -164,6 +203,7 @@ export default function BrandingSettingsPage() {
       setSavedName(name);
       setOrganizationName(name);
       setSavedScheme(body.data.colorScheme);
+      savedSchemeRef.current = body.data.colorScheme;
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
       await refreshSession();
@@ -183,6 +223,13 @@ export default function BrandingSettingsPage() {
       applyColorScheme(savedScheme);
     } else {
       setColors(FIGMA_PRESETS[0].values);
+      const tokens = Object.entries(FIGMA_PRESETS[0].values).map(([key, value]) => ({
+        key,
+        label: key.charAt(0).toUpperCase() + key.slice(1),
+        value,
+        source: "picked" as const,
+      }));
+      applyColorScheme({ tokens });
     }
   };
 
