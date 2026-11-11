@@ -95,6 +95,14 @@ export const evaluateClaimLimits = (input: LimitCheckInput): LimitCheckResult =>
     };
   }
 
+  if (input.category.receiptRequired && !input.hasReceipt) {
+    return {
+      ok: false,
+      code: "receipt_required",
+      message: "A receipt is required for this reimbursement category.",
+    };
+  }
+
   const limit = decimalToNumber(input.category.policyLimit);
   if (limit === null) {
     return { ok: true, exceededLimit: false };
@@ -108,18 +116,25 @@ export const evaluateClaimLimits = (input: LimitCheckInput): LimitCheckResult =>
     return { ok: true, exceededLimit: false };
   }
 
+  const limitMsg =
+    input.category.limitType === "per_month"
+      ? `Amount of ${input.amount} exceeds the monthly policy limit of ${limit}${
+          input.monthOtherTotal > 0 ? ` (current monthly usage: ${input.monthOtherTotal})` : ""
+        }.`
+      : `Amount exceeds the per-claim policy limit of ${limit}.`;
+
   if (input.category.excessPolicy === "allow_with_flag") {
     return {
       ok: true,
       exceededLimit: true,
-      warn: `Amount exceeds the ${input.category.limitType === "per_month" ? "monthly" : "per-claim"} policy limit.`,
+      warn: limitMsg,
     };
   }
 
   return {
     ok: false,
     code: "limit_exceeded",
-    message: `Amount exceeds the ${input.category.limitType === "per_month" ? "monthly" : "per-claim"} policy limit of ${limit}.`,
+    message: limitMsg,
   };
 };
 
@@ -147,6 +162,6 @@ export const monthBoundsUtc = (expenseDate: Date) => {
   const y = expenseDate.getUTCFullYear();
   const m = expenseDate.getUTCMonth();
   const from = new Date(Date.UTC(y, m, 1));
-  const to = new Date(Date.UTC(y, m + 1, 0));
+  const to = new Date(Date.UTC(y, m + 1, 0, 23, 59, 59, 999));
   return { from, to };
 };

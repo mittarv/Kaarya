@@ -9,6 +9,7 @@ import {
   categoryDeleteDecision,
   CATEGORY_IN_USE_MESSAGE,
   POLICY_LIMIT_MESSAGE,
+  monthBoundsUtc,
 } from "./reimbursement-policy.js";
 
 describe("evaluateClaimLimits", () => {
@@ -16,11 +17,11 @@ describe("evaluateClaimLimits", () => {
     policyLimit: 1000,
     limitType: "per_claim",
     excessPolicy: "block",
-    receiptRequired: true,
+    receiptRequired: false,
     status: "active",
   };
 
-  it("allows a claim when the receipt is missing", () => {
+  it("allows a claim when the receipt is missing if receiptRequired is false", () => {
     const result = evaluateClaimLimits({
       category: base,
       amount: 100,
@@ -28,6 +29,20 @@ describe("evaluateClaimLimits", () => {
       hasReceipt: false,
     });
     expect(result.ok).toBe(true);
+  });
+
+  it("blocks a claim when receipt is required but missing", () => {
+    const result = evaluateClaimLimits({
+      category: { ...base, receiptRequired: true },
+      amount: 100,
+      monthOtherTotal: 0,
+      hasReceipt: false,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe("receipt_required");
+      expect(result.message).toContain("receipt is required");
+    }
   });
 
   it("allows an amount inside the limit when the decimal valueOf is not the amount", () => {
@@ -75,7 +90,7 @@ describe("evaluateClaimLimits", () => {
     if (result.ok) expect(result.exceededLimit).toBe(true);
   });
 
-  it("sums monthly usage", () => {
+  it("sums monthly usage and reports current usage in error message", () => {
     const result = evaluateClaimLimits({
       category: { ...base, limitType: "per_month", policyLimit: 2000 },
       amount: 600,
@@ -83,6 +98,21 @@ describe("evaluateClaimLimits", () => {
       hasReceipt: true,
     });
     expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe("limit_exceeded");
+      expect(result.message).toContain("current monthly usage: 1500");
+    }
+  });
+});
+
+describe("monthBoundsUtc", () => {
+  it("spans from first day midnight to last millisecond of the month", () => {
+    const bounds = monthBoundsUtc(new Date("2026-02-15T12:00:00.000Z"));
+    expect(bounds.from.toISOString()).toBe("2026-02-01T00:00:00.000Z");
+    expect(bounds.to.toISOString()).toBe("2026-02-28T23:59:59.999Z");
+
+    const leapBounds = monthBoundsUtc(new Date("2024-02-10T00:00:00.000Z"));
+    expect(leapBounds.to.toISOString()).toBe("2024-02-29T23:59:59.999Z");
   });
 });
 

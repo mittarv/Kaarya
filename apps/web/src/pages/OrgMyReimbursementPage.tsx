@@ -394,6 +394,38 @@ export default function OrgMyReimbursementPage() {
   }, [visibleClaims, page]);
 
   const selectedCategory = categories.find((category) => category.id === form.categoryId) ?? null;
+
+  const currentMonthCategoryUsage = useMemo(() => {
+    if (!selectedCategory || selectedCategory.limitType !== "per_month" || !form.expenseDate) {
+      return 0;
+    }
+    const targetDate = new Date(form.expenseDate);
+    if (isNaN(targetDate.getTime())) return 0;
+    const targetYear = targetDate.getFullYear();
+    const targetMonth = targetDate.getMonth();
+
+    return claims.reduce((acc, c) => {
+      if (c.categoryId !== selectedCategory.id) return acc;
+      if (
+        ![
+          "submitted",
+          "under_review",
+          "approved",
+          "partially_approved",
+          "ready_for_payout",
+          "paid",
+        ].includes(c.status)
+      ) {
+        return acc;
+      }
+      const d = new Date(c.expenseDate);
+      if (isNaN(d.getTime())) return acc;
+      if (d.getFullYear() === targetYear && d.getMonth() === targetMonth) {
+        return acc + Number(c.amountClaimed || 0);
+      }
+      return acc;
+    }, 0);
+  }, [selectedCategory, form.expenseDate, claims]);
   const amountValid = parseAmount(form.amountClaimed) !== null;
   const canSubmitClaim =
     form.title.trim() !== "" ||
@@ -844,7 +876,7 @@ export default function OrgMyReimbursementPage() {
                     <table className="myr-table">
                       <thead>
                         <tr>
-                          <th>Title</th>
+                          <th className="myr-title-cell">Title</th>
                           <th>Expense Date</th>
                           <th>Requested On</th>
                           <th>Type</th>
@@ -866,7 +898,9 @@ export default function OrgMyReimbursementPage() {
                               }
                             }}
                           >
-                            <td className="myr-title-cell">{row.title || "—"}</td>
+                            <td className="myr-title-cell" title={row.title || undefined}>
+                              <div className="myr-title-text">{row.title || "—"}</div>
+                            </td>
                             <td>{formatDMY(row.expenseDate)}</td>
                             <td>
                               {formatStamp(row.submittedAt || row.createdAt || row.expenseDate)}
@@ -1021,7 +1055,24 @@ export default function OrgMyReimbursementPage() {
                     {selectedCategory?.policyLimit ? (
                       <small className="myr-hint">
                         Policy limit {formatMoney(selectedCategory.policyLimit, orgCurrency)}
-                        {selectedCategory.limitType === "per_month" ? " per month" : " per claim"}
+                        {selectedCategory.limitType === "per_month" ? (
+                          <>
+                            {" per month"}
+                            {currentMonthCategoryUsage > 0 ? (
+                              <>
+                                {" ("}
+                                {formatMoney(currentMonthCategoryUsage, orgCurrency)} used
+                                {Number(selectedCategory.policyLimit) - currentMonthCategoryUsage >
+                                0
+                                  ? `, ${formatMoney(Math.max(0, Number(selectedCategory.policyLimit) - currentMonthCategoryUsage), orgCurrency)} remaining`
+                                  : ", limit reached"}
+                                {")"}
+                              </>
+                            ) : null}
+                          </>
+                        ) : (
+                          " per claim"
+                        )}
                       </small>
                     ) : null}
                     {selectedCategory?.receiptRequired ? (
@@ -1050,7 +1101,14 @@ export default function OrgMyReimbursementPage() {
 
                 <div className="myr-field">
                   <span className="myr-field-label" id="myr-attachments-label">
-                    Attachment(s)
+                    Attachment(s){" "}
+                    {selectedCategory?.receiptRequired ? (
+                      <abbr className="myr-req" title="required">
+                        *
+                      </abbr>
+                    ) : (
+                      <span className="myr-optional">(Optional)</span>
+                    )}
                   </span>
                   {savedReceipts.length || receiptFiles.length ? (
                     <ul className="myr-picked">
@@ -1522,6 +1580,18 @@ function DetailDialog({
                 maxLength={500}
                 onChange={(event) => setDescription(event.target.value)}
               />
+            </div>
+            <div className="myr-field">
+              <span className="myr-field-label">
+                Attachment(s){" "}
+                {categories.find((category) => category.id === categoryId)?.receiptRequired ? (
+                  <abbr className="myr-req" title="required">
+                    *
+                  </abbr>
+                ) : (
+                  <span className="myr-optional">(Optional)</span>
+                )}
+              </span>
             </div>
             <ul className="myr-files">
               {saved.map((file) => (

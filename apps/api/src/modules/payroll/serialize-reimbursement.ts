@@ -111,7 +111,11 @@ export const serializeReimbursementClaim = (
     category?: ClaimCategory;
     events?: Array<Parameters<typeof serializeClaimEvent>[0]>;
   },
-  opts?: { duplicateWarn?: boolean; actors?: Map<string, ClaimActor> },
+  opts?: {
+    duplicateWarn?: boolean;
+    actors?: Map<string, ClaimActor>;
+    cycleNames?: Map<string, string>;
+  },
 ) => ({
   id: row.id,
   membershipId: row.membershipId,
@@ -149,6 +153,7 @@ export const serializeReimbursementClaim = (
   reviewerComment: row.reviewerComment,
   resubmittedFromId: row.resubmittedFromId,
   payrollCycleId: row.payrollCycleId,
+  payrollCycleName: row.payrollCycleId ? (opts?.cycleNames?.get(row.payrollCycleId) ?? null) : null,
   payrollRecordId: row.payrollRecordId,
   paidAt: row.paidAt?.toISOString() ?? null,
   submittedAt: row.submittedAt?.toISOString() ?? null,
