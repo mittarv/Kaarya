@@ -99,9 +99,14 @@ type ViewMode = "hierarchy" | "compact" | "department";
 
 const VIEW_MODE_KEY = "hrms_org_chart_view";
 
+// The canvas hierarchy view is kept but hidden; Compact View replaces it.
+const HIERARCHY_VIEW_ENABLED = false;
+
 const readViewMode = (): ViewMode => {
   const stored = localStorage.getItem(VIEW_MODE_KEY);
-  return stored === "compact" || stored === "department" ? stored : "hierarchy";
+  if (stored === "department") return stored;
+  if (stored === "hierarchy" && HIERARCHY_VIEW_ENABLED) return stored;
+  return "compact";
 };
 
 export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }: Props) {
@@ -467,16 +472,18 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
             {/* View Mode Toggle */}
             <div className="oc-view-switch" role="tablist" aria-label="View mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === "hierarchy"}
-                onClick={() => setViewMode("hierarchy")}
-                className={`oc-view-pill${viewMode === "hierarchy" ? " is-active" : ""}`}
-              >
-                <Network size={14} />
-                <span>Hierarchy View</span>
-              </button>
+              {HIERARCHY_VIEW_ENABLED ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === "hierarchy"}
+                  onClick={() => setViewMode("hierarchy")}
+                  className={`oc-view-pill${viewMode === "hierarchy" ? " is-active" : ""}`}
+                >
+                  <Network size={14} />
+                  <span>Hierarchy View</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="tab"
