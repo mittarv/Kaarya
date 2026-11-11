@@ -697,6 +697,23 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
 /**
  * Fetches all requests across all modules for the employee and produces a unified list.
  */
+const COMMON_STATUS_LABEL: Record<CommonRequestStatus, string> = {
+  pending: "Pending",
+  under_review: "Under review",
+  approved: "Approved",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+};
+
+/** "Approved · Paid": the common status, followed by the feature's own status when it adds detail. */
+export const withCommonStatus = (common: CommonRequestStatus, display: string) => {
+  const label = COMMON_STATUS_LABEL[common];
+  if (display.includes("·") || display.replace("_", " ").toLowerCase() === label.toLowerCase()) {
+    return display;
+  }
+  return `${label} · ${display}`;
+};
+
 export const getUnifiedMyRequests = async (params: {
   organizationId: string;
   membershipId: string;
@@ -1109,6 +1126,10 @@ export const getUnifiedMyRequests = async (params: {
     rejected: allItems.filter((i) => i.commonStatus === "rejected").length,
     withdrawn: allItems.filter((i) => i.commonStatus === "withdrawn").length,
   };
+
+  for (const item of allItems) {
+    item.displayStatus = withCommonStatus(item.commonStatus, item.displayStatus);
+  }
 
   // Filter
   let filtered = allItems;
@@ -2058,7 +2079,8 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
           },
         },
       },
-      orderBy: [{ createdAt: "desc" }],
+      // The open queue is worked oldest first; decided history reads newest first.
+      orderBy: [{ createdAt: !params.status || params.status === "open" ? "asc" : "desc" }],
       skip,
       take: limit,
     }),
