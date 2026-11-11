@@ -6408,8 +6408,7 @@ input.auth-input-field:disabled {
   display: contents;
 }
 
-.workspace-nav-nest.is-open > .workspace-nav-children,
-.workspace-nav-nest.is-current > .workspace-nav-children {
+.workspace-nav-nest.is-open > .workspace-nav-children {
   display: grid;
 }
 
