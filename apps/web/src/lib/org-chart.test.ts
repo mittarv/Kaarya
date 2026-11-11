@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildTreeMaps,
-  countSubtree,
+  countReportsBelow,
   expandPathToNode,
   filterTreeNodes,
+  initialCompactCollapsed,
   splitTeam,
-  teamColumns,
   type OrgChartNodeLike,
 } from "./org-chart-utils";
 
@@ -97,7 +97,7 @@ describe("org-chart-utils", () => {
     assert.equal(pathToMatchIds.has("dev"), false); // dev is in matchingNodeIds
   });
 
-  it("splits a team into stacked members and branching managers", () => {
+  it("splits a team into individual contributors and managers", () => {
     const team: OrgChartNodeLike[] = [
       ...sampleNodes,
       {
@@ -122,18 +122,45 @@ describe("org-chart-utils", () => {
     assert.deepEqual(splitTeam([], childrenMap), { members: [], managers: [] });
   });
 
-  it("splits large teams into two columns", () => {
-    assert.equal(teamColumns(1), 1);
-    assert.equal(teamColumns(8), 1);
-    assert.equal(teamColumns(9), 2);
-    assert.equal(teamColumns(40), 2);
+  it("counts direct and indirect reports", () => {
+    const { childrenMap } = buildTreeMaps(sampleNodes);
+    assert.equal(countReportsBelow("ceo", childrenMap), 3);
+    assert.equal(countReportsBelow("lead", childrenMap), 1);
+    assert.equal(countReportsBelow("dev", childrenMap), 0);
+    assert.equal(countReportsBelow("missing", childrenMap), 0);
   });
 
-  it("counts everyone in a branch including the head", () => {
-    const { childrenMap } = buildTreeMaps(sampleNodes);
-    assert.equal(countSubtree("ceo", childrenMap), 4);
-    assert.equal(countSubtree("lead", childrenMap), 2);
-    assert.equal(countSubtree("dev", childrenMap), 1);
-    assert.equal(countSubtree("missing", childrenMap), 1);
+  it("keeps small organizations fully expanded", () => {
+    const { childrenMap, rootNodes } = buildTreeMaps(sampleNodes);
+    const collapsed = initialCompactCollapsed(
+      rootNodes,
+      childrenMap,
+      new Set(),
+      sampleNodes.length,
+    );
+    assert.equal(collapsed.size, 0);
+  });
+
+  it("collapses deep teams in large organizations except the kept path", () => {
+    const { childrenMap, rootNodes } = buildTreeMaps(sampleNodes);
+    const collapsed = initialCompactCollapsed(rootNodes, childrenMap, new Set(), 1000, {
+      openDepth: 1,
+    });
+    assert.deepEqual([...collapsed].sort(), ["lead", "vp"]);
+
+    const keepLead = initialCompactCollapsed(rootNodes, childrenMap, new Set(["lead"]), 1000, {
+      openDepth: 1,
+    });
+    assert.deepEqual([...keepLead], ["vp"]);
+  });
+
+  it("puts team leaders ahead of unattached people at the top level", () => {
+    const { childrenMap, rootNodes } = buildTreeMaps(sampleNodes);
+    const { managers, members } = splitTeam(rootNodes, childrenMap);
+
+    assert.deepEqual(
+      [...managers, ...members].map((n) => n.membershipId),
+      ["ceo", "orphan"],
+    );
   });
 });

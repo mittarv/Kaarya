@@ -1,14 +1,24 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
-  type CSSProperties,
 } from "react";
-import { Building2, Mail, MapPin, MousePointerClick, UserRound, Users } from "lucide-react";
-import { countSubtree, splitTeam, teamColumns } from "../lib/org-chart-utils";
+import {
+  Building2,
+  ChevronDown,
+  Mail,
+  MapPin,
+  MousePointerClick,
+  Network,
+  UserRound,
+  Users,
+} from "lucide-react";
+import { countReportsBelow, expandPathToNode, splitTeam } from "../lib/org-chart-utils";
 import type { OrgChartData, OrgChartNode } from "../pages/OrgChartPage";
 import { PersonAvatar } from "./PersonAvatar";
 
@@ -25,12 +35,28 @@ interface Props {
   currentMembershipId: string | null;
   hasActiveFilters: boolean;
   matchingNodeIds: Set<string>;
+  pathToMatchIds: Set<string>;
   canManagePeople: boolean;
+  drawerOpen: boolean;
 }
 
 type Hover = { node: OrgChartNode; anchor: DOMRect };
 
-interface TreeContext extends Omit<Props, "rootNodes" | "nodesMap" | "organization"> {
+interface TreeContext {
+  childrenMap: Map<string, OrgChartNode[]>;
+  collapsedIds: Set<string>;
+  toggleCollapse: (id: string) => void;
+  onSelectNode: (id: string) => void;
+  selectedNodeId: string | null;
+  highlightedNodeId: string | null;
+  currentMembershipId: string | null;
+  hasActiveFilters: boolean;
+  matchingNodeIds: Set<string>;
+  pathToMatchIds: Set<string>;
+  /** People who must stay visible even when their list is trimmed. */
+  pinnedIds: Set<string>;
+  listLimits: Record<string, number>;
+  showMore: (listKey: string) => void;
   showHover: (node: OrgChartNode, anchor: HTMLElement) => void;
   hideHover: () => void;
 }
@@ -44,10 +70,36 @@ const useTree = () => {
 };
 
 const HOVER_DELAY_MS = 90;
+const LIST_LIMIT = 12;
+const LIST_STEP = 24;
+const ORG_LIST_KEY = "__organization__";
 
-export default function OrgChartCompactView({ rootNodes, nodesMap, organization, ...tree }: Props) {
+/** Team leads first, then individual contributors, each in their original order. */
+const leadersFirst = (nodes: OrgChartNode[], childrenMap: Map<string, OrgChartNode[]>) => {
+  const { managers, members } = splitTeam(nodes, childrenMap);
+  return [...managers, ...members];
+};
+
+export default function OrgChartCompactView({
+  rootNodes,
+  childrenMap,
+  nodesMap,
+  organization,
+  collapsedIds,
+  toggleCollapse,
+  onSelectNode,
+  selectedNodeId,
+  highlightedNodeId,
+  currentMembershipId,
+  hasActiveFilters,
+  matchingNodeIds,
+  pathToMatchIds,
+  canManagePeople,
+  drawerOpen,
+}: Props) {
   const [hover, setHover] = useState<Hover | null>(null);
   const hoverTimer = useRef<number | null>(null);
+  const [listLimits, setListLimits] = useState<Record<string, number>>({});
 
   const clearHoverTimer = () => {
     if (hoverTimer.current !== null) {
@@ -56,18 +108,22 @@ export default function OrgChartCompactView({ rootNodes, nodesMap, organization,
     }
   };
 
-  const showHover = (node: OrgChartNode, anchor: HTMLElement) => {
+  const showHover = useCallback((node: OrgChartNode, anchor: HTMLElement) => {
     clearHoverTimer();
     hoverTimer.current = window.setTimeout(() => {
       setHover({ node, anchor: anchor.getBoundingClientRect() });
       hoverTimer.current = null;
     }, HOVER_DELAY_MS);
-  };
+  }, []);
 
-  const hideHover = () => {
+  const hideHover = useCallback(() => {
     clearHoverTimer();
     setHover(null);
-  };
+  }, []);
+
+  const showMore = useCallback((listKey: string) => {
+    setListLimits((prev) => ({ ...prev, [listKey]: (prev[listKey] ?? LIST_LIMIT) + LIST_STEP }));
+  }, []);
 
   useEffect(() => {
     window.addEventListener("resize", hideHover);
@@ -75,141 +131,169 @@ export default function OrgChartCompactView({ rootNodes, nodesMap, organization,
       window.removeEventListener("resize", hideHover);
       clearHoverTimer();
     };
-  }, []);
+  }, [hideHover]);
+
+  const pinnedIds = useMemo(() => {
+    const pinned = new Set<string>();
+    for (const id of [highlightedNodeId, selectedNodeId, currentMembershipId]) {
+      if (!id || !nodesMap.has(id)) continue;
+      pinned.add(id);
+      for (const ancestor of expandPathToNode(id, nodesMap)) pinned.add(ancestor);
+    }
+    return pinned;
+  }, [highlightedNodeId, selectedNodeId, currentMembershipId, nodesMap]);
+
+  const tree = useMemo<TreeContext>(
+    () => ({
+      childrenMap,
+      collapsedIds,
+      toggleCollapse,
+      onSelectNode,
+      selectedNodeId,
+      highlightedNodeId,
+      currentMembershipId,
+      hasActiveFilters,
+      matchingNodeIds,
+      pathToMatchIds,
+      pinnedIds,
+      listLimits,
+      showMore,
+      showHover,
+      hideHover,
+    }),
+    [
+      childrenMap,
+      collapsedIds,
+      toggleCollapse,
+      onSelectNode,
+      selectedNodeId,
+      highlightedNodeId,
+      currentMembershipId,
+      hasActiveFilters,
+      matchingNodeIds,
+      pathToMatchIds,
+      pinnedIds,
+      listLimits,
+      showMore,
+      showHover,
+      hideHover,
+    ],
+  );
+
+  // Built once per data/state change so hovering does not re-render every tile.
+  const chart = useMemo(
+    () =>
+      rootNodes.length > 0 ? (
+        <div className="occ-branch">
+          <div className="occ-org">
+            {organization?.logoUrl ? (
+              <img src={organization.logoUrl} alt="" className="occ-org-logo" />
+            ) : (
+              <span className="occ-org-logo is-mark" aria-hidden>
+                <Building2 size={15} />
+              </span>
+            )}
+            <span className="occ-org-copy">
+              <strong>{organization?.name ?? "Organization"}</strong>
+              <span>
+                {nodesMap.size} {nodesMap.size === 1 ? "member" : "members"}
+              </span>
+            </span>
+          </div>
+          <Children listKey={ORG_LIST_KEY} nodes={rootNodes} />
+        </div>
+      ) : (
+        <p className="occ-empty">No active members found to display in the chart.</p>
+      ),
+    [rootNodes, organization, nodesMap.size],
+  );
 
   const hoverManager = hover?.node.reportsToMembershipId
     ? nodesMap.get(hover.node.reportsToMembershipId)
     : undefined;
-  const { members: unplaced, managers: leaders } = splitTeam(rootNodes, tree.childrenMap);
 
   return (
-    <CompactTreeContext.Provider value={{ ...tree, showHover, hideHover }}>
-      <div className="occ-wrap" onScroll={hideHover}>
+    <CompactTreeContext.Provider value={tree}>
+      <div className={`occ-wrap${drawerOpen ? " has-drawer" : ""}`} onScroll={hideHover}>
         <p className="occ-hint">
           <MousePointerClick size={13} aria-hidden />
           Hover a name to preview · click to open full details
         </p>
-        <div className="occ-surface">
-          {leaders.map((leader) => (
-            <RootBlock key={leader.membershipId} node={leader} />
-          ))}
-          {unplaced.length > 0 ? (
-            <section className="occ-unplaced" aria-label="Not in the reporting structure">
-              <header className="occ-lane-caption">
-                <span>
-                  <UserRound size={13} aria-hidden />
-                  {leaders.length > 0 ? "Not in the reporting structure" : organization?.name}
-                </span>
-                <span>
-                  {unplaced.length} {unplaced.length === 1 ? "person" : "people"}
-                </span>
-              </header>
-              <div
-                className="occ-team"
-                style={{ "--occ-cols": Math.min(unplaced.length, 5) } as CSSProperties}
-              >
-                {unplaced.map((member) => (
-                  <Tile key={member.membershipId} node={member} />
-                ))}
-              </div>
-            </section>
-          ) : null}
-          {rootNodes.length === 0 ? (
-            <p className="occ-empty">No active members found to display in the chart.</p>
-          ) : null}
-        </div>
+        <div className="occ-surface">{chart}</div>
       </div>
       {hover ? (
         <HoverCard
           node={hover.node}
           anchor={hover.anchor}
           manager={hoverManager}
-          reportsCount={tree.childrenMap.get(hover.node.membershipId)?.length ?? 0}
-          canManagePeople={tree.canManagePeople}
+          reportsCount={childrenMap.get(hover.node.membershipId)?.length ?? 0}
+          teamSize={countReportsBelow(hover.node.membershipId, childrenMap)}
+          canManagePeople={canManagePeople}
         />
       ) : null}
     </CompactTreeContext.Provider>
   );
 }
 
-/** A top-level leader, with each direct report as a lane that wraps to fit the screen. */
-function RootBlock({ node }: { node: OrgChartNode }) {
-  const { childrenMap, collapsedIds } = useTree();
+/** A person and, to their right, everyone reporting to them. */
+function Branch({ node }: { node: OrgChartNode }) {
+  const { childrenMap, collapsedIds, hasActiveFilters } = useTree();
   const children = childrenMap.get(node.membershipId) ?? [];
-  const { members, managers } = splitTeam(children, childrenMap);
+  // While filtering, the matching people are what matters, so every branch on their path opens.
+  const isOpen = hasActiveFilters || !collapsedIds.has(node.membershipId);
 
   return (
-    <div className="occ-root">
+    <div className="occ-branch">
       <Tile node={node} />
-      {children.length > 0 && !collapsedIds.has(node.membershipId) ? (
-        <>
-          <div className="occ-stem" />
-          <div className="occ-lanes">
-            {members.length > 0 ? (
-              <section className="occ-lane">
-                <header className="occ-lane-caption">
-                  <span>
-                    <Users size={13} aria-hidden />
-                    Direct team
-                  </span>
-                  <span>{members.length}</span>
-                </header>
-                <Team members={members} />
-              </section>
-            ) : null}
-            {managers.map((manager) => (
-              <section key={manager.membershipId} className="occ-lane">
-                <header className="occ-lane-caption">
-                  <span title={manager.department ?? undefined}>
-                    <Building2 size={13} aria-hidden />
-                    {manager.department ?? "No department"}
-                  </span>
-                  <span>{countSubtree(manager.membershipId, childrenMap)} people</span>
-                </header>
-                <Tile node={manager} />
-                <Reports node={manager} />
-              </section>
-            ))}
-          </div>
-        </>
+      {children.length > 0 && isOpen ? (
+        <Children listKey={node.membershipId} nodes={children} />
       ) : null}
     </div>
   );
 }
 
-/** Reports of a manager inside a lane, drawn as an indented tree. */
-function Reports({ node }: { node: OrgChartNode }) {
-  const { childrenMap, collapsedIds } = useTree();
-  const children = childrenMap.get(node.membershipId) ?? [];
-  if (children.length === 0 || collapsedIds.has(node.membershipId)) return null;
-  const { members, managers } = splitTeam(children, childrenMap);
+function Children({ listKey, nodes }: { listKey: string; nodes: OrgChartNode[] }) {
+  const {
+    childrenMap,
+    hasActiveFilters,
+    matchingNodeIds,
+    pathToMatchIds,
+    pinnedIds,
+    listLimits,
+    showMore,
+  } = useTree();
+  const ordered = leadersFirst(nodes, childrenMap);
+
+  let visible: OrgChartNode[];
+  let hiddenCount = 0;
+  if (hasActiveFilters) {
+    visible = ordered.filter(
+      (node) => matchingNodeIds.has(node.membershipId) || pathToMatchIds.has(node.membershipId),
+    );
+  } else {
+    const limit = listLimits[listKey] ?? LIST_LIMIT;
+    visible = ordered.filter((node, index) => index < limit || pinnedIds.has(node.membershipId));
+    hiddenCount = ordered.length - visible.length;
+  }
+
+  if (visible.length === 0 && hiddenCount === 0) return null;
 
   return (
-    <div className="occ-tree">
-      {members.length > 0 ? (
-        <div className="occ-tree-item">
-          <Team members={members} />
+    <div className="occ-children">
+      {visible.map((child) => (
+        <div key={child.membershipId} className="occ-child">
+          <Branch node={child} />
+        </div>
+      ))}
+      {hiddenCount > 0 ? (
+        <div className="occ-child">
+          <button type="button" className="occ-more" onClick={() => showMore(listKey)}>
+            <ChevronDown size={14} aria-hidden />
+            Show {Math.min(hiddenCount, LIST_STEP)} more
+            <span>{hiddenCount} hidden</span>
+          </button>
         </div>
       ) : null}
-      {managers.map((manager) => (
-        <div key={manager.membershipId} className="occ-tree-item">
-          <Tile node={manager} />
-          <Reports node={manager} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Team({ members }: { members: OrgChartNode[] }) {
-  return (
-    <div
-      className="occ-team"
-      style={{ "--occ-cols": teamColumns(members.length) } as CSSProperties}
-    >
-      {members.map((member) => (
-        <Tile key={member.membershipId} node={member} />
-      ))}
     </div>
   );
 }
@@ -230,7 +314,7 @@ function Tile({ node }: { node: OrgChartNode }) {
   } = useTree();
   const id = node.membershipId;
   const reports = childrenMap.get(id)?.length ?? 0;
-  const isCollapsed = collapsedIds.has(id);
+  const isCollapsed = !hasActiveFilters && collapsedIds.has(id);
   const isMe = currentMembershipId === id;
   const className = [
     "occ-tile",
@@ -302,13 +386,21 @@ interface HoverCardProps {
   anchor: DOMRect;
   manager: OrgChartNode | undefined;
   reportsCount: number;
+  teamSize: number;
   canManagePeople: boolean;
 }
 
 const EDGE_PADDING = 10;
 const ANCHOR_GAP = 12;
 
-function HoverCard({ node, anchor, manager, reportsCount, canManagePeople }: HoverCardProps) {
+function HoverCard({
+  node,
+  anchor,
+  manager,
+  reportsCount,
+  teamSize,
+  canManagePeople,
+}: HoverCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
@@ -391,6 +483,15 @@ function HoverCard({ node, anchor, manager, reportsCount, canManagePeople }: Hov
           </dt>
           <dd>{reportsCount}</dd>
         </div>
+        {teamSize > reportsCount ? (
+          <div>
+            <dt>
+              <Network size={13} aria-hidden />
+              Whole team
+            </dt>
+            <dd>{teamSize}</dd>
+          </div>
+        ) : null}
         {node.workLocation ? (
           <div>
             <dt>
