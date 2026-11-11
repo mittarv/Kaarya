@@ -10047,7 +10047,15 @@ body.is-instance-admin #root {
   width: 290px !important;
   min-width: 290px !important;
   max-width: 290px !important;
-  background: var(--admin-sidebar-gradient, linear-gradient(180deg, var(--admin-primary, var(--primary, #5267bf)) 0%, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 88%, white) 50%, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 92%, black) 100%)) !important;
+  background: var(
+    --admin-sidebar-gradient,
+    linear-gradient(
+      180deg,
+      var(--admin-primary, var(--primary, #5267bf)) 0%,
+      color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 88%, white) 50%,
+      color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 92%, black) 100%
+    )
+  ) !important;
   color: #ffffff !important;
   border-right: none !important;
   border-top-right-radius: 20px !important;
@@ -10205,7 +10213,10 @@ body.is-instance-admin #root {
 
 /* Selected menu item: light lavender/blue background and exact Figma text color */
 .figma-card-submenu-item.is-active {
-  background: var(--admin-primary-light, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 12%, #ffffff)) !important;
+  background: var(
+    --admin-primary-light,
+    color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 12%, #ffffff)
+  ) !important;
   color: var(--admin-primary, var(--primary, #5267bf)) !important;
   font-weight: 600;
 }
@@ -10357,7 +10368,14 @@ body.is-instance-admin .instance-admin-main.figma-main,
   width: 36px !important;
   height: 36px !important;
   border-radius: 50% !important;
-  background: var(--admin-avatar-gradient, linear-gradient(135deg, var(--admin-primary, var(--primary, #5267bf)) 0%, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 80%, black) 100%)) !important;
+  background: var(
+    --admin-avatar-gradient,
+    linear-gradient(
+      135deg,
+      var(--admin-primary, var(--primary, #5267bf)) 0%,
+      color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 80%, black) 100%
+    )
+  ) !important;
   color: #ffffff !important;
   display: flex !important;
   align-items: center !important;
@@ -10365,7 +10383,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-size: 13.5px !important;
   font-weight: 700 !important;
   letter-spacing: 0.02em !important;
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 25%, transparent) !important;
+  box-shadow: 0 2px 6px
+    color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 25%, transparent) !important;
   flex-shrink: 0 !important;
 }
 
@@ -10535,7 +10554,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  background: var(--admin-primary-light, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 12%, #ffffff)) !important;
+  background: var(
+    --admin-primary-light,
+    color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 12%, #ffffff)
+  ) !important;
   color: var(--admin-primary, var(--primary, #5267bf)) !important;
   flex-shrink: 0 !important;
 }
@@ -10714,7 +10736,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-btn-outline:hover {
-  background: var(--admin-primary-light, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 10%, #ffffff)) !important;
+  background: var(
+    --admin-primary-light,
+    color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 10%, #ffffff)
+  ) !important;
   border-color: var(--admin-primary, var(--primary, #5267bf)) !important;
   color: var(--admin-primary, var(--primary, #5267bf)) !important;
 }
@@ -12073,7 +12098,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .entity-details-input:focus {
   border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 15%, transparent) !important;
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 15%, transparent) !important;
 }
 
 .entity-details-input.is-invalid {
@@ -12109,7 +12135,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .entity-details-select:focus {
   border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 15%, transparent) !important;
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 15%, transparent) !important;
 }
 
 .entity-details-select-chevron {
@@ -13248,7 +13275,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-branding-input:focus {
   border-color: var(--admin-primary, var(--primary, #35658a)) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 15%, transparent) !important;
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 15%, transparent) !important;
 }
 
 /* Header Copy: width 634, height 36, gap 2px, font-family Inter, font-weight 600, font-size 14px, line-height 100%, letter-spacing 0% */
@@ -13327,7 +13355,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .figma-palette-card.is-selected {
   border: 1.5px solid var(--admin-primary, var(--primary, #35658a)) !important;
   background: #ffffff !important;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 20%, transparent) !important;
+  box-shadow: 0 2px 8px
+    color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 20%, transparent) !important;
 }
 
 .figma-palette-check-badge {
@@ -13451,7 +13480,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-color-box:focus-within {
   border-color: var(--admin-primary, var(--primary, #35658a)) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 15%, transparent) !important;
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 15%, transparent) !important;
 }
 
 .figma-color-swatch {
@@ -13727,11 +13757,15 @@ body.is-instance-admin .instance-admin-main.figma-main,
   background: var(--admin-primary, var(--primary, #4255cb)) !important;
   color: #ffffff !important;
   cursor: pointer !important;
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 25%, transparent) !important;
+  box-shadow: 0 2px 6px
+    color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 25%, transparent) !important;
 }
 
 .figma-branding-btn-save.is-active:hover {
-  background: var(--admin-primary-hover, color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 85%, black)) !important;
+  background: var(
+    --admin-primary-hover,
+    color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 85%, black)
+  ) !important;
 }
 
 @media (max-width: 900px) {
@@ -13747,7 +13781,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
     grid-template-columns: repeat(2, 1fr) !important;
   }
 }
-
 
 /* =====================================================================
    EMAILS & NOTIFICATIONS PAGE (Pixel-perfect Figma Redesign)
@@ -13895,7 +13928,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   background: #ffffff;
   outline: none;
   box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .email-input-field:focus {
@@ -13922,7 +13957,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   background: #ffffff;
   cursor: pointer;
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .email-select-field:focus {
@@ -13978,7 +14015,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-weight: 500;
   color: #0f172a;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -14022,7 +14061,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-weight: 500;
   color: #0f172a;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .email-send-test-button:hover {
@@ -14170,7 +14211,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-weight: 500;
   color: #0f172a;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .email-edit-template-button:hover {
@@ -14350,7 +14393,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   outline: none;
   box-sizing: border-box;
   font-family: inherit;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .google-auth-input::placeholder {
@@ -14430,7 +14475,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .google-auth-copy-btn:hover {
@@ -14474,7 +14521,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-weight: 500;
   color: #475569;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .google-auth-discard-btn:hover:not(:disabled) {
@@ -14497,7 +14546,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
   background: #f1f5f9;
   color: #94a3b8;
   cursor: not-allowed;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .google-auth-save-btn.is-active {
@@ -14509,7 +14561,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .google-auth-save-btn.is-active:hover {
   background: #3451db;
 }
-
 
 /* ==========================================================================
    GLOBAL FULL-WIDTH ENFORCEMENT (ALL SUPERADMIN SETTINGS PAGES FIT SCREEN)

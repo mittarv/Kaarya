@@ -111,7 +111,11 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         reloadOrgs().catch(() => undefined),
         api<{
           success: true;
-          data: Omit<SmtpForm, "password"> & { port: number; password?: string; isEditable?: boolean };
+          data: Omit<SmtpForm, "password"> & {
+            port: number;
+            password?: string;
+            isEditable?: boolean;
+          };
         }>("/api/platform/smtp")
           .then((smtpBody) => {
             setSmtp({
