@@ -757,7 +757,12 @@ export default function OrgShell({
           </button>
         </div>
 
-        <nav className="workspace-nav">
+        <nav
+          className="workspace-nav"
+          onScroll={() => {
+            if (sidebarCollapsed && hoverGroup) setHoverGroup(null);
+          }}
+        >
           {navBlocks.map((block, index) => (
             <div key={block.id} className="workspace-nav-group">
               {index > 0 ? (

@@ -6163,6 +6163,7 @@ input.auth-input-field:disabled {
   min-height: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
@@ -6375,6 +6376,8 @@ input.auth-input-field:disabled {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--on-secondary, #fff) 35%, transparent) transparent;
   padding: 0.1rem 0 0.35rem;
 }
 
@@ -7276,9 +7279,14 @@ button.workspace-user:hover {
     pointer-events: auto;
   }
 
-  .workspace.is-sidebar-collapsed .workspace-nav,
   .workspace.is-sidebar-collapsed .workspace-sidebar {
     overflow: visible;
+  }
+
+  /* Flyouts are position: fixed, so scrolling the rail does not clip them. */
+  .workspace.is-sidebar-collapsed .workspace-nav {
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   .workspace.is-sidebar-collapsed .workspace-nav-nest {
