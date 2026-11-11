@@ -28,6 +28,7 @@ import {
   assignServiceRequest,
   createRequestType,
   deleteRequestType,
+  downloadServiceRequestAttachmentForReviewer,
   getServiceRequestDetailForApproval,
   listAllRequestTypes,
   listServiceRequestsForApproval,
@@ -36,6 +37,10 @@ import {
   updateRequestType,
   addReviewerServiceRequestComment,
 } from "../employees/employee-requests.service.js";
+import {
+  loadServiceRequestReviewer,
+  REQUEST_REVIEW_PERMISSIONS,
+} from "../employees/request-review-access.js";
 
 const router = Router();
 router.use(
@@ -168,24 +173,16 @@ router.get(
       moduleEnabled(req.organizationId!, "employees"),
     ]);
 
-    const canReviewRequests =
-      granted.has("requests.hr.review") ||
-      granted.has("requests.finance.review") ||
-      granted.has("people.edit") ||
-      granted.has("documents.verify") ||
-      granted.has("leave.approve") ||
-      req.membershipRole === "org_admin";
+    const canReviewRequests = REQUEST_REVIEW_PERMISSIONS.some((p) => granted.has(p));
 
     const serviceRequestsPromise = canReviewRequests
-      ? listServiceRequestsForApproval({
-          organizationId: req.organizationId!,
-          viewerMembershipId: req.membershipId,
-          viewerUserId: req.user?.id,
-          permissions: req.permissions,
-          isOrgAdmin: req.membershipRole === "org_admin",
-          status: "open",
-          limit: 10,
-        })
+      ? (async () =>
+          listServiceRequestsForApproval({
+            organizationId: req.organizationId!,
+            reviewer: await loadServiceRequestReviewer(req),
+            status: "open",
+            limit: 10,
+          }))()
       : Promise.resolve({
           items: [],
           counts: { all: 0, hr_admin: 0, finance: 0, forms: 0, other: 0 },
@@ -347,17 +344,13 @@ router.get(
   }),
 );
 
+const reviewServiceRequests = requireAnyPermission(...REQUEST_REVIEW_PERMISSIONS);
+
 /** GET /api/org/approvals/service-requests */
 router.get(
   "/service-requests",
   requireAuth,
-  requireAnyPermission(
-    "requests.hr.review",
-    "requests.finance.review",
-    "people.edit",
-    "documents.verify",
-    "leave.approve",
-  ),
+  reviewServiceRequests,
   runAsync(async (req, res) => {
     const category = typeof req.query.category === "string" ? req.query.category : undefined;
     const status = typeof req.query.status === "string" ? req.query.status : undefined;
@@ -368,10 +361,7 @@ router.get(
 
     const result = await listServiceRequestsForApproval({
       organizationId: req.organizationId!,
-      viewerMembershipId: req.membershipId,
-      viewerUserId: req.user?.id,
-      permissions: req.permissions,
-      isOrgAdmin: req.membershipRole === "org_admin",
+      reviewer: await loadServiceRequestReviewer(req),
       category,
       status,
       search,
@@ -388,20 +378,36 @@ router.get(
 router.get(
   "/service-requests/:id",
   requireAuth,
-  requireAnyPermission(
-    "requests.hr.review",
-    "requests.finance.review",
-    "people.edit",
-    "documents.verify",
-    "leave.approve",
-  ),
+  reviewServiceRequests,
   runAsync(async (req, res) => {
     const detail = await getServiceRequestDetailForApproval(
       req.organizationId!,
       paramId(req.params.id),
-      req.membershipId,
+      await loadServiceRequestReviewer(req),
     );
     res.json({ success: true, data: detail });
+  }),
+);
+
+/** GET /api/org/approvals/service-requests/:id/attachments/:attachmentId/download */
+router.get(
+  "/service-requests/:id/attachments/:attachmentId/download",
+  requireAuth,
+  reviewServiceRequests,
+  runAsync(async (req, res) => {
+    const file = await downloadServiceRequestAttachmentForReviewer(
+      req.organizationId!,
+      paramId(req.params.id),
+      paramId(req.params.attachmentId),
+      await loadServiceRequestReviewer(req),
+    );
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${encodeURIComponent(file.fileName)}"`,
+    );
+    res.setHeader("Content-Length", file.fileSize);
+    res.send(file.buffer);
   }),
 );
 
@@ -409,27 +415,13 @@ router.get(
 router.post(
   "/service-requests/:id/start-review",
   requireAuth,
-  requireAnyPermission(
-    "requests.hr.review",
-    "requests.finance.review",
-    "people.edit",
-    "documents.verify",
-    "leave.approve",
-  ),
+  reviewServiceRequests,
   runAsync(async (req, res) => {
-    const reviewerName =
-      `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-      req.user?.email ||
-      "Reviewer";
-
     await startReviewServiceRequest({
       organizationId: req.organizationId!,
       requestId: paramId(req.params.id),
-      reviewerMembershipId: req.membershipId!,
-      reviewerUserId: req.user!.id,
-      reviewerName,
+      reviewer: await loadServiceRequestReviewer(req),
     });
-
     res.json({ success: true, message: "Review started successfully." });
   }),
 );
@@ -438,13 +430,7 @@ router.post(
 router.post(
   "/service-requests/:id/assign",
   requireAuth,
-  requireAnyPermission(
-    "requests.hr.review",
-    "requests.finance.review",
-    "people.edit",
-    "documents.verify",
-    "leave.approve",
-  ),
+  reviewServiceRequests,
   runAsync(async (req, res) => {
     const { membershipId } = (req.body as { membershipId?: string }) || {};
     if (!membershipId) {
@@ -455,7 +441,7 @@ router.post(
       organizationId: req.organizationId!,
       requestId: paramId(req.params.id),
       assigneeMembershipId: membershipId,
-      actorUserId: req.user!.id,
+      reviewer: await loadServiceRequestReviewer(req),
     });
     res.json({ success: true, message: "Request reassigned successfully." });
   }),
@@ -465,31 +451,16 @@ router.post(
 router.post(
   "/service-requests/:id/approve",
   requireAuth,
-  requireAnyPermission(
-    "requests.hr.review",
-    "requests.finance.review",
-    "people.edit",
-    "documents.verify",
-    "leave.approve",
-  ),
+  reviewServiceRequests,
   runAsync(async (req, res) => {
     const { fields, files } = await parseMultipart(req);
-    const responseFile = files.length > 0 ? files[0] : undefined;
-    const reviewerName =
-      `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-      req.user?.email ||
-      "Reviewer";
-
     await approveServiceRequest({
       organizationId: req.organizationId!,
       requestId: paramId(req.params.id),
-      reviewerMembershipId: req.membershipId!,
-      reviewerUserId: req.user!.id,
-      reviewerName,
+      reviewer: await loadServiceRequestReviewer(req),
       comment: fields.comment,
-      responseFile,
+      responseFile: files[0],
     });
-
     res.json({ success: true, message: "Request approved successfully." });
   }),
 );
@@ -498,33 +469,19 @@ router.post(
 router.post(
   "/service-requests/:id/reject",
   requireAuth,
-  requireAnyPermission(
-    "requests.hr.review",
-    "requests.finance.review",
-    "people.edit",
-    "documents.verify",
-    "leave.approve",
-  ),
+  reviewServiceRequests,
   runAsync(async (req, res) => {
     const reason = (req.body as { reason?: string })?.reason || "";
     if (!reason || !reason.trim()) {
       res.status(400).json({ success: false, message: "Rejection reason is required." });
       return;
     }
-    const reviewerName =
-      `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-      req.user?.email ||
-      "Reviewer";
-
     await rejectServiceRequest({
       organizationId: req.organizationId!,
       requestId: paramId(req.params.id),
-      reviewerMembershipId: req.membershipId!,
-      reviewerUserId: req.user!.id,
-      reviewerName,
+      reviewer: await loadServiceRequestReviewer(req),
       reason,
     });
-
     res.json({ success: true, message: "Request rejected." });
   }),
 );
@@ -533,34 +490,20 @@ router.post(
 router.post(
   "/service-requests/:id/comments",
   requireAuth,
-  requireAnyPermission(
-    "requests.hr.review",
-    "requests.finance.review",
-    "people.edit",
-    "documents.verify",
-    "leave.approve",
-  ),
+  reviewServiceRequests,
   runAsync(async (req, res) => {
     const { fields, files } = await parseMultipart(req);
     if (!fields.body || !fields.body.trim()) {
       res.status(400).json({ success: false, message: "Comment body is required." });
       return;
     }
-    const reviewerName =
-      `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-      req.user?.email ||
-      "Reviewer";
-
     const comment = await addReviewerServiceRequestComment({
       organizationId: req.organizationId!,
       requestId: paramId(req.params.id),
-      reviewerUserId: req.user!.id,
-      reviewerName,
-      reviewerMembershipId: req.membershipId!,
+      reviewer: await loadServiceRequestReviewer(req),
       body: fields.body,
       attachments: files,
     });
-
     res.status(201).json({ success: true, data: comment });
   }),
 );

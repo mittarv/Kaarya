@@ -19,7 +19,12 @@ import {
 } from "../../lib/profile-completion.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { countReviewableOpenServiceRequests } from "../employees/employee-requests.service.js";
 import { parseDraft, roleLabel } from "../employees/provision.js";
+import {
+  loadServiceRequestReviewer,
+  REQUEST_REVIEW_PERMISSIONS,
+} from "../employees/request-review-access.js";
 import { overviewPermissionVisibility } from "./dashboard-overview.js";
 
 const dashboardRouter = Router();
@@ -273,13 +278,10 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           }),
         })
       : Promise.resolve(0),
-    canReviewServiceRequests
-      ? prisma.employeeRequest.count({
-          where: {
-            organizationId,
-            status: { in: ["pending", "under_review"] },
-          },
-        })
+    REQUEST_REVIEW_PERMISSIONS.some((permission) => has(granted, permission))
+      ? loadServiceRequestReviewer(req).then((reviewer) =>
+          countReviewableOpenServiceRequests(organizationId, reviewer),
+        )
       : Promise.resolve(0),
   ]);
 

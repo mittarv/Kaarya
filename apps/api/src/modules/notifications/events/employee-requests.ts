@@ -3,6 +3,7 @@ import {
   resolveSubjectAudience,
 } from "../../../lib/notification-recipients.js";
 import { prisma } from "../../../lib/prisma.js";
+import { reviewPermissionFor } from "../../employees/request-review-access.js";
 import { notifyAfter, notifySafely } from "../notification.service.js";
 import { personName } from "./format.js";
 
@@ -14,12 +15,31 @@ export type EmployeeRequestNotice = {
   requestTypeId: string;
   status: string;
   category: string;
+  /** Request type routing for forms ("hr" | "finance"); other categories route by category. */
+  reviewerPermission?: string | null;
   requestTypeName: string;
   assignedToMembershipId?: string | null;
   createdAt: Date;
 };
 
+const reviewerAudience = (req: EmployeeRequestNotice) =>
+  resolveSubjectAudience(prisma, {
+    organizationId: req.organizationId,
+    subjectMembershipId: req.membershipId,
+    permissions: [reviewPermissionFor(req)],
+    includeManager: false,
+    includeDepartmentHead: false,
+  }).then((audience) =>
+    audience.filter(
+      (recipient) => recipient.reason === "admin" || recipient.permissions.length > 0,
+    ),
+  );
+
 type Actor = { membershipId: string | null; name: string | null };
+
+const employeeLink = (req: EmployeeRequestNotice) => `my-requests?id=${req.id}`;
+const reviewerLink = (req: EmployeeRequestNotice) =>
+  `approvals?pane=service-requests&request=${req.id}`;
 
 /**
  * Notifies reviewers when an employee submits a new service request.
@@ -36,26 +56,10 @@ export const notifyEmployeeRequestSubmitted = (req: EmployeeRequestNotice, actor
     });
     if (!subject) return;
 
-    const reqPermissions =
-      req.category === "finance"
-        ? (["payroll.manage", "reimbursement.review"] as const)
-        : (["people.edit", "documents.verify"] as const);
-
-    const audience = await resolveSubjectAudience(prisma, {
-      organizationId: req.organizationId,
-      subjectMembershipId: req.membershipId,
-      permissions: reqPermissions as unknown as string[],
-      includeManager: false,
-      includeDepartmentHead: false,
-    });
-
-    const reviewers = audience.filter(
-      (recipient) => recipient.reason === "admin" || recipient.permissions.length > 0,
-    );
+    const reviewers = await reviewerAudience(req);
     if (!reviewers.length) return;
 
     const employeeName = personName(subject.user);
-    const linkPath = `my-requests?id=${req.id}`;
 
     await notifySafely({
       organizationId: req.organizationId,
@@ -64,7 +68,7 @@ export const notifyEmployeeRequestSubmitted = (req: EmployeeRequestNotice, actor
       actorMembershipId: actor.membershipId,
       entityType: "employee_request",
       entityId: req.id,
-      linkPath,
+      linkPath: reviewerLink(req),
       recipients: reviewers,
       content: () => ({
         title: `New Request: ${req.requestTypeName} (${req.reference})`,
@@ -124,21 +128,7 @@ export const notifyEmployeeRequestComment = (
         );
         if (assigned) recipients.push(assigned);
       } else {
-        const reqPermissions =
-          req.category === "finance"
-            ? (["payroll.manage", "reimbursement.review"] as const)
-            : (["people.edit", "documents.verify"] as const);
-
-        const audience = await resolveSubjectAudience(prisma, {
-          organizationId: req.organizationId,
-          subjectMembershipId: req.membershipId,
-          permissions: reqPermissions as unknown as string[],
-          includeManager: false,
-          includeDepartmentHead: false,
-        });
-        recipients = audience.filter(
-          (recipient) => recipient.reason === "admin" || recipient.permissions.length > 0,
-        );
+        recipients = await reviewerAudience(req);
       }
     } else {
       const employee = await loadMemberRecipient(prisma, req.organizationId, req.membershipId);
@@ -158,7 +148,7 @@ export const notifyEmployeeRequestComment = (
       actorMembershipId: actor.membershipId,
       entityType: "employee_request",
       entityId: req.id,
-      linkPath: `my-requests?id=${req.id}`,
+      linkPath: isByEmployee ? reviewerLink(req) : employeeLink(req),
       recipients,
       content: () => ({
         title: `New comment on ${req.requestTypeName} (${req.reference})`,
@@ -229,18 +219,45 @@ export const notifyEmployeeRequestRejected = (
   });
 
 /**
- * Notifies the assigned reviewer when an employee withdraws their request.
+ * Notifies the reviewer a request is assigned to.
+ */
+export const notifyEmployeeRequestAssigned = (
+  req: EmployeeRequestNotice,
+  actor: Actor,
+  assigneeMembershipId: string,
+) =>
+  notifyAfter("employee_request.assigned", async () => {
+    const assignee = await loadMemberRecipient(prisma, req.organizationId, assigneeMembershipId);
+    if (!assignee) return;
+
+    await notifySafely({
+      organizationId: req.organizationId,
+      type: "employee_request.assigned",
+      eventKey: `employee_request.assigned:${req.id}:${assigneeMembershipId}:${Date.now()}`,
+      actorMembershipId: actor.membershipId,
+      entityType: "employee_request",
+      entityId: req.id,
+      linkPath: reviewerLink(req),
+      recipients: [assignee],
+      content: () => ({
+        title: `Request assigned to you: ${req.requestTypeName} (${req.reference})`,
+        body: `${actor.name || "A reviewer"} assigned ${req.reference} to you.`,
+        ctaLabel: "Review request",
+      }),
+    });
+  });
+
+/**
+ * Notifies the assignee when an employee withdraws their request, or every eligible
+ * reviewer while it is still unassigned.
  */
 export const notifyEmployeeRequestWithdrawn = (req: EmployeeRequestNotice, actor: Actor) =>
   notifyAfter("employee_request.withdrawn", async () => {
-    if (!req.assignedToMembershipId) return;
-
-    const assigned = await loadMemberRecipient(
-      prisma,
-      req.organizationId,
-      req.assignedToMembershipId,
-    );
-    if (!assigned) return;
+    const assigned = req.assignedToMembershipId
+      ? await loadMemberRecipient(prisma, req.organizationId, req.assignedToMembershipId)
+      : null;
+    const recipients = assigned ? [assigned] : await reviewerAudience(req);
+    if (!recipients.length) return;
 
     await notifySafely({
       organizationId: req.organizationId,
@@ -249,8 +266,8 @@ export const notifyEmployeeRequestWithdrawn = (req: EmployeeRequestNotice, actor
       actorMembershipId: actor.membershipId,
       entityType: "employee_request",
       entityId: req.id,
-      linkPath: `my-requests?id=${req.id}`,
-      recipients: [assigned],
+      linkPath: reviewerLink(req),
+      recipients,
       content: () => ({
         title: `Request Withdrawn: ${req.requestTypeName} (${req.reference})`,
         body: `${actor.name || "Employee"} withdrew the request for ${req.requestTypeName}.`,

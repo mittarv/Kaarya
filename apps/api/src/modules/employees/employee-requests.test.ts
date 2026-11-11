@@ -102,6 +102,8 @@ const mocks = vi.hoisted(() => {
           updatedAt: new Date(),
         }),
       ),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findUnique: vi.fn().mockResolvedValue(null),
     },
     employeeRequestComment: {
       create: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) =>
@@ -188,6 +190,7 @@ const mocks = vi.hoisted(() => {
     mockEmployeeRequest,
     mockBlobStorage,
     mockPrisma,
+    memberCanReview: vi.fn().mockResolvedValue(true),
   };
 });
 
@@ -206,6 +209,11 @@ vi.mock("../notifications/events/employee-requests.js", () => ({
   notifyEmployeeRequestApproved: vi.fn(),
   notifyEmployeeRequestRejected: vi.fn(),
   notifyEmployeeRequestWithdrawn: vi.fn(),
+  notifyEmployeeRequestAssigned: vi.fn(),
+}));
+vi.mock("./request-review-access.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./request-review-access.js")>()),
+  memberCanReviewServiceRequest: mocks.memberCanReview,
 }));
 vi.mock("../../lib/employee-documents.js", () => ({
   allowedDocumentMime: (mime: string) =>
@@ -233,7 +241,29 @@ import {
   createRequestType,
   updateRequestType,
   deleteRequestType,
+  addReviewerServiceRequestComment,
+  downloadServiceRequestAttachmentForReviewer,
+  getServiceRequestDetailForApproval,
+  listServiceRequestsForApproval,
 } from "./employee-requests.service.js";
+import { notifyEmployeeRequestComment } from "../notifications/events/employee-requests.js";
+import type { ServiceRequestReviewer } from "./request-review-access.js";
+
+const hrReviewer: ServiceRequestReviewer = {
+  membershipId: "mem-reviewer",
+  userId: "u-reviewer",
+  name: "Riya Reviewer",
+  scopes: { "requests.hr.review": null },
+};
+const financeReviewer: ServiceRequestReviewer = {
+  ...hrReviewer,
+  scopes: { "requests.finance.review": null },
+};
+/** HR reviewer whose scope covers someone else, not the requester (mem-1). */
+const outOfScopeHrReviewer: ServiceRequestReviewer = {
+  ...hrReviewer,
+  scopes: { "requests.hr.review": ["mem-other"] },
+};
 
 describe("employee-requests.service", () => {
   beforeEach(() => {
@@ -434,13 +464,11 @@ describe("employee-requests.service", () => {
       });
 
       const updated = await withdrawServiceRequest("org-1", "mem-1", "u-1", "req-1");
-      expect(updated.status).toBe("withdrawn");
-      expect(mocks.mockPrisma.employeeRequest.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: "req-1" },
-          data: expect.objectContaining({ status: "withdrawn" }),
-        }),
-      );
+      expect(updated).toEqual({ id: "req-1", reference: "REQ-2026-00001", status: "withdrawn" });
+      expect(mocks.mockPrisma.employeeRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: "req-1", organizationId: "org-1", status: "pending" },
+        data: { status: "withdrawn" },
+      });
     });
 
     it("blocks withdrawal if status is not pending", async () => {
@@ -452,6 +480,19 @@ describe("employee-requests.service", () => {
       await expect(withdrawServiceRequest("org-1", "mem-1", "u-1", "req-1")).rejects.toThrow(
         "Requests can only be withdrawn while Pending.",
       );
+    });
+
+    it("fails cleanly when a reviewer picks the request up at the same moment", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        status: "pending",
+      });
+      mocks.mockPrisma.employeeRequest.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(withdrawServiceRequest("org-1", "mem-1", "u-1", "req-1")).rejects.toThrow(
+        "Requests can only be withdrawn while Pending.",
+      );
+      expect(mocks.mockPrisma.employeeRequestEvent.create).not.toHaveBeenCalled();
     });
   });
 
@@ -471,7 +512,33 @@ describe("employee-requests.service", () => {
       });
 
       expect(comment.body).toBe("Uploaded the revised document.");
+      expect(comment).not.toHaveProperty("authorUserId");
       expect(mocks.mockPrisma.employeeRequestComment.create).toHaveBeenCalledTimes(1);
+      expect(mocks.mockPrisma.employeeRequest.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "req-1", organizationId: "org-1", membershipId: "mem-1" },
+        }),
+      );
+      expect(notifyEmployeeRequestComment).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        "Uploaded the revised document.",
+        true,
+      );
+    });
+
+    it("does not let an employee comment on someone else's request", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        addServiceRequestComment({
+          organizationId: "org-1",
+          membershipId: "mem-other",
+          userId: "u-other",
+          requestId: "req-1",
+          body: "Not mine",
+        }),
+      ).rejects.toThrow("Request not found.");
     });
 
     it("blocks comment if request is already approved or closed", async () => {
@@ -492,6 +559,137 @@ describe("employee-requests.service", () => {
     });
   });
 
+  describe("addReviewerServiceRequestComment", () => {
+    it("lets a reviewer of the category comment and notifies the employee", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        status: "under_review",
+      });
+
+      const comment = await addReviewerServiceRequestComment({
+        organizationId: "org-1",
+        requestId: "req-1",
+        reviewer: hrReviewer,
+        body: "Please attach your latest payslip.",
+      });
+
+      expect(comment.body).toBe("Please attach your latest payslip.");
+      expect(mocks.mockPrisma.employeeRequestComment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ authorUserId: "u-reviewer" }),
+        }),
+      );
+      expect(notifyEmployeeRequestComment).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ membershipId: "mem-reviewer" }),
+        "Please attach your latest payslip.",
+        false,
+      );
+    });
+
+    it("hides requests from another category", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        status: "under_review",
+      });
+
+      await expect(
+        addReviewerServiceRequestComment({
+          organizationId: "org-1",
+          requestId: "req-1",
+          reviewer: financeReviewer,
+          body: "Finance looking at an HR request",
+        }),
+      ).rejects.toThrow("Request not found.");
+      expect(mocks.mockPrisma.employeeRequestComment.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("reviewer access to request details and files", () => {
+    it("denies detail for a request outside the reviewer's category", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
+
+      await expect(
+        getServiceRequestDetailForApproval("org-1", "req-1", financeReviewer),
+      ).rejects.toThrow("Request not found.");
+    });
+
+    it("denies detail for an employee outside the reviewer's scope", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
+
+      await expect(
+        getServiceRequestDetailForApproval("org-1", "req-1", outOfScopeHrReviewer),
+      ).rejects.toThrow("Request not found.");
+    });
+
+    it("lets a reviewer of the category download a request attachment", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
+
+      const file = await downloadServiceRequestAttachmentForReviewer(
+        "org-1",
+        "req-1",
+        "att-1",
+        hrReviewer,
+      );
+
+      expect(file.fileName).toBe("proof.pdf");
+      expect(mocks.mockPrisma.employeeRequestAttachment.findFirst).toHaveBeenCalledWith({
+        where: { id: "att-1", requestId: "req-1" },
+      });
+      expect(mocks.mockBlobStorage.getObject).toHaveBeenCalled();
+    });
+
+    it("denies attachment downloads to reviewers of another category", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
+
+      await expect(
+        downloadServiceRequestAttachmentForReviewer("org-1", "req-1", "att-1", financeReviewer),
+      ).rejects.toThrow("Request not found.");
+      expect(mocks.mockBlobStorage.getObject).not.toHaveBeenCalled();
+    });
+
+    it("does not serve an attachment that belongs to a different request", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
+      mocks.mockPrisma.employeeRequestAttachment.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        downloadServiceRequestAttachmentForReviewer("org-1", "req-1", "att-other", hrReviewer),
+      ).rejects.toThrow("Attachment not found.");
+    });
+  });
+
+  describe("listServiceRequestsForApproval", () => {
+    it("returns nothing to someone without a review permission", async () => {
+      const res = await listServiceRequestsForApproval({
+        organizationId: "org-1",
+        reviewer: { ...hrReviewer, scopes: {} },
+      });
+
+      expect(res.items).toEqual([]);
+      expect(res.counts.all).toBe(0);
+      expect(mocks.mockPrisma.employeeRequest.findMany).not.toHaveBeenCalled();
+    });
+
+    it("limits the list to the reviewer's categories and scope", async () => {
+      mocks.mockPrisma.employeeRequest.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      await listServiceRequestsForApproval({
+        organizationId: "org-1",
+        reviewer: outOfScopeHrReviewer,
+      });
+
+      const where = mocks.mockPrisma.employeeRequest.count.mock.calls[0]![0].where;
+      expect(where.AND).toEqual([
+        {
+          OR: [
+            expect.objectContaining({
+              membershipId: { in: ["mem-other"] },
+            }),
+          ],
+        },
+      ]);
+    });
+  });
+
   describe("startReviewServiceRequest", () => {
     it("moves pending request to under_review", async () => {
       mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
@@ -502,17 +700,14 @@ describe("employee-requests.service", () => {
       const updated = await startReviewServiceRequest({
         organizationId: "org-1",
         requestId: "req-1",
-        reviewerUserId: "u-2",
-        reviewerMembershipId: "mem-2",
+        reviewer: hrReviewer,
       });
 
       expect(updated.success).toBe(true);
-      expect(mocks.mockPrisma.employeeRequest.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: "req-1" },
-          data: expect.objectContaining({ status: "under_review" }),
-        }),
-      );
+      expect(mocks.mockPrisma.employeeRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: "req-1", status: "pending" },
+        data: { status: "under_review", assignedToMembershipId: "mem-reviewer" },
+      });
     });
 
     it("throws error if request is not pending", async () => {
@@ -525,10 +720,24 @@ describe("employee-requests.service", () => {
         startReviewServiceRequest({
           organizationId: "org-1",
           requestId: "req-1",
-          reviewerUserId: "u-2",
-          reviewerMembershipId: "mem-2",
+          reviewer: hrReviewer,
         }),
       ).rejects.toThrow("This request is already under review.");
+    });
+
+    it("does not let a reviewer pick up their own request", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        membershipId: "mem-reviewer",
+      });
+
+      await expect(
+        startReviewServiceRequest({
+          organizationId: "org-1",
+          requestId: "req-1",
+          reviewer: hrReviewer,
+        }),
+      ).rejects.toThrow("You cannot review your own request.");
     });
   });
 
@@ -541,19 +750,38 @@ describe("employee-requests.service", () => {
       const updated = await assignServiceRequest({
         organizationId: "org-1",
         requestId: "req-1",
-        assigneeMembershipId: "mem-reviewer",
-        actorUserId: "u-2",
+        assigneeMembershipId: "mem-colleague",
+        reviewer: hrReviewer,
       });
 
-      expect(mocks.mockPrisma.employeeRequest.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: "req-1" },
-          data: expect.objectContaining({
-            assignedToMembershipId: "mem-reviewer",
-          }),
-        }),
+      expect(mocks.memberCanReview).toHaveBeenCalledWith(
+        "org-1",
+        "mem-colleague",
+        mocks.mockRequestType,
+        expect.objectContaining({ membershipId: "mem-1" }),
       );
+      expect(mocks.mockPrisma.employeeRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: "req-1", status: { in: ["pending", "under_review"] } },
+        data: { assignedToMembershipId: "mem-colleague" },
+      });
       expect(updated.success).toBe(true);
+    });
+
+    it("refuses an assignee who cannot review the category", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+      });
+      mocks.memberCanReview.mockResolvedValueOnce(false);
+
+      await expect(
+        assignServiceRequest({
+          organizationId: "org-1",
+          requestId: "req-1",
+          assigneeMembershipId: "mem-leave-manager",
+          reviewer: hrReviewer,
+        }),
+      ).rejects.toThrow("Assign this request to someone who can review this category.");
+      expect(mocks.mockPrisma.employeeRequest.updateMany).not.toHaveBeenCalled();
     });
   });
 
@@ -561,23 +789,54 @@ describe("employee-requests.service", () => {
     it("blocks reviewer from approving their own request (self-approval prevention)", async () => {
       mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
         ...mocks.mockEmployeeRequest,
-        membershipId: "mem-self",
+        membershipId: "mem-reviewer",
       });
 
       await expect(
         approveServiceRequest({
           organizationId: "org-1",
           requestId: "req-1",
-          reviewerUserId: "u-self",
-          reviewerMembershipId: "mem-self",
+          reviewer: hrReviewer,
         }),
       ).rejects.toThrow("You cannot approve your own request.");
+    });
+
+    it("does not let a finance reviewer approve an HR request", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
+
+      await expect(
+        approveServiceRequest({
+          organizationId: "org-1",
+          requestId: "req-1",
+          reviewer: financeReviewer,
+        }),
+      ).rejects.toThrow("Request not found.");
+      expect(mocks.mockPrisma.employeeRequest.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("routes finance forms to finance reviewers", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        requestType: {
+          ...mocks.mockRequestType,
+          category: "forms",
+          reviewerPermission: "finance",
+          responseDocumentRequired: false,
+        },
+      });
+
+      await expect(
+        approveServiceRequest({
+          organizationId: "org-1",
+          requestId: "req-1",
+          reviewer: hrReviewer,
+        }),
+      ).rejects.toThrow("Request not found.");
     });
 
     it("requires response document when request type specifies responseDocumentRequired", async () => {
       mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
         ...mocks.mockEmployeeRequest,
-        membershipId: "mem-1",
         requestType: {
           ...mocks.mockRequestType,
           responseDocumentRequired: true,
@@ -588,8 +847,7 @@ describe("employee-requests.service", () => {
         approveServiceRequest({
           organizationId: "org-1",
           requestId: "req-1",
-          reviewerUserId: "u-reviewer",
-          reviewerMembershipId: "mem-reviewer",
+          reviewer: hrReviewer,
         }),
       ).rejects.toThrow("A response document is required to approve this request type.");
     });
@@ -597,7 +855,6 @@ describe("employee-requests.service", () => {
     it("approves request and stores response file when provided", async () => {
       mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
         ...mocks.mockEmployeeRequest,
-        membershipId: "mem-1",
         requestType: {
           ...mocks.mockRequestType,
           responseDocumentRequired: true,
@@ -607,8 +864,7 @@ describe("employee-requests.service", () => {
       const res = await approveServiceRequest({
         organizationId: "org-1",
         requestId: "req-1",
-        reviewerUserId: "u-reviewer",
-        reviewerMembershipId: "mem-reviewer",
+        reviewer: hrReviewer,
         responseFile: {
           fileName: "signed-letter.pdf",
           mimeType: "application/pdf",
@@ -617,8 +873,33 @@ describe("employee-requests.service", () => {
       });
 
       expect(res.success).toBe(true);
+      expect(mocks.mockPrisma.employeeRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: "req-1", status: { in: ["pending", "under_review"] } },
+        data: expect.objectContaining({ status: "approved", decidedByUserId: "u-reviewer" }),
+      });
       expect(mocks.mockBlobStorage.putObject).toHaveBeenCalled();
       expect(mocks.mockPrisma.employeeRequestAttachment.create).toHaveBeenCalled();
+    });
+
+    it("tells the second of two simultaneous reviewers who decided first", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        requestType: { ...mocks.mockRequestType, responseDocumentRequired: false },
+      });
+      mocks.mockPrisma.employeeRequest.updateMany.mockResolvedValueOnce({ count: 0 });
+      mocks.mockPrisma.employeeRequest.findUnique.mockResolvedValueOnce({
+        status: "approved",
+        decidedBy: { firstName: "Priya", lastName: "Sharma" },
+      });
+
+      await expect(
+        approveServiceRequest({
+          organizationId: "org-1",
+          requestId: "req-1",
+          reviewer: hrReviewer,
+        }),
+      ).rejects.toThrow("This request was already approved by Priya Sharma.");
+      expect(mocks.mockPrisma.employeeRequestEvent.create).not.toHaveBeenCalled();
     });
   });
 
@@ -626,61 +907,63 @@ describe("employee-requests.service", () => {
     it("blocks reviewer from rejecting their own request", async () => {
       mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
         ...mocks.mockEmployeeRequest,
-        membershipId: "mem-self",
+        membershipId: "mem-reviewer",
       });
 
       await expect(
         rejectServiceRequest({
           organizationId: "org-1",
           requestId: "req-1",
-          reviewerUserId: "u-self",
-          reviewerMembershipId: "mem-self",
+          reviewer: hrReviewer,
           reason: "Testing self-rejection",
         }),
       ).rejects.toThrow("You cannot reject your own request.");
     });
 
     it("enforces mandatory rejection reason", async () => {
-      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
-        ...mocks.mockEmployeeRequest,
-        membershipId: "mem-1",
-      });
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
 
       await expect(
         rejectServiceRequest({
           organizationId: "org-1",
           requestId: "req-1",
-          reviewerUserId: "u-reviewer",
-          reviewerMembershipId: "mem-reviewer",
+          reviewer: hrReviewer,
           reason: "   ",
         }),
       ).rejects.toThrow("Rejection reason is required.");
     });
 
+    it("does not let an out-of-scope reviewer reject", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
+
+      await expect(
+        rejectServiceRequest({
+          organizationId: "org-1",
+          requestId: "req-1",
+          reviewer: outOfScopeHrReviewer,
+          reason: "Not my team",
+        }),
+      ).rejects.toThrow("Request not found.");
+    });
+
     it("rejects request and records reason", async () => {
-      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
-        ...mocks.mockEmployeeRequest,
-        membershipId: "mem-1",
-      });
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
 
       const res = await rejectServiceRequest({
         organizationId: "org-1",
         requestId: "req-1",
-        reviewerUserId: "u-reviewer",
-        reviewerMembershipId: "mem-reviewer",
+        reviewer: hrReviewer,
         reason: "Insufficient documents provided.",
       });
 
       expect(res.success).toBe(true);
-      expect(mocks.mockPrisma.employeeRequest.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: "req-1" },
-          data: expect.objectContaining({
-            status: "rejected",
-            decisionReason: "Insufficient documents provided.",
-          }),
+      expect(mocks.mockPrisma.employeeRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: "req-1", status: { in: ["pending", "under_review"] } },
+        data: expect.objectContaining({
+          status: "rejected",
+          decisionReason: "Insufficient documents provided.",
         }),
-      );
+      });
     });
   });
 

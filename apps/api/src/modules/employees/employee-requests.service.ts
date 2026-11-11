@@ -1,10 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
 import { allowedDocumentMime, supersedeEmployeeDocument } from "../../lib/employee-documents.js";
+import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { employeeRequestAttachmentObjectKey } from "../../lib/storage/document-keys.js";
 import {
+  canReviewServiceRequest,
+  memberCanReviewServiceRequest,
+  reviewableRequestsWhere,
+  type ServiceRequestReviewer,
+} from "./request-review-access.js";
+import {
+  notifyEmployeeRequestAssigned,
   notifyEmployeeRequestComment,
   notifyEmployeeRequestSubmitted,
   notifyEmployeeRequestUnderReview,
@@ -667,6 +675,7 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
       requestTypeId: requestType.id,
       status: "pending",
       category: requestType.category,
+      reviewerPermission: requestType.reviewerPermission,
       requestTypeName: requestType.name,
       createdAt: created.createdAt,
     };
@@ -1246,25 +1255,30 @@ export const withdrawServiceRequest = async (
     throw error;
   }
 
-  if (existing.status !== "pending") {
+  const withdrawnError = () => {
     const error = new Error("Requests can only be withdrawn while Pending.");
     (error as unknown as { status: number }).status = 400;
-    throw error;
-  }
+    return error;
+  };
+  if (existing.status !== "pending") throw withdrawnError();
 
-  const updated = await prisma.employeeRequest.update({
-    where: { id: requestId },
-    data: {
-      status: "withdrawn",
-      events: {
-        create: {
-          action: "withdrawn",
-          actorUserId: userId,
-          fromStatus: "pending",
-          toStatus: "withdrawn",
-        },
+  const updated = await prisma.$transaction(async (tx) => {
+    // Re-check the status in the write so a reviewer picking it up at the same time wins cleanly.
+    const claimed = await tx.employeeRequest.updateMany({
+      where: { id: requestId, organizationId, status: "pending" },
+      data: { status: "withdrawn" },
+    });
+    if (claimed.count === 0) throw withdrawnError();
+    await tx.employeeRequestEvent.create({
+      data: {
+        requestId,
+        action: "withdrawn",
+        actorUserId: userId,
+        fromStatus: "pending",
+        toStatus: "withdrawn",
       },
-    },
+    });
+    return { id: existing.id, reference: existing.reference, status: "withdrawn" as const };
   });
 
   await syncRequestIndex({
@@ -1305,6 +1319,7 @@ export const withdrawServiceRequest = async (
     requestTypeId: existing.requestTypeId,
     status: "withdrawn",
     category: existing.requestType.category,
+    reviewerPermission: existing.requestType.reviewerPermission,
     requestTypeName: existing.requestType.name,
     assignedToMembershipId: existing.assignedToMembershipId,
     createdAt: existing.createdAt,
@@ -1314,40 +1329,74 @@ export const withdrawServiceRequest = async (
   return updated;
 };
 
-/**
- * Adds a comment and optional attachments to an open EmployeeRequest.
- */
-export const addServiceRequestComment = async (input: {
+type ServiceRequestWithType = Prisma.EmployeeRequestGetPayload<{
+  include: { requestType: true };
+}>;
+
+type CommentInput = {
   organizationId: string;
   membershipId: string;
   userId: string;
-  requestId: string;
   body: string;
   attachments?: Array<{
     fileName: string;
     mimeType: string;
     buffer: Buffer;
   }>;
-}) => {
+};
+
+const notFound = (message = "Request not found.") => {
+  const error = new Error(message);
+  (error as unknown as { status: number }).status = 404;
+  return error;
+};
+
+/**
+ * Adds a comment and optional attachments to the employee's own open request.
+ */
+export const addServiceRequestComment = async (input: CommentInput & { requestId: string }) => {
   const req = await prisma.employeeRequest.findFirst({
-    where: { id: input.requestId, organizationId: input.organizationId },
+    where: {
+      id: input.requestId,
+      organizationId: input.organizationId,
+      membershipId: input.membershipId,
+    },
     include: { requestType: true },
   });
+  if (!req) throw notFound();
+  return postServiceRequestComment(req, input, true);
+};
 
-  if (!req) {
-    const error = new Error("Request not found.");
-    (error as unknown as { status: number }).status = 404;
-    throw error;
+/**
+ * Loads a service request the reviewer may act on. Requests outside the reviewer's
+ * category or scope are reported as not found so their existence is not revealed.
+ */
+const loadReviewableRequest = async (
+  organizationId: string,
+  requestId: string,
+  reviewer: ServiceRequestReviewer,
+) => {
+  const req = await prisma.employeeRequest.findFirst({
+    where: { id: requestId, organizationId },
+    include: {
+      requestType: true,
+      decidedBy: { select: { firstName: true, lastName: true } },
+      membership: {
+        select: { userId: true, departmentId: true, reportsToMembershipId: true },
+      },
+    },
+  });
+  if (!req || !canReviewServiceRequest(reviewer.scopes, req.requestType, req.membershipId)) {
+    throw notFound();
   }
+  return req;
+};
 
-  // Access check: must be owner or reviewer
-  const isOwner = req.membershipId === input.membershipId;
-  if (!isOwner) {
-    const error = new Error("You do not have access to this request.");
-    (error as unknown as { status: number }).status = 403;
-    throw error;
-  }
-
+const postServiceRequestComment = async (
+  req: ServiceRequestWithType,
+  input: CommentInput,
+  byEmployee: boolean,
+) => {
   if (req.status !== "pending" && req.status !== "under_review") {
     const error = new Error("Comments can only be added to open requests.");
     (error as unknown as { status: number }).status = 400;
@@ -1461,6 +1510,7 @@ export const addServiceRequestComment = async (input: {
       requestTypeId: req.requestTypeId,
       status: req.status,
       category: req.requestType.category,
+      reviewerPermission: req.requestType.reviewerPermission,
       requestTypeName: req.requestType.name,
       assignedToMembershipId: req.assignedToMembershipId,
       createdAt: req.createdAt,
@@ -1469,10 +1519,37 @@ export const addServiceRequestComment = async (input: {
       notice,
       { membershipId: input.membershipId, name: actorName },
       commentBody,
-      isOwner,
+      byEmployee,
     );
 
-    return comment;
+    await writeAuditLog(prisma, {
+      organizationId: input.organizationId,
+      actorUserId: input.userId,
+      actorName,
+      action: "service_request.commented",
+      entityType: "employee_request",
+      entityId: req.id,
+      feature: "employee_requests",
+      description: `Commented on request ${req.reference}.`,
+      metadata: {
+        reference: req.reference,
+        byEmployee,
+        attachments: comment.attachments.length,
+      },
+    });
+
+    return {
+      id: comment.id,
+      body: comment.body,
+      createdAt: comment.createdAt.toISOString(),
+      authorName: actorName,
+      attachments: comment.attachments.map((a) => ({
+        id: a.id,
+        fileName: a.fileName,
+        mimeType: a.mimeType,
+        fileSize: a.fileSize,
+      })),
+    };
   } catch (err) {
     for (const key of uploadedKeys) {
       try {
@@ -1513,15 +1590,37 @@ export const downloadRequestAttachment = async (
     throw error;
   }
 
+  return readAttachmentFile(organizationId, attachment.request.reference, attachment);
+};
+
+/**
+ * Downloads a request attachment for a reviewer who can act on that request.
+ */
+export const downloadServiceRequestAttachmentForReviewer = async (
+  organizationId: string,
+  requestId: string,
+  attachmentId: string,
+  reviewer: ServiceRequestReviewer,
+) => {
+  const req = await loadReviewableRequest(organizationId, requestId, reviewer);
+  const attachment = await prisma.employeeRequestAttachment.findFirst({
+    where: { id: attachmentId, requestId: req.id },
+  });
+  if (!attachment) throw notFound("Attachment not found.");
+  return readAttachmentFile(organizationId, req.reference, attachment);
+};
+
+const readAttachmentFile = async (
+  organizationId: string,
+  reference: string,
+  attachment: { storageKey: string; fileName: string; mimeType: string; fileSize: number },
+) => {
   const objectKey = employeeRequestAttachmentObjectKey(
     organizationId,
-    attachment.request.reference,
+    reference,
     attachment.storageKey,
   );
-
-  const storage = getBlobStorage();
-  const fileBuffer = await storage.getObject(objectKey);
-
+  const fileBuffer = await getBlobStorage().getObject(objectKey);
   return {
     buffer: fileBuffer,
     fileName: attachment.fileName,
@@ -1846,10 +1945,7 @@ export const deleteRequestType = async (
 
 export type ListServiceRequestsParams = {
   organizationId: string;
-  viewerMembershipId?: string;
-  viewerUserId?: string;
-  permissions?: string[];
-  isOrgAdmin?: boolean;
+  reviewer: ServiceRequestReviewer;
   category?: string;
   status?: string;
   search?: string;
@@ -1858,58 +1954,40 @@ export type ListServiceRequestsParams = {
   limit?: number;
 };
 
-export const listServiceRequestsForApproval = async (params: ListServiceRequestsParams) => {
-  const permissions = params.permissions || [];
-  const isOrgAdmin = Boolean(params.isOrgAdmin);
-  const canSeeHr =
-    isOrgAdmin ||
-    permissions.includes("requests.hr.review") ||
-    permissions.includes("people.edit") ||
-    permissions.includes("documents.verify") ||
-    permissions.includes("leave.approve");
-  const canSeeFinance =
-    isOrgAdmin ||
-    permissions.includes("requests.finance.review") ||
-    permissions.includes("payroll.view") ||
-    permissions.includes("payroll.edit") ||
-    permissions.includes("reimbursement.claims.review") ||
-    permissions.includes("reimbursement.claims.finance_approve");
+const OPEN_STATUSES = ["pending", "under_review"];
 
-  const categoryFilterConditions: Array<{ category: string; reviewerPermission?: string }> = [];
-  if (canSeeHr && canSeeFinance) {
-    // sees all
-  } else if (canSeeHr) {
-    categoryFilterConditions.push(
-      { category: "hr_admin" },
-      { category: "other" },
-      { category: "forms", reviewerPermission: "hr" },
-    );
-  } else if (canSeeFinance) {
-    categoryFilterConditions.push(
-      { category: "finance" },
-      { category: "forms", reviewerPermission: "finance" },
-    );
+/** Open service requests the reviewer can act on — shared by Approvals and the Overview count. */
+export const countReviewableOpenServiceRequests = async (
+  organizationId: string,
+  reviewer: Pick<ServiceRequestReviewer, "scopes">,
+) => {
+  const reviewable = reviewableRequestsWhere(reviewer.scopes);
+  if (!reviewable) return 0;
+  return prisma.employeeRequest.count({
+    where: { AND: [{ organizationId, status: { in: OPEN_STATUSES } }, reviewable] },
+  });
+};
+
+export const listServiceRequestsForApproval = async (params: ListServiceRequestsParams) => {
+  const page = Math.max(1, params.page || 1);
+  const limit = Math.max(1, Math.min(50, params.limit || 15));
+  const reviewable = reviewableRequestsWhere(params.reviewer.scopes);
+  if (!reviewable) {
+    return {
+      items: [],
+      counts: { all: 0, hr_admin: 0, finance: 0, forms: 0, other: 0 },
+      pagination: { page, limit, total: 0, totalPages: 1 },
+    };
   }
 
   // biome-ignore lint/suspicious/noExplicitAny: dynamic Prisma query builder
   const where: any = {
     organizationId: params.organizationId,
+    AND: [reviewable],
   };
 
-  if (categoryFilterConditions.length > 0) {
-    where.requestType = {
-      OR: categoryFilterConditions.map((cond) => ({
-        category: cond.category,
-        ...(cond.reviewerPermission ? { reviewerPermission: cond.reviewerPermission } : {}),
-      })),
-    };
-  }
-
   if (params.category && params.category !== "all") {
-    where.requestType = {
-      ...where.requestType,
-      category: params.category,
-    };
+    where.requestType = { category: params.category };
   }
 
   if (!params.status || params.status === "open") {
@@ -1918,8 +1996,8 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
     where.status = params.status;
   }
 
-  if (params.assignedTo === "me" && params.viewerMembershipId) {
-    where.assignedToMembershipId = params.viewerMembershipId;
+  if (params.assignedTo === "me") {
+    where.assignedToMembershipId = params.reviewer.membershipId;
   } else if (params.assignedTo === "unassigned") {
     where.assignedToMembershipId = null;
   }
@@ -1941,23 +2019,11 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
     ];
   }
 
-  const page = Math.max(1, params.page || 1);
-  const limit = Math.max(1, Math.min(50, params.limit || 15));
   const skip = (page - 1) * limit;
 
-  // biome-ignore lint/suspicious/noExplicitAny: dynamic Prisma query builder
-  const openBaseWhere: any = {
-    organizationId: params.organizationId,
-    status: { in: ["pending", "under_review"] },
+  const openBaseWhere = {
+    AND: [{ organizationId: params.organizationId, status: { in: OPEN_STATUSES } }, reviewable],
   };
-  if (categoryFilterConditions.length > 0) {
-    openBaseWhere.requestType = {
-      OR: categoryFilterConditions.map((cond) => ({
-        category: cond.category,
-        ...(cond.reviewerPermission ? { reviewerPermission: cond.reviewerPermission } : {}),
-      })),
-    };
-  }
 
   const [total, openRequests, rows] = await Promise.all([
     prisma.employeeRequest.count({ where }),
@@ -2036,7 +2102,7 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
       ageDays,
       commentsCount: r._count.comments,
       attachmentsCount: r._count.attachments,
-      isSelfRequest: params.viewerMembershipId === r.membershipId,
+      isSelfRequest: params.reviewer.membershipId === r.membershipId,
       employee: {
         membershipId: r.membershipId,
         name: employeeName || r.membership.user.email,
@@ -2068,8 +2134,9 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
 export const getServiceRequestDetailForApproval = async (
   organizationId: string,
   requestId: string,
-  viewerMembershipId?: string,
+  reviewer: ServiceRequestReviewer,
 ) => {
+  const viewerMembershipId = reviewer.membershipId;
   const req = await prisma.employeeRequest.findFirst({
     where: { id: requestId, organizationId },
     include: {
@@ -2111,12 +2178,12 @@ export const getServiceRequestDetailForApproval = async (
     },
   });
 
-  if (!req) {
-    const error = new Error("Request not found.");
-    (error as unknown as { status: number }).status = 404;
-    throw error;
+  if (!req || !canReviewServiceRequest(reviewer.scopes, req.requestType, req.membershipId)) {
+    throw notFound();
   }
 
+  const downloadUrl = (attachmentId: string) =>
+    `/api/org/approvals/service-requests/${req.id}/attachments/${attachmentId}/download`;
   const employeeName = `${req.membership.user.firstName} ${req.membership.user.lastName}`.trim();
   const managerName = req.membership.reportsTo
     ? `${req.membership.reportsTo.user.firstName} ${req.membership.reportsTo.user.lastName}`.trim()
@@ -2181,7 +2248,7 @@ export const getServiceRequestDetailForApproval = async (
       mimeType: a.mimeType,
       fileSize: a.fileSize,
       kind: a.kind,
-      downloadUrl: `/api/org/my-requests/attachments/${a.id}/download`,
+      downloadUrl: downloadUrl(a.id),
       createdAt: a.createdAt.toISOString(),
     })),
     comments: req.comments.map((c) => ({
@@ -2194,7 +2261,7 @@ export const getServiceRequestDetailForApproval = async (
         fileName: a.fileName,
         mimeType: a.mimeType,
         fileSize: a.fileSize,
-        downloadUrl: `/api/org/my-requests/attachments/${a.id}/download`,
+        downloadUrl: downloadUrl(a.id),
       })),
     })),
     timeline: req.events.map((e) => ({
@@ -2212,41 +2279,33 @@ export const getServiceRequestDetailForApproval = async (
 export const startReviewServiceRequest = async (params: {
   organizationId: string;
   requestId: string;
-  reviewerMembershipId: string;
-  reviewerUserId: string;
-  reviewerName: string;
+  reviewer: ServiceRequestReviewer;
 }) => {
-  const req = await prisma.employeeRequest.findFirst({
-    where: { id: params.requestId, organizationId: params.organizationId },
-    include: { requestType: true },
-  });
+  const { reviewer } = params;
+  const req = await loadReviewableRequest(params.organizationId, params.requestId, reviewer);
 
-  if (!req) {
-    const error = new Error("Request not found.");
-    (error as unknown as { status: number }).status = 404;
-    throw error;
+  if (req.membershipId === reviewer.membershipId) {
+    throw statusError("You cannot review your own request.", 403);
   }
-
-  if (req.status !== "pending") {
-    const error = new Error(`This request is already ${req.status.replace("_", " ")}.`);
-    (error as unknown as { status: number }).status = 400;
-    throw error;
-  }
+  const alreadyMoved = () =>
+    statusError(`This request is already ${req.status.replace("_", " ")}.`, 409);
+  if (req.status !== "pending") throw alreadyMoved();
 
   await prisma.$transaction(async (tx) => {
-    await tx.employeeRequest.update({
-      where: { id: req.id },
+    const claimed = await tx.employeeRequest.updateMany({
+      where: { id: req.id, status: "pending" },
       data: {
         status: "under_review",
-        assignedToMembershipId: params.reviewerMembershipId,
+        assignedToMembershipId: reviewer.membershipId,
       },
     });
+    if (claimed.count === 0) throw await decidedConflict(req.id);
 
     await tx.employeeRequestEvent.create({
       data: {
         requestId: req.id,
         action: "review_started",
-        actorUserId: params.reviewerUserId,
+        actorUserId: reviewer.userId,
         fromStatus: "pending",
         toStatus: "under_review",
       },
@@ -2262,26 +2321,25 @@ export const startReviewServiceRequest = async (params: {
       requestTypeLabel: req.requestType.name,
       commonStatus: "under_review",
       nativeStatus: "under_review",
-      assignedToMembershipId: params.reviewerMembershipId,
+      assignedToMembershipId: reviewer.membershipId,
       submittedAt: req.createdAt,
     });
   });
 
   notifyEmployeeRequestUnderReview(
-    {
-      id: req.id,
-      reference: req.reference,
-      organizationId: params.organizationId,
-      membershipId: req.membershipId,
-      requestTypeId: req.requestTypeId,
-      status: "under_review",
-      category: req.requestType.category,
-      requestTypeName: req.requestType.name,
-      createdAt: req.createdAt,
-    },
-    { membershipId: params.reviewerMembershipId, name: params.reviewerName },
-    params.reviewerName,
+    requestNotice(params.organizationId, req, "under_review"),
+    { membershipId: reviewer.membershipId, name: reviewer.name },
+    reviewer.name,
   );
+
+  await writeAuditLog(prisma, {
+    organizationId: params.organizationId,
+    actorUserId: reviewer.userId,
+    action: "service_request.review_started",
+    entityType: "employee_request",
+    entityId: req.id,
+    metadata: { reference: req.reference },
+  });
 
   return { success: true };
 };
@@ -2290,36 +2348,37 @@ export const assignServiceRequest = async (params: {
   organizationId: string;
   requestId: string;
   assigneeMembershipId: string;
-  actorUserId: string;
+  reviewer: ServiceRequestReviewer;
 }) => {
-  const req = await prisma.employeeRequest.findFirst({
-    where: { id: params.requestId, organizationId: params.organizationId },
-    include: { requestType: true },
-  });
+  const { reviewer } = params;
+  const req = await loadReviewableRequest(params.organizationId, params.requestId, reviewer);
 
-  if (!req) {
-    const error = new Error("Request not found.");
-    (error as unknown as { status: number }).status = 404;
-    throw error;
+  if (!OPEN_STATUSES.includes(req.status)) {
+    throw statusError("Cannot assign a decided or withdrawn request.", 409);
   }
 
-  if (req.status === "approved" || req.status === "rejected" || req.status === "withdrawn") {
-    const error = new Error("Cannot assign a decided or withdrawn request.");
-    (error as unknown as { status: number }).status = 400;
-    throw error;
+  const eligible = await memberCanReviewServiceRequest(
+    params.organizationId,
+    params.assigneeMembershipId,
+    req.requestType,
+    { membershipId: req.membershipId, ...req.membership },
+  );
+  if (!eligible) {
+    throw statusError("Assign this request to someone who can review this category.", 400);
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.employeeRequest.update({
-      where: { id: req.id },
+    const claimed = await tx.employeeRequest.updateMany({
+      where: { id: req.id, status: { in: OPEN_STATUSES } },
       data: { assignedToMembershipId: params.assigneeMembershipId },
     });
+    if (claimed.count === 0) throw await decidedConflict(req.id);
 
     await tx.employeeRequestEvent.create({
       data: {
         requestId: req.id,
         action: "assigned",
-        actorUserId: params.actorUserId,
+        actorUserId: reviewer.userId,
         metadata: JSON.stringify({ assigneeMembershipId: params.assigneeMembershipId }),
       },
     });
@@ -2339,51 +2398,80 @@ export const assignServiceRequest = async (params: {
     });
   });
 
+  notifyEmployeeRequestAssigned(
+    requestNotice(params.organizationId, req, req.status),
+    { membershipId: reviewer.membershipId, name: reviewer.name },
+    params.assigneeMembershipId,
+  );
+
+  await writeAuditLog(prisma, {
+    organizationId: params.organizationId,
+    actorUserId: reviewer.userId,
+    action: "service_request.assigned",
+    entityType: "employee_request",
+    entityId: req.id,
+    metadata: { reference: req.reference, assigneeMembershipId: params.assigneeMembershipId },
+  });
+
   return { success: true };
 };
+
+const statusError = (message: string, status: number) => {
+  const error = new Error(message);
+  (error as unknown as { status: number }).status = status;
+  return error;
+};
+
+/** Explains why a guarded status change found the request already moved on. */
+const decidedConflict = async (requestId: string) => {
+  const current = await prisma.employeeRequest.findUnique({
+    where: { id: requestId },
+    select: { status: true, decidedBy: { select: { firstName: true, lastName: true } } },
+  });
+  if (current?.status === "withdrawn") {
+    return statusError("This request was withdrawn by the employee.", 409);
+  }
+  if (current?.status === "approved" || current?.status === "rejected") {
+    const decider = current.decidedBy
+      ? `${current.decidedBy.firstName} ${current.decidedBy.lastName}`.trim()
+      : "another reviewer";
+    return statusError(`This request was already ${current.status} by ${decider}.`, 409);
+  }
+  return statusError("This request was updated by someone else. Refresh and try again.", 409);
+};
+
+const requestNotice = (
+  organizationId: string,
+  req: ServiceRequestWithType,
+  status: string,
+): EmployeeRequestNotice => ({
+  id: req.id,
+  reference: req.reference,
+  organizationId,
+  membershipId: req.membershipId,
+  requestTypeId: req.requestTypeId,
+  status,
+  category: req.requestType.category,
+  reviewerPermission: req.requestType.reviewerPermission,
+  requestTypeName: req.requestType.name,
+  assignedToMembershipId: req.assignedToMembershipId,
+  createdAt: req.createdAt,
+});
 
 export const approveServiceRequest = async (params: {
   organizationId: string;
   requestId: string;
-  reviewerMembershipId: string;
-  reviewerUserId: string;
-  reviewerName: string;
+  reviewer: ServiceRequestReviewer;
   comment?: string;
   responseFile?: { fileName: string; mimeType: string; buffer: Buffer };
 }) => {
-  const req = await prisma.employeeRequest.findFirst({
-    where: { id: params.requestId, organizationId: params.organizationId },
-    include: {
-      requestType: true,
-      decidedBy: { select: { firstName: true, lastName: true } },
-    },
-  });
+  const { reviewer } = params;
+  const req = await loadReviewableRequest(params.organizationId, params.requestId, reviewer);
 
-  if (!req) {
-    const error = new Error("Request not found.");
-    (error as unknown as { status: number }).status = 404;
-    throw error;
+  if (req.membershipId === reviewer.membershipId) {
+    throw statusError("You cannot approve your own request.", 403);
   }
-
-  if (req.membershipId === params.reviewerMembershipId) {
-    const error = new Error("You cannot approve your own request.");
-    (error as unknown as { status: number }).status = 403;
-    throw error;
-  }
-
-  if (req.status === "approved" || req.status === "rejected") {
-    const decider = req.decidedBy
-      ? `${req.decidedBy.firstName} ${req.decidedBy.lastName}`.trim()
-      : "another reviewer";
-    const error = new Error(`This request was already decided by ${decider}.`);
-    (error as unknown as { status: number }).status = 409;
-    throw error;
-  }
-  if (req.status === "withdrawn") {
-    const error = new Error("This request was withdrawn by the employee.");
-    (error as unknown as { status: number }).status = 400;
-    throw error;
-  }
+  if (!OPEN_STATUSES.includes(req.status)) throw await decidedConflict(req.id);
 
   if (req.requestType.responseDocumentRequired && !params.responseFile) {
     const error = new Error("A response document is required to approve this request type.");
@@ -2401,6 +2489,17 @@ export const approveServiceRequest = async (params: {
   }
 
   await prisma.$transaction(async (tx) => {
+    // The status check and the write are one statement, so two reviewers cannot both decide.
+    const claimed = await tx.employeeRequest.updateMany({
+      where: { id: req.id, status: { in: OPEN_STATUSES } },
+      data: {
+        status: "approved",
+        decidedByUserId: reviewer.userId,
+        decidedAt: new Date(),
+      },
+    });
+    if (claimed.count === 0) throw await decidedConflict(req.id);
+
     if (params.responseFile) {
       const attachmentId = randomUUID();
       const ext =
@@ -2430,7 +2529,7 @@ export const approveServiceRequest = async (params: {
           mimeType: params.responseFile.mimeType,
           fileSize: params.responseFile.buffer.length,
           storageKey,
-          uploadedByUserId: params.reviewerUserId,
+          uploadedByUserId: reviewer.userId,
         },
       });
       responseAttachmentId = att.id;
@@ -2440,26 +2539,17 @@ export const approveServiceRequest = async (params: {
       await tx.employeeRequestComment.create({
         data: {
           requestId: req.id,
-          authorUserId: params.reviewerUserId,
+          authorUserId: reviewer.userId,
           body: params.comment.trim(),
         },
       });
     }
 
-    await tx.employeeRequest.update({
-      where: { id: req.id },
-      data: {
-        status: "approved",
-        decidedByUserId: params.reviewerUserId,
-        decidedAt: new Date(),
-      },
-    });
-
     await tx.employeeRequestEvent.create({
       data: {
         requestId: req.id,
         action: "approved",
-        actorUserId: params.reviewerUserId,
+        actorUserId: reviewer.userId,
         fromStatus: req.status,
         toStatus: "approved",
         metadata: responseAttachmentId ? JSON.stringify({ responseAttachmentId }) : null,
@@ -2476,30 +2566,20 @@ export const approveServiceRequest = async (params: {
       requestTypeLabel: req.requestType.name,
       commonStatus: "approved",
       nativeStatus: "approved",
-      assignedToMembershipId: req.assignedToMembershipId || params.reviewerMembershipId,
+      assignedToMembershipId: req.assignedToMembershipId || reviewer.membershipId,
       submittedAt: req.createdAt,
     });
   });
 
   notifyEmployeeRequestApproved(
-    {
-      id: req.id,
-      reference: req.reference,
-      organizationId: params.organizationId,
-      membershipId: req.membershipId,
-      requestTypeId: req.requestTypeId,
-      status: "approved",
-      category: req.requestType.category,
-      requestTypeName: req.requestType.name,
-      createdAt: req.createdAt,
-    },
-    { membershipId: params.reviewerMembershipId, name: params.reviewerName },
+    requestNotice(params.organizationId, req, "approved"),
+    { membershipId: reviewer.membershipId, name: reviewer.name },
     Boolean(responseAttachmentId),
   );
 
   await writeAuditLog(prisma, {
     organizationId: params.organizationId,
-    actorUserId: params.reviewerUserId,
+    actorUserId: reviewer.userId,
     action: "service_request.approved",
     entityType: "employee_request",
     entityId: req.id,
@@ -2515,69 +2595,40 @@ export const approveServiceRequest = async (params: {
 export const rejectServiceRequest = async (params: {
   organizationId: string;
   requestId: string;
-  reviewerMembershipId: string;
-  reviewerUserId: string;
-  reviewerName: string;
+  reviewer: ServiceRequestReviewer;
   reason: string;
 }) => {
-  const req = await prisma.employeeRequest.findFirst({
-    where: { id: params.requestId, organizationId: params.organizationId },
-    include: {
-      requestType: true,
-      decidedBy: { select: { firstName: true, lastName: true } },
-    },
-  });
+  const { reviewer } = params;
+  const req = await loadReviewableRequest(params.organizationId, params.requestId, reviewer);
 
-  if (!req) {
-    const error = new Error("Request not found.");
-    (error as unknown as { status: number }).status = 404;
-    throw error;
+  if (req.membershipId === reviewer.membershipId) {
+    throw statusError("You cannot reject your own request.", 403);
   }
-
-  if (req.membershipId === params.reviewerMembershipId) {
-    const error = new Error("You cannot reject your own request.");
-    (error as unknown as { status: number }).status = 403;
-    throw error;
-  }
-
-  if (req.status === "approved" || req.status === "rejected") {
-    const decider = req.decidedBy
-      ? `${req.decidedBy.firstName} ${req.decidedBy.lastName}`.trim()
-      : "another reviewer";
-    const error = new Error(`This request was already decided by ${decider}.`);
-    (error as unknown as { status: number }).status = 409;
-    throw error;
-  }
-  if (req.status === "withdrawn") {
-    const error = new Error("This request was withdrawn by the employee.");
-    (error as unknown as { status: number }).status = 400;
-    throw error;
-  }
+  if (!OPEN_STATUSES.includes(req.status)) throw await decidedConflict(req.id);
 
   if (!params.reason || !params.reason.trim()) {
-    const error = new Error("Rejection reason is required.");
-    (error as unknown as { status: number }).status = 400;
-    throw error;
+    throw statusError("Rejection reason is required.", 400);
   }
 
   const cleanReason = params.reason.trim();
 
   await prisma.$transaction(async (tx) => {
-    await tx.employeeRequest.update({
-      where: { id: req.id },
+    const claimed = await tx.employeeRequest.updateMany({
+      where: { id: req.id, status: { in: OPEN_STATUSES } },
       data: {
         status: "rejected",
-        decidedByUserId: params.reviewerUserId,
+        decidedByUserId: reviewer.userId,
         decidedAt: new Date(),
         decisionReason: cleanReason,
       },
     });
+    if (claimed.count === 0) throw await decidedConflict(req.id);
 
     await tx.employeeRequestEvent.create({
       data: {
         requestId: req.id,
         action: "rejected",
-        actorUserId: params.reviewerUserId,
+        actorUserId: reviewer.userId,
         fromStatus: req.status,
         toStatus: "rejected",
         metadata: JSON.stringify({ reason: cleanReason }),
@@ -2594,30 +2645,20 @@ export const rejectServiceRequest = async (params: {
       requestTypeLabel: req.requestType.name,
       commonStatus: "rejected",
       nativeStatus: "rejected",
-      assignedToMembershipId: req.assignedToMembershipId || params.reviewerMembershipId,
+      assignedToMembershipId: req.assignedToMembershipId || reviewer.membershipId,
       submittedAt: req.createdAt,
     });
   });
 
   notifyEmployeeRequestRejected(
-    {
-      id: req.id,
-      reference: req.reference,
-      organizationId: params.organizationId,
-      membershipId: req.membershipId,
-      requestTypeId: req.requestTypeId,
-      status: "rejected",
-      category: req.requestType.category,
-      requestTypeName: req.requestType.name,
-      createdAt: req.createdAt,
-    },
-    { membershipId: params.reviewerMembershipId, name: params.reviewerName },
+    requestNotice(params.organizationId, req, "rejected"),
+    { membershipId: reviewer.membershipId, name: reviewer.name },
     cleanReason,
   );
 
   await writeAuditLog(prisma, {
     organizationId: params.organizationId,
-    actorUserId: params.reviewerUserId,
+    actorUserId: reviewer.userId,
     action: "service_request.rejected",
     entityType: "employee_request",
     entityId: req.id,
@@ -2630,21 +2671,26 @@ export const rejectServiceRequest = async (params: {
   return { success: true };
 };
 
+/**
+ * Adds a reviewer comment (visible to the employee) to an open request the reviewer can act on.
+ */
 export const addReviewerServiceRequestComment = async (params: {
   organizationId: string;
   requestId: string;
-  reviewerUserId: string;
-  reviewerName: string;
-  reviewerMembershipId: string;
+  reviewer: ServiceRequestReviewer;
   body: string;
   attachments?: Array<{ fileName: string; mimeType: string; buffer: Buffer }>;
 }) => {
-  return addServiceRequestComment({
-    organizationId: params.organizationId,
-    membershipId: params.reviewerMembershipId,
-    userId: params.reviewerUserId,
-    requestId: params.requestId,
-    body: params.body,
-    attachments: params.attachments,
-  });
+  const req = await loadReviewableRequest(params.organizationId, params.requestId, params.reviewer);
+  return postServiceRequestComment(
+    req,
+    {
+      organizationId: params.organizationId,
+      membershipId: params.reviewer.membershipId,
+      userId: params.reviewer.userId,
+      body: params.body,
+      attachments: params.attachments,
+    },
+    false,
+  );
 };
