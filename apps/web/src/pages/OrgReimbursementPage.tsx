@@ -71,6 +71,7 @@ type Claim = {
   createdAt?: string;
   updatedAt?: string;
   payrollCycleId?: string | null;
+  payrollCycleName?: string | null;
   events?: Array<{
     id: string;
     action: string;
@@ -109,7 +110,11 @@ const statusLabel = (status: string) => status.replace(/_/g, " ");
 
 const formatDate = (dateStr: string | null | undefined) => formatDmy(dateStr);
 
-const formatPayrollCycle = (payrollCycleId: string | null | undefined) => {
+const formatPayrollCycle = (
+  payrollCycleId: string | null | undefined,
+  payrollCycleName?: string | null,
+) => {
+  if (payrollCycleName) return payrollCycleName;
   if (!payrollCycleId) return "—";
   const d = new Date(payrollCycleId.length === 7 ? `${payrollCycleId}-01` : payrollCycleId);
   if (!isNaN(d.getTime()) && /^\d{4}/.test(payrollCycleId)) {
@@ -468,13 +473,15 @@ export default function OrgReimbursementPage({
   }, [filteredReviewClaims, reviewPage]);
 
   const cycleOptions = useMemo(() => {
-    const set = new Set<string>();
+    const map = new Map<string, string>();
     disbursementQueue.forEach((c) => {
-      if (c.payrollCycleId) set.add(c.payrollCycleId);
+      if (c.payrollCycleId) {
+        map.set(c.payrollCycleId, formatPayrollCycle(c.payrollCycleId, c.payrollCycleName));
+      }
     });
-    const dynamic = Array.from(set).map((cycleId) => ({
+    const dynamic = Array.from(map.entries()).map(([cycleId, label]) => ({
       value: cycleId,
-      label: formatPayrollCycle(cycleId),
+      label,
     }));
     return [
       { value: "all", label: "All cycles" },
@@ -1310,24 +1317,29 @@ export default function OrgReimbursementPage({
               <table className="reim-table reim-review-table">
                 <thead>
                   <tr>
-                    <th>Title</th>
-                    <th>Employee</th>
-                    <th>Requested On</th>
-                    <th className="reim-review-type-cell">Type</th>
-                    <th>Reason</th>
-                    <th>Amount</th>
-                    <th>Attachment(s)</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th className="reim-review-col-title">Title</th>
+                    <th className="reim-review-col-emp">Employee</th>
+                    <th className="reim-review-col-date">Requested On</th>
+                    <th className="reim-review-col-type">Type</th>
+                    <th className="reim-review-col-reason">Reason</th>
+                    <th className="reim-review-col-amount">Amount</th>
+                    <th className="reim-review-col-attach">Attachment(s)</th>
+                    <th className="reim-review-col-status">Status</th>
+                    <th className="reim-review-col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedReviewClaims.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.title || "—"}</td>
-                      <td>
+                      <td className="reim-review-col-title" title={row.title || undefined}>
+                        <div className="reim-review-title-text">{row.title || "—"}</div>
+                      </td>
+                      <td className="reim-review-col-emp">
                         <div className="reim-cell-employee">
-                          <span className="reim-employee-name">
+                          <span
+                            className="reim-employee-name"
+                            title={row.membership?.name || "Employee"}
+                          >
                             {row.membership?.name || "Employee"}
                           </span>
                           <span className="reim-employee-meta">
@@ -1335,11 +1347,19 @@ export default function OrgReimbursementPage({
                           </span>
                         </div>
                       </td>
-                      <td>{formatDate(row.submittedAt || row.createdAt || row.expenseDate)}</td>
-                      <td className="reim-review-type-cell">{row.category?.name || "—"}</td>
-                      <td>{row.description}</td>
-                      <td className="reim-cell-bold">{money(row.amountClaimed, row.currency)}</td>
-                      <td>
+                      <td className="reim-review-col-date">
+                        {formatDate(row.submittedAt || row.createdAt || row.expenseDate)}
+                      </td>
+                      <td className="reim-review-col-type" title={row.category?.name || undefined}>
+                        <div className="reim-review-type-text">{row.category?.name || "—"}</div>
+                      </td>
+                      <td className="reim-review-col-reason" title={row.description || undefined}>
+                        <div className="reim-review-reason-text">{row.description}</div>
+                      </td>
+                      <td className="reim-cell-bold reim-review-col-amount">
+                        {money(row.amountClaimed, row.currency)}
+                      </td>
+                      <td className="reim-review-col-attach">
                         {row.hasReceipt ? (
                           <button
                             type="button"
@@ -1352,14 +1372,14 @@ export default function OrgReimbursementPage({
                           "—"
                         )}
                       </td>
-                      <td>
+                      <td className="reim-review-col-status">
                         <span
                           className={`reim-pill ${row.status === "under_review" ? "is-queued" : "is-pending"}`}
                         >
                           {row.status === "under_review" ? "Under Review" : "Pending"}
                         </span>
                       </td>
-                      <td>
+                      <td className="reim-review-col-actions">
                         {canReview ? (
                           <div className="reim-actions-row">
                             <button
@@ -1610,7 +1630,7 @@ export default function OrgReimbursementPage({
                           {money(row.amountApproved || row.amountClaimed, row.currency)}
                         </td>
                         <td className="reim-payout-cycle">
-                          {formatPayrollCycle(row.payrollCycleId)}
+                          {formatPayrollCycle(row.payrollCycleId, row.payrollCycleName)}
                         </td>
                         <td className="reim-payout-status">
                           {getDisbursementStatusBadge(row.status)}
@@ -1853,9 +1873,10 @@ export default function OrgReimbursementPage({
                   <span className="reim-slider" />
                 </div>
                 <div className="reim-toggle-text">
-                  <span className="reim-toggle-title">Receipt expected</span>
+                  <span className="reim-toggle-title">Receipt required</span>
                   <span className="reim-toggle-sub">
-                    Informational only. Employees can submit a claim without a receipt.
+                    When enabled, employees must upload at least one receipt to submit a claim in
+                    this category.
                   </span>
                 </div>
               </label>
@@ -2196,7 +2217,7 @@ export default function OrgReimbursementPage({
                   <div className="reim-detail-row">
                     <span className="reim-detail-label">Payroll cycle</span>
                     <span className="reim-detail-val">
-                      {formatPayrollCycle(viewClaim.payrollCycleId)}
+                      {formatPayrollCycle(viewClaim.payrollCycleId, viewClaim.payrollCycleName)}
                     </span>
                   </div>
                   <div className="reim-detail-row">
@@ -2383,7 +2404,9 @@ export default function OrgReimbursementPage({
                 <div className="reim-paid-stat-item">
                   <span className="reim-paid-stat-label">Payroll cycle</span>
                   <span className="reim-paid-stat-value">
-                    <span>{formatPayrollCycle(payingClaim.payrollCycleId)}</span>
+                    <span>
+                      {formatPayrollCycle(payingClaim.payrollCycleId, payingClaim.payrollCycleName)}
+                    </span>
                   </span>
                 </div>
                 <div className="reim-paid-stat-item">

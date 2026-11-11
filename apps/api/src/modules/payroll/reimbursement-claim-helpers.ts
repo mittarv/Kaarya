@@ -1,6 +1,7 @@
 import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
 import { decimalToNumber } from "./payroll.helpers.js";
+import { periodLabel } from "./payroll-run.rules.js";
 import { amountsEqual, monthBoundsUtc, MONTH_USAGE_STATUSES } from "./reimbursement-policy.js";
 import { reindexRequestSources } from "../employees/request-index.js";
 
@@ -35,6 +36,26 @@ export const loadClaimActors = async (
     actors.set(membership.userId, { name, role: role || null });
   }
   return actors;
+};
+
+/** Formatted cycle labels (e.g. "October 2026") for claims linked to payroll runs. */
+export const loadPayrollCycleNames = async (
+  entityId: string,
+  cycleIds: Array<string | null | undefined>,
+) => {
+  const ids = [...new Set(cycleIds.filter((id): id is string => Boolean(id)))];
+  const cycleNames = new Map<string, string>();
+  if (!ids.length) return cycleNames;
+
+  const runs = await prisma.payrollRun.findMany({
+    where: { entityId, id: { in: ids } },
+    select: { id: true, periodYear: true, periodMonth: true },
+  });
+
+  for (const run of runs) {
+    cycleNames.set(run.id, periodLabel(run.periodYear, run.periodMonth));
+  }
+  return cycleNames;
 };
 
 export const claimInclude = {
