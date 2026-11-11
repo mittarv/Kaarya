@@ -245,6 +245,7 @@ import {
   downloadServiceRequestAttachmentForReviewer,
   getServiceRequestDetailForApproval,
   listServiceRequestsForApproval,
+  withCommonStatus,
 } from "./employee-requests.service.js";
 import { notifyEmployeeRequestComment } from "../notifications/events/employee-requests.js";
 import type { ServiceRequestReviewer } from "./request-review-access.js";
@@ -453,6 +454,16 @@ describe("employee-requests.service", () => {
 
       expect(res.items).toHaveLength(1);
       expect(res.items[0].sourceType).toBe("service_request");
+    });
+  });
+
+  describe("withCommonStatus", () => {
+    it("shows the common status ahead of a more specific feature status", () => {
+      expect(withCommonStatus("approved", "Paid")).toBe("Approved · Paid");
+      expect(withCommonStatus("under_review", "Notice")).toBe("Under review · Notice");
+      expect(withCommonStatus("approved", "Approved")).toBe("Approved");
+      expect(withCommonStatus("under_review", "Under_review")).toBe("Under_review");
+      expect(withCommonStatus("approved", "Approved · Fulfilled")).toBe("Approved · Fulfilled");
     });
   });
 
