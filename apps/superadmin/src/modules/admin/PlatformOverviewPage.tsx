@@ -613,7 +613,8 @@ function FigmaHeadcountBarChart({
 
   const maxEmployees = Math.max(0, ...chartData.map((d) => d.employees));
   const top = maxEmployees > 0 ? niceHeadcountMax(maxEmployees) : 4;
-  const yTicks = [top, Math.round(top * 0.75), Math.round(top * 0.5), Math.round(top * 0.25)];
+  const rawTicks = [top, Math.round(top * 0.75), Math.round(top * 0.5), Math.round(top * 0.25), 0];
+  const yTicks = Array.from(new Set(rawTicks));
   const latestPoint = chartData[chartData.length - 1];
   const latestCount = latestPoint?.employees ?? 0;
   const latestDate = latestPoint?.date ?? "Latest";
@@ -627,6 +628,7 @@ function FigmaHeadcountBarChart({
 
   const chartWidth = SVG_WIDTH - PADDING_LEFT - PADDING_RIGHT;
   const chartHeight = SVG_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
+  const baselineY = PADDING_TOP + chartHeight;
 
   const barCount = Math.max(1, chartData.length);
   const barWidth = Math.min(44, Math.max(20, (chartWidth / barCount) * 0.65));
@@ -659,6 +661,7 @@ function FigmaHeadcountBarChart({
       >
         {yTicks.map((tick) => {
           const y = PADDING_TOP + chartHeight - (tick / top) * chartHeight;
+          const isBaseline = tick === 0;
           return (
             <g key={tick} className="figma-chart-grid-line">
               <line
@@ -666,8 +669,8 @@ function FigmaHeadcountBarChart({
                 x2={SVG_WIDTH - PADDING_RIGHT}
                 y1={y}
                 y2={y}
-                stroke="#f1f5f9"
-                strokeWidth="1"
+                stroke={isBaseline ? "#cbd5e1" : "#f1f5f9"}
+                strokeWidth={isBaseline ? "1.25" : "1"}
               />
               <text x={PADDING_LEFT - 8} y={y + 4} textAnchor="end" className="figma-chart-y-text">
                 {tick}
@@ -679,9 +682,16 @@ function FigmaHeadcountBarChart({
         {chartData.map((item, idx) => {
           const x = PADDING_LEFT + barGap + idx * (barWidth + barGap);
           const barHeight = top > 0 ? (item.employees / top) * chartHeight : 0;
-          const displayHeight = item.employees > 0 ? Math.max(6, barHeight) : 2;
-          const y = PADDING_TOP + chartHeight - displayHeight;
+          const displayHeight = item.employees > 0 ? Math.max(4, barHeight) : 0;
+          const y = baselineY - displayHeight;
           const isHovered = hoverIndex === idx;
+          const r = item.employees > 0 ? Math.min(6, displayHeight / 2, barWidth / 2) : 0;
+
+          // Bars start anchored flat on the baseline line (y=0) with rounded top corners
+          const barPath =
+            displayHeight > 0
+              ? `M ${x} ${baselineY} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} L ${x + barWidth - r} ${y} Q ${x + barWidth} ${y} ${x + barWidth} ${y + r} L ${x + barWidth} ${baselineY} Z`
+              : "";
 
           return (
             <g
@@ -689,19 +699,25 @@ function FigmaHeadcountBarChart({
               className="figma-bar-group"
               onMouseEnter={() => setHoverIndex(idx)}
               onMouseLeave={() => setHoverIndex(null)}
+              style={{ cursor: "pointer" }}
             >
+              {/* Transparent hitbox for smooth hovering */}
               <rect
-                x={x}
-                y={y}
-                width={barWidth}
-                height={displayHeight}
-                rx={item.employees > 0 ? 6 : 1}
-                ry={item.employees > 0 ? 6 : 1}
-                className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`}
+                x={x - barGap / 2}
+                y={PADDING_TOP}
+                width={barWidth + barGap}
+                height={chartHeight + 25}
+                fill="transparent"
               />
+              {displayHeight > 0 ? (
+                <path
+                  d={barPath}
+                  className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`}
+                />
+              ) : null}
               <text
                 x={x + barWidth / 2}
-                y={SVG_HEIGHT - 6}
+                y={baselineY + 18}
                 textAnchor="middle"
                 className="figma-chart-x-text"
               >
