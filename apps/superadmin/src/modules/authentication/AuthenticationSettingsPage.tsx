@@ -29,15 +29,8 @@ function GoogleLogo({ width = 24, height = 24 }: { width?: number; height?: numb
 }
 
 export default function AuthenticationSettingsPage() {
-  const {
-    google,
-    setGoogle,
-    redirectUri,
-    instanceRedirectUri,
-    setNotice,
-    setError,
-    reloadGoogle,
-  } = usePlatform();
+  const { google, setGoogle, redirectUri, instanceRedirectUri, setNotice, setError, reloadGoogle } =
+    usePlatform();
 
   const [draft, setDraft] = useState<GoogleForm>(google);
   const [showSecret, setShowSecret] = useState(false);
@@ -137,8 +130,8 @@ export default function AuthenticationSettingsPage() {
           <div className="google-auth-head-copy">
             <h2 className="google-auth-card-title">Google sign-in</h2>
             <p className="google-auth-card-desc">
-              Let people sign in with their Google Workspace account. Entity admins choose
-              whether to turn it on for their entity.
+              Let people sign in with their Google Workspace account. Entity admins choose whether
+              to turn it on for their entity.
             </p>
           </div>
         </div>
@@ -222,7 +215,9 @@ export default function AuthenticationSettingsPage() {
               <button
                 type="button"
                 className="google-auth-copy-btn"
-                onClick={() => copyToClipboard(instanceRedirectUri, "Organization admin redirect URI")}
+                onClick={() =>
+                  copyToClipboard(instanceRedirectUri, "Organization admin redirect URI")
+                }
               >
                 {copiedField === "Organization admin redirect URI" ? (
                   <>
