@@ -34,7 +34,12 @@ import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import OrgChartCompactView from "../ui/OrgChartCompactView";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import { buildTreeMaps, expandPathToNode, filterTreeNodes } from "../lib/org-chart-utils";
+import {
+  buildTreeMaps,
+  expandPathToNode,
+  filterTreeNodes,
+  initialCompactCollapsed,
+} from "../lib/org-chart-utils";
 
 export interface OrgChartNode {
   membershipId: string;
@@ -140,7 +145,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
   // Hierarchy expand / collapse state
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
-  // The compact view starts fully expanded so the whole organization is visible.
   const [compactCollapsedIds, setCompactCollapsedIds] = useState<Set<string>>(new Set());
 
   // Pan and zoom canvas state
@@ -194,6 +198,9 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
         collapseDeepNodes(root, 0);
       }
       setCollapsedIds(initialCollapsed);
+      setCompactCollapsedIds(
+        initialCompactCollapsed(rootNodes, childrenMap, toKeepExpanded, nodes.length),
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load organizational chart";
       setError(msg);
@@ -284,10 +291,22 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
       if (viewMode === "compact") {
         setTimeout(() => {
-          document
-            .getElementById(`occ-node-${membershipId}`)
-            ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
-        }, 100);
+          const tile = document.getElementById(`occ-node-${membershipId}`);
+          const wrap = tile?.closest(".occ-wrap");
+          if (!tile || !(wrap instanceof HTMLElement)) return;
+          const area = wrap.getBoundingClientRect();
+          const box = tile.getBoundingClientRect();
+          // Center within the part of the chart not covered by the details drawer
+          // (25rem, capped at 90vw). On narrow screens the drawer covers it all anyway.
+          const drawerWidth = Math.min(400, window.innerWidth * 0.9);
+          const visibleRight =
+            area.width - drawerWidth >= 320 ? area.right - drawerWidth : area.right;
+          wrap.scrollBy({
+            left: box.left + box.width / 2 - (area.left + (visibleRight - area.left) / 2),
+            top: box.top + box.height / 2 - (area.top + area.height / 2),
+            behavior: "smooth",
+          });
+        }, 120);
         return;
       }
 
@@ -870,7 +889,9 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             currentMembershipId={data?.currentUser.membershipId ?? null}
             hasActiveFilters={hasActiveFilters}
             matchingNodeIds={matchingNodeIds}
+            pathToMatchIds={pathToMatchIds}
             canManagePeople={canManagePeople}
+            drawerOpen={Boolean(selectedNode)}
           />
         ) : (
           /* Department View */

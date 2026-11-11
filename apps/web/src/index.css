@@ -61891,17 +61891,21 @@ html[data-theme="dark"] .att-choice-card.is-selected {
   position: absolute;
   left: 0.75rem;
   top: 50%;
+  z-index: 1;
   transform: translateY(-50%);
   color: #94a3b8;
   pointer-events: none;
 }
 
-.oc-search-input {
+/* Matches the global input selector's specificity so the icon inset is not overridden. */
+.oc-toolbar-header .oc-search-box input.oc-search-input[type="text"] {
   width: 100%;
-  padding: 0.42rem 2rem 0.42rem 2.2rem;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 0 2rem 0 2.25rem;
   font-size: 0.8rem;
   border: 1px solid var(--line, #cbd5e1);
-  border-radius: 0.5rem;
+  border-radius: 0.55rem;
   background: #f8fafc;
   color: var(--text, #000f2d);
   outline: none;
@@ -61909,7 +61913,7 @@ html[data-theme="dark"] .att-choice-card.is-selected {
   box-sizing: border-box;
 }
 
-.oc-search-input:focus {
+.oc-toolbar-header .oc-search-box input.oc-search-input[type="text"]:focus {
   background: #ffffff;
   border-color: var(--primary, #2a3878);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #2a3878) 20%, transparent);
@@ -62838,8 +62842,10 @@ html[data-theme="dark"] .att-choice-card.is-selected {
 
 /* Compact View (.occ-*) */
 .occ-wrap {
-  --occ-tile-w: 11.75rem;
+  --occ-tile-w: 11rem;
   --occ-link: 1.25rem;
+  --occ-row: 2.75rem;
+  --occ-row-gap: 0.45rem;
   --occ-line: color-mix(in srgb, var(--primary, #2a3878) 22%, var(--line, #e2e8f0));
   flex: 1 1 auto;
   height: 100%;
@@ -62863,9 +62869,14 @@ html[data-theme="dark"] .att-choice-card.is-selected {
 }
 
 .occ-surface {
-  display: grid;
-  gap: 2rem;
-  padding: 1.25rem 1.5rem 3rem;
+  width: max-content;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 3rem;
+}
+
+/* Room to scroll people out from under the details drawer. */
+.occ-wrap.has-drawer .occ-surface {
+  padding-right: calc(min(25rem, 90vw) + 1.25rem);
 }
 
 .occ-empty {
@@ -62876,133 +62887,133 @@ html[data-theme="dark"] .att-choice-card.is-selected {
   text-align: center;
 }
 
-.occ-root {
+/*
+ * Left-to-right tree. Each person sits level with their first report so the
+ * top of the organization stays in view however long the lists get; every
+ * row is --occ-row tall and connectors meet at its midpoint.
+ */
+.occ-branch {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
 }
 
-.occ-stem {
-  width: 2px;
-  height: var(--occ-link);
+.occ-children {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin-left: var(--occ-link);
+}
+
+.occ-children::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--occ-row) / 2 - 1px);
+  left: calc(-1 * var(--occ-link));
+  width: var(--occ-link);
+  height: 2px;
   background: var(--occ-line);
 }
 
-.occ-lanes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 1rem;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 1rem;
-  border: 2px solid var(--occ-line);
-  border-radius: 1.25rem;
-}
-
-.occ-lane,
-.occ-unplaced {
-  display: grid;
-  justify-items: start;
-  gap: 0.6rem;
-  padding: 0.75rem;
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 1rem;
-  background: var(--surface, #fff);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-}
-
-.occ-unplaced {
-  justify-self: center;
-  max-width: 100%;
-  box-sizing: border-box;
-  overflow-x: auto;
-}
-
-.occ-lane-caption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  width: 100%;
-  min-width: 0;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted, #64748b);
-}
-
-.occ-lane-caption > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.occ-lane-caption > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--primary, #2a3878);
-}
-
-.occ-tree {
-  display: grid;
-  gap: 0.5rem;
-  margin-left: 1rem;
-}
-
-.occ-tree-item {
+.occ-child {
   position: relative;
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
-  padding-left: 1rem;
+  display: flex;
+  padding: 0 0 var(--occ-row-gap) var(--occ-link);
 }
 
-.occ-tree-item::before {
+.occ-child:last-child {
+  padding-bottom: 0;
+}
+
+.occ-child::before {
   content: "";
   position: absolute;
-  top: -0.5rem;
+  top: 0;
   bottom: 0;
   left: 0;
   width: 2px;
   background: var(--occ-line);
 }
 
-.occ-tree-item:last-child::before {
-  bottom: auto;
-  height: calc(0.5rem + 1.375rem);
+.occ-child:first-child::before {
+  top: calc(var(--occ-row) / 2);
 }
 
-.occ-tree-item::after {
+.occ-child:last-child::before {
+  bottom: auto;
+  height: calc(var(--occ-row) / 2);
+}
+
+.occ-child:only-child::before {
+  display: none;
+}
+
+.occ-child::after {
   content: "";
   position: absolute;
-  top: 1.375rem;
+  top: calc(var(--occ-row) / 2 - 1px);
   left: 0;
-  width: 1rem;
+  width: var(--occ-link);
   height: 2px;
   background: var(--occ-line);
 }
 
-.occ-team {
+.occ-org {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.55rem;
+  height: var(--occ-row);
+  box-sizing: border-box;
+  padding: 0 0.95rem 0 0.4rem;
+  border-radius: 0.8rem;
+  background: var(--primary, #2a3878);
+  color: var(--on-primary, #fff);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--primary, #2a3878) 26%, transparent);
+}
+
+.occ-org-logo {
+  width: 1.95rem;
+  height: 1.95rem;
+  flex: 0 0 auto;
+  border-radius: 0.55rem;
+  object-fit: contain;
+  background: #fff;
+  padding: 2px;
+  box-sizing: border-box;
+}
+
+.occ-org-logo.is-mark {
   display: grid;
-  grid-template-columns: repeat(var(--occ-cols, 1), var(--occ-tile-w));
-  gap: 0.4rem;
-  padding: 0.5rem;
-  border-radius: 0.85rem;
-  background: color-mix(in srgb, var(--primary, #2a3878) 5%, var(--surface, #fff));
-  border: 1px solid color-mix(in srgb, var(--primary, #2a3878) 12%, var(--line, #e2e8f0));
+  place-items: center;
+  color: var(--primary, #2a3878);
+}
+
+.occ-org-copy {
+  display: grid;
+  line-height: 1.2;
+}
+
+.occ-org-copy strong {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.occ-org-copy span {
+  font-size: 0.68rem;
+  opacity: 0.8;
 }
 
 .occ-tile {
   position: relative;
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   width: var(--occ-tile-w);
-  min-height: 2.75rem;
+  height: var(--occ-row);
   box-sizing: border-box;
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 0.7rem;
@@ -63135,6 +63146,44 @@ html[data-theme="dark"] .att-choice-card.is-selected {
 }
 
 .occ-count:focus-visible {
+  outline: 2px solid var(--primary, #2a3878);
+  outline-offset: 2px;
+}
+
+.occ-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: var(--occ-tile-w);
+  height: var(--occ-row);
+  box-sizing: border-box;
+  padding: 0 0.6rem;
+  border: 1px dashed color-mix(in srgb, var(--primary, #2a3878) 40%, var(--line, #e2e8f0));
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--primary, #2a3878) 4%, var(--surface, #fff));
+  color: var(--primary, #2a3878);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.occ-more span {
+  margin-left: auto;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+
+.occ-more:hover {
+  border-color: var(--primary, #2a3878);
+  background: color-mix(in srgb, var(--primary, #2a3878) 9%, var(--surface, #fff));
+}
+
+.occ-more:focus-visible {
   outline: 2px solid var(--primary, #2a3878);
   outline-offset: 2px;
 }
@@ -63279,33 +63328,20 @@ html[data-theme="dark"] .att-choice-card.is-selected {
 
   .occ-wrap {
     --occ-tile-w: 10.5rem;
+    --occ-link: 0.85rem;
   }
 
   .occ-surface {
+    margin: 0;
     padding: 1rem 0.75rem 2rem;
   }
 
-  .occ-lanes {
-    padding: 0.6rem;
-    border-radius: 1rem;
+  .occ-org {
+    padding-right: 0.7rem;
   }
 
-  .occ-team {
-    grid-template-columns: var(--occ-tile-w);
-  }
-
-  .occ-tree,
-  .occ-tree-item {
-    margin-left: 0.6rem;
-  }
-
-  .occ-tree-item {
-    padding-left: 0.75rem;
-    margin-left: 0;
-  }
-
-  .occ-tree-item::after {
-    width: 0.75rem;
+  .occ-org-copy strong {
+    max-width: 7rem;
   }
 }
 
@@ -63339,7 +63375,7 @@ html[data-theme="dark"] .oc-person-btn {
   border-color: var(--line, #223249);
   color: var(--text, #f1f5f9);
 }
-html[data-theme="dark"] .oc-search-input {
+html[data-theme="dark"] .oc-toolbar-header .oc-search-box input.oc-search-input[type="text"] {
   background: #0e1726;
   border-color: var(--line, #223249);
   color: var(--text, #f1f5f9);

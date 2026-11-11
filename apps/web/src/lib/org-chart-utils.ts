@@ -71,10 +71,7 @@ export function filterTreeNodes<T extends OrgChartNodeLike>(
   };
 }
 
-/**
- * Compact view layout: people without reports are stacked as a team panel
- * under their manager, and managers nest below them as their own branch.
- */
+/** Separates people who lead a team from individual contributors, keeping input order. */
 export function splitTeam<T extends OrgChartNodeLike>(
   children: T[],
   childrenMap: Map<string, T[]>,
@@ -91,17 +88,14 @@ export function splitTeam<T extends OrgChartNodeLike>(
   return { members, managers };
 }
 
-export function teamColumns(memberCount: number): number {
-  return memberCount > 8 ? 2 : 1;
-}
-
-export function countSubtree<T extends OrgChartNodeLike>(
+/** Everyone below a person, direct and indirect. */
+export function countReportsBelow<T extends OrgChartNodeLike>(
   nodeId: string,
   childrenMap: Map<string, T[]>,
 ): number {
-  let total = 1;
-  const stack = [...(childrenMap.get(nodeId) ?? [])];
+  let total = 0;
   const seen = new Set<string>([nodeId]);
+  const stack = [...(childrenMap.get(nodeId) ?? [])];
   while (stack.length > 0) {
     const next = stack.pop()!;
     if (seen.has(next.membershipId)) continue;
@@ -110,6 +104,36 @@ export function countSubtree<T extends OrgChartNodeLike>(
     stack.push(...(childrenMap.get(next.membershipId) ?? []));
   }
   return total;
+}
+
+/**
+ * Initial collapse state for the compact chart. Small organizations open fully;
+ * larger ones open to `openDepth` levels below the top leaders, except along
+ * `keepOpen` (typically the signed-in user's reporting line).
+ */
+export function initialCompactCollapsed<T extends OrgChartNodeLike>(
+  rootNodes: T[],
+  childrenMap: Map<string, T[]>,
+  keepOpen: Set<string>,
+  totalCount: number,
+  { expandAllUpTo = 60, openDepth = 2 }: { expandAllUpTo?: number; openDepth?: number } = {},
+): Set<string> {
+  const collapsed = new Set<string>();
+  if (totalCount <= expandAllUpTo) return collapsed;
+  const seen = new Set<string>();
+  const stack = rootNodes.map((node) => ({ node, depth: 0 }));
+  while (stack.length > 0) {
+    const { node, depth } = stack.pop()!;
+    if (seen.has(node.membershipId)) continue;
+    seen.add(node.membershipId);
+    const children = childrenMap.get(node.membershipId) ?? [];
+    if (children.length === 0) continue;
+    if (depth >= openDepth && !keepOpen.has(node.membershipId)) {
+      collapsed.add(node.membershipId);
+    }
+    for (const child of children) stack.push({ node: child, depth: depth + 1 });
+  }
+  return collapsed;
 }
 
 export function expandPathToNode<T extends OrgChartNodeLike>(
