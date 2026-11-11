@@ -71,6 +71,47 @@ export function filterTreeNodes<T extends OrgChartNodeLike>(
   };
 }
 
+/**
+ * Compact view layout: people without reports are stacked as a team panel
+ * under their manager, and managers nest below them as their own branch.
+ */
+export function splitTeam<T extends OrgChartNodeLike>(
+  children: T[],
+  childrenMap: Map<string, T[]>,
+): { members: T[]; managers: T[] } {
+  const members: T[] = [];
+  const managers: T[] = [];
+  for (const child of children) {
+    if ((childrenMap.get(child.membershipId)?.length ?? 0) > 0) {
+      managers.push(child);
+    } else {
+      members.push(child);
+    }
+  }
+  return { members, managers };
+}
+
+export function teamColumns(memberCount: number): number {
+  return memberCount > 8 ? 2 : 1;
+}
+
+export function countSubtree<T extends OrgChartNodeLike>(
+  nodeId: string,
+  childrenMap: Map<string, T[]>,
+): number {
+  let total = 1;
+  const stack = [...(childrenMap.get(nodeId) ?? [])];
+  const seen = new Set<string>([nodeId]);
+  while (stack.length > 0) {
+    const next = stack.pop()!;
+    if (seen.has(next.membershipId)) continue;
+    seen.add(next.membershipId);
+    total += 1;
+    stack.push(...(childrenMap.get(next.membershipId) ?? []));
+  }
+  return total;
+}
+
 export function expandPathToNode<T extends OrgChartNodeLike>(
   nodeId: string,
   nodesMap: Map<string, T>,

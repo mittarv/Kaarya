@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildTreeMaps,
+  countSubtree,
   expandPathToNode,
   filterTreeNodes,
+  splitTeam,
+  teamColumns,
   type OrgChartNodeLike,
 } from "./org-chart-utils";
 
@@ -92,5 +95,45 @@ describe("org-chart-utils", () => {
     assert.ok(pathToMatchIds.has("vp"));
     assert.ok(pathToMatchIds.has("ceo"));
     assert.equal(pathToMatchIds.has("dev"), false); // dev is in matchingNodeIds
+  });
+
+  it("splits a team into stacked members and branching managers", () => {
+    const team: OrgChartNodeLike[] = [
+      ...sampleNodes,
+      {
+        membershipId: "designer",
+        reportsToMembershipId: "vp",
+        departmentId: "d2",
+        workLocation: "Remote",
+        employmentType: "Full-time",
+      },
+    ];
+    const { childrenMap } = buildTreeMaps(team);
+    const { members, managers } = splitTeam(childrenMap.get("vp") ?? [], childrenMap);
+
+    assert.deepEqual(
+      managers.map((n) => n.membershipId),
+      ["lead"],
+    );
+    assert.deepEqual(
+      members.map((n) => n.membershipId),
+      ["designer"],
+    );
+    assert.deepEqual(splitTeam([], childrenMap), { members: [], managers: [] });
+  });
+
+  it("splits large teams into two columns", () => {
+    assert.equal(teamColumns(1), 1);
+    assert.equal(teamColumns(8), 1);
+    assert.equal(teamColumns(9), 2);
+    assert.equal(teamColumns(40), 2);
+  });
+
+  it("counts everyone in a branch including the head", () => {
+    const { childrenMap } = buildTreeMaps(sampleNodes);
+    assert.equal(countSubtree("ceo", childrenMap), 4);
+    assert.equal(countSubtree("lead", childrenMap), 2);
+    assert.equal(countSubtree("dev", childrenMap), 1);
+    assert.equal(countSubtree("missing", childrenMap), 1);
   });
 });

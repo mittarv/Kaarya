@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ExternalLink,
   Filter,
+  LayoutGrid,
   MapPin,
   Minus,
   Network,
@@ -31,6 +32,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import OrgChartCompactView from "../ui/OrgChartCompactView";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import { buildTreeMaps, expandPathToNode, filterTreeNodes } from "../lib/org-chart-utils";
 
@@ -93,6 +95,15 @@ interface Props {
   orgSlug?: string;
 }
 
+type ViewMode = "hierarchy" | "compact" | "department";
+
+const VIEW_MODE_KEY = "hrms_org_chart_view";
+
+const readViewMode = (): ViewMode => {
+  const stored = localStorage.getItem(VIEW_MODE_KEY);
+  return stored === "compact" || stored === "department" ? stored : "hierarchy";
+};
+
 export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }: Props) {
   const navigate = useNavigate();
   const { orgSlug: paramOrgSlug } = useParams<{ orgSlug?: string }>();
@@ -103,8 +114,11 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // View mode: hierarchy or department
-  const [viewMode, setViewMode] = useState<"hierarchy" | "department">("hierarchy");
+  const [viewMode, setViewModeState] = useState<ViewMode>(readViewMode);
+  const setViewMode = (mode: ViewMode) => {
+    localStorage.setItem(VIEW_MODE_KEY, mode);
+    setViewModeState(mode);
+  };
 
   // Search & highlighting
   const [searchQuery, setSearchQuery] = useState("");
@@ -121,6 +135,8 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
   // Hierarchy expand / collapse state
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+  // The compact view starts fully expanded so the whole organization is visible.
+  const [compactCollapsedIds, setCompactCollapsedIds] = useState<Set<string>>(new Set());
 
   // Pan and zoom canvas state
   const [zoom, setZoom] = useState(1);
@@ -247,17 +263,28 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
     (membershipId: string) => {
       // Expand entire path to this employee
       const path = expandPathToNode(membershipId, nodesMap);
-      setCollapsedIds((prev) => {
+      const expandPath = (prev: Set<string>) => {
         const next = new Set(prev);
         for (const id of path) {
           next.delete(id);
         }
         return next;
-      });
+      };
+      setCollapsedIds(expandPath);
+      setCompactCollapsedIds(expandPath);
 
       setHighlightedNodeId(membershipId);
       setSelectedNodeId(membershipId);
       setSearchQuery("");
+
+      if (viewMode === "compact") {
+        setTimeout(() => {
+          document
+            .getElementById(`occ-node-${membershipId}`)
+            ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+        }, 100);
+        return;
+      }
 
       // Smooth scroll/center
       setTimeout(() => {
@@ -285,7 +312,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
         }
       }, 100);
     },
-    [nodesMap],
+    [nodesMap, viewMode],
   );
 
   // My Position action
@@ -308,11 +335,25 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
     });
   }, []);
 
-  const handleExpandAll = useCallback(() => {
-    setCollapsedIds(new Set());
+  const toggleCompactCollapse = useCallback((id: string) => {
+    setCompactCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   }, []);
 
-  const handleCollapseAll = useCallback(() => {
+  const setActiveCollapsed = viewMode === "compact" ? setCompactCollapsedIds : setCollapsedIds;
+
+  const handleExpandAll = () => {
+    setActiveCollapsed(new Set());
+  };
+
+  const handleCollapseAll = () => {
     if (!data?.nodes) return;
     const allParentIds = new Set<string>();
     for (const node of data.nodes) {
@@ -320,8 +361,8 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
         allParentIds.add(node.membershipId);
       }
     }
-    setCollapsedIds(allParentIds);
-  }, [data]);
+    setActiveCollapsed(allParentIds);
+  };
 
   // Canvas zoom & pan
   const onMouseDown = (e: MouseEvent<HTMLDivElement>) => {
@@ -439,6 +480,16 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
               <button
                 type="button"
                 role="tab"
+                aria-selected={viewMode === "compact"}
+                onClick={() => setViewMode("compact")}
+                className={`oc-view-pill${viewMode === "compact" ? " is-active" : ""}`}
+              >
+                <LayoutGrid size={14} />
+                <span>Compact View</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={viewMode === "department"}
                 onClick={() => setViewMode("department")}
                 className={`oc-view-pill${viewMode === "department" ? " is-active" : ""}`}
@@ -529,8 +580,8 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
               </button>
             ) : null}
 
-            {/* Tree expansion toggles (hierarchy view only) */}
-            {viewMode === "hierarchy" ? (
+            {/* Tree expansion toggles (tree views only) */}
+            {viewMode !== "department" ? (
               <div className="oc-expand-tools">
                 <button
                   type="button"
@@ -798,6 +849,22 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
               )}
             </div>
           </div>
+        ) : viewMode === "compact" ? (
+          <OrgChartCompactView
+            rootNodes={rootNodes}
+            childrenMap={childrenMap}
+            nodesMap={nodesMap}
+            organization={data?.organization}
+            collapsedIds={compactCollapsedIds}
+            toggleCollapse={toggleCompactCollapse}
+            onSelectNode={setSelectedNodeId}
+            selectedNodeId={selectedNodeId}
+            highlightedNodeId={highlightedNodeId}
+            currentMembershipId={data?.currentUser.membershipId ?? null}
+            hasActiveFilters={hasActiveFilters}
+            matchingNodeIds={matchingNodeIds}
+            canManagePeople={canManagePeople}
+          />
         ) : (
           /* Department View */
           <div className="oc-dept-container">
