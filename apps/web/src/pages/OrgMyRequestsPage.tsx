@@ -26,6 +26,7 @@ import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
+import { downloadFromApi } from "../lib/payroll";
 import type {
   EmployeeRequestDetail,
   EmployeeRequestTypeCatalogItem,
@@ -63,6 +64,11 @@ const FY_OPTIONS = ["2025-26", "2024-25", "2023-24", "2022-23"];
 export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: string[] }) {
   const { orgSlug = "" } = useParams();
   const { showSuccess, showError } = useAppSnackbar();
+  const downloadAttachment = (url: string, fileName: string) => {
+    void downloadFromApi(url, fileName).catch((err: unknown) =>
+      showError(err instanceof Error ? err.message : "Could not download the file."),
+    );
+  };
   const [searchParams, setSearchParams] = useSearchParams();
 
   const canReviewApprovals =
@@ -904,15 +910,20 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                         {requestDetail.attachments
                           .filter((a) => a.kind === "response")
                           .map((att) => (
-                            <a
+                            <button
+                              type="button"
                               key={att.id}
-                              href={`/api/org/my-requests/attachments/${att.id}/download`}
                               className="btn-primary mr-download-btn"
-                              download={att.fileName}
+                              onClick={() =>
+                                downloadAttachment(
+                                  `/api/org/my-requests/attachments/${att.id}/download`,
+                                  att.fileName,
+                                )
+                              }
                             >
                               <Download size={15} aria-hidden />
                               <span>Download {att.fileName}</span>
-                            </a>
+                            </button>
                           ))}
                       </div>
                     </div>
@@ -971,16 +982,21 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                           {requestDetail.attachments
                             .filter((a) => a.kind === "submission")
                             .map((att) => (
-                              <a
+                              <button
+                                type="button"
                                 key={att.id}
-                                href={`/api/org/my-requests/attachments/${att.id}/download`}
                                 className="mr-attachment-chip"
-                                download={att.fileName}
+                                onClick={() =>
+                                  downloadAttachment(
+                                    `/api/org/my-requests/attachments/${att.id}/download`,
+                                    att.fileName,
+                                  )
+                                }
                               >
                                 <Paperclip size={14} aria-hidden />
                                 <span>{att.fileName}</span>
                                 <Download size={13} aria-hidden />
-                              </a>
+                              </button>
                             ))}
                         </div>
                       </div>
@@ -1030,16 +1046,21 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                             {comm.attachments?.length ? (
                               <div className="mr-comment-attachments">
                                 {comm.attachments.map((att) => (
-                                  <a
+                                  <button
+                                    type="button"
                                     key={att.id}
-                                    href={`/api/org/my-requests/attachments/${att.id}/download`}
                                     className="mr-attachment-chip"
-                                    download={att.fileName}
+                                    onClick={() =>
+                                      downloadAttachment(
+                                        `/api/org/my-requests/attachments/${att.id}/download`,
+                                        att.fileName,
+                                      )
+                                    }
                                   >
                                     <Paperclip size={13} aria-hidden />
                                     <span>{att.fileName}</span>
                                     <Download size={13} aria-hidden />
-                                  </a>
+                                  </button>
                                 ))}
                               </div>
                             ) : null}
@@ -1229,14 +1250,19 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                       Form 16 for FY {financialYearVal} is already published! You don't need to
                       raise a request.
                     </p>
-                    <a
-                      href={`/api/org/payroll/me/form16/${form16PublishedId}/download`}
+                    <button
+                      type="button"
                       className="btn-primary mr-download-btn-small"
-                      download
+                      onClick={() =>
+                        downloadAttachment(
+                          `/api/org/payroll/me/form16/${form16PublishedId}/download`,
+                          `Form16-${financialYearVal}.pdf`,
+                        )
+                      }
                     >
                       <Download size={14} aria-hidden />
                       <span>Download Form 16</span>
-                    </a>
+                    </button>
                   </div>
                 </div>
               ) : null}

@@ -591,18 +591,8 @@ export default function OrgLeaveOpsPage({
   const canApproveAttendance = attendanceEnabled && permissions.includes("attendance.approve");
   const canReviewDocuments = employeesEnabled && permissions.includes("documents.verify");
   const canReviewProfileChanges = employeesEnabled && permissions.includes("people.edit");
-  const canReviewHrRequests =
-    permissions.includes("requests.hr.review") ||
-    permissions.includes("people.edit") ||
-    permissions.includes("documents.verify") ||
-    permissions.includes("leave.approve");
-  const canReviewFinanceRequests =
-    permissions.includes("requests.finance.review") ||
-    permissions.includes("payroll.view") ||
-    permissions.includes("payroll.edit") ||
-    permissions.includes("reimbursement.claims.review") ||
-    permissions.includes("reimbursement.claims.finance_approve");
-  const canReviewServiceRequests = canReviewHrRequests || canReviewFinanceRequests;
+  const canReviewServiceRequests =
+    permissions.includes("requests.hr.review") || permissions.includes("requests.finance.review");
   const canManageRequestTypes =
     permissions.includes("requests.types.manage") ||
     permissions.includes("people.edit") ||
@@ -1779,6 +1769,7 @@ export default function OrgLeaveOpsPage({
               canManageCatalog={canManageRequestTypes}
               onOpenCatalog={() => setApprovalPane("request-types")}
               onCountChange={setPendingServiceRequestsCount}
+              initialRequestId={searchParams.get("request")}
             />
           ) : approvalPane === "request-types" ? (
             <RequestTypesCatalogPanel onClose={() => setApprovalPane("service-requests")} />
