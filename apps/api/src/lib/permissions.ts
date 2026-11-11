@@ -48,6 +48,7 @@ export const FINANCE_ACCESS_PERMISSIONS = [
   "reimbursement.claims.finance_approve",
   "reimbursement.disbursement.manage",
   "reimbursement.reports.view",
+  "requests.finance.review",
 ] as const satisfies readonly Permission[];
 
 /**
@@ -101,6 +102,8 @@ const hrPermissions: Permission[] = [
   "attendance.upload",
   "attendance.payroll_exception",
   "attendance.export",
+  "requests.hr.review",
+  "requests.types.manage",
   "policies.configure",
   "knowledge.view",
   "knowledge.upload",
@@ -176,6 +179,7 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
       "reimbursement.claims.finance_approve",
       "reimbursement.disbursement.manage",
       "reimbursement.reports.view",
+      "requests.finance.review",
       "cost_center.reports",
       "revenue_center.reports",
       "legal_entity.manage",
