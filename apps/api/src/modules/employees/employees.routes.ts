@@ -2579,6 +2579,21 @@ employeesRouter.post(
       res.status(409).json({ success: false, message: "This request was already decided." });
       return;
     }
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "profile_change_request",
+      entityId: request.id,
+      module: "people_structure",
+      feature: "profile_changes",
+      description: `${decision === "approved" ? "Approved" : "Rejected"} ${request.section} change for ${
+        `${membership.user.firstName} ${membership.user.lastName}`.trim() || membership.user.email
+      }.`,
+      changedFields: Object.keys(profileData).concat(phone !== undefined ? ["phone"] : []),
+      metadata: { membershipId: membership.id, section: request.section, decision, reason },
+    });
     const org = await prisma.organization.findUnique({
       where: { id: req.organizationId },
       select: { name: true },
