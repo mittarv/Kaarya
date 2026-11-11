@@ -10016,9 +10016,28 @@ body.is-instance-admin .entity-structure-tabs {
    FIGMA REDESIGN STYLES (Superadmin Overview Dashboard - Node 2294-3088)
    ========================================================================== */
 
+/* Lock root document and viewport to eliminate rubber-band bouncing and page drifting */
+html.is-instance-admin,
+body.is-instance-admin {
+  height: 100% !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
+body.is-instance-admin #root {
+  height: 100% !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+
 .instance-admin.figma-shell {
   display: flex !important;
-  min-height: 100vh !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
   background: #f4f5f8 !important;
   font-family: var(--sans, "Plus Jakarta Sans", sans-serif);
 }
@@ -10038,6 +10057,9 @@ body.is-instance-admin .entity-structure-tabs {
   position: sticky !important;
   top: 0 !important;
   height: 100vh !important;
+  max-height: 100vh !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
   z-index: 50 !important;
   box-shadow: 2px 0 10px rgba(0, 0, 0, 0.04);
 }
@@ -10097,6 +10119,7 @@ body.is-instance-admin .entity-structure-tabs {
   gap: 6px;
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .figma-nav-group {
@@ -10229,15 +10252,19 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .instance-admin-main.figma-main {
   flex: 1 !important;
   min-width: 0 !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
   display: flex !important;
   flex-direction: column !important;
   background: #f4f5f8 !important;
   overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior-y: contain !important;
   padding: 0 !important;
   margin: 0 !important;
 }
 
-/* Exact Top Navbar matching media_1794214865770_a596d0bc.png */
+/* Exact Top Navbar matching media_1794214865770_a596d0bc.png - Sticky to maintain context */
 .figma-exact-navbar {
   height: 64px !important;
   min-height: 64px !important;
@@ -10250,6 +10277,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   width: 100% !important;
   box-sizing: border-box !important;
   flex-shrink: 0 !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 40 !important;
 }
 
 .figma-navbar-right {
@@ -10365,11 +10395,14 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-content-wrap {
-  padding: 28px 48px 60px 40px !important;
-  max-width: 1400px !important;
+  padding: 24px 40px 32px 40px !important;
   width: 100% !important;
+  max-width: 100% !important;
   background: #f4f5f8 !important;
   box-sizing: border-box !important;
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
 }
 
 .figma-user-profile-wrap {
@@ -10440,6 +10473,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
   display: flex;
   flex-direction: column;
   gap: 20px;
+  width: 100%;
+  flex: 1;
 }
 
 /* Page Header matching Figma: 24px clean title, 13px subtitle */
@@ -10558,9 +10593,11 @@ body.is-instance-admin .instance-admin-main.figma-main,
 /* Dashboard 2-Column Grid */
 .figma-dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.95fr);
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
+  width: 100%;
+  flex: 1;
 }
 
 .figma-col-left,
@@ -10568,6 +10605,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   display: flex;
   flex-direction: column;
   gap: 20px;
+  height: 100%;
 }
 
 /* Card Base */
@@ -10685,15 +10723,33 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .figma-chart-card {
   width: 100% !important;
   min-height: 370px !important;
+  flex: 1 !important;
   background: #ffffff !important;
   border: 1px solid #e3e8f0 !important;
   border-radius: 12px !important;
-  padding: 13px 38px 14px 20px !important;
+  padding: 16px 24px !important;
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 10px !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+}
+
+.figma-chart-card .figma-card-body {
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  min-height: 0 !important;
+}
+
+.figma-bar-chart-container {
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  position: relative !important;
+  min-height: 0 !important;
 }
 
 .figma-chart-header {
@@ -10949,6 +11005,16 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 /* Entity Analytics Card */
+.figma-analytics-card {
+  flex: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.figma-analytics-card .figma-entity-rows {
+  flex: 1 !important;
+}
+
 .figma-analytics-header {
   display: flex;
   align-items: flex-start;
@@ -11063,13 +11129,128 @@ body.is-instance-admin .instance-admin-main.figma-main,
   padding: 16px 0;
 }
 
-/* Responsive Breakpoints */
+/* Responsive Breakpoints (Laptop Screens & Varied Display Sizes) */
+@media (max-height: 760px) {
+  .figma-exact-navbar {
+    height: 52px !important;
+    min-height: 52px !important;
+    padding: 0 28px !important;
+  }
+
+  .figma-content-wrap {
+    padding: 14px 28px 18px 28px !important;
+  }
+
+  .figma-overview-page {
+    gap: 12px !important;
+  }
+
+  .figma-page-header {
+    margin-bottom: 0 !important;
+  }
+
+  .figma-page-header h1 {
+    font-size: 20px !important;
+    margin: 0 0 2px 0 !important;
+  }
+
+  .figma-page-header p {
+    font-size: 12px !important;
+  }
+
+  .figma-kpi-grid {
+    gap: 12px !important;
+  }
+
+  .figma-kpi-card {
+    min-height: 78px !important;
+    padding: 6px 20px !important;
+  }
+
+  .figma-kpi-icon-box {
+    width: 36px !important;
+    height: 36px !important;
+  }
+
+  .figma-kpi-count {
+    font-size: 24px !important;
+  }
+
+  .figma-dashboard-grid {
+    gap: 12px !important;
+  }
+
+  .figma-col-left,
+  .figma-col-right {
+    gap: 12px !important;
+  }
+
+  .figma-card {
+    padding: 14px 18px !important;
+    gap: 10px !important;
+  }
+
+  .figma-attention-item {
+    padding: 8px 0 !important;
+  }
+
+  .figma-chart-card {
+    min-height: 240px !important;
+    padding: 10px 18px !important;
+  }
+
+  .figma-bar-chart-svg {
+    max-height: 150px !important;
+  }
+
+  .figma-step-row {
+    padding: 5.5px 0 !important;
+  }
+
+  .figma-entity-rows {
+    gap: 5px !important;
+  }
+
+  .figma-entity-row {
+    padding: 6px 10px !important;
+  }
+}
+
+@media (max-width: 1366px) {
+  .instance-admin-sidebar.figma-sidebar {
+    width: 260px !important;
+    min-width: 260px !important;
+    max-width: 260px !important;
+  }
+
+  .figma-content-wrap {
+    padding: 20px 28px 24px 28px !important;
+  }
+}
+
+@media (max-width: 1200px) {
+  .instance-admin-sidebar.figma-sidebar {
+    width: 240px !important;
+    min-width: 240px !important;
+    max-width: 240px !important;
+  }
+
+  .figma-content-wrap {
+    padding: 16px 20px 20px 20px !important;
+  }
+
+  .figma-dashboard-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr) !important;
+    gap: 12px !important;
+  }
+}
+
 @media (max-width: 1024px) {
   .figma-dashboard-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr !important;
   }
   .figma-kpi-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr !important;
   }
 }
 
@@ -11077,9 +11258,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
    FIGMA ENTITIES PAGE (Frames 427319500 & 427319943)
    ========================================================================== */
 .figma-entities-header {
-  width: 100%;
-  max-width: 1150px;
-  height: 70px;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 60px !important;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -11088,9 +11270,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-entities-titles {
-  width: 904px;
-  max-width: 100%;
-  height: 71px;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -11152,34 +11334,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
    ENTITIES PAGE (1150px Container & Modern SaaS Table)
    ========================================================================== */
 .orgs-page-container {
-  width: 100%;
-  max-width: 1150px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 0 0 40px 0;
-  box-sizing: border-box;
-}
-
-.orgs-card {
-  width: 100%;
-  max-width: 1150px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-/* ==========================================================================
-   ENTITIES PAGE (Figma node 2412-15882)
-   ========================================================================== */
-.orgs-page-container {
   width: 100% !important;
-  max-width: 1150px !important;
-  margin: 0 auto !important;
+  max-width: 100% !important;
+  margin: 0 !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 20px !important;
@@ -11189,7 +11346,32 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .orgs-card {
   width: 100% !important;
-  max-width: 1150px !important;
+  max-width: 100% !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+/* ==========================================================================
+   ENTITIES PAGE (Figma node 2412-15882)
+   ========================================================================== */
+.orgs-page-container {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 20px !important;
+  padding: 0 0 40px 0 !important;
+  box-sizing: border-box !important;
+}
+
+.orgs-card {
+  width: 100% !important;
+  max-width: 100% !important;
   background: #ffffff !important;
   border: 1px solid #e2e8f0 !important;
   border-radius: 12px !important;
@@ -11519,7 +11701,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .entity-details-dashboard {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
   box-sizing: border-box !important;
@@ -11528,7 +11710,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .entity-details-header {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
   display: flex !important;
   align-items: center !important;
   gap: 12px !important;
@@ -11627,7 +11809,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 /* Frame 427319480: width 100%, max-width 1098px, gap 18px */
 .entity-details-grid {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
   min-height: 486px !important;
   display: flex !important;
   gap: 18px !important;
@@ -11747,7 +11929,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 /* Right Main Card: Width Fill (837px), Height Fixed (486px), Radius 12px, Padding: Top 28px, Right 24px, Bottom 21px, Left 24px */
 .entity-details-card {
   width: 100% !important;
-  max-width: 837px !important;
+  max-width: 100% !important;
   flex: 1 1 auto !important;
   min-width: 0 !important;
   height: 486px !important;
@@ -12062,23 +12244,23 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .entity-details-dashboard.is-calendars {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
 }
 
 .entity-details-header.is-calendars {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
 }
 
 .entity-details-grid.is-calendars {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
   gap: 14px !important;
 }
 
 .entity-details-card.is-calendars {
   width: 100% !important;
-  max-width: 857px !important;
+  max-width: 100% !important;
   flex: 1 1 auto !important;
   min-width: 0 !important;
   min-height: 574px !important;
@@ -12170,8 +12352,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 /* Calendar details: Width Fill (723px), Height Hug (40px), Gap 1px */
 .holiday-calendar-details {
-  width: 723px !important;
-  max-width: 723px !important;
+  width: 100% !important;
+  max-width: 100% !important;
   height: 40px !important;
   display: flex !important;
   flex-direction: column !important;
@@ -12226,23 +12408,23 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .entity-details-dashboard.is-signin {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
 }
 
 .entity-details-header.is-signin {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
 }
 
 .entity-details-grid.is-signin {
   width: 100% !important;
-  max-width: 1098px !important;
+  max-width: 100% !important;
   gap: 14px !important;
 }
 
 .entity-details-card.is-signin {
   width: 100% !important;
-  max-width: 855px !important;
+  max-width: 100% !important;
   flex: 1 1 auto !important;
   min-width: 0 !important;
   height: auto !important;
@@ -12454,18 +12636,18 @@ body.is-instance-admin .instance-admin-main.figma-main,
    ========================================================================== */
 
 .entity-details-dashboard.is-admins {
-  width: 1094px !important;
-  max-width: 1094px !important;
+  width: 100% !important;
+  max-width: 100% !important;
 }
 
 .entity-details-header.is-admins {
-  width: 1094px !important;
-  max-width: 1094px !important;
+  width: 100% !important;
+  max-width: 100% !important;
 }
 
 .entity-details-grid.is-admins {
-  width: 1094px !important;
-  max-width: 1094px !important;
+  width: 100% !important;
+  max-width: 100% !important;
   gap: 14px !important;
 }
 
@@ -12477,9 +12659,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 /* Administrators settings main card: Width Fill (855px), Height Fixed (438px), Radius 10px, Border 1px #E6EDF5, BG #FFFFFF, Padding 24px */
 .entity-details-card.is-admins {
-  width: 855px !important;
-  min-width: 855px !important;
-  max-width: 855px !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
   height: auto !important;
   min-height: 438px !important;
   border-radius: 10px !important;
@@ -12767,26 +12949,26 @@ body.is-instance-admin .instance-admin-main.figma-main,
    ========================================================================== */
 
 .entity-details-dashboard.is-danger-zone {
-  width: 1094px !important;
-  max-width: 1094px !important;
+  width: 100% !important;
+  max-width: 100% !important;
 }
 
 .entity-details-header.is-danger-zone {
-  width: 1094px !important;
-  max-width: 1094px !important;
+  width: 100% !important;
+  max-width: 100% !important;
 }
 
 .entity-details-grid.is-danger-zone {
-  width: 1094px !important;
-  max-width: 1094px !important;
+  width: 100% !important;
+  max-width: 100% !important;
   gap: 14px !important;
 }
 
 /* Danger zone card: Width Fill (855px), Height Hug (244px), Radius 12px, Border 1px #FF8394, BG #FFFEFE, Padding 26px 24px 28px 24px, Gap 19px */
 .entity-details-card.is-danger-zone {
-  width: 855px !important;
-  min-width: 855px !important;
-  max-width: 855px !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
   height: auto !important;
   min-height: 244px !important;
   border-radius: 12px !important;
@@ -12973,7 +13155,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-branding-dashboard {
   width: 100% !important;
-  max-width: 1070px !important;
+  max-width: 100% !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 28px !important;
@@ -13016,9 +13198,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-branding-left {
-  width: 682px !important;
-  max-width: 682px !important;
-  flex: 0 0 682px !important;
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 20px !important;
@@ -13427,7 +13610,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 /* Form actions: Flow Horizontal, Width Fill (1,054px), Height Fixed (74px), Radius 14px, Border 1px #E1E6ED, Padding Left 24px Right 14px, Gap 10px, Colors #FFFFFF */
 .figma-branding-footer {
   width: 100% !important;
-  max-width: 1070px !important;
+  max-width: 100% !important;
   height: 74px !important;
   min-height: 74px !important;
   max-height: 74px !important;
@@ -13571,10 +13754,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
    ===================================================================== */
 
 .email-page-container {
-  width: 100%;
-  max-width: 1140px;
-  margin: 0;
-  box-sizing: border-box;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
 }
 
 .email-page-header {
@@ -14047,10 +14230,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
    ===================================================================== */
 
 .google-auth-page-container {
-  width: 100%;
-  max-width: 1140px;
-  margin: 0;
-  box-sizing: border-box;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
 }
 
 .google-auth-header {
@@ -14327,3 +14510,30 @@ body.is-instance-admin .instance-admin-main.figma-main,
   background: #3451db;
 }
 
+
+/* ==========================================================================
+   GLOBAL FULL-WIDTH ENFORCEMENT (ALL SUPERADMIN SETTINGS PAGES FIT SCREEN)
+   ========================================================================== */
+body.is-instance-admin .figma-content-wrap > * {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+body.is-instance-admin .sa-page,
+body.is-instance-admin .entity-structure,
+body.is-instance-admin .handbook-policies-page,
+body.is-instance-admin .uam-page,
+body.is-instance-admin .admin-page-body,
+body.is-instance-admin .calendar-toolbar,
+body.is-instance-admin .calendar-table-card,
+body.is-instance-admin .departments-panel,
+body.is-instance-admin .handbook-policies-stack,
+body.is-instance-admin .handbook-table-card,
+body.is-instance-admin .uam-board,
+body.is-instance-admin .email-settings-card,
+body.is-instance-admin .google-auth-card {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
