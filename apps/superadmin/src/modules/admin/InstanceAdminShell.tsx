@@ -52,7 +52,7 @@ export default function InstanceAdminShell({ children }: Props) {
   useEffect(() => {
     document.documentElement.classList.add("is-instance-admin");
     document.body.classList.add("is-instance-admin");
-    void applyPublicBranding();
+    void applyPublicBranding(user?.colorScheme as any);
     void refreshSession().then((next) => {
       if (next) setUser(next);
     });
@@ -61,6 +61,12 @@ export default function InstanceAdminShell({ children }: Props) {
       document.body.classList.remove("is-instance-admin");
     };
   }, []);
+
+  useEffect(() => {
+    if (user?.colorScheme) {
+      void applyPublicBranding(user.colorScheme as any);
+    }
+  }, [user?.colorScheme]);
 
   useEffect(() => {
     adminNavGroups.forEach((group) => {

@@ -10047,7 +10047,7 @@ body.is-instance-admin #root {
   width: 290px !important;
   min-width: 290px !important;
   max-width: 290px !important;
-  background: linear-gradient(180deg, #5267bf 0%, #576dc2 50%, #5267ba 100%) !important;
+  background: var(--admin-sidebar-gradient, linear-gradient(180deg, var(--admin-primary, var(--primary, #5267bf)) 0%, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 88%, white) 50%, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 92%, black) 100%)) !important;
   color: #ffffff !important;
   border-right: none !important;
   border-top-right-radius: 20px !important;
@@ -10205,13 +10205,13 @@ body.is-instance-admin #root {
 
 /* Selected menu item: light lavender/blue background and exact Figma text color */
 .figma-card-submenu-item.is-active {
-  background: #eff1fb !important;
-  color: #5267bf !important;
+  background: var(--admin-primary-light, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 12%, #ffffff)) !important;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
   font-weight: 600;
 }
 
 .figma-card-submenu-item.is-active .figma-card-submenu-icon {
-  color: #5267bf !important;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
 }
 
 .figma-card-submenu-icon {
@@ -10324,7 +10324,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   width: 16px !important;
   height: 16px !important;
   border-radius: 50% !important;
-  background: #5267bf !important;
+  background: var(--admin-primary, var(--primary, #5267bf)) !important;
   color: #ffffff !important;
   font-size: 10px !important;
   font-weight: 700 !important;
@@ -10357,7 +10357,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   width: 36px !important;
   height: 36px !important;
   border-radius: 50% !important;
-  background: linear-gradient(135deg, #5267bf 0%, #3e50a4 100%) !important;
+  background: var(--admin-avatar-gradient, linear-gradient(135deg, var(--admin-primary, var(--primary, #5267bf)) 0%, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 80%, black) 100%)) !important;
   color: #ffffff !important;
   display: flex !important;
   align-items: center !important;
@@ -10365,7 +10365,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-size: 13.5px !important;
   font-weight: 700 !important;
   letter-spacing: 0.02em !important;
-  box-shadow: 0 2px 6px rgba(82, 103, 191, 0.25) !important;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 25%, transparent) !important;
   flex-shrink: 0 !important;
 }
 
@@ -10390,7 +10390,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-user-chevron {
-  color: #5267bf !important;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
   margin-left: 2px !important;
 }
 
@@ -10535,8 +10535,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  background: #eef1fa !important;
-  color: #5267bf !important;
+  background: var(--admin-primary-light, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 12%, #ffffff)) !important;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
   flex-shrink: 0 !important;
 }
 
@@ -10702,7 +10702,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .figma-btn-outline {
   padding: 6px 14px !important;
   border-radius: 8px !important;
-  border: 1px solid #5267bf !important;
+  border: 1px solid var(--admin-primary, var(--primary, #5267bf)) !important;
   background: #ffffff !important;
   color: #1e293b !important;
   font-size: 12px !important;
@@ -10714,9 +10714,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-btn-outline:hover {
-  background: #eff1fb !important;
-  border-color: #5267bf !important;
-  color: #5267bf !important;
+  background: var(--admin-primary-light, color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 10%, #ffffff)) !important;
+  border-color: var(--admin-primary, var(--primary, #5267bf)) !important;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
 }
 
 /* Headcount Chart Card matching exact Figma properties */
@@ -10827,7 +10827,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-select:focus {
-  border-color: #5267bf !important;
+  border-color: var(--admin-primary, var(--primary, #5267bf)) !important;
 }
 
 .figma-select-chevron {
@@ -10850,14 +10850,14 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-bar-rect {
-  fill: #b5c9f7 !important;
+  fill: color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 45%, #ffffff) !important;
   transition: fill 0.15s ease !important;
   cursor: pointer !important;
 }
 
 .figma-bar-rect.is-hovered,
 .figma-bar-rect:hover {
-  fill: #8eaef7 !important;
+  fill: color-mix(in srgb, var(--admin-primary, var(--primary, #5267bf)) 70%, #ffffff) !important;
 }
 
 .figma-chart-y-text,
@@ -10912,7 +10912,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .figma-progress-percent {
   font-size: 14px;
   font-weight: 700;
-  color: #5267bf;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
 }
 
 .figma-progress-track {
@@ -10926,7 +10926,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-progress-fill {
   height: 100%;
-  background: #5267bf;
+  background: var(--admin-primary, var(--primary, #5267bf)) !important;
   border-radius: 9999px;
   transition: width 0.3s ease;
 }
@@ -10950,11 +10950,11 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-step-row:hover .figma-step-name {
-  color: #5267bf;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
 }
 
 .figma-step-row:hover .figma-step-chevron {
-  color: #5267bf;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
   transform: translateX(2px);
 }
 
@@ -10969,7 +10969,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-step-check {
-  color: #5267bf;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
   font-weight: 700;
   font-size: 13px;
   width: 14px;
@@ -10996,7 +10996,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .figma-step-action-link {
   font-size: 12px;
   font-weight: 500;
-  color: #5267bf;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
   text-decoration: none;
 }
 
@@ -11024,7 +11024,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .figma-link-viewall {
   font-size: 12.5px;
   font-weight: 600;
-  color: #5267bf;
+  color: var(--admin-primary, var(--primary, #5267bf)) !important;
   text-decoration: none;
 }
 
@@ -11425,7 +11425,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .orgs-search-input:focus {
-  border-color: #4255cb !important;
+  border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
 }
 
 .orgs-search-input::placeholder {
@@ -11477,7 +11477,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .orgs-filter-select:focus {
-  border-color: #4255cb !important;
+  border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
 }
 
 .orgs-select-chevron {
@@ -12072,8 +12072,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .entity-details-input:focus {
-  border-color: #4255cb !important;
-  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.12) !important;
+  border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 15%, transparent) !important;
 }
 
 .entity-details-input.is-invalid {
@@ -12108,8 +12108,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .entity-details-select:focus {
-  border-color: #4255cb !important;
-  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.12) !important;
+  border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 15%, transparent) !important;
 }
 
 .entity-details-select-chevron {
@@ -12322,7 +12322,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .holiday-calendar-row-item:focus-visible {
-  outline: 2px solid #4255cb !important;
+  outline: 2px solid var(--admin-primary, var(--primary, #4255cb)) !important;
   outline-offset: 2px !important;
 }
 
@@ -12346,8 +12346,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .holiday-calendar-checkbox.is-checked {
-  background: #4255cb !important;
-  border-color: #4255cb !important;
+  background: var(--admin-primary, var(--primary, #4255cb)) !important;
+  border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
 }
 
 /* Calendar details: Width Fill (723px), Height Hug (40px), Gap 1px */
@@ -12580,7 +12580,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .signin-method-toggle.is-checked {
-  background: #4255cb !important;
+  background: var(--admin-primary, var(--primary, #4255cb)) !important;
 }
 
 .signin-method-toggle-thumb {
@@ -12847,7 +12847,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .admin-guidance-card:hover {
-  border-color: #4255cb !important;
+  border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
   background: #f8fafd !important;
 }
 
@@ -12857,7 +12857,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   min-width: 44px !important;
   border-radius: 10px !important;
   background: #eff6ff !important;
-  color: #4255cb !important;
+  color: var(--admin-primary, var(--primary, #4255cb)) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -13247,8 +13247,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-branding-input:focus {
-  border-color: #35658a !important;
-  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.12) !important;
+  border-color: var(--admin-primary, var(--primary, #35658a)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 15%, transparent) !important;
 }
 
 /* Header Copy: width 634, height 36, gap 2px, font-family Inter, font-weight 600, font-size 14px, line-height 100%, letter-spacing 0% */
@@ -13325,9 +13325,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-palette-card.is-selected {
-  border: 1.5px solid #35658a !important;
+  border: 1.5px solid var(--admin-primary, var(--primary, #35658a)) !important;
   background: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(53, 101, 138, 0.12) !important;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 20%, transparent) !important;
 }
 
 .figma-palette-check-badge {
@@ -13450,8 +13450,8 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-color-box:focus-within {
-  border-color: #35658a !important;
-  box-shadow: 0 0 0 3px rgba(53, 101, 138, 0.12) !important;
+  border-color: var(--admin-primary, var(--primary, #35658a)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--admin-primary, var(--primary, #35658a)) 15%, transparent) !important;
 }
 
 .figma-color-swatch {
@@ -13724,14 +13724,14 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-branding-btn-save.is-active {
-  background: #4255cb !important;
+  background: var(--admin-primary, var(--primary, #4255cb)) !important;
   color: #ffffff !important;
   cursor: pointer !important;
-  box-shadow: 0 2px 6px rgba(66, 85, 203, 0.25) !important;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 25%, transparent) !important;
 }
 
 .figma-branding-btn-save.is-active:hover {
-  background: #3646ad !important;
+  background: var(--admin-primary-hover, color-mix(in srgb, var(--admin-primary, var(--primary, #4255cb)) 85%, black)) !important;
 }
 
 @media (max-width: 900px) {
