@@ -3,13 +3,7 @@ import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
-import {
-  IconChevronDown,
-  IconEye,
-  IconEyeOff,
-  IconPencil,
-  IconSend,
-} from "../admin/icons";
+import { IconChevronDown, IconEye, IconEyeOff, IconPencil, IconSend } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { SmtpForm } from "../admin/utils";
 
@@ -75,7 +69,6 @@ export default function EmailSettingsPage() {
     encryption: Number(smtp.port) === 465 ? "TLS" : Number(smtp.port) === 25 ? "None" : "STARTTLS",
   }));
   const [showPassword, setShowPassword] = useState(false);
-  const [isReplacingPassword, setIsReplacingPassword] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Test email state
@@ -92,7 +85,8 @@ export default function EmailSettingsPage() {
   useEffect(() => {
     setDraft({
       ...smtp,
-      encryption: Number(smtp.port) === 465 ? "TLS" : Number(smtp.port) === 25 ? "None" : "STARTTLS",
+      encryption:
+        Number(smtp.port) === 465 ? "TLS" : Number(smtp.port) === 25 ? "None" : "STARTTLS",
     });
   }, [smtp]);
 
@@ -139,8 +133,10 @@ export default function EmailSettingsPage() {
       });
       setNotice(body.message || "Email server settings saved successfully.");
       setSmtp({ ...draft, passwordSet: Boolean(draft.password || smtp.passwordSet) });
-      setDraft((current) => ({ ...current, passwordSet: Boolean(draft.password || smtp.passwordSet) }));
-      setIsReplacingPassword(false);
+      setDraft((current) => ({
+        ...current,
+        passwordSet: Boolean(draft.password || smtp.passwordSet),
+      }));
       setShowPassword(false);
     } finally {
       setSaving(false);
@@ -150,9 +146,9 @@ export default function EmailSettingsPage() {
   const onDiscard = () => {
     setDraft({
       ...smtp,
-      encryption: Number(smtp.port) === 465 ? "TLS" : Number(smtp.port) === 25 ? "None" : "STARTTLS",
+      encryption:
+        Number(smtp.port) === 465 ? "TLS" : Number(smtp.port) === 25 ? "None" : "STARTTLS",
     });
-    setIsReplacingPassword(false);
     setShowPassword(false);
   };
 
@@ -184,9 +180,7 @@ export default function EmailSettingsPage() {
   };
 
   const toggleTemplate = (id: string) => {
-    setTemplates((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, enabled: !t.enabled } : t)),
-    );
+    setTemplates((prev) => prev.map((t) => (t.id === id ? { ...t, enabled: !t.enabled } : t)));
   };
 
   const openEditTemplate = (tmpl: MessageTemplate) => {
@@ -199,9 +193,7 @@ export default function EmailSettingsPage() {
     if (!editingTemplate) return;
     setTemplates((prev) =>
       prev.map((t) =>
-        t.id === editingTemplate.id
-          ? { ...t, subject: templateSubject, body: templateBody }
-          : t,
+        t.id === editingTemplate.id ? { ...t, subject: templateSubject, body: templateBody } : t,
       ),
     );
     setNotice(`Updated template "${editingTemplate.title}".`);
@@ -293,11 +285,7 @@ export default function EmailSettingsPage() {
                     <option value="TLS">SSL/TLS</option>
                     <option value="None">None</option>
                   </select>
-                  <IconChevronDown
-                    width={15}
-                    height={15}
-                    className="email-select-chevron"
-                  />
+                  <IconChevronDown width={15} height={15} className="email-select-chevron" />
                 </div>
               </div>
               <div className="email-form-col">
@@ -327,7 +315,6 @@ export default function EmailSettingsPage() {
                     className="email-input-field email-password-field"
                     value={draft.password}
                     onChange={(e) => {
-                      setIsReplacingPassword(true);
                       setField({ password: e.target.value });
                     }}
                     autoComplete="new-password"
@@ -349,7 +336,6 @@ export default function EmailSettingsPage() {
                   type="button"
                   className="email-replace-button"
                   onClick={() => {
-                    setIsReplacingPassword(true);
                     setField({ password: "" });
                   }}
                 >
@@ -542,11 +528,7 @@ export default function EmailSettingsPage() {
               <Button type="button" variant="ghost" onClick={() => setEditingTemplate(null)}>
                 Cancel
               </Button>
-              <Button
-                type="button"
-                className="admin-btn-primary"
-                onClick={saveTemplateEdit}
-              >
+              <Button type="button" className="admin-btn-primary" onClick={saveTemplateEdit}>
                 Save template
               </Button>
             </>

@@ -710,10 +710,7 @@ function FigmaHeadcountBarChart({
                 fill="transparent"
               />
               {displayHeight > 0 ? (
-                <path
-                  d={barPath}
-                  className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`}
-                />
+                <path d={barPath} className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`} />
               ) : null}
               <text
                 x={x + barWidth / 2}
