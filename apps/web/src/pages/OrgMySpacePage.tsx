@@ -7,6 +7,7 @@ import {
   CalendarCheck,
   CalendarDays,
   ChevronRight,
+  ClipboardList,
   LogIn,
   LogOut,
   Mail,
@@ -520,6 +521,45 @@ function EmployeeDashboard({
     };
   }, [leaveOn, attendanceOn]);
 
+  const [openRequestsWidget, setOpenRequestsWidget] = useState<{
+    openCount: number;
+    recentOpen: Array<{
+      id: string;
+      reference: string;
+      requestTypeLabel: string;
+      commonStatus: string;
+      displayStatus: string;
+      submittedAt: string;
+    }>;
+  }>({ openCount: 0, recentOpen: [] });
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{
+      success: true;
+      data: {
+        openCount: number;
+        recentOpen: Array<{
+          id: string;
+          reference: string;
+          requestTypeLabel: string;
+          commonStatus: string;
+          displayStatus: string;
+          submittedAt: string;
+        }>;
+      };
+    }>("/api/org/my-requests/dashboard-widget")
+      .then((res) => {
+        if (!cancelled && res.data) {
+          setOpenRequestsWidget(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const user = readUser();
   const welcomeName =
     [profile?.firstName || user?.firstName, profile?.lastName || user?.lastName]
@@ -870,6 +910,52 @@ function EmployeeDashboard({
                     image="/images/dashboard/dashboard-no-anniversaries.png"
                     message="No work anniversaries this month."
                   />
+                )}
+              </section>
+            </div>
+
+            <div className="bolt-split">
+              <section className="bolt-card is-fixed mr-widget-card">
+                <div className="bolt-card-head">
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                    <h2>My Open Requests</h2>
+                    {openRequestsWidget.openCount > 0 ? (
+                      <span className="mr-badge-count">{openRequestsWidget.openCount}</span>
+                    ) : null}
+                  </div>
+                  <Link
+                    to={rewriteNavRoute(slug, "/app/my-requests")}
+                    className="overview-view-all"
+                  >
+                    View all <ArrowRight size={14} aria-hidden />
+                  </Link>
+                </div>
+                {openRequestsWidget.recentOpen.length ? (
+                  <ul className="bolt-rows mr-widget-rows">
+                    {openRequestsWidget.recentOpen.map((item) => (
+                      <li key={item.id} className="mr-widget-row">
+                        <span className="mr-widget-icon" aria-hidden>
+                          <ClipboardList size={16} />
+                        </span>
+                        <span className="mr-widget-info">
+                          <Link
+                            to={rewriteNavRoute(slug, `/app/my-requests?id=${item.id}`)}
+                            className="mr-widget-link"
+                          >
+                            <strong>{item.requestTypeLabel}</strong>
+                          </Link>
+                          <small className="muted">{item.reference}</small>
+                        </span>
+                        <span className={`mr-status-pill is-${item.commonStatus}`}>
+                          {item.displayStatus}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="bolt-empty-state">
+                    <p>No open requests.</p>
+                  </div>
                 )}
               </section>
             </div>

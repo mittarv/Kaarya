@@ -20,6 +20,7 @@ import {
   requireOrgMember,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { reindexRequestSource } from "./request-index.js";
 
 const IDENTITY_TYPES = new Set([
   "aadhaar",
@@ -331,6 +332,7 @@ router.post(
           storageKey: file.storageKey,
         }).catch(() => undefined);
         await prisma.employeeDocument.delete({ where: { id: file.id } }).catch(() => undefined);
+        void reindexRequestSource(req.organizationId!, "document", file.id);
       }
       res.status(400).json({
         success: false,

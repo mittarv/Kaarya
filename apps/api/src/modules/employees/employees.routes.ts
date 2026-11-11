@@ -85,6 +85,7 @@ import {
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { notifyUser } from "../notifications/in-app.js";
+import { notifyProfileChangeDecided } from "../notifications/events/profile-changes.js";
 import {
   nextEmployeeNumber,
   parseDraft,
@@ -107,6 +108,7 @@ import {
   serializeMember,
 } from "./serialize-member.js";
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
+import { reindexRequestSource } from "./request-index.js";
 
 const employeesRouter = Router();
 employeesRouter.use(requireAuth, requireOrgMember, requireModuleEnabled("employees"));
@@ -2579,28 +2581,37 @@ employeesRouter.post(
       res.status(409).json({ success: false, message: "This request was already decided." });
       return;
     }
-    const org = await prisma.organization.findUnique({
-      where: { id: req.organizationId },
-      select: { name: true },
-    });
-    await notifyUser({
+    void reindexRequestSource(req.organizationId!, "profile_change", request.id);
+    await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
-      userId: membership.userId,
-      title: `Profile change ${decision}`,
-      body: reason
-        ? `Your ${request.section} update was ${decision}: "${reason}"`
-        : `Your ${request.section} update was ${decision}.`,
-      email: membership.user.email,
-      mail: {
-        name: "profileChangeDecision",
-        vars: {
-          firstName: membership.user.firstName,
-          orgName: org?.name ?? "your entity",
-          section: request.section,
-          status: decision,
-        },
-      },
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "UPDATE",
+      entityType: "profile_change_request",
+      entityId: request.id,
+      module: "people_structure",
+      feature: "profile_changes",
+      description: `${decision === "approved" ? "Approved" : "Rejected"} ${request.section} change for ${
+        `${membership.user.firstName} ${membership.user.lastName}`.trim() || membership.user.email
+      }.`,
+      changedFields: Object.keys(profileData).concat(phone !== undefined ? ["phone"] : []),
+      metadata: { membershipId: membership.id, section: request.section, decision, reason },
     });
+    notifyProfileChangeDecided(
+      {
+        id: request.id,
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        section: request.section,
+        employeeName:
+          `${membership.user.firstName} ${membership.user.lastName}`.trim() ||
+          membership.user.email,
+        createdAt: request.createdAt,
+      },
+      { membershipId: req.membershipId ?? null, name: actorDisplayName(req.user) },
+      decision,
+      reason || null,
+    );
     res.json({
       success: true,
       message: decision === "approved" ? "Profile change approved." : "Profile change rejected.",
