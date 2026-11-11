@@ -50,12 +50,16 @@ export default function InstanceAdminShell({ children }: Props) {
   };
 
   useEffect(() => {
+    document.documentElement.classList.add("is-instance-admin");
     document.body.classList.add("is-instance-admin");
     void applyPublicBranding();
     void refreshSession().then((next) => {
       if (next) setUser(next);
     });
-    return () => document.body.classList.remove("is-instance-admin");
+    return () => {
+      document.documentElement.classList.remove("is-instance-admin");
+      document.body.classList.remove("is-instance-admin");
+    };
   }, []);
 
   useEffect(() => {
