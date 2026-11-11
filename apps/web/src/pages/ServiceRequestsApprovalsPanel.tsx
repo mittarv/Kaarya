@@ -21,6 +21,7 @@ import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
+import { downloadFromApi } from "../lib/payroll";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
 
@@ -142,12 +143,20 @@ export default function ServiceRequestsApprovalsPanel({
   canManageCatalog,
   onOpenCatalog,
   onCountChange,
+  initialRequestId = null,
 }: {
   canManageCatalog: boolean;
   onOpenCatalog: () => void;
   onCountChange?: (count: number) => void;
+  /** Opens this request's detail on load, e.g. from a notification link. */
+  initialRequestId?: string | null;
 }) {
   const { showSuccess, showError } = useAppSnackbar();
+  const downloadAttachment = (url: string, fileName: string) => {
+    void downloadFromApi(url, fileName).catch((err: unknown) =>
+      showError(err instanceof Error ? err.message : "Could not download the file."),
+    );
+  };
 
   // Filters
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -171,7 +180,7 @@ export default function ServiceRequestsApprovalsPanel({
   });
 
   // Drawer / Detail
-  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(initialRequestId);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detail, setDetail] = useState<ServiceRequestApprovalDetail | null>(null);
 
@@ -804,15 +813,15 @@ export default function ServiceRequestsApprovalsPanel({
                                   </span>
                                 </div>
                               </div>
-                              <a
-                                href={att.downloadUrl}
-                                download
+                              <button
+                                type="button"
                                 className="mr-att-download"
                                 title="Download attachment"
+                                onClick={() => downloadAttachment(att.downloadUrl, att.fileName)}
                               >
                                 <Download size={15} aria-hidden />
                                 <span>Download</span>
-                              </a>
+                              </button>
                             </li>
                           ))}
                       </ul>
@@ -844,14 +853,14 @@ export default function ServiceRequestsApprovalsPanel({
                                   </span>
                                 </div>
                               </div>
-                              <a
-                                href={att.downloadUrl}
-                                download
+                              <button
+                                type="button"
                                 className="btn-secondary mr-att-download"
+                                onClick={() => downloadAttachment(att.downloadUrl, att.fileName)}
                               >
                                 <Download size={15} aria-hidden />
                                 <span>Download Document</span>
-                              </a>
+                              </button>
                             </li>
                           ))}
                       </ul>
@@ -957,10 +966,16 @@ export default function ServiceRequestsApprovalsPanel({
                               <ul className="mr-comment-attachments">
                                 {c.attachments.map((att) => (
                                   <li key={att.id}>
-                                    <a href={att.downloadUrl} download>
+                                    <button
+                                      type="button"
+                                      className="mr-comment-att-link"
+                                      onClick={() =>
+                                        downloadAttachment(att.downloadUrl, att.fileName)
+                                      }
+                                    >
                                       <Paperclip size={12} aria-hidden />
                                       <span>{att.fileName}</span>
-                                    </a>
+                                    </button>
                                   </li>
                                 ))}
                               </ul>
