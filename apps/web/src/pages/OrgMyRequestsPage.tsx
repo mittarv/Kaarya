@@ -1,165 +1,1489 @@
-import { useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  Eye,
+  FileCheck2,
+  FileText,
+  FileUp,
+  Filter,
+  ListChecks,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  Search,
+  Send,
+  Settings,
+  Trash2,
+  X,
+  XCircle,
+} from "lucide-react";
+import { api, getToken } from "../lib/api";
+import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
-import type { CompOffRequest, LeaveRequest } from "../lib/types";
+import { markMyRequestSeen } from "../lib/my-requests";
+import { downloadFromApi } from "../lib/payroll";
+import type {
+  EmployeeRequestDetail,
+  EmployeeRequestTypeCatalogItem,
+  UnifiedMyRequestItem,
+} from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
+import TablePagination from "../ui/TablePagination";
 
-type Pane = "leave" | "comp-off";
-
-const titleStatus = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
-
-const formatRange = (start: string, end: string) => {
-  const from = formatDmy(start);
-  const to = formatDmy(end);
-  return from === to ? from : `${from} – ${to}`;
+const authHeaders = () => {
+  const token = getToken();
+  const orgId = readSessionItem(SESSION_ORG_KEY);
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (orgId) headers["x-organization-id"] = orgId;
+  return headers;
 };
 
-const statusClass = (status: string) => {
-  if (status === "approved") return "is-approved";
-  if (status === "pending") return "is-pending";
-  if (status === "rejected") return "is-rejected";
-  return "is-neutral";
+const CATEGORY_NAMES: Record<string, string> = {
+  all: "All Categories",
+  hr_admin: "HR Administration",
+  finance: "Finance",
+  forms: "Forms",
+  document_review: "Document Review",
+  leave: "Leave",
+  comp_off: "Comp Off",
+  regularization: "Attendance Regularization",
+  reimbursement: "Reimbursement",
+  profile_change: "Profile Change",
+  resignation: "Resignation",
+  other: "Other",
 };
 
-const loadErrorMessage = (reason: unknown, fallback: string) =>
-  reason instanceof Error && reason.message.trim() ? reason.message : fallback;
+const FY_OPTIONS = ["2025-26", "2024-25", "2023-24", "2022-23"];
 
-export default function OrgMyRequestsPage() {
-  const { showError } = useAppSnackbar();
-  const [pane, setPane] = useState<Pane>("leave");
+export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: string[] }) {
+  const { orgSlug = "" } = useParams();
+  const { showSuccess, showError } = useAppSnackbar();
+  const downloadAttachment = (url: string, fileName: string) => {
+    void downloadFromApi(url, fileName).catch((err: unknown) =>
+      showError(err instanceof Error ? err.message : "Could not download the file."),
+    );
+  };
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const canReviewApprovals =
+    permissions.includes("requests.hr.review") ||
+    permissions.includes("requests.finance.review") ||
+    permissions.includes("people.edit") ||
+    permissions.includes("documents.verify") ||
+    permissions.includes("leave.approve");
+
+  const canManageTypes =
+    permissions.includes("requests.types.manage") ||
+    permissions.includes("people.edit") ||
+    permissions.includes("structure.manage");
+
+  // Filters & pagination
+  const [statusTab, setStatusTab] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+  const limit = 15;
+
+  // Data
   const [loading, setLoading] = useState(true);
-  const [leaveFailed, setLeaveFailed] = useState(false);
-  const [compFailed, setCompFailed] = useState(false);
-  const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
-  const [compOffs, setCompOffs] = useState<CompOffRequest[]>([]);
+  const [items, setItems] = useState<UnifiedMyRequestItem[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [counts, setCounts] = useState({
+    all: 0,
+    open: 0,
+    approved: 0,
+    rejected: 0,
+    withdrawn: 0,
+  });
 
+  // Catalog
+  const [catalog, setCatalog] = useState<EmployeeRequestTypeCatalogItem[]>([]);
+
+  // Selected request detail drawer
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(() =>
+    searchParams.get("id"),
+  );
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [requestDetail, setRequestDetail] = useState<EmployeeRequestDetail | null>(null);
+
+  // New Request Modal state
+  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [newCategory, setNewCategory] = useState<"hr_admin" | "finance" | "forms" | "other">(
+    "hr_admin",
+  );
+  const [selectedTypeId, setSelectedTypeId] = useState<string>("");
+  const [detailsText, setDetailsText] = useState("");
+  const [addressedToText, setAddressedToText] = useState("");
+  const [requiredByDate, setRequiredByDate] = useState("");
+  const [financialYearVal, setFinancialYearVal] = useState("2024-25");
+  const [filesToUpload, setFilesToUpload] = useState<File[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [form16PublishedId, setForm16PublishedId] = useState<string | null>(null);
+  const [duplicateOpenError, setDuplicateOpenError] = useState<{
+    message: string;
+    existingId: string;
+    existingReference: string;
+  } | null>(null);
+
+  // Re-upload Modal state
+  const [isReuploadModalOpen, setIsReuploadModalOpen] = useState(false);
+  const [documentToReupload, setDocumentToReupload] = useState<{
+    id: string;
+    title: string;
+    reason?: string | null;
+  } | null>(null);
+  const [reuploadFile, setReuploadFile] = useState<File | null>(null);
+  const [reuploading, setReuploading] = useState(false);
+
+  // Comment state inside drawer
+  const [commentText, setCommentText] = useState("");
+  const [commentFiles, setCommentFiles] = useState<File[]>([]);
+  const [submittingComment, setSubmittingComment] = useState(false);
+
+  // Withdraw state
+  const [withdrawing, setWithdrawing] = useState(false);
+
+  // Load catalog on mount
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setLeaveFailed(false);
-    setCompFailed(false);
-    void Promise.allSettled([
-      api<{ success: true; data: LeaveRequest[] }>("/api/org/leave/requests?mine=true"),
-      api<{ success: true; data: CompOffRequest[] }>("/api/org/leave/comp-off/requests?mine=true"),
-    ])
-      .then(([leaveResult, compResult]) => {
-        if (cancelled) return;
-        const nextLeaveFailed = leaveResult.status === "rejected";
-        const nextCompFailed = compResult.status === "rejected";
-        setLeaveFailed(nextLeaveFailed);
-        setCompFailed(nextCompFailed);
-        setLeaves(nextLeaveFailed ? [] : leaveResult.value.data);
-        setCompOffs(nextCompFailed ? [] : compResult.value.data);
-        if (nextLeaveFailed && nextCompFailed) {
-          showError(loadErrorMessage(leaveResult.reason, "Could not load your requests."));
-        } else if (nextLeaveFailed) {
-          showError(loadErrorMessage(leaveResult.reason, "Could not load leave requests."));
-        } else if (nextCompFailed) {
-          showError(loadErrorMessage(compResult.reason, "Could not load comp off requests."));
+    api<{ success: true; data: EmployeeRequestTypeCatalogItem[] }>("/api/org/my-requests/catalog")
+      .then((res) => {
+        if (!cancelled && res.data) {
+          setCatalog(res.data);
+          const firstInCat = res.data.find((t) => t.category === "hr_admin");
+          if (firstInCat) setSelectedTypeId(firstInCat.id);
         }
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [showError]);
+  }, []);
+
+  useEffect(() => {
+    if (!isNewModalOpen) return;
+    api<{ success: true; data: EmployeeRequestTypeCatalogItem[] }>("/api/org/my-requests/catalog")
+      .then((res) => {
+        if (res.data) setCatalog(res.data);
+      })
+      .catch(() => {});
+  }, [isNewModalOpen]);
+
+  // Fetch unified requests list
+  const fetchRequests = useCallback(async () => {
+    setLoading(true);
+    try {
+      const q = new URLSearchParams();
+      if (statusTab !== "all") q.set("status", statusTab);
+      if (categoryFilter !== "all") q.set("category", categoryFilter);
+      if (searchQuery.trim()) q.set("search", searchQuery.trim());
+      if (dateFrom) q.set("from", dateFrom);
+      if (dateTo) q.set("to", dateTo);
+      q.set("page", String(page));
+      q.set("limit", String(limit));
+
+      const res = await api<{
+        success: true;
+        data: {
+          items: UnifiedMyRequestItem[];
+          total: number;
+          totalPages: number;
+          counts: {
+            all: number;
+            open: number;
+            approved: number;
+            rejected: number;
+            withdrawn: number;
+          };
+        };
+      }>(`/api/org/my-requests?${q.toString()}`);
+
+      setItems(res.data.items);
+      setTotalCount(res.data.total || 0);
+      setTotalPages(res.data.totalPages || 1);
+      setCounts(res.data.counts);
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "Failed to load requests.");
+    } finally {
+      setLoading(false);
+    }
+  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, showError]);
+
+  useEffect(() => {
+    void fetchRequests();
+  }, [fetchRequests]);
+
+  // Load request detail when drawer opens
+  useEffect(() => {
+    if (!selectedRequestId) {
+      setRequestDetail(null);
+      return;
+    }
+    // If it's a service request ID (UUID)
+    if (
+      selectedRequestId.startsWith("leave_") ||
+      selectedRequestId.startsWith("comp_off_") ||
+      selectedRequestId.startsWith("reg_") ||
+      selectedRequestId.startsWith("doc_") ||
+      selectedRequestId.startsWith("prof_") ||
+      selectedRequestId.startsWith("rmb_") ||
+      selectedRequestId.startsWith("exit_") ||
+      selectedRequestId.startsWith("tax_")
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    setDetailLoading(true);
+    api<{ success: true; data: EmployeeRequestDetail }>(`/api/org/my-requests/${selectedRequestId}`)
+      .then((res) => {
+        if (cancelled) return;
+        setRequestDetail(res.data);
+        void markMyRequestSeen("service_request", res.data.id).catch(() => undefined);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          showError(err instanceof Error ? err.message : "Failed to load request detail.");
+          setSelectedRequestId(null);
+          const next = new URLSearchParams(searchParams);
+          next.delete("id");
+          setSearchParams(next, { replace: true });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRequestId, searchParams, setSearchParams, showError]);
+
+  // Handle open request detail
+  const handleOpenDetail = (item: UnifiedMyRequestItem) => {
+    if (item.sourceType === "profile_change" || item.sourceType === "document") {
+      void markMyRequestSeen(item.sourceType, item.sourceId).catch(() => undefined);
+    }
+    if (item.sourceType !== "service_request") {
+      // If external link exists, navigate to native page or show modal
+      if (item.link) {
+        window.location.href = item.link;
+        return;
+      }
+    }
+    setSelectedRequestId(item.id);
+    const next = new URLSearchParams(searchParams);
+    next.set("id", item.id);
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleCloseDetail = () => {
+    setSelectedRequestId(null);
+    setRequestDetail(null);
+    const next = new URLSearchParams(searchParams);
+    next.delete("id");
+    setSearchParams(next, { replace: true });
+  };
+
+  // Withdraw service request
+  const handleWithdraw = async (id: string) => {
+    if (!window.confirm("Are you sure you want to withdraw this request?")) return;
+    setWithdrawing(true);
+    try {
+      await api(`/api/org/my-requests/${id}/withdraw`, { method: "POST" });
+      showSuccess("Request has been withdrawn.");
+      void fetchRequests();
+      if (requestDetail?.id === id) {
+        setRequestDetail((prev) => (prev ? { ...prev, status: "withdrawn" } : null));
+      }
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "Failed to withdraw request.");
+    } finally {
+      setWithdrawing(false);
+    }
+  };
+
+  // Submit comment inside drawer
+  const handleAddComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentText.trim() && !commentFiles.length) return;
+    if (!requestDetail) return;
+
+    setSubmittingComment(true);
+    try {
+      const formData = new FormData();
+      formData.append("body", commentText.trim());
+      for (const file of commentFiles) {
+        formData.append("attachments", file);
+      }
+
+      const res = await fetch(`/api/org/my-requests/${requestDetail.id}/comments`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to post comment.");
+      }
+
+      setCommentText("");
+      setCommentFiles([]);
+      showSuccess("Comment added.");
+      // Reload detail
+      const updated = await api<{ success: true; data: EmployeeRequestDetail }>(
+        `/api/org/my-requests/${requestDetail.id}`,
+      );
+      setRequestDetail(updated.data);
+      void fetchRequests();
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "Failed to post comment.");
+    } finally {
+      setSubmittingComment(false);
+    }
+  };
+
+  // Handle re-upload of rejected document
+  const handleReuploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!documentToReupload || !reuploadFile) return;
+
+    setReuploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", reuploadFile);
+
+      const res = await fetch(`/api/org/my-requests/documents/${documentToReupload.id}/reupload`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || "Failed to re-upload document.");
+      }
+
+      showSuccess("Document re-uploaded and submitted for review.");
+      setIsReuploadModalOpen(false);
+      setDocumentToReupload(null);
+      setReuploadFile(null);
+      void fetchRequests();
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "Failed to re-upload document.");
+    } finally {
+      setReuploading(false);
+    }
+  };
+
+  // Selected request type object in New Request Modal
+  const selectedType = useMemo(
+    () => catalog.find((t) => t.id === selectedTypeId),
+    [catalog, selectedTypeId],
+  );
+
+  // Filter catalog for current category
+  const typesForCategory = useMemo(
+    () => catalog.filter((t) => t.category === newCategory),
+    [catalog, newCategory],
+  );
+
+  // When changing category in modal, default to first type
+  const handleCategoryChange = (cat: "hr_admin" | "finance" | "forms" | "other") => {
+    setNewCategory(cat);
+    setDuplicateOpenError(null);
+    setForm16PublishedId(null);
+    const first = catalog.find((t) => t.category === cat);
+    if (first) setSelectedTypeId(first.id);
+  };
+
+  // Submit new request
+  const handleCreateRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedType) return;
+
+    setSubmitting(true);
+    setDuplicateOpenError(null);
+    setForm16PublishedId(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("requestTypeId", selectedType.id);
+      formData.append("details", detailsText.trim());
+      if (selectedType.needsAddressedTo && addressedToText.trim()) {
+        formData.append("addressedTo", addressedToText.trim());
+      }
+      if (selectedType.needsRequiredBy && requiredByDate) {
+        formData.append("requiredBy", requiredByDate);
+      }
+      if (selectedType.needsFinancialYear && financialYearVal) {
+        formData.append("financialYear", financialYearVal);
+      }
+      for (const file of filesToUpload) {
+        formData.append("attachments", file);
+      }
+
+      const res = await fetch("/api/org/my-requests", {
+        method: "POST",
+        headers: authHeaders(),
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        if (res.status === 409 && data.existingReference) {
+          setDuplicateOpenError({
+            message: data.message,
+            existingId: data.existingId,
+            existingReference: data.existingReference,
+          });
+          return;
+        }
+        if (res.status === 409 && data.documentId) {
+          setForm16PublishedId(data.documentId);
+          return;
+        }
+        throw new Error(data.message || "Failed to submit request.");
+      }
+
+      showSuccess(data.message || "Request submitted successfully.");
+      setIsNewModalOpen(false);
+      setDetailsText("");
+      setAddressedToText("");
+      setRequiredByDate("");
+      setFilesToUpload([]);
+      void fetchRequests();
+
+      // Open detail of created request
+      if (data.data?.id) {
+        handleOpenDetail({
+          id: data.data.id,
+          sourceType: "service_request",
+          sourceId: data.data.id,
+          reference: data.data.reference,
+          category: selectedType.category,
+          categoryLabel: CATEGORY_NAMES[selectedType.category] || "Other",
+          requestTypeLabel: selectedType.name,
+          commonStatus: "pending",
+          nativeStatus: "pending",
+          displayStatus: "Pending",
+          submittedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          canWithdraw: true,
+          hasResponseDocument: false,
+        });
+      }
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "Failed to submit request.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Helper for status badge class
+  const getStatusClass = (status: string) => {
+    switch (status) {
+      case "approved":
+        return "is-approved";
+      case "under_review":
+        return "is-under-review";
+      case "rejected":
+        return "is-rejected";
+      case "withdrawn":
+        return "is-withdrawn";
+      default:
+        return "is-pending";
+    }
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case "approved":
+        return <CheckCircle2 size={13} aria-hidden />;
+      case "under_review":
+        return <Clock size={13} aria-hidden />;
+      case "rejected":
+        return <XCircle size={13} aria-hidden />;
+      case "withdrawn":
+        return <RotateCcw size={13} aria-hidden />;
+      default:
+        return <Clock size={13} aria-hidden />;
+    }
+  };
 
   return (
-    <div className="org-stack my-requests-page">
-      <header className="people-page-head">
+    <div className="org-stack mr-page">
+      {/* Page Header */}
+      <header className="mr-page-head">
         <div>
-          <h1>My Requests</h1>
+          <h1 className="mr-title">My Requests</h1>
+          <p className="mr-subtitle">
+            Raise and track letters, certificates, finance inquiries, forms, and approvals.
+          </p>
+        </div>
+        <div className="mr-head-actions">
+          {canReviewApprovals ? (
+            <Link to={`/${orgSlug}/approvals?pane=service-requests`} className="mr-nav-link-btn">
+              <ListChecks size={15} aria-hidden />
+              <span>Review Requests</span>
+            </Link>
+          ) : null}
+          {canManageTypes ? (
+            <Link to={`/${orgSlug}/approvals?pane=request-types`} className="mr-nav-link-btn">
+              <Settings size={15} aria-hidden />
+              <span>Manage Request Types</span>
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            className="btn-primary mr-new-btn"
+            onClick={() => {
+              setDuplicateOpenError(null);
+              setForm16PublishedId(null);
+              setIsNewModalOpen(true);
+            }}
+          >
+            <Plus size={16} aria-hidden />
+            <span>New Request</span>
+          </button>
         </div>
       </header>
 
-      <div className="people-tabs-row" role="tablist" aria-label="Request type">
+      {/* Summary KPI Count Cards */}
+      <div className="mr-stats-grid" role="region" aria-label="Request statistics">
         <button
           type="button"
-          role="tab"
-          aria-selected={pane === "leave"}
-          className={`people-tab-pill${pane === "leave" ? " is-active" : ""}`}
-          onClick={() => setPane("leave")}
+          className={`mr-stat-card${statusTab === "all" ? " is-active" : ""}`}
+          onClick={() => {
+            setStatusTab("all");
+            setPage(1);
+          }}
         >
-          Leave ({leaves.length})
+          <span className="mr-stat-label">All Requests</span>
+          <strong className="mr-stat-value">{counts.all}</strong>
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={pane === "comp-off"}
-          className={`people-tab-pill${pane === "comp-off" ? " is-active" : ""}`}
-          onClick={() => setPane("comp-off")}
+          className={`mr-stat-card is-open${statusTab === "open" ? " is-active" : ""}`}
+          onClick={() => {
+            setStatusTab("open");
+            setPage(1);
+          }}
         >
-          Comp off ({compOffs.length})
+          <span className="mr-stat-label">Open (Pending & Review)</span>
+          <strong className="mr-stat-value">{counts.open}</strong>
+        </button>
+        <button
+          type="button"
+          className={`mr-stat-card is-approved${statusTab === "approved" ? " is-active" : ""}`}
+          onClick={() => {
+            setStatusTab("approved");
+            setPage(1);
+          }}
+        >
+          <span className="mr-stat-label">Approved</span>
+          <strong className="mr-stat-value">{counts.approved}</strong>
+        </button>
+        <button
+          type="button"
+          className={`mr-stat-card is-rejected${statusTab === "rejected" ? " is-active" : ""}`}
+          onClick={() => {
+            setStatusTab("rejected");
+            setPage(1);
+          }}
+        >
+          <span className="mr-stat-label">Rejected</span>
+          <strong className="mr-stat-value">{counts.rejected}</strong>
+        </button>
+        <button
+          type="button"
+          className={`mr-stat-card is-withdrawn${statusTab === "withdrawn" ? " is-active" : ""}`}
+          onClick={() => {
+            setStatusTab("withdrawn");
+            setPage(1);
+          }}
+        >
+          <span className="mr-stat-label">Withdrawn</span>
+          <strong className="mr-stat-value">{counts.withdrawn}</strong>
         </button>
       </div>
 
+      {/* Filters Bar */}
+      <div className="mr-filters-bar">
+        {/* Search */}
+        <div className="mr-search-wrap">
+          <Search size={15} className="mr-search-icon" aria-hidden />
+          <input
+            type="search"
+            placeholder="Search by reference, type, or details..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
+            className="mr-search-input"
+          />
+        </div>
+
+        {/* Category Dropdown */}
+        <div className="mr-select-wrap">
+          <Filter size={14} className="mr-filter-icon" aria-hidden />
+          <select
+            value={categoryFilter}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setPage(1);
+            }}
+            className="mr-select"
+            aria-label="Filter by category"
+          >
+            <option value="all">All Categories</option>
+            <option value="hr_admin">HR Administration</option>
+            <option value="finance">Finance</option>
+            <option value="forms">Forms (Form 16, etc.)</option>
+            <option value="document_review">Document Review</option>
+            <option value="leave">Leave</option>
+            <option value="comp_off">Comp Off</option>
+            <option value="regularization">Attendance Regularization</option>
+            <option value="reimbursement">Reimbursement</option>
+            <option value="profile_change">Profile Change</option>
+            <option value="resignation">Resignation</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+
+        {/* Date Range */}
+        <div className="mr-date-range">
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => {
+              setDateFrom(e.target.value);
+              setPage(1);
+            }}
+            className="mr-date-input"
+            aria-label="Submitted from"
+            title="Submitted from"
+          />
+          <span className="mr-date-sep">–</span>
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setPage(1);
+            }}
+            className="mr-date-input"
+            aria-label="Submitted to"
+            title="Submitted to"
+          />
+        </div>
+
+        {categoryFilter !== "all" || searchQuery || dateFrom || dateTo || statusTab !== "all" ? (
+          <button
+            type="button"
+            className="mr-clear-btn"
+            onClick={() => {
+              setStatusTab("all");
+              setCategoryFilter("all");
+              setSearchQuery("");
+              setDateFrom("");
+              setDateTo("");
+              setPage(1);
+            }}
+          >
+            Clear filters
+          </button>
+        ) : null}
+      </div>
+
+      {/* Main Request Table / Cards */}
       {loading ? (
-        <LoadingMark label="Loading requests" />
-      ) : pane === "leave" ? (
-        leaveFailed ? (
-          <p className="muted">Could not load leave requests.</p>
-        ) : leaves.length ? (
+        <LoadingMark label="Loading your requests..." />
+      ) : items.length ? (
+        <div className="mr-table-container">
           <div className="data-table-wrap">
-            <table className="data-table">
+            <table className="data-table mr-table">
               <thead>
                 <tr>
-                  <th>Leave type</th>
-                  <th>Dates</th>
-                  <th>Days</th>
+                  <th>Reference</th>
+                  <th>Request Type</th>
+                  <th>Category</th>
+                  <th>Submitted on</th>
                   <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {leaves.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.leaveType?.name ?? "Leave"}</td>
-                    <td>{formatRange(row.startDate, row.endDate)}</td>
-                    <td>{row.dayCount}</td>
-                    <td>
-                      <span className={`la-status ${statusClass(row.status)}`}>
-                        {titleStatus(row.status)}
+                {items.map((row) => (
+                  <tr key={row.id} className="mr-row">
+                    <td className="mr-cell-ref">
+                      <button
+                        type="button"
+                        className="mr-ref-link"
+                        onClick={() => handleOpenDetail(row)}
+                      >
+                        {row.reference}
+                      </button>
+                    </td>
+                    <td className="mr-cell-type">
+                      <div className="mr-type-main">
+                        <strong>{row.requestTypeLabel}</strong>
+                        {row.details ? (
+                          <span className="mr-type-details-snippet">
+                            {row.details.length > 60
+                              ? `${row.details.slice(0, 58).trim()}...`
+                              : row.details}
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td className="mr-cell-category">
+                      <span className="mr-cat-tag">{row.categoryLabel}</span>
+                    </td>
+                    <td className="mr-cell-date">{formatDmy(row.submittedAt)}</td>
+                    <td className="mr-cell-status">
+                      <span className={`mr-status-pill ${getStatusClass(row.commonStatus)}`}>
+                        {getStatusIcon(row.commonStatus)}
+                        <span>{row.displayStatus}</span>
                       </span>
+                      {row.decisionReason && row.commonStatus === "rejected" ? (
+                        <span className="mr-reason-snippet" title={row.decisionReason}>
+                          {row.decisionReason.length > 40
+                            ? `${row.decisionReason.slice(0, 38)}...`
+                            : row.decisionReason}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="mr-cell-actions">
+                      <div className="mr-row-actions">
+                        <button
+                          type="button"
+                          className="mr-action-icon-btn"
+                          title="View details"
+                          onClick={() => handleOpenDetail(row)}
+                        >
+                          <Eye size={15} aria-hidden />
+                        </button>
+                        {row.canWithdraw ? (
+                          <button
+                            type="button"
+                            className="mr-action-icon-btn is-danger"
+                            title="Withdraw request"
+                            onClick={() => handleWithdraw(row.sourceId)}
+                          >
+                            <RotateCcw size={15} aria-hidden />
+                          </button>
+                        ) : null}
+                        {row.canReupload ? (
+                          <button
+                            type="button"
+                            className="mr-action-btn-small is-reupload"
+                            onClick={() => {
+                              setDocumentToReupload({
+                                id: row.sourceId,
+                                title: row.requestTypeLabel,
+                                reason: row.decisionReason,
+                              });
+                              setIsReuploadModalOpen(true);
+                            }}
+                          >
+                            <FileUp size={14} aria-hidden />
+                            <span>Re-upload</span>
+                          </button>
+                        ) : null}
+                        {row.link ? (
+                          <a
+                            href={row.link}
+                            className="mr-action-icon-btn"
+                            title="Open native record"
+                          >
+                            <ExternalLink size={14} aria-hidden />
+                          </a>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : (
-          <p className="muted">You have not submitted a leave request yet.</p>
-        )
-      ) : compFailed ? (
-        <p className="muted">Could not load comp off requests.</p>
-      ) : compOffs.length ? (
-        <div className="data-table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Worked on</th>
-                <th>Portion</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {compOffs.map((row) => (
-                <tr key={row.id}>
-                  <td>{row.workDate.slice(0, 10)}</td>
-                  <td>{row.dayPortion === "half" ? "Half day" : "Full day"}</td>
-                  <td>
-                    <span className={`la-status ${statusClass(row.status)}`}>
-                      {titleStatus(row.status)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+
+          {/* Pagination Controls */}
+          <TablePagination
+            page={page}
+            pageSize={limit}
+            totalItems={totalCount}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            itemLabel="requests"
+          />
         </div>
       ) : (
-        <p className="muted">You have not submitted a comp off request yet.</p>
+        <div className="mr-empty-card">
+          <FileText size={44} className="mr-empty-icon" aria-hidden />
+          <h3>No requests found</h3>
+          <p className="muted">
+            {statusTab !== "all" || categoryFilter !== "all" || searchQuery
+              ? "No requests match your current filters. Try clearing filters or search terms."
+              : 'You haven\'t raised any requests yet. Click "New Request" to get started.'}
+          </p>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              setDuplicateOpenError(null);
+              setForm16PublishedId(null);
+              setIsNewModalOpen(true);
+            }}
+          >
+            <Plus size={16} aria-hidden />
+            <span>New Request</span>
+          </button>
+        </div>
+      )}
+
+      {/* Request Detail Slide-Over Drawer */}
+      {selectedRequestId && (
+        <div className="mr-drawer-backdrop" onClick={handleCloseDetail}>
+          <div
+            className="mr-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Request details"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-drawer-header">
+              <div className="mr-drawer-title-group">
+                <span className="mr-drawer-ref">
+                  {requestDetail?.reference || selectedRequestId}
+                </span>
+                <h2 className="mr-drawer-title">
+                  {requestDetail?.requestType?.name || "Request Details"}
+                </h2>
+                {requestDetail ? (
+                  <span className={`mr-status-pill ${getStatusClass(requestDetail.status)}`}>
+                    {getStatusIcon(requestDetail.status)}
+                    <span>
+                      {requestDetail.status.charAt(0).toUpperCase() +
+                        requestDetail.status.slice(1).replace("_", " ")}
+                    </span>
+                  </span>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="mr-drawer-close"
+                onClick={handleCloseDetail}
+                aria-label="Close"
+              >
+                <X size={20} aria-hidden />
+              </button>
+            </div>
+
+            <div className="mr-drawer-body">
+              {detailLoading ? (
+                <LoadingMark label="Loading details..." />
+              ) : requestDetail ? (
+                <>
+                  {/* Rejection Banner */}
+                  {requestDetail.status === "rejected" && requestDetail.decisionReason ? (
+                    <div className="mr-rejection-callout" role="alert">
+                      <AlertCircle size={18} className="mr-callout-icon" aria-hidden />
+                      <div>
+                        <strong>Rejection Reason</strong>
+                        <p>{requestDetail.decisionReason}</p>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Response Document Card if issued and approved */}
+                  {requestDetail.attachments.some((a) => a.kind === "response") ? (
+                    <div className="mr-response-doc-card">
+                      <FileCheck2 size={24} className="mr-response-icon" aria-hidden />
+                      <div className="mr-response-info">
+                        <strong>Issued Response Document</strong>
+                        <p>HR / Finance has issued your requested document.</p>
+                        {requestDetail.attachments
+                          .filter((a) => a.kind === "response")
+                          .map((att) => (
+                            <button
+                              type="button"
+                              key={att.id}
+                              className="btn-primary mr-download-btn"
+                              onClick={() =>
+                                downloadAttachment(
+                                  `/api/org/my-requests/attachments/${att.id}/download`,
+                                  att.fileName,
+                                )
+                              }
+                            >
+                              <Download size={15} aria-hidden />
+                              <span>Download {att.fileName}</span>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Submission Details Section */}
+                  <section className="mr-section">
+                    <h3 className="mr-section-title">Request Information</h3>
+                    <div className="mr-field-grid">
+                      <div className="mr-field">
+                        <label>Category</label>
+                        <span>{CATEGORY_NAMES[requestDetail.requestType.category] || "Other"}</span>
+                      </div>
+                      <div className="mr-field">
+                        <label>Submitted On</label>
+                        <span>{formatDmy(requestDetail.createdAt)}</span>
+                      </div>
+                      {requestDetail.addressedTo ? (
+                        <div className="mr-field">
+                          <label>Addressed To</label>
+                          <span>{requestDetail.addressedTo}</span>
+                        </div>
+                      ) : null}
+                      {requestDetail.requiredBy ? (
+                        <div className="mr-field">
+                          <label>Required By</label>
+                          <span>{formatDmy(requestDetail.requiredBy)}</span>
+                        </div>
+                      ) : null}
+                      {requestDetail.financialYear ? (
+                        <div className="mr-field">
+                          <label>Financial Year</label>
+                          <span>FY {requestDetail.financialYear}</span>
+                        </div>
+                      ) : null}
+                      <div className="mr-field">
+                        <label>Assigned Reviewer</label>
+                        <span>
+                          {requestDetail.assignedTo
+                            ? `${requestDetail.assignedTo.user.firstName} ${requestDetail.assignedTo.user.lastName}`
+                            : "Unassigned (Awaiting reviewer)"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mr-field mr-full-width">
+                      <label>Details / Purpose</label>
+                      <p className="mr-purpose-text">{requestDetail.details}</p>
+                    </div>
+
+                    {/* Submission Attachments */}
+                    {requestDetail.attachments.filter((a) => a.kind === "submission").length ? (
+                      <div className="mr-field mr-full-width">
+                        <label>Submitted Attachments</label>
+                        <div className="mr-attachments-list">
+                          {requestDetail.attachments
+                            .filter((a) => a.kind === "submission")
+                            .map((att) => (
+                              <button
+                                type="button"
+                                key={att.id}
+                                className="mr-attachment-chip"
+                                onClick={() =>
+                                  downloadAttachment(
+                                    `/api/org/my-requests/attachments/${att.id}/download`,
+                                    att.fileName,
+                                  )
+                                }
+                              >
+                                <Paperclip size={14} aria-hidden />
+                                <span>{att.fileName}</span>
+                                <Download size={13} aria-hidden />
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    ) : null}
+                  </section>
+
+                  {/* Timeline Events */}
+                  <section className="mr-section">
+                    <h3 className="mr-section-title">Activity Timeline</h3>
+                    <div className="mr-timeline">
+                      {requestDetail.events.map((evt) => (
+                        <div key={evt.id} className="mr-timeline-step">
+                          <div className="mr-timeline-marker" />
+                          <div className="mr-timeline-content">
+                            <div className="mr-timeline-head">
+                              <strong>
+                                {evt.action.charAt(0).toUpperCase() +
+                                  evt.action.slice(1).replace("_", " ")}
+                              </strong>
+                              <time>{formatDmy(evt.createdAt)}</time>
+                            </div>
+                            <span className="mr-timeline-actor">
+                              by {evt.actor.firstName} {evt.actor.lastName}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* Comments Thread */}
+                  <section className="mr-section">
+                    <h3 className="mr-section-title">
+                      Comments & Communication ({requestDetail.comments.length})
+                    </h3>
+                    <div className="mr-comments-list">
+                      {requestDetail.comments.length ? (
+                        requestDetail.comments.map((comm) => (
+                          <div key={comm.id} className="mr-comment-bubble">
+                            <div className="mr-comment-meta">
+                              <strong>
+                                {comm.author.firstName} {comm.author.lastName}
+                              </strong>
+                              <time>{formatDmy(comm.createdAt)}</time>
+                            </div>
+                            <p className="mr-comment-text">{comm.body}</p>
+                            {comm.attachments?.length ? (
+                              <div className="mr-comment-attachments">
+                                {comm.attachments.map((att) => (
+                                  <button
+                                    type="button"
+                                    key={att.id}
+                                    className="mr-attachment-chip"
+                                    onClick={() =>
+                                      downloadAttachment(
+                                        `/api/org/my-requests/attachments/${att.id}/download`,
+                                        att.fileName,
+                                      )
+                                    }
+                                  >
+                                    <Paperclip size={13} aria-hidden />
+                                    <span>{att.fileName}</span>
+                                    <Download size={13} aria-hidden />
+                                  </button>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        ))
+                      ) : (
+                        <p className="mr-empty-comments muted">No comments posted yet.</p>
+                      )}
+                    </div>
+
+                    {/* Add Comment Input (Active while pending or under_review) */}
+                    {["pending", "under_review"].includes(requestDetail.status) ? (
+                      <form onSubmit={handleAddComment} className="mr-comment-form">
+                        <textarea
+                          placeholder="Write a message to the reviewer..."
+                          value={commentText}
+                          onChange={(e) => setCommentText(e.target.value)}
+                          className="mr-comment-input"
+                          rows={3}
+                        />
+                        <div className="mr-comment-form-bar">
+                          <label className="mr-attach-label" title="Attach files">
+                            <Paperclip size={16} aria-hidden />
+                            <span>Attach ({commentFiles.length})</span>
+                            <input
+                              type="file"
+                              multiple
+                              className="sr-only"
+                              onChange={(e) => {
+                                if (e.target.files) {
+                                  setCommentFiles(Array.from(e.target.files));
+                                }
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="submit"
+                            className="btn-primary mr-comment-send"
+                            disabled={
+                              submittingComment || (!commentText.trim() && !commentFiles.length)
+                            }
+                          >
+                            <Send size={15} aria-hidden />
+                            <span>{submittingComment ? "Sending..." : "Send"}</span>
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <p className="mr-closed-notice muted">
+                        This request is closed. Comments are disabled.
+                      </p>
+                    )}
+                  </section>
+                </>
+              ) : null}
+            </div>
+
+            {/* Drawer Footer Actions */}
+            {requestDetail ? (
+              <div className="mr-drawer-footer">
+                {requestDetail.status === "pending" ? (
+                  <button
+                    type="button"
+                    className="btn-secondary is-danger mr-withdraw-action"
+                    disabled={withdrawing}
+                    onClick={() => handleWithdraw(requestDetail.id)}
+                  >
+                    <RotateCcw size={15} aria-hidden />
+                    <span>{withdrawing ? "Withdrawing..." : "Withdraw Request"}</span>
+                  </button>
+                ) : null}
+                <button type="button" className="btn-secondary" onClick={handleCloseDetail}>
+                  Close
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* New Request Modal */}
+      {isNewModalOpen && (
+        <div className="mr-modal-backdrop" onClick={() => setIsNewModalOpen(false)}>
+          <div
+            className="mr-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Raise a new request"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-modal-header">
+              <h2>Raise a Request</h2>
+              <button
+                type="button"
+                className="mr-modal-close"
+                onClick={() => setIsNewModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={20} aria-hidden />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateRequest} className="mr-modal-form">
+              {/* Category Pills */}
+              <div className="mr-form-group">
+                <label>Category</label>
+                <div className="mr-cat-selector">
+                  {(["hr_admin", "finance", "forms", "other"] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={`mr-cat-btn${newCategory === cat ? " is-active" : ""}`}
+                      onClick={() => handleCategoryChange(cat)}
+                    >
+                      {CATEGORY_NAMES[cat]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Request Type Select */}
+              <div className="mr-form-group">
+                <label htmlFor="req-type-select">Request Type *</label>
+                <select
+                  id="req-type-select"
+                  value={selectedTypeId}
+                  onChange={(e) => {
+                    setSelectedTypeId(e.target.value);
+                    setDuplicateOpenError(null);
+                    setForm16PublishedId(null);
+                  }}
+                  className="mr-form-input"
+                  required
+                >
+                  {typesForCategory.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                {selectedType?.description ? (
+                  <p className="mr-field-desc">{selectedType.description}</p>
+                ) : null}
+              </div>
+
+              {/* Duplicate Open Request Banner */}
+              {duplicateOpenError ? (
+                <div className="mr-callout-warning" role="alert">
+                  <AlertCircle size={18} aria-hidden />
+                  <div>
+                    <p>{duplicateOpenError.message}</p>
+                    <button
+                      type="button"
+                      className="mr-link-btn"
+                      onClick={() => {
+                        setIsNewModalOpen(false);
+                        handleOpenDetail({
+                          id: duplicateOpenError.existingId,
+                          sourceType: "service_request",
+                          sourceId: duplicateOpenError.existingId,
+                          reference: duplicateOpenError.existingReference,
+                          category: selectedType?.category || "other",
+                          categoryLabel: CATEGORY_NAMES[selectedType?.category || "other"],
+                          requestTypeLabel: selectedType?.name || "Service Request",
+                          commonStatus: "pending",
+                          nativeStatus: "pending",
+                          displayStatus: "Pending",
+                          submittedAt: new Date().toISOString(),
+                          updatedAt: new Date().toISOString(),
+                          canWithdraw: true,
+                          hasResponseDocument: false,
+                        });
+                      }}
+                    >
+                      View existing request ({duplicateOpenError.existingReference}) →
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Form 16 Already Published Banner */}
+              {form16PublishedId ? (
+                <div className="mr-callout-info" role="alert">
+                  <CheckCircle2 size={18} aria-hidden />
+                  <div>
+                    <p>
+                      Form 16 for FY {financialYearVal} is already published! You don't need to
+                      raise a request.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn-primary mr-download-btn-small"
+                      onClick={() =>
+                        downloadAttachment(
+                          `/api/org/payroll/me/form16/${form16PublishedId}/download`,
+                          `Form16-${financialYearVal}.pdf`,
+                        )
+                      }
+                    >
+                      <Download size={14} aria-hidden />
+                      <span>Download Form 16</span>
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Dynamic Addressed To */}
+              {selectedType?.needsAddressedTo ? (
+                <div className="mr-form-group">
+                  <label htmlFor="req-addressed-to">Addressed To *</label>
+                  <input
+                    id="req-addressed-to"
+                    type="text"
+                    placeholder="e.g. HDFC Bank Ltd., Embassy of Germany, etc."
+                    value={addressedToText}
+                    onChange={(e) => setAddressedToText(e.target.value)}
+                    className="mr-form-input"
+                    required
+                  />
+                  <small className="muted">
+                    Specify the entity or bank this letter should be addressed to.
+                  </small>
+                </div>
+              ) : null}
+
+              {/* Dynamic Required By Date */}
+              {selectedType?.needsRequiredBy ? (
+                <div className="mr-form-group">
+                  <label htmlFor="req-required-by">Required By Date *</label>
+                  <input
+                    id="req-required-by"
+                    type="date"
+                    min={new Date().toISOString().slice(0, 10)}
+                    value={requiredByDate}
+                    onChange={(e) => setRequiredByDate(e.target.value)}
+                    className="mr-form-input"
+                    required
+                  />
+                </div>
+              ) : null}
+
+              {/* Dynamic Financial Year */}
+              {selectedType?.needsFinancialYear ? (
+                <div className="mr-form-group">
+                  <label htmlFor="req-fy">Financial Year *</label>
+                  <select
+                    id="req-fy"
+                    value={financialYearVal}
+                    onChange={(e) => setFinancialYearVal(e.target.value)}
+                    className="mr-form-input"
+                    required
+                  >
+                    {FY_OPTIONS.map((fy) => (
+                      <option key={fy} value={fy}>
+                        FY {fy}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
+              {/* Purpose / Details (Always Required) */}
+              <div className="mr-form-group">
+                <div className="mr-label-row">
+                  <label htmlFor="req-details">Details / Purpose *</label>
+                  <span className="mr-char-count">{detailsText.length} / 2000</span>
+                </div>
+                <textarea
+                  id="req-details"
+                  rows={4}
+                  maxLength={2000}
+                  placeholder="Explain why you need this request and include any specific notes for the reviewer..."
+                  value={detailsText}
+                  onChange={(e) => setDetailsText(e.target.value)}
+                  className="mr-form-textarea"
+                  required
+                />
+              </div>
+
+              {/* Attachments Section */}
+              <div className="mr-form-group">
+                <label>Attachments {selectedType?.attachmentRequired ? "*" : "(Optional)"}</label>
+                <div className="mr-file-dropzone">
+                  <FileUp size={24} className="mr-dropzone-icon" aria-hidden />
+                  <p>
+                    Drop files here or <strong>browse</strong>
+                  </p>
+                  <small className="muted">
+                    PDF, DOCX, JPG, PNG up to 10 MB each (Max 5 files)
+                  </small>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.docx,.jpg,.jpeg,.png"
+                    onChange={(e) => {
+                      if (e.target.files) {
+                        const newFiles = Array.from(e.target.files);
+                        setFilesToUpload((prev) => [...prev, ...newFiles].slice(0, 5));
+                      }
+                    }}
+                    className="mr-dropzone-input"
+                  />
+                </div>
+
+                {filesToUpload.length ? (
+                  <ul className="mr-uploaded-file-list">
+                    {filesToUpload.map((f, i) => (
+                      <li key={i}>
+                        <Paperclip size={14} aria-hidden />
+                        <span>{f.name}</span>
+                        <small>({(f.size / 1024).toFixed(0)} KB)</small>
+                        <button
+                          type="button"
+                          className="mr-remove-file-btn"
+                          onClick={() =>
+                            setFilesToUpload((prev) => prev.filter((_, idx) => idx !== i))
+                          }
+                          aria-label={`Remove ${f.name}`}
+                        >
+                          <Trash2 size={13} aria-hidden />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+
+              <div className="mr-modal-footer">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setIsNewModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={submitting || form16PublishedId !== null}
+                >
+                  {submitting ? "Submitting..." : "Submit Request"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Document Re-upload Modal */}
+      {isReuploadModalOpen && documentToReupload && (
+        <div className="mr-modal-backdrop" onClick={() => setIsReuploadModalOpen(false)}>
+          <div
+            className="mr-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Re-upload Document"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-modal-header">
+              <h2>Re-upload Document</h2>
+              <button
+                type="button"
+                className="mr-modal-close"
+                onClick={() => setIsReuploadModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={20} aria-hidden />
+              </button>
+            </div>
+
+            <form onSubmit={handleReuploadSubmit} className="mr-modal-form">
+              <div className="mr-reupload-info">
+                <strong>{documentToReupload.title}</strong>
+                {documentToReupload.reason ? (
+                  <p className="mr-rejection-note">
+                    <strong>Reviewer note:</strong> {documentToReupload.reason}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="mr-form-group">
+                <label>Replacement Document File *</label>
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.jpg,.jpeg,.png"
+                  onChange={(e) => {
+                    if (e.target.files?.[0]) {
+                      setReuploadFile(e.target.files[0]);
+                    }
+                  }}
+                  className="mr-form-input"
+                  required
+                />
+                <small className="muted">
+                  Upload a clear, updated copy (PDF, JPG, PNG, DOCX up to 10 MB).
+                </small>
+              </div>
+
+              <div className="mr-modal-footer">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setIsReuploadModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={reuploading || !reuploadFile}
+                >
+                  {reuploading ? "Uploading..." : "Re-upload & Submit"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

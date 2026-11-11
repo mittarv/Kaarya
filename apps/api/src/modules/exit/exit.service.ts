@@ -13,6 +13,7 @@ import {
 } from "./exit.types.js";
 import { addDays, computeNoticeDaysForMembership } from "./notice-policy.service.js";
 import { checkSettlementGating, getOrInitSettlementCase } from "./settlement.service.js";
+import { withRequestIndex } from "../employees/request-index.js";
 
 const ALLOWED_STAGE_TRANSITIONS: Record<ExitCaseStatus, ExitCaseStatus[]> = {
   draft: ["acknowledged"],
@@ -436,335 +437,353 @@ const storeFieldValues = async (
   }
 };
 
-export const createVoluntaryCase = async (
-  organizationId: string,
-  membershipId: string,
-  input: {
-    noticeStartsOn: string;
-    values: Record<string, unknown>;
-  },
-): Promise<ExitCaseRecord> => {
-  // Check if an open exit case already exists
-  const activeCase = await prisma.exitCase.findFirst({
-    where: {
-      organizationId,
-      membershipId,
-      status: { not: "closed" },
+export const createVoluntaryCase = withRequestIndex(
+  "resignation",
+  async (
+    organizationId: string,
+    membershipId: string,
+    input: {
+      noticeStartsOn: string;
+      values: Record<string, unknown>;
     },
-  });
-
-  if (activeCase) {
-    throw new Error("An active exit case already exists for your account.");
-  }
-
-  const defs = await getFieldDefinitions(organizationId, {
-    exitType: "voluntary",
-    callerIsOps: false,
-    activeOnly: true,
-  });
-
-  // Validate required fields
-  for (const def of defs) {
-    if (def.required && !def.isLocked && def.fieldType !== "file") {
-      const val = input.values[def.key];
-      if (val === undefined || val === null || val === "") {
-        throw new Error(`Field "${def.label}" is required.`);
-      }
-    }
-  }
-
-  // Calculate notice days
-  const { applicableNoticeDays } = await computeNoticeDaysForMembership(
-    organizationId,
-    membershipId,
-  );
-
-  const noticeStart = new Date(`${input.noticeStartsOn}T00:00:00.000Z`);
-  const lwd = addDays(noticeStart, applicableNoticeDays);
-  const fieldConfigVersion = Math.max(1, ...defs.map((d) => d.version || 1));
-
-  return prisma.$transaction(async (tx) => {
-    const createdCase = await tx.exitCase.create({
-      data: {
+  ): Promise<ExitCaseRecord> => {
+    // Check if an open exit case already exists
+    const activeCase = await prisma.exitCase.findFirst({
+      where: {
         organizationId,
         membershipId,
-        exitType: "voluntary",
-        status: "draft",
-        noticeStartsOn: noticeStart,
-        lastWorkingDay: lwd,
-        noticeApplicable: true,
-        noticeDays: applicableNoticeDays,
-        initiatedByMembershipId: membershipId,
-        fieldConfigVersion,
+        status: { not: "closed" },
       },
     });
 
-    await storeFieldValues(tx, createdCase.id, defs, input.values);
+    if (activeCase) {
+      throw new Error("An active exit case already exists for your account.");
+    }
 
-    const full = await tx.exitCase.findUnique({
-      where: { id: createdCase.id },
-      include: {
-        membership: {
-          include: {
-            user: { select: { firstName: true, lastName: true, email: true } },
-          },
-        },
-        fieldValues: { include: { definition: true } },
-      },
+    const defs = await getFieldDefinitions(organizationId, {
+      exitType: "voluntary",
+      callerIsOps: false,
+      activeOnly: true,
     });
 
-    return full as unknown as ExitCaseRecord;
-  });
-};
-
-export const createOffboardingCase = async (
-  organizationId: string,
-  targetMembershipId: string,
-  actorMembershipId: string | null,
-  input: {
-    lastWorkingDay: string;
-    noticeApplicable: boolean;
-    values: Record<string, unknown>;
-  },
-): Promise<ExitCaseRecord> => {
-  const activeCase = await prisma.exitCase.findFirst({
-    where: {
-      organizationId,
-      membershipId: targetMembershipId,
-      status: { not: "closed" },
-    },
-  });
-
-  if (activeCase) {
-    throw new Error("An active exit case already exists for this employee.");
-  }
-
-  const defs = await getFieldDefinitions(organizationId, {
-    exitType: "offboarding",
-    callerIsOps: true,
-    activeOnly: true,
-  });
-
-  // Validate required fields
-  for (const def of defs) {
-    if (def.required && !def.isLocked && def.fieldType !== "file") {
-      const val = input.values[def.key];
-      if (val === undefined || val === null || val === "") {
-        throw new Error(`Field "${def.label}" is required.`);
+    // Validate required fields
+    for (const def of defs) {
+      if (def.required && !def.isLocked && def.fieldType !== "file") {
+        const val = input.values[def.key];
+        if (val === undefined || val === null || val === "") {
+          throw new Error(`Field "${def.label}" is required.`);
+        }
       }
     }
-  }
 
-  let noticeDays = 0;
-  if (input.noticeApplicable) {
-    const notice = await computeNoticeDaysForMembership(organizationId, targetMembershipId);
-    noticeDays = notice.applicableNoticeDays;
-  }
-
-  const lwd = new Date(`${input.lastWorkingDay}T00:00:00.000Z`);
-  const fieldConfigVersion = Math.max(1, ...defs.map((d) => d.version || 1));
-
-  return prisma.$transaction(async (tx) => {
-    const createdCase = await tx.exitCase.create({
-      data: {
-        organizationId,
-        membershipId: targetMembershipId,
-        exitType: "offboarding",
-        status: "acknowledged", // Offboarding starts at Acknowledged
-        lastWorkingDay: lwd,
-        noticeApplicable: input.noticeApplicable,
-        noticeDays,
-        initiatedByMembershipId: actorMembershipId,
-        fieldConfigVersion,
-      },
-    });
-
-    await storeFieldValues(tx, createdCase.id, defs, input.values);
-
-    const full = await tx.exitCase.findUnique({
-      where: { id: createdCase.id },
-      include: {
-        membership: {
-          include: {
-            user: { select: { firstName: true, lastName: true, email: true } },
-          },
-        },
-        fieldValues: { include: { definition: true } },
-      },
-    });
-
-    return full as unknown as ExitCaseRecord;
-  });
-};
-
-export const acknowledgeVoluntaryCase = async (
-  organizationId: string,
-  exitCaseId: string,
-  actorMembershipId: string | null,
-): Promise<ExitCaseRecord> => {
-  const target = await prisma.exitCase.findFirst({
-    where: { id: exitCaseId, organizationId },
-  });
-
-  if (!target) {
-    throw new Error("Exit case not found.");
-  }
-
-  if (target.status !== "draft") {
-    throw new Error(
-      `Only cases in 'draft' status can be acknowledged (current: '${target.status}').`,
+    // Calculate notice days
+    const { applicableNoticeDays } = await computeNoticeDaysForMembership(
+      organizationId,
+      membershipId,
     );
-  }
 
-  const updated = await prisma.exitCase.update({
-    where: { id: exitCaseId },
-    data: {
-      status: "acknowledged",
-      acknowledgedByMembershipId: actorMembershipId,
-      acknowledgedAt: new Date(),
-    },
-    include: {
-      membership: {
-        include: {
-          user: { select: { firstName: true, lastName: true, email: true } },
-        },
-      },
-      acknowledgedBy: {
-        include: {
-          user: { select: { firstName: true, lastName: true, email: true } },
-        },
-      },
-    },
-  });
-
-  return updated as unknown as ExitCaseRecord;
-};
-
-export const advanceCaseStage = async (
-  organizationId: string,
-  exitCaseId: string,
-  targetStatus: ExitCaseStatus,
-  actorMembershipId: string | null,
-  note?: string,
-): Promise<ExitCaseRecord> => {
-  const currentCase = await prisma.exitCase.findFirst({
-    where: { id: exitCaseId, organizationId },
-    include: {
-      membership: true,
-    },
-  });
-
-  if (!currentCase) {
-    throw new Error("Exit case not found.");
-  }
-
-  const currentStatus = currentCase.status as ExitCaseStatus;
-  const allowed = ALLOWED_STAGE_TRANSITIONS[currentStatus] || [];
-
-  if (!allowed.includes(targetStatus)) {
-    throw new Error(
-      `Cannot advance from stage '${currentStatus}' to '${targetStatus}'. Allowed next: ${allowed.join(", ") || "none"}.`,
-    );
-  }
-
-  // Notice is required in the pipeline unless offboarding set noticeApplicable=false.
-  if (
-    currentStatus === "acknowledged" &&
-    targetStatus === "clearance" &&
-    currentCase.noticeApplicable
-  ) {
-    throw new Error(
-      "Notice period applies to this case. Advance to Notice before Clearance, or set notice as not applicable on offboarding.",
-    );
-  }
-
-  // If entering clearance stage, clone clearance checklist run
-  if (targetStatus === "clearance") {
-    await createClearanceRunForCase(prisma, exitCaseId, organizationId);
-  }
-
-  // If advancing clearance -> settlement, check clearance gating
-  if (currentStatus === "clearance" && targetStatus === "settlement") {
-    const gating = await checkClearanceGating(organizationId, exitCaseId);
-    if (!gating.canProceed) {
-      throw new Error(
-        `Clearance is not complete. Pending required items: ${gating.pendingItemTitles.join(", ")}. Complete or waive them before advancing.`,
-      );
-    }
-    // Initialize settlement case
-    await getOrInitSettlementCase(organizationId, exitCaseId);
-  }
-
-  // If advancing settlement -> closed, check settlement gating, blockers, and finalize employee
-  if (currentStatus === "settlement" && targetStatus === "closed") {
-    const settlementGating = await checkSettlementGating(exitCaseId);
-    if (!settlementGating.canProceed) {
-      throw new Error(
-        "Settlement is not completed. Mark settlement as completed before closing the case.",
-      );
-    }
+    const noticeStart = new Date(`${input.noticeStartsOn}T00:00:00.000Z`);
+    const lwd = addDays(noticeStart, applicableNoticeDays);
+    const fieldConfigVersion = Math.max(1, ...defs.map((d) => d.version || 1));
 
     return prisma.$transaction(async (tx) => {
-      // Check offboard blockers (direct reports, dept head, sole admin)
-      const check = await loadOffboardCheck(tx, organizationId, currentCase.membershipId);
-      if (check && !check.canOffboard) {
-        const blockerDetails = check.blockers.map((b) => `${b.label}: ${b.detail}`).join("; ");
-        throw new Error(`Cannot close exit case due to organizational blockers: ${blockerDetails}`);
-      }
-
-      // Finalize membership
-      await tx.membership.update({
-        where: { id: currentCase.membershipId },
+      const createdCase = await tx.exitCase.create({
         data: {
-          employmentStatus: "exited",
-          lastWorkingDay: currentCase.lastWorkingDay,
-          ...(note ? { offboardNote: note } : {}),
+          organizationId,
+          membershipId,
+          exitType: "voluntary",
+          status: "draft",
+          noticeStartsOn: noticeStart,
+          lastWorkingDay: lwd,
+          noticeApplicable: true,
+          noticeDays: applicableNoticeDays,
+          initiatedByMembershipId: membershipId,
+          fieldConfigVersion,
         },
       });
 
-      // Update exit case
-      const updated = await tx.exitCase.update({
-        where: { id: exitCaseId },
-        data: {
-          status: "closed",
-          closedAt: new Date(),
-          closedByMembershipId: actorMembershipId,
-        },
+      await storeFieldValues(tx, createdCase.id, defs, input.values);
+
+      const full = await tx.exitCase.findUnique({
+        where: { id: createdCase.id },
         include: {
           membership: {
             include: {
               user: { select: { firstName: true, lastName: true, email: true } },
             },
           },
-          closedBy: {
+          fieldValues: { include: { definition: true } },
+        },
+      });
+
+      return full as unknown as ExitCaseRecord;
+    });
+  },
+  ([organizationId], record) => ({ organizationId, ids: [record.id] }),
+);
+
+export const createOffboardingCase = withRequestIndex(
+  "resignation",
+  async (
+    organizationId: string,
+    targetMembershipId: string,
+    actorMembershipId: string | null,
+    input: {
+      lastWorkingDay: string;
+      noticeApplicable: boolean;
+      values: Record<string, unknown>;
+    },
+  ): Promise<ExitCaseRecord> => {
+    const activeCase = await prisma.exitCase.findFirst({
+      where: {
+        organizationId,
+        membershipId: targetMembershipId,
+        status: { not: "closed" },
+      },
+    });
+
+    if (activeCase) {
+      throw new Error("An active exit case already exists for this employee.");
+    }
+
+    const defs = await getFieldDefinitions(organizationId, {
+      exitType: "offboarding",
+      callerIsOps: true,
+      activeOnly: true,
+    });
+
+    // Validate required fields
+    for (const def of defs) {
+      if (def.required && !def.isLocked && def.fieldType !== "file") {
+        const val = input.values[def.key];
+        if (val === undefined || val === null || val === "") {
+          throw new Error(`Field "${def.label}" is required.`);
+        }
+      }
+    }
+
+    let noticeDays = 0;
+    if (input.noticeApplicable) {
+      const notice = await computeNoticeDaysForMembership(organizationId, targetMembershipId);
+      noticeDays = notice.applicableNoticeDays;
+    }
+
+    const lwd = new Date(`${input.lastWorkingDay}T00:00:00.000Z`);
+    const fieldConfigVersion = Math.max(1, ...defs.map((d) => d.version || 1));
+
+    return prisma.$transaction(async (tx) => {
+      const createdCase = await tx.exitCase.create({
+        data: {
+          organizationId,
+          membershipId: targetMembershipId,
+          exitType: "offboarding",
+          status: "acknowledged", // Offboarding starts at Acknowledged
+          lastWorkingDay: lwd,
+          noticeApplicable: input.noticeApplicable,
+          noticeDays,
+          initiatedByMembershipId: actorMembershipId,
+          fieldConfigVersion,
+        },
+      });
+
+      await storeFieldValues(tx, createdCase.id, defs, input.values);
+
+      const full = await tx.exitCase.findUnique({
+        where: { id: createdCase.id },
+        include: {
+          membership: {
             include: {
               user: { select: { firstName: true, lastName: true, email: true } },
             },
           },
+          fieldValues: { include: { definition: true } },
         },
       });
 
-      return updated as unknown as ExitCaseRecord;
+      return full as unknown as ExitCaseRecord;
     });
-  }
+  },
+  ([organizationId], record) => ({ organizationId, ids: [record.id] }),
+);
 
-  // Standard advance
-  const updated = await prisma.exitCase.update({
-    where: { id: exitCaseId },
-    data: {
-      status: targetStatus,
-    },
-    include: {
-      membership: {
-        include: {
-          user: { select: { firstName: true, lastName: true, email: true } },
+export const acknowledgeVoluntaryCase = withRequestIndex(
+  "resignation",
+  async (
+    organizationId: string,
+    exitCaseId: string,
+    actorMembershipId: string | null,
+  ): Promise<ExitCaseRecord> => {
+    const target = await prisma.exitCase.findFirst({
+      where: { id: exitCaseId, organizationId },
+    });
+
+    if (!target) {
+      throw new Error("Exit case not found.");
+    }
+
+    if (target.status !== "draft") {
+      throw new Error(
+        `Only cases in 'draft' status can be acknowledged (current: '${target.status}').`,
+      );
+    }
+
+    const updated = await prisma.exitCase.update({
+      where: { id: exitCaseId },
+      data: {
+        status: "acknowledged",
+        acknowledgedByMembershipId: actorMembershipId,
+        acknowledgedAt: new Date(),
+      },
+      include: {
+        membership: {
+          include: {
+            user: { select: { firstName: true, lastName: true, email: true } },
+          },
+        },
+        acknowledgedBy: {
+          include: {
+            user: { select: { firstName: true, lastName: true, email: true } },
+          },
         },
       },
-    },
-  });
+    });
 
-  return updated as unknown as ExitCaseRecord;
-};
+    return updated as unknown as ExitCaseRecord;
+  },
+  ([organizationId], record) => ({ organizationId, ids: [record.id] }),
+);
+
+export const advanceCaseStage = withRequestIndex(
+  "resignation",
+  async (
+    organizationId: string,
+    exitCaseId: string,
+    targetStatus: ExitCaseStatus,
+    actorMembershipId: string | null,
+    note?: string,
+  ): Promise<ExitCaseRecord> => {
+    const currentCase = await prisma.exitCase.findFirst({
+      where: { id: exitCaseId, organizationId },
+      include: {
+        membership: true,
+      },
+    });
+
+    if (!currentCase) {
+      throw new Error("Exit case not found.");
+    }
+
+    const currentStatus = currentCase.status as ExitCaseStatus;
+    const allowed = ALLOWED_STAGE_TRANSITIONS[currentStatus] || [];
+
+    if (!allowed.includes(targetStatus)) {
+      throw new Error(
+        `Cannot advance from stage '${currentStatus}' to '${targetStatus}'. Allowed next: ${allowed.join(", ") || "none"}.`,
+      );
+    }
+
+    // Notice is required in the pipeline unless offboarding set noticeApplicable=false.
+    if (
+      currentStatus === "acknowledged" &&
+      targetStatus === "clearance" &&
+      currentCase.noticeApplicable
+    ) {
+      throw new Error(
+        "Notice period applies to this case. Advance to Notice before Clearance, or set notice as not applicable on offboarding.",
+      );
+    }
+
+    // If entering clearance stage, clone clearance checklist run
+    if (targetStatus === "clearance") {
+      await createClearanceRunForCase(prisma, exitCaseId, organizationId);
+    }
+
+    // If advancing clearance -> settlement, check clearance gating
+    if (currentStatus === "clearance" && targetStatus === "settlement") {
+      const gating = await checkClearanceGating(organizationId, exitCaseId);
+      if (!gating.canProceed) {
+        throw new Error(
+          `Clearance is not complete. Pending required items: ${gating.pendingItemTitles.join(", ")}. Complete or waive them before advancing.`,
+        );
+      }
+      // Initialize settlement case
+      await getOrInitSettlementCase(organizationId, exitCaseId);
+    }
+
+    // If advancing settlement -> closed, check settlement gating, blockers, and finalize employee
+    if (currentStatus === "settlement" && targetStatus === "closed") {
+      const settlementGating = await checkSettlementGating(exitCaseId);
+      if (!settlementGating.canProceed) {
+        throw new Error(
+          "Settlement is not completed. Mark settlement as completed before closing the case.",
+        );
+      }
+
+      return prisma.$transaction(async (tx) => {
+        // Check offboard blockers (direct reports, dept head, sole admin)
+        const check = await loadOffboardCheck(tx, organizationId, currentCase.membershipId);
+        if (check && !check.canOffboard) {
+          const blockerDetails = check.blockers.map((b) => `${b.label}: ${b.detail}`).join("; ");
+          throw new Error(
+            `Cannot close exit case due to organizational blockers: ${blockerDetails}`,
+          );
+        }
+
+        // Finalize membership
+        await tx.membership.update({
+          where: { id: currentCase.membershipId },
+          data: {
+            employmentStatus: "exited",
+            lastWorkingDay: currentCase.lastWorkingDay,
+            ...(note ? { offboardNote: note } : {}),
+          },
+        });
+
+        // Update exit case
+        const updated = await tx.exitCase.update({
+          where: { id: exitCaseId },
+          data: {
+            status: "closed",
+            closedAt: new Date(),
+            closedByMembershipId: actorMembershipId,
+          },
+          include: {
+            membership: {
+              include: {
+                user: { select: { firstName: true, lastName: true, email: true } },
+              },
+            },
+            closedBy: {
+              include: {
+                user: { select: { firstName: true, lastName: true, email: true } },
+              },
+            },
+          },
+        });
+
+        return updated as unknown as ExitCaseRecord;
+      });
+    }
+
+    // Standard advance
+    const updated = await prisma.exitCase.update({
+      where: { id: exitCaseId },
+      data: {
+        status: targetStatus,
+      },
+      include: {
+        membership: {
+          include: {
+            user: { select: { firstName: true, lastName: true, email: true } },
+          },
+        },
+      },
+    });
+
+    return updated as unknown as ExitCaseRecord;
+  },
+  ([organizationId], record) => ({ organizationId, ids: [record.id] }),
+);
 
 export const updateCaseValues = async (
   organizationId: string,
