@@ -40978,12 +40978,19 @@ html[data-theme="dark"] .myreim-btn-danger,
   font-weight: 600;
 }
 
+.myr-table th.myr-title-cell,
 .myr-table td.myr-title-cell {
-  white-space: normal;
-  max-width: 22rem;
+  width: 25%;
   min-width: 12rem;
-  word-break: break-word;
-  overflow-wrap: anywhere;
+  max-width: 20rem;
+  white-space: normal;
+}
+
+.myr-title-text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .myr-clip {
@@ -41352,6 +41359,8 @@ label.myr-label,
   margin: 0 0 0.7rem;
   padding: 0;
   list-style: none;
+  max-height: 12rem;
+  overflow-y: auto;
 }
 
 .myr-picked li,
@@ -41580,7 +41589,9 @@ label.myr-label,
 .myr-dialog {
   width: min(58rem, calc(100vw - 2.5rem));
   max-height: min(52rem, calc(100vh - 2.5rem));
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 1.5rem 1.85rem 1.35rem;
   border-radius: 1rem;
   background: #fff;
@@ -41600,11 +41611,22 @@ label.myr-label,
 }
 
 .myr-dialog-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 0.85rem;
+}
+
+.myr-dialog form,
+.myr-dialog .myr-edit-form,
+.myr-dialog .myr-dialog-body,
+.myr-dialog > div:not(.myr-dialog-head):not(.myr-dialog-actions) {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 0.25rem;
 }
 
 .myr-dialog-head h2 {
@@ -41744,7 +41766,10 @@ label.myr-label,
 }
 
 .myr-dialog-actions {
+  flex-shrink: 0;
   margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #f1f5f9;
 }
 
 .myr-page input:not([type="color"]):not([type="checkbox"]):not([type="file"]):not(.sr-only),
@@ -46914,10 +46939,13 @@ html[data-theme="dark"] .people-btn-submit:hover {
   position: relative;
   z-index: 101;
   max-height: calc(100vh - 3rem);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .reim-modal-head {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -46938,6 +46966,10 @@ html[data-theme="dark"] .people-btn-submit:hover {
 }
 
 .reim-modal-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 0.25rem;
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
@@ -47146,11 +47178,14 @@ html[data-theme="dark"] .people-btn-submit:hover {
 
 /* Modal Footer */
 .reim-modal-footer {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 0.75rem;
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
 }
 
 .reim-btn-modal-cancel {
@@ -57002,48 +57037,83 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   }
 }
 
-/* Admin review queue stays within its card without a horizontal scrollbar. */
+/* Admin review queue: explicit columns and overflow protection. */
 .reim-review-table-wrap {
-  overflow-x: hidden;
+  max-width: 100%;
+  overflow-x: auto;
 }
+
 .reim-review-table {
   width: 100%;
-  min-width: 0;
+  min-width: 74rem;
   table-layout: fixed;
 }
+
 .reim-review-table th,
 .reim-review-table td {
-  padding: 0.7rem 0.55rem;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  padding: 0.75rem 0.65rem;
+  vertical-align: middle;
 }
-.reim-review-table th:nth-child(1) {
-  width: 7%;
-}
-.reim-review-table th:nth-child(2) {
-  width: 15%;
-}
-.reim-review-table th:nth-child(3) {
-  width: 11%;
-}
-.reim-review-table th:nth-child(4) {
-  width: 10%;
-}
-.reim-review-table th:nth-child(5) {
+
+.reim-review-col-title {
   width: 17%;
 }
-.reim-review-table th:nth-child(6) {
+
+.reim-review-col-emp {
+  width: 15%;
+}
+
+.reim-review-col-date {
   width: 9%;
+  white-space: nowrap;
 }
-.reim-review-table th:nth-child(7) {
-  width: 8%;
-}
-.reim-review-table th:nth-child(8) {
-  width: 11%;
-}
-.reim-review-table th:nth-child(9) {
+
+.reim-review-col-type {
   width: 12%;
 }
+
+.reim-review-col-reason {
+  width: 19%;
+}
+
+.reim-review-col-amount {
+  width: 9%;
+  white-space: nowrap;
+}
+
+.reim-review-col-attach {
+  width: 6%;
+  text-align: center;
+}
+
+.reim-review-col-status {
+  width: 7%;
+  text-align: center;
+}
+
+.reim-review-col-actions {
+  width: 6%;
+  text-align: center;
+}
+
+.reim-review-title-text,
+.reim-review-type-text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reim-review-reason-text {
+  max-width: 100%;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
 .reim-review-table .reim-actions-row {
   flex-wrap: wrap;
 }
@@ -57443,29 +57513,6 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   color: var(--muted);
   font-size: 0.84rem;
   line-height: 1.5;
-}
-
-/* Keep reimbursement identifiers on one line in the review table. */
-.reim-review-table th:nth-child(1),
-.reim-review-table td:nth-child(1) {
-  width: 9%;
-  white-space: nowrap;
-  overflow-wrap: normal;
-  word-break: normal;
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-}
-.reim-review-table th:nth-child(2) {
-  width: 14%;
-}
-.reim-review-table th:nth-child(5) {
-  width: 16%;
-}
-.reim-review-table th:nth-child(6) {
-  width: 10%;
-}
-.reim-review-table th:nth-child(9) {
-  width: 11%;
 }
 
 /* Prevent the Holiday search icon from overlapping its placeholder. */
@@ -59302,23 +59349,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   font-variant-numeric: tabular-nums;
 }
 
-/* Review and payout queues scroll within their table frame at narrow widths. */
-.reim-review-table-wrap {
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.reim-review-table {
-  min-width: 68rem;
-}
-
-.reim-review-table th.reim-review-type-cell,
-.reim-review-table td.reim-review-type-cell {
-  min-width: 7rem;
-  white-space: nowrap;
-  text-align: left;
-  vertical-align: middle;
-}
+/* Payout queues scroll within their table frame at narrow widths. */
 
 .reim-payout-table-wrap {
   max-width: 100%;
