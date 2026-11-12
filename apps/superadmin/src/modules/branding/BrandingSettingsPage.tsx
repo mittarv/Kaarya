@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
-import { refreshSession } from "../../lib/auth";
-import { applyColorScheme, liveScheme, type ColorScheme } from "../../lib/colors";
+import { readUser, refreshSession } from "../../lib/auth";
+import { applyColorScheme, type ColorScheme } from "../../lib/colors";
 import { useColorCatalog } from "../../lib/catalog";
 import { IconCheck } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
@@ -67,6 +67,16 @@ const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, 
   return next;
 };
 
+const getInitialBranding = () => {
+  const user = readUser();
+  const picked = schemeToPicked(user?.colorScheme);
+  return {
+    name: user?.organizationName?.trim() || "",
+    scheme: user?.colorScheme ?? null,
+    colors: picked.primary ? picked : FIGMA_PRESETS[0].values,
+  };
+};
+
 function getLuminance(hex: string): number {
   const clean = hex.replace("#", "");
   const rgb =
@@ -97,23 +107,38 @@ type BrandingPayload = {
 
 export default function BrandingSettingsPage() {
   const { setNotice, setError } = usePlatform();
-  const { catalog, presets: _serverPresets, error: catalogError } = useColorCatalog();
+  const { catalog: _catalog, presets: serverPresets, error: catalogError } = useColorCatalog();
 
   const presets = useMemo(() => {
+    if (serverPresets && serverPresets.length > 0) {
+      return serverPresets.map((p) => ({
+        id: p.id,
+        name: p.name,
+        values: {
+          primary: p.values.primary || "#5267bf",
+          secondary: p.values.secondary || "#f8fafc",
+          accent: p.values.accent || "#3b82f6",
+          surface: p.values.surface || "#ffffff",
+          ...p.values,
+        },
+      }));
+    }
     return FIGMA_PRESETS;
-  }, []);
+  }, [serverPresets]);
 
-  const [savedScheme, setSavedScheme] = useState<ColorScheme | null>(null);
-  const [savedName, setSavedName] = useState("LSEG.co");
-  const [organizationName, setOrganizationName] = useState("LSEG.co");
-  const [colors, setColors] = useState<Record<string, string>>({
-    primary: "#35658A",
-    secondary: "#E6EEF6",
-    accent: "#2E7CB8",
-    surface: "#F0F2F5",
-  });
+  const initialBranding = useMemo(() => getInitialBranding(), []);
+  const [savedScheme, setSavedScheme] = useState<ColorScheme | null>(initialBranding.scheme);
+  const savedSchemeRef = useRef<ColorScheme | null>(initialBranding.scheme);
+  const [savedName, setSavedName] = useState(initialBranding.name);
+  const [organizationName, setOrganizationName] = useState(initialBranding.name);
+  const [colors, setColors] = useState<Record<string, string>>(initialBranding.colors);
   const [_loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const isLoaded = useRef(false);
+
+  useEffect(() => {
+    savedSchemeRef.current = savedScheme;
+  }, [savedScheme]);
 
   const baseline = useMemo(
     () => JSON.stringify({ name: savedName, colors: schemeToPicked(savedScheme) }),
@@ -121,20 +146,37 @@ export default function BrandingSettingsPage() {
   );
   const dirty = JSON.stringify({ name: organizationName.trim(), colors }) !== baseline;
 
-  const _previewColors = useMemo(() => {
-    if (!catalog.length) return colors;
-    return Object.fromEntries(
-      liveScheme(colors, catalog).tokens.map((token) => [token.key, token.value]),
-    );
-  }, [catalog, colors]);
+  // Apply colors live ONLY when the user actively modifies colors
+  useEffect(() => {
+    if (!isLoaded.current && !dirty) return;
+    if (!dirty) return;
+    if (!colors.primary) return;
+    const tokens = Object.entries(colors).map(([key, value]) => ({
+      key,
+      label: key.charAt(0).toUpperCase() + key.slice(1),
+      value,
+      source: "picked" as const,
+    }));
+    applyColorScheme({ tokens });
+  }, [colors, dirty]);
+
+  // Revert preview if navigating away with unsaved changes
+  useEffect(() => {
+    return () => {
+      if (savedSchemeRef.current) {
+        applyColorScheme(savedSchemeRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     void api<{ success: true; data: BrandingPayload }>("/api/platform/branding")
       .then((body) => {
-        const name = body.data.organizationName?.trim() || "LSEG.co";
+        const name = body.data.organizationName?.trim() || "";
         setSavedName(name);
         setOrganizationName(name);
         setSavedScheme(body.data.colorScheme);
+        savedSchemeRef.current = body.data.colorScheme;
         const incomingColors = body.data.colors ?? schemeToPicked(body.data.colorScheme);
         if (incomingColors.primary) {
           setColors(incomingColors);
@@ -144,12 +186,19 @@ export default function BrandingSettingsPage() {
       .catch((err) => {
         setError(err instanceof Error ? err.message : "Could not load branding.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        isLoaded.current = true;
+      });
   }, [setError]);
 
   const onSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!dirty || saving) return;
+    if (!organizationName.trim()) {
+      setError("Organization name is required.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -164,6 +213,7 @@ export default function BrandingSettingsPage() {
       setSavedName(name);
       setOrganizationName(name);
       setSavedScheme(body.data.colorScheme);
+      savedSchemeRef.current = body.data.colorScheme;
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
       await refreshSession();
@@ -183,6 +233,13 @@ export default function BrandingSettingsPage() {
       applyColorScheme(savedScheme);
     } else {
       setColors(FIGMA_PRESETS[0].values);
+      const tokens = Object.entries(FIGMA_PRESETS[0].values).map(([key, value]) => ({
+        key,
+        label: key.charAt(0).toUpperCase() + key.slice(1),
+        value,
+        source: "picked" as const,
+      }));
+      applyColorScheme({ tokens });
     }
   };
 
@@ -237,7 +294,7 @@ export default function BrandingSettingsPage() {
               className="figma-branding-input"
               value={organizationName}
               onChange={(e) => setOrganizationName(e.target.value)}
-              placeholder="e.g. LSEG.co"
+              placeholder="e.g. Acme Corp"
               autoComplete="off"
             />
           </div>
@@ -345,9 +402,11 @@ export default function BrandingSettingsPage() {
                 className="figma-preview-avatar"
                 style={{ background: colors.primary || "#35658A" }}
               >
-                {(organizationName.trim() || "LSEG.co").charAt(0).toUpperCase()}
+                {(organizationName.trim() || "Organization").charAt(0).toUpperCase()}
               </span>
-              <span className="figma-preview-org-name">{organizationName.trim() || "LSEG.co"}</span>
+              <span className="figma-preview-org-name">
+                {organizationName.trim() || "Organization name"}
+              </span>
             </div>
 
             {/* Bottom button and status row */}
