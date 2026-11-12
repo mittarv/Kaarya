@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { ApiError } from "../lib/api";
 import {
   acceptSession,
   lookupAuthMethods,
@@ -153,6 +154,24 @@ export default function LoginPage() {
         otpInputRefs.current[0]?.focus();
       }, 50);
       return true;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "otp_cooldown") {
+        const cooldownData = err.data as { resendAt?: string } | undefined;
+        const resendAt = cooldownData?.resendAt || new Date(Date.now() + 60 * 1000).toISOString();
+        setOtpMeta({
+          email: address,
+          resendAt,
+        });
+        setCode("");
+        autoSubmittedCode.current = null;
+        setNow(Date.now());
+        setAuthError(err.message || "A sign-in code was recently sent. Please enter it below.");
+        setTimeout(() => {
+          otpInputRefs.current[0]?.focus();
+        }, 50);
+        return true;
+      }
+      throw err;
     } finally {
       setSendingOtp(false);
     }
