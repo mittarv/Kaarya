@@ -8,11 +8,13 @@ import type { AuthMethodValue } from "../../ui/AuthMethodFields";
 import { adminDisplayName, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
+import EntityModulesSelector from "./EntityModulesSelector";
 import {
   IconArrowLeft,
   IconCalendars,
   IconChevronDown,
   IconEmail,
+  IconFolder,
   IconKey,
   IconLock,
   IconPolicies,
@@ -184,7 +186,9 @@ export default function EditOrganizationModal({
     lastName: admin?.lastName ?? "",
     email: admin?.email ?? "",
   });
-  const [section, setSection] = useState<"details" | "cal" | "sign" | "adm" | "danger">("details");
+  const [section, setSection] = useState<
+    "details" | "features" | "cal" | "sign" | "adm" | "danger"
+  >("details");
   const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
   const [adminAssignment, setAdminAssignment] = useState<"replace" | "add">("replace");
   const [removingAdmin, setRemovingAdmin] = useState<{
@@ -224,7 +228,7 @@ export default function EditOrganizationModal({
     });
   }, [org, modules]);
 
-  const _handlePickLogo = async (file: File) => {
+  const handlePickLogo = async (file: File) => {
     try {
       const dataUrl = await readLogoFile(file);
       setLogoFile(file);
@@ -236,7 +240,7 @@ export default function EditOrganizationModal({
     }
   };
 
-  const _handleRemoveLogo = () => {
+  const handleRemoveLogo = () => {
     setLogoFile(null);
     setLogoRemoved(Boolean(org.logoUrl) || Boolean(logoPreview));
     setLogoPreview(null);
@@ -490,6 +494,7 @@ export default function EditOrganizationModal({
 
   const sections = [
     { id: "details", label: "Details", Icon: IconPolicies, dirty: detailsDirty },
+    { id: "features", label: "Features", Icon: IconFolder, dirty: modulesChanged },
     { id: "cal", label: "Holiday calendars", Icon: IconCalendars, dirty: calendarsChanged },
     { id: "sign", label: "Sign-in methods", Icon: IconKey, dirty: authChanged },
     { id: "adm", label: "Administrators", Icon: IconUsers, dirty: editingAdmin },
@@ -693,6 +698,87 @@ export default function EditOrganizationModal({
                     Country sets the currency and statutory rules for this entity.
                   </p>
                 </div>
+
+                <div className="entity-details-field-logo" style={{ marginTop: "1.25rem" }}>
+                  <label className="entity-details-label">Entity logo</label>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "1rem",
+                      marginTop: "0.5rem",
+                    }}
+                  >
+                    {logoPreview ? (
+                      <div
+                        style={{
+                          width: 52,
+                          height: 52,
+                          borderRadius: 8,
+                          border: "1px solid var(--line, #cbd5e1)",
+                          overflow: "hidden",
+                          background: "#ffffff",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <img
+                          src={logoPreview}
+                          alt="Entity logo"
+                          style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                        />
+                      </div>
+                    ) : null}
+                    <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                      <label
+                        className="button button--secondary"
+                        style={{
+                          cursor: isEditing ? "pointer" : "not-allowed",
+                          fontSize: "0.85rem",
+                          padding: "0.4rem 0.8rem",
+                          margin: 0,
+                          opacity: isEditing ? 1 : 0.6,
+                        }}
+                      >
+                        {logoPreview ? "Change logo" : "Upload logo"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          style={{ display: "none" }}
+                          disabled={!isEditing || saving}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (file) void handlePickLogo(file);
+                          }}
+                        />
+                      </label>
+                      {logoPreview && isEditing ? (
+                        <button
+                          type="button"
+                          className="entity-details-btn-discard"
+                          disabled={saving}
+                          onClick={handleRemoveLogo}
+                          style={{ fontSize: "0.85rem", padding: "0.4rem 0.8rem", height: "auto" }}
+                        >
+                          Remove logo
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <span
+                    className="hint"
+                    style={{
+                      fontSize: "0.8rem",
+                      color: "var(--muted, #64748b)",
+                      marginTop: "0.35rem",
+                      display: "block",
+                    }}
+                  >
+                    PNG, JPEG, WebP, or SVG (under 1.5 MB)
+                  </span>
+                </div>
               </div>
 
               <div className="entity-details-form-actions">
@@ -708,6 +794,48 @@ export default function EditOrganizationModal({
                   type="button"
                   className={`entity-details-btn-save ${isEditing || (detailsDirty && !saving) ? "is-active" : "is-disabled"}`}
                   disabled={(!isEditing && !detailsDirty) || saving}
+                  onClick={() => void onSave()}
+                >
+                  {saving ? "Saving…" : "Save changes"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {section === "features" && (
+            <div className="entity-details-panel">
+              <div className="entity-details-card-header">
+                <div className="entity-details-card-intro">
+                  <h2 className="entity-details-card-title">Features & Capabilities</h2>
+                  <p className="entity-details-card-subtitle">
+                    Choose which features are available for employees and managers in this entity.
+                    Core features cannot be disabled.
+                  </p>
+                </div>
+              </div>
+
+              <div style={{ marginTop: "1.25rem" }}>
+                <EntityModulesSelector
+                  modules={modules}
+                  selectedIds={selectedModuleIds}
+                  onChange={setSelectedModuleIds}
+                  disabled={saving}
+                />
+              </div>
+
+              <div className="entity-details-form-actions">
+                <button
+                  type="button"
+                  className="entity-details-btn-discard"
+                  disabled={!modulesChanged}
+                  onClick={() => setSelectedModuleIds(moduleIdsFromOrg(org, modules))}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  className={`entity-details-btn-save ${modulesChanged && !saving ? "is-active" : "is-disabled"}`}
+                  disabled={!modulesChanged || saving}
                   onClick={() => void onSave()}
                 >
                   {saving ? "Saving…" : "Save changes"}
