@@ -12,7 +12,6 @@ import {
   IconPlus,
   IconPower,
   IconSearch,
-  IconTrash,
   IconX,
 } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
