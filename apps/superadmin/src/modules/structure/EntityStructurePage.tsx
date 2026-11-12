@@ -5,7 +5,7 @@ import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
 import EmployeeTypesSettingsPage from "../employee-types/EmployeeTypesSettingsPage";
 import JobTitlesSettingsPage from "../job-titles/JobTitlesSettingsPage";
 import LevelsSettingsPage from "../levels/LevelsSettingsPage";
-import StructureCatalog from "./StructureCatalog";
+import RevenueCentersSettingsPage from "../revenue-centers/RevenueCentersSettingsPage";
 
 const TABS = [
   { id: "departments", label: "Departments" },
@@ -46,20 +46,7 @@ export default function EntityStructurePage() {
       {tab === "levels" ? <LevelsSettingsPage embedded /> : null}
       {tab === "employeeTypes" ? <EmployeeTypesSettingsPage embedded /> : null}
       {tab === "costCenters" ? <CostCentersSettingsPage embedded /> : null}
-      {tab === "revenueCenters" ? (
-        <StructureCatalog
-          embedded
-          title="Revenue centers"
-          singular="Revenue center"
-          description="Define revenue centers once. They are copied onto every entity, including entities you onboard later."
-          path="/api/platform/structure/revenue-centers"
-          searchPlaceholder="Search revenue centers"
-          emptyHint="Add a revenue center with a name and code. It is created on every entity."
-          fields={["code", "status"]}
-          codeRequired
-          showEntityCount
-        />
-      ) : null}
+      {tab === "revenueCenters" ? <RevenueCentersSettingsPage embedded /> : null}
     </div>
   );
 }
