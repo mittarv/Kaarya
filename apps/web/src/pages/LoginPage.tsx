@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   acceptSession,
   lookupAuthMethods,
+  readStoredOrganizationId,
   requestLoginOtp,
   startGoogleLogin,
   stashInstanceSession,
@@ -18,10 +19,11 @@ import { isPlausibleOrgSlug } from "../lib/org-slug-route";
 import { godLoginPath, godPath, isReservedOrgSlug } from "../lib/paths";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
-import { Mail, ArrowLeft } from "lucide-react";
+import { Mail, ArrowLeft, AlertCircle } from "lucide-react";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import { GoogleButton } from "../ui/AuthMethodFields";
+import ConfirmDialog from "../ui/ConfirmDialog";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OTP_RE = /^\d{6}$/;
@@ -78,6 +80,8 @@ export default function LoginPage() {
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([null, null, null, null, null, null]);
   const [methods, setMethods] = useState<Methods | null>(null);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
+  const [authView, setAuthView] = useState<"default" | "email">("default");
+  const [showGoogleUnconfiguredDialog, setShowGoogleUnconfiguredDialog] = useState(false);
   const [otpMeta, setOtpMeta] = useState<{ email: string; resendAt: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
@@ -145,7 +149,7 @@ export default function LoginPage() {
   }, []);
 
   const onBack = useCallback(() => {
-    if (otpMeta && Boolean(methods?.google)) {
+    if (otpMeta) {
       setOtpMeta(null);
       setCode("");
       setAuthError("");
@@ -163,7 +167,8 @@ export default function LoginPage() {
     setSelectedOrganizationId(null);
     setCode("");
     setAuthError("");
-  }, [googleOrganizations.length, methods?.google, otpMeta, selectedOrganizationId]);
+    setAuthView("default");
+  }, [googleOrganizations.length, otpMeta, selectedOrganizationId]);
 
   const onLookup = submitHandler(async () => {
     const trimmed = email.trim();
@@ -185,30 +190,10 @@ export default function LoginPage() {
       }
       setMethods(result.data);
       const orgs = organizationsFromMethods(result.data);
-      const googleOrgs = orgs.filter((row) => row.googleLoginEnabled);
-
-      // When account has Google SSO, land on choose-method view
-      if (result.data.google && googleOrgs.length >= 1) {
-        if (orgs.length === 1 && orgs[0]) {
-          setSelectedOrganizationId(orgs[0].id);
-        }
-        return;
+      if (orgs[0]) {
+        setSelectedOrganizationId(orgs[0].id);
       }
-
-      // When multi-entity OTP only, send OTP immediately
-      if (result.data.multiEntity && result.data.otp) {
-        await sendOtp(trimmed);
-        return;
-      }
-
-      // When single entity OTP only, send OTP immediately
-      if (result.data.otp) {
-        if (orgs[0]) {
-          setSelectedOrganizationId(orgs[0].id);
-        }
-        await sendOtp(trimmed);
-        return;
-      }
+      await sendOtp(trimmed);
     } catch (err) {
       reportError(err instanceof Error ? err.message : "Could not look up sign-in methods.");
     } finally {
@@ -225,19 +210,6 @@ export default function LoginPage() {
     } catch (err) {
       reportError(err instanceof Error ? err.message : "Could not continue with that entity.");
       setSelectedOrganizationId(null);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onRequestOtp = async () => {
-    if (!methods?.otp || busy || sendingOtp || otpMeta) return;
-    setBusy(true);
-    setAuthError("");
-    try {
-      await sendOtp(email);
-    } catch (err) {
-      reportError(err instanceof Error ? err.message : "Could not send a sign-in code.");
     } finally {
       setBusy(false);
     }
@@ -297,27 +269,37 @@ export default function LoginPage() {
   };
 
   const onGoogle = async () => {
+    setAuthError("");
     const organizationId =
       selectedOrganization?.id ??
       methods?.organizations?.find((row) => row.googleLoginEnabled)?.id ??
-      methods?.organizationId;
-    if (!organizationId && EMAIL_RE.test(email.trim())) {
+      methods?.organizationId ??
+      readStoredOrganizationId();
+
+    if (email.trim() && EMAIL_RE.test(email.trim())) {
       setBusy(true);
       try {
-        const result = await lookupAuthMethods(email);
+        const result = await lookupAuthMethods(email.trim());
         if (result.data.role === "instance") {
-          handoffToGod(email);
+          handoffToGod(email.trim());
           return;
         }
         setMethods(result.data);
         const orgs = organizationsFromMethods(result.data);
-        if (orgs.length > 1 && !selectedOrganizationId) {
-          reportError("Choose an entity first.");
+        const googleOrgs = orgs.filter((row) => row.googleLoginEnabled);
+
+        if (!result.data.google || googleOrgs.length === 0) {
+          setShowGoogleUnconfiguredDialog(true);
           return;
         }
-        const nextId = selectedOrganizationId ?? orgs[0]?.id;
+
+        if (googleOrgs.length > 1 && !selectedOrganizationId) {
+          return;
+        }
+
+        const nextId = selectedOrganizationId ?? googleOrgs[0]?.id;
         if (!nextId) {
-          reportError("Enter your email and continue first.");
+          setShowGoogleUnconfiguredDialog(true);
           return;
         }
         setSelectedOrganizationId(nextId);
@@ -326,34 +308,57 @@ export default function LoginPage() {
         window.location.href = url;
         return;
       } catch (err) {
-        reportError(err instanceof Error ? err.message : "Google sign-in could not start.");
+        const message = err instanceof Error ? err.message : "";
+        if (/not (configured|enabled)/i.test(message)) {
+          setShowGoogleUnconfiguredDialog(true);
+        } else {
+          reportError(message || "Google sign-in could not start.");
+        }
         return;
       } finally {
         setBusy(false);
       }
     }
-    if (!organizationId) {
-      reportError(
-        needsEntityPick ? "Choose an entity first." : "Enter your email and continue first.",
-      );
-      return;
+
+    if (organizationId) {
+      setBusy(true);
+      try {
+        writeStoredOrganizationId(organizationId);
+        const url = await startGoogleLogin(organizationId);
+        window.location.href = url;
+        return;
+      } catch (err) {
+        setBusy(false);
+        const message = err instanceof Error ? err.message : "";
+        if (/not (configured|enabled)/i.test(message)) {
+          setShowGoogleUnconfiguredDialog(true);
+        } else {
+          reportError(message || "Google sign-in could not start.");
+        }
+        return;
+      }
     }
+
     setBusy(true);
     try {
-      writeStoredOrganizationId(organizationId);
-      const url = await startGoogleLogin(organizationId);
+      const url = await startGoogleLogin();
       window.location.href = url;
     } catch (err) {
       setBusy(false);
-      reportError(err instanceof Error ? err.message : "Google sign-in could not start.");
+      const message = err instanceof Error ? err.message : "";
+      if (/not (configured|enabled)/i.test(message)) {
+        setShowGoogleUnconfiguredDialog(true);
+      } else {
+        setShowGoogleUnconfiguredDialog(true);
+      }
     }
   };
 
   const methodsReady = Boolean(methods) && !lookupBusy;
   const showEntityPicker = methodsReady && needsEntityPick;
   const isCodeStep = Boolean(otpMeta);
-  const isChooseStep = !isCodeStep && Boolean(methods?.google) && !needsEntityPick && !lookupBusy;
-  const isEmailStep = !isCodeStep && !isChooseStep && !showEntityPicker;
+  const isEmailStep = !isCodeStep && !showEntityPicker && authView === "email";
+  const isDefaultStep = !isCodeStep && !showEntityPicker && authView === "default";
 
   const resendAtMs = otpMeta ? new Date(otpMeta.resendAt).getTime() : 0;
   const resendWait = Math.max(0, Math.ceil((resendAtMs - now) / 1000));
@@ -389,51 +394,43 @@ export default function LoginPage() {
       <form
         className="auth-screen-fields"
         onSubmit={
-          isCodeStep ? onVerify : isChooseStep ? (event) => event.preventDefault() : onLookup
+          isCodeStep ? onVerify : isEmailStep ? onLookup : (event) => event.preventDefault()
         }
       >
-        {isEmailStep ? (
+        {isDefaultStep ? (
           <>
             <div className="auth-card-header">
               <h2 className="auth-card-title">Sign in to Kaarya</h2>
               <p className="auth-card-subtitle">Access your HRMS account</p>
             </div>
 
-            <label>
-              <FieldLabel required>Email</FieldLabel>
-              <div className="auth-input-wrapper">
-                <Mail className="auth-input-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
-                <input
-                  id="org-login-email"
-                  name="email"
-                  type="email"
-                  placeholder="Enter your email address"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setAuthError("");
-                  }}
-                  required
-                  autoComplete="email"
-                  disabled={lookupBusy || sendingOtp}
-                  className="auth-input-field"
-                />
-              </div>
-              {authError ? (
-                <span className="field-error" role="alert">
-                  {authError}
-                </span>
-              ) : null}
-            </label>
+            {authError ? (
+              <span
+                className="field-error"
+                role="alert"
+                style={{ marginBottom: "0.75rem", display: "block" }}
+              >
+                {authError}
+              </span>
+            ) : null}
 
-            {lookupBusy ? <AuthMethodsLoading label="Looking up your account…" /> : null}
+            <GoogleButton onClick={() => void onGoogle()} busy={busy} />
+
+            <div className="auth-divider" role="separator" aria-label="or">
+              <span>or</span>
+            </div>
 
             <Button
-              type="submit"
-              className="btn-auth-signin"
-              disabled={!email.trim() || lookupBusy || sendingOtp}
+              type="button"
+              className="btn-auth-get-otp"
+              onClick={() => {
+                setAuthError("");
+                setAuthView("email");
+              }}
+              disabled={busy || sendingOtp}
             >
-              {lookupBusy ? "Checking account…" : "Continue"}
+              <Mail size={16} aria-hidden="true" />
+              <span>Continue with Email OTP</span>
             </Button>
           </>
         ) : null}
@@ -445,7 +442,7 @@ export default function LoginPage() {
               className="auth-back-btn"
               onClick={onBack}
               disabled={busy || sendingOtp}
-              aria-label="Back to email"
+              aria-label="Back"
             >
               <ArrowLeft size={16} strokeWidth={2.2} />
               <span>Back</span>
@@ -468,70 +465,69 @@ export default function LoginPage() {
           </>
         ) : null}
 
-        {isChooseStep ? (
-          <div className="auth-methods-reveal">
+        {isEmailStep ? (
+          <>
             <button
               type="button"
               className="auth-back-btn"
-              onClick={onBack}
-              disabled={busy || sendingOtp}
-              aria-label="Back to email"
+              onClick={() => {
+                setAuthView("default");
+                setAuthError("");
+              }}
+              disabled={busy || sendingOtp || lookupBusy}
+              aria-label="Back to sign-in options"
             >
               <ArrowLeft size={16} strokeWidth={2.2} />
               <span>Back</span>
             </button>
-            {selectedOrganization && googleOrganizations.length > 1 ? (
-              <p className="auth-org-note">
-                Signing in to <strong>{selectedOrganization.name}</strong>
-                {" · "}
-                <button
-                  type="button"
-                  className="auth-screen-link"
-                  onClick={() => {
-                    setSelectedOrganizationId(null);
-                    setOtpMeta(null);
-                    setCode("");
-                    setAuthError("");
-                  }}
-                >
-                  Change entity
-                </button>
+
+            <div className="auth-card-header">
+              <h2 className="auth-card-title">Sign in with Email OTP</h2>
+              <p className="auth-card-subtitle">
+                Enter your work email address to receive a one-time passcode
               </p>
-            ) : null}
+            </div>
+
             <label>
               <FieldLabel required>Email</FieldLabel>
               <div className="auth-input-wrapper">
                 <Mail className="auth-input-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
                 <input
-                  id="org-login-email-locked"
+                  id="org-login-email"
+                  name="email"
                   type="email"
+                  placeholder="Enter your email address"
                   value={email}
-                  disabled
-                  className="auth-input-field auth-input-locked"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setAuthError("");
+                  }}
+                  required
+                  autoFocus
+                  autoComplete="email"
+                  disabled={lookupBusy || sendingOtp}
+                  className="auth-input-field"
                 />
               </div>
+              {authError ? (
+                <span className="field-error" role="alert">
+                  {authError}
+                </span>
+              ) : null}
             </label>
 
-            <GoogleButton onClick={() => void onGoogle()} busy={busy} />
-
-            {methods?.otp ? (
-              <>
-                <Button
-                  type="button"
-                  className="btn-auth-get-otp"
-                  onClick={() => void onRequestOtp()}
-                  disabled={busy || sendingOtp}
-                >
-                  <Mail size={16} aria-hidden="true" />
-                  <span>{sendingOtp ? "Sending code…" : "Send a code to my email"}</span>
-                </Button>
-              </>
+            {lookupBusy || sendingOtp ? (
+              <AuthMethodsLoading label="Sending verification code…" />
             ) : null}
 
-            {methods?.google && !methods.otp ? (
-              <p className="hint">This entity uses Google sign-in only.</p>
-            ) : null}
-          </div>
+            <Button
+              type="submit"
+              className="btn-auth-signin"
+              disabled={!email.trim() || lookupBusy || sendingOtp}
+            >
+              {lookupBusy || sendingOtp ? "Sending code…" : "Send verification code"}
+            </Button>
+          </>
         ) : null}
 
         {isCodeStep ? (
@@ -541,10 +537,10 @@ export default function LoginPage() {
               className="auth-back-btn"
               onClick={onBack}
               disabled={busy}
-              aria-label="Back to email"
+              aria-label="Change email"
             >
               <ArrowLeft size={16} strokeWidth={2.2} />
-              <span>Back</span>
+              <span>Change email</span>
             </button>
             {selectedOrganization && googleOrganizations.length > 1 ? (
               <p className="auth-org-note">
@@ -693,6 +689,32 @@ export default function LoginPage() {
           </>
         ) : null}
       </form>
+
+      <ConfirmDialog
+        open={showGoogleUnconfiguredDialog}
+        title="Google SSO Not Configured"
+        description={
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+            <p style={{ margin: 0 }}>
+              Google SSO is not configured for your entity. Please contact your admin.
+            </p>
+            <p style={{ margin: 0, color: "#64748b", fontSize: "0.875rem" }}>
+              You can continue signing in with a one-time passcode sent directly to your email
+              address.
+            </p>
+          </div>
+        }
+        icon={<AlertCircle size={22} color="#f59e0b" aria-hidden />}
+        confirmLabel="Try with Email OTP"
+        cancelLabel="Cancel"
+        confirmIcon={<Mail size={15} aria-hidden />}
+        onConfirm={() => {
+          setShowGoogleUnconfiguredDialog(false);
+          setAuthError("");
+          setAuthView("email");
+        }}
+        onClose={() => setShowGoogleUnconfiguredDialog(false)}
+      />
     </AuthScreen>
   );
 }

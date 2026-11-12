@@ -213,8 +213,13 @@ export const verifyLoginOtp = (email: string, code: string) =>
     body: JSON.stringify({ email, code }),
   });
 
-export const startGoogleLogin = async (organizationId: string, inviteToken?: string) => {
-  const query = new URLSearchParams({ organizationId });
+export const startGoogleLogin = async (organizationId?: string | null, inviteToken?: string) => {
+  const query = new URLSearchParams();
+  if (organizationId) {
+    query.set("organizationId", organizationId);
+  } else {
+    query.set("audience", "instance");
+  }
   if (inviteToken) {
     query.set("inviteToken", inviteToken);
   }
