@@ -14,6 +14,10 @@ export type OrgAdminGoogleProfile = {
   picture?: string | null;
 };
 
+export type OrgAdminLoginOptions = {
+  source?: "superadmin" | "web";
+};
+
 const staffInclude = {
   memberships: {
     where: activeEmploymentFilter(),
@@ -59,14 +63,26 @@ const findInstanceAdmin = async (
 ) => {
   const bySub = await tx.user.findFirst({
     where: { googleSub: profile.sub },
-    include: { instanceStaff: true, memberships: true },
+    include: {
+      instanceStaff: true,
+      memberships: {
+        where: activeEmploymentFilter(),
+        include: { organization: true },
+      },
+    },
   });
   if (bySub) {
     return bySub;
   }
   return await tx.user.findUnique({
     where: { email: profile.email },
-    include: { instanceStaff: true, memberships: true },
+    include: {
+      instanceStaff: true,
+      memberships: {
+        where: activeEmploymentFilter(),
+        include: { organization: true },
+      },
+    },
   });
 };
 
@@ -82,7 +98,11 @@ const lockInstanceRow = async (tx: Prisma.TransactionClient) => {
  * Later sign-ins must already be an instance admin (google_sub or email);
  * UAM-assigned panels/roles are preserved — login does not elevate privileges.
  */
-export const completeOrgAdminGoogleLogin = async (profile: OrgAdminGoogleProfile) => {
+export const completeOrgAdminGoogleLogin = async (
+  profile: OrgAdminGoogleProfile,
+  options: OrgAdminLoginOptions = {},
+) => {
+  const source = options.source ?? "superadmin";
   const claimed = await prisma.$transaction(async (tx) => {
     await lockInstanceRow(tx);
     const adminExists = await orgAdminExists(tx);
@@ -129,17 +149,38 @@ export const completeOrgAdminGoogleLogin = async (profile: OrgAdminGoogleProfile
       return { ok: true as const, userId: created.id };
     }
 
-    const hasOrgMembership = Array.isArray(account?.memberships) && account.memberships.length > 0;
-    if (
-      !account ||
-      (!account.isPlatformSuperadmin && !account.instanceStaff && !hasOrgMembership)
-    ) {
+    if (!account) {
       return {
         ok: false as const,
         status: 403 as const,
         message:
-          "This Google account isn't recognized for this organization. Please ask your administrator for an invite, or try with Email OTP.",
+          source === "web"
+            ? "This Google account isn't recognized for this organization. Please ask your administrator for an invite, or try with Email OTP."
+            : "This Google account isn't a recognized admin for this organization.",
       };
+    }
+
+    const isAdminOrStaff = Boolean(account.isPlatformSuperadmin || account.instanceStaff);
+    const hasActiveOrgMembership =
+      Array.isArray(account.memberships) && account.memberships.length > 0;
+
+    if (source === "superadmin") {
+      if (!isAdminOrStaff) {
+        return {
+          ok: false as const,
+          status: 403 as const,
+          message: "This Google account isn't a recognized admin for this organization.",
+        };
+      }
+    } else {
+      if (!isAdminOrStaff && !hasActiveOrgMembership) {
+        return {
+          ok: false as const,
+          status: 403 as const,
+          message:
+            "This Google account isn't recognized for this organization. Please ask your administrator for an invite, or try with Email OTP.",
+        };
+      }
     }
 
     await tx.user.update({

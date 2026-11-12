@@ -49,7 +49,7 @@ type MeResponse = {
 
 /** Move a legacy platform-only session out of entity keys so both apps can stay signed in. */
 const reclaimPlatformSessionFromOrgKeys = () => {
-  if (typeof localStorage === "undefined") {
+  if (typeof localStorage === "undefined" || typeof localStorage.getItem !== "function") {
     return;
   }
   const token = localStorage.getItem("hrms_token");
