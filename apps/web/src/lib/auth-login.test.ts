@@ -1,6 +1,7 @@
 import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { startGoogleLogin } from "./auth.js";
+import { api, ApiError } from "./api.js";
 
 describe("auth login logic & parameters", () => {
   const originalFetch = globalThis.fetch;
@@ -73,5 +74,37 @@ describe("auth login logic & parameters", () => {
     assert.equal(EMAIL_RE.test("invalid-email"), false);
     assert.equal(EMAIL_RE.test("@domain.com"), false);
     assert.equal(EMAIL_RE.test("user@"), false);
+  });
+
+  it("preserves response data in ApiError on 429 otp_cooldown", async () => {
+    const resendAt = "2026-11-12T10:00:00.000Z";
+    globalThis.fetch = (async () => {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          code: "otp_cooldown",
+          message: "Wait a moment before requesting another code.",
+          data: { resendAt },
+        }),
+        { status: 429, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    await assert.rejects(
+      async () => {
+        await api("/api/auth/otp/request", {
+          method: "POST",
+          body: JSON.stringify({ email: "test@example.com" }),
+        });
+      },
+      (err: unknown) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 429);
+        assert.equal(err.code, "otp_cooldown");
+        assert.equal(err.message, "Wait a moment before requesting another code.");
+        assert.deepEqual(err.data, { resendAt });
+        return true;
+      },
+    );
   });
 });

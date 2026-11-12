@@ -38,6 +38,7 @@ export class ApiError extends Error {
     jobRoles: number;
     total: number;
   };
+  data?: unknown;
 
   constructor(
     message: string,
@@ -50,6 +51,7 @@ export class ApiError extends Error {
       jobRoles: number;
       total: number;
     },
+    data?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -58,6 +60,7 @@ export class ApiError extends Error {
     this.field = field;
     this.fields = fields;
     this.dependencies = dependencies;
+    this.data = data;
   }
 }
 
@@ -142,6 +145,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
             total: Number(errorBody.dependencies.total ?? 0),
           }
         : undefined,
+      (errorBody as { data?: unknown }).data,
     );
   }
 
