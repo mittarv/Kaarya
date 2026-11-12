@@ -3,7 +3,14 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
 import { isPlaceholderOrganizationName } from "../../lib/organization-name";
-import { IconBuilding, IconChevronDown, IconChevronRight, IconCircle, IconSearch, IconUsers } from "./icons";
+import {
+  IconBuilding,
+  IconChevronDown,
+  IconChevronRight,
+  IconCircle,
+  IconSearch,
+  IconUsers,
+} from "./icons";
 import { usePlatform } from "./PlatformContext";
 import { buildEntitiesList } from "../../lib/overview-entity-analytics";
 

@@ -89,8 +89,20 @@ describe("overview entity analytics and statuses", () => {
 
   it("correctly formats pluralization for headcount", () => {
     const orgs = [
-      { id: "1", name: "Single Employee Org", status: "ACTIVE", holidayCalendars: [{}], memberships: [{}] },
-      { id: "2", name: "Multi Employee Org", status: "ACTIVE", holidayCalendars: [{}], memberships: [{}] },
+      {
+        id: "1",
+        name: "Single Employee Org",
+        status: "ACTIVE",
+        holidayCalendars: [{}],
+        memberships: [{}],
+      },
+      {
+        id: "2",
+        name: "Multi Employee Org",
+        status: "ACTIVE",
+        holidayCalendars: [{}],
+        memberships: [{}],
+      },
     ];
     const activity = [
       { id: "1", employees: 1 },
