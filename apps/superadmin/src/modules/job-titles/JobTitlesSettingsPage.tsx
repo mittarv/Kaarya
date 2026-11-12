@@ -34,7 +34,6 @@ type DepartmentOption = {
 
 type SortField = "name" | "departmentName" | "status" | "createdAt";
 type SortDirection = "asc" | "desc";
-type StatusFilter = "all" | "active" | "inactive";
 
 type ToastState = {
   type: "success" | "error";
@@ -77,7 +76,6 @@ export default function JobTitlesSettingsPage({
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
   const [currentPage, setCurrentPage] = useState(1);
@@ -181,10 +179,6 @@ export default function JobTitlesSettingsPage({
       );
     }
 
-    if (statusFilter !== "all") {
-      result = result.filter((r) => r.status.toLowerCase() === statusFilter);
-    }
-
     return [...result].toSorted((a, b) => {
       let comparison = 0;
       if (sortField === "name") {
@@ -200,7 +194,7 @@ export default function JobTitlesSettingsPage({
       }
       return sortDir === "asc" ? comparison : -comparison;
     });
-  }, [rows, search, statusFilter, sortField, sortDir]);
+  }, [rows, search, sortField, sortDir]);
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
@@ -474,7 +468,7 @@ export default function JobTitlesSettingsPage({
         </div>
       ) : null}
 
-      {/* Toolbar: Search, Status Filter & Add Action (Node 2429:8540 / 2429:10953) */}
+      {/* Toolbar: Search & Add Action */}
       <div className="org-structure-toolbar">
         <div className="org-structure-search">
           <IconSearch width={16} height={16} className="org-structure-search-icon" />
@@ -503,23 +497,6 @@ export default function JobTitlesSettingsPage({
               <IconX width={14} height={14} />
             </button>
           ) : null}
-        </div>
-
-        {/* Status Filter */}
-        <div className="org-structure-filter-wrap">
-          <select
-            className="org-structure-status-select"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as StatusFilter);
-              setCurrentPage(1);
-            }}
-            aria-label="Filter by status"
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
         </div>
 
         <button type="button" className="org-structure-add-btn" onClick={openAddModal}>
@@ -560,7 +537,6 @@ export default function JobTitlesSettingsPage({
                 className="figma-btn figma-btn-outline"
                 onClick={() => {
                   setSearch("");
-                  setStatusFilter("all");
                   setCurrentPage(1);
                 }}
               >
