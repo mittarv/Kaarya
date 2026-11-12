@@ -2,6 +2,7 @@ import { useState } from "react";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
 import JobTitlesSettingsPage from "../job-titles/JobTitlesSettingsPage";
+import LevelsSettingsPage from "../levels/LevelsSettingsPage";
 import StructureCatalog from "./StructureCatalog";
 
 const TABS = [
@@ -40,19 +41,7 @@ export default function EntityStructurePage() {
       </div>
       {tab === "departments" ? <DepartmentsSettingsPage embedded /> : null}
       {tab === "titles" ? <JobTitlesSettingsPage embedded /> : null}
-      {tab === "levels" ? (
-        <StructureCatalog
-          embedded
-          title="Levels"
-          singular="Level"
-          description="Define levels once. They are copied onto every entity, including entities you onboard later."
-          path="/api/platform/structure/levels"
-          searchPlaceholder="Search levels"
-          emptyHint="Add a level with a name, code, and rank. It is created on every entity."
-          fields={["code", "sortOrder", "status", "description"]}
-          codeRequired
-        />
-      ) : null}
+      {tab === "levels" ? <LevelsSettingsPage embedded /> : null}
       {tab === "employeeTypes" ? (
         <StructureCatalog
           embedded
