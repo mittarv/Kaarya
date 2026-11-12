@@ -10,6 +10,7 @@ export type RelayProfile = {
   name: string | null;
   hd: string | null;
   jti: string;
+  source: "superadmin" | "web";
 };
 
 export { splitDisplayName };
@@ -78,6 +79,10 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
     throw new Error("Relay token has already been used.");
   }
 
+  const webAudience = webAuthAudience();
+  const audList = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  const source: "web" | "superadmin" = audList.includes(webAudience) ? "web" : "superadmin";
+
   return {
     sub,
     email: email.toLowerCase().trim(),
@@ -85,5 +90,6 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
     name: readString(payload, "name"),
     hd: readString(payload, "hd"),
     jti,
+    source,
   };
 };

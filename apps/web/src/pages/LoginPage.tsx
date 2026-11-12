@@ -134,6 +134,9 @@ export default function LoginPage() {
   // When Google SSO is available for multiple entities, pick the employer first.
   const needsEntityPick =
     Boolean(methods?.google) && googleOrganizations.length > 1 && !selectedOrganizationId;
+  const selectedOrganization =
+    organizations.find((row) => row.id === selectedOrganizationId) ??
+    (organizations.length === 1 ? organizations[0] : null);
 
   const sendOtp = useCallback(async (address: string) => {
     setSendingOtp(true);
@@ -189,7 +192,7 @@ export default function LoginPage() {
       }
       setMethods(result.data);
       const orgs = organizationsFromMethods(result.data);
-      if (orgs[0]) {
+      if (orgs.length === 1 && orgs[0]) {
         setSelectedOrganizationId(orgs[0].id);
       }
       await sendOtp(trimmed);
@@ -301,7 +304,8 @@ export default function LoginPage() {
           return;
         }
 
-        const nextId = selectedOrganizationId ?? googleOrgs[0]?.id;
+        const nextId =
+          selectedOrganizationId ?? (googleOrgs.length === 1 ? googleOrgs[0]?.id : null);
         if (!nextId) {
           setShowGoogleUnconfiguredDialog(true);
           return;
@@ -338,7 +342,7 @@ export default function LoginPage() {
         if (/not (configured|enabled)/i.test(message)) {
           setShowGoogleUnconfiguredDialog(true);
         } else {
-          setShowGoogleUnconfiguredDialog(true);
+          reportError(message || "Google sign-in could not start.");
         }
         return;
       }
@@ -348,9 +352,14 @@ export default function LoginPage() {
     try {
       const url = await startGoogleLogin(null, undefined, "web");
       window.location.href = url;
-    } catch {
+    } catch (err) {
       setGoogleBusy(false);
-      setShowGoogleUnconfiguredDialog(true);
+      const message = err instanceof Error ? err.message : "";
+      if (/not (configured|enabled)/i.test(message)) {
+        setShowGoogleUnconfiguredDialog(true);
+      } else {
+        reportError(message || "Google sign-in could not start.");
+      }
     }
   };
 
@@ -428,6 +437,26 @@ export default function LoginPage() {
               <h2 className="auth-card-title">Sign in to Kaarya</h2>
               <p className="auth-card-subtitle">Access your HRMS account</p>
             </div>
+
+            {selectedOrganization && googleOrganizations.length > 1 ? (
+              <p className="auth-org-note">
+                Signing in to <strong>{selectedOrganization.name}</strong>
+                {" · "}
+                <button
+                  type="button"
+                  className="auth-screen-link"
+                  onClick={() => {
+                    setSelectedOrganizationId(null);
+                    setOtpMeta(null);
+                    setCode("");
+                    setAuthError("");
+                  }}
+                  disabled={isAnyBusy}
+                >
+                  Change entity
+                </button>
+              </p>
+            ) : null}
 
             {authError ? (
               <span
