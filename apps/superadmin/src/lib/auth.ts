@@ -27,9 +27,15 @@ type MeResponse = {
   data: User;
 };
 
+const notifyAuthChange = () => {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event("hrms-auth-change"));
+};
+
 export const saveSession = (token: string, user: User) => {
   setToken(token);
   setStoredUserRaw(JSON.stringify({ ...user, memberships: user.memberships ?? [] }));
+  notifyAuthChange();
 };
 
 export const readUser = (): User | null => {
@@ -45,6 +51,7 @@ export const readUser = (): User | null => {
 export const logout = () => {
   clearToken();
   clearStoredUser();
+  notifyAuthChange();
 };
 
 export const completeRelayAuth = (token: string) =>
@@ -136,6 +143,7 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
     ),
   };
   setStoredUserRaw(JSON.stringify(next));
+  notifyAuthChange();
 };
 
 export const refreshSession = async () => {
