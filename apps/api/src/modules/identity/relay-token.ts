@@ -20,6 +20,16 @@ export const orgAdminAuthCompleteUrl = () => `${trimSlash(env.SUPERADMIN_APP_URL
 
 export const orgAdminAuthAudience = () => new URL(env.SUPERADMIN_APP_URL).host;
 
+export const webAuthCompleteUrl = () => `${trimSlash(env.WEB_APP_URL)}/login/google/callback`;
+
+export const webAuthAudience = () => new URL(env.WEB_APP_URL).host;
+
+export const allowedRelayAudiences = () => {
+  const superAudience = orgAdminAuthAudience();
+  const webAudience = webAuthAudience();
+  return superAudience === webAudience ? superAudience : [superAudience, webAudience];
+};
+
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
 
 const relayJwks = () => {
@@ -49,7 +59,7 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
 
   const { payload } = await jwtVerify(token, relayJwks(), {
     issuer: env.googleAuthRelay.issuer,
-    audience: orgAdminAuthAudience(),
+    audience: allowedRelayAudiences(),
     algorithms: ["EdDSA"],
   });
 

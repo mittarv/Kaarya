@@ -59,14 +59,14 @@ const findInstanceAdmin = async (
 ) => {
   const bySub = await tx.user.findFirst({
     where: { googleSub: profile.sub },
-    include: { instanceStaff: true },
+    include: { instanceStaff: true, memberships: true },
   });
   if (bySub) {
     return bySub;
   }
   return await tx.user.findUnique({
     where: { email: profile.email },
-    include: { instanceStaff: true },
+    include: { instanceStaff: true, memberships: true },
   });
 };
 
@@ -129,11 +129,13 @@ export const completeOrgAdminGoogleLogin = async (profile: OrgAdminGoogleProfile
       return { ok: true as const, userId: created.id };
     }
 
-    if (!account || (!account.isPlatformSuperadmin && !account.instanceStaff)) {
+    const hasOrgMembership = Array.isArray(account?.memberships) && account.memberships.length > 0;
+    if (!account || (!account.isPlatformSuperadmin && !account.instanceStaff && !hasOrgMembership)) {
       return {
         ok: false as const,
         status: 403 as const,
-        message: "This Google account isn't a recognized admin for this organization.",
+        message:
+          "This Google account isn't recognized for this organization. Please ask your administrator for an invite, or try with Email OTP.",
       };
     }
 
