@@ -1,13 +1,16 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   IconAuthentication,
-  IconBranding,
+  IconBriefcaseAlert,
+  IconBuilding,
   IconCalendars,
   IconDepartments,
   IconEmail,
-  IconOrganizations,
-  IconOverview,
+  IconEntitiesBuilding,
+  IconGauge,
+  IconGitFork,
   IconPolicies,
+  IconShieldCheck,
   IconUam,
 } from "./icons";
 
@@ -36,7 +39,7 @@ export const adminNav: AdminNavItem[] = [
     path: "overview",
     label: "Overview",
     description: "Your organization at a glance.",
-    Icon: IconOverview,
+    Icon: IconGauge,
   },
   {
     id: "organizations",
@@ -44,14 +47,14 @@ export const adminNav: AdminNavItem[] = [
     label: "Entities",
     description:
       "Each entity is a legal company with its own payroll, calendars and administrators.",
-    Icon: IconOrganizations,
+    Icon: IconEntitiesBuilding,
   },
   {
     id: "branding",
     path: "branding",
     label: "Brand & appearance",
     description: "Name and colors shown in Organization admin and every entity workspace.",
-    Icon: IconBranding,
+    Icon: IconGitFork,
   },
   {
     id: "departments",
@@ -86,8 +89,8 @@ export const adminNav: AdminNavItem[] = [
   {
     id: "email",
     path: "email",
-    label: "Emails & notifications",
-    description: "Set up the email server and choose which messages are sent.",
+    label: "Email",
+    description: "Set up the email server and outgoing message delivery.",
     Icon: IconEmail,
   },
   {
@@ -99,10 +102,20 @@ export const adminNav: AdminNavItem[] = [
   },
 ];
 
-export const adminNavGroups: Array<{ label: string; ids: AdminSectionId[] }> = [
-  { label: "Organization", ids: ["overview", "organizations", "branding"] },
-  { label: "Workforce setup", ids: ["departments", "calendars", "policies"] },
-  { label: "Security and access", ids: ["authentication", "email", "uam"] },
+export type AdminNavGroup = {
+  label: string;
+  ids: AdminSectionId[];
+  Icon: ComponentType<SVGProps<SVGSVGElement>>;
+};
+
+export const adminNavGroups: AdminNavGroup[] = [
+  { label: "Organization", ids: ["overview", "organizations", "branding"], Icon: IconBuilding },
+  {
+    label: "Workforce Setup",
+    ids: ["departments", "calendars", "policies"],
+    Icon: IconBriefcaseAlert,
+  },
+  { label: "Security & Access", ids: ["authentication", "email", "uam"], Icon: IconShieldCheck },
 ];
 
 export const adminNavById = Object.fromEntries(adminNav.map((item) => [item.id, item])) as Record<
