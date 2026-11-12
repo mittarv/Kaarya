@@ -1,5 +1,12 @@
 import { Router, type NextFunction, type Response } from "express";
-import { catalogNameKey, syncAllStructureReplicas } from "../../lib/instance-structure.js";
+import {
+  catalogNameKey,
+  syncCostCenterReplicas,
+  syncEmployeeTypeReplicas,
+  syncJobTitleReplicas,
+  syncLevelReplicas,
+  syncRevenueCenterReplicas,
+} from "../../lib/instance-structure.js";
 import { jobRoleParentKey, normalizeNameKey } from "../../lib/names.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
@@ -69,19 +76,22 @@ router.post(
       return;
     }
     try {
-      const row = await prisma.$transaction(async (tx) => {
-        const created = await tx.instanceJobTitle.create({
-          data: {
-            name,
-            nameKey: catalogNameKey(name),
-            description: text(req.body?.description) || null,
-            status: statusOf(req.body?.status),
-            instanceDepartmentId,
-          },
-        });
-        await syncAllStructureReplicas(tx);
-        return created;
-      });
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const created = await tx.instanceJobTitle.create({
+            data: {
+              name,
+              nameKey: catalogNameKey(name),
+              description: text(req.body?.description) || null,
+              status: statusOf(req.body?.status),
+              instanceDepartmentId,
+            },
+          });
+          await syncJobTitleReplicas(tx, created.id, req.user?.id);
+          return created;
+        },
+        { timeout: 30000 },
+      );
       res
         .status(201)
         .json({ success: true, message: "Job title added to every entity.", data: row });
@@ -184,20 +194,23 @@ router.patch(
       return;
     }
     try {
-      const row = await prisma.$transaction(async (tx) => {
-        const updated = await tx.instanceJobTitle.update({
-          where: { id: existing.id },
-          data: {
-            name,
-            nameKey: catalogNameKey(name),
-            description: text(req.body?.description) || null,
-            status: statusOf(req.body?.status),
-            instanceDepartmentId,
-          },
-        });
-        await syncAllStructureReplicas(tx);
-        return updated;
-      });
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const updated = await tx.instanceJobTitle.update({
+            where: { id: existing.id },
+            data: {
+              name,
+              nameKey: catalogNameKey(name),
+              description: text(req.body?.description) || null,
+              status: statusOf(req.body?.status),
+              instanceDepartmentId,
+            },
+          });
+          await syncJobTitleReplicas(tx, updated.id, req.user?.id);
+          return updated;
+        },
+        { timeout: 30000 },
+      );
       res.json({ success: true, data: row });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
@@ -261,21 +274,24 @@ router.post(
       return;
     }
     try {
-      const row = await prisma.$transaction(async (tx) => {
-        const created = await tx.instanceLevel.create({
-          data: {
-            name,
-            nameKey: normalizeNameKey(name),
-            code,
-            codeKey: normalizeNameKey(code),
-            sortOrder: Number(req.body?.sortOrder) || 0,
-            description: text(req.body?.description) || null,
-            status: statusOf(req.body?.status),
-          },
-        });
-        await syncAllStructureReplicas(tx);
-        return created;
-      });
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const created = await tx.instanceLevel.create({
+            data: {
+              name,
+              nameKey: normalizeNameKey(name),
+              code,
+              codeKey: normalizeNameKey(code),
+              sortOrder: Number(req.body?.sortOrder) || 0,
+              description: text(req.body?.description) || null,
+              status: statusOf(req.body?.status),
+            },
+          });
+          await syncLevelReplicas(tx, created.id);
+          return created;
+        },
+        { timeout: 30000 },
+      );
       res.status(201).json({ success: true, message: "Level added to every entity.", data: row });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -308,25 +324,28 @@ router.patch(
         ? existing.sortOrder
         : Number(req.body.sortOrder) || 0;
     try {
-      const row = await prisma.$transaction(async (tx) => {
-        const updated = await tx.instanceLevel.update({
-          where: { id },
-          data: {
-            name,
-            nameKey: normalizeNameKey(name),
-            code,
-            codeKey: normalizeNameKey(code),
-            sortOrder,
-            description:
-              req.body?.description === undefined
-                ? existing.description
-                : text(req.body.description) || null,
-            status: req.body?.status === undefined ? existing.status : statusOf(req.body.status),
-          },
-        });
-        await syncAllStructureReplicas(tx);
-        return updated;
-      });
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const updated = await tx.instanceLevel.update({
+            where: { id },
+            data: {
+              name,
+              nameKey: normalizeNameKey(name),
+              code,
+              codeKey: normalizeNameKey(code),
+              sortOrder,
+              description:
+                req.body?.description === undefined
+                  ? existing.description
+                  : text(req.body.description) || null,
+              status: req.body?.status === undefined ? existing.status : statusOf(req.body.status),
+            },
+          });
+          await syncLevelReplicas(tx, updated.id);
+          return updated;
+        },
+        { timeout: 30000 },
+      );
       res.json({ success: true, message: "Level updated on every entity.", data: row });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -380,19 +399,22 @@ router.post(
       return;
     }
     try {
-      const row = await prisma.$transaction(async (tx) => {
-        const created = await tx.instanceEmployeeType.create({
-          data: {
-            name,
-            nameKey: normalizeNameKey(name),
-            code: text(req.body?.code) || null,
-            description: text(req.body?.description) || null,
-            isDefault: req.body?.isDefault === true,
-          },
-        });
-        await syncAllStructureReplicas(tx);
-        return created;
-      });
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const created = await tx.instanceEmployeeType.create({
+            data: {
+              name,
+              nameKey: normalizeNameKey(name),
+              code: text(req.body?.code) || null,
+              description: text(req.body?.description) || null,
+              isDefault: req.body?.isDefault === true,
+            },
+          });
+          await syncEmployeeTypeReplicas(tx, created.id);
+          return created;
+        },
+        { timeout: 30000 },
+      );
       res
         .status(201)
         .json({ success: true, message: "Employee type added to every entity.", data: row });
@@ -422,22 +444,25 @@ router.patch(
       return;
     }
     try {
-      const row = await prisma.$transaction(async (tx) => {
-        const updated = await tx.instanceEmployeeType.update({
-          where: { id },
-          data: {
-            name,
-            nameKey: normalizeNameKey(name),
-            code: req.body?.code === undefined ? existing.code : text(req.body.code) || null,
-            description:
-              req.body?.description === undefined
-                ? existing.description
-                : text(req.body.description) || null,
-          },
-        });
-        await syncAllStructureReplicas(tx);
-        return updated;
-      });
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const updated = await tx.instanceEmployeeType.update({
+            where: { id },
+            data: {
+              name,
+              nameKey: normalizeNameKey(name),
+              code: req.body?.code === undefined ? existing.code : text(req.body.code) || null,
+              description:
+                req.body?.description === undefined
+                  ? existing.description
+                  : text(req.body.description) || null,
+            },
+          });
+          await syncEmployeeTypeReplicas(tx, updated.id);
+          return updated;
+        },
+        { timeout: 30000 },
+      );
       res.json({ success: true, message: "Employee type updated on every entity.", data: row });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -501,21 +526,28 @@ const centerRoutes = (kind: "cost" | "revenue") => {
         return;
       }
       try {
-        const row = await prisma.$transaction(async (tx) => {
-          const data = {
-            name,
-            nameKey: normalizeNameKey(name),
-            code,
-            codeKey: normalizeNameKey(code),
-            status: statusOf(req.body?.status),
-          };
-          const created =
-            kind === "cost"
-              ? await tx.instanceCostCenter.create({ data })
-              : await tx.instanceRevenueCenter.create({ data });
-          await syncAllStructureReplicas(tx);
-          return created;
-        });
+        const row = await prisma.$transaction(
+          async (tx) => {
+            const data = {
+              name,
+              nameKey: normalizeNameKey(name),
+              code,
+              codeKey: normalizeNameKey(code),
+              status: statusOf(req.body?.status),
+            };
+            const created =
+              kind === "cost"
+                ? await tx.instanceCostCenter.create({ data })
+                : await tx.instanceRevenueCenter.create({ data });
+            if (kind === "cost") {
+              await syncCostCenterReplicas(tx, created.id);
+            } else {
+              await syncRevenueCenterReplicas(tx, created.id);
+            }
+            return created;
+          },
+          { timeout: 30000 },
+        );
         res
           .status(201)
           .json({ success: true, message: `${label} added to every entity.`, data: row });
@@ -549,21 +581,28 @@ const centerRoutes = (kind: "cost" | "revenue") => {
         return;
       }
       try {
-        const row = await prisma.$transaction(async (tx) => {
-          const data = {
-            name,
-            nameKey: normalizeNameKey(name),
-            code,
-            codeKey: normalizeNameKey(code),
-            status: req.body?.status === undefined ? existing.status : statusOf(req.body.status),
-          };
-          const updated =
-            kind === "cost"
-              ? await tx.instanceCostCenter.update({ where: { id }, data })
-              : await tx.instanceRevenueCenter.update({ where: { id }, data });
-          await syncAllStructureReplicas(tx);
-          return updated;
-        });
+        const row = await prisma.$transaction(
+          async (tx) => {
+            const data = {
+              name,
+              nameKey: normalizeNameKey(name),
+              code,
+              codeKey: normalizeNameKey(code),
+              status: req.body?.status === undefined ? existing.status : statusOf(req.body.status),
+            };
+            const updated =
+              kind === "cost"
+                ? await tx.instanceCostCenter.update({ where: { id }, data })
+                : await tx.instanceRevenueCenter.update({ where: { id }, data });
+            if (kind === "cost") {
+              await syncCostCenterReplicas(tx, updated.id);
+            } else {
+              await syncRevenueCenterReplicas(tx, updated.id);
+            }
+            return updated;
+          },
+          { timeout: 30000 },
+        );
         res.json({ success: true, message: `${label} updated on every entity.`, data: row });
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
