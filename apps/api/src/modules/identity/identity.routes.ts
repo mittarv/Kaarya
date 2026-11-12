@@ -571,8 +571,9 @@ identityRouter.post("/otp/verify", otpVerifyLimiter, async (req, res) => {
 });
 
 identityRouter.get("/google/start", async (req, res) => {
+  const source = req.query.source === "superadmin" ? "superadmin" : "web";
   if (req.query.audience === "instance") {
-    const started = await instanceGoogleStartUrl();
+    const started = await instanceGoogleStartUrl({ source });
     if (!started.ok) {
       res.status(started.status).json({
         success: false,
@@ -794,6 +795,7 @@ identityRouter.post("/google/instance/start", async (req, res) => {
     .object({
       organizationName: z.string().optional(),
       fallbackRelay: z.boolean().optional(),
+      source: z.enum(["superadmin", "web"]).optional(),
     })
     .safeParse(req.body ?? {});
   if (!parsed.success) {
@@ -804,6 +806,7 @@ identityRouter.post("/google/instance/start", async (req, res) => {
   const started = await instanceGoogleStartUrl({
     organizationName: parsed.data.organizationName,
     fallbackRelay: parsed.data.fallbackRelay,
+    source: parsed.data.source ?? "superadmin",
   });
   if (!started.ok) {
     if (started.message) {
