@@ -175,15 +175,10 @@ export default function InstanceAdminShell({ children }: Props) {
         {/* Top Navbar matching Figma exact reference (media_1794210933855_88e7e986.png) */}
         <header className="figma-exact-navbar">
           <div className="figma-navbar-right">
-            {/* Bell Icon with '7' Notification Badge */}
+            {/* Bell Icon */}
             <div className="figma-navbar-bell-wrap" title="Notifications">
-              <button
-                type="button"
-                className="figma-navbar-bell-btn"
-                aria-label="7 unread notifications"
-              >
+              <button type="button" className="figma-navbar-bell-btn" aria-label="Notifications">
                 <IconBell width={20} height={20} className="figma-bell-icon" />
-                <span className="figma-navbar-bell-badge">7</span>
               </button>
             </div>
 
@@ -210,7 +205,7 @@ export default function InstanceAdminShell({ children }: Props) {
                 <div className="figma-user-dropdown">
                   <div className="figma-user-dropdown-meta">
                     <strong>{userLabel}</strong>
-                    <small>{user?.email || "admin@kaarya.com"}</small>
+                    <small>{user?.email || ""}</small>
                   </div>
                   <hr />
                   <button

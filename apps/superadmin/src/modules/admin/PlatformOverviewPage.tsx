@@ -3,16 +3,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
 import { isPlaceholderOrganizationName } from "../../lib/organization-name";
-import {
-  IconBuilding,
-  IconChevronDown,
-  IconChevronRight,
-  IconCircle,
-  IconSearch,
-  IconUsers,
-} from "./icons";
+import { IconBuilding, IconChevronDown, IconChevronRight, IconCircle, IconSearch, IconUsers } from "./icons";
 import { usePlatform } from "./PlatformContext";
-import { orgStatusLabel } from "./utils";
+import { buildEntitiesList } from "../../lib/overview-entity-analytics";
 
 type OverviewRange = "7d" | "30d" | "year";
 
@@ -201,7 +194,7 @@ export default function PlatformOverviewPage() {
       href: string;
     }> = [];
 
-    // 1. Holiday calendar
+    // 1. Holiday calendar - only if an entity actually lacks one
     const orgMissingCalendar = orgs.find(
       (o) => !o.holidayCalendars || o.holidayCalendars.length === 0,
     );
@@ -215,25 +208,21 @@ export default function PlatformOverviewPage() {
       });
     }
 
-    // 2. Email domain
-    list.push({
-      id: "email-unverified",
-      title: "Email domain not verified",
-      description: "Sender email may be marked as spam or fail to deliver.",
-      buttonLabel: "Verify Domain",
-      href: "/platform/email",
-    });
+    // 2. Email server - only if SMTP is not configured
+    const isSmtpConfigured =
+      overview?.smtpConfigured ?? Boolean(smtp.host && (smtp.passwordSet || smtp.password));
+    if (!isSmtpConfigured) {
+      list.push({
+        id: "email-unconfigured",
+        title: "Email server not configured",
+        description:
+          "Set up SMTP server so invitations, sign-in codes and notifications can be sent.",
+        buttonLabel: "Configure Email",
+        href: "/platform/email",
+      });
+    }
 
-    // 3. Policies
-    list.push({
-      id: "policies-draft",
-      title: "Policies still in draft",
-      description: "Two policies must be published before employees can view them.",
-      buttonLabel: "Publish Policies",
-      href: "/platform/policies",
-    });
-
-    // Backfill with any other server alerts if available
+    // 3. Backfill with any other real server alerts if available
     if (overview?.alerts) {
       for (const a of overview.alerts) {
         if (!list.some((existing) => existing.id === a.id)) {
@@ -249,44 +238,11 @@ export default function PlatformOverviewPage() {
     }
 
     return list;
-  }, [orgs, overview?.alerts]);
+  }, [orgs, overview?.alerts, overview?.smtpConfigured, smtp]);
 
   // Entity Analytics items
   const entitiesList = useMemo(() => {
-    return orgs.map((org) => {
-      const hasCal = (org.holidayCalendars?.length ?? 0) > 0;
-      const hasAdmin = (org.memberships?.length ?? 0) > 0;
-      let status: "Ready" | "In progress" | "Needs review" = "Ready";
-      let subtext = "Setup complete";
-
-      if (org.status === "SUSPENDED") {
-        status = "Needs review";
-        subtext = "Suspended";
-      } else if (org.status === "INACTIVE") {
-        status = "Needs review";
-        subtext = "Inactive";
-      } else if (org.status !== "ACTIVE") {
-        status = "In progress";
-        subtext = orgStatusLabel(org.status) || "Pending";
-      } else if (!hasCal) {
-        status = "Needs review";
-        subtext = "Holiday calendar needed";
-      } else if (!hasAdmin) {
-        status = "Needs review";
-        subtext = "Administrator invite needed";
-      }
-
-      const empCount = overview?.activity.entities.find((e) => e.id === org.id)?.employees ?? 0;
-      const empLabel = `${empCount} ${empCount === 1 ? "employee" : "employees"}`;
-
-      return {
-        id: org.id,
-        name: org.name,
-        employees: empCount,
-        subtext: `${empLabel} · ${subtext}`,
-        status,
-      };
-    });
+    return buildEntitiesList(orgs, overview?.activity.entities);
   }, [orgs, overview?.activity.entities]);
 
   const filteredEntities = useMemo(() => {
@@ -359,20 +315,37 @@ export default function PlatformOverviewPage() {
           <div className="figma-card figma-attention-card">
             <div className="figma-card-header">
               <h2>Needs your attention</h2>
-              <p>Four actions are blocking complete organization readiness.</p>
+              <p>
+                {attentionItems.length > 0
+                  ? `${attentionItems.length} action${attentionItems.length === 1 ? "" : "s"} require organization attention.`
+                  : "All systems operational. No actions require attention."}
+              </p>
             </div>
             <div className="figma-attention-list">
-              {attentionItems.map((item) => (
-                <div key={item.id} className="figma-attention-item">
-                  <div className="figma-attention-content">
-                    <strong className="figma-attention-title">{item.title}</strong>
-                    <span className="figma-attention-desc">{item.description}</span>
+              {attentionItems.length > 0 ? (
+                attentionItems.map((item) => (
+                  <div key={item.id} className="figma-attention-item">
+                    <div className="figma-attention-content">
+                      <strong className="figma-attention-title">{item.title}</strong>
+                      <span className="figma-attention-desc">{item.description}</span>
+                    </div>
+                    <Link to={item.href} className="figma-btn-outline">
+                      {item.buttonLabel}
+                    </Link>
                   </div>
-                  <Link to={item.href} className="figma-btn-outline">
-                    {item.buttonLabel}
-                  </Link>
+                ))
+              ) : (
+                <div
+                  style={{
+                    padding: "1.25rem",
+                    color: "#64748b",
+                    fontSize: "0.875rem",
+                    textAlign: "center",
+                  }}
+                >
+                  All systems operational. No actions require attention.
                 </div>
-              ))}
+              )}
             </div>
           </div>
 
