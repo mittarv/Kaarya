@@ -23,6 +23,7 @@ import {
   appendEvent,
   claimInclude,
   inlineFileDisposition,
+  loadPayrollCycleNames,
   validateDisbursementPaidAt,
 } from "./reimbursement-claim-helpers.js";
 import {
@@ -171,9 +172,14 @@ router.get("/", ...anyOpsRead, async (req: AuthedRequest, res) => {
     take: 300,
   });
 
+  const cycleNames = await loadPayrollCycleNames(
+    req.organizationId!,
+    rows.map((r) => r.payrollCycleId),
+  );
+
   res.json({
     success: true,
-    data: rows.map((row) => serializeReimbursementClaim(row)),
+    data: rows.map((row) => serializeReimbursementClaim(row, { cycleNames })),
   });
 });
 
@@ -241,7 +247,10 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
     if (refreshed) claim = refreshed;
   }
 
-  res.json({ success: true, data: serializeReimbursementClaim(claim) });
+  const cycleNames = claim.payrollCycleId
+    ? await loadPayrollCycleNames(req.organizationId!, [claim.payrollCycleId])
+    : undefined;
+  res.json({ success: true, data: serializeReimbursementClaim(claim, { cycleNames }) });
 });
 
 router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {

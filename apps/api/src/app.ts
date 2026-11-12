@@ -48,6 +48,7 @@ import mePayslipRouter from "./modules/payroll/me-payslip.routes.js";
 import meForm16Router from "./modules/payroll/me-form16.routes.js";
 import meRewardsRouter from "./modules/rewards/me-rewards.routes.js";
 import rewardsRouter from "./modules/rewards/rewards.routes.js";
+import { employeeRequestsRouter } from "./modules/employees/employee-requests.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
 import costCenterRouter from "./modules/centers/cost-center.routes.js";
 import revenueCenterRouter from "./modules/centers/revenue-center.routes.js";
@@ -102,6 +103,7 @@ export function createApp(): Express {
           normalized.includes("/employees/") ||
           normalized.includes("/comp-off/") ||
           normalized.includes("/reimbursement/") ||
+          normalized.includes("/employee-requests/") ||
           normalized.includes("/company-policies/") ||
           normalized.includes("/handbook-policies/")
         ) {
@@ -167,6 +169,7 @@ export function createApp(): Express {
   app.use("/api/org/me/form16", meForm16Router);
   app.use("/api/org/rewards", rewardsRouter);
   app.use("/api/org/me/rewards", meRewardsRouter);
+  app.use("/api/org/my-requests", employeeRequestsRouter);
   app.use("/api/org", workspaceRouter);
 
   app.use(notFoundHandler);
