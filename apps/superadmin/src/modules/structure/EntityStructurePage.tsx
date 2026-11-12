@@ -1,17 +1,16 @@
-import { useEffect, useState } from "react";
-import { api } from "../../lib/api";
+import { useState } from "react";
 import AdminPageHeader from "../admin/AdminPageHeader";
-import { usePlatform } from "../admin/PlatformContext";
 import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
+import JobTitlesSettingsPage from "../job-titles/JobTitlesSettingsPage";
 import StructureCatalog from "./StructureCatalog";
 
 const TABS = [
   { id: "departments", label: "Departments" },
-  { id: "titles", label: "Job titles" },
+  { id: "titles", label: "Job Titles" },
   { id: "levels", label: "Levels" },
-  { id: "employeeTypes", label: "Employee types" },
-  { id: "costCenters", label: "Cost centers" },
-  { id: "revenueCenters", label: "Revenue centers" },
+  { id: "employeeTypes", label: "Employee Types" },
+  { id: "costCenters", label: "Cost Centers" },
+  { id: "revenueCenters", label: "Revenue Centers" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -21,8 +20,11 @@ export default function EntityStructurePage() {
 
   return (
     <div className="entity-structure">
-      <AdminPageHeader title="Organization structure" />
-      <div className="entity-structure-tabs" role="tablist" aria-label="Organization structure">
+      <AdminPageHeader
+        title="Organization Structure"
+        description="Departments, Job Titles, Levels, employee types, and centers."
+      />
+      <div className="org-structure-tabs" role="tablist" aria-label="Organization Structure">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -37,7 +39,7 @@ export default function EntityStructurePage() {
         ))}
       </div>
       {tab === "departments" ? <DepartmentsSettingsPage embedded /> : null}
-      {tab === "titles" ? <JobTitleCatalog /> : null}
+      {tab === "titles" ? <JobTitlesSettingsPage embedded /> : null}
       {tab === "levels" ? (
         <StructureCatalog
           embedded
@@ -92,32 +94,5 @@ export default function EntityStructurePage() {
         />
       ) : null}
     </div>
-  );
-}
-
-function JobTitleCatalog() {
-  const { setError } = usePlatform();
-  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
-
-  useEffect(() => {
-    void api<{ success: true; data: Array<{ id: string; name: string }> }>(
-      "/api/platform/departments",
-    )
-      .then((body) => setDepartments(body.data))
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load departments."));
-  }, [setError]);
-
-  return (
-    <StructureCatalog
-      embedded
-      title="Job titles"
-      singular="Job title"
-      description="Job titles belong to a department and are copied onto every entity. Access for each title is still set in the entity."
-      path="/api/platform/structure/job-titles"
-      searchPlaceholder="Search job titles"
-      emptyHint="Add a job title for a department. It is created on every entity."
-      fields={["department", "status", "description"]}
-      departments={departments}
-    />
   );
 }
