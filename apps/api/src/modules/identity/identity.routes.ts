@@ -602,10 +602,11 @@ identityRouter.get("/google/start", async (req, res) => {
     return;
   }
 
-  const state = signGoogleState({ audience: "org", orgId: org.id, inviteToken });
+  const state = signGoogleState({ audience: "org", orgId: org.id, inviteToken, source });
+  const redirectUri = googleRedirectUri("org", source);
   res.json({
     success: true,
-    data: { url: googleAuthorizeUrl(googleCreds.clientId, state) },
+    data: { url: googleAuthorizeUrl(googleCreds.clientId, state, redirectUri) },
   });
 });
 
@@ -627,8 +628,11 @@ identityRouter.post("/google", async (req, res) => {
     return;
   }
 
+  const source = state.source ?? "web";
+  const redirectUri = googleRedirectUri(state.audience, source);
+
   if (state.audience === "instance") {
-    const result = await completeInstanceGoogle(parsed.data.code);
+    const result = await completeInstanceGoogle(parsed.data.code, redirectUri, { source });
     if (result.status !== 200) {
       res.status(result.status).json({ success: false, message: result.message });
       return;
@@ -662,6 +666,7 @@ identityRouter.post("/google", async (req, res) => {
       parsed.data.code,
       googleCreds.clientId,
       googleCreds.clientSecretCipher,
+      redirectUri,
     );
   } catch (error) {
     res.status(401).json({
@@ -848,12 +853,15 @@ identityRouter.post("/complete", async (req, res) => {
   }
 
   const names = splitDisplayName(profile.name, profile.email);
-  const result = await completeOrgAdminGoogleLogin({
-    sub: profile.sub,
-    email: profile.email,
-    firstName: names.firstName,
-    lastName: names.lastName,
-  });
+  const result = await completeOrgAdminGoogleLogin(
+    {
+      sub: profile.sub,
+      email: profile.email,
+      firstName: names.firstName,
+      lastName: names.lastName,
+    },
+    { source: profile.source },
+  );
   if (result.status !== 200) {
     res.status(result.status).json({ success: false, message: result.message });
     return;
@@ -877,7 +885,9 @@ identityRouter.post("/google/instance", async (req, res) => {
     res.status(400).json({ success: false, message: "Google sign-in expired. Try again." });
     return;
   }
-  const result = await completeInstanceGoogle(parsed.data.code);
+  const source = state.source ?? "superadmin";
+  const redirectUri = googleRedirectUri("instance", source);
+  const result = await completeInstanceGoogle(parsed.data.code, redirectUri, { source });
   if (result.status !== 200) {
     res.status(result.status).json({ success: false, message: result.message });
     return;

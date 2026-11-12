@@ -111,7 +111,11 @@ export const isOrgAdminGoogleAvailable = async () => {
  * Own-OAuth completion path (credentials configured in Google OAuth panel / env).
  * Relays finish via the same shared claim helper.
  */
-export const completeInstanceGoogle = async (code: string) => {
+export const completeInstanceGoogle = async (
+  code: string,
+  redirectUri: string = instanceGoogleRedirectUri(),
+  options: { source?: "superadmin" | "web" } = {},
+) => {
   const mode = await getGoogleOAuthMode();
   if (mode !== "own") {
     return {
@@ -130,19 +134,21 @@ export const completeInstanceGoogle = async (code: string) => {
   }
 
   try {
-    const profile = await exchangeGoogleCode(
-      code,
-      creds.clientId,
-      creds.clientSecret,
-      instanceGoogleRedirectUri(),
+    const profile = await exchangeGoogleCode(code, creds.clientId, creds.clientSecret, redirectUri);
+    return await completeOrgAdminGoogleLogin(
+      {
+        sub: profile.sub,
+        email: profile.email,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        picture: profile.picture,
+      },
+      {
+        source:
+          options.source ??
+          (redirectUri === organizationGoogleRedirectUri() ? "web" : "superadmin"),
+      },
     );
-    return await completeOrgAdminGoogleLogin({
-      sub: profile.sub,
-      email: profile.email,
-      firstName: profile.firstName,
-      lastName: profile.lastName,
-      picture: profile.picture,
-    });
   } catch (error) {
     return {
       status: 401 as const,
