@@ -13303,9 +13303,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   gap: 12.33px !important;
   width: 100% !important;
   max-width: 634px !important;
-  height: 92px !important;
   min-height: 92px !important;
-  max-height: 92px !important;
   margin-bottom: 24px !important;
   box-sizing: border-box !important;
 }
@@ -13420,7 +13418,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
    Color swatch: Width 26px, Height 30px, Radius 5px, Border 1px #D1D9E5 */
 .figma-color-inputs-grid {
   display: grid !important;
-  grid-template-columns: repeat(2, 309px) !important;
+  grid-template-columns: repeat(2, 1fr) !important;
   gap: 16px 16px !important;
   width: 100% !important;
   max-width: 634px !important;
@@ -13431,7 +13429,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   display: flex !important;
   flex-direction: column !important;
   gap: 6px !important;
-  width: 309px !important;
+  width: 100% !important;
   max-width: 309px !important;
   box-sizing: border-box !important;
 }
@@ -13445,7 +13443,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-color-box {
-  width: 309px !important;
+  width: 100% !important;
   max-width: 309px !important;
   height: 44px !important;
   min-height: 44px !important;
