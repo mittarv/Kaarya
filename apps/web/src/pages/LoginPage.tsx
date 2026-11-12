@@ -134,9 +134,6 @@ export default function LoginPage() {
   // When Google SSO is available for multiple entities, pick the employer first.
   const needsEntityPick =
     Boolean(methods?.google) && googleOrganizations.length > 1 && !selectedOrganizationId;
-  const selectedOrganization =
-    organizations.find((row) => row.id === selectedOrganizationId) ??
-    (organizations.length === 1 ? organizations[0] : null);
 
   const sendOtp = useCallback(async (address: string) => {
     setSendingOtp(true);
@@ -392,10 +389,7 @@ export default function LoginPage() {
         )
       }
     >
-      <form
-        className="auth-screen-fields"
-        onSubmit={isCodeStep ? onVerify : onSendOtp}
-      >
+      <form className="auth-screen-fields" onSubmit={isCodeStep ? onVerify : onSendOtp}>
         {showEntityPicker ? (
           <>
             <button
@@ -495,10 +489,7 @@ export default function LoginPage() {
                     role="group"
                     aria-label="One-time passcode"
                     onPaste={(e) => {
-                      const pasted = e.clipboardData
-                        .getData("text")
-                        .replace(/\D/g, "")
-                        .slice(0, 6);
+                      const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
                       if (!pasted) return;
                       e.preventDefault();
                       if (pasted !== code) {
