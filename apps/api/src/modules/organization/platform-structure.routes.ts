@@ -45,6 +45,7 @@ router.get(
         status: row.status,
         instanceDepartmentId: row.instanceDepartmentId,
         departmentName: row.department.name,
+        createdAt: row.createdAt ? row.createdAt.toISOString() : new Date().toISOString(),
       })),
     });
   }),
