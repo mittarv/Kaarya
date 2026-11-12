@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { smtpFromEnvironment } from "./smtp-from-env.js";
+import { serializeSmtpSettings } from "../instance/serialize-smtp.js";
 
 describe("smtpFromEnvironment", () => {
   const base = {
@@ -40,5 +41,25 @@ describe("smtpFromEnvironment", () => {
       username: "alerts@karya.com",
       password: "secret",
     });
+  });
+
+  it("never returns raw password in sanitized client responses", () => {
+    const rawSmtp = {
+      source: "database" as const,
+      host: "smtp.example.com",
+      port: 587,
+      username: "alerts@example.com",
+      password: "super-secret-password-12345",
+      fromEmail: "alerts@example.com",
+      fromName: "Kaarya",
+    };
+
+    const sanitizedResponse = serializeSmtpSettings(rawSmtp, true);
+
+    expect(sanitizedResponse).not.toHaveProperty("password");
+    expect(sanitizedResponse.passwordSet).toBe(true);
+    expect(sanitizedResponse.host).toBe("smtp.example.com");
+    expect(sanitizedResponse.isEditable).toBe(true);
+    expect(sanitizedResponse.storedInDatabase).toBe(true);
   });
 });

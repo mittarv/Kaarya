@@ -17,10 +17,64 @@ const base = {
 export function IconOverview(props: IconProps) {
   return (
     <svg {...base} {...props}>
-      <rect x="3" y="3" width="8" height="8" rx="1.5" />
-      <rect x="13" y="3" width="8" height="5" rx="1.5" />
-      <rect x="13" y="10" width="8" height="11" rx="1.5" />
-      <rect x="3" y="13" width="8" height="8" rx="1.5" />
+      <path d="M4.5 15.5a8 8 0 1 1 15 0" />
+      <circle cx="12" cy="15.5" r="2" />
+      <path d="M12 13.5V8" />
+    </svg>
+  );
+}
+
+export function IconGauge(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4.5 15.5a8 8 0 1 1 15 0" />
+      <circle cx="12" cy="15.5" r="2" />
+      <path d="M12 13.5V8" />
+    </svg>
+  );
+}
+
+export function IconEntitiesBuilding(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M3 21h18" />
+      <path d="M5 21V11l4-3v13" />
+      <path d="M9 21V4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v17" />
+      <path d="M13 7h2M13 11h2M13 15h2M6.5 13h.01M6.5 17h.01" />
+    </svg>
+  );
+}
+
+export function IconGitFork(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="18" r="2.5" />
+      <circle cx="6.5" cy="6" r="2.5" />
+      <circle cx="17.5" cy="6" r="2.5" />
+      <path d="M12 12v3.5" />
+      <path d="M6.5 8.5v1.5a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2V8.5" />
+    </svg>
+  );
+}
+
+export function IconBriefcaseAlert(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M16 20H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4" />
+      <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <path d="M3 13h9" />
+      <circle cx="18" cy="18" r="3.5" />
+      <path d="M18 16.5v1.5" />
+      <path d="M18 20h.01" />
+    </svg>
+  );
+}
+
+export function IconShieldCheck(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+      <path d="m9 12 2 2 4-4" />
     </svg>
   );
 }
@@ -318,6 +372,87 @@ export function IconWarning(props: IconProps) {
       <path d="m10.29 3.86-8.49 14.7A1.5 1.5 0 0 0 3.1 21h17.8a1.5 1.5 0 0 0 1.3-2.44l-8.49-14.7a1.5 1.5 0 0 0-2.62 0Z" />
       <path d="M12 9v4" />
       <path d="M12 17h.01" />
+    </svg>
+  );
+}
+
+export function IconChevronDown(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+export function IconChevronUp(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="m18 15-6-6-6 6" />
+    </svg>
+  );
+}
+
+export function IconHelp(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <path d="M12 17h.01" />
+    </svg>
+  );
+}
+
+export function IconBell(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </svg>
+  );
+}
+
+export function IconBuilding(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="4" y="2" width="16" height="20" rx="2" />
+      <path d="M9 22v-3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+      <path d="M8 6h2M14 6h2M8 10h2M14 10h2M8 14h2M14 14h2" />
+    </svg>
+  );
+}
+
+export function IconFolder(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+    </svg>
+  );
+}
+
+export function IconCircle(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="12" r="9" />
+    </svg>
+  );
+}
+
+export function IconEye(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function IconEyeOff(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+      <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+      <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+      <line x1="2" x2="22" y1="2" y2="22" />
     </svg>
   );
 }

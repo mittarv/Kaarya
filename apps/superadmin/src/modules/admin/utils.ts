@@ -17,6 +17,7 @@ export type SmtpForm = {
   fromName: string;
   passwordSet: boolean;
   isEditable: boolean;
+  storedInDatabase?: boolean;
 };
 
 export type GoogleForm = {
@@ -46,6 +47,7 @@ export const emptySmtp = (): SmtpForm => ({
   fromName: "Kaarya",
   passwordSet: false,
   isEditable: true,
+  storedInDatabase: false,
 });
 
 export const initials = (name: string) =>
