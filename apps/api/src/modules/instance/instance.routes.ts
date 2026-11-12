@@ -331,7 +331,6 @@ instanceRouter.get(
         username: config?.username ?? "",
         fromEmail: config?.fromEmail ?? "",
         fromName: config?.fromName ?? "Kaarya",
-        password: config?.password ?? "",
         passwordSet: Boolean(config?.password),
         storedInDatabase: Boolean(stored),
       },
@@ -452,6 +451,43 @@ instanceRouter.post(
         message: error instanceof Error ? error.message : "Could not send test email.",
       });
     }
+  },
+);
+
+instanceRouter.delete(
+  "/smtp",
+  requireAuth,
+  requireSuperadmin,
+  requireInstancePanel("email"),
+  async (_req, res) => {
+    const current = await getSmtpConfig();
+    if (current?.source === "environment") {
+      res.status(409).json({
+        success: false,
+        message: "SMTP is configured from environment and cannot be cleared here.",
+      });
+      return;
+    }
+
+    await prisma.smtpSettings.deleteMany({ where: { id: 1 } });
+    const fallback = await getSmtpConfig();
+
+    res.json({
+      success: true,
+      message: "SMTP settings cleared.",
+      data: {
+        configured: Boolean(fallback),
+        source: fallback?.source ?? null,
+        isEditable: fallback?.source !== "environment",
+        host: fallback?.host ?? "smtp.gmail.com",
+        port: fallback?.port ?? 587,
+        username: fallback?.username ?? "",
+        fromEmail: fallback?.fromEmail ?? "",
+        fromName: fallback?.fromName ?? "Kaarya",
+        passwordSet: Boolean(fallback?.password),
+        storedInDatabase: false,
+      },
+    });
   },
 );
 
