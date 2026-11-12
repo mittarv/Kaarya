@@ -5,6 +5,7 @@ import {
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
+  IconDepartments,
   IconDotsVertical,
   IconFigmaEdit,
   IconFigmaTrash,
@@ -427,11 +428,13 @@ export default function JobTitlesSettingsPage({
           role="status"
           aria-live="polite"
         >
-          {toast.type === "success" ? (
-            <div className="figma-toast-icon-wrap" aria-hidden="true">
+          <div className="figma-toast-icon-wrap" aria-hidden="true">
+            {toast.type === "success" ? (
               <IconCheck width={16} height={16} />
-            </div>
-          ) : null}
+            ) : (
+              <IconX width={16} height={16} />
+            )}
+          </div>
           <div className="figma-toast-copy">
             <div
               className="figma-toast-title"
@@ -538,26 +541,32 @@ export default function JobTitlesSettingsPage({
             ))}
           </div>
         ) : filteredRows.length === 0 ? (
-          <div className="org-structure-empty">
-            <p className="org-structure-empty-title">
-              {search || statusFilter !== "all" ? "No matching job titles" : "No job titles yet"}
+          <div className="departments-empty">
+            <IconDepartments width={32} height={32} aria-hidden />
+            <h3>{rows.length === 0 ? "No job titles yet" : "No matching job titles"}</h3>
+            <p>
+              {rows.length === 0
+                ? "Create a job title to define employee roles and responsibilities."
+                : "Try a different search term or clear the search input."}
             </p>
-            <p className="org-structure-empty-desc">
-              {search || statusFilter !== "all"
-                ? "Try clearing your filters or search terms."
-                : "Create a job title to define employee roles and responsibilities."}
-            </p>
-            {!search && statusFilter === "all" ? (
-              <button
-                type="button"
-                className="org-structure-add-btn"
-                style={{ marginTop: "16px" }}
-                onClick={openAddModal}
-              >
+            {rows.length === 0 ? (
+              <button type="button" className="org-structure-add-btn" onClick={openAddModal}>
                 <IconPlus width={16} height={16} />
                 <span>Add Job Titles</span>
               </button>
-            ) : null}
+            ) : (
+              <button
+                type="button"
+                className="figma-btn figma-btn-outline"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("all");
+                  setCurrentPage(1);
+                }}
+              >
+                Clear search
+              </button>
+            )}
           </div>
         ) : (
           <table className="org-structure-table">
@@ -988,23 +997,60 @@ export default function JobTitlesSettingsPage({
               <IconX width={20} height={20} />
             </button>
 
-            <div
-              className="uam-modal-badge"
-              style={{
-                background: deactivateRow.status.toLowerCase() === "active" ? "#fee2e2" : "#dcfce7",
-                borderColor:
-                  deactivateRow.status.toLowerCase() === "active" ? "#fca5a5" : "#86efac",
-              }}
-              aria-hidden="true"
-            >
-              <IconPower
-                width={28}
-                height={28}
+            {deactivateRow.status.toLowerCase() !== "active" ? (
+              <div
+                className="uam-modal-badge"
                 style={{
-                  color: deactivateRow.status.toLowerCase() === "active" ? "#b91c1c" : "#15803d",
+                  background: "#dcfce7",
+                  borderColor: "#86efac",
                 }}
-              />
-            </div>
+                aria-hidden="true"
+              >
+                <IconPower
+                  width={28}
+                  height={28}
+                  style={{
+                    color: "#15803d",
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="uam-modal-badge" aria-hidden="true">
+                <svg
+                  width="33"
+                  height="36"
+                  viewBox="0 0 33 36"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="uam-modal-trash-icon"
+                >
+                  <path
+                    d="M28.75 7.08203L27.7172 23.7905L27.717 23.7928C27.4531 28.0601 27.3211 30.1941 26.2513 31.7285C25.7222 32.4872 25.0412 33.1275 24.2512 33.6087C22.6535 34.582 20.515 34.582 16.2378 34.582C11.9552 34.582 9.81383 34.582 8.21508 33.6069C7.42467 33.1249 6.74333 32.4834 6.21447 31.7234C5.1448 30.1864 5.01575 28.0489 4.75768 23.774L3.75 7.08203"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    stroke="#B63E45"
+                  />
+                  <path
+                    d="M1.25 7.08333H9.67153M9.67153 7.08333H23.0095M9.67153 7.08333L10.681 4.86877C11.4177 3.25258 11.7861 2.4445 12.4455 1.93862C12.5916 1.8265 12.7468 1.72668 12.9095 1.6402C13.6433 1.25 14.5313 1.25 16.3075 1.25C18.0402 1.25 18.9065 1.25 19.6283 1.6245C19.7885 1.70757 19.9417 1.8035 20.0862 1.91135C20.738 2.39753 21.116 3.1771 21.8718 4.73622L23.0095 7.08333M23.0095 7.08333H31.25"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    stroke="#B63E45"
+                  />
+                  <path
+                    d="M12.082 25.416V15.416"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    stroke="#B63E45"
+                  />
+                  <path
+                    d="M20.418 25.416V15.416"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    stroke="#B63E45"
+                  />
+                </svg>
+              </div>
+            )}
 
             <div className="uam-modal-content">
               <h3 id="status-toggle-title" className="uam-modal-title">
