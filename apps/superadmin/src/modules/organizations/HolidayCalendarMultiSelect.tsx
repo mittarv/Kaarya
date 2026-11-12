@@ -9,6 +9,7 @@ export type HolidayCalendarOption = {
   year: number;
   country: string;
   status: string;
+  holidayCount?: number;
 };
 
 type Props = {
@@ -144,6 +145,73 @@ export default function HolidayCalendarMultiSelect({
     const calendar = mergedOptions.find((row) => row.id === id);
     return calendar ? [calendar] : [];
   });
+
+  if (hideLabel) {
+    return (
+      <div className="holiday-calendars-available-list">
+        {loading ? (
+          <p className="admin-loading" style={{ margin: "20px 0", color: "#526080" }}>
+            Loading calendars…
+          </p>
+        ) : null}
+        {loadError ? (
+          <p className="org-edit-note" role="alert" style={{ color: "#ef4444" }}>
+            Could not load calendars.
+          </p>
+        ) : null}
+        {!loading &&
+          !loadError &&
+          mergedOptions.map((calendar) => {
+            const isSelected = selectedIds.includes(calendar.id);
+            const count =
+              calendar.holidayCount ??
+              (calendar as any)._count?.holidays ??
+              (calendar as any).holidays?.length ??
+              0;
+            const subtext = count > 0 ? `${count} holidays` : "No holidays yet";
+
+            return (
+              <div
+                key={calendar.id}
+                className={`holiday-calendar-row-item ${isSelected ? "is-selected" : ""}`}
+                onClick={() => toggle(calendar.id)}
+                role="checkbox"
+                aria-checked={isSelected}
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === " " || e.key === "Enter") {
+                    e.preventDefault();
+                    toggle(calendar.id);
+                  }
+                }}
+              >
+                <div className={`holiday-calendar-checkbox ${isSelected ? "is-checked" : ""}`}>
+                  {isSelected && (
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="12"
+                      height="12"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth="3.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </div>
+
+                <div className="holiday-calendar-details">
+                  <span className="holiday-calendar-name">{calendar.name}</span>
+                  <span className="holiday-calendar-subtext">{subtext}</span>
+                </div>
+              </div>
+            );
+          })}
+      </div>
+    );
+  }
 
   return (
     <div className="org-calendar-picker">
