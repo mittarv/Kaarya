@@ -525,8 +525,9 @@ export default function OrganizationsPage() {
                     }}
                     onFocus={(e) => {
                       if (deletePhrase !== confirmDelete.name) {
-                        e.currentTarget.style.borderColor = "#4255CB";
-                        e.currentTarget.style.boxShadow = "0 0 0 3px rgba(66, 85, 203, 0.15)";
+                        e.currentTarget.style.borderColor = "var(--admin-primary, #4255CB)";
+                        e.currentTarget.style.boxShadow =
+                          "0 0 0 3px var(--admin-primary-light, rgba(66, 85, 203, 0.15))";
                       }
                     }}
                     onBlur={(e) => {
