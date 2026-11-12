@@ -130,7 +130,10 @@ export const completeOrgAdminGoogleLogin = async (profile: OrgAdminGoogleProfile
     }
 
     const hasOrgMembership = Array.isArray(account?.memberships) && account.memberships.length > 0;
-    if (!account || (!account.isPlatformSuperadmin && !account.instanceStaff && !hasOrgMembership)) {
+    if (
+      !account ||
+      (!account.isPlatformSuperadmin && !account.instanceStaff && !hasOrgMembership)
+    ) {
       return {
         ok: false as const,
         status: 403 as const,
