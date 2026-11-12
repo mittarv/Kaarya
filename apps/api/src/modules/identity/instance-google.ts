@@ -21,11 +21,20 @@ const localRelayHost = (hostname: string) =>
   hostname.endsWith(".ngrok.app") ||
   hostname.endsWith(".ngrok.io");
 
-/** Local callbacks need their own relay binding. Deployed hosts keep the instance id. */
-const relayTenantId = (instanceId: string, tenantCallback: string) => {
+/**
+ * The relay binds each tenant id to the first callback it sees, so every callback needs its
+ * own id: the employee web sign-in gets `:web`, and local callbacks get `:local`. The
+ * superadmin flow keeps the bare instance id so existing bindings stay valid.
+ */
+const relayTenantId = (
+  instanceId: string,
+  tenantCallback: string,
+  source: InstanceGoogleStartInput["source"],
+) => {
   try {
     const hostname = new URL(tenantCallback).hostname;
-    return localRelayHost(hostname) ? `${instanceId}:local` : instanceId;
+    const base = source === "web" ? `${instanceId}:web` : instanceId;
+    return localRelayHost(hostname) ? `${base}:local` : base;
   } catch {
     return null;
   }
@@ -71,9 +80,8 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
     return { ok: false as const, status: 400 as const, message: null as string | null };
   }
   const instance = await ensureInstance();
-  const tenantCallback =
-    input.source === "web" ? webAuthCompleteUrl() : orgAdminAuthCompleteUrl();
-  const tenantId = relayTenantId(instance.id, tenantCallback);
+  const tenantCallback = input.source === "web" ? webAuthCompleteUrl() : orgAdminAuthCompleteUrl();
+  const tenantId = relayTenantId(instance.id, tenantCallback, input.source);
   if (!tenantId) {
     return {
       ok: false as const,

@@ -82,12 +82,16 @@ export default function LoginPage() {
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
   const [showGoogleUnconfiguredDialog, setShowGoogleUnconfiguredDialog] = useState(false);
   const [otpMeta, setOtpMeta] = useState<{ email: string; resendAt: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resendingOtp, setResendingOtp] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [authError, setAuthError] = useState("");
   const [now, setNow] = useState(Date.now());
   const autoSubmittedCode = useRef<string | null>(null);
+
+  const isAnyBusy = googleBusy || verifyingOtp || resendingOtp || lookupBusy || sendingOtp;
 
   const reportError = useCallback(
     (message: string) => {
@@ -155,6 +159,7 @@ export default function LoginPage() {
   }, []);
 
   const onEditEmail = () => {
+    if (isAnyBusy) return;
     setOtpMeta(null);
     setCode("");
     setAuthError("");
@@ -199,9 +204,9 @@ export default function LoginPage() {
   }, reportError);
 
   const onPickEntity = async (organizationId: string) => {
-    if (!methods || busy || sendingOtp) return;
+    if (!methods || isAnyBusy) return;
     setAuthError("");
-    setBusy(true);
+    setGoogleBusy(true);
     try {
       setSelectedOrganizationId(organizationId);
       writeStoredOrganizationId(organizationId);
@@ -211,27 +216,32 @@ export default function LoginPage() {
       reportError(err instanceof Error ? err.message : "Could not continue with that entity.");
       setSelectedOrganizationId(null);
     } finally {
-      setBusy(false);
+      setGoogleBusy(false);
     }
   };
 
   const runVerify = useCallback(async () => {
-    const result = await verifyLoginOtp(email, code);
-    const memberships = result.data.user.memberships ?? [];
-    // Entity login stays in the entity app when this email has org memberships.
-    // Only platform-only accounts hand off to superadmin.
-    if (result.data.user.isPlatformSuperadmin && memberships.length === 0) {
-      handoffToGodSession(result.data.token, result.data.user);
-      return;
+    setVerifyingOtp(true);
+    try {
+      const result = await verifyLoginOtp(email, code);
+      const memberships = result.data.user.memberships ?? [];
+      // Entity login stays in the entity app when this email has org memberships.
+      // Only platform-only accounts hand off to superadmin.
+      if (result.data.user.isPlatformSuperadmin && memberships.length === 0) {
+        handoffToGodSession(result.data.token, result.data.user);
+        return;
+      }
+      // Multi-entity OTP always picks after verify — the Google org list is incomplete
+      navigate(
+        acceptSession(result.data.token, result.data.user, {
+          preferredOrganizationId: methods?.multiEntity
+            ? undefined
+            : (selectedOrganizationId ?? undefined),
+        }),
+      );
+    } finally {
+      setVerifyingOtp(false);
     }
-    // Multi-entity OTP always picks after verify — the Google org list is incomplete
-    navigate(
-      acceptSession(result.data.token, result.data.user, {
-        preferredOrganizationId: methods?.multiEntity
-          ? undefined
-          : (selectedOrganizationId ?? undefined),
-      }),
-    );
   }, [code, email, methods?.multiEntity, navigate, selectedOrganizationId]);
 
   const onVerify = submitHandler(async () => {
@@ -239,40 +249,39 @@ export default function LoginPage() {
   }, reportError);
 
   useEffect(() => {
-    if (!OTP_RE.test(code) || busy || lookupBusy || sendingOtp || !otpMeta) {
+    if (!OTP_RE.test(code) || isAnyBusy || !otpMeta) {
       return;
     }
     if (autoSubmittedCode.current === code) {
       return;
     }
     autoSubmittedCode.current = code;
-    setBusy(true);
     setAuthError("");
-    void runVerify()
-      .catch((err: unknown) => {
-        reportError(err instanceof Error ? err.message : "Could not verify the code.");
-      })
-      .finally(() => setBusy(false));
-  }, [busy, code, lookupBusy, otpMeta, reportError, runVerify, sendingOtp]);
+    void runVerify().catch((err: unknown) => {
+      reportError(err instanceof Error ? err.message : "Could not verify the code.");
+    });
+  }, [code, isAnyBusy, otpMeta, reportError, runVerify]);
 
   const onResend = async () => {
-    setBusy(true);
+    if (isAnyBusy) return;
+    setResendingOtp(true);
     setAuthError("");
     try {
       await sendOtp(email);
     } catch (err) {
       reportError(err instanceof Error ? err.message : "Could not send another code.");
     } finally {
-      setBusy(false);
+      setResendingOtp(false);
     }
   };
 
   const onGoogle = async () => {
+    if (isAnyBusy) return;
     setAuthError("");
     const trimmed = email.trim();
 
     if (trimmed && EMAIL_RE.test(trimmed)) {
-      setBusy(true);
+      setGoogleBusy(true);
       try {
         const result = await lookupAuthMethods(trimmed);
         if (
@@ -314,20 +323,20 @@ export default function LoginPage() {
         }
         return;
       } finally {
-        setBusy(false);
+        setGoogleBusy(false);
       }
     }
 
     const storedOrgId = selectedOrganizationId || readStoredOrganizationId();
     if (storedOrgId) {
-      setBusy(true);
+      setGoogleBusy(true);
       try {
         writeStoredOrganizationId(storedOrgId);
         const url = await startGoogleLogin(storedOrgId, undefined, "web");
         window.location.href = url;
         return;
       } catch (err) {
-        setBusy(false);
+        setGoogleBusy(false);
         const message = err instanceof Error ? err.message : "";
         if (/not (configured|enabled)/i.test(message)) {
           setShowGoogleUnconfiguredDialog(true);
@@ -338,12 +347,12 @@ export default function LoginPage() {
       }
     }
 
-    setBusy(true);
+    setGoogleBusy(true);
     try {
       const url = await startGoogleLogin(null, undefined, "web");
       window.location.href = url;
     } catch {
-      setBusy(false);
+      setGoogleBusy(false);
       setShowGoogleUnconfiguredDialog(true);
     }
   };
@@ -354,7 +363,7 @@ export default function LoginPage() {
 
   const resendAtMs = otpMeta ? new Date(otpMeta.resendAt).getTime() : 0;
   const resendWait = Math.max(0, Math.ceil((resendAtMs - now) / 1000));
-  const canResend = isCodeStep && resendWait <= 0 && !busy && !lookupBusy && !sendingOtp;
+  const canResend = isCodeStep && resendWait <= 0 && !isAnyBusy;
 
   if (orgFromQuery && isPlausibleOrgSlug(orgFromQuery) && !isReservedOrgSlug(orgFromQuery)) {
     return <Navigate to={`/${orgFromQuery}`} replace />;
@@ -397,7 +406,7 @@ export default function LoginPage() {
                 setMethods(null);
                 setAuthError("");
               }}
-              disabled={busy || sendingOtp}
+              disabled={isAnyBusy}
               aria-label="Back"
             >
               <ArrowLeft size={16} strokeWidth={2.2} />
@@ -409,7 +418,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     className="entity-picker-item"
-                    disabled={busy || sendingOtp}
+                    disabled={isAnyBusy}
                     onClick={() => void onPickEntity(organization.id)}
                   >
                     <strong>{organization.name}</strong>
@@ -436,7 +445,7 @@ export default function LoginPage() {
               </span>
             ) : null}
 
-            <GoogleButton onClick={() => void onGoogle()} busy={busy} />
+            <GoogleButton onClick={() => void onGoogle()} busy={googleBusy} disabled={isAnyBusy} />
 
             <div className="auth-divider" role="separator" aria-label="or">
               <span>or continue with email</span>
@@ -450,7 +459,7 @@ export default function LoginPage() {
                     type="button"
                     className="auth-link-btn"
                     onClick={onEditEmail}
-                    disabled={busy}
+                    disabled={isAnyBusy}
                   >
                     Edit email
                   </button>
@@ -471,7 +480,7 @@ export default function LoginPage() {
                   required
                   autoFocus={!isCodeStep}
                   autoComplete="email"
-                  disabled={isCodeStep || lookupBusy || sendingOtp}
+                  disabled={isCodeStep || isAnyBusy}
                   className={`auth-input-field ${isCodeStep ? "auth-input-locked" : ""}`}
                 />
               </div>
@@ -517,7 +526,7 @@ export default function LoginPage() {
                         value={code[index] ?? ""}
                         aria-label={`Digit ${index + 1}`}
                         autoFocus={index === 0}
-                        disabled={busy}
+                        disabled={isAnyBusy}
                         onChange={(e) => {
                           const digit = e.target.value.replace(/\D/g, "").slice(-1);
                           const chars = code.padEnd(6, " ").split("");
@@ -569,7 +578,7 @@ export default function LoginPage() {
                         type="button"
                         className="auth-screen-link otp-resend-btn"
                         onClick={() => void onResend()}
-                        disabled={busy}
+                        disabled={isAnyBusy}
                       >
                         Resend code
                       </button>
@@ -582,9 +591,9 @@ export default function LoginPage() {
                 <Button
                   type="submit"
                   className="btn-auth-signin"
-                  disabled={!OTP_RE.test(code) || busy}
+                  disabled={!OTP_RE.test(code) || isAnyBusy}
                 >
-                  {busy ? "Verifying…" : "Verify & Sign in"}
+                  {verifyingOtp ? "Verifying…" : "Verify & Sign in"}
                 </Button>
               </>
             ) : (
@@ -596,7 +605,7 @@ export default function LoginPage() {
                 <Button
                   type="submit"
                   className="btn-auth-signin"
-                  disabled={!email.trim() || lookupBusy || sendingOtp}
+                  disabled={!email.trim() || isAnyBusy}
                 >
                   {lookupBusy || sendingOtp ? "Sending code…" : "Send verification code"}
                 </Button>
