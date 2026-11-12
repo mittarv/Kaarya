@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
+import ConfirmModal from "../../ui/ConfirmModal";
 import { IconCheck, IconCopy, IconEye, IconEyeOff, IconInfo } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { GoogleForm } from "../admin/utils";
@@ -37,6 +38,8 @@ export default function AuthenticationSettingsPage() {
   const [isEditingSecret, setIsEditingSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   useEffect(() => {
     setDraft(google);
@@ -44,6 +47,7 @@ export default function AuthenticationSettingsPage() {
   }, [google]);
 
   const canEdit = google.isEditable !== false;
+  const usingOwn = google.googleOAuthMode === "own" && google.secretSet;
 
   const dirty = useMemo(() => {
     if (!canEdit) return false;
@@ -52,6 +56,42 @@ export default function AuthenticationSettingsPage() {
 
   const setField = (patch: Partial<GoogleForm>) => {
     setDraft((current) => ({ ...current, ...patch }));
+  };
+
+  const onClearOwn = async () => {
+    if (!canEdit || !usingOwn) return;
+    setClearing(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>("/api/platform/google", {
+        method: "DELETE",
+      });
+      setNotice(body.message || "Own Google OAuth cleared. Reverted to shared relay.");
+      setGoogle({
+        clientId: "",
+        clientSecret: "",
+        secretSet: false,
+        isEditable: true,
+        googleOAuthMode: "relay",
+        relayConfigured: google.relayConfigured,
+      });
+      setDraft({
+        clientId: "",
+        clientSecret: "",
+        secretSet: false,
+        isEditable: true,
+        googleOAuthMode: "relay",
+        relayConfigured: google.relayConfigured,
+      });
+      setIsEditingSecret(false);
+      setShowSecret(false);
+      setShowConfirm(false);
+      await reloadGoogle();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove Google credentials.");
+    } finally {
+      setClearing(false);
+    }
   };
 
   const onSave = submitHandler(async () => {
@@ -140,6 +180,15 @@ export default function AuthenticationSettingsPage() {
               Let people sign in with their Google Workspace account. Entity admins choose whether
               to turn it on for their entity.
             </p>
+            <div className="google-auth-mode-line">
+              Org Admin mode: <strong>{usingOwn ? "Own OAuth" : "Shared relay"}</strong>
+              {!usingOwn && !google.relayConfigured ? (
+                <span className="google-auth-mode-warn">
+                  {" "}
+                  (relay URL not configured on this server — set GOOGLE_AUTH_RELAY_URL)
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -312,20 +361,31 @@ export default function AuthenticationSettingsPage() {
         {/* Card Footer Bar */}
         {canEdit ? (
           <div className="google-auth-card-footer">
-            <div className="google-auth-footer-spacer" />
+            <div className="google-auth-footer-spacer">
+              {usingOwn ? (
+                <button
+                  type="button"
+                  className="google-auth-relay-btn"
+                  onClick={() => setShowConfirm(true)}
+                  disabled={clearing || saving}
+                >
+                  {clearing ? "Clearing…" : "Use shared relay"}
+                </button>
+              ) : null}
+            </div>
             <div className="google-auth-footer-actions">
               <button
                 type="button"
                 className="google-auth-discard-btn"
                 onClick={onDiscard}
-                disabled={!dirty || saving}
+                disabled={!dirty || saving || clearing}
               >
                 Discard
               </button>
               <button
                 type="submit"
                 className={`google-auth-save-btn ${dirty ? "is-active" : ""}`}
-                disabled={!dirty || saving}
+                disabled={!dirty || saving || clearing}
               >
                 {saving ? "Saving…" : "Save changes"}
               </button>
@@ -333,6 +393,19 @@ export default function AuthenticationSettingsPage() {
           </div>
         ) : null}
       </form>
+
+      {showConfirm ? (
+        <ConfirmModal
+          title="Switch to shared relay?"
+          description="This will delete your custom Google Client ID and secret from the database. Organization admin sign-in will revert to the shared authentication relay."
+          confirmLabel="Use shared relay"
+          cancelLabel="Cancel"
+          danger={false}
+          busy={clearing}
+          onConfirm={onClearOwn}
+          onClose={() => setShowConfirm(false)}
+        />
+      ) : null}
     </div>
   );
 }
