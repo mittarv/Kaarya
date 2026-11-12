@@ -3,14 +3,7 @@ import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
-import {
-  IconChevronDown,
-  IconEye,
-  IconEyeOff,
-  IconInfo,
-  IconSend,
-  IconTrash,
-} from "../admin/icons";
+import { IconChevronDown, IconEye, IconEyeOff, IconInfo, IconSend } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { SmtpForm } from "../admin/utils";
 
@@ -70,7 +63,6 @@ export default function EmailSettingsPage() {
   }));
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [clearing, setClearing] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   // Test email state
@@ -146,24 +138,6 @@ export default function EmailSettingsPage() {
     setShowPassword(false);
   };
 
-  const onClearSmtp = async () => {
-    if (!canEdit || !smtp.storedInDatabase) return;
-    setClearing(true);
-    setError("");
-    try {
-      const body = await api<{ success: true; message: string }>("/api/platform/smtp", {
-        method: "DELETE",
-      });
-      setNotice(body.message || "SMTP settings cleared.");
-      await reloadSmtp();
-      setShowPassword(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not clear SMTP settings.");
-    } finally {
-      setClearing(false);
-    }
-  };
-
   const handleSendTest = async () => {
     if (!testEmail.trim()) return;
     setError("");
@@ -233,292 +207,239 @@ export default function EmailSettingsPage() {
       </div>
 
       {activeTab === "server" ? (
-        <>
-          {/* Tab 1: Email Server (SMTP) */}
-          <form className="email-settings-card" onSubmit={onSave}>
-            <div className="email-card-head">
-              <h2 className="email-card-title">Email server (SMTP)</h2>
-              <p className="email-card-subtitle">
-                Invitations, sign-in codes and reminders are sent through this server.
-              </p>
+        /* Tab 1: Email Server (SMTP) */
+        <form className="email-settings-card" onSubmit={onSave}>
+          <div className="email-card-head">
+            <h2 className="email-card-title">Email server (SMTP)</h2>
+            <p className="email-card-subtitle">
+              Invitations, sign-in codes and reminders are sent through this server.
+            </p>
+          </div>
+
+          {!canEdit ? (
+            <div
+              style={{
+                margin: "0 0 1.25rem",
+                padding: "0.75rem 1rem",
+                background: "rgba(59, 130, 246, 0.08)",
+                border: "1px solid rgba(59, 130, 246, 0.2)",
+                borderRadius: "8px",
+                display: "flex",
+                gap: "0.5rem",
+                alignItems: "center",
+                fontSize: "0.85rem",
+                color: "#1e40af",
+              }}
+            >
+              <IconInfo width={16} height={16} style={{ flexShrink: 0 }} />
+              <span>
+                Configured from environment variables. Those values take precedence and cannot be
+                edited here.
+              </span>
+            </div>
+          ) : null}
+
+          <div className="email-form-stack">
+            {/* Row 1: Host * and Port * */}
+            <div className="email-form-row">
+              <div className="email-form-col">
+                <label className="email-label">
+                  Host <span className="email-star">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="email-input-field"
+                  value={draft.host}
+                  onChange={(e) => setField({ host: e.target.value })}
+                  placeholder="smtp.example.com"
+                  required
+                  readOnly={!canEdit}
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="email-form-col">
+                <label className="email-label">
+                  Port <span className="email-star">*</span>
+                </label>
+                <input
+                  type="number"
+                  className="email-input-field"
+                  value={draft.port}
+                  onChange={(e) => setField({ port: e.target.value })}
+                  placeholder="587"
+                  required
+                  readOnly={!canEdit}
+                  disabled={!canEdit}
+                />
+              </div>
             </div>
 
-            {!canEdit ? (
-              <div
-                style={{
-                  margin: "0 0 1.25rem",
-                  padding: "0.75rem 1rem",
-                  background: "rgba(59, 130, 246, 0.08)",
-                  border: "1px solid rgba(59, 130, 246, 0.2)",
-                  borderRadius: "8px",
-                  display: "flex",
-                  gap: "0.5rem",
-                  alignItems: "center",
-                  fontSize: "0.85rem",
-                  color: "#1e40af",
-                }}
-              >
-                <IconInfo width={16} height={16} style={{ flexShrink: 0 }} />
-                <span>
-                  Configured from environment variables. Those values take precedence and cannot be
-                  edited here.
-                </span>
-              </div>
-            ) : null}
-
-            <div className="email-form-stack">
-              {/* Row 1: Host * and Port * */}
-              <div className="email-form-row">
-                <div className="email-form-col">
-                  <label className="email-label">
-                    Host <span className="email-star">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    className="email-input-field"
-                    value={draft.host}
-                    onChange={(e) => setField({ host: e.target.value })}
-                    placeholder="smtp.example.com"
-                    required
-                    readOnly={!canEdit}
-                    disabled={!canEdit}
-                  />
-                </div>
-                <div className="email-form-col">
-                  <label className="email-label">
-                    Port <span className="email-star">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    className="email-input-field"
-                    value={draft.port}
-                    onChange={(e) => setField({ port: e.target.value })}
-                    placeholder="587"
-                    required
-                    readOnly={!canEdit}
-                    disabled={!canEdit}
-                  />
-                </div>
-              </div>
-
-              {/* Row 2: Encryption * and Username * */}
-              <div className="email-form-row">
-                <div className="email-form-col">
-                  <label className="email-label">
-                    Encryption <span className="email-star">*</span>
-                  </label>
-                  <div className="email-select-container">
-                    <select
-                      className="email-select-field"
-                      value={draft.encryption}
-                      onChange={(e) => setField({ encryption: e.target.value })}
-                      disabled={!canEdit}
-                    >
-                      <option value="STARTTLS">STARTTLS</option>
-                      <option value="TLS">SSL/TLS</option>
-                      <option value="None">None</option>
-                    </select>
-                    <IconChevronDown width={15} height={15} className="email-select-chevron" />
-                  </div>
-                </div>
-                <div className="email-form-col">
-                  <label className="email-label">
-                    Username <span className="email-star">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    className="email-input-field"
-                    value={draft.username}
-                    onChange={(e) => setField({ username: e.target.value })}
-                    placeholder="no-reply@example.com"
-                    required
-                    readOnly={!canEdit}
-                    disabled={!canEdit}
-                  />
-                </div>
-              </div>
-
-              {/* Row 3: Password * with Replace button */}
-              <div className="email-form-col email-full-width">
+            {/* Row 2: Encryption * and Username * */}
+            <div className="email-form-row">
+              <div className="email-form-col">
                 <label className="email-label">
-                  Password {!draft.passwordSet ? <span className="email-star">*</span> : null}
+                  Encryption <span className="email-star">*</span>
                 </label>
-                <div className="email-password-input-group">
-                  <div className="email-password-wrap">
-                    <input
-                      ref={passwordInputRef}
-                      type={showPassword ? "text" : "password"}
-                      className="email-input-field email-password-field"
-                      value={draft.password}
-                      onChange={(e) => {
-                        setField({ password: e.target.value });
-                      }}
-                      autoComplete="new-password"
-                      placeholder={
-                        draft.passwordSet ? "•••••••• (unchanged)" : "Enter SMTP password"
-                      }
-                      readOnly={!canEdit}
-                      disabled={!canEdit}
-                      required={!draft.passwordSet && canEdit}
-                    />
-                    {draft.password ? (
-                      <button
-                        type="button"
-                        className="email-eye-btn"
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                      >
-                        {showPassword ? (
-                          <IconEye width={17} height={17} />
-                        ) : (
-                          <IconEyeOff width={17} height={17} />
-                        )}
-                      </button>
-                    ) : null}
-                  </div>
-                  {canEdit ? (
+                <div className="email-select-container">
+                  <select
+                    className="email-select-field"
+                    value={draft.encryption}
+                    onChange={(e) => setField({ encryption: e.target.value })}
+                    disabled={!canEdit}
+                  >
+                    <option value="STARTTLS">STARTTLS</option>
+                    <option value="TLS">SSL/TLS</option>
+                    <option value="None">None</option>
+                  </select>
+                  <IconChevronDown width={15} height={15} className="email-select-chevron" />
+                </div>
+              </div>
+              <div className="email-form-col">
+                <label className="email-label">
+                  Username <span className="email-star">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="email-input-field"
+                  value={draft.username}
+                  onChange={(e) => setField({ username: e.target.value })}
+                  placeholder="no-reply@example.com"
+                  required
+                  readOnly={!canEdit}
+                  disabled={!canEdit}
+                />
+              </div>
+            </div>
+
+            {/* Row 3: Password * with Replace button */}
+            <div className="email-form-col email-full-width">
+              <label className="email-label">
+                Password {!draft.passwordSet ? <span className="email-star">*</span> : null}
+              </label>
+              <div className="email-password-input-group">
+                <div className="email-password-wrap">
+                  <input
+                    ref={passwordInputRef}
+                    type={showPassword ? "text" : "password"}
+                    className="email-input-field email-password-field"
+                    value={draft.password}
+                    onChange={(e) => {
+                      setField({ password: e.target.value });
+                    }}
+                    autoComplete="new-password"
+                    placeholder={draft.passwordSet ? "•••••••• (unchanged)" : "Enter SMTP password"}
+                    readOnly={!canEdit}
+                    disabled={!canEdit}
+                    required={!draft.passwordSet && canEdit}
+                  />
+                  {draft.password ? (
                     <button
                       type="button"
-                      className="email-replace-button"
-                      onClick={() => {
-                        setField({ password: "" });
-                        passwordInputRef.current?.focus();
-                      }}
+                      className="email-eye-btn"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
                     >
-                      Replace
+                      {showPassword ? (
+                        <IconEye width={17} height={17} />
+                      ) : (
+                        <IconEyeOff width={17} height={17} />
+                      )}
                     </button>
                   ) : null}
                 </div>
-                <p className="email-hint-text">
-                  Stored encrypted. It can&apos;t be viewed again after saving.
-                </p>
-              </div>
-
-              {/* Row 4: Sender name * and Sender address * */}
-              <div className="email-form-row">
-                <div className="email-form-col">
-                  <label className="email-label">
-                    Sender name <span className="email-star">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    className="email-input-field"
-                    value={draft.fromName}
-                    onChange={(e) => setField({ fromName: e.target.value })}
-                    placeholder="Kaarya"
-                    required
-                    readOnly={!canEdit}
-                    disabled={!canEdit}
-                  />
-                </div>
-                <div className="email-form-col">
-                  <label className="email-label">
-                    Sender address <span className="email-star">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    className="email-input-field"
-                    value={draft.fromEmail}
-                    onChange={(e) => setField({ fromEmail: e.target.value })}
-                    placeholder="notifications@example.com"
-                    required
-                    readOnly={!canEdit}
-                    disabled={!canEdit}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Footer Bar */}
-            <div className="email-card-footer-bar">
-              <div className="email-footer-left-group">
-                <button
-                  type="button"
-                  className="email-send-test-button"
-                  onClick={() => setTestModalOpen(true)}
-                >
-                  <IconSend width={15} height={15} />
-                  <span>Send test email</span>
-                </button>
-                {canEdit && dirty ? (
-                  <>
-                    <span className="email-footer-v-divider" />
-                    <span className="email-unsaved-text">You have unsaved changes.</span>
-                  </>
-                ) : null}
-              </div>
-
-              {canEdit ? (
-                <div className="email-footer-right-group">
+                {canEdit ? (
                   <button
                     type="button"
-                    className="email-discard-button"
-                    onClick={onDiscard}
-                    disabled={!dirty || saving}
+                    className="email-replace-button"
+                    onClick={() => {
+                      setField({ password: "" });
+                      passwordInputRef.current?.focus();
+                    }}
                   >
-                    Discard
+                    Replace
                   </button>
-                  <button
-                    type="submit"
-                    className={`email-save-button ${dirty ? "is-active" : ""}`}
-                    disabled={!dirty || saving}
-                  >
-                    {saving ? "Saving…" : "Save changes"}
-                  </button>
-                </div>
+                ) : null}
+              </div>
+              <p className="email-hint-text">
+                Stored encrypted. It can&apos;t be viewed again after saving.
+              </p>
+            </div>
+
+            {/* Row 4: Sender name * and Sender address * */}
+            <div className="email-form-row">
+              <div className="email-form-col">
+                <label className="email-label">
+                  Sender name <span className="email-star">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="email-input-field"
+                  value={draft.fromName}
+                  onChange={(e) => setField({ fromName: e.target.value })}
+                  placeholder="Kaarya"
+                  required
+                  readOnly={!canEdit}
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="email-form-col">
+                <label className="email-label">
+                  Sender address <span className="email-star">*</span>
+                </label>
+                <input
+                  type="email"
+                  className="email-input-field"
+                  value={draft.fromEmail}
+                  onChange={(e) => setField({ fromEmail: e.target.value })}
+                  placeholder="notifications@example.com"
+                  required
+                  readOnly={!canEdit}
+                  disabled={!canEdit}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Footer Bar */}
+          <div className="email-card-footer-bar">
+            <div className="email-footer-left-group">
+              <button
+                type="button"
+                className="email-send-test-button"
+                onClick={() => setTestModalOpen(true)}
+              >
+                <IconSend width={15} height={15} />
+                <span>Send test email</span>
+              </button>
+              {canEdit && dirty ? (
+                <>
+                  <span className="email-footer-v-divider" />
+                  <span className="email-unsaved-text">You have unsaved changes.</span>
+                </>
               ) : null}
             </div>
-          </form>
 
-          {/* Danger zone for clearing custom SMTP */}
-          {canEdit && smtp.storedInDatabase ? (
-            <div
-              className="email-settings-card"
-              style={{
-                marginTop: "1.5rem",
-                border: "1px solid #fee2e2",
-                background: "#fff",
-              }}
-            >
-              <div className="email-card-head">
-                <h2 className="email-card-title" style={{ color: "#dc2626" }}>
-                  Danger zone
-                </h2>
-                <p className="email-card-subtitle">
-                  Clear custom SMTP settings and return to default configuration.
-                </p>
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  paddingTop: "0.5rem",
-                  flexWrap: "wrap",
-                  gap: "1rem",
-                }}
-              >
-                <div>
-                  <strong style={{ fontSize: "0.95rem", color: "#1f2937" }}>
-                    Clear custom SMTP settings
-                  </strong>
-                  <p style={{ margin: "0.25rem 0 0", fontSize: "0.85rem", color: "#6b7280" }}>
-                    Permanently deletes the stored SMTP configuration for this instance.
-                  </p>
-                </div>
-                <Button
+            {canEdit ? (
+              <div className="email-footer-right-group">
+                <button
                   type="button"
-                  className="admin-btn-danger"
-                  disabled={clearing || saving}
-                  onClick={() => void onClearSmtp()}
+                  className="email-discard-button"
+                  onClick={onDiscard}
+                  disabled={!dirty || saving}
                 >
-                  <IconTrash width={15} height={15} style={{ marginRight: 6 }} />
-                  {clearing ? "Clearing…" : "Clear settings"}
-                </Button>
+                  Discard
+                </button>
+                <button
+                  type="submit"
+                  className={`email-save-button ${dirty ? "is-active" : ""}`}
+                  disabled={!dirty || saving}
+                >
+                  {saving ? "Saving…" : "Save changes"}
+                </button>
               </div>
-            </div>
-          ) : null}
-        </>
+            ) : null}
+          </div>
+        </form>
       ) : (
         /* Tab 2: Notifications (Message Templates) - Read-only with coming soon banner */
         <div className="email-settings-card">
