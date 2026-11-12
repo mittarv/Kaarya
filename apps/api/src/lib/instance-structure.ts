@@ -373,25 +373,17 @@ export const syncJobTitleReplicas = async (
   actorUserId?: string | null,
 ) => provisionJobTitles(tx, null, actorUserId, instanceJobTitleId);
 
-export const syncLevelReplicas = async (
-  tx: Db,
-  instanceLevelId?: string | null,
-) => provisionLevels(tx, null, instanceLevelId);
+export const syncLevelReplicas = async (tx: Db, instanceLevelId?: string | null) =>
+  provisionLevels(tx, null, instanceLevelId);
 
-export const syncEmployeeTypeReplicas = async (
-  tx: Db,
-  instanceEmployeeTypeId?: string | null,
-) => provisionEmployeeTypes(tx, null, instanceEmployeeTypeId);
+export const syncEmployeeTypeReplicas = async (tx: Db, instanceEmployeeTypeId?: string | null) =>
+  provisionEmployeeTypes(tx, null, instanceEmployeeTypeId);
 
-export const syncCostCenterReplicas = async (
-  tx: Db,
-  instanceCostCenterId?: string | null,
-) => provisionCostCenters(tx, null, instanceCostCenterId);
+export const syncCostCenterReplicas = async (tx: Db, instanceCostCenterId?: string | null) =>
+  provisionCostCenters(tx, null, instanceCostCenterId);
 
-export const syncRevenueCenterReplicas = async (
-  tx: Db,
-  instanceRevenueCenterId?: string | null,
-) => provisionRevenueCenters(tx, null, instanceRevenueCenterId);
+export const syncRevenueCenterReplicas = async (tx: Db, instanceRevenueCenterId?: string | null) =>
+  provisionRevenueCenters(tx, null, instanceRevenueCenterId);
 
 export const syncAllStructureReplicas = async (tx: Prisma.TransactionClient) => {
   await provisionJobTitles(tx, null);

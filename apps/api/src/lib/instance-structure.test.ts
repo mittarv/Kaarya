@@ -1,15 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  provisionJobTitles,
-  provisionLevels,
-  provisionEmployeeTypes,
-  provisionCostCenters,
-  provisionRevenueCenters,
   syncJobTitleReplicas,
   syncLevelReplicas,
   syncEmployeeTypeReplicas,
   syncCostCenterReplicas,
-  syncRevenueCenterReplicas,
 } from "./instance-structure.js";
 
 vi.mock("./instance-departments.js", () => ({
@@ -45,9 +39,9 @@ describe("instance-structure", () => {
         { id: "dept-1", organizationId: "org-1" },
         { id: "dept-2", organizationId: "org-2" },
       ]);
-      const findManyLinkedDesignations = vi.fn().mockResolvedValue([
-        { id: "desig-1", organizationId: "org-1", departmentId: "dept-1" },
-      ]);
+      const findManyLinkedDesignations = vi
+        .fn()
+        .mockResolvedValue([{ id: "desig-1", organizationId: "org-1", departmentId: "dept-1" }]);
       const findManyNamedDesignations = vi.fn().mockResolvedValue([]);
       const updateDesignation = vi.fn().mockResolvedValue({});
       const createDesignation = vi.fn().mockResolvedValue({ id: "desig-new" });
@@ -56,12 +50,10 @@ describe("instance-structure", () => {
         instanceJobTitle: { findMany: findManyJobTitles },
         department: { findMany: findManyDepartments },
         designation: {
-          findMany: vi
-            .fn()
-            .mockImplementation(({ where }: { where: any }) => {
-              if (where.instanceJobTitleId) return findManyLinkedDesignations();
-              return findManyNamedDesignations();
-            }),
+          findMany: vi.fn().mockImplementation(({ where }: { where: any }) => {
+            if (where.instanceJobTitleId) return findManyLinkedDesignations();
+            return findManyNamedDesignations();
+          }),
           update: updateDesignation,
           create: createDesignation,
         },
@@ -115,7 +107,8 @@ describe("instance-structure", () => {
           status: "active",
         },
       ]);
-      const findManySalaryGrades = vi.fn()
+      const findManySalaryGrades = vi
+        .fn()
         .mockResolvedValueOnce([{ id: "sg-1", organizationId: "org-1" }]) // linked
         .mockResolvedValueOnce([]); // named
       const updateManySalaryGrades = vi.fn().mockResolvedValue({ count: 1 });
@@ -163,7 +156,8 @@ describe("instance-structure", () => {
           isDefault: true,
         },
       ]);
-      const findManyEmployeeTypes = vi.fn()
+      const findManyEmployeeTypes = vi
+        .fn()
         .mockResolvedValueOnce([]) // linked
         .mockResolvedValueOnce([]); // named
       const updateManyEmployeeTypes = vi.fn().mockResolvedValue({ count: 0 });
