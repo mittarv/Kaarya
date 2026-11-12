@@ -34,6 +34,7 @@ import {
   type OverviewRange,
 } from "./overview.js";
 import { serializePlatformOverview, type OverviewActivityItem } from "./serialize-overview.js";
+import { serializeSmtpSettings } from "./serialize-smtp.js";
 import { buildColorScheme, schemeToPicked } from "../../lib/colors.js";
 import {
   getInstanceColorScheme,
@@ -319,21 +320,9 @@ instanceRouter.get(
   async (_req, res) => {
     const config = await getSmtpConfig();
     const stored = await prisma.smtpSettings.findUnique({ where: { id: 1 } });
-    const fromEnvironment = config?.source === "environment";
     res.json({
       success: true,
-      data: {
-        configured: Boolean(config),
-        source: config?.source ?? null,
-        isEditable: !fromEnvironment,
-        host: config?.host ?? "smtp.gmail.com",
-        port: config?.port ?? 587,
-        username: config?.username ?? "",
-        fromEmail: config?.fromEmail ?? "",
-        fromName: config?.fromName ?? "Kaarya",
-        passwordSet: Boolean(config?.password),
-        storedInDatabase: Boolean(stored),
-      },
+      data: serializeSmtpSettings(config, Boolean(stored)),
     });
   },
 );
