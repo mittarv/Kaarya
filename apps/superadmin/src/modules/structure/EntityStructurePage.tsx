@@ -1,6 +1,7 @@
 import { useState } from "react";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
+import EmployeeTypesSettingsPage from "../employee-types/EmployeeTypesSettingsPage";
 import JobTitlesSettingsPage from "../job-titles/JobTitlesSettingsPage";
 import LevelsSettingsPage from "../levels/LevelsSettingsPage";
 import StructureCatalog from "./StructureCatalog";
@@ -42,18 +43,7 @@ export default function EntityStructurePage() {
       {tab === "departments" ? <DepartmentsSettingsPage embedded /> : null}
       {tab === "titles" ? <JobTitlesSettingsPage embedded /> : null}
       {tab === "levels" ? <LevelsSettingsPage embedded /> : null}
-      {tab === "employeeTypes" ? (
-        <StructureCatalog
-          embedded
-          title="Employee types"
-          singular="Employee type"
-          description="Define employee types once. They are copied onto every entity, including entities you onboard later."
-          path="/api/platform/structure/employee-types"
-          searchPlaceholder="Search employee types"
-          emptyHint="Add an employee type once. It is created on every entity."
-          fields={["code", "description"]}
-        />
-      ) : null}
+      {tab === "employeeTypes" ? <EmployeeTypesSettingsPage embedded /> : null}
       {tab === "costCenters" ? (
         <StructureCatalog
           embedded

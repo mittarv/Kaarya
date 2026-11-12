@@ -30,7 +30,6 @@ export type InstanceLevel = {
 
 type SortField = "name" | "status" | "code" | "sortOrder";
 type SortDirection = "asc" | "desc";
-type StatusFilter = "all" | "active" | "inactive";
 
 type ToastState = {
   type: "success" | "error";
@@ -48,7 +47,6 @@ export default function LevelsSettingsPage({
   const [rows, setRows] = useState<InstanceLevel[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortField, setSortField] = useState<SortField>("sortOrder");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
   const [currentPage, setCurrentPage] = useState(1);
@@ -145,11 +143,8 @@ export default function LevelsSettingsPage({
   // Filter & Search logic
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
+    if (!q) return rows;
     return rows.filter((item) => {
-      const matchStatus =
-        statusFilter === "all" || item.status.toLowerCase() === statusFilter.toLowerCase();
-      if (!matchStatus) return false;
-      if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
         item.code.toLowerCase().includes(q) ||
@@ -157,7 +152,7 @@ export default function LevelsSettingsPage({
         (item.description && item.description.toLowerCase().includes(q))
       );
     });
-  }, [rows, search, statusFilter]);
+  }, [rows, search]);
 
   // Sorted rows
   const sortedRows = useMemo(() => {
@@ -392,7 +387,7 @@ export default function LevelsSettingsPage({
   };
 
   return (
-    <div className="org-structure-container">
+    <div className="org-structure-departments-root">
       {/* Toast Notification Banner (Node 2429:10862 / 2429:9739) */}
       {toast ? (
         <div
@@ -477,23 +472,6 @@ export default function LevelsSettingsPage({
           ) : null}
         </div>
 
-        {/* Status Filter */}
-        <div className="org-structure-filter-wrap">
-          <select
-            className="org-structure-status-select"
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value as StatusFilter);
-              setCurrentPage(1);
-            }}
-            aria-label="Filter by status"
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </div>
-
         <button type="button" className="org-structure-add-btn" onClick={openAddModal}>
           <IconPlus width={16} height={16} />
           <span>Add Levels</span>
@@ -532,7 +510,6 @@ export default function LevelsSettingsPage({
                 className="figma-btn figma-btn-outline"
                 onClick={() => {
                   setSearch("");
-                  setStatusFilter("all");
                   setCurrentPage(1);
                 }}
               >
