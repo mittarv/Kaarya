@@ -5731,12 +5731,12 @@ body.is-instance-admin {
 }
 
 .auth-toggle-card:hover:not(.is-disabled) {
-  border-color: color-mix(in srgb, var(--admin-primary, #033348) 35%, #e4e4e7);
+  border-color: color-mix(in srgb, var(--admin-primary, #3f52ac) 35%, #e4e4e7);
 }
 
 .auth-toggle-card.is-on {
-  border-color: color-mix(in srgb, var(--admin-primary, #033348) 45%, #e4e4e7);
-  background: color-mix(in srgb, var(--admin-primary, #033348) 6%, #fff);
+  border-color: color-mix(in srgb, var(--admin-primary, #3f52ac) 45%, #e4e4e7);
+  background: color-mix(in srgb, var(--admin-primary, #3f52ac) 6%, #fff);
 }
 
 .auth-toggle-card.is-locked {
@@ -5754,7 +5754,7 @@ body.is-instance-admin {
   margin: 0.2rem 0 0;
   width: 1rem;
   height: 1rem;
-  accent-color: var(--admin-primary, #033348);
+  accent-color: var(--admin-primary, #3f52ac);
 }
 
 .auth-toggle-card-copy {
@@ -6353,7 +6353,7 @@ body.is-instance-admin {
   border: 0;
   border-radius: 0.3rem;
   background: transparent;
-  color: var(--admin-primary, #033348);
+  color: var(--admin-primary, #3f52ac);
   text-decoration: none;
   cursor: pointer;
   flex-shrink: 0;
@@ -6795,7 +6795,7 @@ body > .app-snackbar.is-error::before {
 
 .not-found-home {
   border: 0;
-  background: var(--admin-primary, var(--primary, #033348));
+  background: var(--admin-primary, var(--primary, #3f52ac));
   color: var(--on-primary, #fff);
 }
 
@@ -6844,7 +6844,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .entity-structure-tabs button.is-active {
-  background: var(--primary, #033348);
+  background: var(--primary, #3f52ac);
   color: #fff;
   border-color: transparent;
 }
