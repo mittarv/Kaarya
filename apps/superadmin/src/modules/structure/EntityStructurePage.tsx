@@ -1,5 +1,6 @@
 import { useState } from "react";
 import AdminPageHeader from "../admin/AdminPageHeader";
+import CostCentersSettingsPage from "../cost-centers/CostCentersSettingsPage";
 import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
 import EmployeeTypesSettingsPage from "../employee-types/EmployeeTypesSettingsPage";
 import JobTitlesSettingsPage from "../job-titles/JobTitlesSettingsPage";
@@ -44,20 +45,7 @@ export default function EntityStructurePage() {
       {tab === "titles" ? <JobTitlesSettingsPage embedded /> : null}
       {tab === "levels" ? <LevelsSettingsPage embedded /> : null}
       {tab === "employeeTypes" ? <EmployeeTypesSettingsPage embedded /> : null}
-      {tab === "costCenters" ? (
-        <StructureCatalog
-          embedded
-          title="Cost centers"
-          singular="Cost center"
-          description="Define cost centers once. They are copied onto every entity, including entities you onboard later."
-          path="/api/platform/structure/cost-centers"
-          searchPlaceholder="Search cost centers"
-          emptyHint="Add a cost center with a name and code. It is created on every entity."
-          fields={["code", "status"]}
-          codeRequired
-          showEntityCount
-        />
-      ) : null}
+      {tab === "costCenters" ? <CostCentersSettingsPage embedded /> : null}
       {tab === "revenueCenters" ? (
         <StructureCatalog
           embedded
