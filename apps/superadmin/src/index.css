@@ -11350,7 +11350,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-btn-add-entity:hover:not(:disabled) {
-  background: #3646ad !important;
+  background: var(--admin-primary-hover, #3646ad) !important;
 }
 
 .figma-btn-add-entity:disabled {
@@ -14709,7 +14709,7 @@ body.is-instance-admin .google-auth-card {
 }
 
 .org-structure-tabs button.is-active {
-  color: var(--primary-70, rgba(66, 85, 203, 1));
+  color: var(--admin-primary, var(--primary-70, rgba(66, 85, 203, 1)));
   font-weight: 600;
 }
 
@@ -14722,7 +14722,7 @@ body.is-instance-admin .google-auth-card {
   width: 131px;
   height: 3px;
   border-radius: 6px;
-  background: var(--primary-70, rgba(66, 85, 203, 1));
+  background: var(--admin-primary, var(--primary-70, rgba(66, 85, 203, 1)));
 }
 
 /* Main Content Area */
@@ -14789,8 +14789,8 @@ body.is-instance-admin .google-auth-card {
 
 .org-structure-search input:focus,
 .org-structure-search input.org-structure-search-input:focus {
-  border-color: #3553c7 !important;
-  box-shadow: 0 0 0 2px rgba(53, 83, 199, 0.12) !important;
+  border-color: var(--admin-primary, #3553c7) !important;
+  box-shadow: 0 0 0 2px var(--admin-primary-light, rgba(53, 83, 199, 0.12)) !important;
 }
 
 .org-structure-search-clear {
@@ -14838,8 +14838,8 @@ body.is-instance-admin .google-auth-card {
 }
 
 .org-structure-status-select:focus {
-  border-color: #3553c7;
-  box-shadow: 0 0 0 2px rgba(53, 83, 199, 0.12);
+  border-color: var(--admin-primary, #3553c7);
+  box-shadow: 0 0 0 2px var(--admin-primary-light, rgba(53, 83, 199, 0.12));
 }
 
 .org-structure-add-btn {
@@ -14849,8 +14849,8 @@ body.is-instance-admin .google-auth-card {
   gap: 8px;
   height: 40px;
   padding: 0 20px;
-  background: #3553c7;
-  color: #ffffff;
+  background: var(--admin-primary, var(--primary, #3553c7));
+  color: var(--on-primary, #ffffff);
   border: none;
   border-radius: 8px;
   font-family: "Plus Jakarta Sans", sans-serif;
@@ -14867,8 +14867,8 @@ body.is-instance-admin .google-auth-card {
 }
 
 .org-structure-add-btn:hover {
-  background: #2b45ab;
-  box-shadow: 0 2px 4px 0 rgba(53, 83, 199, 0.25);
+  background: var(--admin-primary-hover, #2b45ab);
+  box-shadow: 0 2px 4px 0 rgba(0, 0, 0, 0.2);
 }
 
 /* Data Table Container (Node 2429:8570) */
@@ -15029,7 +15029,7 @@ body.is-instance-admin .google-auth-card {
   font-family: "Inter", sans-serif;
   font-size: 14px;
   font-weight: 500;
-  color: #4255cb;
+  color: var(--admin-primary, #4255cb);
   background: transparent;
   border: none;
   padding: 0;
@@ -15038,7 +15038,7 @@ body.is-instance-admin .google-auth-card {
 }
 
 .levels-edit-link:hover {
-  color: #2a3878;
+  color: var(--admin-primary-hover, #2a3878);
   text-decoration: underline;
 }
 
@@ -15199,8 +15199,8 @@ body.is-instance-admin .google-auth-card {
 }
 
 .pagination-page-btn.is-active {
-  background: #3553c7;
-  color: #ffffff;
+  background: var(--admin-primary, #3553c7);
+  color: var(--on-primary, #ffffff);
   font-weight: 600;
 }
 
@@ -15362,7 +15362,6 @@ body.is-instance-admin .google-auth-card {
 .figma-modal-form {
   width: 634px;
   max-width: calc(100vw - 32px);
-  min-height: 371px;
   border-radius: 8px !important;
   border: 1px solid #e2e8f0;
   padding: 26px 21px;
@@ -15438,6 +15437,10 @@ body.is-instance-admin .google-auth-card {
   margin-bottom: 18px;
 }
 
+.figma-modal-body > .figma-modal-field:last-of-type {
+  margin-bottom: 0;
+}
+
 .figma-modal-field span {
   font-family: "Plus Jakarta Sans", sans-serif;
   font-size: 14px;
@@ -15464,8 +15467,8 @@ body.is-instance-admin .google-auth-card {
 }
 
 .figma-modal-field input:focus {
-  border-color: var(--primary-70, #4255cb);
-  box-shadow: 0 0 0 2px rgba(66, 85, 203, 0.15);
+  border-color: var(--admin-primary, var(--primary-70, #4255cb));
+  box-shadow: 0 0 0 2px var(--admin-primary-light, rgba(66, 85, 203, 0.15));
 }
 
 .figma-modal-field select {
@@ -15491,8 +15494,8 @@ body.is-instance-admin .google-auth-card {
 }
 
 .figma-modal-field select:focus {
-  border-color: var(--primary-70, #4255cb);
-  box-shadow: 0 0 0 2px rgba(66, 85, 203, 0.15);
+  border-color: var(--admin-primary, var(--primary-70, #4255cb));
+  box-shadow: 0 0 0 2px var(--admin-primary-light, rgba(66, 85, 203, 0.15));
 }
 
 .figma-input-with-icon {
@@ -15532,9 +15535,9 @@ body.is-instance-admin .google-auth-card {
   min-height: 50px !important;
   gap: 10px !important;
   border-radius: 8px !important;
-  border: 1px solid rgba(42, 56, 120, 1) !important;
+  border: 1px solid #cbd5e1 !important;
   background: #ffffff !important;
-  color: rgba(42, 56, 120, 1) !important;
+  color: #1e293b !important;
   font-family: "Inter", sans-serif !important;
   font-weight: 500 !important;
   font-size: 16px !important;
@@ -15550,9 +15553,9 @@ body.is-instance-admin .google-auth-card {
 }
 
 .figma-modal-form .figma-btn-outline:hover:not(:disabled) {
-  background: rgba(42, 56, 120, 0.05) !important;
-  border-color: rgba(42, 56, 120, 1) !important;
-  color: rgba(42, 56, 120, 1) !important;
+  background: #f8fafc !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
 }
 
 .figma-modal-form .figma-btn-primary {
@@ -15562,9 +15565,9 @@ body.is-instance-admin .google-auth-card {
   gap: 10px !important;
   border-radius: 8px !important;
   border: none !important;
-  background: var(--primary-70, rgba(66, 85, 203, 1)) !important;
-  box-shadow: 0px 6px 6px 0px rgba(37, 99, 235, 0.1) !important;
-  color: #ffffff !important;
+  background: var(--admin-primary, var(--primary-70, rgba(66, 85, 203, 1))) !important;
+  box-shadow: 0px 6px 6px 0px rgba(0, 0, 0, 0.08) !important;
+  color: var(--on-primary, #ffffff) !important;
   font-family: "Inter", sans-serif !important;
   font-weight: 600 !important;
   font-size: 16px !important;
@@ -15580,8 +15583,8 @@ body.is-instance-admin .google-auth-card {
 }
 
 .figma-modal-form .figma-btn-primary:hover:not(:disabled) {
-  background: #3646ad !important;
-  box-shadow: 0px 8px 10px 0px rgba(37, 99, 235, 0.15) !important;
+  background: var(--admin-primary-hover, #3646ad) !important;
+  box-shadow: 0px 8px 10px 0px rgba(0, 0, 0, 0.12) !important;
 }
 
 /* Confirmation Modal (Node 2429:10662 / 9530) */
@@ -15648,13 +15651,13 @@ body.is-instance-admin .google-auth-card {
 }
 
 .figma-btn-primary {
-  background: var(--primary-70, #4255cb);
-  color: #ffffff;
+  background: var(--admin-primary, var(--primary-70, #4255cb));
+  color: var(--on-primary, #ffffff);
   min-width: 140px;
 }
 
 .figma-btn-primary:hover:not(:disabled) {
-  background: #3646ad;
+  background: var(--admin-primary-hover, #3646ad);
 }
 
 .figma-btn-outline {
@@ -15724,8 +15727,8 @@ body.is-instance-admin .google-auth-card {
   }
 
   .org-structure-status-select:focus {
-    border-color: #3553c7;
-    box-shadow: 0 0 0 2px rgba(53, 83, 199, 0.12);
+    border-color: var(--admin-primary, #3553c7);
+    box-shadow: 0 0 0 2px var(--admin-primary-light, rgba(53, 83, 199, 0.12));
   }
 
   .org-structure-add-btn {

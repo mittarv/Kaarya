@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { api, ApiError } from "../../lib/api";
 import {
   IconArrowUpDown,
-  IconCalendar,
   IconCheck,
   IconChevronLeft,
   IconChevronRight,
@@ -59,14 +58,6 @@ function formatCreatedDate(isoString?: string): string {
   return `${day} ${month} ${year}`;
 }
 
-function getTodayFormatted(): string {
-  const now = new Date();
-  const day = String(now.getDate()).padStart(2, "0");
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const year = now.getFullYear();
-  return `${day}-${month}-${year}`;
-}
-
 export default function DepartmentsSettingsPage({
   _embedded = false,
 }: {
@@ -88,7 +79,6 @@ export default function DepartmentsSettingsPage({
   // Modals
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addName, setAddName] = useState("");
-  const [addDate, setAddDate] = useState("");
   const [savingAdd, setSavingAdd] = useState(false);
   const [addError, setAddError] = useState("");
 
@@ -191,7 +181,6 @@ export default function DepartmentsSettingsPage({
   // Modal open helpers
   const openAddModal = () => {
     setAddName("");
-    setAddDate(getTodayFormatted());
     setAddError("");
     setActiveMenuId(null);
     setAddModalOpen(true);
@@ -675,26 +664,13 @@ export default function DepartmentsSettingsPage({
                   type="text"
                   required
                   autoFocus
-                  placeholder="e.g. Independence Day"
+                  placeholder="e.g. Software Development"
                   value={addName}
                   onChange={(e) => {
                     setAddName(e.target.value);
                     setAddError("");
                   }}
                 />
-              </label>
-
-              <label className="figma-modal-field">
-                <span>Date</span>
-                <div className="figma-input-with-icon">
-                  <input
-                    type="text"
-                    placeholder="dd-mm-yyyy"
-                    value={addDate}
-                    onChange={(e) => setAddDate(e.target.value)}
-                  />
-                  <IconCalendar width={18} height={18} className="figma-field-icon" />
-                </div>
               </label>
 
               {addError ? <p className="figma-form-error">{addError}</p> : null}
@@ -738,7 +714,7 @@ export default function DepartmentsSettingsPage({
             <div className="figma-modal-header">
               <div className="figma-modal-header-copy">
                 <h2 id="edit-dept-title">Edit Department</h2>
-                <p>Upload the department name. This change will reflect across the system.</p>
+                <p>Update the department name. This change will reflect across the system.</p>
               </div>
               <button
                 type="button"
