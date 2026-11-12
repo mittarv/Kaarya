@@ -1,7 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
 import {
   catalogNameKey,
-  syncAllStructureReplicas,
   syncCostCenterReplicas,
   syncEmployeeTypeReplicas,
   syncJobTitleReplicas,
