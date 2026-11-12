@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { readUser, refreshSession } from "../../lib/auth";
-import { applyColorScheme, liveScheme, type ColorScheme } from "../../lib/colors";
+import { applyColorScheme, type ColorScheme } from "../../lib/colors";
 import { useColorCatalog } from "../../lib/catalog";
 import { IconCheck } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
@@ -71,7 +71,7 @@ const getInitialBranding = () => {
   const user = readUser();
   const picked = schemeToPicked(user?.colorScheme);
   return {
-    name: user?.organizationName?.trim() || "LSEG.co",
+    name: user?.organizationName?.trim() || "",
     scheme: user?.colorScheme ?? null,
     colors: picked.primary ? picked : FIGMA_PRESETS[0].values,
   };
@@ -107,11 +107,24 @@ type BrandingPayload = {
 
 export default function BrandingSettingsPage() {
   const { setNotice, setError } = usePlatform();
-  const { catalog, presets: _serverPresets, error: catalogError } = useColorCatalog();
+  const { catalog: _catalog, presets: serverPresets, error: catalogError } = useColorCatalog();
 
   const presets = useMemo(() => {
+    if (serverPresets && serverPresets.length > 0) {
+      return serverPresets.map((p) => ({
+        id: p.id,
+        name: p.name,
+        values: {
+          primary: p.values.primary || "#5267bf",
+          secondary: p.values.secondary || "#f8fafc",
+          accent: p.values.accent || "#3b82f6",
+          surface: p.values.surface || "#ffffff",
+          ...p.values,
+        },
+      }));
+    }
     return FIGMA_PRESETS;
-  }, []);
+  }, [serverPresets]);
 
   const initialBranding = useMemo(() => getInitialBranding(), []);
   const [savedScheme, setSavedScheme] = useState<ColorScheme | null>(initialBranding.scheme);
@@ -156,17 +169,10 @@ export default function BrandingSettingsPage() {
     };
   }, []);
 
-  const _previewColors = useMemo(() => {
-    if (!catalog.length) return colors;
-    return Object.fromEntries(
-      liveScheme(colors, catalog).tokens.map((token) => [token.key, token.value]),
-    );
-  }, [catalog, colors]);
-
   useEffect(() => {
     void api<{ success: true; data: BrandingPayload }>("/api/platform/branding")
       .then((body) => {
-        const name = body.data.organizationName?.trim() || "LSEG.co";
+        const name = body.data.organizationName?.trim() || "";
         setSavedName(name);
         setOrganizationName(name);
         setSavedScheme(body.data.colorScheme);
@@ -189,6 +195,10 @@ export default function BrandingSettingsPage() {
   const onSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!dirty || saving) return;
+    if (!organizationName.trim()) {
+      setError("Organization name is required.");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -284,7 +294,7 @@ export default function BrandingSettingsPage() {
               className="figma-branding-input"
               value={organizationName}
               onChange={(e) => setOrganizationName(e.target.value)}
-              placeholder="e.g. LSEG.co"
+              placeholder="e.g. Acme Corp"
               autoComplete="off"
             />
           </div>
@@ -392,9 +402,11 @@ export default function BrandingSettingsPage() {
                 className="figma-preview-avatar"
                 style={{ background: colors.primary || "#35658A" }}
               >
-                {(organizationName.trim() || "LSEG.co").charAt(0).toUpperCase()}
+                {(organizationName.trim() || "Organization").charAt(0).toUpperCase()}
               </span>
-              <span className="figma-preview-org-name">{organizationName.trim() || "LSEG.co"}</span>
+              <span className="figma-preview-org-name">
+                {organizationName.trim() || "Organization name"}
+              </span>
             </div>
 
             {/* Bottom button and status row */}

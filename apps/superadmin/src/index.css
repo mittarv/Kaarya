@@ -40,12 +40,6 @@
   height: 0 !important;
 }
 
-/* Hide horizontal scrollbars */
-::-webkit-scrollbar:horizontal {
-  height: 0 !important;
-  display: none !important;
-}
-
 html,
 body,
 #root,
@@ -10019,26 +10013,18 @@ body.is-instance-admin .entity-structure-tabs {
 /* Lock root document and viewport to eliminate rubber-band bouncing and page drifting */
 html.is-instance-admin,
 body.is-instance-admin {
-  height: 100% !important;
-  max-height: 100vh !important;
-  overflow: hidden !important;
-  overscroll-behavior: none !important;
+  min-height: 100%;
+  overscroll-behavior: none;
 }
 
 body.is-instance-admin #root {
-  height: 100% !important;
-  max-height: 100vh !important;
-  overflow: hidden !important;
-  overscroll-behavior: none !important;
+  min-height: 100%;
 }
 
 .instance-admin.figma-shell {
-  display: flex !important;
-  height: 100vh !important;
-  max-height: 100vh !important;
-  overflow: hidden !important;
-  overscroll-behavior: none !important;
-  background: #f4f5f8 !important;
+  display: flex;
+  min-height: 100vh;
+  background: #f4f5f8;
   font-family: var(--sans, "Plus Jakarta Sans", sans-serif);
 }
 

@@ -29,6 +29,7 @@ type PlatformContextValue = {
   setNotice: (message: string) => void;
   reloadOrgs: () => Promise<void>;
   reloadGoogle: () => Promise<void>;
+  reloadSmtp: () => Promise<void>;
 };
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
@@ -100,6 +101,28 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const reloadSmtp = useCallback(async () => {
+    const smtpBody = await api<{
+      success: true;
+      data: Omit<SmtpForm, "password"> & {
+        port: number;
+        isEditable?: boolean;
+        storedInDatabase?: boolean;
+      };
+    }>("/api/platform/smtp");
+    setSmtp({
+      host: smtpBody.data.host,
+      port: String(smtpBody.data.port),
+      username: smtpBody.data.username,
+      password: "",
+      fromEmail: smtpBody.data.fromEmail,
+      fromName: smtpBody.data.fromName,
+      passwordSet: smtpBody.data.passwordSet,
+      isEditable: smtpBody.data.isEditable !== false,
+      storedInDatabase: Boolean(smtpBody.data.storedInDatabase),
+    });
+  }, []);
+
   useEffect(() => {
     const load = async () => {
       setLoading(true);
@@ -109,34 +132,14 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           .then((body) => setModules(body.data))
           .catch(() => undefined),
         reloadOrgs().catch(() => undefined),
-        api<{
-          success: true;
-          data: Omit<SmtpForm, "password"> & {
-            port: number;
-            password?: string;
-            isEditable?: boolean;
-          };
-        }>("/api/platform/smtp")
-          .then((smtpBody) => {
-            setSmtp({
-              host: smtpBody.data.host,
-              port: String(smtpBody.data.port),
-              username: smtpBody.data.username,
-              password: smtpBody.data.password || "",
-              fromEmail: smtpBody.data.fromEmail,
-              fromName: smtpBody.data.fromName,
-              passwordSet: smtpBody.data.passwordSet,
-              isEditable: smtpBody.data.isEditable !== false,
-            });
-          })
-          .catch(() => undefined),
+        reloadSmtp().catch(() => undefined),
         reloadGoogle().catch(() => undefined),
       ];
       await Promise.all(tasks);
       setLoading(false);
     };
     void load();
-  }, [reloadOrgs, reloadGoogle]);
+  }, [reloadOrgs, reloadGoogle, reloadSmtp]);
 
   const pendingInvites = useMemo(
     () => orgs.reduce((count, org) => count + (org.invites?.length ?? 0), 0),
@@ -162,6 +165,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       setNotice,
       reloadOrgs,
       reloadGoogle,
+      reloadSmtp,
     }),
     [
       orgs,
@@ -177,6 +181,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       notice,
       reloadOrgs,
       reloadGoogle,
+      reloadSmtp,
       setError,
       setNotice,
     ],

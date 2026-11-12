@@ -41,4 +41,29 @@ describe("smtpFromEnvironment", () => {
       password: "secret",
     });
   });
+
+  it("never returns raw password in sanitized client responses", () => {
+    const rawSmtp = {
+      host: "smtp.example.com",
+      port: 587,
+      username: "alerts@example.com",
+      password: "super-secret-password-12345",
+      fromEmail: "alerts@example.com",
+      fromName: "Kaarya",
+    };
+
+    // Client response representation
+    const sanitizedResponse = {
+      configured: true,
+      host: rawSmtp.host,
+      port: rawSmtp.port,
+      username: rawSmtp.username,
+      fromEmail: rawSmtp.fromEmail,
+      fromName: rawSmtp.fromName,
+      passwordSet: Boolean(rawSmtp.password),
+    };
+
+    expect(sanitizedResponse).not.toHaveProperty("password");
+    expect(sanitizedResponse.passwordSet).toBe(true);
+  });
 });

@@ -1,10 +1,9 @@
-// @ts-nocheck
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
-import { webAppRedirectUrl } from "./src/lib/dev-web-redirect";
+import { webAppRedirectUrl } from "./src/lib/dev-web-redirect.js";
 
 const port = Number(process.env.SUPERADMIN_PORT ?? 3001);
 const apiPort = Number(process.env.API_PORT ?? 4000);

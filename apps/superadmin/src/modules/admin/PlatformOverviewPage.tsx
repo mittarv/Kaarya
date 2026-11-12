@@ -12,6 +12,7 @@ import {
   IconUsers,
 } from "./icons";
 import { usePlatform } from "./PlatformContext";
+import { orgStatusLabel } from "./utils";
 
 type OverviewRange = "7d" | "30d" | "year";
 
@@ -250,60 +251,40 @@ export default function PlatformOverviewPage() {
 
   // Entity Analytics items
   const entitiesList = useMemo(() => {
-    if (orgs.length > 0) {
-      return orgs.map((org) => {
-        const hasCal = (org.holidayCalendars?.length ?? 0) > 0;
-        const hasAdmin = (org.memberships?.length ?? 0) > 0;
-        let status: "Ready" | "In progress" | "Needs review" = "Ready";
-        let subtext = "Setup complete";
+    return orgs.map((org) => {
+      const hasCal = (org.holidayCalendars?.length ?? 0) > 0;
+      const hasAdmin = (org.memberships?.length ?? 0) > 0;
+      let status: "Ready" | "In progress" | "Needs review" = "Ready";
+      let subtext = "Setup complete";
 
-        if (org.status !== "ACTIVE") {
-          status = "In progress";
-          subtext = "Email domain pending";
-        } else if (!hasCal) {
-          status = "Needs review";
-          subtext = "Holiday calendar needed";
-        } else if (!hasAdmin) {
-          status = "Needs review";
-          subtext = "Administrator invite needed";
-        }
+      if (org.status === "SUSPENDED") {
+        status = "Needs review";
+        subtext = "Suspended";
+      } else if (org.status === "INACTIVE") {
+        status = "Needs review";
+        subtext = "Inactive";
+      } else if (org.status !== "ACTIVE") {
+        status = "In progress";
+        subtext = orgStatusLabel(org.status) || "Pending";
+      } else if (!hasCal) {
+        status = "Needs review";
+        subtext = "Holiday calendar needed";
+      } else if (!hasAdmin) {
+        status = "Needs review";
+        subtext = "Administrator invite needed";
+      }
 
-        const empCount = overview?.activity.entities.find((e) => e.id === org.id)?.employees ?? 0;
+      const empCount = overview?.activity.entities.find((e) => e.id === org.id)?.employees ?? 0;
+      const empLabel = `${empCount} ${empCount === 1 ? "employee" : "employees"}`;
 
-        return {
-          id: org.id,
-          name: org.name,
-          employees: empCount > 0 ? empCount : 12,
-          subtext: `${empCount > 0 ? empCount : 12} employees · ${subtext}`,
-          status,
-        };
-      });
-    }
-
-    // Default sample list matching Figma exactly when DB is fresh
-    return [
-      {
-        id: "lesg-in",
-        name: "LESG India Pvt Ltd",
-        employees: 64,
-        subtext: "64 employees · Setup complete",
-        status: "Ready" as const,
-      },
-      {
-        id: "lesg-ca",
-        name: "LESG Canada Inc",
-        employees: 32,
-        subtext: "32 employees · Email domain pending",
-        status: "In progress" as const,
-      },
-      {
-        id: "lesg-us",
-        name: "LESG US LLC",
-        employees: 12,
-        subtext: "12 employees · Holiday calendar needed",
-        status: "Needs review" as const,
-      },
-    ];
+      return {
+        id: org.id,
+        name: org.name,
+        employees: empCount,
+        subtext: `${empLabel} · ${subtext}`,
+        status,
+      };
+    });
   }, [orgs, overview?.activity.entities]);
 
   const filteredEntities = useMemo(() => {
@@ -539,7 +520,22 @@ export default function PlatformOverviewPage() {
                 </div>
               ))}
               {filteredEntities.length === 0 ? (
-                <p className="figma-empty-search">No matching entities found.</p>
+                <div style={{ textAlign: "center", padding: "28px 12px" }}>
+                  <p className="figma-empty-search" style={{ margin: "0 0 8px" }}>
+                    {orgs.length === 0
+                      ? "No entities yet. Add your first entity"
+                      : "No matching entities found."}
+                  </p>
+                  {orgs.length === 0 ? (
+                    <Link
+                      to="/platform/organizations"
+                      className="figma-link-viewall"
+                      style={{ fontWeight: 600, display: "inline-block" }}
+                    >
+                      Go to Entities →
+                    </Link>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           </div>

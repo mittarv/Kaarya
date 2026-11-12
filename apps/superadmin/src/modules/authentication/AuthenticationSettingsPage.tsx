@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
+import Button from "../../ui/Button";
+import { IconCheck, IconCopy, IconEye, IconEyeOff, IconInfo } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
-import { IconCheck, IconCopy, IconEye, IconEyeOff } from "../admin/icons";
 import type { GoogleForm } from "../admin/utils";
 
 function GoogleLogo({ width = 24, height = 24 }: { width?: number; height?: number }) {
@@ -37,6 +38,7 @@ export default function AuthenticationSettingsPage() {
   const [isEditingSecret, setIsEditingSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
     setDraft(google);
@@ -44,6 +46,8 @@ export default function AuthenticationSettingsPage() {
   }, [google]);
 
   const canEdit = google.isEditable !== false;
+  const usingOwn =
+    google.googleOAuthMode === "own" && (google.secretSet || Boolean(google.clientId.trim()));
 
   const dirty = useMemo(() => {
     if (!canEdit) return false;
@@ -56,6 +60,11 @@ export default function AuthenticationSettingsPage() {
 
   const onSave = submitHandler(async () => {
     if (!canEdit || !dirty) return;
+    if (draft.clientId.trim() && !draft.clientSecret.trim() && !google.secretSet) {
+      setError("Client secret is required when setting up custom Google OAuth.");
+      return;
+    }
+
     setSaving(true);
     try {
       const body = await api<{ success: true; message: string }>("/api/platform/google", {
@@ -86,6 +95,41 @@ export default function AuthenticationSettingsPage() {
     }
   }, setError);
 
+  const onClearOwn = async () => {
+    if (!canEdit || !usingOwn) return;
+    setClearing(true);
+    setError("");
+    try {
+      const body = await api<{ success: true; message: string }>("/api/platform/google", {
+        method: "DELETE",
+      });
+      setNotice(body.message || "Switched back to shared relay.");
+      setGoogle({
+        clientId: "",
+        clientSecret: "",
+        secretSet: false,
+        isEditable: true,
+        googleOAuthMode: "relay",
+        relayConfigured: google.relayConfigured,
+      });
+      setDraft({
+        clientId: "",
+        clientSecret: "",
+        secretSet: false,
+        isEditable: true,
+        googleOAuthMode: "relay",
+        relayConfigured: google.relayConfigured,
+      });
+      setIsEditingSecret(false);
+      setShowSecret(false);
+      await reloadGoogle();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setClearing(false);
+    }
+  };
+
   const onDiscard = () => {
     setDraft(google);
     setIsEditingSecret(false);
@@ -109,6 +153,8 @@ export default function AuthenticationSettingsPage() {
     : google.secretSet
       ? "•••••••••••••••••••••"
       : draft.clientSecret;
+
+  const requiresSecret = Boolean(draft.clientId.trim()) && !google.secretSet;
 
   return (
     <div className="google-auth-page-container">
@@ -136,26 +182,95 @@ export default function AuthenticationSettingsPage() {
           </div>
         </div>
 
+        {/* Mode Indicator & Relay Status */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "0.75rem 1rem",
+            background: "rgba(241, 245, 249, 0.7)",
+            border: "1px solid #e2e8f0",
+            borderRadius: "8px",
+            margin: "1rem 0",
+            flexWrap: "wrap",
+            gap: "0.75rem",
+          }}
+        >
+          <p style={{ margin: 0, fontSize: "0.875rem", color: "#334155" }}>
+            Org Admin mode: <strong>{usingOwn ? "Own OAuth" : "Shared relay"}</strong>
+            {!usingOwn && !google.relayConfigured ? (
+              <span style={{ color: "#dc2626", marginLeft: "6px" }}>
+                (relay URL not configured on this server — set GOOGLE_AUTH_RELAY_URL)
+              </span>
+            ) : null}
+          </p>
+          {usingOwn && canEdit ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={clearing || saving}
+              onClick={() => void onClearOwn()}
+              style={{
+                fontSize: "0.8rem",
+                height: "auto",
+                padding: "4px 10px",
+                color: "#dc2626",
+              }}
+            >
+              {clearing ? "Switching…" : "Switch back to shared relay"}
+            </Button>
+          ) : null}
+        </div>
+
+        {/* Environment-configured note */}
+        {!canEdit ? (
+          <div
+            style={{
+              margin: "0 0 1.25rem",
+              padding: "0.75rem 1rem",
+              background: "rgba(59, 130, 246, 0.08)",
+              border: "1px solid rgba(59, 130, 246, 0.2)",
+              borderRadius: "8px",
+              display: "flex",
+              gap: "0.5rem",
+              alignItems: "center",
+              fontSize: "0.85rem",
+              color: "#1e40af",
+            }}
+          >
+            <IconInfo width={16} height={16} style={{ flexShrink: 0 }} />
+            <span>
+              Configured from environment variables. Those values take precedence and cannot be
+              edited here. Remove GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET from the API env to use
+              the shared relay again.
+            </span>
+          </div>
+        ) : null}
+
         {/* Form Fields Stack */}
         <div className="google-auth-form-stack">
           {/* Client ID */}
           <div className="google-auth-field-col">
             <label className="google-auth-label">
-              Client ID <span className="google-auth-star">*</span>
+              Client ID{" "}
+              {draft.clientSecret.trim() ? <span className="google-auth-star">*</span> : null}
             </label>
             <input
               type="text"
               className="google-auth-input"
               value={draft.clientId}
               onChange={(e) => setField({ clientId: e.target.value })}
-              required
+              readOnly={!canEdit}
+              disabled={!canEdit}
+              placeholder="xxxxx.apps.googleusercontent.com"
             />
           </div>
 
           {/* Client Secret */}
           <div className="google-auth-field-col">
             <label className="google-auth-label">
-              Client secret <span className="google-auth-star">*</span>
+              Client secret {requiresSecret ? <span className="google-auth-star">*</span> : null}
             </label>
             <div className="google-auth-secret-wrap">
               <input
@@ -180,20 +295,29 @@ export default function AuthenticationSettingsPage() {
                   setField({ clientSecret: e.target.value });
                 }}
                 autoComplete="new-password"
-                required={!google.secretSet}
+                placeholder={
+                  google.secretSet
+                    ? "••••••••••••••••••••• (unchanged)"
+                    : "Enter Google client secret"
+                }
+                readOnly={!canEdit}
+                disabled={!canEdit}
+                required={requiresSecret}
               />
-              <button
-                type="button"
-                className="google-auth-eye-btn"
-                onClick={() => setShowSecret(!showSecret)}
-                aria-label={showSecret ? "Hide secret" : "Show secret"}
-              >
-                {showSecret ? (
-                  <IconEye width={17} height={17} />
-                ) : (
-                  <IconEyeOff width={17} height={17} />
-                )}
-              </button>
+              {draft.clientSecret ? (
+                <button
+                  type="button"
+                  className="google-auth-eye-btn"
+                  onClick={() => setShowSecret(!showSecret)}
+                  aria-label={showSecret ? "Hide secret" : "Show secret"}
+                >
+                  {showSecret ? (
+                    <IconEye width={17} height={17} />
+                  ) : (
+                    <IconEyeOff width={17} height={17} />
+                  )}
+                </button>
+              ) : null}
             </div>
             <p className="google-auth-hint">
               Stored encrypted. It can&apos;t be viewed again after saving.
@@ -233,7 +357,7 @@ export default function AuthenticationSettingsPage() {
               </button>
             </div>
             <p className="google-auth-hint">
-              The redirect URI for organization admin sign-in in Google Could Console.
+              The redirect URI for organization admin sign-in in Google Cloud Console.
             </p>
           </div>
 
@@ -266,32 +390,34 @@ export default function AuthenticationSettingsPage() {
               </button>
             </div>
             <p className="google-auth-hint">
-              The redirect URI for entity workspace sign-in Google cloud console.
+              The redirect URI for entity workspace sign-in in Google Cloud Console.
             </p>
           </div>
         </div>
 
         {/* Card Footer Bar */}
-        <div className="google-auth-card-footer">
-          <div className="google-auth-footer-spacer" />
-          <div className="google-auth-footer-actions">
-            <button
-              type="button"
-              className="google-auth-discard-btn"
-              onClick={onDiscard}
-              disabled={!dirty || saving}
-            >
-              Discard
-            </button>
-            <button
-              type="submit"
-              className={`google-auth-save-btn ${dirty ? "is-active" : ""}`}
-              disabled={!dirty || saving}
-            >
-              {saving ? "Saving…" : "Save changes"}
-            </button>
+        {canEdit ? (
+          <div className="google-auth-card-footer">
+            <div className="google-auth-footer-spacer" />
+            <div className="google-auth-footer-actions">
+              <button
+                type="button"
+                className="google-auth-discard-btn"
+                onClick={onDiscard}
+                disabled={!dirty || saving}
+              >
+                Discard
+              </button>
+              <button
+                type="submit"
+                className={`google-auth-save-btn ${dirty ? "is-active" : ""}`}
+                disabled={!dirty || saving}
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </button>
+            </div>
           </div>
-        </div>
+        ) : null}
       </form>
     </div>
   );
