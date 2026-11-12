@@ -205,13 +205,15 @@ export default function PlatformOverviewPage() {
     const orgMissingCalendar = orgs.find(
       (o) => !o.holidayCalendars || o.holidayCalendars.length === 0,
     );
-    list.push({
-      id: "calendar-missing",
-      title: "Holiday calendar missing",
-      description: `${orgMissingCalendar?.name || "LESG US LLC"} has no calendar, so leave and attendance cannot calculate.`,
-      buttonLabel: "Assign Calendar",
-      href: "/platform/calendars",
-    });
+    if (orgMissingCalendar) {
+      list.push({
+        id: "calendar-missing",
+        title: "Holiday calendar missing",
+        description: `${orgMissingCalendar.name} has no calendar, so leave and attendance cannot calculate.`,
+        buttonLabel: "Assign Calendar",
+        href: "/platform/calendars",
+      });
+    }
 
     // 2. Email domain
     list.push({
