@@ -1,6 +1,9 @@
+import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
 import { decimalToNumber } from "./payroll.helpers.js";
+import { periodLabel } from "./payroll-run.rules.js";
 import { amountsEqual, monthBoundsUtc, MONTH_USAGE_STATUSES } from "./reimbursement-policy.js";
+import { reindexRequestSources } from "../employees/request-index.js";
 
 /** Names and job titles for claim events, limited to people in this organization. */
 export const loadClaimActors = async (
@@ -35,6 +38,26 @@ export const loadClaimActors = async (
   return actors;
 };
 
+/** Formatted cycle labels (e.g. "October 2026") for claims linked to payroll runs. */
+export const loadPayrollCycleNames = async (
+  entityId: string,
+  cycleIds: Array<string | null | undefined>,
+) => {
+  const ids = [...new Set(cycleIds.filter((id): id is string => Boolean(id)))];
+  const cycleNames = new Map<string, string>();
+  if (!ids.length) return cycleNames;
+
+  const runs = await prisma.payrollRun.findMany({
+    where: { entityId, id: { in: ids } },
+    select: { id: true, periodYear: true, periodMonth: true },
+  });
+
+  for (const run of runs) {
+    cycleNames.set(run.id, periodLabel(run.periodYear, run.periodMonth));
+  }
+  return cycleNames;
+};
+
 export const claimInclude = {
   category: true,
   membership: {
@@ -67,7 +90,7 @@ export const inlineFileDisposition = (fileName: string) => {
 };
 
 export const appendEvent = async (
-  tx: Pick<typeof prisma, "reimbursementClaimEvent">,
+  tx: Prisma.TransactionClient,
   input: {
     claimId: string;
     actorUserId: string | null;
@@ -91,6 +114,12 @@ export const appendEvent = async (
       comment: input.comment ?? null,
     },
   });
+  // Every claim event records or updates state; keep the request index in the same transaction.
+  const claim = await tx.reimbursementClaim.findUnique({
+    where: { id: input.claimId },
+    select: { entityId: true },
+  });
+  if (claim) await reindexRequestSources(claim.entityId, "reimbursement", [input.claimId], tx);
 };
 
 export const monthOtherTotal = async (

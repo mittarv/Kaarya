@@ -12,6 +12,7 @@ import {
   IconUsers,
 } from "./icons";
 import { usePlatform } from "./PlatformContext";
+import { buildEntitiesList } from "../../lib/overview-entity-analytics";
 
 type OverviewRange = "7d" | "30d" | "year";
 
@@ -200,37 +201,35 @@ export default function PlatformOverviewPage() {
       href: string;
     }> = [];
 
-    // 1. Holiday calendar
+    // 1. Holiday calendar - only if an entity actually lacks one
     const orgMissingCalendar = orgs.find(
       (o) => !o.holidayCalendars || o.holidayCalendars.length === 0,
     );
-    list.push({
-      id: "calendar-missing",
-      title: "Holiday calendar missing",
-      description: `${orgMissingCalendar?.name || "LESG US LLC"} has no calendar, so leave and attendance cannot calculate.`,
-      buttonLabel: "Assign Calendar",
-      href: "/platform/calendars",
-    });
+    if (orgMissingCalendar) {
+      list.push({
+        id: "calendar-missing",
+        title: "Holiday calendar missing",
+        description: `${orgMissingCalendar.name} has no calendar, so leave and attendance cannot calculate.`,
+        buttonLabel: "Assign Calendar",
+        href: "/platform/calendars",
+      });
+    }
 
-    // 2. Email domain
-    list.push({
-      id: "email-unverified",
-      title: "Email domain not verified",
-      description: "Sender email may be marked as spam or fail to deliver.",
-      buttonLabel: "Verify Domain",
-      href: "/platform/email",
-    });
+    // 2. Email server - only if SMTP is not configured
+    const isSmtpConfigured =
+      overview?.smtpConfigured ?? Boolean(smtp.host && (smtp.passwordSet || smtp.password));
+    if (!isSmtpConfigured) {
+      list.push({
+        id: "email-unconfigured",
+        title: "Email server not configured",
+        description:
+          "Set up SMTP server so invitations, sign-in codes and notifications can be sent.",
+        buttonLabel: "Configure Email",
+        href: "/platform/email",
+      });
+    }
 
-    // 3. Policies
-    list.push({
-      id: "policies-draft",
-      title: "Policies still in draft",
-      description: "Two policies must be published before employees can view them.",
-      buttonLabel: "Publish Policies",
-      href: "/platform/policies",
-    });
-
-    // Backfill with any other server alerts if available
+    // 3. Backfill with any other real server alerts if available
     if (overview?.alerts) {
       for (const a of overview.alerts) {
         if (!list.some((existing) => existing.id === a.id)) {
@@ -246,64 +245,11 @@ export default function PlatformOverviewPage() {
     }
 
     return list;
-  }, [orgs, overview?.alerts]);
+  }, [orgs, overview?.alerts, overview?.smtpConfigured, smtp]);
 
   // Entity Analytics items
   const entitiesList = useMemo(() => {
-    if (orgs.length > 0) {
-      return orgs.map((org) => {
-        const hasCal = (org.holidayCalendars?.length ?? 0) > 0;
-        const hasAdmin = (org.memberships?.length ?? 0) > 0;
-        let status: "Ready" | "In progress" | "Needs review" = "Ready";
-        let subtext = "Setup complete";
-
-        if (org.status !== "ACTIVE") {
-          status = "In progress";
-          subtext = "Email domain pending";
-        } else if (!hasCal) {
-          status = "Needs review";
-          subtext = "Holiday calendar needed";
-        } else if (!hasAdmin) {
-          status = "Needs review";
-          subtext = "Administrator invite needed";
-        }
-
-        const empCount = overview?.activity.entities.find((e) => e.id === org.id)?.employees ?? 0;
-
-        return {
-          id: org.id,
-          name: org.name,
-          employees: empCount > 0 ? empCount : 12,
-          subtext: `${empCount > 0 ? empCount : 12} employees · ${subtext}`,
-          status,
-        };
-      });
-    }
-
-    // Default sample list matching Figma exactly when DB is fresh
-    return [
-      {
-        id: "lesg-in",
-        name: "LESG India Pvt Ltd",
-        employees: 64,
-        subtext: "64 employees · Setup complete",
-        status: "Ready" as const,
-      },
-      {
-        id: "lesg-ca",
-        name: "LESG Canada Inc",
-        employees: 32,
-        subtext: "32 employees · Email domain pending",
-        status: "In progress" as const,
-      },
-      {
-        id: "lesg-us",
-        name: "LESG US LLC",
-        employees: 12,
-        subtext: "12 employees · Holiday calendar needed",
-        status: "Needs review" as const,
-      },
-    ];
+    return buildEntitiesList(orgs, overview?.activity.entities);
   }, [orgs, overview?.activity.entities]);
 
   const filteredEntities = useMemo(() => {
@@ -376,20 +322,37 @@ export default function PlatformOverviewPage() {
           <div className="figma-card figma-attention-card">
             <div className="figma-card-header">
               <h2>Needs your attention</h2>
-              <p>Four actions are blocking complete organization readiness.</p>
+              <p>
+                {attentionItems.length > 0
+                  ? `${attentionItems.length} action${attentionItems.length === 1 ? "" : "s"} require organization attention.`
+                  : "All systems operational. No actions require attention."}
+              </p>
             </div>
             <div className="figma-attention-list">
-              {attentionItems.map((item) => (
-                <div key={item.id} className="figma-attention-item">
-                  <div className="figma-attention-content">
-                    <strong className="figma-attention-title">{item.title}</strong>
-                    <span className="figma-attention-desc">{item.description}</span>
+              {attentionItems.length > 0 ? (
+                attentionItems.map((item) => (
+                  <div key={item.id} className="figma-attention-item">
+                    <div className="figma-attention-content">
+                      <strong className="figma-attention-title">{item.title}</strong>
+                      <span className="figma-attention-desc">{item.description}</span>
+                    </div>
+                    <Link to={item.href} className="figma-btn-outline">
+                      {item.buttonLabel}
+                    </Link>
                   </div>
-                  <Link to={item.href} className="figma-btn-outline">
-                    {item.buttonLabel}
-                  </Link>
+                ))
+              ) : (
+                <div
+                  style={{
+                    padding: "1.25rem",
+                    color: "#64748b",
+                    fontSize: "0.875rem",
+                    textAlign: "center",
+                  }}
+                >
+                  All systems operational. No actions require attention.
                 </div>
-              ))}
+              )}
             </div>
           </div>
 
@@ -539,7 +502,22 @@ export default function PlatformOverviewPage() {
                 </div>
               ))}
               {filteredEntities.length === 0 ? (
-                <p className="figma-empty-search">No matching entities found.</p>
+                <div style={{ textAlign: "center", padding: "28px 12px" }}>
+                  <p className="figma-empty-search" style={{ margin: "0 0 8px" }}>
+                    {orgs.length === 0
+                      ? "No entities yet. Add your first entity"
+                      : "No matching entities found."}
+                  </p>
+                  {orgs.length === 0 ? (
+                    <Link
+                      to="/platform/organizations"
+                      className="figma-link-viewall"
+                      style={{ fontWeight: 600, display: "inline-block" }}
+                    >
+                      Go to Entities →
+                    </Link>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           </div>
@@ -613,7 +591,8 @@ function FigmaHeadcountBarChart({
 
   const maxEmployees = Math.max(0, ...chartData.map((d) => d.employees));
   const top = maxEmployees > 0 ? niceHeadcountMax(maxEmployees) : 4;
-  const yTicks = [top, Math.round(top * 0.75), Math.round(top * 0.5), Math.round(top * 0.25)];
+  const rawTicks = [top, Math.round(top * 0.75), Math.round(top * 0.5), Math.round(top * 0.25), 0];
+  const yTicks = Array.from(new Set(rawTicks));
   const latestPoint = chartData[chartData.length - 1];
   const latestCount = latestPoint?.employees ?? 0;
   const latestDate = latestPoint?.date ?? "Latest";
@@ -627,6 +606,7 @@ function FigmaHeadcountBarChart({
 
   const chartWidth = SVG_WIDTH - PADDING_LEFT - PADDING_RIGHT;
   const chartHeight = SVG_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
+  const baselineY = PADDING_TOP + chartHeight;
 
   const barCount = Math.max(1, chartData.length);
   const barWidth = Math.min(44, Math.max(20, (chartWidth / barCount) * 0.65));
@@ -659,6 +639,7 @@ function FigmaHeadcountBarChart({
       >
         {yTicks.map((tick) => {
           const y = PADDING_TOP + chartHeight - (tick / top) * chartHeight;
+          const isBaseline = tick === 0;
           return (
             <g key={tick} className="figma-chart-grid-line">
               <line
@@ -666,8 +647,8 @@ function FigmaHeadcountBarChart({
                 x2={SVG_WIDTH - PADDING_RIGHT}
                 y1={y}
                 y2={y}
-                stroke="#f1f5f9"
-                strokeWidth="1"
+                stroke={isBaseline ? "#cbd5e1" : "#f1f5f9"}
+                strokeWidth={isBaseline ? "1.25" : "1"}
               />
               <text x={PADDING_LEFT - 8} y={y + 4} textAnchor="end" className="figma-chart-y-text">
                 {tick}
@@ -679,9 +660,16 @@ function FigmaHeadcountBarChart({
         {chartData.map((item, idx) => {
           const x = PADDING_LEFT + barGap + idx * (barWidth + barGap);
           const barHeight = top > 0 ? (item.employees / top) * chartHeight : 0;
-          const displayHeight = item.employees > 0 ? Math.max(6, barHeight) : 2;
-          const y = PADDING_TOP + chartHeight - displayHeight;
+          const displayHeight = item.employees > 0 ? Math.max(4, barHeight) : 0;
+          const y = baselineY - displayHeight;
           const isHovered = hoverIndex === idx;
+          const r = item.employees > 0 ? Math.min(6, displayHeight / 2, barWidth / 2) : 0;
+
+          // Bars start anchored flat on the baseline line (y=0) with rounded top corners
+          const barPath =
+            displayHeight > 0
+              ? `M ${x} ${baselineY} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} L ${x + barWidth - r} ${y} Q ${x + barWidth} ${y} ${x + barWidth} ${y + r} L ${x + barWidth} ${baselineY} Z`
+              : "";
 
           return (
             <g
@@ -689,19 +677,22 @@ function FigmaHeadcountBarChart({
               className="figma-bar-group"
               onMouseEnter={() => setHoverIndex(idx)}
               onMouseLeave={() => setHoverIndex(null)}
+              style={{ cursor: "pointer" }}
             >
+              {/* Transparent hitbox for smooth hovering */}
               <rect
-                x={x}
-                y={y}
-                width={barWidth}
-                height={displayHeight}
-                rx={item.employees > 0 ? 6 : 1}
-                ry={item.employees > 0 ? 6 : 1}
-                className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`}
+                x={x - barGap / 2}
+                y={PADDING_TOP}
+                width={barWidth + barGap}
+                height={chartHeight + 25}
+                fill="transparent"
               />
+              {displayHeight > 0 ? (
+                <path d={barPath} className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`} />
+              ) : null}
               <text
                 x={x + barWidth / 2}
-                y={SVG_HEIGHT - 6}
+                y={baselineY + 18}
                 textAnchor="middle"
                 className="figma-chart-x-text"
               >

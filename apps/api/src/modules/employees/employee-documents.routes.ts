@@ -26,6 +26,7 @@ import {
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
 import { syncProfileIdentity } from "./identity-documents.routes.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { reindexRequestSource } from "./request-index.js";
 
 const router = Router({ mergeParams: true });
 
@@ -348,6 +349,7 @@ router.post(
         uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
+    void reindexRequestSource(req.organizationId!, "document", updated.id);
     if (updated.documentType === IDENTITY_FILE_TYPE) {
       await prisma.employeeIdentityDocument.updateMany({
         where: { documentId: updated.id, organizationId: req.organizationId! },
@@ -646,6 +648,7 @@ router.patch(
         uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
+    void reindexRequestSource(req.organizationId!, "document", updated.id);
 
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
@@ -714,6 +717,7 @@ router.delete(
       storageKey: row.storageKey,
     });
     await prisma.employeeDocument.delete({ where: { id: row.id } });
+    void reindexRequestSource(req.organizationId!, "document", row.id);
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,

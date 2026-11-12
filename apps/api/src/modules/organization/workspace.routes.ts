@@ -5,6 +5,7 @@ import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.j
 import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
 import { notifyOrgAdmins } from "../notifications/in-app.js";
 import { notifyDocumentUploaded } from "../notifications/events/documents.js";
+import { notifyProfileChangeSubmitted } from "../notifications/events/profile-changes.js";
 import identityDocumentsRouter from "../employees/identity-documents.routes.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import {
@@ -67,6 +68,7 @@ import {
   SELF_PROFILE_MASK_KEYS,
   serializeMember,
 } from "../employees/serialize-member.js";
+import { reindexRequestSource, reindexRequestSources } from "../employees/request-index.js";
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
@@ -898,7 +900,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         : {}),
       ...newPayload,
     };
-    await prisma.$transaction(async (tx) => {
+    const created = await prisma.$transaction(async (tx) => {
       await tx.profileChangeRequest.updateMany({
         where: {
           organizationId: req.organizationId!,
@@ -908,34 +910,33 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         },
         data: { status: "cancelled", decidedAt: new Date() },
       });
-      await tx.profileChangeRequest.create({
+      return tx.profileChangeRequest.create({
         data: {
           organizationId: req.organizationId!,
           membershipId: membership.id,
           section: changeSection,
           payload: merged as Prisma.InputJsonValue,
         },
+        select: { id: true, createdAt: true },
       });
     });
-    const org = await prisma.organization.findUnique({
-      where: { id: req.organizationId },
-      select: { name: true },
-    });
+    void reindexRequestSources(req.organizationId!, "profile_change", [
+      created.id,
+      existingPending?.id,
+    ]);
     const employeeName =
       `${membership.user.firstName} ${membership.user.lastName}`.trim() || membership.user.email;
-    await notifyOrgAdmins({
-      organizationId: req.organizationId!,
-      title: "Profile change pending",
-      body: `${employeeName} submitted a ${changeSection} update for approval.`,
-      mail: {
-        name: "profileChangePending",
-        vars: {
-          orgName: org?.name ?? "your entity",
-          employeeName,
-          section: changeSection,
-        },
+    notifyProfileChangeSubmitted(
+      {
+        id: created.id,
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        section: changeSection,
+        employeeName,
+        createdAt: created.createdAt,
       },
-    });
+      { membershipId: membership.id, name: employeeName },
+    );
   };
 
   if (
@@ -1470,6 +1471,7 @@ workspaceRouter.patch(
         uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
     });
+    void reindexRequestSource(req.organizationId!, "document", updated.id);
 
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
@@ -1669,6 +1671,7 @@ workspaceRouter.delete(
       storageKey: row.storageKey,
     });
     await prisma.employeeDocument.delete({ where: { id: row.id } });
+    void reindexRequestSource(req.organizationId!, "document", row.id);
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,

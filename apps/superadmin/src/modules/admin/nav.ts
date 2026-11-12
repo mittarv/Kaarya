@@ -89,8 +89,8 @@ export const adminNav: AdminNavItem[] = [
   {
     id: "email",
     path: "email",
-    label: "Emails & notifications",
-    description: "Set up the email server and choose which messages are sent.",
+    label: "Email",
+    description: "Set up the email server and outgoing message delivery.",
     Icon: IconEmail,
   },
   {
