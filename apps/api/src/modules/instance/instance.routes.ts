@@ -34,6 +34,7 @@ import {
   type OverviewRange,
 } from "./overview.js";
 import { serializePlatformOverview, type OverviewActivityItem } from "./serialize-overview.js";
+import { serializeSmtpSettings } from "./serialize-smtp.js";
 import { buildColorScheme, schemeToPicked } from "../../lib/colors.js";
 import {
   getInstanceColorScheme,
@@ -319,21 +320,9 @@ instanceRouter.get(
   async (_req, res) => {
     const config = await getSmtpConfig();
     const stored = await prisma.smtpSettings.findUnique({ where: { id: 1 } });
-    const fromEnvironment = config?.source === "environment";
     res.json({
       success: true,
-      data: {
-        configured: Boolean(config),
-        source: config?.source ?? null,
-        isEditable: !fromEnvironment,
-        host: config?.host ?? "smtp.gmail.com",
-        port: config?.port ?? 587,
-        username: config?.username ?? "",
-        fromEmail: config?.fromEmail ?? "",
-        fromName: config?.fromName ?? "Kaarya",
-        passwordSet: Boolean(config?.password),
-        storedInDatabase: Boolean(stored),
-      },
+      data: serializeSmtpSettings(config, Boolean(stored)),
     });
   },
 );
@@ -451,43 +440,6 @@ instanceRouter.post(
         message: error instanceof Error ? error.message : "Could not send test email.",
       });
     }
-  },
-);
-
-instanceRouter.delete(
-  "/smtp",
-  requireAuth,
-  requireSuperadmin,
-  requireInstancePanel("email"),
-  async (_req, res) => {
-    const current = await getSmtpConfig();
-    if (current?.source === "environment") {
-      res.status(409).json({
-        success: false,
-        message: "SMTP is configured from environment and cannot be cleared here.",
-      });
-      return;
-    }
-
-    await prisma.smtpSettings.deleteMany({ where: { id: 1 } });
-    const fallback = await getSmtpConfig();
-
-    res.json({
-      success: true,
-      message: "SMTP settings cleared.",
-      data: {
-        configured: Boolean(fallback),
-        source: fallback?.source ?? null,
-        isEditable: fallback?.source !== "environment",
-        host: fallback?.host ?? "smtp.gmail.com",
-        port: fallback?.port ?? 587,
-        username: fallback?.username ?? "",
-        fromEmail: fallback?.fromEmail ?? "",
-        fromName: fallback?.fromName ?? "Kaarya",
-        passwordSet: Boolean(fallback?.password),
-        storedInDatabase: false,
-      },
-    });
   },
 );
 
