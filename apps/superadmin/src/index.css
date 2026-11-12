@@ -7666,7 +7666,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-header-copy h1 {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 700;
   font-size: 30px;
   line-height: 36px;
@@ -7676,7 +7676,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-header-copy p {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 400;
   font-size: 16px;
   line-height: 21px;
@@ -7691,7 +7691,7 @@ body > .app-snackbar.is-error::before {
   box-sizing: border-box;
   background: var(--primary-70, rgba(66, 85, 203, 1));
   color: #ffffff;
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-size: 14px;
   font-weight: 600;
   line-height: 100%;
@@ -7739,7 +7739,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-left-title {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 700;
   font-size: 19px;
   line-height: 24px;
@@ -7779,7 +7779,9 @@ body > .app-snackbar.is-error::before {
   color: #0f172a;
   background: #ffffff;
   box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .uam-search-wrap input::placeholder {
@@ -7856,7 +7858,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-admin-meta strong {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 600;
   font-size: 15px;
   line-height: 20px;
@@ -7868,7 +7870,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-admin-meta span {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 400;
   font-size: 14px;
   line-height: 18px;
@@ -7922,7 +7924,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-selected-meta h2 {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 700;
   font-size: 20px;
   line-height: 24px;
@@ -7931,7 +7933,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-selected-meta p {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 400;
   font-size: 13.5px;
   line-height: 18px;
@@ -7947,7 +7949,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-role-box label {
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-size: 12px;
   font-weight: 500;
   color: rgba(89, 111, 152, 1);
@@ -7960,7 +7962,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-role-select-wrap select {
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   appearance: none;
   -webkit-appearance: none;
   width: 187px;
@@ -8008,7 +8010,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-access-head-copy h3 {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 700;
   font-size: 17px;
   line-height: 22px;
@@ -8017,7 +8019,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-access-head-copy p {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-weight: 400;
   font-size: 13.5px;
   line-height: 18px;
@@ -8032,7 +8034,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-select-all span {
-  font-family: 'Roboto', sans-serif;
+  font-family: "Roboto", sans-serif;
   font-size: 13.5px;
   color: rgba(8, 34, 73, 1);
   font-weight: 500;
@@ -8097,7 +8099,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-permission-copy h4 {
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-weight: 600;
   font-size: 14px;
   line-height: 18px;
@@ -8107,7 +8109,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-permission-copy p {
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-weight: 400;
   font-size: 13px;
   line-height: 18px;
@@ -8309,7 +8311,9 @@ body > .app-snackbar.is-error::before {
   cursor: pointer;
   padding: 0;
   box-sizing: border-box;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .uam-modal-close-btn:hover {
@@ -8355,7 +8359,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-modal-title {
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-weight: 600;
   font-size: 18px;
   line-height: 24px;
@@ -8365,7 +8369,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-modal-desc {
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-weight: 400;
   font-size: 14px;
   line-height: 17px;
@@ -8404,7 +8408,7 @@ body > .app-snackbar.is-error::before {
   justify-content: center;
   width: 53px;
   height: 19px;
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-weight: 500;
   font-size: 16px;
   line-height: 100%;
@@ -8415,7 +8419,9 @@ body > .app-snackbar.is-error::before {
   background: #ffffff;
   border: 1px solid rgba(42, 56, 120, 1);
   color: rgba(42, 56, 120, 1);
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .uam-modal-btn-cancel:hover {
@@ -8495,7 +8501,7 @@ body > .app-snackbar.is-error::before {
   width: 316px;
   max-width: 100%;
   height: 17px;
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-weight: 600;
   font-size: 14px;
   line-height: 100%;
@@ -8509,7 +8515,7 @@ body > .app-snackbar.is-error::before {
 .uam-toast-desc {
   max-width: 419px;
   height: 24px;
-  font-family: 'Inter', sans-serif;
+  font-family: "Inter", sans-serif;
   font-weight: 500;
   font-size: 14px;
   line-height: 24px;
@@ -8537,7 +8543,9 @@ body > .app-snackbar.is-error::before {
   justify-content: center;
   color: rgba(93, 102, 121, 1);
   border-radius: 4px;
-  transition: color 0.15s ease, background 0.15s ease;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
   line-height: 1;
 }
 
@@ -11056,8 +11064,12 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 @keyframes figmaFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .figma-navbar-right {
