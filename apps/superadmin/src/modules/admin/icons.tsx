@@ -151,9 +151,29 @@ export function IconDepartments(props: IconProps) {
 
 export function IconUam(props: IconProps) {
   return (
-    <svg {...base} {...props}>
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-      <path d="m9 12 2 2 4-4" />
+    <svg
+      width="12"
+      height="13"
+      viewBox="0 0 12 13"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M9.601 1.30978C8.4971 0.760562 7.14634 0.4375 5.68748 0.4375C4.22864 0.4375 2.87788 0.760562 1.77401 1.30978C1.23269 1.57912 0.962028 1.71379 0.699767 2.13721C0.4375 2.56063 0.4375 2.97061 0.4375 3.79058V5.82581C0.4375 9.14113 3.0872 10.9844 4.62179 11.7739C5.04972 11.9941 5.26369 12.1042 5.68748 12.1042C6.11127 12.1042 6.32524 11.9941 6.75323 11.7739C8.2878 10.9844 10.9375 9.14113 10.9375 5.82581V3.79058C10.9375 2.97062 10.9375 2.56064 10.6752 2.13721C10.4129 1.71378 10.1423 1.57912 9.601 1.30978Z"
+        strokeWidth="0.875"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "currentColor"}
+      />
+      <path
+        d="M5.68617 5.6888C6.33052 5.6888 6.85284 5.16649 6.85284 4.52214C6.85284 3.8778 6.33052 3.35547 5.68617 3.35547C5.04188 3.35547 4.51953 3.8778 4.51953 4.52214C4.51953 5.16649 5.04188 5.6888 5.68617 5.6888ZM5.68617 5.6888V7.14714M5.68617 7.14714V8.02214C5.68617 8.34431 5.94739 8.60547 6.26951 8.60547H6.85284M5.68617 7.14714H6.56117"
+        strokeWidth="0.875"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "currentColor"}
+      />
     </svg>
   );
 }
@@ -453,6 +473,164 @@ export function IconEyeOff(props: IconProps) {
       <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
       <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
       <line x1="2" x2="22" y1="2" y2="22" />
+    </svg>
+  );
+}
+
+export function IconMenu(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <line x1="3" y1="18" x2="21" y2="18" />
+    </svg>
+  );
+}
+
+export function IconDotsVertical(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function IconPower(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M12 2v10" />
+      <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+    </svg>
+  );
+}
+
+export function IconCalendar(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="3" y1="10" x2="21" y2="10" />
+    </svg>
+  );
+}
+
+export function IconArrowUpDown(props: IconProps) {
+  return (
+    <svg
+      width={12}
+      height={12}
+      viewBox="0 0 12 12"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M3.5 2V10"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#53627D"}
+      />
+      <path
+        d="M8.5 9.5V2"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#53627D"}
+      />
+      <path
+        d="M5 3.49999C5 3.49999 3.89526 2.00001 3.49999 2C3.10471 2 2 3.5 2 3.5"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#53627D"}
+      />
+      <path
+        d="M10 8.5C10 8.5 8.89525 10 8.5 10C8.1047 10 7 8.5 7 8.5"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#53627D"}
+      />
+    </svg>
+  );
+}
+
+export function IconFigmaEdit(props: IconProps) {
+  return (
+    <svg
+      width={16}
+      height={16}
+      viewBox="0 0 16 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M9.38117 2.59046C9.87797 2.05222 10.1264 1.7831 10.3903 1.62612C11.0272 1.24734 11.8114 1.23556 12.459 1.59504C12.7273 1.74403 12.9833 2.00558 13.4954 2.52867C14.0074 3.05176 14.2635 3.31331 14.4093 3.58745C14.7612 4.24891 14.7497 5.05002 14.3789 5.70063C14.2252 5.97027 13.9618 6.22402 13.4349 6.7315L7.16577 12.7697C6.16729 13.7314 5.66803 14.2123 5.04407 14.456C4.42011 14.6997 3.73417 14.6818 2.36227 14.6459L2.17562 14.641C1.75797 14.6301 1.54915 14.6246 1.42776 14.4868C1.30637 14.3491 1.32294 14.1364 1.35609 13.711L1.37409 13.48C1.46737 12.2825 1.51401 11.6838 1.74784 11.1456C1.98166 10.6074 2.38499 10.1705 3.19165 9.2965L9.38117 2.59046Z"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#1E293B"}
+      />
+      <path
+        d="M8.66797 2.6665L13.3346 7.33317"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#1E293B"}
+      />
+      <path
+        d="M9.33203 14.6665H14.6654"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#1E293B"}
+      />
+    </svg>
+  );
+}
+
+export function IconFigmaTrash(props: IconProps) {
+  return (
+    <svg
+      width={16}
+      height={16}
+      viewBox="0 0 16 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M2.98438 4.06679L3.54492 12.1179C3.60721 12.891 4.18916 14.3691 5.68056 14.5348C7.17197 14.7005 10.1682 14.6634 10.7146 14.6634C11.261 14.6634 12.6765 14.2757 12.6765 12.6706C12.6765 11.0504 11.3235 10.6279 10.4731 10.6423H8.03824M8.03824 10.6423C8.04177 10.4996 8.1023 10.3581 8.21984 10.2552L9.6593 8.99493M8.03824 10.6423C8.03444 10.7946 8.09544 10.9483 8.2213 11.0576L9.6593 12.3073M12.9814 3.88281L12.6695 8.98613"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#B91C1C"}
+      />
+      <path
+        d="M2 3.6639H5.36849M5.36849 3.6639H10.7037M5.36849 3.6639L5.77228 2.77919C6.06696 2.13352 6.2143 1.8107 6.47807 1.6086C6.53653 1.56381 6.59861 1.52393 6.66366 1.48938C6.9572 1.3335 7.3124 1.3335 8.02287 1.3335C8.71593 1.3335 9.06247 1.3335 9.3512 1.48311C9.41527 1.5163 9.47653 1.55462 9.53433 1.5977C9.79507 1.79194 9.94627 2.10337 10.2486 2.72624L10.7037 3.6639M10.7037 3.6639H14"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke={props.stroke || "#B91C1C"}
+      />
+    </svg>
+  );
+}
+
+export function IconPlus(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
+}
+
+export function IconChevronLeft(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="m15 18-6-6 6-6" />
     </svg>
   );
 }
