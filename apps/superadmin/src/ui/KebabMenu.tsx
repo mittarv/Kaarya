@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 export type KebabItem =
   | {
       kind?: "item";
       label: string;
+      icon?: ReactNode;
       onClick: () => void;
       danger?: boolean;
       disabled?: boolean;
@@ -95,7 +96,8 @@ export default function KebabMenu({ label = "More actions", items }: Props) {
                       item.onClick();
                     }}
                   >
-                    {item.label}
+                    {item.icon ? <span className="sa-menu-icon">{item.icon}</span> : null}
+                    <span className="sa-menu-label">{item.label}</span>
                   </button>
                 ),
               )}
