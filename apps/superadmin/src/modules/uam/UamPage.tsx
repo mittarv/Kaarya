@@ -69,16 +69,16 @@ const FIGMA_PANEL_META: Record<AdminSectionId, { title: string; subtitle: string
     subtitle: "Create, edit and manage organization policies.",
   },
   authentication: {
-    title: "Google Single Sign- On(SSO)",
-    subtitle: "Create, edit and manage organization policies.",
+    title: "Google single sign-on (SSO)",
+    subtitle: "Set up Google sign-in for organization admins and entities.",
   },
   email: {
     title: "Email & Notifications",
-    subtitle: "Create, edit and manage organization policies.",
+    subtitle: "Configure the email server used for invitations and sign-in codes.",
   },
   uam: {
     title: "Admin Access & Permissions (UAM)",
-    subtitle: "Create, edit and manage organization policies.",
+    subtitle: "Choose what each organization admin can see and change.",
   },
 };
 
