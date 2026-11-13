@@ -94,7 +94,8 @@ const lockInstanceRow = async (tx: Prisma.TransactionClient) => {
 
 /**
  * Completes Org Admin Google sign-in (shared relay handoff or own OAuth).
- * First Google account on an empty install becomes the owner.
+ * First Google account on an empty install becomes the owner, but only through the
+ * superadmin door — the public web login must never claim an install.
  * Later sign-ins must already be an instance admin (google_sub or email);
  * UAM-assigned panels/roles are preserved — login does not elevate privileges.
  */
@@ -107,6 +108,15 @@ export const completeOrgAdminGoogleLogin = async (
     await lockInstanceRow(tx);
     const adminExists = await orgAdminExists(tx);
     const account = await findInstanceAdmin(tx, profile);
+
+    if (!adminExists && source === "web") {
+      return {
+        ok: false as const,
+        status: 403 as const,
+        message:
+          "This Google account isn't recognized for this organization. Please ask your administrator for an invite, or try with Email OTP.",
+      };
+    }
 
     if (!adminExists) {
       if (account) {
