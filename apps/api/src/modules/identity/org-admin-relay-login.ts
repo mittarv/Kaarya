@@ -109,16 +109,16 @@ export const completeOrgAdminGoogleLogin = async (
     const adminExists = await orgAdminExists(tx);
     const account = await findInstanceAdmin(tx, profile);
 
-    if (!adminExists && source === "web") {
-      return {
-        ok: false as const,
-        status: 403 as const,
-        message:
-          "This Google account isn't recognized for this organization. Please ask your administrator for an invite, or try with Email OTP.",
-      };
-    }
-
     if (!adminExists) {
+      if (source !== "superadmin") {
+        return {
+          ok: false as const,
+          status: 403 as const,
+          message:
+            "This Google account isn't recognized for this organization. Please ask your administrator for an invite, or try with Email OTP.",
+        };
+      }
+
       if (account) {
         return {
           ok: false as const,
