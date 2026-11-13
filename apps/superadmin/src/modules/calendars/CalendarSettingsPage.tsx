@@ -6,6 +6,7 @@ import ConfirmModal from "../../ui/ConfirmModal";
 import KebabMenu from "../../ui/KebabMenu";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
+import { IconChevronLeft, IconChevronRight } from "../admin/icons";
 
 type HolidayType = "public" | "company" | "optional" | "mandatory" | "regional";
 
@@ -503,6 +504,25 @@ export default function CalendarSettingsPage() {
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [calendarAttempted, setCalendarAttempted] = useState(false);
 
+  const [calendarPage, setCalendarPage] = useState(1);
+  const CALENDARS_PER_PAGE = 6;
+  const totalCalendarPages = Math.max(1, Math.ceil(calendars.length / CALENDARS_PER_PAGE));
+  const safeCalendarPage = Math.min(Math.max(1, calendarPage), totalCalendarPages);
+  const pagedCalendars = calendars.slice(
+    (safeCalendarPage - 1) * CALENDARS_PER_PAGE,
+    safeCalendarPage * CALENDARS_PER_PAGE,
+  );
+
+  const [holidayPage, setHolidayPage] = useState(1);
+  const HOLIDAYS_PER_PAGE = 6;
+  const holidaysList = detail?.holidays ?? [];
+  const totalHolidayPages = Math.max(1, Math.ceil(holidaysList.length / HOLIDAYS_PER_PAGE));
+  const safeHolidayPage = Math.min(Math.max(1, holidayPage), totalHolidayPages);
+  const pagedHolidays = holidaysList.slice(
+    (safeHolidayPage - 1) * HOLIDAYS_PER_PAGE,
+    safeHolidayPage * HOLIDAYS_PER_PAGE,
+  );
+
   const countryLabel = (code: string) =>
     countries.find((row) => row.code.toUpperCase() === code.toUpperCase())?.name ?? code;
 
@@ -571,7 +591,10 @@ export default function CalendarSettingsPage() {
   const openDetail = async (id: string) => {
     setCalendarModal(null);
     setEditingCalendar(null);
-    if (detail?.id !== id) setDetailLoading(true);
+    if (detail?.id !== id) {
+      setDetailLoading(true);
+      setHolidayPage(1);
+    }
     setEditingHoliday(null);
     setHolidayModal(null);
     try {
@@ -876,7 +899,7 @@ export default function CalendarSettingsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {calendars.map((row) => (
+                  {pagedCalendars.map((row) => (
                     <tr key={row.id}>
                       <td className="calendar-country-cell">
                         <span className="calendar-country-name">{calendarLabel(row)}</span>
@@ -936,6 +959,46 @@ export default function CalendarSettingsPage() {
                   ))}
                 </tbody>
               </table>
+              {calendars.length > 6 ? (
+                <div className="orgs-table-footer">
+                  <div
+                    className="orgs-pagination"
+                    role="navigation"
+                    aria-label="Holiday calendars pagination"
+                  >
+                    <button
+                      type="button"
+                      className="orgs-page-btn"
+                      disabled={safeCalendarPage <= 1}
+                      onClick={() => setCalendarPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
+                      title="Previous page"
+                    >
+                      <IconChevronLeft width={16} height={16} />
+                    </button>
+
+                    <button
+                      type="button"
+                      className="orgs-page-btn is-active"
+                      aria-label={`Page ${safeCalendarPage}`}
+                      aria-current="page"
+                    >
+                      {safeCalendarPage}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="orgs-page-btn"
+                      disabled={safeCalendarPage >= totalCalendarPages}
+                      onClick={() => setCalendarPage((p) => Math.min(totalCalendarPages, p + 1))}
+                      aria-label="Next page"
+                      title="Next page"
+                    >
+                      <IconChevronRight width={16} height={16} />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1002,47 +1065,89 @@ export default function CalendarSettingsPage() {
                 </Button>
               </div>
             ) : (
-              <table className="calendar-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Holidays</th>
-                    <th>Holidays Type</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(detail.holidays ?? []).map((holiday) => (
-                    <tr key={holiday.id}>
-                      <td className="calendar-date-cell">{formatDisplayDate(holiday.date)}</td>
-                      <td className="calendar-holiday-name-cell">
-                        <span className="calendar-holiday-name">{holiday.name}</span>
-                      </td>
-                      <td className="calendar-holiday-type-cell">
-                        {holiday.holidayTypeLabel || holidayTypeLabel(holiday.holidayType)}
-                      </td>
-                      <td className="calendar-actions-cell">
-                        <KebabMenu
-                          label={`${holiday.name} actions`}
-                          items={[
-                            {
-                              label: "Edit",
-                              icon: <IconPencil />,
-                              onClick: () => openEditHoliday(holiday),
-                            },
-                            {
-                              label: "Delete",
-                              icon: <IconTrash />,
-                              danger: true,
-                              onClick: () => askRemoveHoliday(holiday),
-                            },
-                          ]}
-                        />
-                      </td>
+              <>
+                <table className="calendar-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Holidays</th>
+                      <th>Holidays Type</th>
+                      <th>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {pagedHolidays.map((holiday) => (
+                      <tr key={holiday.id}>
+                        <td className="calendar-date-cell">{formatDisplayDate(holiday.date)}</td>
+                        <td className="calendar-holiday-name-cell">
+                          <span className="calendar-holiday-name">{holiday.name}</span>
+                        </td>
+                        <td className="calendar-holiday-type-cell">
+                          {holiday.holidayTypeLabel || holidayTypeLabel(holiday.holidayType)}
+                        </td>
+                        <td className="calendar-actions-cell">
+                          <KebabMenu
+                            label={`${holiday.name} actions`}
+                            items={[
+                              {
+                                label: "Edit",
+                                icon: <IconPencil />,
+                                onClick: () => openEditHoliday(holiday),
+                              },
+                              {
+                                label: "Delete",
+                                icon: <IconTrash />,
+                                danger: true,
+                                onClick: () => askRemoveHoliday(holiday),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {holidaysList.length > 6 ? (
+                  <div className="orgs-table-footer">
+                    <div
+                      className="orgs-pagination"
+                      role="navigation"
+                      aria-label="Holidays pagination"
+                    >
+                      <button
+                        type="button"
+                        className="orgs-page-btn"
+                        disabled={safeHolidayPage <= 1}
+                        onClick={() => setHolidayPage((p) => Math.max(1, p - 1))}
+                        aria-label="Previous page"
+                        title="Previous page"
+                      >
+                        <IconChevronLeft width={16} height={16} />
+                      </button>
+
+                      <button
+                        type="button"
+                        className="orgs-page-btn is-active"
+                        aria-label={`Page ${safeHolidayPage}`}
+                        aria-current="page"
+                      >
+                        {safeHolidayPage}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="orgs-page-btn"
+                        disabled={safeHolidayPage >= totalHolidayPages}
+                        onClick={() => setHolidayPage((p) => Math.min(totalHolidayPages, p + 1))}
+                        aria-label="Next page"
+                        title="Next page"
+                      >
+                        <IconChevronRight width={16} height={16} />
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
         </div>

@@ -13,6 +13,8 @@ import {
   IconArrowLeft,
   IconCalendars,
   IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconEmail,
   IconFolder,
   IconKey,
@@ -170,6 +172,14 @@ export default function EditOrganizationModal({
   const [editingAdmin, setEditingAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
   const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
+  const [adminPage, setAdminPage] = useState(1);
+  const ADMINS_PER_PAGE = 5;
+  const totalAdminPages = Math.max(1, Math.ceil(admins.length / ADMINS_PER_PAGE));
+  const safeAdminPage = Math.min(Math.max(1, adminPage), totalAdminPages);
+  const pagedAdmins = admins.slice(
+    (safeAdminPage - 1) * ADMINS_PER_PAGE,
+    safeAdminPage * ADMINS_PER_PAGE,
+  );
   const _pendingInvites = org.invites ?? [];
   const admin = admins[0];
   const allAdmins = useMemo(() => uniqueEntityAdmins(orgs), [orgs]);
@@ -278,7 +288,7 @@ export default function EditOrganizationModal({
         year: row.year,
         country: row.country,
         status: row.status,
-        holidayCount: (row as any).holidayCount ?? (row as any).holidays?.length ?? 0,
+        holidayCount: row.holidayCount ?? row.holidays?.length ?? row._count?.holidays ?? 0,
       })),
     [org.holidayCalendars],
   );
@@ -699,7 +709,7 @@ export default function EditOrganizationModal({
                   </p>
                 </div>
 
-                <div className="entity-details-field-logo" style={{ marginTop: "1.25rem" }}>
+                <div className="entity-details-field-logo">
                   <label className="entity-details-label">Entity logo</label>
                   <div
                     style={{
@@ -814,7 +824,7 @@ export default function EditOrganizationModal({
                 </div>
               </div>
 
-              <div style={{ marginTop: "1.25rem" }}>
+              <div className="entity-details-features-scroll">
                 <EntityModulesSelector
                   modules={modules}
                   selectedIds={selectedModuleIds}
@@ -1016,7 +1026,7 @@ export default function EditOrganizationModal({
                 {!editingAdmin ? (
                   <div className="admin-settings-list">
                     {/* List of current administrators */}
-                    {admins.map((item) => {
+                    {pagedAdmins.map((item) => {
                       const dName = adminDisplayName(item);
                       const inits = getInitials(dName || item.email);
                       return (
@@ -1075,6 +1085,48 @@ export default function EditOrganizationModal({
                         </p>
                       </div>
                     </div>
+
+                    {admins.length > 5 ? (
+                      <div
+                        className="orgs-table-footer"
+                        style={{ marginTop: "12px", borderTop: "none", padding: "8px 0 0 0" }}
+                      >
+                        <div
+                          className="orgs-pagination"
+                          role="navigation"
+                          aria-label="Administrators pagination"
+                        >
+                          <button
+                            type="button"
+                            className="orgs-page-btn"
+                            disabled={safeAdminPage <= 1}
+                            onClick={() => setAdminPage((p) => Math.max(1, p - 1))}
+                            aria-label="Previous page"
+                            title="Previous page"
+                          >
+                            <IconChevronLeft width={16} height={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="orgs-page-btn is-active"
+                            aria-label={`Page ${safeAdminPage}`}
+                            aria-current="page"
+                          >
+                            {safeAdminPage}
+                          </button>
+                          <button
+                            type="button"
+                            className="orgs-page-btn"
+                            disabled={safeAdminPage >= totalAdminPages}
+                            onClick={() => setAdminPage((p) => Math.min(totalAdminPages, p + 1))}
+                            aria-label="Next page"
+                            title="Next page"
+                          >
+                            <IconChevronRight width={16} height={16} />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <div className="org-edit-admin-form" style={{ marginTop: 8 }}>
