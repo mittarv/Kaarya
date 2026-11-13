@@ -34,6 +34,9 @@ export type Organization = {
     country: string;
     status: string;
     isDefault: boolean;
+    holidayCount?: number;
+    _count?: { holidays: number };
+    holidays?: Array<{ id?: string; name?: string; date?: string }>;
   }>;
   handbookPolicies?: Array<{
     id: string;

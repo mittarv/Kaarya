@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../lib/api";
+import { IconChevronLeft, IconChevronRight } from "../admin/icons";
 import Button from "../../ui/Button";
 import SearchableSelect from "../../ui/SearchableSelect";
 
@@ -10,6 +11,8 @@ export type HolidayCalendarOption = {
   country: string;
   status: string;
   holidayCount?: number;
+  _count?: { holidays: number };
+  holidays?: Array<{ id?: string; name?: string; date?: string }>;
 };
 
 type Props = {
@@ -146,69 +149,123 @@ export default function HolidayCalendarMultiSelect({
     return calendar ? [calendar] : [];
   });
 
+  const [page, setPage] = useState(1);
+  const CAL_PAGE_SIZE = 5;
+  const totalPages = Math.max(1, Math.ceil(mergedOptions.length / CAL_PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const pagedOptions = mergedOptions.slice(
+    (safePage - 1) * CAL_PAGE_SIZE,
+    safePage * CAL_PAGE_SIZE,
+  );
+
   if (hideLabel) {
     return (
-      <div className="holiday-calendars-available-list">
-        {loading ? (
-          <p className="admin-loading" style={{ margin: "20px 0", color: "#526080" }}>
-            Loading calendars…
-          </p>
-        ) : null}
-        {loadError ? (
-          <p className="org-edit-note" role="alert" style={{ color: "#ef4444" }}>
-            Could not load calendars.
-          </p>
-        ) : null}
-        {!loading &&
-          !loadError &&
-          mergedOptions.map((calendar) => {
-            const isSelected = selectedIds.includes(calendar.id);
-            const count =
-              calendar.holidayCount ??
-              (calendar as any)._count?.holidays ??
-              (calendar as any).holidays?.length ??
-              0;
-            const subtext = count > 0 ? `${count} holidays` : "No holidays yet";
+      <div className="holiday-calendars-content">
+        <div className="holiday-calendars-available-list">
+          {loading ? (
+            <p className="admin-loading" style={{ margin: "20px 0", color: "#526080" }}>
+              Loading calendars…
+            </p>
+          ) : null}
+          {loadError ? (
+            <p className="org-edit-note" role="alert" style={{ color: "#ef4444" }}>
+              Could not load calendars.
+            </p>
+          ) : null}
+          {!loading &&
+            !loadError &&
+            pagedOptions.map((calendar) => {
+              const isSelected = selectedIds.includes(calendar.id);
+              const count =
+                calendar.holidayCount ??
+                calendar._count?.holidays ??
+                calendar.holidays?.length ??
+                0;
+              const subtext = count > 0 ? `${count} holidays` : "No holidays yet";
 
-            return (
-              <div
-                key={calendar.id}
-                className={`holiday-calendar-row-item ${isSelected ? "is-selected" : ""}`}
-                onClick={() => toggle(calendar.id)}
-                role="checkbox"
-                aria-checked={isSelected}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === " " || e.key === "Enter") {
-                    e.preventDefault();
-                    toggle(calendar.id);
-                  }
-                }}
+              return (
+                <div
+                  key={calendar.id}
+                  className={`holiday-calendar-row-item ${isSelected ? "is-selected" : ""}`}
+                  onClick={() => toggle(calendar.id)}
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === " " || e.key === "Enter") {
+                      e.preventDefault();
+                      toggle(calendar.id);
+                    }
+                  }}
+                >
+                  <div className={`holiday-calendar-checkbox ${isSelected ? "is-checked" : ""}`}>
+                    {isSelected && (
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="12"
+                        height="12"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </div>
+
+                  <div className="holiday-calendar-details">
+                    <span className="holiday-calendar-name">{calendar.name}</span>
+                    <span className="holiday-calendar-subtext">{subtext}</span>
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+        {mergedOptions.length > 5 ? (
+          <div
+            className="orgs-table-footer"
+            style={{ marginTop: "12px", borderTop: "none", padding: "8px 0 0 0" }}
+          >
+            <div
+              className="orgs-pagination"
+              role="navigation"
+              aria-label="Holiday calendars pagination"
+            >
+              <button
+                type="button"
+                className="orgs-page-btn"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                aria-label="Previous page"
+                title="Previous page"
               >
-                <div className={`holiday-calendar-checkbox ${isSelected ? "is-checked" : ""}`}>
-                  {isSelected && (
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="12"
-                      height="12"
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth="3.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </div>
+                <IconChevronLeft width={16} height={16} />
+              </button>
 
-                <div className="holiday-calendar-details">
-                  <span className="holiday-calendar-name">{calendar.name}</span>
-                  <span className="holiday-calendar-subtext">{subtext}</span>
-                </div>
-              </div>
-            );
-          })}
+              <button
+                type="button"
+                className="orgs-page-btn is-active"
+                aria-label={`Page ${safePage}`}
+                aria-current="page"
+              >
+                {safePage}
+              </button>
+
+              <button
+                type="button"
+                className="orgs-page-btn"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                aria-label="Next page"
+                title="Next page"
+              >
+                <IconChevronRight width={16} height={16} />
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   }
