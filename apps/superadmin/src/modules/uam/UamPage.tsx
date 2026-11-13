@@ -82,113 +82,6 @@ const FIGMA_PANEL_META: Record<AdminSectionId, { title: string; subtitle: string
   },
 };
 
-const DEMO_STAFF_FALLBACK: StaffRow[] = [
-  {
-    id: "staff-demo-1",
-    isOwner: false,
-    createdAt: new Date().toISOString(),
-    user: {
-      id: "user-demo-1",
-      email: "abhinav.erolla@mittarv.com",
-      firstName: "Abhinav",
-      lastName: "Erolla",
-      instancePanels: [...FIGMA_PANEL_ORDER],
-      isInstanceOwner: false,
-    },
-  },
-  {
-    id: "staff-demo-2",
-    isOwner: false,
-    createdAt: new Date().toISOString(),
-    user: {
-      id: "user-demo-2",
-      email: "akash.uppala@mittarv.com",
-      firstName: "Akash",
-      lastName: "Uppala",
-      instancePanels: [...FIGMA_PANEL_ORDER],
-      isInstanceOwner: false,
-    },
-  },
-  {
-    id: "staff-demo-3",
-    isOwner: false,
-    createdAt: new Date().toISOString(),
-    user: {
-      id: "user-demo-3",
-      email: "amitosh.kumar@mittarv.com",
-      firstName: "Amitosh",
-      lastName: "kumar",
-      instancePanels: [...FIGMA_PANEL_ORDER],
-      isInstanceOwner: false,
-    },
-  },
-  {
-    id: "staff-demo-4",
-    isOwner: false,
-    createdAt: new Date().toISOString(),
-    user: {
-      id: "user-demo-4",
-      email: "bhargav.pathivada@mittarv.com",
-      firstName: "Bhargav",
-      lastName: "Pathivada",
-      instancePanels: [...FIGMA_PANEL_ORDER],
-      isInstanceOwner: false,
-    },
-  },
-  {
-    id: "staff-demo-5",
-    isOwner: false,
-    createdAt: new Date().toISOString(),
-    user: {
-      id: "user-demo-5",
-      email: "dheeraj.guntaka@mittarv.com",
-      firstName: "Dheeraj",
-      lastName: "Guntaka",
-      instancePanels: [...FIGMA_PANEL_ORDER],
-      isInstanceOwner: false,
-    },
-  },
-  {
-    id: "staff-demo-6",
-    isOwner: false,
-    createdAt: new Date().toISOString(),
-    user: {
-      id: "user-demo-6",
-      email: "pavan.daravath@mittarv.com",
-      firstName: "Pavan",
-      lastName: "Daravath",
-      instancePanels: [...FIGMA_PANEL_ORDER],
-      isInstanceOwner: false,
-    },
-  },
-  {
-    id: "staff-demo-7",
-    isOwner: false,
-    createdAt: new Date().toISOString(),
-    user: {
-      id: "user-demo-7",
-      email: "srikari.maddikunta@mittarv.com",
-      firstName: "Srikari",
-      lastName: "Maddikunta",
-      instancePanels: [...FIGMA_PANEL_ORDER],
-      isInstanceOwner: false,
-    },
-  },
-  {
-    id: "staff-demo-8",
-    isOwner: false,
-    createdAt: new Date().toISOString(),
-    user: {
-      id: "user-demo-8",
-      email: "varsha.addanapudi@mittarv.com",
-      firstName: "Varsha",
-      lastName: "Addanapudi",
-      instancePanels: [...FIGMA_PANEL_ORDER],
-      isInstanceOwner: false,
-    },
-  },
-];
-
 const displayName = (row: StaffRow) =>
   `${row.user.firstName} ${row.user.lastName}`.trim() || row.user.email;
 
@@ -203,42 +96,40 @@ export default function UamPage() {
   const canManage = Boolean(current?.isInstanceOwner || current?.instancePanels?.includes("uam"));
   const [rows, setRows] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [panels, setPanels] = useState<string[]>([...FIGMA_PANEL_ORDER]);
+  const [panels, setPanels] = useState<string[]>(["overview"]);
   const [editPanels, setEditPanels] = useState<string[]>([]);
   const [confirmRemove, setConfirmRemove] = useState<StaffRow | null>(null);
-  const [removedSuccessName, setRemovedSuccessName] = useState<string | null>(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("removed")) {
-        return params.get("removed") === "1" ? "Tarakaram Rao" : params.get("removed");
-      }
-    }
-    return null;
-  });
+  const [removedSuccessName, setRemovedSuccessName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const reload = useCallback(async () => {
     try {
+      setLoadError(null);
       const body = await api<{ success: true; data: StaffRow[] }>("/api/platform/staff");
-      if (Array.isArray(body.data) && body.data.length > 0) {
+      if (Array.isArray(body.data)) {
         setRows(body.data);
         return body.data;
       }
-      setRows(DEMO_STAFF_FALLBACK);
-      return DEMO_STAFF_FALLBACK;
-    } catch {
-      setRows(DEMO_STAFF_FALLBACK);
-      return DEMO_STAFF_FALLBACK;
+      setRows([]);
+      return [];
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not load staff records.";
+      setRows([]);
+      setLoadError(message);
+      setError(message);
+      return [];
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
+    setLoading(true);
     void reload()
       .then((data) => {
         setSelectedId((currentId) => {
@@ -248,16 +139,11 @@ export default function UamPage() {
           return firstMemberId(data);
         });
       })
-      .catch((error: unknown) => {
-        setError(error instanceof Error ? error.message : "Could not load UAM.");
-      })
       .finally(() => setLoading(false));
-  }, [reload, setError]);
+  }, [reload]);
 
   const sortedMembers = useMemo(() => {
     return rows.toSorted((a, b) => {
-      if (a.user.email.toLowerCase().includes("tarakarama")) return -1;
-      if (b.user.email.toLowerCase().includes("tarakarama")) return 1;
       if (a.isOwner) return -1;
       if (b.isOwner) return 1;
       const nameA = displayName(a).toLowerCase();
@@ -335,7 +221,7 @@ export default function UamPage() {
     setEmail("");
     setFirstName("");
     setLastName("");
-    setPanels([...FIGMA_PANEL_ORDER]);
+    setPanels(["overview"]);
     setNotice(body.message || "Member added. They can sign in at /superadmin with Google.");
     const data = await reload();
     const created = data.find((row) => row.user.email === addedEmail && !row.isOwner);
@@ -464,46 +350,67 @@ export default function UamPage() {
 
           <div className="uam-admin-list" role="tablist" aria-label="Organization admins">
             {loading ? <p className="uam-empty">Loading admins…</p> : null}
-            {!loading && visible.length === 0 ? (
+            {!loading && loadError ? (
+              <div
+                className="uam-empty"
+                role="alert"
+                style={{ textAlign: "center", padding: "1.5rem 1rem" }}
+              >
+                <p style={{ color: "#dc2626", marginBottom: "0.5rem" }}>{loadError}</p>
+                <button
+                  type="button"
+                  className="btn sa-btn-sm"
+                  onClick={() => {
+                    setLoading(true);
+                    void reload().finally(() => setLoading(false));
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
+            {!loading && !loadError && visible.length === 0 ? (
               <p className="uam-empty">{needle ? "No matching admins." : "No admins yet."}</p>
             ) : null}
-            {visible.map((row) => {
-              const isSelected = selected?.id === row.id;
-              const name = displayName(row);
-              const inits = initials(name);
+            {!loading &&
+              !loadError &&
+              visible.map((row) => {
+                const isSelected = selected?.id === row.id;
+                const name = displayName(row);
+                const inits = initials(name);
 
-              return (
-                <button
-                  key={row.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  className={`uam-admin-item${isSelected ? " is-active" : ""}`}
-                  onClick={() => selectMember(row)}
-                >
-                  <div className="uam-admin-item-left">
-                    <span
-                      className={`uam-admin-avatar${isSelected ? " is-active" : ""}`}
-                      aria-hidden="true"
-                    >
-                      {inits}
-                    </span>
-                    <div className="uam-admin-meta">
-                      <strong>{name}</strong>
-                      <span>Admin</span>
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`uam-admin-item${isSelected ? " is-active" : ""}`}
+                    onClick={() => selectMember(row)}
+                  >
+                    <div className="uam-admin-item-left">
+                      <span
+                        className={`uam-admin-avatar${isSelected ? " is-active" : ""}`}
+                        aria-hidden="true"
+                      >
+                        {inits}
+                      </span>
+                      <div className="uam-admin-meta">
+                        <strong>{name}</strong>
+                        <span>Admin</span>
+                      </div>
                     </div>
-                  </div>
-                  {isSelected ? (
-                    <IconChevronRight
-                      width={16}
-                      height={16}
-                      className="uam-admin-chevron"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </button>
-              );
-            })}
+                    {isSelected ? (
+                      <IconChevronRight
+                        width={16}
+                        height={16}
+                        className="uam-admin-chevron"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
           </div>
         </aside>
 
@@ -642,7 +549,16 @@ export default function UamPage() {
             </>
           ) : (
             <div className="uam-detail-empty">
-              <h2>{members.length ? "Select an admin" : "No admins yet"}</h2>
+              <h2>
+                {loadError
+                  ? "Failed to load admin details"
+                  : members.length
+                    ? "Select an admin"
+                    : "No admins yet"}
+              </h2>
+              {loadError ? (
+                <p style={{ color: "#dc2626", marginTop: "0.5rem" }}>{loadError}</p>
+              ) : null}
             </div>
           )}
         </section>
