@@ -32,8 +32,11 @@ const firstPanelPath = () => {
 export default function App() {
   const [ready, setReady] = useState(false);
   const [setupDone, setSetupDone] = useState(true);
+  const [, setAuthTick] = useState(0);
 
   useEffect(() => {
+    const onAuthChange = () => setAuthTick((value) => value + 1);
+    window.addEventListener("hrms-auth-change", onAuthChange);
     const boot = async () => {
       try {
         const statusPromise = fetch("/api/setup/status", {
@@ -56,6 +59,7 @@ export default function App() {
       }
     };
     void boot();
+    return () => window.removeEventListener("hrms-auth-change", onAuthChange);
   }, []);
 
   if (!ready) {

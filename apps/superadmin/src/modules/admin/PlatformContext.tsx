@@ -18,6 +18,8 @@ type PlatformContextValue = {
   instanceRedirectUri: string;
   instanceGoogleConfigured: boolean;
   smtp: SmtpForm;
+  /** Mail is usable (database or environment). Readable without the Email panel. */
+  smtpConfigured: boolean;
   setSmtp: React.Dispatch<React.SetStateAction<SmtpForm>>;
   google: GoogleForm;
   setGoogle: React.Dispatch<React.SetStateAction<GoogleForm>>;
@@ -43,6 +45,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   );
   const [instanceGoogleConfigured, setInstanceGoogleConfigured] = useState(false);
   const [smtp, setSmtp] = useState<SmtpForm>(emptySmtp());
+  const [smtpStatusConfigured, setSmtpStatusConfigured] = useState(false);
   const [google, setGoogle] = useState<GoogleForm>(emptyGoogle());
   const [loading, setLoading] = useState(true);
   const [error, setErrorState] = useState("");
@@ -133,6 +136,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           .catch(() => undefined),
         reloadOrgs().catch(() => undefined),
         reloadSmtp().catch(() => undefined),
+        api<{ success: true; data: { smtpConfigured?: boolean } }>("/api/setup/status")
+          .then((body) => setSmtpStatusConfigured(Boolean(body.data.smtpConfigured)))
+          .catch(() => undefined),
         reloadGoogle().catch(() => undefined),
       ];
       await Promise.all(tasks);
@@ -146,6 +152,8 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     [orgs],
   );
 
+  const smtpConfigured = smtp.passwordSet || smtpStatusConfigured;
+
   const value = useMemo(
     () => ({
       orgs,
@@ -154,6 +162,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       instanceRedirectUri,
       instanceGoogleConfigured,
       smtp,
+      smtpConfigured,
       setSmtp,
       google,
       setGoogle,
@@ -174,6 +183,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       instanceRedirectUri,
       instanceGoogleConfigured,
       smtp,
+      smtpConfigured,
       google,
       pendingInvites,
       loading,
