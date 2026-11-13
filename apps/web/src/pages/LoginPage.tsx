@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { ApiError } from "../lib/api";
 import {
   acceptSession,
   lookupAuthMethods,
+  readStoredOrganizationId,
   requestLoginOtp,
   startGoogleLogin,
   stashInstanceSession,
@@ -18,10 +20,11 @@ import { isPlausibleOrgSlug } from "../lib/org-slug-route";
 import { godLoginPath, godPath, isReservedOrgSlug } from "../lib/paths";
 import AuthMethodsLoading from "../ui/AuthMethodsLoading";
 import AuthScreen from "../ui/AuthScreen";
-import { Mail, ArrowLeft } from "lucide-react";
+import { Mail, ArrowLeft, AlertCircle } from "lucide-react";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import { GoogleButton } from "../ui/AuthMethodFields";
+import ConfirmDialog from "../ui/ConfirmDialog";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OTP_RE = /^\d{6}$/;
@@ -78,13 +81,19 @@ export default function LoginPage() {
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([null, null, null, null, null, null]);
   const [methods, setMethods] = useState<Methods | null>(null);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
+  const [showGoogleUnconfiguredDialog, setShowGoogleUnconfiguredDialog] = useState(false);
+  const [pickingGoogleEntity, setPickingGoogleEntity] = useState(false);
   const [otpMeta, setOtpMeta] = useState<{ email: string; resendAt: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resendingOtp, setResendingOtp] = useState(false);
   const [lookupBusy, setLookupBusy] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
   const [authError, setAuthError] = useState("");
   const [now, setNow] = useState(Date.now());
   const autoSubmittedCode = useRef<string | null>(null);
+
+  const isAnyBusy = googleBusy || verifyingOtp || resendingOtp || lookupBusy || sendingOtp;
 
   const reportError = useCallback(
     (message: string) => {
@@ -105,10 +114,12 @@ export default function LoginPage() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [otpMeta]);
+
   const organizations = useMemo(
     () => (methods ? organizationsFromMethods(methods) : []),
     [methods],
   );
+
   const sortedOrganizations = useMemo(
     () =>
       [...organizations].toSorted((a, b) =>
@@ -116,12 +127,18 @@ export default function LoginPage() {
       ),
     [organizations],
   );
+
   const googleOrganizations = useMemo(
     () => organizations.filter((row) => row.googleLoginEnabled),
     [organizations],
   );
+
+  const sortedGoogleOrganizations = useMemo(
+    () => sortedOrganizations.filter((row) => row.googleLoginEnabled),
+    [sortedOrganizations],
+  );
+
   // When Google SSO is available for multiple entities, pick the employer first.
-  // OTP-only multi-entity still picks after verify (SelectEntityPage).
   const needsEntityPick =
     Boolean(methods?.google) && googleOrganizations.length > 1 && !selectedOrganizationId;
   const selectedOrganization =
@@ -137,35 +154,48 @@ export default function LoginPage() {
         resendAt: result.data.resendAt,
       });
       setCode("");
+      autoSubmittedCode.current = null;
       setNow(Date.now());
+      setTimeout(() => {
+        otpInputRefs.current[0]?.focus();
+      }, 50);
       return true;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "otp_cooldown") {
+        const cooldownData = err.data as { resendAt?: string } | undefined;
+        const resendAt = cooldownData?.resendAt || new Date(Date.now() + 60 * 1000).toISOString();
+        setOtpMeta({
+          email: address,
+          resendAt,
+        });
+        setCode("");
+        autoSubmittedCode.current = null;
+        setNow(Date.now());
+        setAuthError(err.message || "A sign-in code was recently sent. Please enter it below.");
+        setTimeout(() => {
+          otpInputRefs.current[0]?.focus();
+        }, 50);
+        return true;
+      }
+      throw err;
     } finally {
       setSendingOtp(false);
     }
   }, []);
 
-  const onBack = useCallback(() => {
-    if (otpMeta && Boolean(methods?.google)) {
-      setOtpMeta(null);
-      setCode("");
-      setAuthError("");
-      return;
-    }
-    if (selectedOrganizationId && googleOrganizations.length > 1) {
-      setSelectedOrganizationId(null);
-      setOtpMeta(null);
-      setCode("");
-      setAuthError("");
-      return;
-    }
+  const onEditEmail = () => {
+    if (isAnyBusy) return;
     setOtpMeta(null);
-    setMethods(null);
-    setSelectedOrganizationId(null);
+    setPickingGoogleEntity(false);
     setCode("");
     setAuthError("");
-  }, [googleOrganizations.length, methods?.google, otpMeta, selectedOrganizationId]);
+    autoSubmittedCode.current = null;
+    setTimeout(() => {
+      document.getElementById("org-login-email")?.focus();
+    }, 50);
+  };
 
-  const onLookup = submitHandler(async () => {
+  const onSendOtp = submitHandler(async () => {
     const trimmed = email.trim();
     if (!EMAIL_RE.test(trimmed)) {
       reportError("Enter a valid email address.");
@@ -175,92 +205,80 @@ export default function LoginPage() {
     setAuthError("");
     setMethods(null);
     setSelectedOrganizationId(null);
+    setPickingGoogleEntity(false);
     setOtpMeta(null);
     setCode("");
     try {
       const result = await lookupAuthMethods(trimmed);
-      if (result.data.role === "instance") {
+      if (
+        result.data.role === "instance" &&
+        (!result.data.organizations || result.data.organizations.length === 0)
+      ) {
         handoffToGod(trimmed);
         return;
       }
       setMethods(result.data);
       const orgs = organizationsFromMethods(result.data);
-      const googleOrgs = orgs.filter((row) => row.googleLoginEnabled);
-
-      // When account has Google SSO, land on choose-method view
-      if (result.data.google && googleOrgs.length >= 1) {
-        if (orgs.length === 1 && orgs[0]) {
-          setSelectedOrganizationId(orgs[0].id);
-        }
-        return;
+      if (orgs.length === 1 && orgs[0]) {
+        setSelectedOrganizationId(orgs[0].id);
       }
-
-      // When multi-entity OTP only, send OTP immediately
-      if (result.data.multiEntity && result.data.otp) {
-        await sendOtp(trimmed);
-        return;
-      }
-
-      // When single entity OTP only, send OTP immediately
-      if (result.data.otp) {
-        if (orgs[0]) {
-          setSelectedOrganizationId(orgs[0].id);
-        }
-        await sendOtp(trimmed);
-        return;
-      }
+      await sendOtp(trimmed);
     } catch (err) {
-      reportError(err instanceof Error ? err.message : "Could not look up sign-in methods.");
+      reportError(err instanceof Error ? err.message : "Could not send verification code.");
     } finally {
       setLookupBusy(false);
     }
   }, reportError);
 
   const onPickEntity = async (organizationId: string) => {
-    if (!methods || busy || sendingOtp) return;
+    if (!methods || isAnyBusy) return;
     setAuthError("");
-    setBusy(true);
+    const picked = organizations.find((row) => row.id === organizationId);
+    if (!picked?.googleLoginEnabled) {
+      setSelectedOrganizationId(organizationId);
+      writeStoredOrganizationId(organizationId);
+      setPickingGoogleEntity(false);
+      if (email.trim()) {
+        void sendOtp(email.trim());
+      }
+      return;
+    }
+    setGoogleBusy(true);
     try {
       setSelectedOrganizationId(organizationId);
+      writeStoredOrganizationId(organizationId);
+      const url = await startGoogleLogin(organizationId, undefined, "web");
+      window.location.href = url;
     } catch (err) {
       reportError(err instanceof Error ? err.message : "Could not continue with that entity.");
       setSelectedOrganizationId(null);
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const onRequestOtp = async () => {
-    if (!methods?.otp || busy || sendingOtp || otpMeta) return;
-    setBusy(true);
-    setAuthError("");
-    try {
-      await sendOtp(email);
-    } catch (err) {
-      reportError(err instanceof Error ? err.message : "Could not send a sign-in code.");
-    } finally {
-      setBusy(false);
+      setGoogleBusy(false);
     }
   };
 
   const runVerify = useCallback(async () => {
-    const result = await verifyLoginOtp(email, code);
-    const memberships = result.data.user.memberships ?? [];
-    // Entity login stays in the entity app when this email has org memberships.
-    // Only platform-only accounts hand off to superadmin.
-    if (result.data.user.isPlatformSuperadmin && memberships.length === 0) {
-      handoffToGodSession(result.data.token, result.data.user);
-      return;
+    setVerifyingOtp(true);
+    try {
+      const result = await verifyLoginOtp(email, code);
+      const memberships = result.data.user.memberships ?? [];
+      // Entity login stays in the entity app when this email has org memberships.
+      // Only platform-only accounts hand off to superadmin.
+      if (result.data.user.isPlatformSuperadmin && memberships.length === 0) {
+        handoffToGodSession(result.data.token, result.data.user);
+        return;
+      }
+      // Multi-entity OTP always picks after verify — the Google org list is incomplete
+      navigate(
+        acceptSession(result.data.token, result.data.user, {
+          preferredOrganizationId: methods?.multiEntity
+            ? undefined
+            : (selectedOrganizationId ?? undefined),
+        }),
+      );
+    } finally {
+      setVerifyingOtp(false);
     }
-    // Multi-entity OTP always picks after verify — the Google org list is incomplete
-    // (OTP-only memberships are withheld until the code succeeds).
-    navigate(
-      acceptSession(result.data.token, result.data.user, {
-        preferredOrganizationId: methods?.multiEntity
-          ? undefined
-          : (selectedOrganizationId ?? undefined),
-      }),
-    );
   }, [code, email, methods?.multiEntity, navigate, selectedOrganizationId]);
 
   const onVerify = submitHandler(async () => {
@@ -268,96 +286,129 @@ export default function LoginPage() {
   }, reportError);
 
   useEffect(() => {
-    if (!OTP_RE.test(code) || busy || lookupBusy || sendingOtp || !otpMeta) {
+    if (!OTP_RE.test(code) || isAnyBusy || !otpMeta) {
       return;
     }
     if (autoSubmittedCode.current === code) {
       return;
     }
     autoSubmittedCode.current = code;
-    setBusy(true);
     setAuthError("");
-    void runVerify()
-      .catch((err: unknown) => {
-        reportError(err instanceof Error ? err.message : "Could not verify the code.");
-      })
-      .finally(() => setBusy(false));
-  }, [busy, code, lookupBusy, otpMeta, reportError, runVerify, sendingOtp]);
+    void runVerify().catch((err: unknown) => {
+      reportError(err instanceof Error ? err.message : "Could not verify the code.");
+    });
+  }, [code, isAnyBusy, otpMeta, reportError, runVerify]);
 
   const onResend = async () => {
-    setBusy(true);
+    if (isAnyBusy) return;
+    setResendingOtp(true);
     setAuthError("");
     try {
       await sendOtp(email);
     } catch (err) {
       reportError(err instanceof Error ? err.message : "Could not send another code.");
     } finally {
-      setBusy(false);
+      setResendingOtp(false);
     }
   };
 
   const onGoogle = async () => {
-    const organizationId =
-      selectedOrganization?.id ??
-      methods?.organizations?.find((row) => row.googleLoginEnabled)?.id ??
-      methods?.organizationId;
-    if (!organizationId && EMAIL_RE.test(email.trim())) {
-      setBusy(true);
+    if (isAnyBusy) return;
+    setAuthError("");
+    const trimmed = email.trim();
+
+    if (trimmed && EMAIL_RE.test(trimmed)) {
+      setGoogleBusy(true);
       try {
-        const result = await lookupAuthMethods(email);
-        if (result.data.role === "instance") {
-          handoffToGod(email);
+        const result = await lookupAuthMethods(trimmed);
+        if (
+          result.data.role === "instance" &&
+          (!result.data.organizations || result.data.organizations.length === 0)
+        ) {
+          handoffToGod(trimmed);
           return;
         }
         setMethods(result.data);
         const orgs = organizationsFromMethods(result.data);
-        if (orgs.length > 1 && !selectedOrganizationId) {
-          reportError("Choose an entity first.");
+        const googleOrgs = orgs.filter((row) => row.googleLoginEnabled);
+
+        if (!result.data.google || googleOrgs.length === 0) {
+          setShowGoogleUnconfiguredDialog(true);
           return;
         }
-        const nextId = selectedOrganizationId ?? orgs[0]?.id;
+
+        if (googleOrgs.length > 1 && !selectedOrganizationId) {
+          setPickingGoogleEntity(true);
+          return;
+        }
+
+        const nextId =
+          selectedOrganizationId ?? (googleOrgs.length === 1 ? googleOrgs[0]?.id : null);
         if (!nextId) {
-          reportError("Enter your email and continue first.");
+          setShowGoogleUnconfiguredDialog(true);
           return;
         }
         setSelectedOrganizationId(nextId);
         writeStoredOrganizationId(nextId);
-        const url = await startGoogleLogin(nextId);
+        const url = await startGoogleLogin(nextId, undefined, "web");
         window.location.href = url;
         return;
       } catch (err) {
-        reportError(err instanceof Error ? err.message : "Google sign-in could not start.");
+        const message = err instanceof Error ? err.message : "";
+        if (/not (configured|enabled)/i.test(message)) {
+          setShowGoogleUnconfiguredDialog(true);
+        } else {
+          reportError(message || "Google sign-in could not start.");
+        }
         return;
       } finally {
-        setBusy(false);
+        setGoogleBusy(false);
       }
     }
-    if (!organizationId) {
-      reportError(
-        needsEntityPick ? "Choose an entity first." : "Enter your email and continue first.",
-      );
-      return;
+
+    const storedOrgId = selectedOrganizationId || readStoredOrganizationId();
+    if (storedOrgId) {
+      setGoogleBusy(true);
+      try {
+        writeStoredOrganizationId(storedOrgId);
+        const url = await startGoogleLogin(storedOrgId, undefined, "web");
+        window.location.href = url;
+        return;
+      } catch (err) {
+        setGoogleBusy(false);
+        const message = err instanceof Error ? err.message : "";
+        if (/not (configured|enabled)/i.test(message)) {
+          setShowGoogleUnconfiguredDialog(true);
+        } else {
+          reportError(message || "Google sign-in could not start.");
+        }
+        return;
+      }
     }
-    setBusy(true);
+
+    setGoogleBusy(true);
     try {
-      writeStoredOrganizationId(organizationId);
-      const url = await startGoogleLogin(organizationId);
+      const url = await startGoogleLogin(null, undefined, "web");
       window.location.href = url;
     } catch (err) {
-      setBusy(false);
-      reportError(err instanceof Error ? err.message : "Google sign-in could not start.");
+      setGoogleBusy(false);
+      const message = err instanceof Error ? err.message : "";
+      if (/not (configured|enabled)/i.test(message)) {
+        setShowGoogleUnconfiguredDialog(true);
+      } else {
+        reportError(message || "Google sign-in could not start.");
+      }
     }
   };
 
   const methodsReady = Boolean(methods) && !lookupBusy;
-  const showEntityPicker = methodsReady && needsEntityPick;
   const isCodeStep = Boolean(otpMeta);
-  const isChooseStep = !isCodeStep && Boolean(methods?.google) && !needsEntityPick && !lookupBusy;
-  const isEmailStep = !isCodeStep && !isChooseStep && !showEntityPicker;
+  // A sent code keeps the OTP step on screen; the picker is only for Google SSO.
+  const showEntityPicker = methodsReady && needsEntityPick && pickingGoogleEntity && !isCodeStep;
 
   const resendAtMs = otpMeta ? new Date(otpMeta.resendAt).getTime() : 0;
   const resendWait = Math.max(0, Math.ceil((resendAtMs - now) / 1000));
-  const canResend = isCodeStep && resendWait <= 0 && !busy && !lookupBusy && !sendingOtp;
+  const canResend = isCodeStep && resendWait <= 0 && !isAnyBusy;
 
   if (orgFromQuery && isPlausibleOrgSlug(orgFromQuery) && !isReservedOrgSlug(orgFromQuery)) {
     return <Navigate to={`/${orgFromQuery}`} replace />;
@@ -386,21 +437,97 @@ export default function LoginPage() {
         )
       }
     >
-      <form
-        className="auth-screen-fields"
-        onSubmit={
-          isCodeStep ? onVerify : isChooseStep ? (event) => event.preventDefault() : onLookup
-        }
-      >
-        {isEmailStep ? (
+      <form className="auth-screen-fields" onSubmit={isCodeStep ? onVerify : onSendOtp}>
+        {showEntityPicker ? (
+          <>
+            <button
+              type="button"
+              className="auth-back-btn"
+              onClick={() => {
+                setPickingGoogleEntity(false);
+                setSelectedOrganizationId(null);
+                setMethods(null);
+                setAuthError("");
+              }}
+              disabled={isAnyBusy}
+              aria-label="Back"
+            >
+              <ArrowLeft size={16} strokeWidth={2.2} />
+              <span>Back to sign in</span>
+            </button>
+            <ul className="entity-picker-list">
+              {sortedGoogleOrganizations.map((organization) => (
+                <li key={organization.id}>
+                  <button
+                    type="button"
+                    className="entity-picker-item"
+                    disabled={isAnyBusy}
+                    onClick={() => void onPickEntity(organization.id)}
+                  >
+                    <strong>{organization.name}</strong>
+                    <span className="hint">{roleLabel(organization.roleSlug)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
           <>
             <div className="auth-card-header">
               <h2 className="auth-card-title">Sign in to Kaarya</h2>
               <p className="auth-card-subtitle">Access your HRMS account</p>
             </div>
 
+            {selectedOrganization && googleOrganizations.length > 1 ? (
+              <p className="auth-org-note">
+                Signing in to <strong>{selectedOrganization.name}</strong>
+                {" · "}
+                <button
+                  type="button"
+                  className="auth-screen-link"
+                  onClick={() => {
+                    setSelectedOrganizationId(null);
+                    setOtpMeta(null);
+                    setCode("");
+                    setAuthError("");
+                  }}
+                  disabled={isAnyBusy}
+                >
+                  Change entity
+                </button>
+              </p>
+            ) : null}
+
+            {authError ? (
+              <span
+                className="field-error"
+                role="alert"
+                style={{ marginBottom: "0.75rem", display: "block" }}
+              >
+                {authError}
+              </span>
+            ) : null}
+
+            <GoogleButton onClick={() => void onGoogle()} busy={googleBusy} disabled={isAnyBusy} />
+
+            <div className="auth-divider" role="separator" aria-label="or">
+              <span>or continue with email</span>
+            </div>
+
             <label>
-              <FieldLabel required>Email</FieldLabel>
+              <div className="auth-label-row">
+                <FieldLabel required>Email</FieldLabel>
+                {isCodeStep ? (
+                  <button
+                    type="button"
+                    className="auth-link-btn"
+                    onClick={onEditEmail}
+                    disabled={isAnyBusy}
+                  >
+                    Edit email
+                  </button>
+                ) : null}
+              </div>
               <div className="auth-input-wrapper">
                 <Mail className="auth-input-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
                 <input
@@ -414,285 +541,166 @@ export default function LoginPage() {
                     setAuthError("");
                   }}
                   required
+                  autoFocus={!isCodeStep}
                   autoComplete="email"
-                  disabled={lookupBusy || sendingOtp}
-                  className="auth-input-field"
-                />
-              </div>
-              {authError ? (
-                <span className="field-error" role="alert">
-                  {authError}
-                </span>
-              ) : null}
-            </label>
-
-            {lookupBusy ? <AuthMethodsLoading label="Looking up your account…" /> : null}
-
-            <Button
-              type="submit"
-              className="btn-auth-signin"
-              disabled={!email.trim() || lookupBusy || sendingOtp}
-            >
-              {lookupBusy ? "Checking account…" : "Continue"}
-            </Button>
-          </>
-        ) : null}
-
-        {showEntityPicker ? (
-          <>
-            <button
-              type="button"
-              className="auth-back-btn"
-              onClick={onBack}
-              disabled={busy || sendingOtp}
-              aria-label="Back to email"
-            >
-              <ArrowLeft size={16} strokeWidth={2.2} />
-              <span>Back</span>
-            </button>
-            <ul className="entity-picker-list">
-              {sortedOrganizations.map((organization) => (
-                <li key={organization.id}>
-                  <button
-                    type="button"
-                    className="entity-picker-item"
-                    disabled={busy || sendingOtp}
-                    onClick={() => void onPickEntity(organization.id)}
-                  >
-                    <strong>{organization.name}</strong>
-                    <span className="hint">{roleLabel(organization.roleSlug)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
-
-        {isChooseStep ? (
-          <div className="auth-methods-reveal">
-            <button
-              type="button"
-              className="auth-back-btn"
-              onClick={onBack}
-              disabled={busy || sendingOtp}
-              aria-label="Back to email"
-            >
-              <ArrowLeft size={16} strokeWidth={2.2} />
-              <span>Back</span>
-            </button>
-            {selectedOrganization && googleOrganizations.length > 1 ? (
-              <p className="auth-org-note">
-                Signing in to <strong>{selectedOrganization.name}</strong>
-                {" · "}
-                <button
-                  type="button"
-                  className="auth-screen-link"
-                  onClick={() => {
-                    setSelectedOrganizationId(null);
-                    setOtpMeta(null);
-                    setCode("");
-                    setAuthError("");
-                  }}
-                >
-                  Change entity
-                </button>
-              </p>
-            ) : null}
-            <label>
-              <FieldLabel required>Email</FieldLabel>
-              <div className="auth-input-wrapper">
-                <Mail className="auth-input-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
-                <input
-                  id="org-login-email-locked"
-                  type="email"
-                  value={email}
-                  disabled
-                  className="auth-input-field auth-input-locked"
+                  disabled={isCodeStep || isAnyBusy}
+                  className={`auth-input-field ${isCodeStep ? "auth-input-locked" : ""}`}
                 />
               </div>
             </label>
 
-            <GoogleButton onClick={() => void onGoogle()} busy={busy} />
-
-            {methods?.otp ? (
+            {isCodeStep ? (
               <>
-                <Button
-                  type="button"
-                  className="btn-auth-get-otp"
-                  onClick={() => void onRequestOtp()}
-                  disabled={busy || sendingOtp}
-                >
-                  <Mail size={16} aria-hidden="true" />
-                  <span>{sendingOtp ? "Sending code…" : "Send a code to my email"}</span>
-                </Button>
-              </>
-            ) : null}
-
-            {methods?.google && !methods.otp ? (
-              <p className="hint">This entity uses Google sign-in only.</p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {isCodeStep ? (
-          <>
-            <button
-              type="button"
-              className="auth-back-btn"
-              onClick={onBack}
-              disabled={busy}
-              aria-label="Back to email"
-            >
-              <ArrowLeft size={16} strokeWidth={2.2} />
-              <span>Back</span>
-            </button>
-            {selectedOrganization && googleOrganizations.length > 1 ? (
-              <p className="auth-org-note">
-                Signing in to <strong>{selectedOrganization.name}</strong>
-                {" · "}
-                <button
-                  type="button"
-                  className="auth-screen-link"
-                  onClick={() => {
-                    setSelectedOrganizationId(null);
-                    setOtpMeta(null);
-                    setCode("");
-                    setAuthError("");
-                  }}
-                >
-                  Change entity
-                </button>
-              </p>
-            ) : null}
-            <label>
-              <FieldLabel required>Email</FieldLabel>
-              <div className="auth-input-wrapper">
-                <Mail className="auth-input-icon" size={18} strokeWidth={1.8} aria-hidden="true" />
-                <input
-                  id="org-login-email-locked"
-                  type="email"
-                  value={email || otpMeta?.email}
-                  disabled
-                  className="auth-input-field auth-input-locked"
-                />
-              </div>
-            </label>
-
-            <label>
-              <FieldLabel required>One-time code</FieldLabel>
-              <div
-                className="otp-boxes"
-                role="group"
-                aria-label="One-time code"
-                onPaste={(e) => {
-                  const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-                  if (!pasted) return;
-                  e.preventDefault();
-                  if (pasted !== code) {
-                    autoSubmittedCode.current = null;
-                  }
-                  setCode(pasted);
-                  setAuthError("");
-                  const focusIndex = Math.min(pasted.length, 5);
-                  otpInputRefs.current[focusIndex]?.focus();
-                }}
-              >
-                {Array.from({ length: 6 }, (_, index) => (
-                  <input
-                    key={index}
-                    ref={(el) => {
-                      otpInputRefs.current[index] = el;
-                    }}
-                    id={index === 0 ? "org-login-otp" : undefined}
-                    name={index === 0 ? "org-login-otp" : undefined}
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete={index === 0 ? "one-time-code" : "off"}
-                    maxLength={1}
-                    className="otp-box"
-                    value={code[index] ?? ""}
-                    aria-label={`Digit ${index + 1}`}
-                    autoFocus={index === 0}
-                    disabled={busy}
-                    onChange={(e) => {
-                      const digit = e.target.value.replace(/\D/g, "").slice(-1);
-                      const chars = code.padEnd(6, " ").split("");
-                      chars[index] = digit || " ";
-                      const next = chars.join("").replace(/ /g, "").slice(0, 6);
-                      if (next !== code) {
+                <label style={{ marginTop: "0.25rem" }}>
+                  <FieldLabel required>One-time passcode</FieldLabel>
+                  <div
+                    className="otp-boxes"
+                    role="group"
+                    aria-label="One-time passcode"
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+                      if (!pasted) return;
+                      e.preventDefault();
+                      if (pasted !== code) {
                         autoSubmittedCode.current = null;
                       }
-                      setCode(next);
+                      setCode(pasted);
                       setAuthError("");
-                      if (digit && index < 5) {
-                        otpInputRefs.current[index + 1]?.focus();
-                      }
+                      const focusIndex = Math.min(pasted.length, 5);
+                      otpInputRefs.current[focusIndex]?.focus();
                     }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Backspace" && !code[index] && index > 0) {
-                        e.preventDefault();
-                        const chars = code.padEnd(6, " ").split("");
-                        chars[index - 1] = " ";
-                        const next = chars.join("").replace(/ /g, "").slice(0, 6);
-                        if (next !== code) {
-                          autoSubmittedCode.current = null;
-                        }
-                        setCode(next);
-                        otpInputRefs.current[index - 1]?.focus();
-                      }
-                      if (e.key === "ArrowLeft" && index > 0) {
-                        e.preventDefault();
-                        otpInputRefs.current[index - 1]?.focus();
-                      }
-                      if (e.key === "ArrowRight" && index < 5) {
-                        e.preventDefault();
-                        otpInputRefs.current[index + 1]?.focus();
-                      }
-                    }}
-                  />
-                ))}
-              </div>
-              {authError ? (
-                <span className="field-error" role="alert">
-                  {authError}
-                </span>
-              ) : null}
-            </label>
-
-            <div className="otp-info-block">
-              <p className="otp-sent-text">
-                We sent a code to <strong>{otpMeta ? otpMeta.email : email}</strong>. It expires in
-                10 minutes.
-              </p>
-              <p className="otp-resend-text">
-                {canResend ? (
-                  <button
-                    type="button"
-                    className="auth-screen-link otp-resend-btn"
-                    onClick={() => void onResend()}
                   >
-                    Resend code
-                  </button>
-                ) : resendWait > 0 ? (
-                  <span className="otp-cooldown">Resend in {resendWait}s</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="auth-screen-link otp-resend-btn"
-                    onClick={() => void onResend()}
-                  >
-                    Resend code
-                  </button>
-                )}
-              </p>
-            </div>
+                    {Array.from({ length: 6 }, (_, index) => (
+                      <input
+                        key={index}
+                        ref={(el) => {
+                          otpInputRefs.current[index] = el;
+                        }}
+                        id={index === 0 ? "org-login-otp" : undefined}
+                        name={index === 0 ? "org-login-otp" : undefined}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete={index === 0 ? "one-time-code" : "off"}
+                        maxLength={1}
+                        className="otp-box"
+                        value={code[index] ?? ""}
+                        aria-label={`Digit ${index + 1}`}
+                        autoFocus={index === 0}
+                        disabled={isAnyBusy}
+                        onChange={(e) => {
+                          const digit = e.target.value.replace(/\D/g, "").slice(-1);
+                          const chars = code.padEnd(6, " ").split("");
+                          chars[index] = digit || " ";
+                          const next = chars.join("").replace(/ /g, "").slice(0, 6);
+                          if (next !== code) {
+                            autoSubmittedCode.current = null;
+                          }
+                          setCode(next);
+                          setAuthError("");
+                          if (digit && index < 5) {
+                            otpInputRefs.current[index + 1]?.focus();
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Backspace" && !code[index] && index > 0) {
+                            e.preventDefault();
+                            const chars = code.padEnd(6, " ").split("");
+                            chars[index - 1] = " ";
+                            const next = chars.join("").replace(/ /g, "").slice(0, 6);
+                            if (next !== code) {
+                              autoSubmittedCode.current = null;
+                            }
+                            setCode(next);
+                            otpInputRefs.current[index - 1]?.focus();
+                          }
+                          if (e.key === "ArrowLeft" && index > 0) {
+                            e.preventDefault();
+                            otpInputRefs.current[index - 1]?.focus();
+                          }
+                          if (e.key === "ArrowRight" && index < 5) {
+                            e.preventDefault();
+                            otpInputRefs.current[index + 1]?.focus();
+                          }
+                        }}
+                      />
+                    ))}
+                  </div>
+                </label>
 
-            <Button type="submit" className="btn-auth-signin" disabled={!OTP_RE.test(code) || busy}>
-              {busy ? "Signing in…" : "Sign in"}
-            </Button>
+                <div className="otp-info-block">
+                  <p className="otp-sent-text">
+                    We sent a 6-digit code to <strong>{otpMeta ? otpMeta.email : email}</strong>. It
+                    expires in 10 minutes.
+                  </p>
+                  <p className="otp-resend-text">
+                    {canResend ? (
+                      <button
+                        type="button"
+                        className="auth-screen-link otp-resend-btn"
+                        onClick={() => void onResend()}
+                        disabled={isAnyBusy}
+                      >
+                        Resend code
+                      </button>
+                    ) : (
+                      <span className="otp-cooldown">Resend code in {resendWait}s</span>
+                    )}
+                  </p>
+                </div>
+
+                <Button
+                  type="submit"
+                  className="btn-auth-signin"
+                  disabled={!OTP_RE.test(code) || isAnyBusy}
+                >
+                  {verifyingOtp ? "Verifying…" : "Verify & Sign in"}
+                </Button>
+              </>
+            ) : (
+              <>
+                {lookupBusy || sendingOtp ? (
+                  <AuthMethodsLoading label="Sending verification code…" />
+                ) : null}
+
+                <Button
+                  type="submit"
+                  className="btn-auth-signin"
+                  disabled={!email.trim() || isAnyBusy}
+                >
+                  {lookupBusy || sendingOtp ? "Sending code…" : "Send verification code"}
+                </Button>
+              </>
+            )}
           </>
-        ) : null}
+        )}
       </form>
+
+      <ConfirmDialog
+        open={showGoogleUnconfiguredDialog}
+        title="Google SSO Not Configured"
+        description={
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+            <p style={{ margin: 0 }}>
+              Google SSO is not configured for your entity. Please contact your administrator.
+            </p>
+            <p style={{ margin: 0, color: "#64748b", fontSize: "0.875rem" }}>
+              You can sign in using a one-time passcode sent directly to your email address.
+            </p>
+          </div>
+        }
+        icon={<AlertCircle size={22} color="#f59e0b" aria-hidden />}
+        confirmLabel="Try with Email OTP"
+        cancelLabel="Close"
+        confirmIcon={<Mail size={15} aria-hidden />}
+        onConfirm={() => {
+          setShowGoogleUnconfiguredDialog(false);
+          setAuthError("");
+          setTimeout(() => {
+            document.getElementById("org-login-email")?.focus();
+          }, 50);
+        }}
+        onClose={() => setShowGoogleUnconfiguredDialog(false)}
+      />
     </AuthScreen>
   );
 }

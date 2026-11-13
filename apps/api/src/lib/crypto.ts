@@ -46,13 +46,24 @@ export const organizationGoogleRedirectUri = () =>
 export const instanceGoogleRedirectUri = () =>
   `${env.SUPERADMIN_APP_URL.replace(/\/$/, "")}/auth/complete`;
 
-export const googleRedirectUri = (audience: "org" | "instance" = "org") =>
-  audience === "instance" ? instanceGoogleRedirectUri() : organizationGoogleRedirectUri();
+export const googleRedirectUri = (
+  audience: "org" | "instance" = "org",
+  source?: "web" | "superadmin",
+) => {
+  if (source === "web") {
+    return organizationGoogleRedirectUri();
+  }
+  if (source === "superadmin") {
+    return instanceGoogleRedirectUri();
+  }
+  return audience === "instance" ? instanceGoogleRedirectUri() : organizationGoogleRedirectUri();
+};
 
 type GoogleState = {
   audience: "org" | "instance";
   orgId?: string;
   inviteToken?: string;
+  source?: "superadmin" | "web";
   exp: number;
 };
 
