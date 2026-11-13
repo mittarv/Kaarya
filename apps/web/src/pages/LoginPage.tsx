@@ -132,6 +132,11 @@ export default function LoginPage() {
     [organizations],
   );
 
+  const sortedGoogleOrganizations = useMemo(
+    () => sortedOrganizations.filter((row) => row.googleLoginEnabled),
+    [sortedOrganizations],
+  );
+
   // When Google SSO is available for multiple entities, pick the employer first.
   const needsEntityPick =
     Boolean(methods?.google) && googleOrganizations.length > 1 && !selectedOrganizationId;
@@ -225,6 +230,12 @@ export default function LoginPage() {
   const onPickEntity = async (organizationId: string) => {
     if (!methods || isAnyBusy) return;
     setAuthError("");
+    const picked = organizations.find((row) => row.id === organizationId);
+    if (!picked?.googleLoginEnabled) {
+      setSelectedOrganizationId(organizationId);
+      writeStoredOrganizationId(organizationId);
+      return;
+    }
     setGoogleBusy(true);
     try {
       setSelectedOrganizationId(organizationId);
@@ -383,8 +394,9 @@ export default function LoginPage() {
   };
 
   const methodsReady = Boolean(methods) && !lookupBusy;
-  const showEntityPicker = methodsReady && needsEntityPick;
   const isCodeStep = Boolean(otpMeta);
+  // A sent code keeps the OTP step on screen; the picker is only for Google SSO.
+  const showEntityPicker = methodsReady && needsEntityPick && !isCodeStep;
 
   const resendAtMs = otpMeta ? new Date(otpMeta.resendAt).getTime() : 0;
   const resendWait = Math.max(0, Math.ceil((resendAtMs - now) / 1000));
@@ -435,7 +447,7 @@ export default function LoginPage() {
               <span>Back to sign in</span>
             </button>
             <ul className="entity-picker-list">
-              {sortedOrganizations.map((organization) => (
+              {sortedGoogleOrganizations.map((organization) => (
                 <li key={organization.id}>
                   <button
                     type="button"
