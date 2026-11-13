@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
 import ConfirmModal from "../../ui/ConfirmModal";
 import KebabMenu from "../../ui/KebabMenu";
-import SearchableSelect from "../../ui/SearchableSelect";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
 
@@ -42,15 +41,6 @@ const HOLIDAY_TYPE_OPTIONS: Array<{ value: HolidayType; label: string }> = [
 
 const currentYear = () => String(new Date().getFullYear());
 
-const yearOptions = () => {
-  const now = new Date().getFullYear();
-  const years: Array<{ value: string; label: string }> = [{ value: "", label: "All years" }];
-  for (let year = now + 5; year >= now; year -= 1) {
-    years.push({ value: String(year), label: String(year) });
-  }
-  return years;
-};
-
 const formYearOptions = (includeYear?: string) => {
   const now = new Date().getFullYear();
   const years = new Set<string>();
@@ -58,18 +48,431 @@ const formYearOptions = (includeYear?: string) => {
     years.add(String(year));
   }
   if (includeYear && /^\d{4}$/.test(includeYear)) years.add(includeYear);
-  return [...years].toSorted((a, b) => Number(b) - Number(a));
+  return [...years].sort((a, b) => Number(a) - Number(b));
 };
+
+const formatDisplayDate = (dateStr: string) => {
+  if (!dateStr) return "";
+  const clean = dateStr.slice(0, 10);
+  const parts = clean.split("-");
+  if (parts.length === 3) {
+    const year = parts[0];
+    const monthNum = Number.parseInt(parts[1], 10) - 1;
+    const day = parts[2].padStart(2, "0");
+    const months = [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
+    ];
+    if (months[monthNum]) {
+      return `${day} ${months[monthNum]} ${year}`;
+    }
+  }
+  return dateStr;
+};
+
+const holidayTypeLabel = (type: string) => {
+  const match = HOLIDAY_TYPE_OPTIONS.find((opt) => opt.value === type.toLowerCase());
+  return match ? match.label : type.charAt(0).toUpperCase() + type.slice(1);
+};
+
+function IconEye() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function IconPencil() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+    </svg>
+  );
+}
+
+function IconCopy() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+function IconTrash() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="#ef4444"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <line x1="10" y1="11" x2="10" y2="17" />
+      <line x1="14" y1="11" x2="14" y2="17" />
+    </svg>
+  );
+}
+
+function IconChevronDown() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="#64748b"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="6 9 12 15 18 9" />
+    </svg>
+  );
+}
+
+function IconSearch() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="#94a3b8"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="8" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  );
+}
+
+type CountrySelectProps = {
+  value: string;
+  onChange: (countryCode: string) => void;
+  options: CountryOption[];
+  hasError?: boolean;
+};
+
+function CountrySelect({ value, onChange, options, hasError }: CountrySelectProps) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const listboxId = useId();
+
+  const selectedCountry = useMemo(
+    () => options.find((opt) => opt.code.toUpperCase() === value.toUpperCase()),
+    [options, value],
+  );
+
+  const filteredOptions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((opt) => opt.name.toLowerCase().includes(q));
+  }, [options, search]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 50);
+    const onDocClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div
+      className={`calendar-custom-select-wrap${hasError ? " is-invalid" : ""}`}
+      ref={containerRef}
+    >
+      <button
+        type="button"
+        className={`calendar-custom-trigger${open ? " is-open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listboxId}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span
+          className={selectedCountry ? "calendar-trigger-value" : "calendar-trigger-placeholder"}
+        >
+          {selectedCountry ? selectedCountry.name : "Select"}
+        </span>
+        <IconChevronDown />
+      </button>
+
+      {open ? (
+        <div className="calendar-dropdown-popover" id={listboxId} role="listbox">
+          <div className="calendar-dropdown-search-wrap">
+            <IconSearch />
+            <input
+              ref={searchInputRef}
+              type="text"
+              className="calendar-dropdown-search-input"
+              placeholder="Search Country"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search Country"
+            />
+          </div>
+
+          <div className="calendar-dropdown-list">
+            {filteredOptions.length === 0 ? (
+              <div className="calendar-dropdown-empty">No countries match your search.</div>
+            ) : (
+              filteredOptions.map((opt) => {
+                const isSelected = opt.code.toUpperCase() === value.toUpperCase();
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    className={`calendar-dropdown-item${isSelected ? " is-selected" : ""}`}
+                    onClick={() => {
+                      onChange(opt.code);
+                      setOpen(false);
+                      setSearch("");
+                    }}
+                  >
+                    {opt.name}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type YearSelectProps = {
+  value: string;
+  onChange: (year: string) => void;
+  options: string[];
+};
+
+function YearSelect({ value, onChange, options }: YearSelectProps) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const listboxId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="calendar-custom-select-wrap" ref={containerRef}>
+      <button
+        type="button"
+        className={`calendar-custom-trigger${open ? " is-open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listboxId}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span className="calendar-trigger-value">{value || "Select"}</span>
+        <IconChevronDown />
+      </button>
+
+      {open ? (
+        <div className="calendar-dropdown-popover" id={listboxId} role="listbox">
+          <div className="calendar-dropdown-list">
+            {options.map((year) => {
+              const isSelected = year === value;
+              return (
+                <button
+                  key={year}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`calendar-dropdown-item${isSelected ? " is-selected" : ""}`}
+                  onClick={() => {
+                    onChange(year);
+                    setOpen(false);
+                  }}
+                >
+                  {year}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type HolidayTypeSelectProps = {
+  value: string;
+  onChange: (type: HolidayType) => void;
+  options: Array<{ value: HolidayType; label: string }>;
+  hasError?: boolean;
+};
+
+function HolidayTypeSelect({ value, onChange, options, hasError }: HolidayTypeSelectProps) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const listboxId = useId();
+
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.value === value.toLowerCase()),
+    [options, value],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div
+      className={`calendar-custom-select-wrap${hasError ? " is-invalid" : ""}`}
+      ref={containerRef}
+    >
+      <button
+        type="button"
+        className={`calendar-custom-trigger${open ? " is-open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listboxId}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span
+          className={selectedOption ? "calendar-trigger-value" : "calendar-trigger-placeholder"}
+        >
+          {selectedOption ? selectedOption.label : "Select"}
+        </span>
+        <IconChevronDown />
+      </button>
+
+      {open ? (
+        <div className="calendar-dropdown-popover" id={listboxId} role="listbox">
+          <div className="calendar-dropdown-list">
+            {options.map((opt) => {
+              const isSelected = opt.value === value.toLowerCase();
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  className={`calendar-dropdown-item${isSelected ? " is-selected" : ""}`}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 export default function CalendarSettingsPage() {
   const { setNotice, setError } = usePlatform();
   const [countries, setCountries] = useState<CountryOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [calendars, setCalendars] = useState<HolidayCalendar[]>([]);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [yearFilter, setYearFilter] = useState("");
-  const [countryFilter, setCountryFilter] = useState("");
 
   const [calendarModal, setCalendarModal] = useState<"create" | "edit" | null>(null);
   const [editingCalendar, setEditingCalendar] = useState<HolidayCalendar | null>(null);
@@ -82,12 +485,16 @@ export default function CalendarSettingsPage() {
 
   const [detail, setDetail] = useState<HolidayCalendar | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  const [holidayModal, setHolidayModal] = useState<"create" | "edit" | null>(null);
   const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
   const [holidayForm, setHolidayForm] = useState({
     name: "",
     date: "",
     holidayType: "public" as HolidayType,
   });
+  const [holidayAttempted, setHolidayAttempted] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<HolidayCalendar | null>(null);
   const [pendingDeleteCalendar, setPendingDeleteCalendar] = useState<HolidayCalendar | null>(null);
@@ -96,46 +503,15 @@ export default function CalendarSettingsPage() {
   const [copyingId, setCopyingId] = useState<string | null>(null);
   const [calendarAttempted, setCalendarAttempted] = useState(false);
 
-  const countryLabel = (code: string) => countries.find((row) => row.code === code)?.name ?? code;
-  const suggestedCalendarName = (country: string, year: string) =>
-    country && year ? `${countryLabel(country)} ${year}` : "";
+  const countryLabel = (code: string) =>
+    countries.find((row) => row.code.toUpperCase() === code.toUpperCase())?.name ?? code;
+
   const calendarLabel = (row: { name?: string; country: string; year: number }) =>
     row.name?.trim() || `${countryLabel(row.country)} ${row.year}`;
-  const countryOptions = useMemo(
-    () => countries.map((row) => ({ value: row.code, label: row.name })),
-    [countries],
-  );
-
-  const patchCalendarForm = (patch: Partial<typeof calendarForm>) => {
-    setCalendarForm((current) => {
-      const next = { ...current, ...patch };
-      const previousSuggested = suggestedCalendarName(current.country, current.year);
-      const nextSuggested = suggestedCalendarName(next.country, next.year);
-      if (!current.name.trim() || current.name.trim() === previousSuggested) {
-        next.name = nextSuggested;
-      }
-      return next;
-    });
-  };
-
-  const filtersActive = Boolean(
-    search.trim() || statusFilter !== "all" || yearFilter || countryFilter,
-  );
-  const showFilters = calendars.length > 0 || filtersActive;
-
-  const query = useMemo(() => {
-    const params = new URLSearchParams();
-    if (search.trim()) params.set("search", search.trim());
-    if (statusFilter !== "all") params.set("status", statusFilter);
-    if (yearFilter) params.set("year", yearFilter);
-    if (countryFilter) params.set("country", countryFilter);
-    const qs = params.toString();
-    return qs ? `?${qs}` : "";
-  }, [search, statusFilter, yearFilter, countryFilter]);
 
   const load = async () => {
     const body = await api<{ success: true; data: HolidayCalendar[] }>(
-      `/api/platform/holiday-calendars${query}`,
+      "/api/platform/holiday-calendars",
     );
     setCalendars(body.data);
   };
@@ -150,7 +526,7 @@ export default function CalendarSettingsPage() {
   useEffect(() => {
     let cancelled = false;
     if (!calendarsBooted.current) setLoading(true);
-    void api<{ success: true; data: HolidayCalendar[] }>(`/api/platform/holiday-calendars${query}`)
+    void api<{ success: true; data: HolidayCalendar[] }>("/api/platform/holiday-calendars")
       .then((body) => {
         if (!cancelled) setCalendars(body.data);
       })
@@ -168,12 +544,13 @@ export default function CalendarSettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [query, setError]);
+  }, [setError]);
 
   const openCreateCalendar = () => {
     setDetail(null);
     setDetailLoading(false);
     setEditingHoliday(null);
+    setHolidayModal(null);
     setEditingCalendar(null);
     setCalendarForm({
       name: "",
@@ -187,7 +564,7 @@ export default function CalendarSettingsPage() {
 
   const blankHolidayForm = (year?: number) => ({
     name: "",
-    date: year ? `${year}-01-01` : "",
+    date: year ? `${year}-01-26` : "",
     holidayType: "public" as HolidayType,
   });
 
@@ -196,6 +573,7 @@ export default function CalendarSettingsPage() {
     setEditingCalendar(null);
     if (detail?.id !== id) setDetailLoading(true);
     setEditingHoliday(null);
+    setHolidayModal(null);
     try {
       const body = await api<{ success: true; data: HolidayCalendar }>(
         `/api/platform/holiday-calendars/${id}`,
@@ -210,24 +588,49 @@ export default function CalendarSettingsPage() {
     }
   };
 
+  const openCreateHoliday = () => {
+    setEditingHoliday(null);
+    setHolidayAttempted(false);
+    const year = detail?.year ?? new Date().getFullYear();
+    setHolidayForm({
+      name: "",
+      date: `${year}-01-26`,
+      holidayType: "" as HolidayType,
+    });
+    setHolidayModal("create");
+  };
+
+  const openEditHoliday = (holiday: Holiday) => {
+    setEditingHoliday(holiday);
+    setHolidayAttempted(false);
+    setHolidayForm({
+      name: holiday.name,
+      date: holiday.date.slice(0, 10),
+      holidayType: holiday.holidayType,
+    });
+    setHolidayModal("edit");
+  };
+
   const saveCalendar = async () => {
     setCalendarAttempted(true);
-    const missingName = !calendarForm.name.trim();
-    const missingCountry = !calendarForm.country.trim();
+    const country = calendarForm.country.trim().toUpperCase();
     const year = Number.parseInt(calendarForm.year, 10);
-    if (missingName || missingCountry || !year) {
-      setError("Fill in the highlighted fields.");
+    if (!country || !year) {
+      setError("Country is required.");
       return;
     }
+    const countryName = countryLabel(country);
+    const name = calendarForm.name.trim() || `${countryName} ${year}`;
+
     setSaving(true);
     try {
       const payload = {
-        name: calendarForm.name.trim(),
+        name,
         year,
-        country: calendarForm.country.trim().toUpperCase(),
+        country,
         ...(calendarModal === "edit" &&
         editingCalendar &&
-        calendarForm.country.trim().toUpperCase() !== editingCalendar.country
+        country !== editingCalendar.country.toUpperCase()
           ? { confirmCountryChange }
           : {}),
       };
@@ -328,8 +731,14 @@ export default function CalendarSettingsPage() {
   };
 
   const saveHoliday = async () => {
-    if (!detail || !holidayForm.name.trim() || !holidayForm.date.trim()) {
-      setError("Holiday name and date are required.");
+    setHolidayAttempted(true);
+    if (
+      !detail ||
+      !holidayForm.name.trim() ||
+      !holidayForm.date.trim() ||
+      !holidayForm.holidayType
+    ) {
+      setError("Holiday name, date, and type are required.");
       return;
     }
     setSaving(true);
@@ -370,6 +779,7 @@ export default function CalendarSettingsPage() {
         ),
       );
       setNotice(editingHoliday ? "Holiday updated." : "Holiday added.");
+      setHolidayModal(null);
       setEditingHoliday(null);
       setHolidayForm(blankHolidayForm(detail.year));
       await load();
@@ -406,101 +816,51 @@ export default function CalendarSettingsPage() {
   const countryChanging =
     calendarModal === "edit" &&
     editingCalendar &&
-    calendarForm.country.trim().toUpperCase() !== editingCalendar.country &&
+    calendarForm.country.trim().toUpperCase() !== editingCalendar.country.toUpperCase() &&
     (editingCalendar.holidayCount > 0 || (editingCalendar.holidays?.length ?? 0) > 0);
+
+  const isCalendarFormDirty =
+    calendarModal === "create"
+      ? Boolean(calendarForm.country.trim())
+      : calendarModal === "edit" && editingCalendar
+        ? calendarForm.country.trim().toUpperCase() !== editingCalendar.country.toUpperCase() ||
+          calendarForm.year.trim() !== String(editingCalendar.year)
+        : false;
+
+  const canSubmitCalendar =
+    Boolean(calendarForm.country.trim() && calendarForm.year.trim()) &&
+    isCalendarFormDirty &&
+    (!countryChanging || confirmCountryChange);
+
+  const canSubmitHoliday = Boolean(
+    holidayForm.name.trim() && holidayForm.date.trim() && holidayForm.holidayType,
+  );
 
   return (
     <div className="sa-page">
       {!detail && !detailLoading ? (
         <AdminPageHeader
           title="Holiday calendars"
+          description="One calendar per country and year. Attach calendars to entities from each entity's settings."
           actions={
-            calendars.length > 0 || filtersActive ? (
-              <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
-                Add calendar
-              </Button>
-            ) : undefined
+            <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
+              Add calendar
+            </Button>
           }
         />
       ) : null}
 
       {detail || detailLoading ? null : (
         <div className="admin-page-body">
-          {showFilters ? (
-            <div className="calendar-toolbar">
-              <input
-                className="calendar-toolbar-search"
-                type="text"
-                role="searchbox"
-                value={search}
-                autoComplete="off"
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search name or country"
-                aria-label="Search calendars"
-              />
-              <select
-                className="sa-select"
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-                aria-label="Status filter"
-              >
-                <option value="all">All statuses</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-              </select>
-              <select
-                className="sa-select"
-                value={yearFilter}
-                onChange={(event) => setYearFilter(event.target.value)}
-                aria-label="Year filter"
-              >
-                {yearOptions().map((row) => (
-                  <option key={row.value || "all"} value={row.value}>
-                    {row.label}
-                  </option>
-                ))}
-              </select>
-              <div className="calendar-toolbar-country">
-                <SearchableSelect
-                  value={countryFilter}
-                  onChange={setCountryFilter}
-                  options={[{ value: "", label: "All countries" }, ...countryOptions]}
-                  placeholder="All countries"
-                  searchPlaceholder="Search countries"
-                  emptyMessage="No countries match your search."
-                />
-              </div>
-            </div>
-          ) : null}
-
           {loading ? <p className="admin-loading">Loading holiday calendars…</p> : null}
 
           {!loading && calendars.length === 0 ? (
             <div className="admin-card admin-empty">
-              <h3>{filtersActive ? "No matching calendars" : "No holiday calendars yet"}</h3>
-              <p>
-                {filtersActive
-                  ? "Try a different country, year, or status, or clear the filters."
-                  : "Add a calendar for a country and year, then attach it to entities."}
-              </p>
-              {filtersActive ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setSearch("");
-                    setStatusFilter("all");
-                    setYearFilter("");
-                    setCountryFilter("");
-                  }}
-                >
-                  Clear filters
-                </Button>
-              ) : (
-                <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
-                  Add holiday calendar
-                </Button>
-              )}
+              <h3>No holiday calendars yet</h3>
+              <p>Add a calendar for a country and year, then attach it to entities.</p>
+              <Button type="button" className="admin-btn-primary" onClick={openCreateCalendar}>
+                Add calendar
+              </Button>
             </div>
           ) : null}
 
@@ -509,37 +869,39 @@ export default function CalendarSettingsPage() {
               <table className="calendar-table">
                 <thead>
                   <tr>
-                    <th>Name</th>
                     <th>Country</th>
-                    <th>Year</th>
                     <th>Holidays</th>
-                    <th>Entities</th>
-                    <th>Status</th>
+                    <th>Year</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {calendars.map((row) => (
                     <tr key={row.id}>
-                      <td>{calendarLabel(row)}</td>
-                      <td>{countryLabel(row.country)}</td>
-                      <td>{row.year}</td>
-                      <td>{row.holidayCount}</td>
-                      <td>{row.entityCount ?? 0}</td>
-                      <td>
-                        <span className={`status-pill is-${row.status}`}>{row.status}</span>
+                      <td className="calendar-country-cell">
+                        <span className="calendar-country-name">{calendarLabel(row)}</span>
                       </td>
-                      <td className="calendar-table-actions">
+                      <td className="calendar-holidays-cell">
+                        <span className="calendar-holidays-count">{row.holidayCount}</span>
+                      </td>
+                      <td className="calendar-year-cell">{row.year}</td>
+                      <td className="calendar-actions-cell">
                         <KebabMenu
                           label={`${calendarLabel(row)} actions`}
                           items={[
-                            { label: "Open", onClick: () => void openDetail(row.id) },
+                            {
+                              label: "View",
+                              icon: <IconEye />,
+                              onClick: () => void openDetail(row.id),
+                            },
                             {
                               label: "Edit",
+                              icon: <IconPencil />,
                               onClick: () => {
                                 setDetail(null);
                                 setDetailLoading(false);
                                 setEditingHoliday(null);
+                                setHolidayModal(null);
                                 setEditingCalendar(row);
                                 setCalendarForm({
                                   name: row.name,
@@ -553,6 +915,7 @@ export default function CalendarSettingsPage() {
                             },
                             {
                               label: `Copy to ${row.year + 1}`,
+                              icon: <IconCopy />,
                               disabled: copyingId === row.id || row.year >= 2100,
                               title:
                                 row.year >= 2100
@@ -561,12 +924,8 @@ export default function CalendarSettingsPage() {
                               onClick: () => void copyCalendar(row),
                             },
                             {
-                              label: row.status === "active" ? "Deactivate" : "Activate",
-                              onClick: () => setPendingStatus(row),
-                            },
-                            { kind: "sep" },
-                            {
                               label: "Delete",
+                              icon: <IconTrash />,
                               danger: true,
                               onClick: () => askDeleteCalendar(row),
                             },
@@ -584,146 +943,106 @@ export default function CalendarSettingsPage() {
 
       {detail || detailLoading ? (
         <div className="admin-page-body">
-          <button
-            type="button"
-            className="sa-back"
-            onClick={() => {
-              if (saving) return;
-              setEditingHoliday(null);
-              setDetail(null);
-              setDetailLoading(false);
-            }}
-          >
-            ← Holiday calendars
-          </button>
-          <div className="sa-card-head" style={{ paddingLeft: 0 }}>
-            <h2>{detail ? calendarLabel(detail) : "Holiday calendar"}</h2>
-            <p>
-              {detail
-                ? `${detail.entityCount ?? 0} ${(detail.entityCount ?? 0) === 1 ? "entity" : "entities"}. ${detail.holidayCount} holidays.`
-                : "Loading…"}
-            </p>
-          </div>
-          <div className="admin-card" style={{ marginTop: 8 }}>
-            {detailLoading || !detail ? (
-              <p className="admin-loading">Loading calendar…</p>
-            ) : (
-              <>
-                <form
-                  className="holiday-inline"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void saveHoliday();
+          <div className="calendar-detail-header-row">
+            <div className="calendar-detail-header-copy">
+              <div className="calendar-detail-title-row">
+                <button
+                  type="button"
+                  className="calendar-back-btn"
+                  aria-label="Back to holiday calendars"
+                  onClick={() => {
+                    if (saving) return;
+                    setEditingHoliday(null);
+                    setHolidayModal(null);
+                    setDetail(null);
+                    setDetailLoading(false);
                   }}
                 >
-                  <label className="admin-field">
-                    <span>{editingHoliday ? "Edit holiday" : "Add holiday"}</span>
-                    <input
-                      value={holidayForm.name}
-                      onChange={(event) =>
-                        setHolidayForm((current) => ({ ...current, name: event.target.value }))
-                      }
-                      placeholder="Republic Day"
-                      maxLength={120}
-                      required
-                    />
-                  </label>
-                  <label className="admin-field holiday-form-date">
-                    <span>Date</span>
-                    <input
-                      type="date"
-                      value={holidayForm.date}
-                      onChange={(event) =>
-                        setHolidayForm((current) => ({ ...current, date: event.target.value }))
-                      }
-                      required
-                    />
-                  </label>
-                  <label className="admin-field holiday-form-type">
-                    <span>Type</span>
-                    <select
-                      className="sa-select"
-                      value={holidayForm.holidayType}
-                      onChange={(event) =>
-                        setHolidayForm((current) => ({
-                          ...current,
-                          holidayType: event.target.value as HolidayType,
-                        }))
-                      }
-                    >
-                      {HOLIDAY_TYPE_OPTIONS.map((row) => (
-                        <option key={row.value} value={row.value}>
-                          {row.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="holiday-inline-actions">
-                    {editingHoliday ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        disabled={saving}
-                        onClick={() => {
-                          setEditingHoliday(null);
-                          setHolidayForm(blankHolidayForm(detail.year));
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                    ) : null}
-                    <Button type="submit" className="admin-btn-primary" disabled={saving}>
-                      {saving ? "Saving…" : editingHoliday ? "Save" : "Add"}
-                    </Button>
-                  </div>
-                </form>
-                {(detail.holidays ?? []).length === 0 ? (
-                  <p className="admin-inline-note">No holidays in this calendar yet.</p>
-                ) : (
-                  <table className="calendar-table">
-                    <thead>
-                      <tr>
-                        <th>Holiday</th>
-                        <th>Date</th>
-                        <th>Type</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(detail.holidays ?? []).map((holiday) => (
-                        <tr key={holiday.id}>
-                          <td>{holiday.name}</td>
-                          <td>{holiday.date}</td>
-                          <td>{holiday.holidayTypeLabel || holiday.holidayType}</td>
-                          <td className="calendar-table-actions">
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => {
-                                setEditingHoliday(holiday);
-                                setHolidayForm({
-                                  name: holiday.name,
-                                  date: holiday.date,
-                                  holidayType: holiday.holidayType,
-                                });
-                              }}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => askRemoveHoliday(holiday)}
-                            >
-                              Remove
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </>
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="19" y1="12" x2="5" y2="12" />
+                    <polyline points="12 19 5 12 12 5" />
+                  </svg>
+                </button>
+                <h2>{detail ? calendarLabel(detail) : "Holiday calendar"}</h2>
+              </div>
+              <p className="calendar-detail-subtitle">
+                {detail
+                  ? `${detail.entityCount && detail.entityCount > 0 ? `Used by ${detail.entityCount} ${detail.entityCount === 1 ? "entity" : "entities"}` : "Not used by any entity"}. ${detail.holidayCount} ${detail.holidayCount === 1 ? "holiday" : "holidays"}.`
+                  : "Loading…"}
+              </p>
+            </div>
+            {detail ? (
+              <Button type="button" className="admin-btn-primary" onClick={openCreateHoliday}>
+                Add Holiday
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="admin-card calendar-table-card">
+            {detailLoading || !detail ? (
+              <p className="admin-loading" style={{ padding: "1.5rem" }}>
+                Loading calendar…
+              </p>
+            ) : (detail.holidays ?? []).length === 0 ? (
+              <div className="admin-card admin-empty" style={{ border: "none" }}>
+                <h3>No holidays yet</h3>
+                <p>Add holidays to this calendar.</p>
+                <Button type="button" className="admin-btn-primary" onClick={openCreateHoliday}>
+                  Add Holiday
+                </Button>
+              </div>
+            ) : (
+              <table className="calendar-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Holidays</th>
+                    <th>Holidays Type</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(detail.holidays ?? []).map((holiday) => (
+                    <tr key={holiday.id}>
+                      <td className="calendar-date-cell">{formatDisplayDate(holiday.date)}</td>
+                      <td className="calendar-holiday-name-cell">
+                        <span className="calendar-holiday-name">{holiday.name}</span>
+                      </td>
+                      <td className="calendar-holiday-type-cell">
+                        {holiday.holidayTypeLabel || holidayTypeLabel(holiday.holidayType)}
+                      </td>
+                      <td className="calendar-actions-cell">
+                        <KebabMenu
+                          label={`${holiday.name} actions`}
+                          items={[
+                            {
+                              label: "Edit",
+                              icon: <IconPencil />,
+                              onClick: () => openEditHoliday(holiday),
+                            },
+                            {
+                              label: "Delete",
+                              icon: <IconTrash />,
+                              danger: true,
+                              onClick: () => askRemoveHoliday(holiday),
+                            },
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </div>
@@ -731,78 +1050,70 @@ export default function CalendarSettingsPage() {
 
       {calendarModal ? (
         <AdminModal
-          title={calendarModal === "create" ? "Add holiday calendar" : "Edit holiday calendar"}
-          subtitle="Each holiday calendar belongs to one country and one year."
-          size="lg"
+          title={calendarModal === "create" ? "Add Calendar" : "Edit Calendar"}
+          subtitle={
+            calendarModal === "create"
+              ? "Set up a holiday calendar for your organization."
+              : "Update the holiday calendar details for the selected country and year."
+          }
+          size="md"
           onClose={() => !saving && setCalendarModal(null)}
           footer={
-            <>
-              <Button
+            <div className="calendar-modal-footer-actions">
+              <button
                 type="button"
-                variant="ghost"
+                className="calendar-modal-btn-cancel"
                 disabled={saving}
                 onClick={() => setCalendarModal(null)}
               >
                 Cancel
-              </Button>
-              <Button type="button" disabled={saving} onClick={() => void saveCalendar()}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
-            </>
+              </button>
+              <button
+                type="button"
+                className={`calendar-modal-btn-add${!canSubmitCalendar ? " is-disabled" : ""}`}
+                disabled={!canSubmitCalendar || saving}
+                onClick={() => void saveCalendar()}
+              >
+                {saving ? "Saving…" : "Add"}
+              </button>
+            </div>
           }
         >
-          <div className="calendar-form calendar-form-modal">
-            <label
-              className={`admin-field${calendarAttempted && !calendarForm.name.trim() ? " is-invalid" : ""}`}
-            >
-              <span>Holiday calendar name</span>
-              <input
-                value={calendarForm.name}
-                onChange={(event) =>
-                  setCalendarForm((current) => ({ ...current, name: event.target.value }))
+          <div className="calendar-modal-form">
+            <div className="calendar-modal-field">
+              <label className="calendar-modal-label">Country</label>
+              <CountrySelect
+                value={calendarForm.country}
+                onChange={(code) =>
+                  setCalendarForm((current) => ({
+                    ...current,
+                    country: code,
+                    name: `${countryLabel(code)} ${current.year}`,
+                  }))
                 }
-                placeholder="India public holidays 2026"
-                maxLength={120}
-                required
-                aria-invalid={calendarAttempted && !calendarForm.name.trim()}
+                options={countries}
+                hasError={calendarAttempted && !calendarForm.country.trim()}
               />
-              {calendarAttempted && !calendarForm.name.trim() ? (
-                <small className="field-error">Holiday calendar name is required.</small>
+              {calendarAttempted && !calendarForm.country.trim() ? (
+                <small className="field-error">Country is required.</small>
               ) : null}
-            </label>
-            <div className="calendar-form-meta">
-              <label
-                className={`admin-field is-required calendar-form-country${calendarAttempted && !calendarForm.country.trim() ? " is-invalid" : ""}`}
-              >
-                <span>Country</span>
-                <SearchableSelect
-                  value={calendarForm.country}
-                  onChange={(country) => patchCalendarForm({ country })}
-                  options={countryOptions}
-                  placeholder="Choose a country"
-                  searchPlaceholder="Type a country name"
-                  emptyMessage="No countries match your search."
-                />
-                {calendarAttempted && !calendarForm.country.trim() ? (
-                  <small className="field-error">Country is required.</small>
-                ) : null}
-              </label>
-              <label className="admin-field calendar-form-year">
-                <span>Year</span>
-                <select
-                  className="sa-select"
-                  value={calendarForm.year}
-                  onChange={(event) => patchCalendarForm({ year: event.target.value })}
-                  required
-                >
-                  {formYearOptions(calendarForm.year).map((year) => (
-                    <option key={year} value={year}>
-                      {year}
-                    </option>
-                  ))}
-                </select>
-              </label>
             </div>
+
+            <div className="calendar-modal-field">
+              <label className="calendar-modal-label">Year</label>
+              <YearSelect
+                value={calendarForm.year}
+                onChange={(year) =>
+                  setCalendarForm((current) => ({
+                    ...current,
+                    year,
+                    name: current.country ? `${countryLabel(current.country)} ${year}` : "",
+                  }))
+                }
+                options={formYearOptions(calendarForm.year)}
+              />
+            </div>
+
             {countryChanging ? (
               <label className="admin-field calendar-confirm-row">
                 <span>
@@ -815,6 +1126,84 @@ export default function CalendarSettingsPage() {
                 </span>
               </label>
             ) : null}
+          </div>
+        </AdminModal>
+      ) : null}
+
+      {holidayModal ? (
+        <AdminModal
+          title={holidayModal === "create" ? "Add Holiday" : "Edit Holiday"}
+          subtitle={
+            holidayModal === "create"
+              ? "Enter the holiday details to add it to the holiday calendar."
+              : "Make changes to the holiday details below."
+          }
+          size="md"
+          onClose={() => !saving && setHolidayModal(null)}
+          footer={
+            <div className="calendar-modal-footer-actions">
+              <button
+                type="button"
+                className="calendar-modal-btn-cancel"
+                disabled={saving}
+                onClick={() => setHolidayModal(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`calendar-modal-btn-add${!canSubmitHoliday ? " is-disabled" : ""}`}
+                disabled={!canSubmitHoliday || saving}
+                onClick={() => void saveHoliday()}
+              >
+                {saving ? "Saving…" : holidayModal === "create" ? "Add" : "Save changes"}
+              </button>
+            </div>
+          }
+        >
+          <div className="calendar-modal-form">
+            <div className="calendar-modal-field">
+              <label className="calendar-modal-label">Holiday Name</label>
+              <input
+                type="text"
+                className={`calendar-modal-input${holidayAttempted && !holidayForm.name.trim() ? " is-invalid" : ""}`}
+                placeholder="eg. Republic Day"
+                maxLength={120}
+                value={holidayForm.name}
+                onChange={(e) => setHolidayForm((prev) => ({ ...prev, name: e.target.value }))}
+                required
+              />
+              {holidayAttempted && !holidayForm.name.trim() ? (
+                <small className="field-error">Holiday name is required.</small>
+              ) : null}
+            </div>
+
+            <div className="calendar-modal-field">
+              <label className="calendar-modal-label">Date</label>
+              <input
+                type="date"
+                className={`calendar-modal-input${holidayAttempted && !holidayForm.date.trim() ? " is-invalid" : ""}`}
+                value={holidayForm.date}
+                onChange={(e) => setHolidayForm((prev) => ({ ...prev, date: e.target.value }))}
+                required
+              />
+              {holidayAttempted && !holidayForm.date.trim() ? (
+                <small className="field-error">Date is required.</small>
+              ) : null}
+            </div>
+
+            <div className="calendar-modal-field">
+              <label className="calendar-modal-label">Type</label>
+              <HolidayTypeSelect
+                value={holidayForm.holidayType}
+                onChange={(type) => setHolidayForm((prev) => ({ ...prev, holidayType: type }))}
+                options={HOLIDAY_TYPE_OPTIONS}
+                hasError={holidayAttempted && !holidayForm.holidayType}
+              />
+              {holidayAttempted && !holidayForm.holidayType ? (
+                <small className="field-error">Holiday type is required.</small>
+              ) : null}
+            </div>
           </div>
         </AdminModal>
       ) : null}

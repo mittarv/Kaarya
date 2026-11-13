@@ -1,5 +1,11 @@
 import { usePlatform } from "../admin/PlatformContext";
-import { IconChevronDown, IconSearch, IconX } from "../admin/icons";
+import {
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconSearch,
+  IconX,
+} from "../admin/icons";
 import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
@@ -91,6 +97,23 @@ export default function OrganizationsPage() {
       return true;
     });
   }, [orgs, searchTerm, calendarFilter, statusFilter]);
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 5;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, calendarFilter, statusFilter]);
+
+  const totalCount = filteredOrgs.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const paginatedOrgs = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredOrgs.slice(start, start + PAGE_SIZE);
+  }, [filteredOrgs, safePage]);
+
   const smtpReady = Boolean(smtp.passwordSet);
   const smtpBlock =
     "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
@@ -718,94 +741,152 @@ export default function OrganizationsPage() {
               )}
             </div>
           ) : (
-            <table className="orgs-data-table">
-              <thead>
-                <tr>
-                  <th className="orgs-th-entity">Entity</th>
-                  <th className="orgs-th-admin">Administrator</th>
-                  <th className="orgs-th-calendars">Holiday calendars</th>
-                  <th className="orgs-th-status">Status</th>
-                  <th className="orgs-th-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredOrgs.map((org) => {
-                  const admin = org.memberships?.[0]?.user;
-                  const pending = org.invites?.[0];
-                  const adminName = admin
-                    ? `${admin.firstName} ${admin.lastName}`.trim() || admin.email
-                    : pending
-                      ? "Invite pending"
-                      : "No administrator";
-                  const avatarStyle = getEntityAvatarStyle(org.name);
-
-                  return (
-                    <tr
-                      key={org.id}
-                      className="orgs-tr is-clickable"
-                      onClick={() => openEditing(org)}
-                    >
-                      {/* Entity (25%) */}
-                      <td className="orgs-td-entity">
-                        <div className="orgs-entity-wrapper">
-                          <div
-                            className="orgs-avatar"
-                            style={{ backgroundColor: avatarStyle.bg, color: avatarStyle.color }}
-                          >
-                            {initials(org.name)}
-                          </div>
-                          <span className="orgs-entity-title">{org.name}</span>
-                        </div>
-                      </td>
-
-                      {/* Administrator (28%) */}
-                      <td className="orgs-td-admin">
-                        <div className="orgs-admin-wrapper">
-                          <span className="orgs-admin-name">{adminName}</span>
-                          <span className="orgs-admin-email">
-                            {admin?.email || pending?.email || ""}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Holiday calendars (24%) */}
-                      <td className="orgs-td-calendars">
-                        <span className="orgs-calendars-text">{calendarLabel(org)}</span>
-                      </td>
-
-                      {/* Status (14%) */}
-                      <td className="orgs-td-status">
-                        {org.status === "ACTIVE" ? (
-                          <span className="orgs-status-badge is-active">
-                            <span className="orgs-status-dot" />
-                            Active
-                          </span>
-                        ) : (
-                          <span className="orgs-status-badge is-inactive">
-                            <span className="orgs-status-dot" />
-                            {orgStatusLabel(org.status)}
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Actions (14% right-aligned) */}
-                      <td className="orgs-td-actions">
-                        <button
-                          type="button"
-                          className="orgs-btn-manage"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openEditing(org);
-                          }}
-                        >
-                          Manage
-                        </button>
-                      </td>
+            <>
+              <div className="orgs-table-wrapper">
+                <table className="orgs-data-table">
+                  <thead>
+                    <tr>
+                      <th className="orgs-th-entity">Entity</th>
+                      <th className="orgs-th-admin">Administrator</th>
+                      <th className="orgs-th-calendars">Holiday calendars</th>
+                      <th className="orgs-th-status">Status</th>
+                      <th className="orgs-th-actions">
+                        <span className="orgs-actions-th-wrap">Actions</span>
+                      </th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody>
+                    {paginatedOrgs.map((org) => {
+                      const admin = org.memberships?.[0]?.user;
+                      const pending = org.invites?.[0];
+                      const adminName = admin
+                        ? `${admin.firstName} ${admin.lastName}`.trim() || admin.email
+                        : pending
+                          ? "Invite pending"
+                          : "No administrator";
+                      const avatarStyle = getEntityAvatarStyle(org.name);
+
+                      return (
+                        <tr
+                          key={org.id}
+                          className="orgs-tr is-clickable"
+                          onClick={() => openEditing(org)}
+                        >
+                          {/* Entity (27%) */}
+                          <td className="orgs-td-entity">
+                            <div className="orgs-entity-wrapper">
+                              <div
+                                className="orgs-avatar"
+                                style={{
+                                  backgroundColor: avatarStyle.bg,
+                                  color: avatarStyle.color,
+                                }}
+                              >
+                                {initials(org.name)}
+                              </div>
+                              <span className="orgs-entity-title" title={org.name}>
+                                {org.name}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Administrator (26%) */}
+                          <td className="orgs-td-admin">
+                            <div className="orgs-admin-wrapper">
+                              <span className="orgs-admin-name" title={adminName}>
+                                {adminName}
+                              </span>
+                              <span
+                                className="orgs-admin-email"
+                                title={admin?.email || pending?.email || ""}
+                              >
+                                {admin?.email || pending?.email || ""}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Holiday calendars (19%) */}
+                          <td className="orgs-td-calendars">
+                            <span className="orgs-calendars-text" title={calendarLabel(org)}>
+                              {calendarLabel(org)}
+                            </span>
+                          </td>
+
+                          {/* Status (12%) */}
+                          <td className="orgs-td-status">
+                            {org.status === "ACTIVE" ? (
+                              <span className="orgs-status-badge is-active">
+                                <span className="orgs-status-dot" />
+                                Active
+                              </span>
+                            ) : (
+                              <span className="orgs-status-badge is-inactive">
+                                <span className="orgs-status-dot" />
+                                {orgStatusLabel(org.status)}
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Actions (16% right-aligned) */}
+                          <td className="orgs-td-actions">
+                            <button
+                              type="button"
+                              className="orgs-btn-manage"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openEditing(org);
+                              }}
+                            >
+                              Manage
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {totalCount > 5 ? (
+                <div className="orgs-table-footer">
+                  <div
+                    className="orgs-pagination"
+                    role="navigation"
+                    aria-label="Pagination Navigation"
+                  >
+                    <button
+                      type="button"
+                      className="orgs-page-btn"
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
+                      title="Previous page"
+                    >
+                      <IconChevronLeft width={16} height={16} />
+                    </button>
+
+                    <button
+                      type="button"
+                      className="orgs-page-btn is-active"
+                      aria-label={`Page ${safePage}`}
+                      aria-current="page"
+                    >
+                      {safePage}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="orgs-page-btn"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      aria-label="Next page"
+                      title="Next page"
+                    >
+                      <IconChevronRight width={16} height={16} />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </>
           )}
         </div>
       </div>
