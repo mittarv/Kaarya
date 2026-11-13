@@ -82,6 +82,7 @@ export default function LoginPage() {
   const [methods, setMethods] = useState<Methods | null>(null);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
   const [showGoogleUnconfiguredDialog, setShowGoogleUnconfiguredDialog] = useState(false);
+  const [pickingGoogleEntity, setPickingGoogleEntity] = useState(false);
   const [otpMeta, setOtpMeta] = useState<{ email: string; resendAt: string } | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
@@ -185,6 +186,7 @@ export default function LoginPage() {
   const onEditEmail = () => {
     if (isAnyBusy) return;
     setOtpMeta(null);
+    setPickingGoogleEntity(false);
     setCode("");
     setAuthError("");
     autoSubmittedCode.current = null;
@@ -203,6 +205,7 @@ export default function LoginPage() {
     setAuthError("");
     setMethods(null);
     setSelectedOrganizationId(null);
+    setPickingGoogleEntity(false);
     setOtpMeta(null);
     setCode("");
     try {
@@ -234,6 +237,10 @@ export default function LoginPage() {
     if (!picked?.googleLoginEnabled) {
       setSelectedOrganizationId(organizationId);
       writeStoredOrganizationId(organizationId);
+      setPickingGoogleEntity(false);
+      if (email.trim()) {
+        void sendOtp(email.trim());
+      }
       return;
     }
     setGoogleBusy(true);
@@ -331,6 +338,7 @@ export default function LoginPage() {
         }
 
         if (googleOrgs.length > 1 && !selectedOrganizationId) {
+          setPickingGoogleEntity(true);
           return;
         }
 
@@ -396,7 +404,7 @@ export default function LoginPage() {
   const methodsReady = Boolean(methods) && !lookupBusy;
   const isCodeStep = Boolean(otpMeta);
   // A sent code keeps the OTP step on screen; the picker is only for Google SSO.
-  const showEntityPicker = methodsReady && needsEntityPick && !isCodeStep;
+  const showEntityPicker = methodsReady && needsEntityPick && pickingGoogleEntity && !isCodeStep;
 
   const resendAtMs = otpMeta ? new Date(otpMeta.resendAt).getTime() : 0;
   const resendWait = Math.max(0, Math.ceil((resendAtMs - now) / 1000));
@@ -436,6 +444,7 @@ export default function LoginPage() {
               type="button"
               className="auth-back-btn"
               onClick={() => {
+                setPickingGoogleEntity(false);
                 setSelectedOrganizationId(null);
                 setMethods(null);
                 setAuthError("");
