@@ -4,7 +4,7 @@ import { logout, readUser, refreshSession } from "../../lib/auth";
 import { applyPublicBranding } from "../../lib/branding";
 import type { User } from "../../lib/types";
 import ConfirmModal from "../../ui/ConfirmModal";
-import { IconBell, IconChevronDown, IconChevronUp, IconSignOut } from "./icons";
+import { IconChevronDown, IconChevronUp, IconSignOut } from "./icons";
 import { adminNavById, adminNavGroups, type AdminSectionId } from "./nav";
 
 type Props = {
@@ -52,7 +52,7 @@ export default function InstanceAdminShell({ children }: Props) {
   useEffect(() => {
     document.documentElement.classList.add("is-instance-admin");
     document.body.classList.add("is-instance-admin");
-    void applyPublicBranding(user?.colorScheme as any);
+    void applyPublicBranding(user?.colorScheme);
     void refreshSession().then((next) => {
       if (next) setUser(next);
     });
@@ -64,7 +64,7 @@ export default function InstanceAdminShell({ children }: Props) {
 
   useEffect(() => {
     if (user?.colorScheme) {
-      void applyPublicBranding(user.colorScheme as any);
+      void applyPublicBranding(user.colorScheme);
     }
   }, [user?.colorScheme]);
 
@@ -175,16 +175,6 @@ export default function InstanceAdminShell({ children }: Props) {
         {/* Top Navbar matching Figma exact reference (media_1794210933855_88e7e986.png) */}
         <header className="figma-exact-navbar">
           <div className="figma-navbar-right">
-            {/* Bell Icon */}
-            <div className="figma-navbar-bell-wrap" title="Notifications">
-              <button type="button" className="figma-navbar-bell-btn" aria-label="Notifications">
-                <IconBell width={20} height={20} className="figma-bell-icon" />
-              </button>
-            </div>
-
-            {/* Vertical Divider Line */}
-            <div className="figma-navbar-divider" aria-hidden="true" />
-
             {/* User Profile Pill */}
             <div className="figma-user-profile-wrap">
               <button

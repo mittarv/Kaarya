@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
@@ -547,7 +547,53 @@ function FigmaHeadcountBarChart({
   loading: boolean;
   entityId: string;
 }) {
+  const plotAreaRef = useRef<HTMLDivElement>(null);
+  const [containerDimensions, setContainerDimensions] = useState<{ width: number; height: number }>(
+    {
+      width: 560,
+      height: 260,
+    },
+  );
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = plotAreaRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const w = Math.floor(el.clientWidth);
+      const h = Math.floor(el.clientHeight);
+      if (w > 0 && h > 0) {
+        setContainerDimensions((prev) => {
+          if (Math.abs(prev.width - w) < 2 && Math.abs(prev.height - h) < 2) {
+            return prev;
+          }
+          return { width: w, height: h };
+        });
+      }
+    };
+
+    measure();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const w = Math.floor(entry.contentRect.width);
+          const h = Math.floor(entry.contentRect.height);
+          if (w > 0 && h > 0) {
+            setContainerDimensions((prev) => {
+              if (Math.abs(prev.width - w) < 2 && Math.abs(prev.height - h) < 2) {
+                return prev;
+              }
+              return { width: w, height: h };
+            });
+          }
+        }
+      });
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+  }, []);
 
   const activeSeries = useMemo(
     () => (entityId === "all" ? series : series.filter((s) => s.id === entityId)),
@@ -597,19 +643,19 @@ function FigmaHeadcountBarChart({
   const latestCount = latestPoint?.employees ?? 0;
   const latestDate = latestPoint?.date ?? "Latest";
 
-  const SVG_WIDTH = 560;
-  const SVG_HEIGHT = 220;
-  const PADDING_LEFT = 35;
-  const PADDING_BOTTOM = 30;
-  const PADDING_TOP = 20;
-  const PADDING_RIGHT = 15;
+  const SVG_WIDTH = Math.max(340, containerDimensions.width);
+  const SVG_HEIGHT = Math.max(220, containerDimensions.height);
+  const PADDING_LEFT = 32;
+  const PADDING_BOTTOM = 28;
+  const PADDING_TOP = 16;
+  const PADDING_RIGHT = 32;
 
   const chartWidth = SVG_WIDTH - PADDING_LEFT - PADDING_RIGHT;
   const chartHeight = SVG_HEIGHT - PADDING_TOP - PADDING_BOTTOM;
   const baselineY = PADDING_TOP + chartHeight;
 
   const barCount = Math.max(1, chartData.length);
-  const barWidth = Math.min(44, Math.max(20, (chartWidth / barCount) * 0.65));
+  const barWidth = Math.min(48, Math.max(22, (chartWidth / barCount) * 0.52));
   const barGap = (chartWidth - barWidth * barCount) / (barCount + 1);
 
   if (loading) {
@@ -632,83 +678,90 @@ function FigmaHeadcountBarChart({
 
   return (
     <div className="figma-bar-chart-container">
-      <svg
-        className="figma-bar-chart-svg"
-        viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-        preserveAspectRatio="xMidYMid meet"
-      >
-        {yTicks.map((tick) => {
-          const y = PADDING_TOP + chartHeight - (tick / top) * chartHeight;
-          const isBaseline = tick === 0;
-          return (
-            <g key={tick} className="figma-chart-grid-line">
-              <line
-                x1={PADDING_LEFT}
-                x2={SVG_WIDTH - PADDING_RIGHT}
-                y1={y}
-                y2={y}
-                stroke={isBaseline ? "#cbd5e1" : "#f1f5f9"}
-                strokeWidth={isBaseline ? "1.25" : "1"}
-              />
-              <text x={PADDING_LEFT - 8} y={y + 4} textAnchor="end" className="figma-chart-y-text">
-                {tick}
-              </text>
-            </g>
-          );
-        })}
+      <div ref={plotAreaRef} className="figma-bar-chart-plot-area">
+        <svg
+          className="figma-bar-chart-svg"
+          viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
+          preserveAspectRatio="none"
+        >
+          {yTicks.map((tick) => {
+            const y = PADDING_TOP + chartHeight - (tick / top) * chartHeight;
+            const isBaseline = tick === 0;
+            return (
+              <g key={tick} className="figma-chart-grid-line">
+                <line
+                  x1={PADDING_LEFT}
+                  x2={SVG_WIDTH - PADDING_RIGHT}
+                  y1={y}
+                  y2={y}
+                  stroke={isBaseline ? "#cbd5e1" : "#f1f5f9"}
+                  strokeWidth={isBaseline ? "1.25" : "1"}
+                />
+                <text
+                  x={PADDING_LEFT - 8}
+                  y={y + 4}
+                  textAnchor="end"
+                  className="figma-chart-y-text"
+                >
+                  {tick}
+                </text>
+              </g>
+            );
+          })}
 
-        {chartData.map((item, idx) => {
-          const x = PADDING_LEFT + barGap + idx * (barWidth + barGap);
-          const barHeight = top > 0 ? (item.employees / top) * chartHeight : 0;
-          const displayHeight = item.employees > 0 ? Math.max(4, barHeight) : 0;
-          const y = baselineY - displayHeight;
-          const isHovered = hoverIndex === idx;
-          const r = item.employees > 0 ? Math.min(6, displayHeight / 2, barWidth / 2) : 0;
+          {chartData.map((item, idx) => {
+            const x = PADDING_LEFT + barGap + idx * (barWidth + barGap);
+            const barHeight = top > 0 ? (item.employees / top) * chartHeight : 0;
+            const displayHeight = item.employees > 0 ? Math.max(4, barHeight) : 0;
+            const y = baselineY - displayHeight;
+            const isHovered = hoverIndex === idx;
+            const r = item.employees > 0 ? Math.min(6, displayHeight / 2, barWidth / 2) : 0;
 
-          // Bars start anchored flat on the baseline line (y=0) with rounded top corners
-          const barPath =
-            displayHeight > 0
-              ? `M ${x} ${baselineY} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} L ${x + barWidth - r} ${y} Q ${x + barWidth} ${y} ${x + barWidth} ${y + r} L ${x + barWidth} ${baselineY} Z`
-              : "";
+            // Bars start anchored flat on the baseline line (y=0) with rounded top corners
+            const barPath =
+              displayHeight > 0
+                ? `M ${x} ${baselineY} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} L ${x + barWidth - r} ${y} Q ${x + barWidth} ${y} ${x + barWidth} ${y + r} L ${x + barWidth} ${baselineY} Z`
+                : "";
 
-          return (
-            <g
-              key={item.date + idx}
-              className="figma-bar-group"
-              onMouseEnter={() => setHoverIndex(idx)}
-              onMouseLeave={() => setHoverIndex(null)}
-              style={{ cursor: "pointer" }}
-            >
-              {/* Transparent hitbox for smooth hovering */}
-              <rect
-                x={x - barGap / 2}
-                y={PADDING_TOP}
-                width={barWidth + barGap}
-                height={chartHeight + 25}
-                fill="transparent"
-              />
-              {displayHeight > 0 ? (
-                <path d={barPath} className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`} />
-              ) : null}
-              <text
-                x={x + barWidth / 2}
-                y={baselineY + 18}
-                textAnchor="middle"
-                className="figma-chart-x-text"
+            return (
+              <g
+                key={item.date + idx}
+                className="figma-bar-group"
+                onMouseEnter={() => setHoverIndex(idx)}
+                onMouseLeave={() => setHoverIndex(null)}
+                style={{ cursor: "pointer" }}
               >
-                {item.date}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+                {/* Transparent hitbox for smooth hovering */}
+                <rect
+                  x={x - barGap / 2}
+                  y={PADDING_TOP}
+                  width={barWidth + barGap}
+                  height={chartHeight + 25}
+                  fill="transparent"
+                />
+                {displayHeight > 0 ? (
+                  <path d={barPath} className={`figma-bar-rect ${isHovered ? "is-hovered" : ""}`} />
+                ) : null}
+                <text
+                  x={x + barWidth / 2}
+                  y={baselineY + 18}
+                  textAnchor="middle"
+                  className="figma-chart-x-text"
+                >
+                  {item.date}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
 
-      {hoverIndex !== null && chartData[hoverIndex] ? (
-        <div className="figma-chart-tooltip-badge">
-          <span>{chartData[hoverIndex].date}: </span>
-          <strong>{chartData[hoverIndex].employees} employees</strong>
-        </div>
-      ) : null}
+        {hoverIndex !== null && chartData[hoverIndex] ? (
+          <div className="figma-chart-tooltip-badge">
+            <span>{chartData[hoverIndex].date}: </span>
+            <strong>{chartData[hoverIndex].employees} employees</strong>
+          </div>
+        ) : null}
+      </div>
 
       <div className="figma-chart-legend">
         <span className="figma-legend-dot" />
