@@ -4,7 +4,10 @@ import {
   acceptSession,
   completeInstanceGoogleLogin,
   completeRelayAuth,
+  getToken,
+  readUser,
   startInstanceGoogleLogin,
+  type User,
 } from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
 import AuthScreen from "../ui/AuthScreen";
@@ -12,6 +15,36 @@ import Button from "../ui/Button";
 import TypingLoader from "../ui/TypingLoader";
 
 const exchangeGateKey = (parts: string[]) => `hrms.orgAdminAuth:${parts.join(":")}`;
+
+type ExchangedSession = { token: string; user: User };
+
+const exchangeInflight = new Map<string, Promise<ExchangedSession>>();
+
+/**
+ * Google returns once, and React may run this effect twice. Share one exchange
+ * so the second run still continues to the organization-name step.
+ */
+const exchangeOnce = (key: string, run: () => Promise<ExchangedSession>) => {
+  const existing = exchangeInflight.get(key);
+  if (existing) return existing;
+  if (sessionStorage.getItem(key) === "done") {
+    const token = getToken();
+    const user = readUser();
+    if (token && user) return Promise.resolve({ token, user });
+  }
+  const promise = run()
+    .then((session) => {
+      sessionStorage.setItem(key, "done");
+      return session;
+    })
+    .catch((err: unknown) => {
+      exchangeInflight.delete(key);
+      sessionStorage.removeItem(key);
+      throw err;
+    });
+  exchangeInflight.set(key, promise);
+  return promise;
+};
 
 const friendlyFailure = (raw: string) => {
   const message = raw.trim() || "Google sign-in failed.";
@@ -80,45 +113,35 @@ export default function AuthCompletePage() {
       return;
     }
 
+    let active = true;
     const run = async () => {
-      if (token) {
-        const gate = exchangeGateKey(["relay", token]);
-        if (sessionStorage.getItem(gate)) {
+      try {
+        const session = token
+          ? await exchangeOnce(exchangeGateKey(["relay", token]), async () => {
+              const body = await completeRelayAuth(token);
+              return body.data;
+            })
+          : code && state
+            ? await exchangeOnce(exchangeGateKey(["own", code, state]), async () => {
+                const body = await completeInstanceGoogleLogin(code, state);
+                return body.data;
+              })
+            : null;
+        if (!session) {
+          if (active) setFailedMessage("Google sign-in did not return a token.");
           return;
         }
-        sessionStorage.setItem(gate, "pending");
-        try {
-          const body = await completeRelayAuth(token);
-          sessionStorage.setItem(gate, "done");
-          navigate(acceptSession(body.data.token, body.data.user), { replace: true });
-        } catch (err: unknown) {
-          sessionStorage.removeItem(gate);
-          setFailedMessage(err instanceof Error ? err.message : "Google sign-in failed.");
-        }
-        return;
+        navigate(acceptSession(session.token, session.user), { replace: true });
+      } catch (err: unknown) {
+        if (!active) return;
+        setFailedMessage(err instanceof Error ? err.message : "Google sign-in failed.");
       }
-
-      if (code && state) {
-        const gate = exchangeGateKey(["own", code, state]);
-        if (sessionStorage.getItem(gate)) {
-          return;
-        }
-        sessionStorage.setItem(gate, "pending");
-        try {
-          const body = await completeInstanceGoogleLogin(code, state);
-          sessionStorage.setItem(gate, "done");
-          navigate(acceptSession(body.data.token, body.data.user), { replace: true });
-        } catch (err: unknown) {
-          sessionStorage.removeItem(gate);
-          setFailedMessage(err instanceof Error ? err.message : "Google sign-in failed.");
-        }
-        return;
-      }
-
-      setFailedMessage("Google sign-in did not return a token.");
     };
 
     void run();
+    return () => {
+      active = false;
+    };
   }, [navigate, params]);
 
   const onRetryRelay = async () => {

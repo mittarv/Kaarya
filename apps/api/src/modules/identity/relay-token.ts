@@ -10,6 +10,7 @@ export type RelayProfile = {
   name: string | null;
   hd: string | null;
   jti: string;
+  source: "superadmin" | "web";
 };
 
 export { splitDisplayName };
@@ -19,6 +20,16 @@ const trimSlash = (value: string) => value.replace(/\/$/, "");
 export const orgAdminAuthCompleteUrl = () => `${trimSlash(env.SUPERADMIN_APP_URL)}/auth/complete`;
 
 export const orgAdminAuthAudience = () => new URL(env.SUPERADMIN_APP_URL).host;
+
+export const webAuthCompleteUrl = () => `${trimSlash(env.WEB_APP_URL)}/login/google/callback`;
+
+export const webAuthAudience = () => new URL(env.WEB_APP_URL).host;
+
+export const allowedRelayAudiences = () => {
+  const superAudience = orgAdminAuthAudience();
+  const webAudience = webAuthAudience();
+  return superAudience === webAudience ? superAudience : [superAudience, webAudience];
+};
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
 
@@ -49,7 +60,7 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
 
   const { payload } = await jwtVerify(token, relayJwks(), {
     issuer: env.googleAuthRelay.issuer,
-    audience: orgAdminAuthAudience(),
+    audience: allowedRelayAudiences(),
     algorithms: ["EdDSA"],
   });
 
@@ -68,6 +79,10 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
     throw new Error("Relay token has already been used.");
   }
 
+  const webAudience = webAuthAudience();
+  const audList = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  const source: "web" | "superadmin" = audList.includes(webAudience) ? "web" : "superadmin";
+
   return {
     sub,
     email: email.toLowerCase().trim(),
@@ -75,5 +90,6 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
     name: readString(payload, "name"),
     hd: readString(payload, "hd"),
     jti,
+    source,
   };
 };
