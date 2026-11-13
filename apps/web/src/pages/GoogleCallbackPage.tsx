@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   acceptSession,
   completeGoogleLogin,
+  completeRelayAuth,
   readStoredOrganizationId,
   stashInstanceSession,
 } from "../lib/auth";
@@ -19,6 +20,7 @@ export default function GoogleCallbackPage() {
 
   useEffect(() => {
     const googleError = params.get("error");
+    const token = params.get("token");
     const code = params.get("code");
     const state = params.get("state");
     if (googleError) {
@@ -26,16 +28,17 @@ export default function GoogleCallbackPage() {
       showError(googleError.replace(/_/g, " "));
       return;
     }
-    if (!code || !state) {
+    if (!token && (!code || !state)) {
       setFailed(true);
-      showError("Google sign-in did not return a code.");
+      showError("Google sign-in did not return a valid session code or token.");
       return;
     }
     if (exchanging.current) {
       return;
     }
     exchanging.current = true;
-    void completeGoogleLogin(code, state)
+    const exchange = token ? completeRelayAuth(token) : completeGoogleLogin(code!, state!);
+    void exchange
       .then((body) => {
         const memberships = body.data.user.memberships ?? [];
         if (body.data.user.isPlatformSuperadmin && memberships.length === 0) {

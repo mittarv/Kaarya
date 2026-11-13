@@ -1,11 +1,15 @@
 import { env } from "../../config/env.js";
-import { instanceGoogleRedirectUri, signGoogleState } from "../../lib/crypto.js";
+import {
+  instanceGoogleRedirectUri,
+  organizationGoogleRedirectUri,
+  signGoogleState,
+} from "../../lib/crypto.js";
 import { getGoogleOAuthConfig } from "../../lib/google-oauth-config.js";
 import { parseOrganizationName, saveInstanceName } from "../../lib/instance-branding.js";
 import { ensureInstance, getGoogleOAuthMode, orgAdminExists } from "../../lib/instance-identity.js";
 import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
 import { completeOrgAdminGoogleLogin } from "./org-admin-relay-login.js";
-import { orgAdminAuthCompleteUrl } from "./relay-token.js";
+import { orgAdminAuthCompleteUrl, webAuthCompleteUrl } from "./relay-token.js";
 
 export { placeholderNameFromEmail } from "./display-name.js";
 
@@ -17,11 +21,20 @@ const localRelayHost = (hostname: string) =>
   hostname.endsWith(".ngrok.app") ||
   hostname.endsWith(".ngrok.io");
 
-/** Local callbacks need their own relay binding. Deployed hosts keep the instance id. */
-const relayTenantId = (instanceId: string, tenantCallback: string) => {
+/**
+ * The relay binds each tenant id to the first callback it sees, so every callback needs its
+ * own id: the employee web sign-in gets `:web`, and local callbacks get `:local`. The
+ * superadmin flow keeps the bare instance id so existing bindings stay valid.
+ */
+const relayTenantId = (
+  instanceId: string,
+  tenantCallback: string,
+  source: InstanceGoogleStartInput["source"],
+) => {
   try {
     const hostname = new URL(tenantCallback).hostname;
-    return localRelayHost(hostname) ? `${instanceId}:local` : instanceId;
+    const base = source === "web" ? `${instanceId}:web` : instanceId;
+    return localRelayHost(hostname) ? `${base}:local` : base;
   } catch {
     return null;
   }
@@ -30,6 +43,7 @@ const relayTenantId = (instanceId: string, tenantCallback: string) => {
 export type InstanceGoogleStartInput = {
   organizationName?: string;
   fallbackRelay?: boolean;
+  source?: "superadmin" | "web";
 };
 
 /** Org Admin Google start URL — own OAuth when configured, else shared relay. */
@@ -50,10 +64,12 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
   if (mode === "own") {
     const creds = await getGoogleOAuthConfig();
     if (creds) {
-      const state = signGoogleState({ audience: "instance" });
+      const state = signGoogleState({ audience: "instance", source: input.source });
+      const redirectUri =
+        input.source === "web" ? organizationGoogleRedirectUri() : instanceGoogleRedirectUri();
       return {
         ok: true as const,
-        url: googleAuthorizeUrl(creds.clientId, state, instanceGoogleRedirectUri()),
+        url: googleAuthorizeUrl(creds.clientId, state, redirectUri),
         mode,
       };
     }
@@ -64,8 +80,8 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
     return { ok: false as const, status: 400 as const, message: null as string | null };
   }
   const instance = await ensureInstance();
-  const tenantCallback = orgAdminAuthCompleteUrl();
-  const tenantId = relayTenantId(instance.id, tenantCallback);
+  const tenantCallback = input.source === "web" ? webAuthCompleteUrl() : orgAdminAuthCompleteUrl();
+  const tenantId = relayTenantId(instance.id, tenantCallback, input.source);
   if (!tenantId) {
     return {
       ok: false as const,
@@ -95,7 +111,11 @@ export const isOrgAdminGoogleAvailable = async () => {
  * Own-OAuth completion path (credentials configured in Google OAuth panel / env).
  * Relays finish via the same shared claim helper.
  */
-export const completeInstanceGoogle = async (code: string) => {
+export const completeInstanceGoogle = async (
+  code: string,
+  redirectUri: string = instanceGoogleRedirectUri(),
+  options: { source?: "superadmin" | "web" } = {},
+) => {
   const mode = await getGoogleOAuthMode();
   if (mode !== "own") {
     return {
@@ -114,19 +134,21 @@ export const completeInstanceGoogle = async (code: string) => {
   }
 
   try {
-    const profile = await exchangeGoogleCode(
-      code,
-      creds.clientId,
-      creds.clientSecret,
-      instanceGoogleRedirectUri(),
+    const profile = await exchangeGoogleCode(code, creds.clientId, creds.clientSecret, redirectUri);
+    return await completeOrgAdminGoogleLogin(
+      {
+        sub: profile.sub,
+        email: profile.email,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        picture: profile.picture,
+      },
+      {
+        source:
+          options.source ??
+          (redirectUri === organizationGoogleRedirectUri() ? "web" : "superadmin"),
+      },
     );
-    return await completeOrgAdminGoogleLogin({
-      sub: profile.sub,
-      email: profile.email,
-      firstName: profile.firstName,
-      lastName: profile.lastName,
-      picture: profile.picture,
-    });
   } catch (error) {
     return {
       status: 401 as const,
