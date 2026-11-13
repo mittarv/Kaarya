@@ -8,7 +8,7 @@ import { readUser } from "../../lib/auth";
 import { orgPath } from "../../lib/paths";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 const calendarLabel = (org: OrgRow) =>
   (org.holidayCalendars ?? []).map((row) => row.name || `${row.country} ${row.year}`).join(", ") ||
@@ -39,7 +39,7 @@ export default function OrganizationsPage() {
     redirectUri,
     instanceRedirectUri,
     instanceGoogleConfigured,
-    smtp,
+    smtpConfigured,
     loading,
     reloadOrgs,
     setNotice,
@@ -97,9 +97,24 @@ export default function OrganizationsPage() {
       return true;
     });
   }, [orgs, searchTerm, calendarFilter, statusFilter]);
-  const smtpReady = Boolean(smtp.passwordSet);
-  const smtpBlock =
-    "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
+  const navigate = useNavigate();
+  const smtpReady = smtpConfigured;
+  const canOpenEmailPanel = Boolean(
+    sessionUser?.isInstanceOwner || sessionUser?.instancePanels?.includes("email"),
+  );
+  const smtpBlock = canOpenEmailPanel
+    ? "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail."
+    : "Mail (SMTP) is not set up yet. Ask the instance owner to save it on the Email panel before onboarding an entity.";
+
+  const onAddEntity = () => {
+    if (loading) return;
+    if (smtpReady) {
+      setOnboardOpen(true);
+      return;
+    }
+    setError(smtpBlock);
+    if (canOpenEmailPanel) navigate("/platform/email");
+  };
 
   const openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
     setEnteringOrgId(org.id);
@@ -127,10 +142,11 @@ export default function OrganizationsPage() {
   useEffect(() => {
     if (searchParams.get("add") !== "1" || loading) return;
     if (smtpReady) setOnboardOpen(true);
+    else setError(smtpBlock);
     const next = new URLSearchParams(searchParams);
     next.delete("add");
     setSearchParams(next, { replace: true });
-  }, [searchParams, loading, smtpReady, setSearchParams]);
+  }, [searchParams, loading, smtpReady, smtpBlock, setError, setSearchParams]);
 
   useEffect(() => {
     const entityId = searchParams.get("entity");
@@ -624,19 +640,25 @@ export default function OrganizationsPage() {
           <button
             type="button"
             className="figma-btn-add-entity"
-            disabled={!smtpReady || loading}
+            disabled={loading}
+            aria-disabled={!smtpReady || undefined}
             title={!smtpReady ? smtpBlock : undefined}
-            onClick={() => setOnboardOpen(true)}
+            onClick={onAddEntity}
           >
             Add Entity
           </button>
         </div>
 
-        {/* Notice if SMTP not ready */}
-        {!smtpReady ? (
-          <p className="admin-inline-note">
-            Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes
-            need mail.
+        {!loading && !smtpReady ? (
+          <p className="admin-inline-note" role="status">
+            {canOpenEmailPanel ? (
+              <>
+                Save SMTP on the <Link to="/platform/email">Email panel</Link> before onboarding an
+                entity. Invites and one-time codes need mail.
+              </>
+            ) : (
+              smtpBlock
+            )}
           </p>
         ) : null}
 
@@ -714,9 +736,9 @@ export default function OrganizationsPage() {
                 <button
                   type="button"
                   className="figma-btn-add-entity"
-                  disabled={!smtpReady}
+                  aria-disabled={!smtpReady || undefined}
                   title={!smtpReady ? smtpBlock : undefined}
-                  onClick={() => setOnboardOpen(true)}
+                  onClick={onAddEntity}
                   style={{ marginTop: 12, marginInline: "auto" }}
                 >
                   Add Entity
