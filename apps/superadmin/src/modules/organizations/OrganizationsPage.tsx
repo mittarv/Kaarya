@@ -116,16 +116,24 @@ export default function OrganizationsPage() {
     if (canOpenEmailPanel) navigate("/platform/email");
   };
 
-  const openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
+  const openEntityAsOrganizationSuperadmin = async (org: OrgRow, targetTab?: Window | null) => {
     setEnteringOrgId(org.id);
     setError("");
+    const popup = targetTab !== undefined ? targetTab : window.open("about:blank", "_blank");
     try {
       const body = await api<{
         success: true;
         data: { enterUrl: string };
       }>(`/api/platform/organizations/${org.id}/enter`, { method: "POST" });
-      window.open(body.data.enterUrl, "_blank", "noopener,noreferrer");
+      if (popup && !popup.closed) {
+        popup.location.href = body.data.enterUrl;
+      } else {
+        window.open(body.data.enterUrl, "_blank", "noopener,noreferrer");
+      }
     } catch (err) {
+      if (popup && !popup.closed) {
+        popup.close();
+      }
       setError(err instanceof Error ? err.message : "Could not open entity.");
     } finally {
       setEnteringOrgId(null);
@@ -806,7 +814,8 @@ export default function OrganizationsPage() {
                                 aria-label={`Open ${org.name} as Organization Superadmin`}
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  void openEntityAsOrganizationSuperadmin(org);
+                                  const popup = window.open("about:blank", "_blank");
+                                  void openEntityAsOrganizationSuperadmin(org, popup);
                                 }}
                               >
                                 <IconArrowUpRight width={14} height={14} />
