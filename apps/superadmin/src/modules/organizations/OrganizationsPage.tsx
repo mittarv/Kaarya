@@ -1,9 +1,11 @@
 import { usePlatform } from "../admin/PlatformContext";
-import { IconChevronDown, IconSearch, IconX } from "../admin/icons";
+import { IconArrowUpRight, IconChevronDown, IconSearch, IconX } from "../admin/icons";
 import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import { api } from "../../lib/api";
+import { readUser } from "../../lib/auth";
+import { orgPath } from "../../lib/paths";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -45,11 +47,15 @@ export default function OrganizationsPage() {
   } = usePlatform();
   const [onboardOpen, setOnboardOpen] = useState(false);
   const [editing, setEditing] = useState<OrgRow | null>(null);
+  const sessionUser = readUser();
+  const canEnterAsOrganizationSuperadmin = Boolean(
+    sessionUser?.isInstanceOwner || sessionUser?.instancePanels?.includes("uam"),
+  );
   const [confirmStop, setConfirmStop] = useState<OrgRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
   const [deletePhrase, setDeletePhrase] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
-  const [_enteringOrgId, _setEnteringOrgId] = useState<string | null>(null);
+  const [enteringOrgId, setEnteringOrgId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [calendarFilter, setCalendarFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -95,8 +101,8 @@ export default function OrganizationsPage() {
   const smtpBlock =
     "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
 
-  const _openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
-    _setEnteringOrgId(org.id);
+  const openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
+    setEnteringOrgId(org.id);
     setError("");
     try {
       const body = await api<{
@@ -107,7 +113,7 @@ export default function OrganizationsPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open entity.");
     } finally {
-      _setEnteringOrgId(null);
+      setEnteringOrgId(null);
     }
   };
 
@@ -754,7 +760,57 @@ export default function OrganizationsPage() {
                           >
                             {initials(org.name)}
                           </div>
-                          <span className="orgs-entity-title">{org.name}</span>
+                          <div
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              minWidth: 0,
+                            }}
+                          >
+                            <span className="orgs-entity-title">{org.name}</span>
+                            {canEnterAsOrganizationSuperadmin ? (
+                              <button
+                                type="button"
+                                className="org-table-open"
+                                disabled={enteringOrgId === org.id || org.status !== "ACTIVE"}
+                                title={
+                                  enteringOrgId === org.id
+                                    ? "Opening…"
+                                    : org.status !== "ACTIVE"
+                                      ? "This entity is not active"
+                                      : `Open ${org.name} as Organization Superadmin`
+                                }
+                                aria-label={`Open ${org.name} as Organization Superadmin`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void openEntityAsOrganizationSuperadmin(org);
+                                }}
+                              >
+                                <IconArrowUpRight width={14} height={14} />
+                              </button>
+                            ) : org.status === "ACTIVE" ? (
+                              <a
+                                className="org-table-open"
+                                href={`${orgPath(org.slug || org.subdomain)}?signin=1`}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={`Open ${org.name} entity sign-in`}
+                                aria-label={`Open ${org.name} entity sign-in`}
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                <IconArrowUpRight width={14} height={14} />
+                              </a>
+                            ) : (
+                              <span
+                                className="org-table-open is-disabled"
+                                title="This entity is not active"
+                                aria-label="This entity is not active"
+                              >
+                                <IconArrowUpRight width={14} height={14} />
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </td>
 
