@@ -7689,8 +7689,8 @@ body > .app-snackbar.is-error::before {
   width: 174px;
   height: 43px;
   box-sizing: border-box;
-  background: var(--primary-70, rgba(66, 85, 203, 1));
-  color: #ffffff;
+  background: var(--admin-primary, var(--primary-70, rgba(66, 85, 203, 1)));
+  color: var(--on-primary, #ffffff);
   font-family: "Inter", sans-serif;
   font-size: 14px;
   font-weight: 600;
@@ -7710,7 +7710,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-add-admin-btn:hover {
-  background: #3545ad;
+  background: var(--admin-primary-hover, #3545ad);
 }
 
 /* Two-Card Board Layout */
@@ -7790,8 +7790,8 @@ body > .app-snackbar.is-error::before {
 
 .uam-search-wrap input:focus {
   outline: none;
-  border-color: #4255cb;
-  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.1);
+  border-color: var(--admin-primary, #4255cb);
+  box-shadow: 0 0 0 3px var(--admin-primary-light, rgba(66, 85, 203, 0.1));
 }
 
 .uam-admin-list {
@@ -7820,7 +7820,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-admin-item.is-active {
-  background: #eef2fd;
+  background: var(--admin-primary-light, #eef2fd);
 }
 
 .uam-admin-item-left {
@@ -7846,9 +7846,9 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-admin-avatar.is-active {
-  background: #2f4eb4;
+  background: var(--admin-primary, var(--primary, #2f4eb4));
   border: none;
-  color: #ffffff;
+  color: var(--on-primary, #ffffff);
 }
 
 .uam-admin-meta {
@@ -7913,8 +7913,8 @@ body > .app-snackbar.is-error::before {
   width: 54px;
   height: 54px;
   border-radius: 50%;
-  background: #2f4eb4;
-  color: #ffffff;
+  background: var(--admin-primary, var(--primary, #2f4eb4));
+  color: var(--on-primary, #ffffff);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7984,7 +7984,7 @@ body > .app-snackbar.is-error::before {
 
 .uam-role-select-wrap select:focus {
   outline: none;
-  border-color: rgba(66, 85, 203, 1);
+  border-color: var(--admin-primary, rgba(66, 85, 203, 1));
 }
 
 .uam-role-select-wrap select:disabled {
@@ -8058,7 +8058,7 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-toggle-switch.is-on {
-  background: #3b59d9;
+  background: var(--admin-primary, var(--primary, #3b59d9));
 }
 
 .uam-toggle-switch.is-disabled {
@@ -8211,13 +8211,13 @@ body > .app-snackbar.is-error::before {
 }
 
 .uam-btn-save.is-dirty {
-  background: #4255cb;
-  color: #ffffff;
+  background: var(--admin-primary, #4255cb);
+  color: var(--on-primary, #ffffff);
   cursor: pointer;
 }
 
 .uam-btn-save.is-dirty:hover {
-  background: #3545ad;
+  background: var(--admin-primary-hover, #3545ad);
 }
 
 .uam-empty {
@@ -10963,7 +10963,7 @@ body.is-instance-admin #root {
 }
 
 .figma-card-submenu-icon-uam path {
-  stroke: #4255cb !important;
+  stroke: currentColor !important;
   stroke-width: 0.875 !important;
 }
 
@@ -15407,6 +15407,100 @@ body.is-instance-admin .google-auth-card {
 }
 
 /* ==========================================================================
+   FIGMA SHELL & SIDEBAR RESPONSIVE BEHAVIOR
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  /* Surface hamburger toggle button in navbar */
+  .figma-sidebar-toggle-btn {
+    display: inline-flex !important;
+  }
+
+  /* Show close button inside mobile drawer */
+  .figma-sidebar-close-btn {
+    display: inline-flex !important;
+  }
+
+  /* Show backdrop when drawer is open */
+  .figma-sidebar-backdrop {
+    display: block !important;
+  }
+
+  /* Off-canvas vertical drawer preserving 100% of Figma desktop layout & typography */
+  .instance-admin-sidebar.figma-sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    width: 290px !important;
+    min-width: 290px !important;
+    max-width: 85vw !important;
+    z-index: 999 !important;
+    transform: translateX(-100%) !important;
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.25) !important;
+    border-top-right-radius: 20px !important;
+    border-bottom-right-radius: 20px !important;
+    border-bottom-left-radius: 0 !important;
+    border-top-left-radius: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .instance-admin-sidebar.figma-sidebar.is-mobile-open {
+    transform: translateX(0) !important;
+  }
+
+  /* Shell flex layout */
+  .instance-admin.figma-shell {
+    flex-direction: row !important;
+    width: 100% !important;
+    min-height: 100vh !important;
+    overflow-x: hidden !important;
+  }
+
+  .instance-admin-main.figma-main {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .figma-exact-navbar {
+    padding: 0 20px !important;
+    height: 58px !important;
+    min-height: 58px !important;
+  }
+
+  .figma-content-wrap {
+    padding: 18px 20px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .figma-exact-navbar {
+    padding: 0 14px !important;
+    height: 52px !important;
+    min-height: 52px !important;
+  }
+
+  .figma-content-wrap {
+    padding: 14px 12px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .figma-user-name,
+  .figma-user-role {
+    display: none !important;
+  }
+
+  .figma-navbar-divider {
+    margin: 0 8px !important;
+  }
+}
+
+/* ==========================================================================
    Figma Pixel-Perfect Organization Structure (Node 2429:8430)
    ========================================================================== */
 
@@ -16536,99 +16630,5 @@ body.is-instance-admin .google-auth-card {
 
   .figma-modal-header-copy p {
     white-space: normal;
-  }
-}
-
-/* ==========================================================================
-   FIGMA SHELL & SIDEBAR RESPONSIVE BEHAVIOR
-   ========================================================================== */
-
-@media (max-width: 1024px) {
-  /* Surface hamburger toggle button in navbar */
-  .figma-sidebar-toggle-btn {
-    display: inline-flex !important;
-  }
-
-  /* Show close button inside mobile drawer */
-  .figma-sidebar-close-btn {
-    display: inline-flex !important;
-  }
-
-  /* Show backdrop when drawer is open */
-  .figma-sidebar-backdrop {
-    display: block !important;
-  }
-
-  /* Off-canvas vertical drawer preserving 100% of Figma desktop layout & typography */
-  .instance-admin-sidebar.figma-sidebar {
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    bottom: 0 !important;
-    height: 100vh !important;
-    height: 100dvh !important;
-    width: 290px !important;
-    min-width: 290px !important;
-    max-width: 85vw !important;
-    z-index: 999 !important;
-    transform: translateX(-100%) !important;
-    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.25) !important;
-    border-top-right-radius: 20px !important;
-    border-bottom-right-radius: 20px !important;
-    border-bottom-left-radius: 0 !important;
-    border-top-left-radius: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-  }
-
-  .instance-admin-sidebar.figma-sidebar.is-mobile-open {
-    transform: translateX(0) !important;
-  }
-
-  /* Shell flex layout */
-  .instance-admin.figma-shell {
-    flex-direction: row !important;
-    width: 100% !important;
-    min-height: 100vh !important;
-    overflow-x: hidden !important;
-  }
-
-  .instance-admin-main.figma-main {
-    width: 100% !important;
-    max-width: 100% !important;
-  }
-
-  .figma-exact-navbar {
-    padding: 0 20px !important;
-    height: 58px !important;
-    min-height: 58px !important;
-  }
-
-  .figma-content-wrap {
-    padding: 18px 20px !important;
-  }
-}
-
-@media (max-width: 640px) {
-  .figma-exact-navbar {
-    padding: 0 14px !important;
-    height: 52px !important;
-    min-height: 52px !important;
-  }
-
-  .figma-content-wrap {
-    padding: 14px 12px !important;
-  }
-}
-
-@media (max-width: 480px) {
-  .figma-user-name,
-  .figma-user-role {
-    display: none !important;
-  }
-
-  .figma-navbar-divider {
-    margin: 0 8px !important;
   }
 }

@@ -110,17 +110,23 @@ router.patch(
   "/job-titles/:id",
   ...guards,
   runAsync(async (req, res) => {
-    const name = text(req.body?.name);
-    if (name.length < 2) {
-      res.status(400).json({ success: false, message: "Job title name is required." });
-      return;
-    }
     const existing = await prisma.instanceJobTitle.findUnique({
       where: { id: String(req.params.id) },
-      select: { id: true, instanceDepartmentId: true },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        status: true,
+        instanceDepartmentId: true,
+      },
     });
     if (!existing) {
       res.status(404).json({ success: false, message: "Job title not found." });
+      return;
+    }
+    const name = text(req.body?.name) || existing.name;
+    if (name.length < 2) {
+      res.status(400).json({ success: false, message: "Job title name is required." });
       return;
     }
     const requestedDepartmentId = text(req.body?.instanceDepartmentId);
@@ -202,8 +208,11 @@ router.patch(
             data: {
               name,
               nameKey: catalogNameKey(name),
-              description: text(req.body?.description) || null,
-              status: statusOf(req.body?.status),
+              description:
+                req.body?.description === undefined
+                  ? existing.description
+                  : text(req.body.description) || null,
+              status: req.body?.status === undefined ? existing.status : statusOf(req.body.status),
               instanceDepartmentId,
             },
           });

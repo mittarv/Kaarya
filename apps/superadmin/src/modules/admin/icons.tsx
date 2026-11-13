@@ -165,14 +165,14 @@ export function IconUam(props: IconProps) {
         strokeWidth="0.875"
         strokeLinecap="round"
         strokeLinejoin="round"
-        stroke="#4255CB"
+        stroke={props.stroke || "currentColor"}
       />
       <path
         d="M5.68617 5.6888C6.33052 5.6888 6.85284 5.16649 6.85284 4.52214C6.85284 3.8778 6.33052 3.35547 5.68617 3.35547C5.04188 3.35547 4.51953 3.8778 4.51953 4.52214C4.51953 5.16649 5.04188 5.6888 5.68617 5.6888ZM5.68617 5.6888V7.14714M5.68617 7.14714V8.02214C5.68617 8.34431 5.94739 8.60547 6.26951 8.60547H6.85284M5.68617 7.14714H6.56117"
         strokeWidth="0.875"
         strokeLinecap="round"
         strokeLinejoin="round"
-        stroke="#4255CB"
+        stroke={props.stroke || "currentColor"}
       />
     </svg>
   );
@@ -477,6 +477,16 @@ export function IconEyeOff(props: IconProps) {
   );
 }
 
+export function IconMenu(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <line x1="3" y1="18" x2="21" y2="18" />
+    </svg>
+  );
+}
+
 export function IconDotsVertical(props: IconProps) {
   return (
     <svg {...base} {...props}>
@@ -621,16 +631,6 @@ export function IconChevronLeft(props: IconProps) {
   return (
     <svg {...base} {...props}>
       <path d="m15 18-6-6 6-6" />
-    </svg>
-  );
-}
-
-export function IconMenu(props: IconProps) {
-  return (
-    <svg {...base} {...props}>
-      <line x1="3" y1="6" x2="21" y2="6" />
-      <line x1="3" y1="12" x2="21" y2="12" />
-      <line x1="3" y1="18" x2="21" y2="18" />
     </svg>
   );
 }

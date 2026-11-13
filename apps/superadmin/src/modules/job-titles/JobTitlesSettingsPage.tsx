@@ -328,6 +328,7 @@ export default function JobTitlesSettingsPage({
             name: deactivateRow.name,
             instanceDepartmentId: deactivateRow.instanceDepartmentId,
             status: nextStatus,
+            description: deactivateRow.description ?? undefined,
           }),
         },
       );
