@@ -120,6 +120,13 @@ export default function OrganizationsPage() {
     setEnteringOrgId(org.id);
     setError("");
     const popup = targetTab !== undefined ? targetTab : window.open("about:blank", "_blank");
+    if (popup) {
+      try {
+        popup.opener = null;
+      } catch {
+        // ignore cross-origin access restriction if any
+      }
+    }
     try {
       const body = await api<{
         success: true;
@@ -815,6 +822,13 @@ export default function OrganizationsPage() {
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   const popup = window.open("about:blank", "_blank");
+                                  if (popup) {
+                                    try {
+                                      popup.opener = null;
+                                    } catch {
+                                      // ignore cross-origin access restriction if any
+                                    }
+                                  }
                                   void openEntityAsOrganizationSuperadmin(org, popup);
                                 }}
                               >
