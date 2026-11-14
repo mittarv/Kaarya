@@ -35,14 +35,7 @@ export function IconGauge(props: IconProps) {
 }
 
 export function IconEntitiesBuilding(props: IconProps) {
-  return (
-    <svg {...base} {...props}>
-      <path d="M3 21h18" />
-      <path d="M5 21V11l4-3v13" />
-      <path d="M9 21V4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v17" />
-      <path d="M13 7h2M13 11h2M13 15h2M6.5 13h.01M6.5 17h.01" />
-    </svg>
-  );
+  return <IconBuilding {...props} />;
 }
 
 export function IconGitFork(props: IconProps) {
@@ -441,10 +434,13 @@ export function IconBell(props: IconProps) {
 
 export function IconBuilding(props: IconProps) {
   return (
-    <svg {...base} {...props}>
-      <rect x="4" y="2" width="16" height="20" rx="2" />
-      <path d="M9 22v-3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
-      <path d="M8 6h2M14 6h2M8 10h2M14 10h2M8 14h2M14 14h2" />
+    <svg {...base} strokeWidth={1.5} {...props}>
+      <path d="M6.50153 4.88815L9.50153 3.67269C11.9917 2.66381 13.2368 2.15936 14.1184 2.75565C15 3.35194 15 4.6985 15 7.39161V21.5H4V8.60707C4 7.29651 4 6.64122 4.34192 6.13291C4.68384 5.62459 5.28973 5.37911 6.50153 4.88815Z" />
+      <path d="M15 8.5H16C17.8856 8.5 18.8284 8.5 19.4142 9.08579C20 9.67157 20 10.6144 20 12.5V21.5H15" />
+      <path d="M2 21.5H22" />
+      <path d="M8 8.5H11" />
+      <path d="M8 12.5H11" />
+      <path d="M8 16.5H11" />
     </svg>
   );
 }
