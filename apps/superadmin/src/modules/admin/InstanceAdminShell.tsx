@@ -4,7 +4,7 @@ import { logout, readUser, refreshSession } from "../../lib/auth";
 import { applyPublicBranding } from "../../lib/branding";
 import type { User } from "../../lib/types";
 import ConfirmModal from "../../ui/ConfirmModal";
-import { IconChevronDown, IconChevronUp, IconSignOut } from "./icons";
+import { IconChevronDown, IconChevronUp, IconMenu, IconSignOut, IconX } from "./icons";
 import { adminNavById, adminNavGroups, type AdminSectionId } from "./nav";
 
 type Props = {
@@ -24,9 +24,10 @@ export default function InstanceAdminShell({ children }: Props) {
   const [user, setUser] = useState<User | null>(readUser());
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
 
-  const organizationName = user?.organizationName?.trim() || "Mighty Morphin";
+  const organizationName = user?.organizationName?.trim() || "SCAMBUSTERrrrrrr";
   const userLabel = user
     ? `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email.split("@")[0]
     : "sindhu gone";
@@ -35,11 +36,27 @@ export default function InstanceAdminShell({ children }: Props) {
   const allowed = (id: AdminSectionId) =>
     Boolean(user?.isInstanceOwner || user?.instancePanels?.includes(id));
 
-  // Accordion state: In Figma, Organization is expanded by default
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
-    Organization: true,
-    "Workforce Setup": false,
-    "Security & Access": false,
+  // Accordion state: expand the active group based on current URL
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {
+      Organization: false,
+      "Workforce Setup": false,
+      "Security & Access": false,
+    };
+    adminNavGroups.forEach((group) => {
+      const hasActive = group.ids.some((id) => {
+        const item = adminNavById[id];
+        if (!item) return false;
+        return typeof window !== "undefined" && window.location.pathname.includes(item.path);
+      });
+      if (hasActive) {
+        initial[group.label] = true;
+      }
+    });
+    if (!Object.values(initial).some(Boolean)) {
+      initial["Organization"] = true;
+    }
+    return initial;
   });
 
   const toggleGroup = (label: string) => {
@@ -79,28 +96,63 @@ export default function InstanceAdminShell({ children }: Props) {
         return location.pathname.includes(item.path);
       });
       if (hasActive) {
-        setExpandedGroups((prev) => ({ ...prev, [group.label]: true }));
+        setExpandedGroups({
+          Organization: group.label === "Organization",
+          "Workforce Setup": group.label === "Workforce Setup",
+          "Security & Access": group.label === "Security & Access",
+        });
       }
     });
   }, [location.pathname]);
 
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
   return (
-    <div className="instance-admin figma-shell">
+    <div className={`instance-admin figma-shell${sidebarOpen ? " is-sidebar-open" : ""}`}>
+      {/* Mobile Backdrop Overlay */}
+      {sidebarOpen ? (
+        <div
+          className="figma-sidebar-backdrop"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      ) : null}
+
       {/* Figma Periwinkle Sidebar */}
-      <aside className="instance-admin-sidebar figma-sidebar" aria-label="Main">
+      <aside
+        className={`instance-admin-sidebar figma-sidebar${sidebarOpen ? " is-mobile-open" : ""}`}
+        aria-label="Main"
+      >
         {/* Top Brand Block */}
         <div className="figma-brand-block">
           <div className="figma-brand-mark" aria-hidden="true">
-            <span>{initialsOf(organizationName)}</span>
+            <img
+              src="/superadmin/brand/karya-logo.png"
+              alt="Kaarya"
+              className="figma-brand-logo-img"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+              }}
+            />
           </div>
           <div className="figma-brand-meta">
             <strong title={organizationName}>{organizationName}</strong>
             <span>Kaarya</span>
           </div>
+          <button
+            type="button"
+            className="figma-sidebar-close-btn"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            <IconX width={18} height={18} />
+          </button>
         </div>
 
         {/* Navigation Accordion */}
-        <nav className="instance-admin-nav figma-nav" aria-label="Settings">
+        <nav className="figma-nav" aria-label="Settings">
           {adminNavGroups.map((group) => {
             const items = group.ids
               .map((id) => adminNavById[id])
@@ -132,24 +184,32 @@ export default function InstanceAdminShell({ children }: Props) {
                 {/* Submenu enclosed inside white rounded container per Figma reference */}
                 {isExpanded ? (
                   <div className="figma-group-card-container">
-                    {items.map(({ id, path, label, Icon }) => (
-                      <NavLink
-                        key={id}
-                        to={path}
-                        end={id === "overview"}
-                        className={({ isActive }) =>
-                          `figma-card-submenu-item${isActive ? " is-active" : ""}`
-                        }
-                      >
-                        <Icon
-                          className="figma-card-submenu-icon"
-                          width={16}
-                          height={16}
-                          aria-hidden
-                        />
-                        <span>{label}</span>
-                      </NavLink>
-                    ))}
+                    {items.map(({ id, path, label, Icon }) => {
+                      let displayLabel = label;
+                      if (id === "authentication") displayLabel = "Google Sign in";
+                      if (id === "email") displayLabel = "Email & Notifications";
+                      if (id === "uam") displayLabel = "Access & Permissions";
+                      const isUam = id === "uam";
+                      return (
+                        <NavLink
+                          key={id}
+                          to={path}
+                          end={id === "overview"}
+                          onClick={() => setSidebarOpen(false)}
+                          className={({ isActive }) =>
+                            `figma-card-submenu-item${isActive ? " is-active" : ""}`
+                          }
+                        >
+                          <Icon
+                            className={`figma-card-submenu-icon${isUam ? " figma-card-submenu-icon-uam" : ""}`}
+                            width={isUam ? 12 : 16}
+                            height={isUam ? 13 : 16}
+                            aria-hidden
+                          />
+                          <span>{displayLabel}</span>
+                        </NavLink>
+                      );
+                    })}
                   </div>
                 ) : null}
               </div>
@@ -174,6 +234,17 @@ export default function InstanceAdminShell({ children }: Props) {
       <div className="instance-admin-main figma-main">
         {/* Top Navbar matching Figma exact reference (media_1794210933855_88e7e986.png) */}
         <header className="figma-exact-navbar">
+          <div className="figma-navbar-left">
+            <button
+              type="button"
+              className="figma-sidebar-toggle-btn"
+              onClick={() => setSidebarOpen((prev) => !prev)}
+              aria-label="Toggle navigation menu"
+            >
+              <IconMenu width={20} height={20} />
+            </button>
+          </div>
+
           <div className="figma-navbar-right">
             {/* User Profile Pill */}
             <div className="figma-user-profile-wrap">

@@ -49,7 +49,7 @@ type MeResponse = {
 
 /** Move a legacy platform-only session out of entity keys so both apps can stay signed in. */
 const reclaimPlatformSessionFromOrgKeys = () => {
-  if (typeof localStorage === "undefined") {
+  if (typeof localStorage === "undefined" || typeof localStorage.getItem !== "function") {
     return;
   }
   const token = localStorage.getItem("hrms_token");
@@ -213,8 +213,18 @@ export const verifyLoginOtp = (email: string, code: string) =>
     body: JSON.stringify({ email, code }),
   });
 
-export const startGoogleLogin = async (organizationId: string, inviteToken?: string) => {
-  const query = new URLSearchParams({ organizationId });
+export const startGoogleLogin = async (
+  organizationId?: string | null,
+  inviteToken?: string,
+  source: "web" | "superadmin" = "web",
+) => {
+  const query = new URLSearchParams();
+  if (organizationId) {
+    query.set("organizationId", organizationId);
+  } else {
+    query.set("audience", "instance");
+  }
+  query.set("source", source);
   if (inviteToken) {
     query.set("inviteToken", inviteToken);
   }
@@ -228,6 +238,12 @@ export const completeGoogleLogin = (code: string, state: string) =>
   api<AuthResponse>("/api/auth/google", {
     method: "POST",
     body: JSON.stringify({ code, state }),
+  });
+
+export const completeRelayAuth = (token: string) =>
+  api<AuthResponse>("/api/auth/complete", {
+    method: "POST",
+    body: JSON.stringify({ token }),
   });
 
 export const selectOrganization = (organizationId: string, user: User = readUser()!) => {

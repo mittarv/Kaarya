@@ -1,5 +1,6 @@
 import { usePlatform } from "../admin/PlatformContext";
 import {
+  IconArrowUpRight,
   IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
@@ -10,9 +11,11 @@ import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../ad
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import { api } from "../../lib/api";
+import { readUser } from "../../lib/auth";
+import { orgPath } from "../../lib/paths";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 const calendarLabel = (org: OrgRow) =>
   (org.holidayCalendars ?? []).map((row) => row.name || `${row.country} ${row.year}`).join(", ") ||
@@ -43,7 +46,7 @@ export default function OrganizationsPage() {
     redirectUri,
     instanceRedirectUri,
     instanceGoogleConfigured,
-    smtp,
+    smtpConfigured,
     loading,
     reloadOrgs,
     setNotice,
@@ -51,11 +54,15 @@ export default function OrganizationsPage() {
   } = usePlatform();
   const [onboardOpen, setOnboardOpen] = useState(false);
   const [editing, setEditing] = useState<OrgRow | null>(null);
+  const sessionUser = readUser();
+  const canEnterAsOrganizationSuperadmin = Boolean(
+    sessionUser?.isInstanceOwner || sessionUser?.instancePanels?.includes("uam"),
+  );
   const [confirmStop, setConfirmStop] = useState<OrgRow | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
   const [deletePhrase, setDeletePhrase] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
-  const [_enteringOrgId, _setEnteringOrgId] = useState<string | null>(null);
+  const [enteringOrgId, setEnteringOrgId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [calendarFilter, setCalendarFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -97,7 +104,6 @@ export default function OrganizationsPage() {
       return true;
     });
   }, [orgs, searchTerm, calendarFilter, statusFilter]);
-
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 5;
 
@@ -114,23 +120,53 @@ export default function OrganizationsPage() {
     return filteredOrgs.slice(start, start + PAGE_SIZE);
   }, [filteredOrgs, safePage]);
 
-  const smtpReady = Boolean(smtp.passwordSet);
-  const smtpBlock =
-    "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
+  const navigate = useNavigate();
+  const smtpReady = smtpConfigured;
+  const canOpenEmailPanel = Boolean(
+    sessionUser?.isInstanceOwner || sessionUser?.instancePanels?.includes("email"),
+  );
+  const smtpBlock = canOpenEmailPanel
+    ? "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail."
+    : "Mail (SMTP) is not set up yet. Ask the instance owner to save it on the Email panel before onboarding an entity.";
 
-  const _openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
-    _setEnteringOrgId(org.id);
+  const onAddEntity = () => {
+    if (loading) return;
+    if (smtpReady) {
+      setOnboardOpen(true);
+      return;
+    }
+    setError(smtpBlock);
+    if (canOpenEmailPanel) navigate("/platform/email");
+  };
+
+  const openEntityAsOrganizationSuperadmin = async (org: OrgRow, targetTab?: Window | null) => {
+    setEnteringOrgId(org.id);
     setError("");
+    const popup = targetTab !== undefined ? targetTab : window.open("about:blank", "_blank");
+    if (popup) {
+      try {
+        popup.opener = null;
+      } catch {
+        // ignore cross-origin access restriction if any
+      }
+    }
     try {
       const body = await api<{
         success: true;
         data: { enterUrl: string };
       }>(`/api/platform/organizations/${org.id}/enter`, { method: "POST" });
-      window.open(body.data.enterUrl, "_blank", "noopener,noreferrer");
+      if (popup && !popup.closed) {
+        popup.location.href = body.data.enterUrl;
+      } else {
+        window.open(body.data.enterUrl, "_blank", "noopener,noreferrer");
+      }
     } catch (err) {
+      if (popup && !popup.closed) {
+        popup.close();
+      }
       setError(err instanceof Error ? err.message : "Could not open entity.");
     } finally {
-      _setEnteringOrgId(null);
+      setEnteringOrgId(null);
     }
   };
 
@@ -144,10 +180,11 @@ export default function OrganizationsPage() {
   useEffect(() => {
     if (searchParams.get("add") !== "1" || loading) return;
     if (smtpReady) setOnboardOpen(true);
+    else setError(smtpBlock);
     const next = new URLSearchParams(searchParams);
     next.delete("add");
     setSearchParams(next, { replace: true });
-  }, [searchParams, loading, smtpReady, setSearchParams]);
+  }, [searchParams, loading, smtpReady, smtpBlock, setError, setSearchParams]);
 
   useEffect(() => {
     const entityId = searchParams.get("entity");
@@ -548,8 +585,9 @@ export default function OrganizationsPage() {
                     }}
                     onFocus={(e) => {
                       if (deletePhrase !== confirmDelete.name) {
-                        e.currentTarget.style.borderColor = "#4255CB";
-                        e.currentTarget.style.boxShadow = "0 0 0 3px rgba(66, 85, 203, 0.15)";
+                        e.currentTarget.style.borderColor = "var(--admin-primary, #4255CB)";
+                        e.currentTarget.style.boxShadow =
+                          "0 0 0 3px var(--admin-primary-light, rgba(66, 85, 203, 0.15))";
                       }
                     }}
                     onBlur={(e) => {
@@ -641,19 +679,25 @@ export default function OrganizationsPage() {
           <button
             type="button"
             className="figma-btn-add-entity"
-            disabled={!smtpReady || loading}
+            disabled={loading}
+            aria-disabled={!smtpReady || undefined}
             title={!smtpReady ? smtpBlock : undefined}
-            onClick={() => setOnboardOpen(true)}
+            onClick={onAddEntity}
           >
             Add Entity
           </button>
         </div>
 
-        {/* Notice if SMTP not ready */}
-        {!smtpReady ? (
-          <p className="admin-inline-note">
-            Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes
-            need mail.
+        {!loading && !smtpReady ? (
+          <p className="admin-inline-note" role="status">
+            {canOpenEmailPanel ? (
+              <>
+                Save SMTP on the <Link to="/platform/email">Email panel</Link> before onboarding an
+                entity. Invites and one-time codes need mail.
+              </>
+            ) : (
+              smtpBlock
+            )}
           </p>
         ) : null}
 
@@ -731,9 +775,9 @@ export default function OrganizationsPage() {
                 <button
                   type="button"
                   className="figma-btn-add-entity"
-                  disabled={!smtpReady}
+                  aria-disabled={!smtpReady || undefined}
                   title={!smtpReady ? smtpBlock : undefined}
-                  onClick={() => setOnboardOpen(true)}
+                  onClick={onAddEntity}
                   style={{ marginTop: 12, marginInline: "auto" }}
                 >
                   Add Entity
@@ -784,9 +828,67 @@ export default function OrganizationsPage() {
                               >
                                 {initials(org.name)}
                               </div>
-                              <span className="orgs-entity-title" title={org.name}>
-                                {org.name}
-                              </span>
+                              <div
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  minWidth: 0,
+                                }}
+                              >
+                                <span className="orgs-entity-title" title={org.name}>
+                                  {org.name}
+                                </span>
+                                {canEnterAsOrganizationSuperadmin ? (
+                                  <button
+                                    type="button"
+                                    className="org-table-open"
+                                    disabled={enteringOrgId === org.id || org.status !== "ACTIVE"}
+                                    title={
+                                      enteringOrgId === org.id
+                                        ? "Opening…"
+                                        : org.status !== "ACTIVE"
+                                          ? "This entity is not active"
+                                          : `Open ${org.name} as Organization Superadmin`
+                                    }
+                                    aria-label={`Open ${org.name} as Organization Superadmin`}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      const popup = window.open("about:blank", "_blank");
+                                      if (popup) {
+                                        try {
+                                          popup.opener = null;
+                                        } catch {
+                                          // ignore cross-origin access restriction if any
+                                        }
+                                      }
+                                      void openEntityAsOrganizationSuperadmin(org, popup);
+                                    }}
+                                  >
+                                    <IconArrowUpRight width={14} height={14} />
+                                  </button>
+                                ) : org.status === "ACTIVE" ? (
+                                  <a
+                                    className="org-table-open"
+                                    href={`${orgPath(org.slug || org.subdomain)}?signin=1`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title={`Open ${org.name} entity sign-in`}
+                                    aria-label={`Open ${org.name} entity sign-in`}
+                                    onClick={(event) => event.stopPropagation()}
+                                  >
+                                    <IconArrowUpRight width={14} height={14} />
+                                  </a>
+                                ) : (
+                                  <span
+                                    className="org-table-open is-disabled"
+                                    title="This entity is not active"
+                                    aria-label="This entity is not active"
+                                  >
+                                    <IconArrowUpRight width={14} height={14} />
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </td>
 
