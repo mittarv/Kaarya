@@ -6,6 +6,7 @@ import {
   handbookPolicyObjectKey,
 } from "../../lib/storage/document-keys.js";
 import { POLICY_INHERITANCE } from "../knowledge/policy-inheritance.js";
+import { applicableMembershipFilter } from "../knowledge/applicability.js";
 
 export type AttachedHandbookPolicyDto = {
   id: string;
@@ -586,4 +587,270 @@ export const activateOrgDefaultCopies = async (
     data: { status: "active" },
   });
   return { updated: result.count };
+};
+
+export type TemplateAcknowledgementSummary = {
+  required: boolean;
+  totalEmployees: number;
+  acknowledgedEmployees: number;
+  pendingEmployees: number;
+  percentage: number;
+  assignedEntityCount: number;
+};
+
+/**
+ * Aggregate employee acknowledgement statistics across all attached entities
+ * for a list of Handbook Policy Templates.
+ */
+export const aggregateHandbookTemplateAcknowledgements = async (
+  templateIds: string[],
+): Promise<Map<string, TemplateAcknowledgementSummary>> => {
+  const summaries = new Map<string, TemplateAcknowledgementSummary>();
+  if (!templateIds.length) return summaries;
+
+  for (const id of templateIds) {
+    summaries.set(id, {
+      required: false,
+      totalEmployees: 0,
+      acknowledgedEmployees: 0,
+      pendingEmployees: 0,
+      percentage: 0,
+      assignedEntityCount: 0,
+    });
+  }
+
+  // 1. Fetch template version details to determine requirements and target version labels
+  const templates = await prisma.handbookPolicyTemplate.findMany({
+    where: { id: { in: templateIds }, deletedAt: null },
+    select: {
+      id: true,
+      currentVersionId: true,
+      versions: {
+        select: {
+          id: true,
+          versionLabel: true,
+          requiresAcknowledgement: true,
+          status: true,
+        },
+      },
+    },
+  });
+
+  const templateMeta = new Map<
+    string,
+    { currentVersionLabel: string | null; requiresAcknowledgement: boolean }
+  >();
+  for (const t of templates) {
+    const current =
+      t.versions.find((v) => v.id === t.currentVersionId) ??
+      t.versions.find((v) => v.status === "published") ??
+      null;
+    templateMeta.set(t.id, {
+      currentVersionLabel: current?.versionLabel ?? null,
+      requiresAcknowledgement: current?.requiresAcknowledgement ?? false,
+    });
+    const summary = summaries.get(t.id);
+    if (summary && current) {
+      summary.required = current.requiresAcknowledgement;
+    }
+  }
+
+  // 2. Fetch active attachments for these templates
+  const attachments = await prisma.organizationHandbookPolicy.findMany({
+    where: {
+      templateId: { in: templateIds },
+      companyPolicyId: { not: null },
+      companyPolicy: {
+        deletedAt: null,
+        status: { in: ["active", "published"] },
+      },
+    },
+    select: {
+      id: true,
+      templateId: true,
+      organizationId: true,
+      companyPolicyId: true,
+      companyPolicy: {
+        select: {
+          id: true,
+          currentVersionId: true,
+          status: true,
+          targets: {
+            select: { targetType: true, targetValue: true },
+          },
+          versions: {
+            select: {
+              id: true,
+              versionLabel: true,
+              requiresAcknowledgement: true,
+              status: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!attachments.length) {
+    return summaries;
+  }
+
+  // Update assigned active entities count per template
+  const attachmentsByTemplate = new Map<string, typeof attachments>();
+  for (const att of attachments) {
+    const list = attachmentsByTemplate.get(att.templateId) ?? [];
+    list.push(att);
+    attachmentsByTemplate.set(att.templateId, list);
+  }
+
+  for (const [tplId, atts] of attachmentsByTemplate.entries()) {
+    const s = summaries.get(tplId);
+    if (s) {
+      s.assignedEntityCount = atts.length;
+    }
+  }
+
+  type OrgWideItem = {
+    templateId: string;
+    organizationId: string;
+    companyPolicyId: string;
+    policyVersionId: string;
+  };
+  type CustomTargetItem = {
+    templateId: string;
+    organizationId: string;
+    companyPolicyId: string;
+    policyVersionId: string;
+    targets: Array<{ targetType: string; targetValue: string }>;
+  };
+
+  const orgWideItems: OrgWideItem[] = [];
+  const customItems: CustomTargetItem[] = [];
+
+  for (const att of attachments) {
+    const policy = att.companyPolicy;
+    if (!policy) continue;
+
+    const meta = templateMeta.get(att.templateId);
+    const targetLabel = meta?.currentVersionLabel;
+
+    // Match the active current version of the entity policy corresponding to template version
+    const currentVersion =
+      policy.versions.find((v) => v.id === policy.currentVersionId) ??
+      (targetLabel ? policy.versions.find((v) => v.versionLabel === targetLabel) : null) ??
+      policy.versions.find((v) => v.status === "published");
+
+    if (!currentVersion) continue;
+
+    const targets = policy.targets;
+    const isOrgWide = !targets.length || targets.some((t) => t.targetType === "organization");
+
+    if (isOrgWide) {
+      orgWideItems.push({
+        templateId: att.templateId,
+        organizationId: att.organizationId,
+        companyPolicyId: policy.id,
+        policyVersionId: currentVersion.id,
+      });
+    } else {
+      customItems.push({
+        templateId: att.templateId,
+        organizationId: att.organizationId,
+        companyPolicyId: policy.id,
+        policyVersionId: currentVersion.id,
+        targets,
+      });
+    }
+  }
+
+  // 3. Process organization-wide items using batched database-side grouping
+  if (orgWideItems.length > 0) {
+    const orgIds = Array.from(new Set(orgWideItems.map((item) => item.organizationId)));
+    const policyIds = Array.from(new Set(orgWideItems.map((item) => item.companyPolicyId)));
+    const versionIds = Array.from(new Set(orgWideItems.map((item) => item.policyVersionId)));
+
+    const memberCounts = await prisma.membership.groupBy({
+      by: ["organizationId"],
+      where: {
+        organizationId: { in: orgIds },
+        isEmployed: true,
+        employmentStatus: { not: "exited" },
+      },
+      _count: { id: true },
+    });
+    const orgEligibleMap = new Map<string, number>();
+    for (const row of memberCounts) {
+      orgEligibleMap.set(row.organizationId, row._count.id);
+    }
+
+    const ackCounts = await prisma.companyPolicyAcknowledgement.groupBy({
+      by: ["organizationId", "policyId", "policyVersionId"],
+      where: {
+        organizationId: { in: orgIds },
+        policyId: { in: policyIds },
+        policyVersionId: { in: versionIds },
+        status: "acknowledged",
+        membership: {
+          organizationId: { in: orgIds },
+          isEmployed: true,
+          employmentStatus: { not: "exited" },
+        },
+      },
+      _count: { id: true },
+    });
+    const ackMap = new Map<string, number>();
+    for (const row of ackCounts) {
+      const key = `${row.organizationId}:${row.policyId}:${row.policyVersionId}`;
+      ackMap.set(key, row._count.id);
+    }
+
+    for (const item of orgWideItems) {
+      const summary = summaries.get(item.templateId);
+      if (!summary) continue;
+      const eligible = orgEligibleMap.get(item.organizationId) ?? 0;
+      const ackKey = `${item.organizationId}:${item.companyPolicyId}:${item.policyVersionId}`;
+      const acked = ackMap.get(ackKey) ?? 0;
+      summary.totalEmployees += eligible;
+      summary.acknowledgedEmployees += acked;
+    }
+  }
+
+  // 4. Process custom-targeted items with targeted symmetric applicability counts
+  if (customItems.length > 0) {
+    await Promise.all(
+      customItems.map(async (item) => {
+        const summary = summaries.get(item.templateId);
+        if (!summary) return;
+
+        const filter = applicableMembershipFilter(item.organizationId, item.targets);
+
+        const [eligible, acked] = await Promise.all([
+          prisma.membership.count({ where: filter }),
+          prisma.companyPolicyAcknowledgement.count({
+            where: {
+              organizationId: item.organizationId,
+              policyId: item.companyPolicyId,
+              policyVersionId: item.policyVersionId,
+              status: "acknowledged",
+              membership: filter,
+            },
+          }),
+        ]);
+
+        summary.totalEmployees += eligible;
+        summary.acknowledgedEmployees += acked;
+      }),
+    );
+  }
+
+  // 5. Compute pending employees and percentage
+  for (const summary of summaries.values()) {
+    summary.pendingEmployees = Math.max(0, summary.totalEmployees - summary.acknowledgedEmployees);
+    summary.percentage =
+      summary.totalEmployees > 0
+        ? Math.round((summary.acknowledgedEmployees / summary.totalEmployees) * 100)
+        : 0;
+  }
+
+  return summaries;
 };

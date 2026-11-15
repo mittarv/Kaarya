@@ -250,6 +250,27 @@ export function IconLock(props: IconProps) {
   );
 }
 
+export function IconUnlock(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <rect x="3" y="11" width="18" height="11" rx="2" />
+      <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+    </svg>
+  );
+}
+
+export function IconFileText(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="16" y1="13" x2="8" y2="13" />
+      <line x1="16" y1="17" x2="8" y2="17" />
+      <line x1="10" y1="9" x2="8" y2="9" />
+    </svg>
+  );
+}
+
 export function IconInfo(props: IconProps) {
   return (
     <svg {...base} {...props}>
@@ -631,6 +652,74 @@ export function IconChevronLeft(props: IconProps) {
   return (
     <svg {...base} {...props}>
       <path d="m15 18-6-6 6-6" />
+    </svg>
+  );
+}
+
+export function IconUploadTray(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+      <polyline points="7 11 12 16 17 11" />
+      <line x1="12" y1="4" x2="12" y2="16" />
+    </svg>
+  );
+}
+
+export function IconDeleteDepartment(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      width="33"
+      height="36"
+      viewBox="0 0 33 36"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M28.75 7.08203L27.7172 23.7905L27.717 23.7928C27.4531 28.0601 27.3211 30.1941 26.2513 31.7285C25.7222 32.4872 25.0412 33.1275 24.2512 33.6087C22.6535 34.582 20.515 34.582 16.2378 34.582C11.9552 34.582 9.81383 34.582 8.21508 33.6069C7.42467 33.1249 6.74333 32.4834 6.21447 31.7234C5.1448 30.1864 5.01575 28.0489 4.75768 23.774L3.75 7.08203"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        stroke="#B63E45"
+      />
+      <path
+        d="M1.25 7.08333H9.67153M9.67153 7.08333H23.0095M9.67153 7.08333L10.681 4.86877C11.4177 3.25258 11.7861 2.4445 12.4455 1.93862C12.5916 1.8265 12.7468 1.72668 12.9095 1.6402C13.6433 1.25 14.5313 1.25 16.3075 1.25C18.0402 1.25 18.9065 1.25 19.6283 1.6245C19.7885 1.70757 19.9417 1.8035 20.0862 1.91135C20.738 2.39753 21.116 3.1771 21.8718 4.73622L23.0095 7.08333M23.0095 7.08333H31.25"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        stroke="#B63E45"
+      />
+      <path d="M12.082 25.416V15.416" strokeWidth="2.5" strokeLinecap="round" stroke="#B63E45" />
+      <path d="M20.418 25.416V15.416" strokeWidth="2.5" strokeLinecap="round" stroke="#B63E45" />
+    </svg>
+  );
+}
+
+export function IconDeactivatePolicy(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      width="40"
+      height="40"
+      viewBox="0 0 40 40"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      {...props}
+    >
+      <path
+        d="M36.6654 20.0007C36.6654 29.2053 29.2034 36.6673 19.9987 36.6673C10.7939 36.6673 3.33203 29.2053 3.33203 20.0007C3.33203 10.7959 10.7939 3.33398 19.9987 3.33398C29.2034 3.33398 36.6654 10.7959 36.6654 20.0007Z"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="#B63E45"
+      />
+      <path
+        d="M31.6654 8.33398L8.33203 31.6673"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="#B63E45"
+      />
     </svg>
   );
 }

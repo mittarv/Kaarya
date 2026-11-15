@@ -1,102 +1,43 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, getToken } from "../../lib/api";
-import Button from "../../ui/Button";
-import AdminModal from "../../ui/AdminModal";
-import ConfirmModal from "../../ui/ConfirmModal";
-import AdminPageHeader from "../admin/AdminPageHeader";
-import { IconPolicies } from "../admin/icons";
+import { IconCheck, IconDotsVertical, IconPolicies, IconSearch, IconX } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "./PolicyDocumentModal";
+import PolicyActionsMenu from "./PolicyActionsMenu";
+import PolicyViewDrawer, { type HandbookPolicy, type HandbookVersion } from "./PolicyViewDrawer";
+import PolicyFilterDropdown, { type PolicyFilterOption } from "./PolicyFilterDropdown";
+import PolicyAddModal from "./PolicyAddModal";
+import PolicyVersionModal from "./PolicyVersionModal";
+import PolicyDeleteModal from "./PolicyDeleteModal";
+import PolicyDeactivateModal from "./PolicyDeactivateModal";
 
-type HandbookVersion = {
-  id: string;
-  versionLabel: string;
-  status: string;
-  effectiveOn: string | null;
-  requiresAcknowledgement: boolean;
-  body: string | null;
-  externalUrl: string | null;
-  fileName: string | null;
-  mimeType?: string | null;
-  hasFile: boolean;
-  hasLink: boolean;
-};
-
-type HandbookPolicy = {
-  id: string;
+type ToastState = {
+  type: "success" | "error";
   title: string;
-  category: string;
-  status: string;
-  currentVersion: HandbookVersion | null;
-  versions?: HandbookVersion[];
-  attachedEntityCount: number;
-};
-
-const POLICY_FILE_RANGE = "1 KB – 10 MB";
-
-const fileWithinRange = (file: File | null) => {
-  if (!file) return true;
-  return file.size >= 1024 && file.size <= 10 * 1024 * 1024;
-};
-
-const emptyForm = () => ({
-  title: "",
-  category: "",
-  body: "",
-  externalUrl: "",
-  effectiveOn: "",
-  requiresAcknowledgement: true,
-  file: null as File | null,
-});
-
-const emptyVersionForm = () => ({
-  body: "",
-  externalUrl: "",
-  effectiveOn: "",
-  versionLabel: "",
-  requiresAcknowledgement: true,
-  file: null as File | null,
-});
-
-const appendPolicyFields = (
-  form: FormData,
-  values: {
-    title?: string;
-    category?: string;
-    body: string;
-    externalUrl: string;
-    effectiveOn: string;
-    versionLabel?: string;
-    requiresAcknowledgement: boolean;
-    file: File | null;
-  },
-) => {
-  if (values.title !== undefined) form.append("title", values.title);
-  if (values.category !== undefined) form.append("category", values.category);
-  if (values.versionLabel) form.append("versionLabel", values.versionLabel);
-  if (values.effectiveOn) form.append("effectiveOn", values.effectiveOn);
-  if (values.body.trim()) form.append("body", values.body.trim());
-  if (values.externalUrl.trim()) form.append("externalUrl", values.externalUrl.trim());
-  form.append("requiresAcknowledgement", String(values.requiresAcknowledgement));
-  form.append("publish", "true");
-  if (values.file) form.append("file", values.file, values.file.name);
+  subtitle?: string;
 };
 
 export default function HandbookPoliciesPage() {
-  const { setNotice, setError } = usePlatform();
+  const { setError } = usePlatform();
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState<HandbookPolicy[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [showCreate, setShowCreate] = useState(searchParams.get("create") === "1");
   const [detail, setDetail] = useState<HandbookPolicy | null>(null);
-  const [showVersion, setShowVersion] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [versionForm, setVersionForm] = useState(emptyVersionForm);
+  const [versionPolicy, setVersionPolicy] = useState<HandbookPolicy | null>(null);
   const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
   const [pendingDelete, setPendingDelete] = useState<HandbookPolicy | null>(null);
   const [pendingStatus, setPendingStatus] = useState<HandbookPolicy | null>(null);
+
+  // Filters & Actions Popover
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedStatus, setSelectedStatus] = useState("all");
+  const [activeMenuPolicyId, setActiveMenuPolicyId] = useState<string | null>(null);
+  const [activeMenuAnchor, setActiveMenuAnchor] = useState<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (searchParams.get("create") !== "1") return;
@@ -105,6 +46,13 @@ export default function HandbookPoliciesPage() {
     next.delete("create");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+
+  // Auto-dismiss toast after 5 seconds (matching Organization Structure)
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const load = async () => {
     try {
@@ -115,6 +63,10 @@ export default function HandbookPoliciesPage() {
       if (detail) {
         const next = body.data.find((row) => row.id === detail.id) ?? null;
         setDetail(next);
+      }
+      if (versionPolicy) {
+        const nextVersion = body.data.find((row) => row.id === versionPolicy.id) ?? null;
+        setVersionPolicy(nextVersion);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load organization policies.");
@@ -128,95 +80,85 @@ export default function HandbookPoliciesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
   }, []);
 
-  const onCreate = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!form.file && !form.body.trim() && !form.externalUrl.trim()) {
-      setError("Add a file, a link, or a description before publishing.");
-      return;
+  const categories = useMemo(() => {
+    const list: string[] = [];
+    for (const row of rows) {
+      if (row.category?.trim() && !list.includes(row.category.trim())) {
+        list.push(row.category.trim());
+      }
     }
-    if (!fileWithinRange(form.file)) {
-      setError(`File must be ${POLICY_FILE_RANGE}.`);
-      return;
-    }
-    setBusy(true);
-    try {
-      const payload = new FormData();
-      appendPolicyFields(payload, {
-        title: form.title.trim(),
-        category: form.category.trim(),
-        body: form.body,
-        externalUrl: form.externalUrl,
-        effectiveOn: form.effectiveOn,
-        requiresAcknowledgement: form.requiresAcknowledgement,
-        file: form.file,
-      });
-      const body = await api<{ success: true; message: string }>(
-        "/api/platform/handbook-policies",
-        { method: "POST", body: payload },
-      );
-      setShowCreate(false);
-      setForm(emptyForm());
-      setNotice(body.message);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create organization policy.");
-    } finally {
-      setBusy(false);
-    }
-  };
+    return list.toSorted((a, b) => a.localeCompare(b));
+  }, [rows]);
 
-  const onAddVersion = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!detail) return;
-    if (!versionForm.file && !versionForm.body.trim() && !versionForm.externalUrl.trim()) {
-      setError("Add a file, a link, or a description before publishing.");
-      return;
-    }
-    if (!fileWithinRange(versionForm.file)) {
-      setError(`File must be ${POLICY_FILE_RANGE}.`);
-      return;
-    }
-    setBusy(true);
-    try {
-      const payload = new FormData();
-      appendPolicyFields(payload, {
-        body: versionForm.body,
-        externalUrl: versionForm.externalUrl,
-        effectiveOn: versionForm.effectiveOn,
-        versionLabel: versionForm.versionLabel.trim() || undefined,
-        requiresAcknowledgement: versionForm.requiresAcknowledgement,
-        file: versionForm.file,
-      });
-      const body = await api<{ success: true; message: string }>(
-        `/api/platform/handbook-policies/${detail.id}/versions`,
-        { method: "POST", body: payload },
-      );
-      setShowVersion(false);
-      setVersionForm(emptyVersionForm());
-      setNotice(body.message);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add version.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const categoryOptions: PolicyFilterOption[] = useMemo(() => {
+    return [
+      { value: "all", label: "All Categories" },
+      ...categories.map((cat) => ({ value: cat, label: cat })),
+    ];
+  }, [categories]);
+
+  const statusOptions: PolicyFilterOption[] = useMemo(() => {
+    return [
+      { value: "all", label: "All Status" },
+      { value: "active", label: "Active" },
+      { value: "inactive", label: "Inactive" },
+    ];
+  }, []);
+
+  const filteredRows = useMemo(() => {
+    return rows.filter((row) => {
+      if (selectedStatus !== "all" && row.status !== selectedStatus) {
+        return false;
+      }
+      if (
+        selectedCategory !== "all" &&
+        row.category?.trim().toLowerCase() !== selectedCategory.toLowerCase()
+      ) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchTitle = row.title.toLowerCase().includes(q);
+        const matchCat = (row.category || "").toLowerCase().includes(q);
+        if (!matchTitle && !matchCat) return false;
+      }
+      return true;
+    });
+  }, [rows, searchQuery, selectedCategory, selectedStatus]);
 
   const toggleStatus = async (row: HandbookPolicy) => {
     setBusy(true);
+    const nextStatus = row.status === "active" ? "inactive" : "active";
+    const policyTitle = row.title;
     try {
-      const body = await api<{ success: true; message: string }>(
+      await api<{ success: true; message: string }>(
         `/api/platform/handbook-policies/${row.id}/status`,
         {
           method: "PATCH",
-          body: JSON.stringify({ status: row.status === "active" ? "inactive" : "active" }),
+          body: JSON.stringify({ status: nextStatus }),
         },
       );
-      setNotice(body.message);
       setPendingStatus(null);
+      if (nextStatus === "inactive") {
+        setToast({
+          type: "success",
+          title: "Policy Deactivated successfully",
+          subtitle: `The ${policyTitle} policy has been deactivated .`,
+        });
+      } else {
+        setToast({
+          type: "success",
+          title: "Policy Activated successfully",
+          subtitle: `The ${policyTitle} policy has been activated .`,
+        });
+      }
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update status.");
+      setToast({
+        type: "error",
+        title: "Action failed",
+        subtitle: err instanceof Error ? err.message : "Could not update policy status.",
+      });
     } finally {
       setBusy(false);
     }
@@ -224,20 +166,31 @@ export default function HandbookPoliciesPage() {
 
   const remove = async (row: HandbookPolicy) => {
     setBusy(true);
+    const policyTitle = row.title;
     try {
       await api(`/api/platform/handbook-policies/${row.id}`, { method: "DELETE" });
-      setNotice("Policy deleted.");
       setPendingDelete(null);
       if (detail?.id === row.id) setDetail(null);
+      if (versionPolicy?.id === row.id) setVersionPolicy(null);
+      setToast({
+        type: "success",
+        title: "Policy deleted successfully",
+        subtitle: `The ${policyTitle} policy has been permanently removed .`,
+      });
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete policy.");
+      setToast({
+        type: "error",
+        title: "Deletion failed",
+        subtitle: err instanceof Error ? err.message : "Could not delete policy.",
+      });
     } finally {
       setBusy(false);
     }
   };
 
   const openDetail = async (row: HandbookPolicy) => {
+    setVersionPolicy(null);
     try {
       const body = await api<{ success: true; data: HandbookPolicy }>(
         `/api/platform/handbook-policies/${row.id}`,
@@ -249,38 +202,6 @@ export default function HandbookPoliciesPage() {
   };
 
   const closeDetail = () => setDetail(null);
-
-  const toggleDetail = (row: HandbookPolicy) => {
-    if (detail?.id === row.id) {
-      closeDetail();
-      return;
-    }
-    void openDetail(row);
-  };
-
-  useEffect(() => {
-    if (!detail || showCreate || showVersion || documentPreview) return;
-
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest("[role='dialog']")) return;
-      if (target.closest(".handbook-detail-card")) return;
-      if (target.closest(".handbook-policies-table")) return;
-      closeDetail();
-    };
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeDetail();
-    };
-
-    document.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [detail, showCreate, showVersion, documentPreview]);
 
   const closeDocumentPreview = () => {
     setDocumentPreview((current) => {
@@ -373,123 +294,267 @@ export default function HandbookPoliciesPage() {
   };
 
   return (
-    <div className="admin-panel handbook-policies-page">
-      <AdminPageHeader
-        title="Policies"
-        actions={
-          !loading && rows.length > 0 ? (
-            <Button type="button" className="admin-btn-primary" onClick={() => setShowCreate(true)}>
-              Add policy
-            </Button>
-          ) : undefined
-        }
-      />
+    <div className="policies-page">
+      {/* Toast Notification Banner (matching Organization Structure: Node 2429:10862 / 2429:9739 / 2429:15871) */}
+      {toast ? (
+        <div
+          className={`figma-toast-banner ${toast.type === "error" ? "is-error" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="figma-toast-icon-wrap" aria-hidden="true">
+            {toast.type === "success" ? (
+              <IconCheck width={16} height={16} />
+            ) : (
+              <IconX width={16} height={16} />
+            )}
+          </div>
+          <div className="figma-toast-copy">
+            <div
+              className="figma-toast-title"
+              style={{
+                fontFamily: "'Inter', sans-serif",
+                fontWeight: 600,
+                fontSize: "14px",
+                lineHeight: "100%",
+                letterSpacing: "0%",
+              }}
+            >
+              {toast.title}
+            </div>
+            {toast.subtitle ? (
+              <div
+                className="figma-toast-subtext"
+                style={{
+                  fontFamily: "'Inter', sans-serif",
+                  fontWeight: 500,
+                  fontSize: "14px",
+                  lineHeight: "24px",
+                  letterSpacing: "0.5%",
+                }}
+              >
+                {toast.subtitle}
+              </div>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="figma-toast-close"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+          >
+            <IconX width={16} height={16} />
+          </button>
+        </div>
+      ) : null}
 
-      <div className="admin-page-body">
+      {/* Page Header (Figma 2429:14082) */}
+      <div className="policies-page-header">
+        <div className="policies-header-copy">
+          <h1>Policies</h1>
+          <p>Publish policies to entities and track employee acknowledgements.</p>
+        </div>
+        <button
+          type="button"
+          className="policies-add-btn"
+          onClick={() => {
+            setDetail(null);
+            setVersionPolicy(null);
+            setShowCreate(true);
+          }}
+        >
+          Add Policy
+        </button>
+      </div>
+
+      <div className="policies-page-body">
         {loading ? <p className="admin-loading admin-loading-center">Loading policies…</p> : null}
 
         {!loading && rows.length === 0 ? (
-          <section className="admin-card departments-panel" aria-label="Policies">
+          <section className="policies-empty-card" aria-label="Policies">
             <div className="departments-empty">
-              <IconPolicies width={28} height={28} aria-hidden />
+              <IconPolicies width={32} height={32} aria-hidden />
               <h3>No policies yet</h3>
               <p>Add a policy once. It can be published to every entity.</p>
-              <Button
+              <button
                 type="button"
-                className="admin-btn-primary"
-                onClick={() => setShowCreate(true)}
+                className="policies-add-btn"
+                onClick={() => {
+                  setDetail(null);
+                  setVersionPolicy(null);
+                  setShowCreate(true);
+                }}
               >
-                Add first policy
-              </Button>
+                Add Policy
+              </button>
             </div>
           </section>
         ) : null}
 
         {!loading && rows.length > 0 ? (
-          <div className="handbook-policies-stack">
-            <div className="handbook-table-card">
-              <table className="calendar-table handbook-policies-table">
+          <div className="policies-table-container">
+            {/* Filter and Search Bar Card */}
+            <div className="policies-filter-bar">
+              <div className="policies-search-wrap">
+                <IconSearch width={16} height={16} className="policies-search-icon" aria-hidden />
+                <input
+                  type="text"
+                  placeholder="Search by title or type..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="policies-search-input"
+                />
+              </div>
+
+              <div className="policies-filter-controls">
+                <div className="policies-filter-group policies-category-group">
+                  <label className="policies-filter-label" htmlFor="policies-category-select">
+                    Categories
+                  </label>
+                  <PolicyFilterDropdown
+                    id="policies-category-select"
+                    label="Categories"
+                    value={selectedCategory}
+                    options={categoryOptions}
+                    onChange={setSelectedCategory}
+                  />
+                </div>
+
+                <div className="policies-filter-group policies-status-group">
+                  <label className="policies-filter-label" htmlFor="policies-status-select">
+                    Status
+                  </label>
+                  <PolicyFilterDropdown
+                    id="policies-status-select"
+                    label="Status"
+                    value={selectedStatus}
+                    options={statusOptions}
+                    onChange={setSelectedStatus}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 6-Column Data Table */}
+            <div className="policies-table-scroll">
+              <table className="policies-table">
                 <thead>
                   <tr>
-                    <th>Title</th>
-                    <th>Category</th>
-                    <th>Current version</th>
-                    <th>Content</th>
-                    <th>Status</th>
-                    <th>Entities</th>
-                    <th className="is-actions">Actions</th>
+                    <th className="policies-th-title">Policy</th>
+                    <th className="policies-th-category">Category</th>
+                    <th className="policies-th-version">Version</th>
+                    <th className="policies-th-ack">Acknowledged</th>
+                    <th className="policies-th-status">Status</th>
+                    <th className="policies-th-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => {
-                    const selected = detail?.id === row.id;
-                    const contentBits = [
-                      row.currentVersion?.hasFile ? "File" : null,
-                      row.currentVersion?.hasLink ? "Link" : null,
-                      row.currentVersion?.body ? "Text" : null,
-                    ].filter(Boolean);
+                  {filteredRows.map((row) => {
+                    const versionLabel = row.currentVersion?.versionLabel
+                      ? `V${row.currentVersion.versionLabel}`
+                      : "V1.0";
+                    const isMandatory =
+                      row.acknowledgement?.required ??
+                      row.currentVersion?.requiresAcknowledgement ??
+                      false;
+                    const ackPercent = row.acknowledgement?.percentage ?? 0;
+                    const isActive = row.status === "active";
+
                     return (
                       <tr
                         key={row.id}
-                        className={selected ? "is-selected" : undefined}
-                        onClick={() => toggleDetail(row)}
+                        className={detail?.id === row.id ? "is-active-row" : undefined}
+                        onClick={() => void openDetail(row)}
                       >
-                        <td>
+                        <td className="policies-td-title">
                           <button
                             type="button"
-                            className="handbook-title-btn"
-                            aria-expanded={selected}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggleDetail(row);
+                            className="policies-title-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void openDetail(row);
                             }}
                           >
                             {row.title}
                           </button>
                         </td>
-                        <td>{row.category.trim() || "—"}</td>
-                        <td>
-                          {row.currentVersion
-                            ? `v${row.currentVersion.versionLabel} · ${row.currentVersion.status}`
-                            : "—"}
+                        <td className="policies-td-category">{row.category || "—"}</td>
+                        <td className="policies-td-version">{versionLabel}</td>
+                        <td className="policies-td-ack">
+                          <div className="policies-ack-cell">
+                            <span className="policies-ack-percent">
+                              {isMandatory ? `${ackPercent}%` : "Optional"}
+                            </span>
+                            <div className="policies-table-progress-track">
+                              <div
+                                className="policies-table-progress-fill"
+                                style={{ width: `${Math.min(100, Math.max(0, ackPercent))}%` }}
+                              />
+                            </div>
+                          </div>
                         </td>
-                        <td>{contentBits.length ? contentBits.join(" · ") : "—"}</td>
-                        <td>
+                        <td className="policies-td-status">
                           <span
-                            className={`status-pill${row.status === "active" ? " is-active" : " is-inactive"}`}
+                            className={`policies-status-pill ${isActive ? "is-active" : "is-inactive"}`}
                           >
-                            {row.status === "active" ? "Active" : "Inactive"}
+                            <span className="policies-status-dot" />
+                            <span>{isActive ? "Active" : "Inactive"}</span>
                           </span>
                         </td>
-                        <td>{row.attachedEntityCount}</td>
-                        <td className="is-actions" onClick={(event) => event.stopPropagation()}>
-                          <div
-                            className="org-action-group"
-                            role="group"
-                            aria-label={`${row.title} actions`}
-                          >
+                        <td className="policies-td-actions" onClick={(e) => e.stopPropagation()}>
+                          <div className="policies-actions-wrap">
                             <button
                               type="button"
-                              aria-expanded={selected}
-                              onClick={() => toggleDetail(row)}
+                              className={`policies-kebab-btn ${activeMenuPolicyId === row.id ? "is-active" : ""}`}
+                              aria-label={`${row.title} actions`}
+                              aria-expanded={activeMenuPolicyId === row.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const btn = e.currentTarget;
+                                if (activeMenuPolicyId === row.id) {
+                                  setActiveMenuPolicyId(null);
+                                  setActiveMenuAnchor(null);
+                                } else {
+                                  setActiveMenuPolicyId(row.id);
+                                  setActiveMenuAnchor(btn);
+                                }
+                              }}
                             >
-                              {selected ? "Close" : "View"}
+                              <IconDotsVertical width={18} height={18} aria-hidden />
                             </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => setPendingStatus(row)}
-                            >
-                              {row.status === "active" ? "Deactivate" : "Activate"}
-                            </button>
-                            <button
-                              type="button"
-                              className="is-danger"
-                              disabled={busy}
-                              onClick={() => setPendingDelete(row)}
-                            >
-                              Delete
-                            </button>
+
+                            {activeMenuPolicyId === row.id ? (
+                              <PolicyActionsMenu
+                                anchorEl={activeMenuAnchor}
+                                policyTitle={row.title}
+                                policyStatus={row.status}
+                                onView={() => {
+                                  setActiveMenuPolicyId(null);
+                                  setActiveMenuAnchor(null);
+                                  void openDetail(row);
+                                }}
+                                onPublishNewVersion={() => {
+                                  setActiveMenuPolicyId(null);
+                                  setActiveMenuAnchor(null);
+                                  setDetail(null);
+                                  setVersionPolicy(row);
+                                }}
+                                onToggleStatus={() => {
+                                  setActiveMenuPolicyId(null);
+                                  setActiveMenuAnchor(null);
+                                  setPendingStatus(row);
+                                }}
+                                onDelete={() => {
+                                  setActiveMenuPolicyId(null);
+                                  setActiveMenuAnchor(null);
+                                  setPendingDelete(row);
+                                }}
+                                onClose={() => {
+                                  setActiveMenuPolicyId(null);
+                                  setActiveMenuAnchor(null);
+                                }}
+                              />
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -497,412 +562,99 @@ export default function HandbookPoliciesPage() {
                   })}
                 </tbody>
               </table>
+
+              {filteredRows.length === 0 && (
+                <div className="policies-no-results">
+                  <p>No policies match your search or filter.</p>
+                </div>
+              )}
             </div>
-
-            {detail ? (
-              <aside className="handbook-detail-card" aria-label={`${detail.title} preview`}>
-                <div className="handbook-detail-head">
-                  <div>
-                    <h3>{detail.title}</h3>
-                    <p className="hint">
-                      {detail.category.trim() || "—"}
-                      {detail.currentVersion
-                        ? ` · v${detail.currentVersion.versionLabel} · ${detail.currentVersion.status}`
-                        : ""}
-                      {` · ${detail.attachedEntityCount} entit${detail.attachedEntityCount === 1 ? "y" : "ies"}`}
-                    </p>
-                  </div>
-                  <div className="handbook-detail-head-actions">
-                    <Button
-                      type="button"
-                      className="admin-btn-primary"
-                      onClick={() => {
-                        setVersionForm(emptyVersionForm());
-                        setShowVersion(true);
-                      }}
-                    >
-                      Publish new version
-                    </Button>
-                    <Button type="button" variant="ghost" onClick={closeDetail}>
-                      Close
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="handbook-detail-grid">
-                  <section className="handbook-detail-section">
-                    <h4>Current content</h4>
-                    {detail.currentVersion?.fileName || detail.currentVersion?.hasFile ? (
-                      <div className="handbook-file-row">
-                        <span>{detail.currentVersion.fileName || "Uploaded file"}</span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() =>
-                            detail.currentVersion &&
-                            void openVersionDocument(detail, detail.currentVersion)
-                          }
-                        >
-                          Preview / download
-                        </Button>
-                      </div>
-                    ) : null}
-                    {detail.currentVersion?.externalUrl ? (
-                      <p className="handbook-link-row">
-                        <a
-                          href={detail.currentVersion.externalUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Open linked document
-                        </a>
-                      </p>
-                    ) : null}
-                    {detail.currentVersion?.body ? (
-                      <pre className="handbook-body">{detail.currentVersion.body}</pre>
-                    ) : !detail.currentVersion?.hasFile && !detail.currentVersion?.externalUrl ? (
-                      <p className="hint">No description, file, or link on the current version.</p>
-                    ) : null}
-                  </section>
-
-                  {detail.versions?.length ? (
-                    <section className="handbook-detail-section">
-                      <h4>Version history</h4>
-                      <ul className="handbook-version-list">
-                        {detail.versions.map((version) => (
-                          <li key={version.id}>
-                            <div className="handbook-version-copy">
-                              <strong>v{version.versionLabel}</strong>
-                              <span>
-                                {version.status}
-                                {version.effectiveOn ? ` · ${version.effectiveOn}` : ""}
-                                {version.hasFile ? " · File" : ""}
-                                {version.hasLink ? " · Link" : ""}
-                              </span>
-                            </div>
-                            {version.hasFile || version.hasLink || version.body ? (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => void openVersionDocument(detail, version)}
-                              >
-                                Preview / download
-                              </Button>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ) : null}
-                </div>
-              </aside>
-            ) : null}
           </div>
         ) : null}
       </div>
 
-      {showCreate ? (
-        <AdminModal
-          title="Add organization policy"
-          subtitle="Publishes to every active entity. Entities can customize later for local rules only."
-          size="lg"
-          onClose={() => {
-            if (!busy) {
-              setError("");
-              setShowCreate(false);
-            }
+      {/* View Drawer (Figma 2429:14656) */}
+      {detail ? (
+        <PolicyViewDrawer
+          policy={detail}
+          onClose={closeDetail}
+          onPublishNewVersion={() => {
+            const current = detail;
+            setDetail(null);
+            setVersionPolicy(current);
           }}
-          footer={
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setError("");
-                  setShowCreate(false);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form="handbook-create-form"
-                className="admin-btn-primary"
-                disabled={busy}
-              >
-                {busy ? "Publishing…" : "Publish"}
-              </Button>
-            </>
-          }
-        >
-          <form
-            id="handbook-create-form"
-            className="handbook-modal-form"
-            onSubmit={(event) => void onCreate(event)}
-          >
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Basics</h3>
-              <div className="admin-field-grid">
-                <label className="admin-field is-required">
-                  <span>Title</span>
-                  <input
-                    value={form.title}
-                    onChange={(event) => setForm({ ...form, title: event.target.value })}
-                    required
-                    maxLength={191}
-                    placeholder="Policy title"
-                    autoFocus
-                  />
-                </label>
-                <label className="admin-field">
-                  <span>Category</span>
-                  <input
-                    value={form.category}
-                    onChange={(event) => setForm({ ...form, category: event.target.value })}
-                    maxLength={120}
-                    placeholder="Optional"
-                  />
-                </label>
-              </div>
-              <label className="admin-field">
-                <span>Effective date</span>
-                <input
-                  type="date"
-                  value={form.effectiveOn}
-                  onChange={(event) => setForm({ ...form, effectiveOn: event.target.value })}
-                />
-              </label>
-            </div>
-
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Content</h3>
-              <p className="hint">
-                Upload a file, paste a link, add a description, or combine them.
-              </p>
-              <div className="admin-field">
-                <span>Upload file</span>
-                <input
-                  className="policy-file-input"
-                  type="file"
-                  accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  onChange={(event) => setForm({ ...form, file: event.target.files?.[0] ?? null })}
-                />
-                <small>Minimum 1 KB. Maximum 10 MB.</small>
-                {form.file ? <small>{form.file.name}</small> : null}
-              </div>
-              <label className="admin-field">
-                <span>Description</span>
-                <textarea
-                  value={form.body}
-                  onChange={(event) => setForm({ ...form, body: event.target.value })}
-                  rows={7}
-                  placeholder="Paste the policy text employees should read…"
-                />
-              </label>
-              <label className="admin-field">
-                <span>External link</span>
-                <input
-                  type="url"
-                  value={form.externalUrl}
-                  onChange={(event) => setForm({ ...form, externalUrl: event.target.value })}
-                  placeholder="https://docs.google.com/…"
-                  maxLength={2000}
-                />
-                <small>Optional. Can be used with or instead of a description.</small>
-              </label>
-            </div>
-
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Publishing</h3>
-              <div className="handbook-modal-toggles">
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={form.requiresAcknowledgement}
-                    onChange={(event) =>
-                      setForm({ ...form, requiresAcknowledgement: event.target.checked })
-                    }
-                  />
-                  <span>
-                    <strong>Requires acknowledgement</strong>
-                    <em>Employees must acknowledge this policy.</em>
-                  </span>
-                </label>
-              </div>
-            </div>
-          </form>
-        </AdminModal>
+          onPreviewDocument={openVersionDocument}
+        />
       ) : null}
 
-      {showVersion && detail ? (
-        <AdminModal
-          title="Publish new version"
-          subtitle={`${detail.title} · updates entities still on Organization default; overrides stay local.`}
-          size="lg"
-          onClose={() => {
-            if (!busy) {
-              setError("");
-              setShowVersion(false);
-            }
-          }}
-          footer={
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setError("");
-                  setShowVersion(false);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                form="handbook-version-form"
-                className="admin-btn-primary"
-                disabled={busy}
-              >
-                {busy ? "Publishing…" : "Publish"}
-              </Button>
-            </>
-          }
-        >
-          <form
-            id="handbook-version-form"
-            className="handbook-modal-form"
-            onSubmit={(event) => void onAddVersion(event)}
-          >
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Version</h3>
-              <div className="admin-field-grid">
-                <label className="admin-field">
-                  <span>Version label</span>
-                  <input
-                    value={versionForm.versionLabel}
-                    onChange={(event) =>
-                      setVersionForm({ ...versionForm, versionLabel: event.target.value })
-                    }
-                    placeholder="2.0"
-                    maxLength={40}
-                  />
-                </label>
-                <label className="admin-field">
-                  <span>Effective date</span>
-                  <input
-                    type="date"
-                    value={versionForm.effectiveOn}
-                    onChange={(event) =>
-                      setVersionForm({ ...versionForm, effectiveOn: event.target.value })
-                    }
-                  />
-                </label>
-              </div>
-            </div>
+      {/* Create Policy Modal */}
+      <PolicyAddModal
+        isOpen={showCreate}
+        onClose={() => setShowCreate(false)}
+        categories={categories}
+        onSuccess={(msg) => {
+          setToast({
+            type: "success",
+            title: "Policy created successfully",
+            subtitle: msg,
+          });
+        }}
+        onError={(err) => {
+          setToast({
+            type: "error",
+            title: "Action failed",
+            subtitle: err,
+          });
+        }}
+        onReload={load}
+      />
 
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Content</h3>
-              <p className="hint">
-                Upload a file, paste a link, add a description, or combine them.
-              </p>
-              <div className="admin-field">
-                <span>Upload file</span>
-                <input
-                  className="policy-file-input"
-                  type="file"
-                  accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  onChange={(event) =>
-                    setVersionForm({
-                      ...versionForm,
-                      file: event.target.files?.[0] ?? null,
-                    })
-                  }
-                />
-                <small>Minimum 1 KB. Maximum 10 MB.</small>
-                {versionForm.file ? <small>{versionForm.file.name}</small> : null}
-              </div>
-              <label className="admin-field">
-                <span>Description</span>
-                <textarea
-                  value={versionForm.body}
-                  onChange={(event) => setVersionForm({ ...versionForm, body: event.target.value })}
-                  rows={7}
-                  placeholder="Updated policy text…"
-                />
-              </label>
-              <label className="admin-field">
-                <span>External link</span>
-                <input
-                  type="url"
-                  value={versionForm.externalUrl}
-                  onChange={(event) =>
-                    setVersionForm({ ...versionForm, externalUrl: event.target.value })
-                  }
-                  placeholder="https://…"
-                  maxLength={2000}
-                />
-              </label>
-            </div>
+      {/* Publish New Version Modal (Figma 2429:14736) */}
+      <PolicyVersionModal
+        isOpen={Boolean(versionPolicy)}
+        policy={versionPolicy}
+        onClose={() => setVersionPolicy(null)}
+        categories={categories}
+        onSuccess={(msg) => {
+          setToast({
+            type: "success",
+            title: "Policy version published successfully",
+            subtitle: msg,
+          });
+        }}
+        onError={(err) => {
+          setToast({
+            type: "error",
+            title: "Action failed",
+            subtitle: err,
+          });
+        }}
+        onReload={load}
+      />
 
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Publishing</h3>
-              <div className="handbook-modal-toggles">
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={versionForm.requiresAcknowledgement}
-                    onChange={(event) =>
-                      setVersionForm({
-                        ...versionForm,
-                        requiresAcknowledgement: event.target.checked,
-                      })
-                    }
-                  />
-                  <span>
-                    <strong>Requires acknowledgement</strong>
-                    <em>Employees must acknowledge this policy.</em>
-                  </span>
-                </label>
-              </div>
-            </div>
-          </form>
-        </AdminModal>
-      ) : null}
-
+      {/* Confirm Deactivate/Activate Modal */}
       {pendingStatus ? (
-        <ConfirmModal
-          title={
-            pendingStatus.status === "active"
-              ? `Deactivate ${pendingStatus.title}?`
-              : `Activate ${pendingStatus.title}?`
-          }
-          description={
-            pendingStatus.status === "active"
-              ? "Employees will no longer see this policy as active."
-              : "This policy will be active for entities again."
-          }
-          confirmLabel={pendingStatus.status === "active" ? "Deactivate" : "Activate"}
-          danger={pendingStatus.status === "active"}
+        <PolicyDeactivateModal
+          isOpen={Boolean(pendingStatus)}
+          policy={pendingStatus}
           busy={busy}
           onClose={() => !busy && setPendingStatus(null)}
           onConfirm={() => void toggleStatus(pendingStatus)}
         />
       ) : null}
 
-      {pendingDelete ? (
-        <ConfirmModal
-          title={`Delete ${pendingDelete.title}?`}
-          description="This cannot be undone."
-          confirmLabel="Delete policy"
-          danger
-          busy={busy}
-          onClose={() => !busy && setPendingDelete(null)}
-          onConfirm={() => void remove(pendingDelete)}
-        />
-      ) : null}
+      {/* Confirm Delete Modal */}
+      <PolicyDeleteModal
+        isOpen={Boolean(pendingDelete)}
+        policy={pendingDelete}
+        busy={busy}
+        onClose={() => !busy && setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void remove(pendingDelete);
+        }}
+      />
 
+      {/* Document Preview Modal */}
       {documentPreview ? (
         <PolicyDocumentModal
           document={documentPreview}
