@@ -2,6 +2,7 @@ import type {
   HandbookPolicyTemplate,
   HandbookPolicyTemplateVersion,
 } from "../../../generated/prisma/client.js";
+import type { TemplateAcknowledgementSummary } from "../../organization/org-handbook-policies.js";
 
 type VersionRow = Pick<
   HandbookPolicyTemplateVersion,
@@ -50,9 +51,13 @@ export const serializeHandbookVersion = (row: VersionRow) => ({
   createdAt: iso(row.createdAt),
 });
 
-export const serializeHandbookTemplate = (row: TemplateRow) => {
+export const serializeHandbookTemplate = (
+  row: TemplateRow,
+  acknowledgement?: TemplateAcknowledgementSummary,
+) => {
   const versions = row.versions ?? [];
   const current = versions.find((version) => version.id === row.currentVersionId) ?? null;
+  const attachedEntityCount = row._count?.organizationAttachments ?? 0;
   return {
     id: row.id,
     title: row.title,
@@ -63,6 +68,14 @@ export const serializeHandbookTemplate = (row: TemplateRow) => {
     updatedAt: iso(row.updatedAt),
     currentVersion: current ? serializeHandbookVersion(current) : null,
     versions: versions.map(serializeHandbookVersion),
-    attachedEntityCount: row._count?.organizationAttachments ?? 0,
+    attachedEntityCount,
+    acknowledgement: acknowledgement ?? {
+      required: current?.requiresAcknowledgement ?? false,
+      totalEmployees: 0,
+      acknowledgedEmployees: 0,
+      pendingEmployees: 0,
+      percentage: 0,
+      assignedEntityCount: attachedEntityCount,
+    },
   };
 };

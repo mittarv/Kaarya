@@ -27,6 +27,7 @@ import {
 import { notifyPolicyPublished } from "../../notifications/in-app.js";
 import {
   activateOrgDefaultCopies,
+  aggregateHandbookTemplateAcknowledgements,
   deactivateOrgDefaultCopies,
   detachTemplateFromAllEntities,
   propagatePublishedTemplateToAllEntities,
@@ -164,9 +165,11 @@ router.get(
       orderBy: [{ category: "asc" }, { title: "asc" }],
     });
 
+    const ackMap = await aggregateHandbookTemplateAcknowledgements(rows.map((r) => r.id));
+
     res.json({
       success: true,
-      data: rows.map(serializeHandbookTemplate),
+      data: rows.map((row) => serializeHandbookTemplate(row, ackMap.get(row.id))),
     });
   }),
 );
@@ -263,7 +266,8 @@ router.get(
       notFound(res);
       return;
     }
-    res.json({ success: true, data: serializeHandbookTemplate(row) });
+    const ackMap = await aggregateHandbookTemplateAcknowledgements([row.id]);
+    res.json({ success: true, data: serializeHandbookTemplate(row, ackMap.get(row.id)) });
   }),
 );
 
@@ -384,9 +388,26 @@ router.post(
           },
         });
         if (published) {
+          const templateUpdate: {
+            currentVersionId: string;
+            title?: string;
+            titleKey?: string;
+            category?: string;
+          } = { currentVersionId: created.id };
+          if (parsed.data.title && parsed.data.title.trim() !== existing.title) {
+            templateUpdate.title = parsed.data.title.trim();
+            templateUpdate.titleKey = titleKeyFor(parsed.data.title);
+          }
+          if (
+            parsed.data.category !== undefined &&
+            parsed.data.category.trim() !== existing.category
+          ) {
+            templateUpdate.category = parsed.data.category.trim();
+          }
+
           await tx.handbookPolicyTemplate.update({
             where: { id },
-            data: { currentVersionId: created.id },
+            data: templateUpdate,
           });
         }
         return created;
@@ -395,8 +416,8 @@ router.post(
       if (isUniqueConflict(error)) {
         res.status(409).json({
           success: false,
-          message: "That version label is already used.",
-          code: "version_label_exists",
+          message: HANDBOOK_POLICY_MESSAGES.titleExists,
+          code: "title_exists",
         });
         return;
       }
@@ -405,10 +426,13 @@ router.post(
 
     let updatedEntities = 0;
     if (published) {
+      if (parsed.data.title || parsed.data.category) {
+        await syncOrgDefaultMetadataFromTemplate(id);
+      }
       await propagatePublishedTemplateToAllEntities(id);
       const pushed = await pushPublishedVersionToOrgDefaults(id, version.id);
       updatedEntities = pushed.updated;
-      await notifyPolicyPublished({ policyTitle: existing.title });
+      await notifyPolicyPublished({ policyTitle: parsed.data.title?.trim() || existing.title });
     }
 
     res.status(201).json({

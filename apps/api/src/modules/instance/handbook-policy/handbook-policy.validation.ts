@@ -36,7 +36,11 @@ export const updateHandbookSchema = z.object({
   status: z.enum(["active", "inactive"]).optional(),
 });
 
-export const versionHandbookSchema = z.object(versionFields);
+export const versionHandbookSchema = z.object({
+  title: z.string().trim().min(2).max(191).optional(),
+  category: optionalCategory,
+  ...versionFields,
+});
 
 export type CreateHandbookInput = z.infer<typeof createHandbookSchema>;
 export type UpdateHandbookInput = z.infer<typeof updateHandbookSchema>;
