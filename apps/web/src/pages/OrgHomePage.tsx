@@ -656,6 +656,7 @@ export default function OrgHomePage() {
           isEmployed={workspace.isEmployed !== false}
           initialTab="team"
           opsOnly
+          modules={workspace.modules}
           onOpenLeave={
             can(permissions, "leave.view") ||
             can(permissions, "leave.create") ||
