@@ -28,11 +28,12 @@ export const ensureDefaultCompany = async (
   }
 
   const name = input.name.trim() || "Company";
+  const safeLogoUrl = input.logoUrl && !input.logoUrl.startsWith("data:") ? input.logoUrl : null;
   const company = await db.company.create({
     data: {
       organizationId: input.organizationId,
       name,
-      logoUrl: input.logoUrl || null,
+      logoUrl: safeLogoUrl,
       createdByUserId: input.createdByUserId || null,
       updatedByUserId: input.createdByUserId || null,
     },
@@ -109,7 +110,8 @@ export const syncPrimaryCompanyFromOrgProfile = async (db: Db, input: OrgProfile
     companyUpdate.name = input.legalName.trim();
   }
   if (input.logoUrl !== undefined) {
-    companyUpdate.logoUrl = input.logoUrl;
+    companyUpdate.logoUrl =
+      input.logoUrl && !input.logoUrl.startsWith("data:") ? input.logoUrl : null;
   }
   if (input.userId) {
     companyUpdate.updatedByUserId = input.userId;
