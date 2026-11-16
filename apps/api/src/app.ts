@@ -48,6 +48,7 @@ import mePayslipRouter from "./modules/payroll/me-payslip.routes.js";
 import meForm16Router from "./modules/payroll/me-form16.routes.js";
 import meRewardsRouter from "./modules/rewards/me-rewards.routes.js";
 import rewardsRouter from "./modules/rewards/rewards.routes.js";
+import admsRouter from "./modules/attendance/biometric/adms.routes.js";
 import { employeeRequestsRouter } from "./modules/employees/employee-requests.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
 import costCenterRouter from "./modules/centers/cost-center.routes.js";
@@ -83,6 +84,9 @@ export function createApp(): Express {
       credentials: true,
     }),
   );
+  // ADMS Biometric machine push protocol uses plain text bodies (exempt from JSON parsing)
+  app.use("/iclock", express.text({ type: "*/*", limit: "5mb" }), admsRouter);
+
   app.use(express.json({ limit: "3mb" }));
   app.use(cookieParser());
   app.use(pinoHttp({ logger }));

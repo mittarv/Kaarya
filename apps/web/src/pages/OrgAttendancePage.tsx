@@ -36,8 +36,10 @@ import FormModal from "../ui/FormModal";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 import UploadAttendanceModal from "../ui/UploadAttendanceModal";
+import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
+import { biometricModuleEnabled, type ModuleLike } from "../lib/module-access";
 
-type Tab = "team" | "regularizations";
+type Tab = "team" | "regularizations" | "biometric";
 
 type Pagination = {
   page: number;
@@ -86,6 +88,7 @@ export default function OrgAttendancePage({
   initialTab,
   onOpenLeave,
   hideSectionTabs = false,
+  modules,
 }: {
   permissions: string[];
   isEmployed?: boolean;
@@ -94,6 +97,7 @@ export default function OrgAttendancePage({
   /** @deprecated Personal attendance lives under My Space; kept for call-site compat. */
   opsOnly?: boolean;
   hideSectionTabs?: boolean;
+  modules?: ReadonlyArray<ModuleLike>;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
@@ -104,8 +108,11 @@ export default function OrgAttendancePage({
   const canExport = permissions.includes("attendance.export");
   const canUpload =
     permissions.includes("attendance.upload") || permissions.includes("attendance.correct");
+  const canBiometric =
+    permissions.includes("attendance.biometric_manage") || permissions.includes("attendance.view");
+  const showBiometric = canBiometric && (modules ? biometricModuleEnabled(modules) : true);
 
-  const defaultTab: Tab = initialTab && initialTab !== "regularizations" ? initialTab : "team";
+  const defaultTab: Tab = initialTab || "team";
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -355,8 +362,9 @@ export default function OrgAttendancePage({
   const visibleTabs = useMemo(() => {
     const tabs: Array<{ id: Tab; label: string }> = [];
     if (canView) tabs.push({ id: "team", label: "Team attendance" });
+    if (showBiometric) tabs.push({ id: "biometric", label: "Biometric (eSSL)" });
     return tabs;
-  }, [canView]);
+  }, [canView, showBiometric]);
 
   if (loading) {
     return <LoadingMark label="Loading attendance" />;
@@ -743,6 +751,10 @@ export default function OrgAttendancePage({
         </section>
       ) : null}
 
+      {tab === "biometric" && showBiometric ? (
+        <BiometricAttendancePanel permissions={permissions} />
+      ) : null}
+
       <FormModal
         open={decision !== null}
         title={decision?.action === "reject" ? "Reject correction" : "Approve correction"}
@@ -954,6 +966,7 @@ export default function OrgAttendancePage({
                   <th>Check In</th>
                   <th>Check Out</th>
                   <th>Duration</th>
+                  <th>Source</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -975,6 +988,14 @@ export default function OrgAttendancePage({
                         <td>{seg.checkOut ? formatClock(seg.checkOut) : "—"}</td>
                         <td>{durText}</td>
                         <td>
+                          <span
+                            className={`la-tag ${seg.source === "biometric" ? "is-accent" : ""}`}
+                            style={{ textTransform: "capitalize", fontSize: "0.75rem" }}
+                          >
+                            {seg.source || "web"}
+                          </span>
+                        </td>
+                        <td>
                           <span className={`la-status ${isOpen ? "is-pending" : "is-approved"}`}>
                             {isOpen ? "Active now" : "Completed"}
                           </span>
@@ -988,6 +1009,14 @@ export default function OrgAttendancePage({
                     <td className="is-strong">{formatClock(selectedRecord?.checkIn ?? null)}</td>
                     <td>{formatClock(selectedRecord?.checkOut ?? null)}</td>
                     <td>{selectedRecord ? formatHours(selectedRecord) : "—"}</td>
+                    <td>
+                      <span
+                        className="la-tag"
+                        style={{ textTransform: "capitalize", fontSize: "0.75rem" }}
+                      >
+                        {selectedRecord?.statusSource || "web"}
+                      </span>
+                    </td>
                     <td>
                       <span
                         className={`la-status ${!selectedRecord?.checkOut ? "is-pending" : "is-approved"}`}
