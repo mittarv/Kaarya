@@ -48,3 +48,6 @@ export const knowledgeModuleEnabled = (modules: ReadonlyArray<ModuleLike> | unde
 
 export const employeesModuleEnabled = (modules: ReadonlyArray<ModuleLike> | undefined) =>
   isModuleEnabled(modules, "employees");
+
+export const biometricModuleEnabled = (modules: ReadonlyArray<ModuleLike> | undefined) =>
+  isModuleEnabled(modules, "biometric_essl");

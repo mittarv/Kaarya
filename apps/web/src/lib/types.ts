@@ -643,6 +643,7 @@ export type AttendanceSegment = {
   id: string;
   checkIn: string;
   checkOut: string | null;
+  source?: string;
 };
 
 export type AttendanceRecord = {

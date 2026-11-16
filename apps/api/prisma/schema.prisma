@@ -368,6 +368,10 @@ model Organization {
   employeeRequestTypes               EmployeeRequestType[]
   employeeRequests                   EmployeeRequest[]
   requestIndexes                     RequestIndex[]
+  biometricDevices                   BiometricDevice[]
+  biometricUserMappings              BiometricUserMapping[]
+  biometricPunches                   BiometricPunch[]
+  biometricSettings                  BiometricSettings?
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -430,6 +434,7 @@ model Membership {
   /// False for org admins who operate the entity but are not yet on the employee roster.
   isEmployed            Boolean   @default(true)
   shiftTypeId           String?
+  biometricId           String?   @db.VarChar(64)
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
@@ -494,6 +499,8 @@ model Membership {
   employeeRequests              EmployeeRequest[]                   @relation("EmployeeRequestRequester")
   assignedEmployeeRequests      EmployeeRequest[]                   @relation("EmployeeRequestAssignee")
   requestIndexes                RequestIndex[]
+  biometricUserMappings         BiometricUserMapping[]
+  biometricPunches              BiometricPunch[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -1547,6 +1554,7 @@ model AttendanceSegment {
   attendanceRecordId String
   checkIn            DateTime
   checkOut           DateTime?
+  source             String    @default("web") @db.VarChar(32)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -3026,4 +3034,92 @@ model RequestIndex {
   @@index([organizationId, membershipId, commonStatus], map: "hrms_ce_req_idx_org_member_status_idx")
   @@index([organizationId, commonStatus], map: "hrms_ce_req_idx_org_status_idx")
   @@map("hrms_ce_request_indexes")
+}
+
+/// Biometric devices registered for an entity (e.g. eSSL / ZKTeco push devices).
+model BiometricDevice {
+  id              String    @id @default(uuid(7)) @db.Char(36)
+  organizationId  String
+  serialNumber    String    @unique @db.VarChar(64)
+  name            String    @db.VarChar(191)
+  location        String?   @db.VarChar(191)
+  timezone        String    @default("Asia/Kolkata") @db.VarChar(64)
+  status          String    @default("offline") @db.VarChar(32) // online | offline | disabled
+  lastSeenAt      DateTime?
+  lastPunchAt     DateTime?
+  ipAddress       String?   @db.VarChar(64)
+  firmwareVersion String?   @db.VarChar(128)
+  pushVersion     String?   @db.VarChar(64)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  punches      BiometricPunch[]
+  userMappings BiometricUserMapping[]
+
+  @@index([organizationId], map: "hrms_ce_biometric_devices_org_idx")
+  @@map("hrms_ce_biometric_devices")
+}
+
+/// Mapping from a biometric device user ID (e.g. "183TBP", "101") to an employee membership.
+model BiometricUserMapping {
+  id             String   @id @default(uuid(7)) @db.Char(36)
+  organizationId String
+  deviceId       String?  @db.Char(36)
+  deviceUserId   String   @db.VarChar(64)
+  membershipId   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       BiometricDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  membership   Membership       @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, deviceUserId], map: "hrms_ce_biometric_user_map_org_user_idx")
+  @@index([organizationId, membershipId], map: "hrms_ce_biometric_user_map_org_member_idx")
+  @@map("hrms_ce_biometric_user_mappings")
+}
+
+/// Raw biometric machine punch records received via ADMS push.
+model BiometricPunch {
+  id              String    @id @default(uuid(7)) @db.Char(36)
+  organizationId  String
+  deviceId        String    @db.Char(36)
+  deviceUserId    String    @db.VarChar(64)
+  punchedAt       DateTime
+  deviceLocalTime String    @db.VarChar(32)
+  inOutMode       Int       @default(0) // 0=in, 1=out, 2=break out, 3=break in, 4=ot in, 5=ot out
+  verifyMode      Int       @default(1) // 1=fingerprint, 2=pin, 3=card, etc.
+  workCode        String?   @db.VarChar(32)
+  status          String    @default("pending") @db.VarChar(32) // pending | processed | unmatched | ignored | locked
+  failureReason   String?   @db.VarChar(255)
+  processedAt     DateTime?
+  membershipId    String?
+  rawLine         String?   @db.VarChar(255)
+  dedupeKey       String    @unique @db.VarChar(128)
+  createdAt       DateTime  @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  membership   Membership?     @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status], map: "hrms_ce_biometric_punches_org_status_idx")
+  @@index([organizationId, membershipId, punchedAt], map: "hrms_ce_biometric_punches_org_mem_punch_idx")
+  @@map("hrms_ce_biometric_punches")
+}
+
+/// Entity-level settings for biometric attendance handling.
+model BiometricSettings {
+  id                        String   @id @default(uuid(7)) @db.Char(36)
+  organizationId            String   @unique
+  pairingMode               String   @default("device") @db.VarChar(32) // device | toggle
+  duplicateWindowMinutes    Int      @default(2)
+  offlineThresholdMinutes   Int      @default(5)
+  autoMatchOnEmployeeNumber Boolean  @default(true)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("hrms_ce_biometric_settings")
 }
