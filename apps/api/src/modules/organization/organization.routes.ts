@@ -46,6 +46,7 @@ import {
 } from "./org-handbook-policies.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveOrgLogoFromDataUrl } from "../../lib/uploads.js";
+import { logger } from "../../lib/logger.js";
 
 const organizationRouter = Router();
 
@@ -326,15 +327,23 @@ organizationRouter.post(
           },
         });
 
+        let resolvedLogoUrl =
+          parsed.data.logoUrl && !parsed.data.logoUrl.startsWith("data:")
+            ? parsed.data.logoUrl
+            : null;
+
         if (parsed.data.logoUrl && parsed.data.logoUrl.startsWith("data:")) {
           try {
-            const savedLogo = await saveOrgLogoFromDataUrl(organization.id, parsed.data.logoUrl);
+            resolvedLogoUrl = await saveOrgLogoFromDataUrl(organization.id, parsed.data.logoUrl);
             await tx.organization.update({
               where: { id: organization.id },
-              data: { logoUrl: savedLogo },
+              data: { logoUrl: resolvedLogoUrl },
             });
-          } catch {
-            /* ignore logo parsing failure on create */
+          } catch (error) {
+            logger.warn(
+              { orgId: organization.id, err: error },
+              "Could not save org logo from data URL during onboarding",
+            );
           }
         }
 
@@ -343,7 +352,7 @@ organizationRouter.post(
           organizationId: organization.id,
           name,
           createdByUserId: req.user!.id,
-          logoUrl: parsed.data.logoUrl || undefined,
+          logoUrl: resolvedLogoUrl || undefined,
         });
         await provisionInstanceDepartmentsForOrganization(tx, organization.id, req.user!.id);
         await provisionInstanceStructureForOrganization(tx, organization.id, req.user!.id);
@@ -695,7 +704,7 @@ organizationRouter.patch(
           }
         }
 
-        return tx.organization.update({
+        const updatedOrg = await tx.organization.update({
           where: { id: existing.id },
           data: {
             ...(nextName !== undefined
@@ -711,6 +720,22 @@ organizationRouter.patch(
           },
           include: { ...orgAttachmentInclude, modules: true },
         });
+
+        if (parsed.data.logoUrl !== undefined) {
+          const primaryCompany = await tx.company.findFirst({
+            where: { organizationId: existing.id },
+            orderBy: { createdAt: "asc" },
+            select: { id: true },
+          });
+          if (primaryCompany) {
+            await tx.company.update({
+              where: { id: primaryCompany.id },
+              data: { logoUrl: resolvedLogoUrl },
+            });
+          }
+        }
+
+        return updatedOrg;
       });
 
       const instanceGoogleConfigured = await isInstanceGoogleConfigured();
