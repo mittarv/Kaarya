@@ -1,6 +1,12 @@
 import { prisma } from "../../../lib/prisma.js";
 import { logger } from "../../../lib/logger.js";
-import { todayInTimeZone } from "../../../lib/date-only.js";
+import { HttpError } from "../../../lib/http.js";
+import {
+  endOfDayInTimeZone,
+  startOfDayInTimeZone,
+  todayInTimeZone,
+} from "../../../lib/date-only.js";
+import { assertPayrollUnlockedForDates } from "../../../lib/payroll-lock.js";
 import { recomputeAttendanceRange } from "../attendance-day-engine.js";
 import { parentClocksFromSegments, type SegmentClock } from "../attendance-segments.js";
 import { isCleanNumeric, type ParsedAdmsPunch } from "./adms.protocol.js";
@@ -468,6 +474,22 @@ export async function processPendingPunches(organizationId: string, options?: { 
         });
 
         // 2. Check payroll locks
+        try {
+          await assertPayrollUnlockedForDates(tx, organizationId, workDate, workDate, {
+            feature: "attendance",
+          });
+        } catch (err) {
+          if (err instanceof HttpError && err.status === 409) {
+            await tx.biometricPunch.updateMany({
+              where: { id: { in: punchIds } },
+              data: { status: "locked", failureReason: "Payroll period is locked" },
+            });
+            lockedCount += punchIds.length;
+            return;
+          }
+          throw err;
+        }
+
         if (existingRecord?.locked) {
           await tx.biometricPunch.updateMany({
             where: { id: { in: punchIds } },
@@ -531,8 +553,8 @@ export async function processPendingPunches(organizationId: string, options?: { 
             membershipId,
             status: { in: ["pending", "processed"] },
             punchedAt: {
-              gte: new Date(`${workDate}T00:00:00.000Z`),
-              lte: new Date(`${workDate}T23:59:59.999Z`),
+              gte: startOfDayInTimeZone(workDate, group.timeZone),
+              lte: endOfDayInTimeZone(workDate, group.timeZone),
             },
           },
           orderBy: { punchedAt: "asc" },
@@ -670,6 +692,14 @@ export async function mapUnmatchedUser(
   deviceUserId: string,
   membershipId: string,
 ) {
+  const membership = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId },
+    select: { id: true },
+  });
+  if (!membership) {
+    throw new HttpError(404, "Employee not found in this organization.");
+  }
+
   // 1. Create or update mapping
   await prisma.biometricUserMapping.upsert({
     where: {

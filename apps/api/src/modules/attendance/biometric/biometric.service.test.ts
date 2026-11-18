@@ -25,6 +25,7 @@ vi.mock("../../../lib/prisma.js", () => ({
       upsert: vi.fn(),
     },
     membership: {
+      findFirst: vi.fn(),
       findMany: vi.fn(),
     },
     attendanceRecord: {
@@ -74,15 +75,22 @@ vi.mock("../../../lib/prisma.js", () => ({
   },
 }));
 
+vi.mock("../../../lib/payroll-lock.js", () => ({
+  assertPayrollUnlockedForDates: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock("../attendance-day-engine.js", () => ({
   recomputeAttendanceRange: vi.fn().mockResolvedValue(undefined),
-  todayInTimeZone: vi.fn().mockReturnValue("2026-11-02"),
 }));
 
 import { prisma } from "../../../lib/prisma.js";
+import { assertPayrollUnlockedForDates } from "../../../lib/payroll-lock.js";
+import { HttpError } from "../../../lib/http.js";
+import { startOfDayInTimeZone, endOfDayInTimeZone } from "../../../lib/date-only.js";
 import {
   autoMatchUnmappedUsers,
   getDeviceBySerialNumber,
+  mapUnmatchedUser,
   pairDailyEventsIntoSegments,
   processPendingPunches,
   recordDeviceHeartbeat,
@@ -441,6 +449,164 @@ describe("biometric.service", () => {
 
       const res = await processPendingPunches("org-1");
       expect(res.ignored).toBe(1);
+    });
+
+    it("marks punches locked and does not create attendance when payroll period is locked (409)", async () => {
+      (prisma.biometricSettings.findUnique as any).mockResolvedValue(null);
+      (prisma.biometricPunch.findMany as any).mockResolvedValue([
+        {
+          id: "punch-locked",
+          deviceUserId: "101",
+          punchedAt: new Date("2026-11-02T09:00:00Z"),
+          inOutMode: 0,
+          membershipId: "mem-101",
+          device: { timezone: "Asia/Kolkata" },
+        },
+      ]);
+      (prisma.biometricUserMapping.findMany as any).mockResolvedValue([
+        { deviceUserId: "101", membershipId: "mem-101" },
+      ]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        { id: "mem-101", employeeNumber: "101", biometricId: null },
+      ]);
+
+      (assertPayrollUnlockedForDates as any).mockRejectedValueOnce(
+        new HttpError(409, "Payroll period is locked"),
+      );
+
+      let recordCreated = false;
+      (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
+        const tx = {
+          attendanceRecord: {
+            findUnique: vi.fn().mockResolvedValue(null),
+            create: vi.fn().mockImplementation(() => {
+              recordCreated = true;
+              return { id: "rec-should-not-exist" };
+            }),
+          },
+          biometricPunch: {
+            updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          },
+        };
+        return cb(tx);
+      });
+
+      const res = await processPendingPunches("org-1");
+      expect(res.locked).toBe(1);
+      expect(recordCreated).toBe(false);
+    });
+
+    it("queries day punches using timezone bounds for punches before 05:30 IST and after 18:30 IST", async () => {
+      (prisma.biometricSettings.findUnique as any).mockResolvedValue(null);
+      // Punch at 02:00 IST (20:30 UTC previous calendar date) and 23:30 IST (18:00 UTC)
+      const punchEarly = {
+        id: "punch-early",
+        deviceUserId: "101",
+        punchedAt: new Date("2026-11-01T20:30:00.000Z"),
+        inOutMode: 0,
+        membershipId: "mem-101",
+        device: { timezone: "Asia/Kolkata" },
+      };
+      const punchLate = {
+        id: "punch-late",
+        deviceUserId: "101",
+        punchedAt: new Date("2026-11-02T18:00:00.000Z"),
+        inOutMode: 1,
+        membershipId: "mem-101",
+        device: { timezone: "Asia/Kolkata" },
+      };
+
+      (prisma.biometricPunch.findMany as any).mockResolvedValue([punchEarly, punchLate]);
+      (prisma.biometricUserMapping.findMany as any).mockResolvedValue([
+        { deviceUserId: "101", membershipId: "mem-101" },
+      ]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        { id: "mem-101", employeeNumber: "101", biometricId: null },
+      ]);
+
+      let capturedWhere: any = null;
+      (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
+        const tx = {
+          attendanceRecord: {
+            findUnique: vi.fn().mockResolvedValue(null),
+            create: vi.fn().mockResolvedValue({ id: "rec-1", segments: [] }),
+            update: vi.fn().mockResolvedValue({ id: "rec-1" }),
+          },
+          biometricPunch: {
+            findMany: vi.fn().mockImplementation((args: any) => {
+              capturedWhere = args.where;
+              return [punchEarly, punchLate];
+            }),
+            updateMany: vi.fn().mockResolvedValue({ count: 2 }),
+          },
+          attendanceSegment: {
+            findMany: vi.fn().mockResolvedValue([]),
+            deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+            createMany: vi.fn().mockResolvedValue({ count: 1 }),
+          },
+          leaveRequest: {
+            findFirst: vi.fn().mockResolvedValue(null),
+          },
+        };
+        return cb(tx);
+      });
+
+      const res = await processPendingPunches("org-1");
+      expect(res.processed).toBe(2);
+      expect(capturedWhere).toBeDefined();
+      expect(capturedWhere.punchedAt.gte).toEqual(
+        startOfDayInTimeZone("2026-11-02", "Asia/Kolkata"),
+      );
+      expect(capturedWhere.punchedAt.lte).toEqual(endOfDayInTimeZone("2026-11-02", "Asia/Kolkata"));
+    });
+  });
+
+  describe("mapUnmatchedUser cross-tenant isolation", () => {
+    it("rejects membership IDs belonging to another organization", async () => {
+      (prisma.membership.findFirst as any).mockResolvedValue(null);
+
+      await expect(mapUnmatchedUser("org-1", "183TBP", "mem-from-other-org")).rejects.toThrow(
+        "Employee not found in this organization.",
+      );
+
+      expect(prisma.biometricUserMapping.upsert).not.toHaveBeenCalled();
+    });
+
+    it("attaches valid organization membership and reprocesses punches", async () => {
+      (prisma.membership.findFirst as any).mockResolvedValue({ id: "mem-1" });
+      (prisma.biometricSettings.findUnique as any).mockResolvedValue(null);
+      (prisma.biometricPunch.findMany as any).mockResolvedValue([]);
+      (prisma.biometricUserMapping.findMany as any).mockResolvedValue([]);
+      (prisma.membership.findMany as any).mockResolvedValue([]);
+
+      const result = await mapUnmatchedUser("org-1", "183TBP", "mem-1");
+      expect(prisma.biometricUserMapping.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            organizationId_deviceUserId: {
+              organizationId: "org-1",
+              deviceUserId: "183TBP",
+            },
+          },
+          create: expect.objectContaining({
+            organizationId: "org-1",
+            deviceUserId: "183TBP",
+            membershipId: "mem-1",
+          }),
+        }),
+      );
+      expect(prisma.biometricPunch.updateMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: "org-1",
+          deviceUserId: "183TBP",
+          status: "unmatched",
+        },
+        data: {
+          membershipId: "mem-1",
+          status: "pending",
+        },
+      });
+      expect(result).toHaveProperty("processed");
     });
   });
 });

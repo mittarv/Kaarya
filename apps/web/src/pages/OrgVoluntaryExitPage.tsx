@@ -158,8 +158,8 @@ export default function OrgVoluntaryExitPage() {
               method: "POST",
               body: form,
             });
-          } catch {
-            // Optional exit document upload failure should not block resignation submission
+          } catch (uploadErr) {
+            console.error("Failed to upload exit document:", uploadErr);
           }
         }
       }

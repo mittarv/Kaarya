@@ -13,6 +13,7 @@ import {
   mapUnmatchedUser,
   processPendingPunches,
 } from "./biometric.service.js";
+import { isValidIanaTimeZone } from "./adms.protocol.js";
 import {
   endOfDayInTimeZone,
   startOfDayInTimeZone,
@@ -194,7 +195,11 @@ const registerDeviceSchema = z.object({
   serialNumber: z.string().trim().min(2).max(64),
   name: z.string().trim().min(2).max(191),
   location: z.string().trim().max(191).optional().nullable(),
-  timezone: z.string().trim().default("Asia/Kolkata"),
+  timezone: z
+    .string()
+    .trim()
+    .refine(isValidIanaTimeZone, { message: "Invalid IANA time zone." })
+    .default("Asia/Kolkata"),
 });
 
 /**
@@ -249,7 +254,11 @@ biometricRouter.post(
 const updateDeviceSchema = z.object({
   name: z.string().trim().min(2).max(191).optional(),
   location: z.string().trim().max(191).optional().nullable(),
-  timezone: z.string().trim().optional(),
+  timezone: z
+    .string()
+    .trim()
+    .refine(isValidIanaTimeZone, { message: "Invalid IANA time zone." })
+    .optional(),
   status: z.enum(["online", "offline", "disabled"]).optional(),
 });
 
@@ -565,6 +574,24 @@ biometricRouter.post(
   runAsync(async (req, res) => {
     const organizationId = req.organizationId!;
     const parsed = bulkMapSchema.parse(req.body);
+
+    const requestedMemberIds = [...new Set(parsed.items.map((it) => it.membershipId))];
+    const validMembers = await prisma.membership.findMany({
+      where: {
+        id: { in: requestedMemberIds },
+        organizationId,
+      },
+      select: { id: true },
+    });
+    const validMemberIdSet = new Set(validMembers.map((m) => m.id));
+    const invalid = requestedMemberIds.filter((id) => !validMemberIdSet.has(id));
+    if (invalid.length > 0) {
+      res.status(404).json({
+        success: false,
+        message: "One or more employees not found in this organization.",
+      });
+      return;
+    }
 
     for (const item of parsed.items) {
       await prisma.biometricUserMapping.upsert({
