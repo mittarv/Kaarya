@@ -44,9 +44,10 @@ const admsRateLimiter = (req: Request, res: Response, next: NextFunction) => {
 admsRouter.use(admsRateLimiter);
 
 /**
- * Handshake endpoint: GET /iclock/cdata?SN=...&options=all
+ * Handshake: GET /iclock/cdata[|.aspx]?SN=...&options=all
+ * eSSL / ZKTeco firmware often appends .aspx to ADMS paths.
  */
-admsRouter.get("/cdata", async (req: Request, res: Response) => {
+const handleCdataGet = async (req: Request, res: Response) => {
   const sn = String(req.query.SN || req.query.sn || "").trim();
   if (!sn) {
     res.status(400).type("text/plain").send("ERROR: Missing SN\n");
@@ -63,6 +64,7 @@ admsRouter.get("/cdata", async (req: Request, res: Response) => {
   // Update device heartbeat and IP
   await recordDeviceHeartbeat(sn, getClientIp(req), {
     firmwareVersion: req.headers["user-agent"] || undefined,
+    pushVersion: typeof req.query.pushver === "string" ? req.query.pushver : undefined,
   });
 
   const responseText = buildAdmsHandshakeResponse(
@@ -72,13 +74,13 @@ admsRouter.get("/cdata", async (req: Request, res: Response) => {
     device.operlogStamp,
   );
   res.type("text/plain").send(responseText);
-});
+};
 
 /**
- * Punch upload endpoint: POST /iclock/cdata?SN=...&table=ATTLOG
+ * Punch upload: POST /iclock/cdata[|.aspx]?SN=...&table=ATTLOG
  * Guarantees all-or-nothing durable save before replying OK.
  */
-admsRouter.post("/cdata", async (req: Request, res: Response) => {
+const handleCdataPost = async (req: Request, res: Response) => {
   const sn = String(req.query.SN || req.query.sn || "").trim();
   const table = String(req.query.table || req.query.Table || "ATTLOG").toUpperCase();
   const incomingStamp = (req.query.Stamp || req.query.stamp || null) as string | null;
@@ -136,40 +138,56 @@ admsRouter.post("/cdata", async (req: Request, res: Response) => {
   }
 
   res.type("text/plain").send("OK\n");
-});
+};
 
 /**
- * Heartbeat & Command Poll: GET /iclock/getrequest?SN=...
+ * Heartbeat & Command Poll: GET /iclock/getrequest[|.aspx]?SN=...
  */
-admsRouter.get("/getrequest", async (req: Request, res: Response) => {
+const handleGetRequest = async (req: Request, res: Response) => {
   const sn = String(req.query.SN || req.query.sn || "").trim();
   if (sn) {
     await recordDeviceHeartbeat(sn, getClientIp(req));
   }
   // Currently no pending device commands; return OK
   res.type("text/plain").send("OK\n");
-});
+};
 
 /**
- * Device Command ACK: POST /iclock/devicecmd?SN=...
+ * Device Command ACK: POST /iclock/devicecmd[|.aspx]?SN=...
  */
-admsRouter.post("/devicecmd", async (req: Request, res: Response) => {
+const handleDeviceCmd = async (req: Request, res: Response) => {
   const sn = String(req.query.SN || req.query.sn || "").trim();
   if (sn) {
     await recordDeviceHeartbeat(sn, getClientIp(req));
   }
   res.type("text/plain").send("OK\n");
-});
+};
 
 /**
- * Machine registry check: GET /iclock/registry
+ * Machine registry check: GET /iclock/registry[|.aspx]
  */
-admsRouter.get("/registry", async (req: Request, res: Response) => {
+const handleRegistry = async (req: Request, res: Response) => {
   const sn = String(req.query.SN || req.query.sn || "").trim();
   if (sn) {
     await recordDeviceHeartbeat(sn, getClientIp(req));
   }
   res.type("text/plain").send("OK\n");
+};
+
+admsRouter.get(["/cdata", "/cdata.aspx"], (req, res) => {
+  void handleCdataGet(req, res);
+});
+admsRouter.post(["/cdata", "/cdata.aspx"], (req, res) => {
+  void handleCdataPost(req, res);
+});
+admsRouter.get(["/getrequest", "/getrequest.aspx"], (req, res) => {
+  void handleGetRequest(req, res);
+});
+admsRouter.post(["/devicecmd", "/devicecmd.aspx"], (req, res) => {
+  void handleDeviceCmd(req, res);
+});
+admsRouter.get(["/registry", "/registry.aspx"], (req, res) => {
+  void handleRegistry(req, res);
 });
 
 export default admsRouter;
