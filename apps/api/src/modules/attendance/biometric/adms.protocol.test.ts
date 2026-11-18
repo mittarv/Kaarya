@@ -3,11 +3,26 @@ import {
   buildAdmsHandshakeResponse,
   getTimeZoneOffsetMinutes,
   isCleanNumeric,
+  isValidIanaTimeZone,
   parseAdmsAttlogBody,
   parseDeviceTimeToUtc,
 } from "./adms.protocol.js";
 
 describe("adms.protocol", () => {
+  describe("isValidIanaTimeZone", () => {
+    it("validates standard IANA time zones", () => {
+      expect(isValidIanaTimeZone("Asia/Kolkata")).toBe(true);
+      expect(isValidIanaTimeZone("UTC")).toBe(true);
+      expect(isValidIanaTimeZone("America/New_York")).toBe(true);
+      expect(isValidIanaTimeZone("Europe/London")).toBe(true);
+    });
+
+    it("rejects garbage timezone strings", () => {
+      expect(isValidIanaTimeZone("Not/ATimezone")).toBe(false);
+      expect(isValidIanaTimeZone("")).toBe(false);
+      expect(isValidIanaTimeZone("Asia/Invalid_Place")).toBe(false);
+    });
+  });
   describe("isCleanNumeric", () => {
     it("returns true for clean numeric employee numbers", () => {
       expect(isCleanNumeric("101")).toBe(true);
@@ -40,9 +55,20 @@ describe("adms.protocol", () => {
 
     it("handles slash formatted dates (2026/11/02 14:58:19)", () => {
       const date = parseDeviceTimeToUtc("2026/11/02 14:58:19", "Asia/Kolkata");
-      expect(date.getUTCHours()).toBe(9);
-      expect(date.getUTCMinutes()).toBe(28);
-      expect(date.getUTCSeconds()).toBe(19);
+      expect(date).not.toBeNull();
+      expect(date!.getUTCHours()).toBe(9);
+      expect(date!.getUTCMinutes()).toBe(28);
+      expect(date!.getUTCSeconds()).toBe(19);
+    });
+
+    it("returns null for unparseable timestamp strings", () => {
+      expect(parseDeviceTimeToUtc("invalid-date", "Asia/Kolkata")).toBeNull();
+      expect(parseDeviceTimeToUtc("2026-99-99 99:99:99", "Asia/Kolkata")).toBeNull();
+      expect(parseDeviceTimeToUtc("", "Asia/Kolkata")).toBeNull();
+    });
+
+    it("returns null for invalid time zones", () => {
+      expect(parseDeviceTimeToUtc("2026-11-02 14:30:00", "Invalid/Timezone")).toBeNull();
     });
   });
 
@@ -119,6 +145,18 @@ describe("adms.protocol", () => {
     it("handles empty lines and whitespace gracefully", () => {
       const payload = "\n\r\n  \t  \n";
       expect(parseAdmsAttlogBody(payload)).toEqual([]);
+    });
+
+    it("drops lines with unparseable or invalid timestamps", () => {
+      const payload = [
+        "101\t2026-11-02 09:00:00\t0\t1\t0",
+        "102\tnot-a-valid-timestamp\t0\t1\t0",
+        "103\t2026-11-02 18:00:00\t1\t1\t0",
+      ].join("\n");
+      const parsed = parseAdmsAttlogBody(payload, "Asia/Kolkata");
+      expect(parsed).toHaveLength(2);
+      expect(parsed[0].deviceUserId).toBe("101");
+      expect(parsed[1].deviceUserId).toBe("103");
     });
   });
 
