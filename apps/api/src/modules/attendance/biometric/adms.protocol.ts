@@ -12,17 +12,26 @@ export type ParsedAdmsPunch = {
   rawLine: string;
 };
 
+export const isValidIanaTimeZone = (timeZone: string): boolean => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Converts a device local timestamp string (e.g. "2026-11-02 14:58:19")
  * and an IANA timezone (e.g. "Asia/Kolkata") into a UTC Date.
+ * Returns null if the timestamp is unparseable or the timezone is invalid.
  */
-export function parseDeviceTimeToUtc(localTimeStr: string, timeZone = "Asia/Kolkata"): Date {
+export function parseDeviceTimeToUtc(localTimeStr: string, timeZone = "Asia/Kolkata"): Date | null {
   // Normalize "2026-11-02 14:58:19" or "2026/11/02 14:58:19"
   const clean = localTimeStr.trim().replace(/\//g, "-");
   const match = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2}):(\d{1,2})$/.exec(clean);
   if (!match) {
-    const fallback = new Date(clean);
-    return isNaN(fallback.getTime()) ? new Date() : fallback;
+    return null;
   }
 
   const [_, year, month, day, hour, min, sec] = match;
@@ -31,8 +40,9 @@ export function parseDeviceTimeToUtc(localTimeStr: string, timeZone = "Asia/Kolk
   const isoNaive = `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${pad(min)}:${pad(sec)}Z`;
 
   try {
-    // Determine offset in minutes for target timezone at this date
     const targetDate = new Date(isoNaive);
+    if (isNaN(targetDate.getTime())) return null;
+
     const formatter = new Intl.DateTimeFormat("en-US", {
       timeZone,
       year: "numeric",
@@ -52,9 +62,7 @@ export function parseDeviceTimeToUtc(localTimeStr: string, timeZone = "Asia/Kolk
     const offsetMs = targetDate.getTime() - new Date(targetIso).getTime();
     return new Date(targetDate.getTime() + offsetMs);
   } catch {
-    // Default fallback +05:30 (330 mins) if invalid timezone
-    const date = new Date(isoNaive);
-    return new Date(date.getTime() - 330 * 60 * 1000);
+    return null;
   }
 }
 
@@ -118,6 +126,7 @@ export function parseAdmsAttlogBody(
       const workCode = tokens.length > 4 ? tokens[4].trim() : null;
 
       const punchedAt = parseDeviceTimeToUtc(deviceLocalTime, timeZone);
+      if (!punchedAt) continue;
 
       results.push({
         deviceUserId,
@@ -141,6 +150,7 @@ export function parseAdmsAttlogBody(
         const verifyMode = spaceMatch[4] !== undefined ? parseInt(spaceMatch[4], 10) : 1;
         const workCode = spaceMatch[5] ?? null;
         const punchedAt = parseDeviceTimeToUtc(deviceLocalTime, timeZone);
+        if (!punchedAt) continue;
 
         results.push({
           deviceUserId,

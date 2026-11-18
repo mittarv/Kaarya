@@ -61,6 +61,25 @@ const handleCdataGet = async (req: Request, res: Response) => {
     return;
   }
 
+  const isModuleEnabled = device.organization.modules.some((m) => m.enabled);
+  if (!isModuleEnabled) {
+    logger.warn(
+      { sn, orgId: device.organizationId },
+      "[ADMS] Handshake rejected: Biometric module disabled",
+    );
+    res
+      .status(403)
+      .type("text/plain")
+      .send(`ERROR: Biometric module is disabled for device ${sn}\n`);
+    return;
+  }
+
+  if (device.status === "disabled") {
+    logger.warn({ sn }, "[ADMS] Handshake rejected: Device disabled");
+    res.status(403).type("text/plain").send(`ERROR: Device ${sn} is disabled in Kaarya\n`);
+    return;
+  }
+
   // Update device heartbeat and IP
   await recordDeviceHeartbeat(sn, getClientIp(req), {
     firmwareVersion: req.headers["user-agent"] || undefined,
@@ -94,6 +113,25 @@ const handleCdataPost = async (req: Request, res: Response) => {
   if (!device) {
     logger.warn({ sn }, "[ADMS] Punch upload rejected: Unregistered device");
     res.status(404).type("text/plain").send(`ERROR: Device ${sn} not registered in Kaarya\n`);
+    return;
+  }
+
+  const isModuleEnabled = device.organization.modules.some((m) => m.enabled);
+  if (!isModuleEnabled) {
+    logger.warn(
+      { sn, orgId: device.organizationId },
+      "[ADMS] Punch upload rejected: Biometric module disabled",
+    );
+    res
+      .status(403)
+      .type("text/plain")
+      .send(`ERROR: Biometric module is disabled for device ${sn}\n`);
+    return;
+  }
+
+  if (device.status === "disabled") {
+    logger.warn({ sn }, "[ADMS] Punch upload rejected: Device disabled");
+    res.status(403).type("text/plain").send(`ERROR: Device ${sn} is disabled in Kaarya\n`);
     return;
   }
 
@@ -174,20 +212,15 @@ const handleRegistry = async (req: Request, res: Response) => {
   res.type("text/plain").send("OK\n");
 };
 
-admsRouter.get(["/cdata", "/cdata.aspx"], (req, res) => {
-  void handleCdataGet(req, res);
-});
-admsRouter.post(["/cdata", "/cdata.aspx"], (req, res) => {
-  void handleCdataPost(req, res);
-});
-admsRouter.get(["/getrequest", "/getrequest.aspx"], (req, res) => {
-  void handleGetRequest(req, res);
-});
-admsRouter.post(["/devicecmd", "/devicecmd.aspx"], (req, res) => {
-  void handleDeviceCmd(req, res);
-});
-admsRouter.get(["/registry", "/registry.aspx"], (req, res) => {
-  void handleRegistry(req, res);
-});
+const runAsync =
+  (handler: (req: Request, res: Response) => Promise<void>) =>
+  (req: Request, res: Response, next: NextFunction) =>
+    Promise.resolve(handler(req, res)).catch(next);
+
+admsRouter.get(["/cdata", "/cdata.aspx"], runAsync(handleCdataGet));
+admsRouter.post(["/cdata", "/cdata.aspx"], runAsync(handleCdataPost));
+admsRouter.get(["/getrequest", "/getrequest.aspx"], runAsync(handleGetRequest));
+admsRouter.post(["/devicecmd", "/devicecmd.aspx"], runAsync(handleDeviceCmd));
+admsRouter.get(["/registry", "/registry.aspx"], runAsync(handleRegistry));
 
 export default admsRouter;
