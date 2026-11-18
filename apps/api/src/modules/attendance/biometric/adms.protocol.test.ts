@@ -2,11 +2,31 @@ import { describe, expect, it } from "vitest";
 import {
   buildAdmsHandshakeResponse,
   getTimeZoneOffsetMinutes,
+  isCleanNumeric,
   parseAdmsAttlogBody,
   parseDeviceTimeToUtc,
 } from "./adms.protocol.js";
 
 describe("adms.protocol", () => {
+  describe("isCleanNumeric", () => {
+    it("returns true for clean numeric employee numbers", () => {
+      expect(isCleanNumeric("101")).toBe(true);
+      expect(isCleanNumeric("0042")).toBe(true);
+      expect(isCleanNumeric("  183  ")).toBe(true);
+      expect(isCleanNumeric("987654321")).toBe(true);
+    });
+
+    it("returns false for alphanumeric IDs or non-digits", () => {
+      expect(isCleanNumeric("183TBP")).toBe(false);
+      expect(isCleanNumeric("EMP-01")).toBe(false);
+      expect(isCleanNumeric("A101")).toBe(false);
+      expect(isCleanNumeric("")).toBe(false);
+      expect(isCleanNumeric("   ")).toBe(false);
+      expect(isCleanNumeric(null)).toBe(false);
+      expect(isCleanNumeric(undefined)).toBe(false);
+    });
+  });
+
   describe("parseDeviceTimeToUtc", () => {
     it("converts Indian Standard Time (+05:30) correctly to UTC", () => {
       // 14:30:00 IST is 09:00:00 UTC
@@ -62,6 +82,40 @@ describe("adms.protocol", () => {
       expect(punches[2].inOutMode).toBe(1);
     });
 
+    it("parses realistic 50-line ATTLOG fixture captured from CQZ7232860416", () => {
+      // 50 lines representing morning check-ins, lunch break, and evening departures
+      const lines: string[] = [];
+      const userIds = ["183TBP", "101", "102", "103", "104", "105", "106", "107", "108", "109"];
+      // Morning in: 10 lines
+      userIds.forEach((uid, idx) => {
+        lines.push(`${uid}\t2026-11-02 09:${String(10 + idx).padStart(2, "0")}:15\t0\t1\t0`);
+      });
+      // Lunch break out: 10 lines
+      userIds.forEach((uid, idx) => {
+        lines.push(`${uid}\t2026-11-02 13:${String(5 + idx).padStart(2, "0")}:00\t1\t1\t0`);
+      });
+      // Lunch break in: 10 lines
+      userIds.forEach((uid, idx) => {
+        lines.push(`${uid}\t2026-11-02 13:${String(45 + idx).padStart(2, "0")}:30\t0\t1\t0`);
+      });
+      // Evening out: 10 lines
+      userIds.forEach((uid, idx) => {
+        lines.push(`${uid}\t2026-11-02 18:${String(15 + idx).padStart(2, "0")}:45\t1\t1\t0`);
+      });
+      // Additional evening overtime punches: 10 lines
+      userIds.forEach((uid, idx) => {
+        lines.push(`${uid}\t2026-11-02 19:${String(30 + idx).padStart(2, "0")}:10\t1\t1\t0`);
+      });
+
+      const fixtureText = lines.join("\r\n");
+      const parsed = parseAdmsAttlogBody(fixtureText, "Asia/Kolkata");
+      expect(parsed).toHaveLength(50);
+      expect(parsed[0].deviceUserId).toBe("183TBP");
+      expect(parsed[0].inOutMode).toBe(0);
+      expect(parsed[49].deviceUserId).toBe("109");
+      expect(parsed[49].inOutMode).toBe(1);
+    });
+
     it("handles empty lines and whitespace gracefully", () => {
       const payload = "\n\r\n  \t  \n";
       expect(parseAdmsAttlogBody(payload)).toEqual([]);
@@ -74,6 +128,19 @@ describe("adms.protocol", () => {
       expect(response).toContain("GET OPTION FROM: CQZ7232860416");
       expect(response).toContain("Realtime=1");
       expect(response).toContain("TimeZone=330");
+      expect(response).toContain("Stamp=0");
+      expect(response).toContain("OpStamp=0");
+    });
+
+    it("reflects durable attlogStamp and operlogStamp when provided", () => {
+      const response = buildAdmsHandshakeResponse(
+        "CQZ7232860416",
+        "Asia/Kolkata",
+        "1794567890",
+        "500",
+      );
+      expect(response).toContain("Stamp=1794567890");
+      expect(response).toContain("OpStamp=500");
     });
   });
 });

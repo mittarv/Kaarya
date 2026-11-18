@@ -159,17 +159,30 @@ export function parseAdmsAttlogBody(
 }
 
 /**
+ * Checks whether an ID string consists strictly of numeric digits (no letters, spaces, or symbols).
+ */
+export function isCleanNumeric(str: string | null | undefined): boolean {
+  if (!str) return false;
+  return /^\d+$/.test(str.trim());
+}
+
+/**
  * Builds the plain text options response for GET /iclock/cdata?options=all
  */
 export function buildAdmsHandshakeResponse(
   serialNumber: string,
   timeZone = "Asia/Kolkata",
+  attlogStamp?: string | null,
+  operlogStamp?: string | null,
 ): string {
   const tzOffset = getTimeZoneOffsetMinutes(timeZone);
+  const stamp = attlogStamp && attlogStamp.trim() ? attlogStamp.trim() : "0";
+  const opStamp = operlogStamp && operlogStamp.trim() ? operlogStamp.trim() : "0";
+
   return [
     `GET OPTION FROM: ${serialNumber}`,
-    `Stamp=9999`,
-    `OpStamp=9999`,
+    `Stamp=${stamp}`,
+    `OpStamp=${opStamp}`,
     `PhotoStamp=0`,
     `TransInterval=1`,
     `TransTimes=00:00;14:05`,
