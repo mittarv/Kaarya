@@ -298,7 +298,13 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     return <LoadingMark label="Loading biometric attendance..." />;
   }
 
-  const onlineCount = devices.filter((d) => d.status === "online").length;
+  const isDeviceOnline = (d: Device) => {
+    if (d.status === "disabled") return false;
+    if (!d.lastSeenAt) return false;
+    return Date.now() - new Date(d.lastSeenAt).getTime() < 3 * 60 * 1000;
+  };
+
+  const onlineCount = devices.filter(isDeviceOnline).length;
 
   return (
     <div
@@ -340,8 +346,24 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               <strong style={{ color: "#e2e8f0" }}>
                 Menu → Comm. → Cloud Server Setting (or ADMS)
               </strong>
-              . Enter these exact values:
+              . Enter the host/domain and port below (do not include <code>http://</code> or{" "}
+              <code>https://</code>).
             </p>
+            <div
+              style={{
+                marginTop: "0.5rem",
+                padding: "0.4rem 0.6rem",
+                background: "rgba(245, 158, 11, 0.15)",
+                border: "1px solid rgba(245, 158, 11, 0.3)",
+                borderRadius: "6px",
+                fontSize: "0.75rem",
+                color: "#fde68a",
+              }}
+            >
+              ⚠️ <strong>Pre-Cutover Note:</strong> Record your current machine server settings
+              (e.g. <code>192.168.0.10:9090</code>) before pointing to Kaarya so you can revert
+              anytime.
+            </div>
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", alignItems: "center" }}>
@@ -637,7 +659,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                             gap: "0.35rem",
                             fontSize: "0.85rem",
                             fontWeight: 600,
-                            color: d.status === "online" ? "#16a34a" : "#dc2626",
+                            color: isDeviceOnline(d) ? "#16a34a" : "#dc2626",
                           }}
                         >
                           <span
@@ -645,10 +667,10 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                               width: "8px",
                               height: "8px",
                               borderRadius: "50%",
-                              backgroundColor: d.status === "online" ? "#22c55e" : "#ef4444",
+                              backgroundColor: isDeviceOnline(d) ? "#22c55e" : "#ef4444",
                             }}
                           />
-                          {d.status === "online" ? "Online" : "Offline"}
+                          {isDeviceOnline(d) ? "Online" : "Offline"}
                         </span>
                       </td>
                       <td>

@@ -15,6 +15,8 @@ CREATE TABLE `hrms_ce_biometric_devices` (
     `status` VARCHAR(32) NOT NULL DEFAULT 'offline',
     `lastSeenAt` DATETIME(3) NULL,
     `lastPunchAt` DATETIME(3) NULL,
+    `attlogStamp` VARCHAR(64) NULL DEFAULT '0',
+    `operlogStamp` VARCHAR(64) NULL DEFAULT '0',
     `ipAddress` VARCHAR(64) NULL,
     `firmwareVersion` VARCHAR(128) NULL,
     `pushVersion` VARCHAR(64) NULL,
