@@ -299,12 +299,33 @@ describe("biometric.service", () => {
       );
     });
 
-    it("does NOT auto-match alphanumeric device IDs (e.g. 183TBP) against employee numbers", async () => {
+    it("auto-matches alphanumeric device IDs when employee number matches exactly (e.g. 183TBP)", async () => {
       (prisma.biometricPunch.findMany as any).mockResolvedValue([{ deviceUserId: "183TBP" }]);
       (prisma.membership.findMany as any).mockResolvedValue([
         {
           id: "mem-183",
           employeeNumber: "183tbp",
+          biometricId: null,
+        },
+      ]);
+      (prisma.biometricUserMapping.upsert as any).mockResolvedValue({ id: "map-183" });
+      (prisma.biometricPunch.updateMany as any).mockResolvedValue({ count: 1 });
+
+      const count = await autoMatchUnmappedUsers("org-1");
+      expect(count).toBe(1);
+      expect(prisma.biometricUserMapping.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ deviceUserId: "183TBP", membershipId: "mem-183" }),
+        }),
+      );
+    });
+
+    it("does NOT auto-match partial employee numbers (e.g. 183 vs 183TBP)", async () => {
+      (prisma.biometricPunch.findMany as any).mockResolvedValue([{ deviceUserId: "183" }]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        {
+          id: "mem-183",
+          employeeNumber: "183TBP",
           biometricId: null,
         },
       ]);
