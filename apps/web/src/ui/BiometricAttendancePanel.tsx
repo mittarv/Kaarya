@@ -197,6 +197,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     autoMatchOnEmployeeNumber: true,
   });
   const [employeesList, setEmployeesList] = useState<EmployeeOption[]>([]);
+  const [employeesLoadError, setEmployeesLoadError] = useState<string | null>(null);
 
   // Setup Banner Visibility
   const [showAdmsSetup, setShowAdmsSetup] = useState(false);
@@ -364,41 +365,55 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     try {
       // Directory returns PeopleDirectory { members }, not a flat array.
       // Cap pages the same way leave/attendance pickers do so large orgs still fill the select.
+      // Load onboarded + offboarding so active employees with an open exit case stay assignable.
       const MAX_DIRECTORY_PAGES = 20;
-      const pageUrl = (page: number) =>
-        `/api/org/employees?roster=onboarded&employmentStatus=active&perPage=100&page=${page}&sortBy=name&sortOrder=asc`;
+      const pageUrl = (roster: "onboarded" | "offboarding", page: number) =>
+        `/api/org/employees?roster=${roster}&employmentStatus=active&perPage=100&page=${page}&sortBy=name&sortOrder=asc`;
 
-      const first = await api<{ success: true; data: PeopleDirectory }>(pageUrl(1));
-      const totalPages = Math.min(first.data.pagination?.totalPages ?? 1, MAX_DIRECTORY_PAGES);
-      const rest =
-        totalPages > 1
-          ? await Promise.all(
-              Array.from({ length: totalPages - 1 }, (_, index) =>
-                api<{ success: true; data: PeopleDirectory }>(pageUrl(index + 2)),
-              ),
-            )
-          : [];
+      const loadRoster = async (roster: "onboarded" | "offboarding") => {
+        const first = await api<{ success: true; data: PeopleDirectory }>(pageUrl(roster, 1));
+        const totalPages = Math.min(first.data.pagination?.totalPages ?? 1, MAX_DIRECTORY_PAGES);
+        const rest =
+          totalPages > 1
+            ? await Promise.all(
+                Array.from({ length: totalPages - 1 }, (_, index) =>
+                  api<{ success: true; data: PeopleDirectory }>(pageUrl(roster, index + 2)),
+                ),
+              )
+            : [];
+        return [first, ...rest].flatMap((body) => body.data.members);
+      };
 
-      const members = [first, ...rest].flatMap((body) => body.data.members);
+      const [onboarded, offboarding] = await Promise.all([
+        loadRoster("onboarded"),
+        loadRoster("offboarding"),
+      ]);
+
+      const byMembershipId = new Map<string, EmployeeOption>();
+      for (const m of [...onboarded, ...offboarding]) {
+        const membershipId = m.membershipId || m.id;
+        if (!membershipId || byMembershipId.has(membershipId)) continue;
+        const name =
+          [m.firstName, m.lastName].filter(Boolean).join(" ").trim() || m.email || "Employee";
+        byMembershipId.set(membershipId, {
+          id: membershipId,
+          name,
+          employeeNumber: m.employeeNumber,
+        });
+      }
+
       setEmployeesList(
-        members
-          .map((m) => {
-            const membershipId = m.membershipId || m.id;
-            const name =
-              [m.firstName, m.lastName].filter(Boolean).join(" ").trim() || m.email || "Employee";
-            return {
-              id: membershipId,
-              name,
-              employeeNumber: m.employeeNumber,
-            };
-          })
-          .filter((m) => Boolean(m.id))
-          .sort((a, b) => a.name.localeCompare(b.name)),
+        Array.from(byMembershipId.values()).sort((a, b) => a.name.localeCompare(b.name)),
       );
-    } catch {
-      // ignore — assign dropdowns stay empty until next refresh
+      setEmployeesLoadError(null);
+    } catch (err) {
+      setEmployeesList([]);
+      const message =
+        err instanceof Error ? err.message : "Could not load employees for assignment.";
+      setEmployeesLoadError(message);
+      showError(message);
     }
-  }, []);
+  }, [showError]);
 
   // Poll handler for active tab and summary
   const pollActiveData = useCallback(async () => {
@@ -1015,10 +1030,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 <strong style={{ color: "var(--text, #000f2d)" }}>
                   Menu → Comm. → Cloud Server Setting (or ADMS)
                 </strong>
-                . Enter the Server Address and Port below exactly — no{" "}
-                <code>http://</code> or <code>https://</code>. Set Domain Mode{" "}
-                {serverInfo.isDomain ? "ON" : "OFF"} and HTTPS{" "}
-                {serverInfo.httpsRequired ? "ON" : "OFF"}.
+                . Enter the Server Address and Port below exactly — no <code>http://</code> or{" "}
+                <code>https://</code>. Set Domain Mode {serverInfo.isDomain ? "ON" : "OFF"} and
+                HTTPS {serverInfo.httpsRequired ? "ON" : "OFF"}.
               </p>
               {serverInfo.notes ? (
                 <p
@@ -2110,13 +2124,11 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   }
                 />
                 <div>
-                  <strong style={{ fontSize: "0.85rem" }}>
-                    Auto-Match Exact Employee Numbers
-                  </strong>
+                  <strong style={{ fontSize: "0.85rem" }}>Auto-Match Exact Employee Numbers</strong>
                   <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--muted, #64748b)" }}>
                     When enabled, unmapped machine user IDs that exactly match an employee number
-                    (e.g. <code>101</code> or <code>183TBP</code>) are paired automatically.
-                    Partial matches are never used.
+                    (e.g. <code>101</code> or <code>183TBP</code>) are paired automatically. Partial
+                    matches are never used.
                   </p>
                 </div>
               </label>
@@ -2374,6 +2386,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </option>
               ))}
             </select>
+            {employeesLoadError ? (
+              <p
+                style={{
+                  margin: "0.35rem 0 0",
+                  fontSize: "0.75rem",
+                  color: "var(--danger, #b42318)",
+                }}
+              >
+                {employeesLoadError}
+              </p>
+            ) : null}
           </div>
         </div>
       </FormModal>
@@ -2430,6 +2453,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </option>
               ))}
             </select>
+            {employeesLoadError ? (
+              <p
+                style={{
+                  margin: "0.35rem 0 0",
+                  fontSize: "0.75rem",
+                  color: "var(--danger, #b42318)",
+                }}
+              >
+                {employeesLoadError}
+              </p>
+            ) : null}
           </div>
         </div>
       </FormModal>
@@ -2490,6 +2524,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </option>
               ))}
             </select>
+            {employeesLoadError ? (
+              <p
+                style={{
+                  margin: "0.35rem 0 0",
+                  fontSize: "0.75rem",
+                  color: "var(--danger, #b42318)",
+                }}
+              >
+                {employeesLoadError}
+              </p>
+            ) : null}
           </div>
         </div>
       </FormModal>
