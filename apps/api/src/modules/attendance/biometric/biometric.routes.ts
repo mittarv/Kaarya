@@ -36,20 +36,57 @@ const runAsync =
     void Promise.resolve(handler(req, res, next)).catch(next);
   };
 
+export type AdmsEndpointInfo = {
+  serverAddress: string;
+  serverPort: number;
+  protocol: "http" | "https";
+  httpsRequired: boolean;
+  notes: string;
+};
+
+const isIpv4 = (value: string) => /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value);
+
+const parseHostPort = (raw: string): { host: string; port: number | null } => {
+  const withoutScheme = raw.replace(/^https?:\/\//i, "").split("/")[0] || "";
+  if (!withoutScheme) return { host: "", port: null };
+
+  // host:port — take the last ":" so IPv4 + port works; bracketed IPv6 is unused here.
+  const colon = withoutScheme.lastIndexOf(":");
+  if (colon > 0 && colon < withoutScheme.length - 1) {
+    const maybeHost = withoutScheme.slice(0, colon);
+    const maybePort = withoutScheme.slice(colon + 1);
+    if (/^\d+$/.test(maybePort) && !maybeHost.includes("]")) {
+      return { host: maybeHost, port: parseInt(maybePort, 10) };
+    }
+  }
+  return { host: withoutScheme, port: null };
+};
+
+const resolveConfiguredHttps = (configured: string): boolean => {
+  const flag = (process.env.BIOMETRIC_ADMS_HTTPS || "").trim().toLowerCase();
+  if (flag === "1" || flag === "true" || flag === "on") return true;
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  return /^https:/i.test(configured);
+};
+
 /**
  * Resolve the hostname machines should dial for ADMS.
- * Prefer BIOMETRIC_ADMS_HOST; otherwise, for Cloudflare-fronted app hosts like
- * kaarya.mittarv.com, recommend the DNS-only ADMS subdomain over HTTP :80 so
- * older eSSL firmware (no TLS 1.3) can connect.
+ * Prefer BIOMETRIC_ADMS_HOST (set per environment, optional :port). Otherwise,
+ * for Cloudflare-fronted mittarv / kaarya app hosts, recommend the DNS-only
+ * ADMS subdomain over HTTP :80 so older eSSL firmware (no TLS 1.3) can connect.
  */
-const resolveAdmsEndpoint = (requestHost: string, requestProtocol: string) => {
+export const resolveAdmsEndpoint = (
+  requestHost: string,
+  requestProtocol: string,
+): AdmsEndpointInfo => {
   const configured = (process.env.BIOMETRIC_ADMS_HOST || "").trim();
   if (configured) {
-    const host = configured.replace(/^https?:\/\//i, "").split("/")[0].split(":")[0];
-    const useHttps = /^https:/i.test(configured) || process.env.BIOMETRIC_ADMS_HTTPS === "1";
+    const { host, port: configuredPort } = parseHostPort(configured);
+    const useHttps = resolveConfiguredHttps(configured);
+    const serverPort = configuredPort ?? (useHttps ? 443 : 80);
     return {
       serverAddress: host,
-      serverPort: useHttps ? 443 : 80,
+      serverPort,
       protocol: useHttps ? "https" : "http",
       httpsRequired: useHttps,
       notes:
@@ -57,34 +94,36 @@ const resolveAdmsEndpoint = (requestHost: string, requestProtocol: string) => {
     };
   }
 
-  const [domainOrIp, rawPort] = requestHost.split(":");
-  const looksLikeKaaryaApp =
-    /^kaarya\./i.test(domainOrIp) || /^karya-beta\./i.test(domainOrIp) || /^karya\./i.test(domainOrIp);
+  const { host: domainOrIp, port: requestPort } = parseHostPort(requestHost);
+  const looksLikeMittarvApp =
+    /(^|\.)mittarv\.com$/i.test(domainOrIp) ||
+    /^kaarya\./i.test(domainOrIp) ||
+    /^karya(-beta)?\./i.test(domainOrIp);
 
-  if (looksLikeKaaryaApp && domainOrIp.includes(".")) {
-    const parts = domainOrIp.split(".");
-    // kaarya.mittarv.com -> adms.kaarya.mittarv.com
-    const admsHost = ["adms", ...parts].join(".");
+  if (looksLikeMittarvApp && domainOrIp.includes(".") && !isIpv4(domainOrIp)) {
+    const admsHost = /^adms\./i.test(domainOrIp)
+      ? domainOrIp
+      : ["adms", ...domainOrIp.split(".")].join(".");
     return {
       serverAddress: admsHost,
       serverPort: 80,
       protocol: "http",
       httpsRequired: false,
       notes:
-        "Machines use a DNS-only ADMS hostname over HTTP (port 80, HTTPS OFF). The main website stays on HTTPS behind Cloudflare.",
+        "Machines use a DNS-only ADMS hostname over HTTP (port 80, HTTPS OFF). The main website stays on HTTPS behind Cloudflare. Set BIOMETRIC_ADMS_HOST if this guess is wrong for your environment.",
     };
   }
 
-  const protocol = requestProtocol || "http";
+  const protocol = (requestProtocol || "http").toLowerCase() === "https" ? "https" : "http";
   const defaultPort = protocol === "https" ? 443 : 80;
-  const port = rawPort ? parseInt(rawPort, 10) : defaultPort;
+  const port = requestPort ?? defaultPort;
   return {
     serverAddress: domainOrIp,
-    serverPort: port,
+    serverPort: Number.isFinite(port) ? port : defaultPort,
     protocol,
     httpsRequired: protocol === "https",
     notes:
-      "Enter this server address on the machine. Do not include http:// or https://. Turn HTTPS on only if the device supports the TLS version your server requires.",
+      "Enter this server address on the machine. Do not include http:// or https://. For Cloudflare-fronted installs, set BIOMETRIC_ADMS_HOST to a DNS-only ADMS hostname (often HTTP :80) so older machines can connect.",
   };
 };
 
