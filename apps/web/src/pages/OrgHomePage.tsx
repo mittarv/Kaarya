@@ -34,7 +34,7 @@ import {
   isLeadershipPicker,
   rewardsModuleEnabled,
 } from "../lib/rewards-access";
-import { isModuleEnabled } from "../lib/module-access";
+import { biometricModuleEnabled, isModuleEnabled, type ModuleLike } from "../lib/module-access";
 import { logout, patchStoredOrg, readUser, workspaceScheme } from "../lib/auth";
 import { applyColorScheme } from "../lib/colors";
 import { submitHandler } from "../lib/catalog";
@@ -52,6 +52,7 @@ import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
 import BulkOnboardModal from "../ui/BulkOnboardModal";
 import RecordLeaveModal from "../ui/RecordLeaveModal";
 import OrgBulkCenterAssignModal from "../ui/OrgBulkCenterAssignModal";
+import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
 import OrgCenterReportsPage from "./OrgCenterReportsPage";
 import OrgAccessPage from "./OrgAccessPage";
 import OrgAuditPage from "./OrgAuditPage";
@@ -532,6 +533,7 @@ export default function OrgHomePage() {
           isAdmin={workspace.role === "org_admin" || isHrAdmin}
           leaveEnabled={leaveOn}
           attendanceEnabled={attendanceOn}
+          modules={workspace.modules}
         />
       ) : null}
       {section === "my-leave" ? (
@@ -656,6 +658,7 @@ export default function OrgHomePage() {
           isEmployed={workspace.isEmployed !== false}
           initialTab="team"
           opsOnly
+          modules={workspace.modules}
           onOpenLeave={
             can(permissions, "leave.view") ||
             can(permissions, "leave.create") ||
@@ -792,6 +795,7 @@ function LeaveSection({
   isAdmin = false,
   leaveEnabled = true,
   attendanceEnabled = true,
+  modules,
 }: {
   permissions: string[];
   isEmployed?: boolean;
@@ -799,6 +803,7 @@ function LeaveSection({
   isAdmin?: boolean;
   leaveEnabled?: boolean;
   attendanceEnabled?: boolean;
+  modules?: ReadonlyArray<ModuleLike>;
 }) {
   const effectivePermissions = isAdmin
     ? [
@@ -815,6 +820,7 @@ function LeaveSection({
           "attendance.approve",
           "attendance.correct",
           "attendance.configure",
+          "attendance.biometric_manage",
           "policies.configure",
         ]),
       ]
@@ -828,6 +834,11 @@ function LeaveSection({
       effectivePermissions.includes("leave.edit") ||
       effectivePermissions.includes("leave.delete"));
   const canAttendance = attendanceEnabled && effectivePermissions.includes("attendance.view");
+  const canBiometric =
+    attendanceEnabled &&
+    (effectivePermissions.includes("attendance.biometric_manage") ||
+      effectivePermissions.includes("attendance.view")) &&
+    (modules ? biometricModuleEnabled(modules) : true);
   const canAdjust = leaveEnabled && effectivePermissions.includes("leave.adjust");
   const canConfigure =
     (leaveEnabled && effectivePermissions.includes("leave.edit")) ||
@@ -840,7 +851,7 @@ function LeaveSection({
   const [recordOpen, setRecordOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  type OpsTab = "leave-tracker" | "attendance-tracker" | "comp-off" | "configuration";
+  type OpsTab = "leave-tracker" | "attendance-tracker" | "biometric" | "comp-off" | "configuration";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     {
@@ -848,6 +859,7 @@ function LeaveSection({
       label: "Attendance Tracker",
       show: canAttendance,
     },
+    { id: "biometric", label: "Biometric (eSSL)", show: canBiometric },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
     { id: "configuration", label: "Configuration", show: canConfigure },
   ];
@@ -861,7 +873,9 @@ function LeaveSection({
     ? "leave-tracker"
     : canAttendance
       ? "attendance-tracker"
-      : "configuration";
+      : canBiometric
+        ? "biometric"
+        : "configuration";
   const tab: OpsTab =
     visible.find((item) => item.id === requestedTab)?.id ?? visible[0]?.id ?? defaultTab;
   const setTab = (next: OpsTab) =>
@@ -947,7 +961,11 @@ function LeaveSection({
           initialTab="team"
           opsOnly
           hideSectionTabs
+          modules={modules}
         />
+      ) : null}
+      {tab === "biometric" && canBiometric ? (
+        <BiometricAttendancePanel key={refreshKey} permissions={effectivePermissions} />
       ) : null}
       {tab === "comp-off" && canTeamLeave ? (
         <CompOffTeamPanel

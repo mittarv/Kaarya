@@ -846,6 +846,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     action: "edit",
     locked: false,
   },
+  {
+    id: "attendance.biometric_manage",
+    featureId: "team_attendance",
+    name: "Manage biometric devices & mappings",
+    action: "edit",
+    locked: false,
+  },
   { id: "payroll.view", featureId: "payroll_admin", name: "View", action: "view", locked: false },
   {
     id: "payroll.create",
