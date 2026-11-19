@@ -37,28 +37,80 @@ const runAsync =
   };
 
 /**
+ * Resolve the hostname machines should dial for ADMS.
+ * Prefer BIOMETRIC_ADMS_HOST; otherwise, for Cloudflare-fronted app hosts like
+ * kaarya.mittarv.com, recommend the DNS-only ADMS subdomain over HTTP :80 so
+ * older eSSL firmware (no TLS 1.3) can connect.
+ */
+const resolveAdmsEndpoint = (requestHost: string, requestProtocol: string) => {
+  const configured = (process.env.BIOMETRIC_ADMS_HOST || "").trim();
+  if (configured) {
+    const host = configured.replace(/^https?:\/\//i, "").split("/")[0].split(":")[0];
+    const useHttps = /^https:/i.test(configured) || process.env.BIOMETRIC_ADMS_HTTPS === "1";
+    return {
+      serverAddress: host,
+      serverPort: useHttps ? 443 : 80,
+      protocol: useHttps ? "https" : "http",
+      httpsRequired: useHttps,
+      notes:
+        "Use this hostname on the machine Cloud Server / ADMS screen. Leave HTTPS off unless your ADMS host terminates TLS the device can speak.",
+    };
+  }
+
+  const [domainOrIp, rawPort] = requestHost.split(":");
+  const looksLikeKaaryaApp =
+    /^kaarya\./i.test(domainOrIp) || /^karya-beta\./i.test(domainOrIp) || /^karya\./i.test(domainOrIp);
+
+  if (looksLikeKaaryaApp && domainOrIp.includes(".")) {
+    const parts = domainOrIp.split(".");
+    // kaarya.mittarv.com -> adms.kaarya.mittarv.com
+    const admsHost = ["adms", ...parts].join(".");
+    return {
+      serverAddress: admsHost,
+      serverPort: 80,
+      protocol: "http",
+      httpsRequired: false,
+      notes:
+        "Machines use a DNS-only ADMS hostname over HTTP (port 80, HTTPS OFF). The main website stays on HTTPS behind Cloudflare.",
+    };
+  }
+
+  const protocol = requestProtocol || "http";
+  const defaultPort = protocol === "https" ? 443 : 80;
+  const port = rawPort ? parseInt(rawPort, 10) : defaultPort;
+  return {
+    serverAddress: domainOrIp,
+    serverPort: port,
+    protocol,
+    httpsRequired: protocol === "https",
+    notes:
+      "Enter this server address on the machine. Do not include http:// or https://. Turn HTTPS on only if the device supports the TLS version your server requires.",
+  };
+};
+
+/**
  * GET /api/org/attendance/biometric/server-info
- * Returns current server host/domain and port for entering into the eSSL machine.
+ * Returns the ADMS endpoint values to enter into the eSSL / ZKTeco machine.
  */
 biometricRouter.get(
   "/server-info",
   requirePermission("attendance.view"),
   runAsync(async (req, res) => {
     const rawHost = req.get("x-forwarded-host") || req.get("host") || "localhost:4000";
-    const [domainOrIp, rawPort] = rawHost.split(":");
     const protocol = req.get("x-forwarded-proto") || req.protocol || "http";
-    const defaultPort = protocol === "https" ? 443 : 80;
-    const port = rawPort ? parseInt(rawPort, 10) : defaultPort;
+    const endpoint = resolveAdmsEndpoint(rawHost, protocol);
 
     res.json({
       success: true,
       data: {
-        serverAddress: domainOrIp,
-        serverPort: port,
-        protocol,
-        isDomain: !/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(domainOrIp),
-        fullUrl: `${protocol}://${rawHost}`,
+        serverAddress: endpoint.serverAddress,
+        serverPort: endpoint.serverPort,
+        protocol: endpoint.protocol,
+        httpsRequired: endpoint.httpsRequired,
+        isDomain: !/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(endpoint.serverAddress),
+        fullUrl: `${endpoint.protocol}://${endpoint.serverAddress}:${endpoint.serverPort}`,
         admsPath: "/iclock/cdata",
+        notes: endpoint.notes,
       },
     });
   }),
