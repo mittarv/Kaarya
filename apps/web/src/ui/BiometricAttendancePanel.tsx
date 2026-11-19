@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
+import type { PeopleDirectory } from "../lib/types";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "./Button";
@@ -60,9 +61,11 @@ type ServerInfo = {
   serverAddress: string;
   serverPort: number;
   protocol: string;
+  httpsRequired?: boolean;
   isDomain: boolean;
   fullUrl: string;
   admsPath: string;
+  notes?: string;
 };
 
 type Mapping = {
@@ -359,23 +362,41 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
   const loadEmployees = useCallback(async () => {
     try {
-      const res = await api<{
-        success: true;
-        data: Array<{
-          id: string;
-          user: { firstName: string; lastName: string };
-          employeeNumber: string | null;
-        }>;
-      }>("/api/org/employees?status=active");
+      // Directory returns PeopleDirectory { members }, not a flat array.
+      // Cap pages the same way leave/attendance pickers do so large orgs still fill the select.
+      const MAX_DIRECTORY_PAGES = 20;
+      const pageUrl = (page: number) =>
+        `/api/org/employees?roster=onboarded&employmentStatus=active&perPage=100&page=${page}&sortBy=name&sortOrder=asc`;
+
+      const first = await api<{ success: true; data: PeopleDirectory }>(pageUrl(1));
+      const totalPages = Math.min(first.data.pagination?.totalPages ?? 1, MAX_DIRECTORY_PAGES);
+      const rest =
+        totalPages > 1
+          ? await Promise.all(
+              Array.from({ length: totalPages - 1 }, (_, index) =>
+                api<{ success: true; data: PeopleDirectory }>(pageUrl(index + 2)),
+              ),
+            )
+          : [];
+
+      const members = [first, ...rest].flatMap((body) => body.data.members);
       setEmployeesList(
-        res.data.map((m) => ({
-          id: m.id,
-          name: `${m.user.firstName} ${m.user.lastName}`.trim(),
-          employeeNumber: m.employeeNumber,
-        })),
+        members
+          .map((m) => {
+            const membershipId = m.membershipId || m.id;
+            const name =
+              [m.firstName, m.lastName].filter(Boolean).join(" ").trim() || m.email || "Employee";
+            return {
+              id: membershipId,
+              name,
+              employeeNumber: m.employeeNumber,
+            };
+          })
+          .filter((m) => Boolean(m.id))
+          .sort((a, b) => a.name.localeCompare(b.name)),
       );
     } catch {
-      // ignore
+      // ignore — assign dropdowns stay empty until next refresh
     }
   }, []);
 
@@ -941,14 +962,14 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       {showAdmsSetup && serverInfo && (
         <div
           style={{
-            background: "linear-gradient(135deg, #1e293b 0%, #0f172a 100%)",
-            color: "#f8fafc",
-            borderRadius: "10px",
-            padding: "1.2rem 1.4rem",
+            background: "var(--surface, #ffffff)",
+            color: "var(--text, #000f2d)",
+            borderRadius: "var(--radius, 12px)",
+            padding: "1.15rem 1.25rem",
             display: "flex",
             flexDirection: "column",
             gap: "1rem",
-            boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)",
+            border: "1px solid var(--line, #e5e7eb)",
           }}
         >
           <div
@@ -960,62 +981,116 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               gap: "1rem",
             }}
           >
-            <div style={{ maxWidth: "600px" }}>
+            <div style={{ maxWidth: "620px", flex: "1 1 280px" }}>
               <div
                 style={{
                   display: "flex",
                   alignItems: "center",
                   gap: "0.5rem",
-                  marginBottom: "0.35rem",
+                  marginBottom: "0.4rem",
                 }}
               >
-                <Cpu size={18} color="#38bdf8" />
-                <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: 0, color: "#fff" }}>
-                  eSSL / ZKTeco Cloud Server Setting (ADMS)
+                <Cpu size={18} color="var(--primary, #2a3878)" />
+                <h3
+                  style={{
+                    fontSize: "1rem",
+                    fontWeight: 600,
+                    margin: 0,
+                    color: "var(--text, #000f2d)",
+                    fontFamily: "var(--heading, inherit)",
+                  }}
+                >
+                  Connect biometric machine (ADMS)
                 </h3>
               </div>
-              <p style={{ fontSize: "0.825rem", color: "#94a3b8", margin: 0, lineHeight: 1.45 }}>
-                On your machine, open{" "}
-                <strong style={{ color: "#e2e8f0" }}>
-                  Menu → Comm. → Cloud Server Setting (or ADMS)
-                </strong>
-                . Enter the exact Server Address and Port below. (Do not enter <code>http://</code>{" "}
-                or <code>https://</code>).
-              </p>
-              <div
+              <p
                 style={{
-                  marginTop: "0.6rem",
-                  padding: "0.4rem 0.65rem",
-                  background: "rgba(245, 158, 11, 0.15)",
-                  border: "1px solid rgba(245, 158, 11, 0.3)",
-                  borderRadius: "6px",
-                  fontSize: "0.75rem",
-                  color: "#fde68a",
+                  fontSize: "0.85rem",
+                  color: "var(--muted, #62677b)",
+                  margin: 0,
+                  lineHeight: 1.5,
                 }}
               >
-                ⚠️ <strong>Pre-Cutover Backup:</strong> Record your current machine server settings
-                (e.g. <code>192.168.0.10:9090</code>) before pointing to Kaarya so you can revert
-                anytime.
+                On the machine, open{" "}
+                <strong style={{ color: "var(--text, #000f2d)" }}>
+                  Menu → Comm. → Cloud Server Setting (or ADMS)
+                </strong>
+                . Enter the Server Address and Port below exactly — no{" "}
+                <code>http://</code> or <code>https://</code>. Set Domain Mode{" "}
+                {serverInfo.isDomain ? "ON" : "OFF"} and HTTPS{" "}
+                {serverInfo.httpsRequired ? "ON" : "OFF"}.
+              </p>
+              {serverInfo.notes ? (
+                <p
+                  style={{
+                    margin: "0.55rem 0 0",
+                    fontSize: "0.8rem",
+                    color: "var(--muted, #62677b)",
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {serverInfo.notes}
+                </p>
+              ) : null}
+              <div
+                style={{
+                  marginTop: "0.75rem",
+                  padding: "0.55rem 0.7rem",
+                  background: "var(--warning-surface, #fffbeb)",
+                  border: "1px solid var(--warning-line, #fde68a)",
+                  borderRadius: "8px",
+                  fontSize: "0.78rem",
+                  color: "var(--warning-text, #b45309)",
+                  display: "flex",
+                  gap: "0.45rem",
+                  alignItems: "flex-start",
+                }}
+              >
+                <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: "2px" }} />
+                <span>
+                  <strong>Before changing:</strong> note your current machine server settings (e.g.{" "}
+                  <code>192.168.0.10:9090</code>) so you can switch back if needed.
+                </span>
               </div>
             </div>
 
             <div
-              style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "center" }}
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "0.65rem",
+                alignItems: "stretch",
+              }}
             >
-              {/* Server Address Box */}
               <div
                 style={{
-                  background: "rgba(255, 255, 255, 0.08)",
-                  padding: "0.45rem 0.75rem",
-                  borderRadius: "6px",
-                  border: "1px solid rgba(255, 255, 255, 0.12)",
+                  background: "var(--cream, #f7f8fc)",
+                  padding: "0.55rem 0.8rem",
+                  borderRadius: "8px",
+                  border: "1px solid var(--line, #e5e7eb)",
+                  minWidth: "180px",
                 }}
               >
-                <div style={{ fontSize: "0.7rem", color: "#94a3b8", marginBottom: "2px" }}>
-                  Server Address ({serverInfo.isDomain ? "Domain Mode ON" : "Domain Mode OFF"}):
+                <div
+                  style={{
+                    fontSize: "0.7rem",
+                    color: "var(--muted, #62677b)",
+                    marginBottom: "4px",
+                    fontWeight: 600,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.02em",
+                  }}
+                >
+                  Server Address
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <code style={{ fontSize: "0.9rem", color: "#38bdf8", fontWeight: 600 }}>
+                  <code
+                    style={{
+                      fontSize: "0.9rem",
+                      color: "var(--primary, #2a3878)",
+                      fontWeight: 600,
+                    }}
+                  >
                     {serverInfo.serverAddress}
                   </code>
                   <button
@@ -1025,29 +1100,58 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                       background: "none",
                       border: "none",
                       cursor: "pointer",
-                      color: copiedField === "addr" ? "#4ade80" : "#94a3b8",
+                      color:
+                        copiedField === "addr"
+                          ? "var(--success, #059669)"
+                          : "var(--muted, #62677b)",
+                      padding: 0,
+                      display: "inline-flex",
                     }}
                     title="Copy address"
                   >
                     {copiedField === "addr" ? <Check size={14} /> : <Copy size={14} />}
                   </button>
                 </div>
+                <div
+                  style={{
+                    marginTop: "0.35rem",
+                    fontSize: "0.72rem",
+                    color: "var(--muted, #62677b)",
+                  }}
+                >
+                  Domain Mode: {serverInfo.isDomain ? "ON" : "OFF"}
+                </div>
               </div>
 
-              {/* Server Port Box */}
               <div
                 style={{
-                  background: "rgba(255, 255, 255, 0.08)",
-                  padding: "0.45rem 0.75rem",
-                  borderRadius: "6px",
-                  border: "1px solid rgba(255, 255, 255, 0.12)",
+                  background: "var(--cream, #f7f8fc)",
+                  padding: "0.55rem 0.8rem",
+                  borderRadius: "8px",
+                  border: "1px solid var(--line, #e5e7eb)",
+                  minWidth: "120px",
                 }}
               >
-                <div style={{ fontSize: "0.7rem", color: "#94a3b8", marginBottom: "2px" }}>
-                  Server Port:
+                <div
+                  style={{
+                    fontSize: "0.7rem",
+                    color: "var(--muted, #62677b)",
+                    marginBottom: "4px",
+                    fontWeight: 600,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.02em",
+                  }}
+                >
+                  Server Port
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <code style={{ fontSize: "0.9rem", color: "#38bdf8", fontWeight: 600 }}>
+                  <code
+                    style={{
+                      fontSize: "0.9rem",
+                      color: "var(--primary, #2a3878)",
+                      fontWeight: 600,
+                    }}
+                  >
                     {serverInfo.serverPort}
                   </code>
                   <button
@@ -1057,12 +1161,26 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                       background: "none",
                       border: "none",
                       cursor: "pointer",
-                      color: copiedField === "port" ? "#4ade80" : "#94a3b8",
+                      color:
+                        copiedField === "port"
+                          ? "var(--success, #059669)"
+                          : "var(--muted, #62677b)",
+                      padding: 0,
+                      display: "inline-flex",
                     }}
                     title="Copy port"
                   >
                     {copiedField === "port" ? <Check size={14} /> : <Copy size={14} />}
                   </button>
+                </div>
+                <div
+                  style={{
+                    marginTop: "0.35rem",
+                    fontSize: "0.72rem",
+                    color: "var(--muted, #62677b)",
+                  }}
+                >
+                  HTTPS: {serverInfo.httpsRequired ? "ON" : "OFF"}
                 </div>
               </div>
             </div>
@@ -1993,12 +2111,12 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 />
                 <div>
                   <strong style={{ fontSize: "0.85rem" }}>
-                    Auto-Match Clean Numeric Employee Numbers
+                    Auto-Match Exact Employee Numbers
                   </strong>
                   <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--muted, #64748b)" }}>
-                    When enabled, unmapped machine user IDs consisting purely of digits (e.g. 101)
-                    automatically pair with matching employee numbers. Alphanumeric IDs (e.g.
-                    183TBP) safely remain unmatched until mapped.
+                    When enabled, unmapped machine user IDs that exactly match an employee number
+                    (e.g. <code>101</code> or <code>183TBP</code>) are paired automatically.
+                    Partial matches are never used.
                   </p>
                 </div>
               </label>
