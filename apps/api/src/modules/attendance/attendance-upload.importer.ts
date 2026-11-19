@@ -1,6 +1,7 @@
 import { writeAuditLog } from "../../lib/audit.js";
 import { toDate } from "../../lib/date-only.js";
 import { badRequest, notFound } from "../../lib/errors.js";
+import { logger } from "../../lib/logger.js";
 import { assertPayrollUnlockedForDates } from "../../lib/payroll-lock.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { recomputeAttendanceRange } from "./attendance-day-engine.js";
@@ -614,7 +615,7 @@ export const executeAttendanceImport = async (
         }
       }
     } catch (chunkErr) {
-      console.error("[attendance-upload] Error importing chunk:", chunkErr);
+      logger.error({ chunkErr }, "[attendance-upload] Error importing chunk");
       const allRowIds = chunk.flatMap((g) => g.rowIds);
       failedRows += allRowIds.length;
       const errMsg = chunkErr instanceof Error ? chunkErr.message : "Import chunk failed";

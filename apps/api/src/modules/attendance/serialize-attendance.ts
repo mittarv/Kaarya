@@ -14,7 +14,7 @@ export const serializeAttendanceRecord = (row: {
   leaveRequestId: string | null;
   checkIn: Date | null;
   checkOut: Date | null;
-  segments?: Array<{ id: string; checkIn: Date; checkOut: Date | null }>;
+  segments?: Array<{ id: string; checkIn: Date; checkOut: Date | null; source?: string | null }>;
   status: string;
   statusNote: string | null;
   statusSource: string | null;
@@ -41,6 +41,7 @@ export const serializeAttendanceRecord = (row: {
     id: segment.id,
     checkIn: segment.checkIn.toISOString(),
     checkOut: isoDateTime(segment.checkOut),
+    source: segment.source ?? "web",
   })),
   workedMinutes: row.segments?.length ? segmentWorkedMinutes(row.segments) : null,
   status: row.status,

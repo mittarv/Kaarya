@@ -72,6 +72,15 @@ export const HRMS_MODULES: HrmsModule[] = [
     defaultEnabled: false,
     employeeDefault: true,
   },
+  {
+    id: "biometric_essl",
+    name: "Biometric Attendance (eSSL)",
+    description:
+      "Sync attendance in real-time from eSSL / ZKTeco biometric devices using ADMS push",
+    core: false,
+    defaultEnabled: false,
+    employeeDefault: false,
+  },
 ];
 
 export const EMPLOYEE_LOCKED_MODULE_IDS = new Set(["identity", "organization", "access"]);
