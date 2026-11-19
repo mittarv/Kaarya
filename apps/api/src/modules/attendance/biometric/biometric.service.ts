@@ -249,6 +249,39 @@ export function deviceUserMatchesEmployeeNumber(
   return left.length > 0 && left === right;
 }
 
+type AutoMatchCandidate = {
+  id: string;
+  employeeNumber: string | null;
+  biometricId: string | null;
+};
+
+/**
+ * Resolve a single membership for a device user ID.
+ * Prefer an explicit biometricId match across the org. Fall back to an exact
+ * employeeNumber match. If more than one membership still fits at the chosen
+ * priority, leave unmatched (ambiguous).
+ */
+export function resolveAutoMatchMembership(
+  deviceUserId: string,
+  memberships: AutoMatchCandidate[],
+): AutoMatchCandidate | null {
+  const rawTarget = deviceUserId.trim();
+  if (!rawTarget) return null;
+  const targetLower = rawTarget.toLowerCase();
+
+  const biometricMatches = memberships.filter(
+    (m) => m.biometricId && m.biometricId.trim().toLowerCase() === targetLower,
+  );
+  if (biometricMatches.length === 1) return biometricMatches[0]!;
+  if (biometricMatches.length > 1) return null;
+
+  const employeeMatches = memberships.filter((m) =>
+    deviceUserMatchesEmployeeNumber(rawTarget, m.employeeNumber),
+  );
+  if (employeeMatches.length === 1) return employeeMatches[0]!;
+  return null;
+}
+
 /**
  * Auto-matches unmapped biometric user IDs to active employees based on:
  * 1. Explicit biometricId match (numeric or alphanumeric)
@@ -273,17 +306,7 @@ export async function autoMatchUnmappedUsers(organizationId: string) {
 
   let matchedCount = 0;
   for (const item of unmappedPunches) {
-    const rawTarget = item.deviceUserId.trim();
-    const targetLower = rawTarget.toLowerCase();
-
-    const matched = activeMemberships.find((m) => {
-      // 1. Explicit biometricId match (always allowed)
-      if (m.biometricId && m.biometricId.trim().toLowerCase() === targetLower) {
-        return true;
-      }
-      // 2. Exact employee number match (e.g. 101 or 183TBP)
-      return deviceUserMatchesEmployeeNumber(rawTarget, m.employeeNumber);
-    });
+    const matched = resolveAutoMatchMembership(item.deviceUserId, activeMemberships);
 
     if (matched) {
       await prisma.biometricUserMapping.upsert({
@@ -398,15 +421,7 @@ export async function processPendingPunches(organizationId: string, options?: { 
 
     // If still no membership, try auto-match
     if (!membershipId && autoMatch) {
-      const rawTarget = punch.deviceUserId.trim();
-      const targetLower = rawTarget.toLowerCase();
-
-      const found = activeMembers.find((m) => {
-        if (m.biometricId && m.biometricId.trim().toLowerCase() === targetLower) {
-          return true;
-        }
-        return deviceUserMatchesEmployeeNumber(rawTarget, m.employeeNumber);
-      });
+      const found = resolveAutoMatchMembership(punch.deviceUserId, activeMembers);
 
       if (found) {
         membershipId = found.id;
