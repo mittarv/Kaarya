@@ -209,7 +209,7 @@ export const closeMissedCheckouts = async (args: {
 
 const recordInclude = {
   segments: {
-    select: { id: true, checkIn: true, checkOut: true },
+    select: { id: true, checkIn: true, checkOut: true, source: true },
     orderBy: { checkIn: "asc" as const },
   },
   shiftType: { select: { id: true, name: true, code: true } },

@@ -97,6 +97,7 @@ const hrPermissions: Permission[] = [
   "attendance.create",
   "attendance.edit",
   "attendance.configure",
+  "attendance.biometric_manage",
   "attendance.approve",
   "attendance.correct",
   "attendance.upload",
