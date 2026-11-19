@@ -166,7 +166,10 @@ export async function recordDeviceHeartbeat(
   if (meta?.pushVersion) data.pushVersion = meta.pushVersion;
 
   return prisma.biometricDevice.updateMany({
-    where: { serialNumber: cleanSn },
+    where: {
+      serialNumber: cleanSn,
+      status: { not: "disabled" },
+    },
     data,
   });
 }

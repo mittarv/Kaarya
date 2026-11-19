@@ -226,17 +226,27 @@ describe("biometric.service", () => {
   });
 
   describe("recordDeviceHeartbeat", () => {
-    it("updates status to online and sets lastSeenAt", async () => {
+    it("updates status to online and sets lastSeenAt for non-disabled devices", async () => {
       (prisma.biometricDevice.updateMany as any).mockResolvedValue({ count: 1 });
 
       await recordDeviceHeartbeat("CQZ7232860416", "192.168.0.7");
       expect(prisma.biometricDevice.updateMany).toHaveBeenCalledWith({
-        where: { serialNumber: "CQZ7232860416" },
+        where: { serialNumber: "CQZ7232860416", status: { not: "disabled" } },
         data: expect.objectContaining({
           status: "online",
           ipAddress: "192.168.0.7",
           lastSeenAt: expect.any(Date),
         }),
+      });
+    });
+
+    it("excludes disabled devices so disabling survives polling from getrequest/devicecmd", async () => {
+      (prisma.biometricDevice.updateMany as any).mockResolvedValue({ count: 0 });
+
+      await recordDeviceHeartbeat("CQZ-DISABLED", "192.168.0.7");
+      expect(prisma.biometricDevice.updateMany).toHaveBeenCalledWith({
+        where: { serialNumber: "CQZ-DISABLED", status: { not: "disabled" } },
+        data: expect.any(Object),
       });
     });
   });
