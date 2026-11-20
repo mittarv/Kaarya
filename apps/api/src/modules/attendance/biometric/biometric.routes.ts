@@ -36,29 +36,120 @@ const runAsync =
     void Promise.resolve(handler(req, res, next)).catch(next);
   };
 
+export type AdmsEndpointInfo = {
+  serverAddress: string;
+  serverPort: number;
+  protocol: "http" | "https";
+  httpsRequired: boolean;
+  notes: string;
+};
+
+const isIpv4 = (value: string) => /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value);
+
+const parseHostPort = (raw: string): { host: string; port: number | null } => {
+  const withoutScheme = raw.replace(/^https?:\/\//i, "").split("/")[0] || "";
+  if (!withoutScheme) return { host: "", port: null };
+
+  // host:port — take the last ":" so IPv4 + port works; bracketed IPv6 is unused here.
+  const colon = withoutScheme.lastIndexOf(":");
+  if (colon > 0 && colon < withoutScheme.length - 1) {
+    const maybeHost = withoutScheme.slice(0, colon);
+    const maybePort = withoutScheme.slice(colon + 1);
+    if (/^\d+$/.test(maybePort) && !maybeHost.includes("]")) {
+      return { host: maybeHost, port: parseInt(maybePort, 10) };
+    }
+  }
+  return { host: withoutScheme, port: null };
+};
+
+const resolveConfiguredHttps = (configured: string): boolean => {
+  const flag = (process.env.BIOMETRIC_ADMS_HTTPS || "").trim().toLowerCase();
+  if (flag === "1" || flag === "true" || flag === "on") return true;
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  return /^https:/i.test(configured);
+};
+
+/**
+ * Resolve the hostname machines should dial for ADMS.
+ * Prefer BIOMETRIC_ADMS_HOST (set per environment, optional :port). Otherwise,
+ * for Cloudflare-fronted mittarv / kaarya app hosts, recommend the DNS-only
+ * ADMS subdomain over HTTP :80 so older eSSL firmware (no TLS 1.3) can connect.
+ */
+export const resolveAdmsEndpoint = (
+  requestHost: string,
+  requestProtocol: string,
+): AdmsEndpointInfo => {
+  const configured = (process.env.BIOMETRIC_ADMS_HOST || "").trim();
+  if (configured) {
+    const { host, port: configuredPort } = parseHostPort(configured);
+    const useHttps = resolveConfiguredHttps(configured);
+    const serverPort = configuredPort ?? (useHttps ? 443 : 80);
+    return {
+      serverAddress: host,
+      serverPort,
+      protocol: useHttps ? "https" : "http",
+      httpsRequired: useHttps,
+      notes:
+        "Use this hostname on the machine Cloud Server / ADMS screen. Leave HTTPS off unless your ADMS host terminates TLS the device can speak.",
+    };
+  }
+
+  const { host: domainOrIp, port: requestPort } = parseHostPort(requestHost);
+  const looksLikeMittarvApp =
+    /(^|\.)mittarv\.com$/i.test(domainOrIp) ||
+    /^kaarya\./i.test(domainOrIp) ||
+    /^karya(-beta)?\./i.test(domainOrIp);
+
+  if (looksLikeMittarvApp && domainOrIp.includes(".") && !isIpv4(domainOrIp)) {
+    const admsHost = /^adms\./i.test(domainOrIp)
+      ? domainOrIp
+      : ["adms", ...domainOrIp.split(".")].join(".");
+    return {
+      serverAddress: admsHost,
+      serverPort: 80,
+      protocol: "http",
+      httpsRequired: false,
+      notes:
+        "Machines use a DNS-only ADMS hostname over HTTP (port 80, HTTPS OFF). The main website stays on HTTPS behind Cloudflare. Set BIOMETRIC_ADMS_HOST if this guess is wrong for your environment.",
+    };
+  }
+
+  const protocol = (requestProtocol || "http").toLowerCase() === "https" ? "https" : "http";
+  const defaultPort = protocol === "https" ? 443 : 80;
+  const port = requestPort ?? defaultPort;
+  return {
+    serverAddress: domainOrIp,
+    serverPort: Number.isFinite(port) ? port : defaultPort,
+    protocol,
+    httpsRequired: protocol === "https",
+    notes:
+      "Enter this server address on the machine. Do not include http:// or https://. For Cloudflare-fronted installs, set BIOMETRIC_ADMS_HOST to a DNS-only ADMS hostname (often HTTP :80) so older machines can connect.",
+  };
+};
+
 /**
  * GET /api/org/attendance/biometric/server-info
- * Returns current server host/domain and port for entering into the eSSL machine.
+ * Returns the ADMS endpoint values to enter into the eSSL / ZKTeco machine.
  */
 biometricRouter.get(
   "/server-info",
   requirePermission("attendance.view"),
   runAsync(async (req, res) => {
     const rawHost = req.get("x-forwarded-host") || req.get("host") || "localhost:4000";
-    const [domainOrIp, rawPort] = rawHost.split(":");
     const protocol = req.get("x-forwarded-proto") || req.protocol || "http";
-    const defaultPort = protocol === "https" ? 443 : 80;
-    const port = rawPort ? parseInt(rawPort, 10) : defaultPort;
+    const endpoint = resolveAdmsEndpoint(rawHost, protocol);
 
     res.json({
       success: true,
       data: {
-        serverAddress: domainOrIp,
-        serverPort: port,
-        protocol,
-        isDomain: !/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(domainOrIp),
-        fullUrl: `${protocol}://${rawHost}`,
+        serverAddress: endpoint.serverAddress,
+        serverPort: endpoint.serverPort,
+        protocol: endpoint.protocol,
+        httpsRequired: endpoint.httpsRequired,
+        isDomain: !/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(endpoint.serverAddress),
+        fullUrl: `${endpoint.protocol}://${endpoint.serverAddress}:${endpoint.serverPort}`,
         admsPath: "/iclock/cdata",
+        notes: endpoint.notes,
       },
     });
   }),
