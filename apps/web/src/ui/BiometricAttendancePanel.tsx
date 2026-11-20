@@ -191,7 +191,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [punches, setPunches] = useState<PunchLog[]>([]);
   const [punchesTotal, setPunchesTotal] = useState(0);
   const [settings, setSettings] = useState<BiometricSettingsData>({
-    pairingMode: "device",
+    pairingMode: "toggle",
     duplicateWindowMinutes: 2,
     offlineThresholdMinutes: 5,
     autoMatchOnEmployeeNumber: true,
@@ -1993,10 +1993,11 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                     onChange={() => setSettings((s) => ({ ...s, pairingMode: "toggle" }))}
                   />
                   <div>
-                    <strong>Toggle Mode (Recommended for Single-Punch Devices)</strong>
+                    <strong>Toggle Mode (Recommended)</strong>
                     <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--muted, #64748b)" }}>
-                      Automatically alternates punches chronologically: 1st punch = Check In, 2nd =
-                      Check Out, 3rd = Check In, etc.
+                      Ignores the machine In/Out flag and alternates by order: 1st punch = Check In
+                      (open until the next punch), 2nd = Check Out, and so on. Use this when the
+                      device always sends the same status for every punch.
                     </p>
                   </div>
                 </label>

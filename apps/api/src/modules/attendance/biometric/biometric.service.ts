@@ -47,7 +47,7 @@ export type UnifiedSegment = {
  */
 export function pairDailyEventsIntoSegments(
   events: DailyPunchEvent[],
-  pairingMode: "device" | "toggle" = "device",
+  pairingMode: "device" | "toggle" = "toggle",
 ): UnifiedSegment[] {
   if (!events.length) return [];
 
@@ -78,12 +78,9 @@ export function pairDailyEventsIntoSegments(
           });
           currentIn = null;
         } else {
-          // OUT without prior IN -> treat as instantaneous in/out check
-          segments.push({
-            checkIn: ev.punchedAt,
-            checkOut: ev.punchedAt,
-            source: ev.source,
-          });
+          // OUT without prior IN (common when machines always send status=1):
+          // open a check-in session instead of fake same-timestamp check-out.
+          currentIn = { punchedAt: ev.punchedAt, source: ev.source };
         }
       } else {
         // Unknown direction
@@ -360,7 +357,9 @@ export async function processPendingPunches(organizationId: string, options?: { 
   const settings = await prisma.biometricSettings.findUnique({
     where: { organizationId },
   });
-  const pairingMode: "device" | "toggle" = settings?.pairingMode === "toggle" ? "toggle" : "device";
+  // Default toggle: many eSSL devices send status=1 for every punch, so
+  // device-mode in/out flags are unreliable. Explicit "device" still wins.
+  const pairingMode: "device" | "toggle" = settings?.pairingMode === "device" ? "device" : "toggle";
   const duplicateWindowMinutes = settings?.duplicateWindowMinutes ?? 2;
   const autoMatch = settings?.autoMatchOnEmployeeNumber ?? true;
 
