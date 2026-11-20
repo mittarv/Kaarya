@@ -801,7 +801,7 @@ biometricRouter.get(
     const limit = Math.min(Math.max(parseInt(String(req.query.limit || "50"), 10) || 50, 1), 200);
     const offset = Math.max(parseInt(String(req.query.offset || "0"), 10) || 0, 0);
 
-    const [total, rows] = await Promise.all([
+    const [total, rows, punchSettings] = await Promise.all([
       prisma.biometricPunch.count({ where }),
       prisma.biometricPunch.findMany({
         where,
@@ -819,7 +819,13 @@ biometricRouter.get(
         take: limit,
         skip: offset,
       }),
+      prisma.biometricSettings.findUnique({
+        where: { organizationId },
+        select: { pairingMode: true },
+      }),
     ]);
+
+    const togglePairing = punchSettings?.pairingMode !== "device";
 
     res.json({
       success: true,
@@ -836,8 +842,13 @@ biometricRouter.get(
           punchedAt: p.punchedAt,
           deviceLocalTime: p.deviceLocalTime,
           inOutMode: p.inOutMode,
-          directionLabel:
-            p.inOutMode === 0 ? "Check In" : p.inOutMode === 1 ? "Check Out" : "Break/Other",
+          directionLabel: togglePairing
+            ? "Punch"
+            : p.inOutMode === 0
+              ? "Check In"
+              : p.inOutMode === 1
+                ? "Check Out"
+                : "Break/Other",
           verifyMode: p.verifyMode,
           status: p.status,
           failureReason: p.failureReason,
@@ -970,7 +981,7 @@ biometricRouter.get(
     const settings = (await prisma.biometricSettings.findUnique({
       where: { organizationId },
     })) ?? {
-      pairingMode: "device",
+      pairingMode: "toggle",
       duplicateWindowMinutes: 2,
       offlineThresholdMinutes: 5,
       autoMatchOnEmployeeNumber: true,
@@ -1001,7 +1012,7 @@ biometricRouter.patch(
       where: { organizationId },
       create: {
         organizationId,
-        pairingMode: parsed.pairingMode ?? "device",
+        pairingMode: parsed.pairingMode ?? "toggle",
         duplicateWindowMinutes: parsed.duplicateWindowMinutes ?? 2,
         offlineThresholdMinutes: parsed.offlineThresholdMinutes ?? 5,
         autoMatchOnEmployeeNumber: parsed.autoMatchOnEmployeeNumber ?? true,
