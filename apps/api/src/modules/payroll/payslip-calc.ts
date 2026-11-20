@@ -54,6 +54,14 @@ export type PayslipAdjustmentInput = {
   taxable: boolean;
 };
 
+/** Payroll-only statutory deductions (PT/TDS) — annual amounts, prorated like monthly structure lines. */
+export type PayslipPayrollDeductionInput = {
+  componentId: string;
+  label: string;
+  annualAmount: number;
+  taxable: boolean;
+};
+
 export type PayslipReimbursementInput = {
   claimId: string;
   label: string;
@@ -80,6 +88,8 @@ export type PayslipCalcInput = {
   manualLopDays: number;
   adjustments: PayslipAdjustmentInput[];
   reimbursements: PayslipReimbursementInput[];
+  /** PT/TDS-style deductions that are not part of the CTC structure. */
+  payrollDeductions?: PayslipPayrollDeductionInput[];
 };
 
 export const PAYSLIP_SECTIONS = [
@@ -93,7 +103,7 @@ export type PayslipSection = (typeof PAYSLIP_SECTIONS)[number];
 
 export type PayslipItemDraft = {
   section: PayslipSection;
-  source: "structure" | "adjustment" | "reimbursement";
+  source: "structure" | "adjustment" | "reimbursement" | "payroll";
   label: string;
   componentId: string | null;
   sourceId: string | null;
@@ -423,6 +433,25 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     taxable: line.taxable,
     sortOrder: line.sortOrder,
   }));
+
+  (input.payrollDeductions ?? []).forEach((deduction, index) => {
+    if (deduction.annualAmount <= 0) return;
+    const rate = deduction.annualAmount / 12;
+    const amount = (rate * paidDays) / period.days;
+    if (amount <= 0) return;
+    items.push({
+      section: "deduction",
+      source: "payroll",
+      label: deduction.label,
+      componentId: deduction.componentId,
+      sourceId: deduction.componentId,
+      payFrequency: "monthly",
+      monthlyRate: roundMoney(rate),
+      amount: roundMoney(amount),
+      taxable: deduction.taxable,
+      sortOrder: 9_000 + index,
+    });
+  });
 
   input.adjustments.forEach((adjustment, index) => {
     items.push({

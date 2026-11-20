@@ -13,6 +13,11 @@ import {
 } from "./arrears.js";
 import { promoteDueCompensations } from "./compensation-lifecycle.js";
 import { appendEvent } from "./reimbursement-claim-helpers.js";
+import {
+  evaluatePayrollDeduction,
+  type CalculationMethod,
+  type ComponentType,
+} from "./calculation-engine.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
 import {
   calculatePayslip,
@@ -368,6 +373,7 @@ export const calculateRun = async (
     claims,
     publishedEarlier,
     arrearsElsewhere,
+    payrollOnlyComponents,
   ] = await Promise.all([
     tx.employeeCompensation.findMany({
       where: {
@@ -452,6 +458,15 @@ export const calculateRun = async (
         amount: true,
         payslip: { select: { membershipId: true } },
       },
+    }),
+    tx.salaryComponent.findMany({
+      where: {
+        entityId: run.entityId,
+        appliesIn: "payroll",
+        componentType: "deduction",
+        status: "active",
+      },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
   ]);
 
@@ -539,6 +554,37 @@ export const calculateRun = async (
         arrearsFor: line.key,
         currency: line.currency,
       }));
+    const latestSlice = [...slices].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+    const payrollDeductions =
+      latestSlice && payrollOnlyComponents.length
+        ? payrollOnlyComponents.flatMap((component) => {
+            const evaluated = evaluatePayrollDeduction({
+              annualCtc: latestSlice.annualCtc,
+              componentName: component.name,
+              calculationMethod: component.calculationMethod as CalculationMethod,
+              percent: decimalToNumber(component.defaultPercent),
+              amount: decimalToNumber(component.defaultAmount),
+              formula: component.defaultFormula,
+              referenceComponentId: null,
+              structureLines: latestSlice.lines.map((line) => ({
+                componentId: line.componentId,
+                componentName: line.name,
+                componentType: line.componentType as ComponentType,
+                annualAmount: line.annualAmount,
+              })),
+            });
+            if (!evaluated.ok || evaluated.annualAmount <= 0) return [];
+            return [
+              {
+                componentId: component.id,
+                label: component.name,
+                annualAmount: evaluated.annualAmount,
+                taxable: component.taxable,
+              },
+            ];
+          })
+        : [];
+
     const payslipInput: Omit<PayslipCalcInput, "reimbursements"> = {
       year: run.periodYear,
       month: run.periodMonth,
@@ -549,6 +595,7 @@ export const calculateRun = async (
       slices,
       unpaidLeave,
       manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
+      payrollDeductions,
       adjustments: slipAdjustments
         .filter((row) => (decimalToNumber(row.amount) ?? 0) > 0)
         .map((row) => ({
