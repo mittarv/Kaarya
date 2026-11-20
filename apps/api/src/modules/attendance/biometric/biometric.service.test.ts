@@ -426,6 +426,116 @@ describe("biometric.service", () => {
   });
 
   describe("processPendingPunches Protection Rules", () => {
+    it("stamps membershipId before day-wide punch read so checkout punches are included", async () => {
+      (prisma.biometricSettings.findUnique as any).mockResolvedValue({ pairingMode: "toggle" });
+      (prisma.biometricPunch.findMany as any)
+        // autoMatchUnmappedUsers unmatched scan
+        .mockResolvedValueOnce([])
+        // processPending pending queue
+        .mockResolvedValueOnce([
+          {
+            id: "punch-out",
+            deviceUserId: "183TBP",
+            punchedAt: new Date("2026-11-20T05:52:08Z"),
+            inOutMode: 1,
+            membershipId: null,
+            device: { timezone: "Asia/Kolkata" },
+          },
+        ]);
+      (prisma.biometricUserMapping.findMany as any).mockResolvedValue([
+        { deviceUserId: "183TBP", membershipId: "mem-183" },
+      ]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        { id: "mem-183", employeeNumber: "183TBP", biometricId: null },
+      ]);
+
+      const stamp = vi.fn().mockResolvedValue({ count: 1 });
+      const dayRead = vi.fn();
+      const updateRecord = vi.fn().mockResolvedValue({});
+      const createMany = vi.fn().mockResolvedValue({ count: 1 });
+      const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
+      const markProcessed = vi.fn().mockResolvedValue({ count: 1 });
+
+      (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
+        const tx = {
+          attendanceRecord: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: "rec-1",
+              locked: false,
+              leaveRequestId: null,
+              segments: [
+                {
+                  checkIn: new Date("2026-11-20T04:29:37Z"),
+                  checkOut: null,
+                  source: "biometric",
+                },
+              ],
+              regularizations: [],
+            }),
+            update: updateRecord,
+          },
+          attendanceSegment: {
+            deleteMany,
+            createMany,
+          },
+          biometricPunch: {
+            updateMany: vi.fn(async (args: any) => {
+              if (args?.data?.membershipId && !args?.data?.status) {
+                stamp(args);
+                return { count: 1 };
+              }
+              return markProcessed(args);
+            }),
+            findMany: dayRead.mockImplementation(async () => [
+              {
+                id: "punch-in",
+                punchedAt: new Date("2026-11-20T04:29:37Z"),
+                inOutMode: 1,
+                membershipId: "mem-183",
+              },
+              {
+                id: "punch-out",
+                punchedAt: new Date("2026-11-20T05:52:08Z"),
+                inOutMode: 1,
+                membershipId: "mem-183",
+              },
+            ]),
+          },
+          leaveRequest: { findFirst: vi.fn().mockResolvedValue(null) },
+        };
+        return cb(tx);
+      });
+
+      const res = await processPendingPunches("org-1");
+      expect(res.processed).toBe(1);
+      expect(stamp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: { in: ["punch-out"] } },
+          data: { membershipId: "mem-183" },
+        }),
+      );
+      expect(dayRead).toHaveBeenCalled();
+      expect(createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              checkIn: new Date("2026-11-20T04:29:37Z"),
+              checkOut: new Date("2026-11-20T05:52:08Z"),
+              source: "biometric",
+            }),
+          ],
+        }),
+      );
+      expect(updateRecord).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            checkIn: new Date("2026-11-20T04:29:37Z"),
+            checkOut: new Date("2026-11-20T05:52:08Z"),
+          }),
+        }),
+      );
+    });
+
     it("freezes payroll-locked records and marks punches locked", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue(null);
       (prisma.biometricPunch.findMany as any).mockResolvedValue([
