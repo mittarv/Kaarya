@@ -207,6 +207,28 @@ describe("biometric.service", () => {
       expect(segments[0].checkOut).toEqual(new Date("2026-11-02T13:00:00Z"));
       expect(segments[1].checkOut).toEqual(new Date("2026-11-02T18:00:00Z"));
     });
+
+    it("opens a session for orphan OUT instead of fake same-time check-out", () => {
+      const events: DailyPunchEvent[] = [
+        { punchedAt: new Date("2026-11-20T04:29:37Z"), direction: "out", source: "biometric" },
+      ];
+      const segments = pairDailyEventsIntoSegments(events, "device");
+      expect(segments).toHaveLength(1);
+      expect(segments[0]).toMatchObject({
+        checkIn: new Date("2026-11-20T04:29:37Z"),
+        checkOut: null,
+        source: "biometric",
+      });
+    });
+
+    it("defaults to toggle pairing when mode is omitted", () => {
+      const events: DailyPunchEvent[] = [
+        { punchedAt: new Date("2026-11-20T04:29:37Z"), direction: "unknown", source: "biometric" },
+      ];
+      const segments = pairDailyEventsIntoSegments(events);
+      expect(segments).toHaveLength(1);
+      expect(segments[0]?.checkOut).toBeNull();
+    });
   });
 
   describe("getDeviceBySerialNumber", () => {
