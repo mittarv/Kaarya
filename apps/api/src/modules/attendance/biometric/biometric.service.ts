@@ -569,16 +569,24 @@ export async function processPendingPunches(organizationId: string, options?: { 
             },
           }));
 
+        // Stamp membership on this batch before the day-wide read. New punches are
+        // inserted with membershipId=null; without this, checkout punches are missing
+        // from the query below and the open check-in session never closes.
+        await tx.biometricPunch.updateMany({
+          where: { id: { in: punchIds } },
+          data: { membershipId },
+        });
+
         // 6. Retrieve ALL biometric punches for this member & day
         const allDayBiometricPunches = await tx.biometricPunch.findMany({
           where: {
             organizationId,
-            membershipId,
             status: { in: ["pending", "processed"] },
             punchedAt: {
               gte: startOfDayInTimeZone(workDate, group.timeZone),
               lte: endOfDayInTimeZone(workDate, group.timeZone),
             },
+            OR: [{ membershipId }, { id: { in: punchIds } }],
           },
           orderBy: { punchedAt: "asc" },
         });
