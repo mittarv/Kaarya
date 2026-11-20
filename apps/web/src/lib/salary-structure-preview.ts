@@ -1,10 +1,6 @@
 /** Client-side CTC preview mirroring apps/api calculation-engine (UX only). */
 
-import {
-  evaluateFormula,
-  formulaReferences,
-  formulaVarsFromAmounts,
-} from "./formula-eval";
+import { evaluateFormula, formulaReferences, formulaVarsFromAmounts } from "./formula-eval";
 
 export type PreviewComponentType = "earning" | "deduction" | "employer_contribution";
 export type PreviewCalcMethod =

@@ -26,7 +26,8 @@ const tokenize = (source: string): FormulaFailure | Tok[] => {
     }
     const raw = match[1]!;
     if (/^[+\-*/(),]$/.test(raw)) tokens.push({ kind: "op", value: raw });
-    else if (/^\{.+\}$/.test(raw) || /^[A-Za-z_]/.test(raw)) tokens.push({ kind: "id", value: raw });
+    else if (/^\{.+\}$/.test(raw) || /^[A-Za-z_]/.test(raw))
+      tokens.push({ kind: "id", value: raw });
     else tokens.push({ kind: "num", value: raw });
   }
   return tokens;
@@ -54,10 +55,7 @@ export const formulaReferences = (formula: string): string[] => {
   return [...refs];
 };
 
-export const evaluateFormula = (
-  formula: string,
-  vars: Record<string, number>,
-): FormulaResult => {
+export const evaluateFormula = (formula: string, vars: Record<string, number>): FormulaResult => {
   const trimmed = formula.trim();
   if (!trimmed) {
     return { ok: false, code: "formula_empty", message: "Enter a formula." };
@@ -93,7 +91,8 @@ export const evaluateFormula = (
     const key = normalizeKey(raw);
     const upper = raw.replace(/^\{|\}$/g, "");
     if (lookup.has(key)) return { ok: true, value: lookup.get(key)! };
-    if (lookup.has(upper.toLowerCase())) return { ok: true, value: lookup.get(upper.toLowerCase())! };
+    if (lookup.has(upper.toLowerCase()))
+      return { ok: true, value: lookup.get(upper.toLowerCase())! };
     return {
       ok: false,
       code: "formula_unknown_ref",
@@ -162,7 +161,8 @@ export const evaluateFormula = (
       if (take()?.value !== ")") return fail(`${fn}(…) needs a closing parenthesis.`);
       return {
         ok: true,
-        value: fn === "min" ? Math.min(first.value, second.value) : Math.max(first.value, second.value),
+        value:
+          fn === "min" ? Math.min(first.value, second.value) : Math.max(first.value, second.value),
       };
     }
 
