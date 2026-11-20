@@ -82,6 +82,7 @@ export function createApp(): Express {
     cors({
       origin: [...corsOrigins],
       credentials: true,
+      exposedHeaders: ["Content-Disposition"],
     }),
   );
   // ADMS Biometric machine push protocol uses plain text bodies (exempt from JSON parsing)

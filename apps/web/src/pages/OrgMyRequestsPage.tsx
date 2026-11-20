@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
@@ -64,6 +64,7 @@ const FY_OPTIONS = ["2025-26", "2024-25", "2023-24", "2022-23"];
 
 export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: string[] }) {
   const { orgSlug = "" } = useParams();
+  const navigate = useNavigate();
   const { showSuccess, showError } = useAppSnackbar();
   const downloadAttachment = (url: string, fileName: string) => {
     void downloadFromApi(url, fileName).catch((err: unknown) =>
@@ -71,6 +72,16 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
     );
   };
   const [searchParams, setSearchParams] = useSearchParams();
+
+  const resolveItemLink = useCallback(
+    (link?: string | null) => {
+      if (!link) return "";
+      if (link.startsWith("http://") || link.startsWith("https://")) return link;
+      const clean = link.replace(/^\//, "");
+      return orgSlug ? `/${orgSlug}/${clean}` : `/${clean}`;
+    },
+    [orgSlug],
+  );
 
   const canReviewApprovals =
     permissions.includes("requests.hr.review") ||
@@ -276,8 +287,9 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
     }
     if (item.sourceType !== "service_request") {
       // If external link exists, navigate to native page or show modal
-      if (item.link) {
-        window.location.href = item.link;
+      const target = resolveItemLink(item.link);
+      if (target) {
+        navigate(target);
         return;
       }
     }
@@ -295,12 +307,23 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
     setSearchParams(next, { replace: true });
   };
 
-  // Withdraw service request
-  const handleWithdraw = async (id: string) => {
+  // Withdraw service request or other pending request types
+  const handleWithdraw = async (id: string, sourceType?: string) => {
     if (!window.confirm("Are you sure you want to withdraw this request?")) return;
     setWithdrawing(true);
     try {
-      await api(`/api/org/my-requests/${id}/withdraw`, { method: "POST" });
+      if (sourceType === "leave") {
+        await api(`/api/org/leave/requests/${id}/cancel`, {
+          method: "POST",
+          body: JSON.stringify({ reason: "Withdrawn by employee" }),
+        });
+      } else if (sourceType === "comp_off") {
+        await api(`/api/org/leave/comp-off/requests/${id}/cancel`, { method: "POST" });
+      } else if (sourceType === "reimbursement") {
+        await api(`/api/org/payroll/reimbursements/me/claims/${id}/withdraw`, { method: "POST" });
+      } else {
+        await api(`/api/org/my-requests/${id}/withdraw`, { method: "POST" });
+      }
       showSuccess("Request has been withdrawn.");
       void fetchRequests();
       if (requestDetail?.id === id) {
@@ -661,30 +684,35 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
           </select>
         </div>
 
-        {/* Date Range */}
-        <div className="mr-date-range">
+        {/* Date Filters: Separate From Date and To Date */}
+        <div className="mr-date-field-wrap">
+          <label className="mr-date-label">From</label>
           <input
             type="date"
             value={dateFrom}
+            max={dateTo || undefined}
             onChange={(e) => {
               setDateFrom(e.target.value);
               setPage(1);
             }}
-            className="mr-date-input"
-            aria-label="Submitted from"
-            title="Submitted from"
+            className="mr-date-input-single"
+            aria-label="From Date"
+            title="From Date"
           />
-          <span className="mr-date-sep">–</span>
+        </div>
+        <div className="mr-date-field-wrap">
+          <label className="mr-date-label">To</label>
           <input
             type="date"
             value={dateTo}
+            min={dateFrom || undefined}
             onChange={(e) => {
               setDateTo(e.target.value);
               setPage(1);
             }}
-            className="mr-date-input"
-            aria-label="Submitted to"
-            title="Submitted to"
+            className="mr-date-input-single"
+            aria-label="To Date"
+            title="To Date"
           />
         </div>
 
@@ -779,7 +807,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                             type="button"
                             className="mr-action-icon-btn is-danger"
                             title="Withdraw request"
-                            onClick={() => handleWithdraw(row.sourceId)}
+                            onClick={() => handleWithdraw(row.sourceId, row.sourceType)}
                           >
                             <RotateCcw size={15} aria-hidden />
                           </button>
@@ -802,13 +830,13 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                           </button>
                         ) : null}
                         {row.link ? (
-                          <a
-                            href={row.link}
+                          <Link
+                            to={resolveItemLink(row.link)}
                             className="mr-action-icon-btn"
                             title="Open native record"
                           >
                             <ExternalLink size={14} aria-hidden />
-                          </a>
+                          </Link>
                         ) : null}
                       </div>
                     </td>
@@ -1132,7 +1160,14 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                     type="button"
                     className="btn-secondary is-danger mr-withdraw-action"
                     disabled={withdrawing}
-                    onClick={() => handleWithdraw(requestDetail.id)}
+                    onClick={() =>
+                      handleWithdraw(
+                        requestDetail.id,
+                        (requestDetail as { category?: string }).category ||
+                          requestDetail.requestType?.category ||
+                          "service_request",
+                      )
+                    }
                   >
                     <RotateCcw size={15} aria-hidden />
                     <span>{withdrawing ? "Withdrawing..." : "Withdraw Request"}</span>

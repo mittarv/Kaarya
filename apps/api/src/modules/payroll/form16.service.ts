@@ -513,18 +513,26 @@ export const withdrawForm16 = async (
     return fresh!;
   });
 
-/** Drafts were never visible to anyone but Finance, so discarding removes them. */
+/** Drafts and withdrawn documents can be removed by Finance. */
 export const discardForm16Draft = async (organizationId: string, documentId: string) => {
   const doc = await prisma.taxDocument.findFirst({ where: { id: documentId, organizationId } });
   if (!doc) throw new HttpError(404, "NOT_FOUND", "Document not found.");
-  if (doc.status !== "draft") {
-    throw new HttpError(409, "form16_not_draft", "Only drafts can be discarded.");
+  if (doc.status !== "draft" && doc.status !== "withdrawn") {
+    throw new HttpError(
+      409,
+      "form16_not_discardable",
+      "Only draft or withdrawn documents can be deleted.",
+    );
   }
   const deleted = await prisma.taxDocument.deleteMany({
-    where: { id: doc.id, organizationId, status: "draft" },
+    where: { id: doc.id, organizationId, status: { in: ["draft", "withdrawn"] } },
   });
   if (deleted.count !== 1) {
-    throw new HttpError(409, "form16_not_draft", "Only drafts can be discarded.");
+    throw new HttpError(
+      409,
+      "form16_not_discardable",
+      "Only draft or withdrawn documents can be deleted.",
+    );
   }
   await deleteSafeStagedFiles(organizationId, [doc.storageKey]);
   return doc;
