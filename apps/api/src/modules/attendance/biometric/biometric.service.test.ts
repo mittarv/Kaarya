@@ -95,6 +95,7 @@ import {
   processPendingPunches,
   recordDeviceHeartbeat,
   recordRawPunches,
+  resolveAutoMatchMembership,
   type DailyPunchEvent,
 } from "./biometric.service.js";
 
@@ -299,12 +300,33 @@ describe("biometric.service", () => {
       );
     });
 
-    it("does NOT auto-match alphanumeric device IDs (e.g. 183TBP) against employee numbers", async () => {
+    it("auto-matches alphanumeric device IDs when employee number matches exactly (e.g. 183TBP)", async () => {
       (prisma.biometricPunch.findMany as any).mockResolvedValue([{ deviceUserId: "183TBP" }]);
       (prisma.membership.findMany as any).mockResolvedValue([
         {
           id: "mem-183",
           employeeNumber: "183tbp",
+          biometricId: null,
+        },
+      ]);
+      (prisma.biometricUserMapping.upsert as any).mockResolvedValue({ id: "map-183" });
+      (prisma.biometricPunch.updateMany as any).mockResolvedValue({ count: 1 });
+
+      const count = await autoMatchUnmappedUsers("org-1");
+      expect(count).toBe(1);
+      expect(prisma.biometricUserMapping.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ deviceUserId: "183TBP", membershipId: "mem-183" }),
+        }),
+      );
+    });
+
+    it("does NOT auto-match partial employee numbers (e.g. 183 vs 183TBP)", async () => {
+      (prisma.biometricPunch.findMany as any).mockResolvedValue([{ deviceUserId: "183" }]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        {
+          id: "mem-183",
+          employeeNumber: "183TBP",
           biometricId: null,
         },
       ]);
@@ -331,6 +353,53 @@ describe("biometric.service", () => {
           create: expect.objectContaining({ deviceUserId: "183TBP", membershipId: "mem-183" }),
         }),
       );
+    });
+
+    it("prefers explicit biometricId over another employee's matching employee number", async () => {
+      (prisma.biometricPunch.findMany as any).mockResolvedValue([{ deviceUserId: "183TBP" }]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        {
+          id: "mem-number",
+          employeeNumber: "183TBP",
+          biometricId: null,
+        },
+        {
+          id: "mem-biometric",
+          employeeNumber: "EMP-042",
+          biometricId: "183TBP",
+        },
+      ]);
+      (prisma.biometricUserMapping.upsert as any).mockResolvedValue({ id: "map-1" });
+      (prisma.biometricPunch.updateMany as any).mockResolvedValue({ count: 1 });
+
+      const count = await autoMatchUnmappedUsers("org-1");
+      expect(count).toBe(1);
+      expect(prisma.biometricUserMapping.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ membershipId: "mem-biometric" }),
+        }),
+      );
+    });
+
+    it("skips auto-match when multiple biometricId matches are ambiguous", async () => {
+      (prisma.biometricPunch.findMany as any).mockResolvedValue([{ deviceUserId: "183TBP" }]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        { id: "mem-a", employeeNumber: "A", biometricId: "183TBP" },
+        { id: "mem-b", employeeNumber: "B", biometricId: "183TBP" },
+      ]);
+
+      const count = await autoMatchUnmappedUsers("org-1");
+      expect(count).toBe(0);
+      expect(prisma.biometricUserMapping.upsert).not.toHaveBeenCalled();
+    });
+
+    it("skips auto-match when multiple employeeNumber matches are ambiguous", async () => {
+      expect(
+        resolveAutoMatchMembership("101", [
+          { id: "mem-a", employeeNumber: "101", biometricId: null },
+          { id: "mem-b", employeeNumber: "101", biometricId: null },
+        ]),
+      ).toBeNull();
     });
   });
 
