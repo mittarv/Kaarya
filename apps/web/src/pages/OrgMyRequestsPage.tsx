@@ -800,7 +800,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                           title="View details"
                           onClick={() => handleOpenDetail(row)}
                         >
-                          <Eye size={15} aria-hidden />
+                          <Eye size={18} aria-hidden />
                         </button>
                         {row.canWithdraw ? (
                           <button
@@ -809,7 +809,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                             title="Withdraw request"
                             onClick={() => handleWithdraw(row.sourceId, row.sourceType)}
                           >
-                            <RotateCcw size={15} aria-hidden />
+                            <RotateCcw size={17} aria-hidden />
                           </button>
                         ) : null}
                         {row.canReupload ? (
@@ -825,7 +825,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                               setIsReuploadModalOpen(true);
                             }}
                           >
-                            <FileUp size={14} aria-hidden />
+                            <FileUp size={16} aria-hidden />
                             <span>Re-upload</span>
                           </button>
                         ) : null}
@@ -835,7 +835,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                             className="mr-action-icon-btn"
                             title="Open native record"
                           >
-                            <ExternalLink size={14} aria-hidden />
+                            <ExternalLink size={17} aria-hidden />
                           </Link>
                         ) : null}
                       </div>

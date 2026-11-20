@@ -551,7 +551,7 @@ function FigmaHeadcountBarChart({
   const [containerDimensions, setContainerDimensions] = useState<{ width: number; height: number }>(
     {
       width: 560,
-      height: 260,
+      height: 240,
     },
   );
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -644,7 +644,7 @@ function FigmaHeadcountBarChart({
   const latestDate = latestPoint?.date ?? "Latest";
 
   const SVG_WIDTH = Math.max(340, containerDimensions.width);
-  const SVG_HEIGHT = Math.max(220, containerDimensions.height);
+  const SVG_HEIGHT = Math.max(200, Math.min(260, containerDimensions.height));
   const PADDING_LEFT = 32;
   const PADDING_BOTTOM = 28;
   const PADDING_TOP = 16;
