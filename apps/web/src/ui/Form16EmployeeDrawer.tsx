@@ -430,18 +430,21 @@ export default function Form16EmployeeDrawer({
             <p>
               The employee will no longer see this document. The file stays on record for audit.
             </p>
-            <label>
-              Reason
+            <div className="form16-reason-field">
+              <label htmlFor="form16-withdraw-reason" className="form16-reason-label">
+                Reason
+              </label>
               <textarea
+                id="form16-withdraw-reason"
                 className="form16-reason-textarea"
                 autoFocus
-                rows={3}
+                rows={4}
                 maxLength={500}
                 value={withdrawReason}
                 onChange={(event) => setWithdrawReason(event.target.value)}
                 placeholder="For example: uploaded to the wrong employee"
               />
-            </label>
+            </div>
           </div>
         }
         onConfirm={() => void withdraw()}

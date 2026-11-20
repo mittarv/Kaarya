@@ -2305,11 +2305,19 @@ input.color-hex {
   backdrop-filter: blur(1px);
 }
 
+.people-invite-success-modal {
+  width: min(28rem, calc(100vw - 2rem)) !important;
+  min-height: auto !important;
+  max-height: 90vh !important;
+  padding: 1rem 1.25rem 1.5rem !important;
+  border-radius: 1rem !important;
+}
+
 .people-invite-success {
   display: grid;
   justify-items: center;
-  gap: 0.9rem;
-  padding: 0.7rem 1rem 0.5rem;
+  gap: 0.85rem;
+  padding: 0 0.5rem 0.5rem;
   text-align: center;
 }
 
@@ -2317,18 +2325,18 @@ input.color-hex {
   display: grid;
   place-items: center;
   width: 100%;
-  margin-top: 0.2rem;
+  margin-top: 0.25rem;
 }
 
 .people-invite-success-icon-badge {
   display: grid;
   place-items: center;
-  width: 7.2rem;
-  height: 7.2rem;
+  width: 4rem;
+  height: 4rem;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
-  color: var(--teal-deep);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 12%, transparent);
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 .people-invite-success-icon {
@@ -2338,34 +2346,48 @@ input.color-hex {
 
 .people-invite-success h2 {
   margin: 0;
-  font-size: clamp(2.1rem, 3vw, 3.2rem);
-  line-height: 1.06;
-  letter-spacing: -0.05em;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   font-weight: 700;
   color: var(--text);
 }
 
 .people-invite-success-copy {
   margin: 0;
-  max-width: 32rem;
-  font-size: 1.05rem;
-  line-height: 1.5;
+  max-width: 22rem;
+  font-size: 0.925rem;
+  line-height: 1.45;
   color: var(--muted);
 }
 
 .people-invite-success-copy strong {
   color: var(--text);
+  word-break: break-all;
 }
 
+.people-invite-success .people-btn-submit,
 .people-invite-success-btn {
-  min-width: min(100%, 18rem);
-  min-height: 3.8rem;
-  margin-top: 0.2rem;
-  border-radius: 0.8rem;
+  min-width: 8rem;
+  width: auto;
+  min-height: 2.5rem;
+  height: 2.5rem;
+  padding: 0 1.75rem;
+  margin-top: 0.5rem;
+  border-radius: 0.5rem;
   background: var(--primary) !important;
   color: var(--on-primary) !important;
-  font-size: 1.1rem !important;
-  font-weight: 700 !important;
+  font-size: 0.9rem !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.people-invite-success .people-btn-submit:hover,
+.people-invite-success-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
 }
 
 .people-invite-success-name {
@@ -61765,28 +61787,37 @@ html[data-theme="dark"] .att-choice-card.is-selected {
 
 .form16-dialog-body {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.75rem;
 }
 
 .form16-dialog-body p {
   margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--muted, #64748b);
 }
 
-.form16-dialog-body label {
+.form16-reason-field {
   display: grid;
-  gap: 0.3rem;
+  gap: 0.35rem;
+}
+
+.form16-dialog-body label,
+.form16-reason-label {
+  display: block;
   font-weight: 600;
-  font-size: 0.82rem;
+  font-size: 0.85rem;
+  color: var(--text, #1e293b);
 }
 
 .form16-dialog-body textarea,
 .form16-reason-textarea {
   width: 100% !important;
-  min-height: 5.5rem !important;
-  padding: 0.65rem 0.8rem !important;
+  min-height: 6rem !important;
+  padding: 0.75rem 0.85rem !important;
   font-family: inherit !important;
-  font-size: 0.875rem !important;
-  line-height: 1.45 !important;
+  font-size: 0.9rem !important;
+  line-height: 1.5 !important;
   color: var(--text, #1e293b) !important;
   background: var(--surface, #ffffff) !important;
   border: 1px solid var(--line, #cbd5e1) !important;
@@ -61794,6 +61825,9 @@ html[data-theme="dark"] .att-choice-card.is-selected {
   box-sizing: border-box !important;
   resize: vertical !important;
   outline: none !important;
+  cursor: text !important;
+  pointer-events: auto !important;
+  user-select: text !important;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease !important;
@@ -61803,6 +61837,10 @@ html[data-theme="dark"] .att-choice-card.is-selected {
 .form16-reason-textarea:focus {
   border-color: var(--primary, #0284c7) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #0284c7) 20%, transparent) !important;
+}
+
+html[data-theme="dark"] .form16-reason-label {
+  color: var(--text, #f8fafc) !important;
 }
 
 html[data-theme="dark"] .form16-dialog-body textarea,
@@ -63780,23 +63818,34 @@ html[data-theme="dark"] .oc-drawer-footer {
 }
 
 .mr-date-field-wrap {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.5rem;
   height: 2.5rem;
-  padding: 0 0.75rem;
+  padding: 0 0.85rem;
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 8px;
   background: var(--surface, #ffffff);
   box-sizing: border-box;
+  flex: 0 0 auto;
+  min-width: 165px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.mr-date-field-wrap:focus-within {
+  border-color: var(--focus, #4054b2);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus, #4054b2) 16%, transparent);
 }
 
 .mr-date-label {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--muted, #64748b);
   white-space: nowrap;
   user-select: none;
+  flex-shrink: 0;
 }
 
 .mr-date-input-single {
@@ -63809,6 +63858,10 @@ html[data-theme="dark"] .oc-drawer-footer {
   color: var(--text, #1e293b);
   padding: 0 !important;
   cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  line-height: 1.5;
 }
 
 .mr-date-input {
@@ -63948,51 +64001,61 @@ html[data-theme="dark"] .oc-drawer-footer {
 .mr-row-actions {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.5rem;
 }
 
 .mr-action-icon-btn {
-  background: transparent;
+  background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e2e8f0);
-  border-radius: 0.375rem;
-  padding: 0.35rem;
+  border-radius: 0.5rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
   color: var(--muted, #64748b);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transition: all 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .mr-action-icon-btn:hover {
   background: #f8fafc;
   color: var(--text, #0f172a);
   border-color: #cbd5e1;
+  transform: translateY(-1px);
 }
 
 .mr-action-icon-btn.is-danger:hover {
   background: #fef2f2;
   color: #dc2626;
   border-color: #fca5a5;
+  transform: translateY(-1px);
 }
 
 .mr-action-btn-small {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.5rem;
-  font-size: 0.75rem;
+  gap: 0.35rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  border-radius: 0.375rem;
+  border-radius: 0.5rem;
   border: 1px solid #3b82f6;
   background: #eff6ff;
   color: #1d4ed8;
   cursor: pointer;
   transition: all 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .mr-action-btn-small:hover {
   background: #dbeafe;
+  transform: translateY(-1px);
 }
 
 .mr-pagination {
@@ -64753,6 +64816,18 @@ html[data-theme="dark"] .mr-date-input-single {
   color: var(--text, #f1f5f9);
 }
 
+html[data-theme="dark"] .mr-action-icon-btn {
+  background: var(--surface, #131d2e);
+  border-color: var(--line, #223249);
+  color: var(--muted, #94a3b8);
+}
+
+html[data-theme="dark"] .mr-action-icon-btn:hover {
+  background: #1e293b;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+
 html[data-theme="dark"] .mr-title,
 html[data-theme="dark"] .mr-drawer-title,
 html[data-theme="dark"] .mr-modal-header h2,
@@ -64858,14 +64933,40 @@ html[data-theme="dark"] .mr-cat-tag {
 .sra-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 0.75rem;
   flex-wrap: wrap;
 }
 
 .sra-toolbar .sra-search {
-  flex: 1 1 260px;
-  max-width: 360px;
+  flex: 1 1 240px;
+  min-width: 200px;
+  max-width: 320px;
+  height: 2.5rem;
+}
+
+.sra-toolbar .sra-search input {
+  height: 2.5rem;
+  box-sizing: border-box;
+}
+
+.sra-toolbar .sra-select {
+  flex: 0 1 180px;
+  min-width: 145px;
+  height: 2.5rem;
+}
+
+.sra-toolbar .sra-select select {
+  height: 2.5rem;
+  box-sizing: border-box;
+}
+
+.sra-toolbar .sra-date-field-wrap {
+  flex: 0 0 auto;
+}
+
+.sra-toolbar .sra-catalog-btn {
+  margin-left: auto;
 }
 
 .sra-catalog-btn {
