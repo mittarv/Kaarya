@@ -1,8 +1,4 @@
-import {
-  evaluateFormula,
-  formulaReferences,
-  formulaVarsFromAmounts,
-} from "./formula-eval.js";
+import { evaluateFormula, formulaReferences, formulaVarsFromAmounts } from "./formula-eval.js";
 
 export const COMPONENT_TYPES = ["earning", "deduction", "employer_contribution"] as const;
 export type ComponentType = (typeof COMPONENT_TYPES)[number];
@@ -75,10 +71,7 @@ export type CalcResult = CalcSuccess | CalcFailure;
 
 const TOLERANCE = 0.01;
 
-const REMAINING_METHODS = new Set<CalculationMethod>([
-  "remaining_of_ctc",
-  "remaining_of_gross",
-]);
+const REMAINING_METHODS = new Set<CalculationMethod>(["remaining_of_ctc", "remaining_of_gross"]);
 
 /** Half-up to 2 decimal places. */
 export const roundMoney = (value: number): number => {
@@ -464,7 +457,11 @@ export const evaluatePayrollDeduction = (input: {
 
   if (input.calculationMethod === "custom_formula") {
     if (!input.formula?.trim()) {
-      return { ok: false, code: "formula_empty", message: `Enter a formula for ${input.componentName}.` };
+      return {
+        ok: false,
+        code: "formula_empty",
+        message: `Enter a formula for ${input.componentName}.`,
+      };
     }
     const vars = formulaVarsFromAmounts(input.annualCtc, input.structureLines, amounts);
     const evaluated = evaluateFormula(input.formula, vars);
