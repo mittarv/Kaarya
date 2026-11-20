@@ -208,6 +208,24 @@ describe("biometric.service", () => {
       expect(segments[1].checkOut).toEqual(new Date("2026-11-02T18:00:00Z"));
     });
 
+    it("handles Case 7b: third toggle punch re-opens check-in after checkout", () => {
+      const events: DailyPunchEvent[] = [
+        { punchedAt: new Date("2026-11-20T04:29:37Z"), direction: "unknown", source: "biometric" },
+        { punchedAt: new Date("2026-11-20T05:52:08Z"), direction: "unknown", source: "biometric" },
+        { punchedAt: new Date("2026-11-20T05:58:49Z"), direction: "unknown", source: "biometric" },
+      ];
+      const segments = pairDailyEventsIntoSegments(events, "toggle");
+      expect(segments).toHaveLength(2);
+      expect(segments[0]).toMatchObject({
+        checkIn: new Date("2026-11-20T04:29:37Z"),
+        checkOut: new Date("2026-11-20T05:52:08Z"),
+      });
+      expect(segments[1]).toMatchObject({
+        checkIn: new Date("2026-11-20T05:58:49Z"),
+        checkOut: null,
+      });
+    });
+
     it("opens a session for orphan OUT instead of fake same-time check-out", () => {
       const events: DailyPunchEvent[] = [
         { punchedAt: new Date("2026-11-20T04:29:37Z"), direction: "out", source: "biometric" },
@@ -531,6 +549,106 @@ describe("biometric.service", () => {
           data: expect.objectContaining({
             checkIn: new Date("2026-11-20T04:29:37Z"),
             checkOut: new Date("2026-11-20T05:52:08Z"),
+          }),
+        }),
+      );
+    });
+
+    it("re-opens check-in when a third toggle punch arrives after a closed session", async () => {
+      (prisma.biometricSettings.findUnique as any).mockResolvedValue({ pairingMode: "toggle" });
+      (prisma.biometricPunch.findMany as any)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            id: "punch-3",
+            deviceUserId: "183TBP",
+            punchedAt: new Date("2026-11-20T05:58:49Z"),
+            inOutMode: 1,
+            membershipId: null,
+            device: { timezone: "Asia/Kolkata" },
+          },
+        ]);
+      (prisma.biometricUserMapping.findMany as any).mockResolvedValue([
+        { deviceUserId: "183TBP", membershipId: "mem-183" },
+      ]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        { id: "mem-183", employeeNumber: "183TBP", biometricId: null },
+      ]);
+
+      const createMany = vi.fn().mockResolvedValue({ count: 2 });
+      const updateRecord = vi.fn().mockResolvedValue({});
+
+      (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
+        const tx = {
+          attendanceRecord: {
+            findUnique: vi.fn().mockResolvedValue({
+              id: "rec-1",
+              locked: false,
+              leaveRequestId: null,
+              segments: [
+                {
+                  checkIn: new Date("2026-11-20T04:29:37Z"),
+                  checkOut: new Date("2026-11-20T05:52:08Z"),
+                  source: "biometric",
+                },
+              ],
+              regularizations: [],
+            }),
+            update: updateRecord,
+          },
+          attendanceSegment: {
+            deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+            createMany,
+          },
+          biometricPunch: {
+            updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+            findMany: vi.fn().mockResolvedValue([
+              {
+                id: "punch-1",
+                punchedAt: new Date("2026-11-20T04:29:37Z"),
+                inOutMode: 1,
+                membershipId: "mem-183",
+              },
+              {
+                id: "punch-2",
+                punchedAt: new Date("2026-11-20T05:52:08Z"),
+                inOutMode: 1,
+                membershipId: "mem-183",
+              },
+              {
+                id: "punch-3",
+                punchedAt: new Date("2026-11-20T05:58:49Z"),
+                inOutMode: 1,
+                membershipId: "mem-183",
+              },
+            ]),
+          },
+          leaveRequest: { findFirst: vi.fn().mockResolvedValue(null) },
+        };
+        return cb(tx);
+      });
+
+      const res = await processPendingPunches("org-1");
+      expect(res.processed).toBe(1);
+      expect(createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              checkIn: new Date("2026-11-20T04:29:37Z"),
+              checkOut: new Date("2026-11-20T05:52:08Z"),
+            }),
+            expect.objectContaining({
+              checkIn: new Date("2026-11-20T05:58:49Z"),
+              checkOut: null,
+            }),
+          ],
+        }),
+      );
+      expect(updateRecord).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            checkIn: new Date("2026-11-20T04:29:37Z"),
+            checkOut: null,
           }),
         }),
       );
