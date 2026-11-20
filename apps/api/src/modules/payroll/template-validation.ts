@@ -14,8 +14,12 @@ export type TemplateLineForValidation = {
   calculationMethod: CalculationMethod;
   percent?: number | null;
   amount?: number | null;
+  formula?: string | null;
+  code?: string | null;
   referenceComponentId?: string | null;
   referenceActive?: boolean;
+  /** structure components only; payroll-only must never reach template validation. */
+  appliesIn?: "structure" | "payroll" | string;
   taxable: boolean;
   sortOrder: number;
 };
@@ -65,6 +69,13 @@ export const validateTemplateLines = (
       });
     }
 
+    if (line.appliesIn === "payroll") {
+      errors.push({
+        code: "template_payroll_only_component",
+        message: `${line.componentName} is payroll-only (PT/TDS style) and cannot be added to a salary template.`,
+      });
+    }
+
     if (
       line.calculationMethod === "percent_of_component" &&
       line.referenceComponentId &&
@@ -84,6 +95,8 @@ export const validateTemplateLines = (
     calculationMethod: line.calculationMethod,
     percent: line.percent,
     amount: line.amount,
+    formula: line.formula,
+    code: line.code,
     referenceComponentId: line.referenceComponentId,
     taxable: line.taxable,
     sortOrder: line.sortOrder,
@@ -97,7 +110,11 @@ export const validateTemplateLines = (
 
   if (!allocationMatchesCtc(calc.allocationTotal, sampleCtc)) {
     // If there is no remaining line, unexplained gap/over-allocation is an error.
-    const hasRemaining = lines.some((l) => l.calculationMethod === "remaining_of_ctc");
+    const hasRemaining = lines.some(
+      (l) =>
+        l.calculationMethod === "remaining_of_ctc" ||
+        l.calculationMethod === "remaining_of_gross",
+    );
     if (!hasRemaining) {
       errors.push({
         code: "template_allocation_invalid",

@@ -1,11 +1,23 @@
+import {
+  evaluateFormula,
+  formulaReferences,
+  formulaVarsFromAmounts,
+} from "./formula-eval.js";
+
 export const COMPONENT_TYPES = ["earning", "deduction", "employer_contribution"] as const;
 export type ComponentType = (typeof COMPONENT_TYPES)[number];
+
+/** Where a component is used. Payroll-only items (PT, TDS) never enter CTC templates. */
+export const COMPONENT_APPLIES_IN = ["structure", "payroll"] as const;
+export type ComponentAppliesIn = (typeof COMPONENT_APPLIES_IN)[number];
 
 export const CALCULATION_METHODS = [
   "fixed",
   "percent_of_ctc",
   "percent_of_component",
   "remaining_of_ctc",
+  "remaining_of_gross",
+  "custom_formula",
 ] as const;
 export type CalculationMethod = (typeof CALCULATION_METHODS)[number];
 
@@ -18,6 +30,9 @@ export const asPayFrequency = (value: string | null | undefined): PayFrequency =
     ? (value as PayFrequency)
     : "monthly";
 
+export const asAppliesIn = (value: string | null | undefined): ComponentAppliesIn =>
+  value === "payroll" ? "payroll" : "structure";
+
 export type CalcLineInput = {
   componentId: string;
   componentName: string;
@@ -26,6 +41,10 @@ export type CalcLineInput = {
   percent?: number | null;
   amount?: number | null;
   referenceComponentId?: string | null;
+  /** Safe expression for custom_formula, e.g. min(BASIC * 0.12, 36000). */
+  formula?: string | null;
+  /** Optional short code used as a formula variable. */
+  code?: string | null;
   taxable: boolean;
   payFrequency?: PayFrequency;
   sortOrder: number;
@@ -42,6 +61,8 @@ export type CalcSuccess = {
   employerTotal: number;
   deductionsTotal: number;
   allocationTotal: number;
+  /** CTC − employer contributions (the monthly-gross pool, annualised). */
+  grossTotal: number;
 };
 
 export type CalcFailure = {
@@ -53,6 +74,11 @@ export type CalcFailure = {
 export type CalcResult = CalcSuccess | CalcFailure;
 
 const TOLERANCE = 0.01;
+
+const REMAINING_METHODS = new Set<CalculationMethod>([
+  "remaining_of_ctc",
+  "remaining_of_gross",
+]);
 
 /** Half-up to 2 decimal places. */
 export const roundMoney = (value: number): number => {
@@ -66,10 +92,30 @@ const asNumber = (value: number | null | undefined): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+const isRemaining = (method: CalculationMethod) => REMAINING_METHODS.has(method);
+
+const lineDependsOn = (line: CalcLineInput): string[] => {
+  if (line.calculationMethod === "percent_of_component" && line.referenceComponentId) {
+    return [line.referenceComponentId];
+  }
+  if (line.calculationMethod === "custom_formula" && line.formula) {
+    const refs = formulaReferences(line.formula);
+    const deps: string[] = [];
+    for (const ref of refs) {
+      if (ref === "CTC" || ref === "GROSS" || ref === "ctc" || ref === "gross") continue;
+      deps.push(ref);
+    }
+    if (line.referenceComponentId) deps.push(line.referenceComponentId);
+    return deps;
+  }
+  return [];
+};
+
 /**
  * Resolve annual component amounts from CTC + template lines.
  * Allocation (CTC check) uses earnings + employer contributions; deductions are excluded.
- * remaining_of_ctc = CTC − all other non-deduction resolved lines (one earning line max).
+ * remaining_of_ctc / remaining_of_gross = balancing earning (one max).
+ * custom_formula = safe expression over CTC, GROSS, and other component amounts.
  */
 export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[]): CalcResult => {
   if (!Number.isFinite(annualCtc) || annualCtc < 0) {
@@ -85,19 +131,41 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
     };
   }
 
-  const remainingLines = lines.filter((l) => l.calculationMethod === "remaining_of_ctc");
+  const byCode = new Map<string, string>();
+  const byNameKey = new Map<string, string>();
+  for (const line of lines) {
+    if (line.code) byCode.set(line.code.toLowerCase(), line.componentId);
+    byNameKey.set(
+      line.componentName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_|_$/g, ""),
+      line.componentId,
+    );
+  }
+
+  const resolveRefToId = (ref: string): string | null => {
+    if (byId.has(ref)) return ref;
+    const lower = ref.toLowerCase();
+    if (byCode.has(lower)) return byCode.get(lower)!;
+    const nameKey = lower.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    if (byNameKey.has(nameKey)) return byNameKey.get(nameKey)!;
+    return null;
+  };
+
+  const remainingLines = lines.filter((l) => isRemaining(l.calculationMethod));
   if (remainingLines.length > 1) {
     return {
       ok: false,
       code: "template_multiple_remaining",
-      message: "Only one remaining-of-CTC line is allowed.",
+      message: "Only one balance / remaining line is allowed.",
     };
   }
   if (remainingLines.some((l) => l.componentType !== "earning")) {
     return {
       ok: false,
       code: "template_remaining_not_earning",
-      message: "Remaining-of-CTC is only allowed on an earning component.",
+      message: "Balance of CTC/gross is only allowed on an earning component.",
     };
   }
 
@@ -118,17 +186,31 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
         };
       }
     }
+    if (line.calculationMethod === "custom_formula") {
+      if (!line.formula?.trim()) {
+        return {
+          ok: false,
+          code: "formula_empty",
+          message: `Enter a formula for ${line.componentName}.`,
+        };
+      }
+    }
   }
 
-  // Topo order for percent_of_component edges
+  // Topo order for percent_of_component + custom_formula edges
   const dependents = new Map<string, string[]>();
   const indegree = new Map<string, number>();
   for (const line of lines) {
     indegree.set(line.componentId, indegree.get(line.componentId) ?? 0);
-    if (line.calculationMethod === "percent_of_component" && line.referenceComponentId) {
-      const list = dependents.get(line.referenceComponentId) ?? [];
+  }
+  for (const line of lines) {
+    if (isRemaining(line.calculationMethod)) continue;
+    for (const rawRef of lineDependsOn(line)) {
+      const refId = resolveRefToId(rawRef);
+      if (!refId || !byId.has(refId) || refId === line.componentId) continue;
+      const list = dependents.get(refId) ?? [];
       list.push(line.componentId);
-      dependents.set(line.referenceComponentId, list);
+      dependents.set(refId, list);
       indegree.set(line.componentId, (indegree.get(line.componentId) ?? 0) + 1);
     }
   }
@@ -148,7 +230,7 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
     return {
       ok: false,
       code: "template_circular_reference",
-      message: "Component percentage references form a cycle.",
+      message: "Component percentage/formula references form a cycle.",
     };
   }
 
@@ -199,31 +281,82 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
       amounts.set(line.componentId, roundMoney((base * percent) / 100));
       return null;
     }
+    if (line.calculationMethod === "custom_formula") {
+      const vars = formulaVarsFromAmounts(
+        annualCtc,
+        lines.map((l) => ({
+          componentId: l.componentId,
+          componentName: l.componentName,
+          componentType: l.componentType,
+          code: l.code,
+          annualAmount: amounts.get(l.componentId) ?? 0,
+        })),
+        amounts,
+      );
+      if (line.referenceComponentId && amounts.has(line.referenceComponentId)) {
+        vars.ref = amounts.get(line.referenceComponentId)!;
+        vars.REF = vars.ref;
+      }
+      const evaluated = evaluateFormula(line.formula!, vars);
+      if (!evaluated.ok) {
+        return {
+          ok: false,
+          code: evaluated.code,
+          message: `${line.componentName}: ${evaluated.message}`,
+        };
+      }
+      if (evaluated.value < -TOLERANCE) {
+        return {
+          ok: false,
+          code: "formula_negative",
+          message: `${line.componentName} formula produced a negative amount.`,
+        };
+      }
+      amounts.set(line.componentId, roundMoney(Math.max(0, evaluated.value)));
+      return null;
+    }
     // remaining resolved later
     return null;
   };
 
   for (const id of topo) {
     const line = byId.get(id)!;
-    if (line.calculationMethod === "remaining_of_ctc") continue;
+    if (isRemaining(line.calculationMethod)) continue;
     const err = resolveOne(line);
     if (err) return err;
   }
 
   if (remainingLines[0]) {
     const remainingLine = remainingLines[0];
-    let used = 0;
+    let employerUsed = 0;
+    let earningsUsed = 0;
+    let allUsed = 0;
     for (const line of lines) {
       if (line.componentId === remainingLine.componentId) continue;
       if (line.componentType === "deduction") continue;
-      used += amounts.get(line.componentId) ?? 0;
+      const amount = amounts.get(line.componentId) ?? 0;
+      allUsed += amount;
+      if (line.componentType === "employer_contribution") employerUsed += amount;
+      if (line.componentType === "earning") earningsUsed += amount;
     }
-    const remaining = roundMoney(annualCtc - used);
+
+    let remaining: number;
+    if (remainingLine.calculationMethod === "remaining_of_gross") {
+      // Monthly gross pool = CTC − employer contributions; special allowance fills it.
+      const grossPool = roundMoney(annualCtc - employerUsed);
+      remaining = roundMoney(grossPool - earningsUsed);
+    } else {
+      remaining = roundMoney(annualCtc - allUsed);
+    }
+
     if (remaining < -TOLERANCE) {
       return {
         ok: false,
         code: "template_remaining_negative",
-        message: "Remaining CTC would be negative with the current rules.",
+        message:
+          remainingLine.calculationMethod === "remaining_of_gross"
+            ? "Remaining gross would be negative with the current rules."
+            : "Remaining CTC would be negative with the current rules.",
       };
     }
     amounts.set(remainingLine.componentId, Math.max(0, remaining));
@@ -248,6 +381,7 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
   }
 
   const allocationTotal = roundMoney(earningsTotal + employerTotal);
+  const grossTotal = roundMoney(earningsTotal);
 
   return {
     ok: true,
@@ -256,8 +390,97 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
     employerTotal,
     deductionsTotal,
     allocationTotal,
+    grossTotal,
   };
 };
 
 export const allocationMatchesCtc = (allocationTotal: number, annualCtc: number) =>
   Math.abs(roundMoney(allocationTotal) - roundMoney(annualCtc)) <= TOLERANCE;
+
+/** Evaluate a single payroll-only deduction against a month's structure lines. */
+export const evaluatePayrollDeduction = (input: {
+  annualCtc: number;
+  componentName: string;
+  calculationMethod: CalculationMethod;
+  percent?: number | null;
+  amount?: number | null;
+  formula?: string | null;
+  referenceComponentId?: string | null;
+  structureLines: Array<{
+    componentId: string;
+    componentName: string;
+    componentType: ComponentType;
+    code?: string | null;
+    annualAmount: number;
+  }>;
+}): CalcFailure | { ok: true; annualAmount: number } => {
+  const amounts = new Map(input.structureLines.map((l) => [l.componentId, l.annualAmount]));
+
+  if (input.calculationMethod === "fixed") {
+    const amount = asNumber(input.amount);
+    if (amount === null || amount < 0) {
+      return {
+        ok: false,
+        code: "template_amount_invalid",
+        message: `Fixed amount is required for ${input.componentName}.`,
+      };
+    }
+    return { ok: true, annualAmount: roundMoney(amount) };
+  }
+
+  if (input.calculationMethod === "percent_of_ctc") {
+    const percent = asNumber(input.percent);
+    if (percent === null || percent < 0 || percent > 100) {
+      return {
+        ok: false,
+        code: "template_percent_invalid",
+        message: `Percent must be between 0 and 100 for ${input.componentName}.`,
+      };
+    }
+    return { ok: true, annualAmount: roundMoney((input.annualCtc * percent) / 100) };
+  }
+
+  if (input.calculationMethod === "percent_of_component") {
+    const percent = asNumber(input.percent);
+    if (percent === null || percent < 0 || percent > 100) {
+      return {
+        ok: false,
+        code: "template_percent_invalid",
+        message: `Percent must be between 0 and 100 for ${input.componentName}.`,
+      };
+    }
+    if (!input.referenceComponentId || !amounts.has(input.referenceComponentId)) {
+      return {
+        ok: false,
+        code: "template_missing_reference",
+        message: `Missing reference component for ${input.componentName}.`,
+      };
+    }
+    return {
+      ok: true,
+      annualAmount: roundMoney((amounts.get(input.referenceComponentId)! * percent) / 100),
+    };
+  }
+
+  if (input.calculationMethod === "custom_formula") {
+    if (!input.formula?.trim()) {
+      return { ok: false, code: "formula_empty", message: `Enter a formula for ${input.componentName}.` };
+    }
+    const vars = formulaVarsFromAmounts(input.annualCtc, input.structureLines, amounts);
+    const evaluated = evaluateFormula(input.formula, vars);
+    if (!evaluated.ok) {
+      return {
+        ok: false,
+        code: evaluated.code,
+        message: `${input.componentName}: ${evaluated.message}`,
+      };
+    }
+    return { ok: true, annualAmount: roundMoney(Math.max(0, evaluated.value)) };
+  }
+
+  return {
+    ok: false,
+    code: "payroll_method_unsupported",
+    message: `${input.componentName} cannot use ${input.calculationMethod} for payroll-only deductions.`,
+  };
+};

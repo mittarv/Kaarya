@@ -195,3 +195,106 @@ describe("template-validation", () => {
     expect(result.ok && result.lines[0]?.payFrequency).toBe("yearly");
   });
 });
+
+describe("custom_formula components", () => {
+  it("PF: min(BASIC*0.12, 36000) is capped at 36000 when Basic is large", () => {
+    const result = calculateCompensation(2_000_000, [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+        percent: 50,
+        taxable: true,
+        sortOrder: 1,
+      },
+      {
+        componentId: "pf",
+        componentName: "Employee PF",
+        componentType: "deduction",
+        calculationMethod: "custom_formula",
+        formula: "min(BASIC * 0.12, 36000)",
+        taxable: false,
+        sortOrder: 2,
+      },
+      {
+        componentId: "special",
+        componentName: "Special Allowance",
+        componentType: "earning",
+        calculationMethod: "remaining_of_ctc",
+        taxable: true,
+        sortOrder: 3,
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = new Map(result.lines.map((l) => [l.componentId, l.annualAmount]));
+    // Basic = 1,000,000; PF = min(1,000,000 * 0.12, 36,000) = 36,000 (capped)
+    expect(byId.get("pf")).toBe(36_000);
+  });
+
+  it("Gratuity: BASIC * 15 / 26", () => {
+    const result = calculateCompensation(600_000, [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+        percent: 50,
+        taxable: true,
+        sortOrder: 1,
+      },
+      {
+        componentId: "gratuity",
+        componentName: "Gratuity",
+        componentType: "employer_contribution",
+        calculationMethod: "custom_formula",
+        formula: "BASIC * 15 / 26",
+        taxable: false,
+        sortOrder: 2,
+      },
+      {
+        componentId: "special",
+        componentName: "Special Allowance",
+        componentType: "earning",
+        calculationMethod: "remaining_of_ctc",
+        taxable: true,
+        sortOrder: 3,
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = new Map(result.lines.map((l) => [l.componentId, l.annualAmount]));
+    // Basic = 300,000; Gratuity = 300,000 * 15 / 26 ≈ 173,076.92
+    expect(byId.get("gratuity")).toBeCloseTo(173_076.92, 1);
+  });
+
+  it("remaining_of_gross equals remaining_of_ctc when no employer contributions present", () => {
+    const makeLines = (method: "remaining_of_gross" | "remaining_of_ctc") => [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning" as const,
+        calculationMethod: "percent_of_ctc" as const,
+        percent: 50,
+        taxable: true,
+        sortOrder: 1,
+      },
+      {
+        componentId: "special",
+        componentName: "Special Allowance",
+        componentType: "earning" as const,
+        calculationMethod: method,
+        taxable: true,
+        sortOrder: 2,
+      },
+    ];
+    const r1 = calculateCompensation(400_000, makeLines("remaining_of_gross"));
+    const r2 = calculateCompensation(400_000, makeLines("remaining_of_ctc"));
+    expect(r1.ok && r2.ok).toBe(true);
+    if (!r1.ok || !r2.ok) return;
+    const special1 = r1.lines.find((l) => l.componentId === "special")?.annualAmount;
+    const special2 = r2.lines.find((l) => l.componentId === "special")?.annualAmount;
+    expect(special1).toBe(special2);
+  });
+});
