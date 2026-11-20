@@ -1325,7 +1325,15 @@ employeesRouter.patch(
     }
 
     const current = parseDraft(invite.draft);
-    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
+    const structureInput = {
+      departmentId:
+        parsed.data.departmentId === undefined ? current.departmentId : parsed.data.departmentId,
+      designationId:
+        parsed.data.designationId === undefined ? current.designationId : parsed.data.designationId,
+      salaryGradeId:
+        parsed.data.salaryGradeId === undefined ? current.salaryGradeId : parsed.data.salaryGradeId,
+    };
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput);
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
       return;
@@ -2146,7 +2154,19 @@ employeesRouter.patch(
       nextRole = resolved;
     }
 
-    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, parsed.data);
+    const structureInput = {
+      departmentId:
+        parsed.data.departmentId === undefined ? membership.departmentId : parsed.data.departmentId,
+      designationId:
+        parsed.data.designationId === undefined
+          ? membership.designationId
+          : parsed.data.designationId,
+      salaryGradeId:
+        parsed.data.salaryGradeId === undefined
+          ? membership.salaryGradeId
+          : parsed.data.salaryGradeId,
+    };
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput);
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
       return;

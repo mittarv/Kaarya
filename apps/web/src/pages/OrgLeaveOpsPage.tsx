@@ -228,7 +228,7 @@ function PendingVerificationsTable({
             type="text"
             value={query}
             placeholder="Search by employee, document, or module..."
-            aria-label="Search pending verifications"
+            aria-label="Search document verifications"
             onChange={(event) => onQueryChange(event.target.value)}
           />
         </div>
@@ -1682,7 +1682,7 @@ export default function OrgLeaveOpsPage({
                   setApprovalPage(1);
                 }}
               >
-                Pending verifications({pendingDocuments.length})
+                Document Verifications ({pendingDocuments.length})
               </button>
             ) : null}
             {canReviewProfileChanges ? (

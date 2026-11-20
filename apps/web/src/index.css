@@ -61779,6 +61779,39 @@ html[data-theme="dark"] .att-choice-card.is-selected {
   font-size: 0.82rem;
 }
 
+.form16-dialog-body textarea,
+.form16-reason-textarea {
+  width: 100% !important;
+  min-height: 5.5rem !important;
+  padding: 0.65rem 0.8rem !important;
+  font-family: inherit !important;
+  font-size: 0.875rem !important;
+  line-height: 1.45 !important;
+  color: var(--text, #1e293b) !important;
+  background: var(--surface, #ffffff) !important;
+  border: 1px solid var(--line, #cbd5e1) !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
+  resize: vertical !important;
+  outline: none !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
+}
+
+.form16-dialog-body textarea:focus,
+.form16-reason-textarea:focus {
+  border-color: var(--primary, #0284c7) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #0284c7) 20%, transparent) !important;
+}
+
+html[data-theme="dark"] .form16-dialog-body textarea,
+html[data-theme="dark"] .form16-reason-textarea {
+  background: var(--surface, #0f172a) !important;
+  border-color: var(--line, #334155) !important;
+  color: var(--text, #f8fafc) !important;
+}
+
 .form16-years {
   display: grid;
   gap: 0.9rem;
@@ -63746,6 +63779,38 @@ html[data-theme="dark"] .oc-drawer-footer {
   box-sizing: border-box;
 }
 
+.mr-date-field-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 8px;
+  background: var(--surface, #ffffff);
+  box-sizing: border-box;
+}
+
+.mr-date-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.mr-date-input-single {
+  border: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-family: inherit;
+  font-size: 0.85rem;
+  color: var(--text, #1e293b);
+  padding: 0 !important;
+  cursor: pointer;
+}
+
 .mr-date-input {
   border: 0 !important;
   outline: none !important;
@@ -64675,11 +64740,16 @@ html[data-theme="dark"] .mr-stat-card,
 html[data-theme="dark"] .mr-search-wrap,
 html[data-theme="dark"] .mr-select-wrap,
 html[data-theme="dark"] .mr-date-range,
+html[data-theme="dark"] .mr-date-field-wrap,
 html[data-theme="dark"] .mr-table-container,
 html[data-theme="dark"] .mr-drawer,
 html[data-theme="dark"] .mr-modal {
   background: var(--surface, #131d2e);
   border-color: var(--line, #223249);
+  color: var(--text, #f1f5f9);
+}
+
+html[data-theme="dark"] .mr-date-input-single {
   color: var(--text, #f1f5f9);
 }
 

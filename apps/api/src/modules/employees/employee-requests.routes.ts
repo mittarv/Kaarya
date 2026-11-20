@@ -1,6 +1,9 @@
 import { Router, type Response } from "express";
 import Busboy from "busboy";
 import { allowedDocumentMime } from "../../lib/employee-documents.js";
+import { prisma } from "../../lib/prisma.js";
+import { actorDisplayName } from "../../lib/audit.js";
+import * as leaveService from "../leave/leave.service.js";
 import { requireAuth, requireOrgMember, type AuthedRequest } from "../../middleware/auth.js";
 import {
   addServiceRequestComment,
@@ -297,12 +300,14 @@ router.get("/:id", async (req: AuthedRequest, res: Response) => {
 
 // POST /api/org/my-requests/:id/withdraw
 router.post("/:id/withdraw", async (req: AuthedRequest, res: Response) => {
+  const rawId = paramId(req.params.id);
+  const targetId = rawId.startsWith("leave_") ? rawId.slice(6) : rawId;
   try {
     const updated = await withdrawServiceRequest(
       req.organizationId!,
       req.membershipId!,
       req.user!.id,
-      paramId(req.params.id),
+      targetId,
     );
     res.json({
       success: true,
@@ -310,6 +315,38 @@ router.post("/:id/withdraw", async (req: AuthedRequest, res: Response) => {
       data: updated,
     });
   } catch (err: unknown) {
+    // If not found in employeeRequest, check if it's a pending leave request
+    const leave = await prisma.leaveRequest.findFirst({
+      where: {
+        id: targetId,
+        organizationId: req.organizationId!,
+        membershipId: req.membershipId!,
+      },
+    });
+    if (leave) {
+      if (leave.status !== "pending") {
+        res
+          .status(400)
+          .json({ success: false, message: "Only pending leave requests can be withdrawn." });
+        return;
+      }
+      const updatedLeave = await leaveService.cancelRequest({
+        organizationId: req.organizationId!,
+        requestId: leave.id,
+        actorMembershipId: req.membershipId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user),
+        cancelReason: "Withdrawn by employee",
+        allowCancelStarted: false,
+      });
+      res.json({
+        success: true,
+        message: "Leave request has been withdrawn.",
+        data: { id: updatedLeave.id, status: "withdrawn" },
+      });
+      return;
+    }
+
     const status = (err as { status?: number })?.status || 500;
     const message = (err as Error)?.message || "Failed to withdraw request.";
     res.status(status).json({ success: false, message });
