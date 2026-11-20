@@ -9,7 +9,7 @@ import {
 import { assertPayrollUnlockedForDates } from "../../../lib/payroll-lock.js";
 import { recomputeAttendanceRange } from "../attendance-day-engine.js";
 import { parentClocksFromSegments, type SegmentClock } from "../attendance-segments.js";
-import { isCleanNumeric, type ParsedAdmsPunch } from "./adms.protocol.js";
+import { type ParsedAdmsPunch } from "./adms.protocol.js";
 
 export type DeviceSummary = {
   id: string;
@@ -236,9 +236,56 @@ export async function recordRawPunches(
 }
 
 /**
+ * True when device user ID and employee number are an exact match (case-insensitive).
+ * Full-string equality only — never partial (e.g. "183" must not match "183TBP").
+ */
+export function deviceUserMatchesEmployeeNumber(
+  deviceUserId: string | null | undefined,
+  employeeNumber: string | null | undefined,
+): boolean {
+  if (!deviceUserId || !employeeNumber) return false;
+  const left = deviceUserId.trim().toLowerCase();
+  const right = employeeNumber.trim().toLowerCase();
+  return left.length > 0 && left === right;
+}
+
+type AutoMatchCandidate = {
+  id: string;
+  employeeNumber: string | null;
+  biometricId: string | null;
+};
+
+/**
+ * Resolve a single membership for a device user ID.
+ * Prefer an explicit biometricId match across the org. Fall back to an exact
+ * employeeNumber match. If more than one membership still fits at the chosen
+ * priority, leave unmatched (ambiguous).
+ */
+export function resolveAutoMatchMembership(
+  deviceUserId: string,
+  memberships: AutoMatchCandidate[],
+): AutoMatchCandidate | null {
+  const rawTarget = deviceUserId.trim();
+  if (!rawTarget) return null;
+  const targetLower = rawTarget.toLowerCase();
+
+  const biometricMatches = memberships.filter(
+    (m) => m.biometricId && m.biometricId.trim().toLowerCase() === targetLower,
+  );
+  if (biometricMatches.length === 1) return biometricMatches[0]!;
+  if (biometricMatches.length > 1) return null;
+
+  const employeeMatches = memberships.filter((m) =>
+    deviceUserMatchesEmployeeNumber(rawTarget, m.employeeNumber),
+  );
+  if (employeeMatches.length === 1) return employeeMatches[0]!;
+  return null;
+}
+
+/**
  * Auto-matches unmapped biometric user IDs to active employees based on:
  * 1. Explicit biometricId match (numeric or alphanumeric)
- * 2. Clean numeric employeeNumber match (strictly numeric only; alphanumeric stays unmatched)
+ * 2. Exact employeeNumber match (case-insensitive full string; numeric or alphanumeric)
  */
 export async function autoMatchUnmappedUsers(organizationId: string) {
   const unmappedPunches = await prisma.biometricPunch.findMany({
@@ -259,21 +306,7 @@ export async function autoMatchUnmappedUsers(organizationId: string) {
 
   let matchedCount = 0;
   for (const item of unmappedPunches) {
-    const rawTarget = item.deviceUserId.trim();
-    const targetLower = rawTarget.toLowerCase();
-    const targetIsNumeric = isCleanNumeric(rawTarget);
-
-    const matched = activeMemberships.find((m) => {
-      // 1. Explicit biometricId match (always allowed)
-      if (m.biometricId && m.biometricId.trim().toLowerCase() === targetLower) {
-        return true;
-      }
-      // 2. EmployeeNumber match: strictly when both target and employeeNumber are clean numeric
-      if (targetIsNumeric && m.employeeNumber && isCleanNumeric(m.employeeNumber)) {
-        return m.employeeNumber.trim().toLowerCase() === targetLower;
-      }
-      return false;
-    });
+    const matched = resolveAutoMatchMembership(item.deviceUserId, activeMemberships);
 
     if (matched) {
       await prisma.biometricUserMapping.upsert({
@@ -388,19 +421,7 @@ export async function processPendingPunches(organizationId: string, options?: { 
 
     // If still no membership, try auto-match
     if (!membershipId && autoMatch) {
-      const rawTarget = punch.deviceUserId.trim();
-      const targetLower = rawTarget.toLowerCase();
-      const targetIsNumeric = isCleanNumeric(rawTarget);
-
-      const found = activeMembers.find((m) => {
-        if (m.biometricId && m.biometricId.trim().toLowerCase() === targetLower) {
-          return true;
-        }
-        if (targetIsNumeric && m.employeeNumber && isCleanNumeric(m.employeeNumber)) {
-          return m.employeeNumber.trim().toLowerCase() === targetLower;
-        }
-        return false;
-      });
+      const found = resolveAutoMatchMembership(punch.deviceUserId, activeMembers);
 
       if (found) {
         membershipId = found.id;
