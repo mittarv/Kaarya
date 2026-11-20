@@ -202,10 +202,28 @@ describe("discardForm16Draft CAS and safe delete", () => {
     const res = await discardForm16Draft("org-1", "draft-1");
     expect(res.id).toBe("draft-1");
     expect(db.taxDocument.deleteMany).toHaveBeenCalledWith({
-      where: { id: "draft-1", organizationId: "org-1", status: "draft" },
+      where: { id: "draft-1", organizationId: "org-1", status: { in: ["draft", "withdrawn"] } },
     });
     // deleteStagedFiles should NOT be called because it's still in use
     expect(deleteStagedFilesMock).not.toHaveBeenCalled();
+  });
+
+  it("deletes withdrawn document atomically and cleans up file when unreferenced", async () => {
+    db.taxDocument.findFirst.mockResolvedValueOnce({
+      id: "withdrawn-1",
+      organizationId: "org-1",
+      storageKey: "unique-key",
+      status: "withdrawn",
+    });
+    db.taxDocument.deleteMany.mockResolvedValueOnce({ count: 1 });
+    db.taxDocument.findMany.mockResolvedValueOnce([]);
+
+    const res = await discardForm16Draft("org-1", "withdrawn-1");
+    expect(res.id).toBe("withdrawn-1");
+    expect(db.taxDocument.deleteMany).toHaveBeenCalledWith({
+      where: { id: "withdrawn-1", organizationId: "org-1", status: { in: ["draft", "withdrawn"] } },
+    });
+    expect(deleteStagedFilesMock).toHaveBeenCalledWith("org-1", [{ storageKey: "unique-key" }]);
   });
 });
 

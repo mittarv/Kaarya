@@ -603,8 +603,9 @@ export default function ServiceRequestsApprovalsPanel({
           </select>
         </div>
 
-        {/* Submitted Date Range */}
-        <div className="mr-date-range sra-date-range">
+        {/* Submitted Date Range: Separate From Date and To Date */}
+        <div className="mr-date-field-wrap sra-date-field-wrap">
+          <label className="mr-date-label">From</label>
           <input
             type="date"
             value={dateFrom}
@@ -613,11 +614,13 @@ export default function ServiceRequestsApprovalsPanel({
               setDateFrom(e.target.value);
               setPage(1);
             }}
-            className="mr-date-input"
-            aria-label="Submitted from"
+            className="mr-date-input-single"
+            aria-label="Submitted from date"
             title="Submitted from"
           />
-          <span className="mr-date-sep">–</span>
+        </div>
+        <div className="mr-date-field-wrap sra-date-field-wrap">
+          <label className="mr-date-label">To</label>
           <input
             type="date"
             value={dateTo}
@@ -626,8 +629,8 @@ export default function ServiceRequestsApprovalsPanel({
               setDateTo(e.target.value);
               setPage(1);
             }}
-            className="mr-date-input"
-            aria-label="Submitted to"
+            className="mr-date-input-single"
+            aria-label="Submitted to date"
             title="Submitted to"
           />
         </div>

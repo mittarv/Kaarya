@@ -299,6 +299,7 @@ export const form16DownloadName = (input: {
   documentType: Form16DocumentType;
   financialYear: string;
   employeeNumber?: string | null;
+  employeeName?: string | null;
   version?: number;
 }) => {
   const part =
@@ -307,7 +308,9 @@ export const form16DownloadName = (input: {
       : input.documentType === "form16_part_b"
         ? "PartB"
         : "Combined";
-  const who = (input.employeeNumber ?? "").replace(/[^A-Za-z0-9._-]/g, "");
+  const num = (input.employeeNumber ?? "").replace(/[^A-Za-z0-9._-]/g, "");
+  const name = (input.employeeName ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
+  const who = [num, name].filter(Boolean).join("_");
   const version = input.version && input.version > 1 ? `_v${input.version}` : "";
   return `${["Form16", part, `FY${input.financialYear}`, who].filter(Boolean).join("_")}${version}.pdf`;
 };
