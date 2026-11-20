@@ -112,8 +112,7 @@ export const validateTemplateLines = (
     // If there is no remaining line, unexplained gap/over-allocation is an error.
     const hasRemaining = lines.some(
       (l) =>
-        l.calculationMethod === "remaining_of_ctc" ||
-        l.calculationMethod === "remaining_of_gross",
+        l.calculationMethod === "remaining_of_ctc" || l.calculationMethod === "remaining_of_gross",
     );
     if (!hasRemaining) {
       errors.push({

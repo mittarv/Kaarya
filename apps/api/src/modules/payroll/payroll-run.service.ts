@@ -554,7 +554,9 @@ export const calculateRun = async (
         arrearsFor: line.key,
         currency: line.currency,
       }));
-    const latestSlice = [...slices].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+    const latestSlice = [...slices].sort((a, b) =>
+      b.effectiveFrom.localeCompare(a.effectiveFrom),
+    )[0];
     const payrollDeductions =
       latestSlice && payrollOnlyComponents.length
         ? payrollOnlyComponents.flatMap((component) => {
