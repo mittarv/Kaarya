@@ -2,7 +2,14 @@ import type { PreviewLineInput } from "./salary-structure-preview";
 import { formatDmy } from "./dates";
 
 export type ComponentType = "earning" | "deduction" | "employer_contribution";
-export type CalcMethod = "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
+export type CalcMethod =
+  | "fixed"
+  | "percent_of_ctc"
+  | "percent_of_component"
+  | "remaining_of_ctc"
+  | "remaining_of_gross"
+  | "custom_formula";
+export type ComponentAppliesIn = "structure" | "payroll";
 export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly";
 
 export type SalaryComponent = {
@@ -13,6 +20,8 @@ export type SalaryComponent = {
   calculationMethod: CalcMethod;
   defaultPercent: string | null;
   defaultAmount: string | null;
+  defaultFormula?: string | null;
+  appliesIn?: ComponentAppliesIn;
   taxable: boolean;
   payFrequency: PayFrequency;
   status: string;
@@ -26,14 +35,17 @@ export type TemplateLine = {
   calculationMethod: CalcMethod;
   percent: string | null;
   amount: string | null;
+  formula?: string | null;
   referenceComponentId: string | null;
   sortOrder: number;
   component?: {
     id: string;
     name: string;
+    code?: string | null;
     componentType: string;
     status: string;
     payFrequency?: string;
+    appliesIn?: string;
   };
 };
 
@@ -89,11 +101,13 @@ export type FormTemplateLine = {
   calculationMethod: CalcMethod;
   percent: string;
   amount: string;
+  formula: string;
   referenceComponentId: string;
   componentName?: string;
   componentType?: ComponentType;
   componentStatus?: string;
   payFrequency?: PayFrequency;
+  code?: string | null;
 };
 
 /** Display order: what makes up CTC first, then what is taken out of pay. */
@@ -122,8 +136,8 @@ export const COMPONENT_TYPE_INFO: Record<
   deduction: {
     label: "Deduction",
     plural: "Deductions",
-    hint: "Taken out of the employee's pay. Does not change CTC.",
-    examples: "Employee PF, Professional tax",
+    hint: "Taken out of the employee's pay. Does not change CTC. Use payroll-only for PT/TDS.",
+    examples: "Employee PF",
   },
 };
 
@@ -154,13 +168,36 @@ export const METHOD_INFO: Record<CalcMethod, { label: string; hint: string }> = 
   },
   fixed: {
     label: "Fixed amount per year",
-    hint: "e.g. Professional tax is 2,400 a year",
+    hint: "e.g. a fixed allowance of ₹48,000 a year",
   },
   remaining_of_ctc: {
     label: "Balance of CTC",
-    hint: "e.g. Special allowance gets whatever is left",
+    hint: "Fills whatever is left of CTC after other CTC lines",
+  },
+  remaining_of_gross: {
+    label: "Balance of monthly gross",
+    hint: "Special allowance: fills gross (CTC − employer contributions) after other earnings",
+  },
+  custom_formula: {
+    label: "Custom formula",
+    hint: "e.g. min(BASIC * 0.12, 36000) for PF, or BASIC * 15 / 26 for gratuity",
   },
 };
+
+export const FORMULA_PRESETS = [
+  {
+    id: "pf_12_cap_3000",
+    label: "PF: 12% of Basic, max ₹3,000/month",
+    formula: "min(BASIC * 0.12, 36000)",
+    hint: "Annual = min(12% of Basic, ₹36,000). Rename BASIC to your Basic code/name.",
+  },
+  {
+    id: "gratuity_15_26",
+    label: "Gratuity: Basic × 15/26",
+    formula: "BASIC * 15 / 26",
+    hint: "Standard monthly gratuity provision, stored as an annual amount.",
+  },
+] as const;
 
 export const PAY_FREQUENCY_INFO: Record<
   PayFrequency,
@@ -186,7 +223,9 @@ export const METHOD_ORDER: CalcMethod[] = [
   "percent_of_ctc",
   "percent_of_component",
   "fixed",
+  "remaining_of_gross",
   "remaining_of_ctc",
+  "custom_formula",
 ];
 
 export const asComponentType = (value: string | undefined): ComponentType | undefined =>
@@ -305,6 +344,7 @@ export const describeRule = (
     calculationMethod: CalcMethod;
     percent?: string | null;
     amount?: string | null;
+    formula?: string | null;
     referenceComponentId?: string | null;
   },
   currency: string,
@@ -325,6 +365,10 @@ export const describeRule = (
         : "A fixed yearly amount";
     case "remaining_of_ctc":
       return "Balance of CTC";
+    case "remaining_of_gross":
+      return "Balance of monthly gross";
+    case "custom_formula":
+      return line.formula?.trim() ? `Formula: ${line.formula.trim()}` : "Custom formula";
     default:
       return line.calculationMethod;
   }
@@ -346,11 +390,13 @@ export const mapTemplateLinesToForm = (lines: TemplateLine[] | undefined): FormT
     calculationMethod: line.calculationMethod,
     percent: line.percent ?? "",
     amount: line.amount ?? "",
+    formula: line.formula ?? "",
     referenceComponentId: line.referenceComponentId ?? "",
     componentName: line.component?.name,
     componentType: asComponentType(line.component?.componentType),
     componentStatus: line.component?.status,
     payFrequency: asPayFrequency(line.component?.payFrequency),
+    code: line.component?.code ?? null,
   }));
 
 export const linesToPreviewInputs = (
@@ -372,6 +418,8 @@ export const linesToPreviewInputs = (
         calculationMethod: line.calculationMethod,
         percent: line.percent ? Number(line.percent) : null,
         amount: line.amount ? Number(line.amount) : null,
+        formula: line.formula || null,
+        code: component?.code ?? line.code ?? null,
         referenceComponentId: line.referenceComponentId || null,
         payFrequency: component?.payFrequency ?? line.payFrequency ?? "monthly",
         sortOrder: index,

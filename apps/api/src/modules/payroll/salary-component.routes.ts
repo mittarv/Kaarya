@@ -10,7 +10,12 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
-import { CALCULATION_METHODS, COMPONENT_TYPES, PAY_FREQUENCIES } from "./calculation-engine.js";
+import {
+  CALCULATION_METHODS,
+  COMPONENT_APPLIES_IN,
+  COMPONENT_TYPES,
+  PAY_FREQUENCIES,
+} from "./calculation-engine.js";
 import { COMPONENT_STATUSES, decimalToNumber } from "./payroll.helpers.js";
 import { serializeSalaryComponent } from "./serialize-payroll.js";
 
@@ -31,19 +36,45 @@ const manage = [
   payrollOn,
 ] as const;
 
-const componentSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  code: z.string().trim().max(64).optional().nullable(),
-  componentType: z.enum(COMPONENT_TYPES),
-  calculationMethod: z.enum(CALCULATION_METHODS),
-  defaultPercent: z.number().min(0).max(100).optional().nullable(),
-  defaultAmount: z.number().min(0).optional().nullable(),
-  taxable: z.boolean().optional(),
-  payFrequency: z.enum(PAY_FREQUENCIES).optional(),
-  status: z.enum(COMPONENT_STATUSES).optional(),
-  sortOrder: z.number().int().min(0).max(10_000).optional(),
-  description: z.string().trim().max(500).optional().nullable(),
-});
+const componentSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    code: z.string().trim().max(64).optional().nullable(),
+    componentType: z.enum(COMPONENT_TYPES),
+    calculationMethod: z.enum(CALCULATION_METHODS),
+    defaultPercent: z.number().min(0).max(100).optional().nullable(),
+    defaultAmount: z.number().min(0).optional().nullable(),
+    defaultFormula: z.string().trim().max(500).optional().nullable(),
+    appliesIn: z.enum(COMPONENT_APPLIES_IN).optional(),
+    taxable: z.boolean().optional(),
+    payFrequency: z.enum(PAY_FREQUENCIES).optional(),
+    status: z.enum(COMPONENT_STATUSES).optional(),
+    sortOrder: z.number().int().min(0).max(10_000).optional(),
+    description: z.string().trim().max(500).optional().nullable(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.appliesIn === "payroll" && value.componentType !== "deduction") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Payroll-only items must be deductions (e.g. Professional Tax or TDS).",
+        path: ["appliesIn"],
+      });
+    }
+    if (
+      value.appliesIn === "payroll" &&
+      (value.calculationMethod === "remaining_of_ctc" ||
+        value.calculationMethod === "remaining_of_gross")
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Payroll-only deductions cannot use a balance/remaining method.",
+        path: ["calculationMethod"],
+      });
+    }
+    if (value.calculationMethod === "custom_formula" && !value.defaultFormula?.trim()) {
+      // Defaults are optional on the catalog; templates still require a formula.
+    }
+  });
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
@@ -51,6 +82,7 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
   const componentType =
     typeof req.query.componentType === "string" ? req.query.componentType : undefined;
+  const appliesIn = typeof req.query.appliesIn === "string" ? req.query.appliesIn : undefined;
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
 
   const rows = await prisma.salaryComponent.findMany({
@@ -58,6 +90,7 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
       entityId: req.organizationId!,
       ...(status ? { status } : {}),
       ...(componentType ? { componentType } : {}),
+      ...(appliesIn === "structure" || appliesIn === "payroll" ? { appliesIn } : {}),
       ...(search
         ? {
             OR: [{ name: { contains: search } }, { code: { contains: search } }],
@@ -102,6 +135,8 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
       calculationMethod: parsed.data.calculationMethod,
       defaultPercent: parsed.data.defaultPercent ?? null,
       defaultAmount: parsed.data.defaultAmount ?? null,
+      defaultFormula: parsed.data.defaultFormula?.trim() ? parsed.data.defaultFormula.trim() : null,
+      appliesIn: parsed.data.appliesIn ?? "structure",
       taxable: parsed.data.taxable ?? parsed.data.componentType === "earning",
       payFrequency: parsed.data.payFrequency ?? "monthly",
       status: parsed.data.status ?? "active",
@@ -179,6 +214,8 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
       calculationMethod: parsed.data.calculationMethod,
       defaultPercent: parsed.data.defaultPercent ?? null,
       defaultAmount: parsed.data.defaultAmount ?? null,
+      defaultFormula: parsed.data.defaultFormula?.trim() ? parsed.data.defaultFormula.trim() : null,
+      appliesIn: parsed.data.appliesIn ?? existing.appliesIn ?? "structure",
       taxable: parsed.data.taxable ?? existing.taxable,
       payFrequency: parsed.data.payFrequency ?? existing.payFrequency,
       status: parsed.data.status ?? existing.status,
