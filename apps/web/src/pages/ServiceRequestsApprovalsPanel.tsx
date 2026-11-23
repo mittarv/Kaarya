@@ -10,10 +10,10 @@ import {
   FileCheck2,
   FileText,
   Paperclip,
+  RefreshCw,
   RotateCcw,
   Search,
   Send,
-  Settings,
   User,
   X,
   XCircle,
@@ -26,6 +26,15 @@ import { downloadFromApi } from "../lib/payroll";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import TablePagination from "../ui/TablePagination";
+
+const formatUpdated = (date: Date | null) => {
+  if (!date) return "just now";
+  const seconds = Math.round((Date.now() - date.getTime()) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+};
 
 const authHeaders = () => {
   const token = getToken();
@@ -149,14 +158,10 @@ export type ServiceRequestApprovalDetail = {
 };
 
 export default function ServiceRequestsApprovalsPanel({
-  canManageCatalog,
-  onOpenCatalog,
   onCountChange,
   initialRequestId = null,
   employeeRecordPath,
 }: {
-  canManageCatalog: boolean;
-  onOpenCatalog: () => void;
   onCountChange?: (count: number) => void;
   /** Opens this request's detail on load, e.g. from a notification link. */
   initialRequestId?: string | null;
@@ -184,6 +189,7 @@ export default function ServiceRequestsApprovalsPanel({
     departments: Array<{ id: string; name: string }>;
   }>({ requestTypes: [], departments: [] });
   const [page, setPage] = useState(1);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const limit = 15;
 
   // Data
@@ -257,6 +263,7 @@ export default function ServiceRequestsApprovalsPanel({
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : "Failed to load requests.");
     } finally {
+      setUpdatedAt(new Date());
       setLoading(false);
     }
   }, [
@@ -457,311 +464,304 @@ export default function ServiceRequestsApprovalsPanel({
     }
   };
 
+  const clearFilters = () => {
+    setCategoryFilter("all");
+    setStatusFilter("open");
+    setSearchQuery("");
+    setAssignedFilter("all");
+    setTypeFilter("");
+    setDepartmentFilter("");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  };
+
+  const categories = [
+    { id: "all", label: "All Requests", count: counts.all },
+    { id: "hr_admin", label: "HR Administration", count: counts.hr_admin },
+    { id: "finance", label: "Finance", count: counts.finance },
+    { id: "forms", label: "Forms", count: counts.forms },
+    { id: "other", label: "Other", count: counts.other },
+  ] as const;
+
   return (
-    <div className="sra-container">
-      {/* Category Tabs */}
-      <div className="sra-category-pills">
-        <button
-          type="button"
-          className={`sra-cat-pill${categoryFilter === "all" ? " is-active" : ""}`}
-          onClick={() => {
-            setCategoryFilter("all");
-            setPage(1);
-          }}
-        >
-          All Requests ({counts.all})
-        </button>
-        <button
-          type="button"
-          className={`sra-cat-pill${categoryFilter === "hr_admin" ? " is-active" : ""}`}
-          onClick={() => {
-            setCategoryFilter("hr_admin");
-            setPage(1);
-          }}
-        >
-          HR Administration ({counts.hr_admin})
-        </button>
-        <button
-          type="button"
-          className={`sra-cat-pill${categoryFilter === "finance" ? " is-active" : ""}`}
-          onClick={() => {
-            setCategoryFilter("finance");
-            setPage(1);
-          }}
-        >
-          Finance ({counts.finance})
-        </button>
-        <button
-          type="button"
-          className={`sra-cat-pill${categoryFilter === "forms" ? " is-active" : ""}`}
-          onClick={() => {
-            setCategoryFilter("forms");
-            setPage(1);
-          }}
-        >
-          Forms ({counts.forms})
-        </button>
-        <button
-          type="button"
-          className={`sra-cat-pill${categoryFilter === "other" ? " is-active" : ""}`}
-          onClick={() => {
-            setCategoryFilter("other");
-            setPage(1);
-          }}
-        >
-          Other ({counts.other})
-        </button>
-      </div>
-
-      {/* Toolbar */}
-      <div className="sra-toolbar">
-        {/* Search */}
-        <div className="la-search-wrap sra-search">
-          <Search size={16} className="la-search-icon" aria-hidden />
-          <input
-            type="search"
-            placeholder="Search by reference, employee name or ID..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-
-        {/* Status Filter */}
-        <div className="la-select-wrap sra-select">
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter by status"
-          >
-            <option value="open">Open (Pending & Review)</option>
-            <option value="all">All Statuses</option>
-            <option value="pending">Pending</option>
-            <option value="under_review">Under Review</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="withdrawn">Withdrawn</option>
-          </select>
-        </div>
-
-        {/* Assigned Filter */}
-        <div className="la-select-wrap sra-select">
-          <select
-            value={assignedFilter}
-            onChange={(e) => {
-              setAssignedFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter by assignee"
-          >
-            <option value="all">All Assignees</option>
-            <option value="me">Assigned to Me</option>
-            <option value="unassigned">Unassigned</option>
-          </select>
-        </div>
-
-        {/* Request Type Filter */}
-        <div className="la-select-wrap sra-select">
-          <select
-            value={typeFilter}
-            onChange={(e) => {
-              setTypeFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter by request type"
-          >
-            <option value="">All Request Types</option>
-            {filterOptions.requestTypes.map((type) => (
-              <option key={type.id} value={type.id}>
-                {type.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Department Filter */}
-        <div className="la-select-wrap sra-select">
-          <select
-            value={departmentFilter}
-            onChange={(e) => {
-              setDepartmentFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter by department"
-          >
-            <option value="">All Departments</option>
-            {filterOptions.departments.map((department) => (
-              <option key={department.id} value={department.id}>
-                {department.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Submitted Date Range: Separate From Date and To Date */}
-        <div className="mr-date-field-wrap sra-date-field-wrap">
-          <label className="mr-date-label">From</label>
-          <input
-            type="date"
-            value={dateFrom}
-            max={dateTo || undefined}
-            onChange={(e) => {
-              setDateFrom(e.target.value);
-              setPage(1);
-            }}
-            className="mr-date-input-single"
-            aria-label="Submitted from date"
-            title="Submitted from"
-          />
-        </div>
-        <div className="mr-date-field-wrap sra-date-field-wrap">
-          <label className="mr-date-label">To</label>
-          <input
-            type="date"
-            value={dateTo}
-            min={dateFrom || undefined}
-            onChange={(e) => {
-              setDateTo(e.target.value);
-              setPage(1);
-            }}
-            className="mr-date-input-single"
-            aria-label="Submitted to date"
-            title="Submitted to"
-          />
-        </div>
-
-        {canManageCatalog ? (
-          <button
-            type="button"
-            className="btn-secondary sra-catalog-btn"
-            onClick={onOpenCatalog}
-            title="Configure request types and routing"
-          >
-            <Settings size={15} aria-hidden />
-            <span>Request Types Catalog</span>
+    <div className="sra-workspace">
+      <aside className="sra-rail">
+        <div className="sra-rail-head">
+          <h2>Filter requests</h2>
+          <button type="button" className="sra-clear" onClick={clearFilters}>
+            Clear all
           </button>
-        ) : null}
-      </div>
+        </div>
+        <div className="sra-category-list" role="group" aria-label="Request category">
+          {categories.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              className={`sra-cat-pill${categoryFilter === category.id ? " is-active" : ""}`}
+              onClick={() => {
+                setCategoryFilter(category.id);
+                setPage(1);
+              }}
+            >
+              <span>{category.label}</span>
+              <span className="sra-cat-count">({category.count})</span>
+            </button>
+          ))}
+        </div>
+        <div className="sra-fields">
+          <label className="sra-field">
+            <span>Search</span>
+            <div className="la-search-wrap sra-search">
+              <Search size={16} className="la-search-icon" aria-hidden />
+              <input
+                type="search"
+                placeholder="Search by reference, employee name"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </label>
+          <label className="sra-field">
+            <span>From date</span>
+            <input
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+              className="sra-date"
+              aria-label="Submitted from date"
+            />
+          </label>
+          <label className="sra-field">
+            <span>To date</span>
+            <input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              className="sra-date"
+              aria-label="Submitted to date"
+            />
+          </label>
+          <label className="sra-field">
+            <span>Request type</span>
+            <div className="la-select-wrap sra-select">
+              <select
+                value={typeFilter}
+                onChange={(e) => {
+                  setTypeFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by request type"
+              >
+                <option value="">All Request Types</option>
+                {filterOptions.requestTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </label>
+          <label className="sra-field">
+            <span>Department</span>
+            <div className="la-select-wrap sra-select">
+              <select
+                value={departmentFilter}
+                onChange={(e) => {
+                  setDepartmentFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by department"
+              >
+                <option value="">All Departments</option>
+                {filterOptions.departments.map((department) => (
+                  <option key={department.id} value={department.id}>
+                    {department.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </label>
+          <label className="sra-field">
+            <span>Status</span>
+            <div className="la-select-wrap sra-select">
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by status"
+              >
+                <option value="open">Open (Pending & Review)</option>
+                <option value="all">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="under_review">Under Review</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="withdrawn">Withdrawn</option>
+              </select>
+            </div>
+          </label>
+          <label className="sra-field">
+            <span>Assignee</span>
+            <div className="la-select-wrap sra-select">
+              <select
+                value={assignedFilter}
+                onChange={(e) => {
+                  setAssignedFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by assignee"
+              >
+                <option value="all">All Assignees</option>
+                <option value="me">Assigned to Me</option>
+                <option value="unassigned">Unassigned</option>
+              </select>
+            </div>
+          </label>
+        </div>
+      </aside>
 
-      {/* Table Content */}
-      {loading ? (
-        <LoadingMark label="Loading service requests..." />
-      ) : items.length ? (
-        <div className="data-table-wrap sra-table-wrap">
-          <table className="data-table la-table sra-table">
-            <thead>
-              <tr>
-                <th>Reference</th>
-                <th>Employee</th>
-                <th>Category</th>
-                <th>Request Type</th>
-                <th>Submitted</th>
-                <th>Status</th>
-                <th>Assigned To</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    <button
-                      type="button"
-                      className="sra-ref-btn"
-                      onClick={() => setSelectedRequestId(row.id)}
-                    >
-                      {row.reference}
-                    </button>
-                  </td>
-                  <td>
-                    <div className="la-employee-cell">
-                      <strong className="la-employee-name">{row.employee.name}</strong>
-                      <span className="la-employee-dept">
-                        {row.employee.employeeNumber ? `${row.employee.employeeNumber} · ` : ""}
-                        {row.employee.department || "No department"}
-                      </span>
-                    </div>
-                  </td>
-                  <td>
-                    <span className="mr-cat-tag">{row.categoryLabel}</span>
-                  </td>
-                  <td>
-                    <div className="sra-type-cell">
-                      <strong>{row.requestTypeName}</strong>
-                      {row.responseDocumentRequired ? (
-                        <span className="sra-resp-badge">Response Doc Required</span>
-                      ) : null}
-                      {row.noReviewerConfigured ? (
-                        <span className="sra-no-reviewer-badge">No reviewer configured</span>
-                      ) : null}
-                    </div>
-                  </td>
-                  <td>
-                    <div className="sra-date-cell">
-                      <span>{formatDmy(row.submittedAt)}</span>
-                      <small className="muted">
-                        {row.ageDays === 0 ? "Today" : `${row.ageDays}d ago`}
-                      </small>
-                    </div>
-                  </td>
-                  <td>
-                    <span className={`mr-status-pill ${getStatusClass(row.status)}`}>
-                      {getStatusIcon(row.status)}
-                      <span>
-                        {row.status.charAt(0).toUpperCase() + row.status.slice(1).replace("_", " ")}
-                      </span>
-                    </span>
-                  </td>
-                  <td>
-                    <span className={row.assignedTo ? "sra-assignee" : "muted"}>
-                      {row.assignedTo ? row.assignedTo.name : "Unassigned"}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="la-action-btn is-review-view"
-                      onClick={() => setSelectedRequestId(row.id)}
-                      title="Review request"
-                    >
-                      <Eye size={14} aria-hidden />
-                      <span>Review</span>
-                    </button>
-                  </td>
+      <section className="sra-queue">
+        <div className="sra-queue-head">
+          <div>
+            <h2>Service requests</h2>
+            <p>{loading ? "Loading…" : `${totalCount} result${totalCount === 1 ? "" : "s"}`}</p>
+          </div>
+        </div>
+        {loading ? (
+          <LoadingMark label="Loading service requests..." />
+        ) : items.length ? (
+          <div className="data-table-wrap sra-table-wrap">
+            <table className="data-table la-table sra-table">
+              <thead>
+                <tr>
+                  <th>Reference</th>
+                  <th>Employee</th>
+                  <th>Category</th>
+                  <th>Request Type</th>
+                  <th>Submitted</th>
+                  <th>Status</th>
+                  <th>Assigned To</th>
+                  <th>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      <button
+                        type="button"
+                        className="sra-ref-btn"
+                        onClick={() => setSelectedRequestId(row.id)}
+                      >
+                        {row.reference}
+                      </button>
+                    </td>
+                    <td>
+                      <div className="la-employee-cell">
+                        <strong className="la-employee-name">{row.employee.name}</strong>
+                        <span className="la-employee-dept">
+                          {row.employee.employeeNumber ? `${row.employee.employeeNumber} · ` : ""}
+                          {row.employee.department || "No department"}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="mr-cat-tag">{row.categoryLabel}</span>
+                    </td>
+                    <td>
+                      <div className="sra-type-cell">
+                        <strong>{row.requestTypeName}</strong>
+                        {row.responseDocumentRequired ? (
+                          <span className="sra-resp-badge">Response Doc Required</span>
+                        ) : null}
+                        {row.noReviewerConfigured ? (
+                          <span className="sra-no-reviewer-badge">No reviewer configured</span>
+                        ) : null}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="sra-date-cell">
+                        <span>{formatDmy(row.submittedAt)}</span>
+                        <small className="muted">
+                          {row.ageDays === 0 ? "Today" : `${row.ageDays}d ago`}
+                        </small>
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`mr-status-pill ${getStatusClass(row.status)}`}>
+                        {getStatusIcon(row.status)}
+                        <span>
+                          {row.status.charAt(0).toUpperCase() +
+                            row.status.slice(1).replace("_", " ")}
+                        </span>
+                      </span>
+                    </td>
+                    <td>
+                      <span className={row.assignedTo ? "sra-assignee" : "muted"}>
+                        {row.assignedTo ? row.assignedTo.name : "Unassigned"}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="la-action-btn is-review-view"
+                        onClick={() => setSelectedRequestId(row.id)}
+                        title="Review request"
+                      >
+                        <Eye size={14} aria-hidden />
+                        <span>Review</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
 
-          {/* Pagination */}
-          <TablePagination
-            page={page}
-            pageSize={limit}
-            totalItems={totalCount}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            itemLabel="requests"
-            className="sra-foot"
-          />
+            {/* Pagination */}
+            <TablePagination
+              page={page}
+              pageSize={limit}
+              totalItems={totalCount}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              itemLabel="requests"
+              className="sra-foot"
+            />
+          </div>
+        ) : (
+          <div className="la-empty-state sra-empty">
+            <span className="sra-empty-icon" aria-hidden>
+              <FileCheck2 size={22} />
+            </span>
+            <strong className="la-empty-title">
+              {statusFilter === "open" ? "All caught up!" : "No service requests found"}
+            </strong>
+            <p className="la-empty-message">
+              {statusFilter === "open"
+                ? "There are no pending service requests waiting for review in this category."
+                : "No requests match the selected filters."}
+            </p>
+          </div>
+        )}
+        <div className="sra-updated">
+          <RefreshCw size={14} aria-hidden />
+          <span>Last updated {formatUpdated(updatedAt)}</span>
         </div>
-      ) : (
-        <div className="la-empty-state sra-empty">
-          <FileText size={42} className="muted" aria-hidden />
-          <strong className="la-empty-title">
-            {statusFilter === "open" ? "All caught up!" : "No service requests found"}
-          </strong>
-          <p className="la-empty-message">
-            {statusFilter === "open"
-              ? "There are no pending service requests waiting for review in this category."
-              : "No requests match the selected filters."}
-          </p>
-        </div>
-      )}
+      </section>
 
       {/* Slide-over Detail / Review Drawer */}
       {selectedRequestId && (

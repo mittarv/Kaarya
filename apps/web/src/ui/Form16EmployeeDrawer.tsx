@@ -438,8 +438,14 @@ export default function Form16EmployeeDrawer({
                 id="form16-withdraw-reason"
                 className="form16-reason-textarea"
                 autoFocus
-                rows={4}
+                rows={5}
                 maxLength={500}
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
+                data-gramm="false"
+                data-gramm_editor="false"
+                data-enable-grammarly="false"
                 value={withdrawReason}
                 onChange={(event) => setWithdrawReason(event.target.value)}
                 placeholder="For example: uploaded to the wrong employee"

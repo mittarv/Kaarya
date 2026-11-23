@@ -48,6 +48,11 @@ export default function ConfirmDialog({
       <Trash2 size={14} aria-hidden />
     ) : null;
 
+  const onCloseRef = useRef(onClose);
+  const busyRef = useRef(busy);
+  onCloseRef.current = onClose;
+  busyRef.current = busy;
+
   useEffect(() => {
     if (!open) {
       confirmingRef.current = false;
@@ -61,13 +66,18 @@ export default function ConfirmDialog({
       ) ?? dialog;
     focusTarget?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy && !confirmingRef.current && isTopLayer()) {
-        onClose();
+      if (
+        event.key === "Escape" &&
+        !busyRef.current &&
+        !confirmingRef.current &&
+        isTopLayer()
+      ) {
+        onCloseRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, busy, onClose, isTopLayer]);
+  }, [open, isTopLayer]);
 
   // Call sites use `onConfirm={() => void work()}`, so we cannot await the real
   // request. Keep the guard until close, or until busy has been handed off and
