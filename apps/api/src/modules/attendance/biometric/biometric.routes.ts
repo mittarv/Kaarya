@@ -445,21 +445,45 @@ biometricRouter.get(
       orderBy: { createdAt: "desc" },
     });
 
+    const deviceUserIds = mappings.map((m) => m.deviceUserId);
+    // Uses hrms_ce_biometric_punches_org_user_punch_idx (organizationId, deviceUserId, punchedAt).
+    const lastPunches =
+      deviceUserIds.length === 0
+        ? []
+        : await prisma.biometricPunch.groupBy({
+            by: ["deviceUserId"],
+            where: { organizationId, deviceUserId: { in: deviceUserIds } },
+            _max: { punchedAt: true },
+          });
+    const lastPunchByUser = new Map(
+      lastPunches.map((row) => [row.deviceUserId, row._max.punchedAt ?? null]),
+    );
+
+    const rows = mappings.map((m) => ({
+      id: m.id,
+      deviceUserId: m.deviceUserId,
+      membershipId: m.membershipId,
+      employeeName: `${m.membership.user.firstName} ${m.membership.user.lastName}`.trim(),
+      employeeNumber: m.membership.employeeNumber,
+      biometricId: m.membership.biometricId,
+      department: m.membership.department?.name,
+      designation: m.membership.designation?.name,
+      avatarUrl: m.membership.user.avatarUrl,
+      employmentStatus: m.membership.employmentStatus,
+      createdAt: m.createdAt,
+      lastPunchAt: lastPunchByUser.get(m.deviceUserId) ?? null,
+    }));
+
+    rows.sort((a, b) => {
+      const aPunch = a.lastPunchAt?.getTime() ?? 0;
+      const bPunch = b.lastPunchAt?.getTime() ?? 0;
+      if (bPunch !== aPunch) return bPunch - aPunch;
+      return b.createdAt.getTime() - a.createdAt.getTime();
+    });
+
     res.json({
       success: true,
-      data: mappings.map((m) => ({
-        id: m.id,
-        deviceUserId: m.deviceUserId,
-        membershipId: m.membershipId,
-        employeeName: `${m.membership.user.firstName} ${m.membership.user.lastName}`.trim(),
-        employeeNumber: m.membership.employeeNumber,
-        biometricId: m.membership.biometricId,
-        department: m.membership.department?.name,
-        designation: m.membership.designation?.name,
-        avatarUrl: m.membership.user.avatarUrl,
-        employmentStatus: m.membership.employmentStatus,
-        createdAt: m.createdAt,
-      })),
+      data: rows,
     });
   }),
 );
@@ -801,7 +825,7 @@ biometricRouter.get(
     const limit = Math.min(Math.max(parseInt(String(req.query.limit || "50"), 10) || 50, 1), 200);
     const offset = Math.max(parseInt(String(req.query.offset || "0"), 10) || 0, 0);
 
-    const [total, rows] = await Promise.all([
+    const [total, rows, punchSettings] = await Promise.all([
       prisma.biometricPunch.count({ where }),
       prisma.biometricPunch.findMany({
         where,
@@ -819,7 +843,13 @@ biometricRouter.get(
         take: limit,
         skip: offset,
       }),
+      prisma.biometricSettings.findUnique({
+        where: { organizationId },
+        select: { pairingMode: true },
+      }),
     ]);
+
+    const togglePairing = punchSettings?.pairingMode !== "device";
 
     res.json({
       success: true,
@@ -836,8 +866,13 @@ biometricRouter.get(
           punchedAt: p.punchedAt,
           deviceLocalTime: p.deviceLocalTime,
           inOutMode: p.inOutMode,
-          directionLabel:
-            p.inOutMode === 0 ? "Check In" : p.inOutMode === 1 ? "Check Out" : "Break/Other",
+          directionLabel: togglePairing
+            ? "Punch"
+            : p.inOutMode === 0
+              ? "Check In"
+              : p.inOutMode === 1
+                ? "Check Out"
+                : "Break/Other",
           verifyMode: p.verifyMode,
           status: p.status,
           failureReason: p.failureReason,
@@ -970,7 +1005,7 @@ biometricRouter.get(
     const settings = (await prisma.biometricSettings.findUnique({
       where: { organizationId },
     })) ?? {
-      pairingMode: "device",
+      pairingMode: "toggle",
       duplicateWindowMinutes: 2,
       offlineThresholdMinutes: 5,
       autoMatchOnEmployeeNumber: true,
@@ -1001,7 +1036,7 @@ biometricRouter.patch(
       where: { organizationId },
       create: {
         organizationId,
-        pairingMode: parsed.pairingMode ?? "device",
+        pairingMode: parsed.pairingMode ?? "toggle",
         duplicateWindowMinutes: parsed.duplicateWindowMinutes ?? 2,
         offlineThresholdMinutes: parsed.offlineThresholdMinutes ?? 5,
         autoMatchOnEmployeeNumber: parsed.autoMatchOnEmployeeNumber ?? true,
