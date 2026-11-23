@@ -446,6 +446,7 @@ biometricRouter.get(
     });
 
     const deviceUserIds = mappings.map((m) => m.deviceUserId);
+    // Uses hrms_ce_biometric_punches_org_user_punch_idx (organizationId, deviceUserId, punchedAt).
     const lastPunches =
       deviceUserIds.length === 0
         ? []

@@ -359,6 +359,7 @@ export async function processPendingPunches(organizationId: string, options?: { 
   });
   // Default toggle: many eSSL devices send status=1 for every punch, so
   // device-mode in/out flags are unreliable. Explicit "device" still wins.
+  // Schema default + migration backfill use toggle; only an explicit "device" row opts out.
   const pairingMode: "device" | "toggle" = settings?.pairingMode === "device" ? "device" : "toggle";
   const duplicateWindowMinutes = settings?.duplicateWindowMinutes ?? 2;
   const autoMatch = settings?.autoMatchOnEmployeeNumber ?? true;
