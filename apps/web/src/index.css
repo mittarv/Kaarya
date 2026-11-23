@@ -32064,12 +32064,12 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 }
 
 .entity-nav-tab:hover:not(.is-active) {
-  color: #0f2a38;
+  color: var(--primary);
   background: rgba(0, 0, 0, 0.04);
 }
 
 .entity-nav-tab.is-active {
-  background: #0f2a38;
+  background: var(--primary);
   color: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
@@ -32127,8 +32127,8 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 .entity-search-box input.entity-search-input:focus-visible,
 .entity-filter-bar .entity-search-box input[type="text"]:focus,
 .entity-filter-bar .entity-search-box input[type="text"]:focus-visible {
-  border-color: #0f2a38 !important;
-  box-shadow: 0 0 0 1.5px #0f2a38 !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 1.5px var(--primary) !important;
   outline: none !important;
   outline-offset: 0 !important;
 }
@@ -32178,29 +32178,30 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 }
 
 .entity-status-select:focus {
-  border-color: #0f2a38;
+  border-color: var(--primary);
 }
 
 .entity-add-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  height: 2.625rem;
-  padding: 0 1.125rem;
-  border: none;
-  border-radius: 0.5rem;
-  background: #0f2a38;
-  color: #ffffff;
-  font-family: inherit;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  height: auto;
+  padding: 0.45rem 0.95rem;
+  border: 1px solid var(--primary);
+  border-radius: var(--btn-radius);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: var(--sans);
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 650;
+  line-height: 1.2;
   cursor: pointer;
-  transition: background-color 150ms ease;
   white-space: nowrap;
 }
 
 .entity-add-btn:hover {
-  background: #1a4256;
+  background: var(--primary-hover);
 }
 
 /* Data Table Card (No scrollbars, 100% width, fixed column proportions) */
@@ -32252,7 +32253,7 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 }
 
 .entity-table th.is-sortable:hover {
-  color: #0f2a38;
+  color: var(--primary);
 }
 
 .entity-th-content {
@@ -32664,9 +32665,9 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 }
 
 .entity-page-btn.is-active {
-  background: #0f2a38;
+  background: var(--primary);
   color: #ffffff;
-  border-color: #0f2a38;
+  border-color: var(--primary);
   font-weight: 600;
 }
 
@@ -33687,9 +33688,9 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 }
 
 .dept-sidebar-page-btn.is-active {
-  background: #0f2a38;
+  background: var(--primary);
   color: #ffffff;
-  border-color: #0f2a38;
+  border-color: var(--primary);
   font-weight: 600;
 }
 
@@ -34339,14 +34340,14 @@ textarea.text-input {
 }
 
 .entity-modal-footer .btn-primary {
-  background: #0f2a38;
-  border: 1px solid #0f2a38;
+  background: var(--primary);
+  border: 1px solid var(--primary);
   color: #ffffff;
 }
 
 .entity-modal-footer .btn-primary:hover:not(:disabled) {
-  background: #1a4256;
-  border-color: #1a4256;
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
 /* Table Footer with Pagination info and buttons */
@@ -65876,6 +65877,91 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   color: var(--muted, #64748b);
   font-size: 13px;
   user-select: none;
+}
+
+/* Operational screens follow docs/design-system.md. */
+.workspace .workspace-content h1 {
+  font-family: var(--heading) !important;
+  font-size: 24px !important;
+  line-height: 32px !important;
+  letter-spacing: -0.48px !important;
+  font-weight: 600 !important;
+  color: var(--text);
+}
+
+.workspace .workspace-content h2 {
+  font-family: var(--heading) !important;
+  font-size: 20px !important;
+  line-height: 28px !important;
+  letter-spacing: -0.4px !important;
+  font-weight: 600 !important;
+  color: var(--text);
+}
+
+.workspace
+  :is(
+    button,
+    input,
+    select,
+    textarea,
+    label,
+    .btn,
+    .custom-select-trigger,
+    .custom-select-menu,
+    .data-table
+  ) {
+  font-family: var(--sans);
+}
+
+.workspace .btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  border: 1px solid var(--primary);
+  border-radius: var(--btn-radius);
+  min-height: 2.25rem;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.workspace .btn-primary:hover:not(:disabled),
+.workspace .btn-primary:focus-visible:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--on-primary);
+}
+
+.workspace .btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--btn-radius);
+  min-height: 2.25rem;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.workspace .btn-secondary:hover:not(:disabled):not(.is-danger),
+.workspace .btn-secondary:focus-visible:not(:disabled):not(.is-danger) {
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  color: var(--text);
+}
+
+.workspace .custom-select-trigger {
+  font-family: var(--sans);
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.workspace .custom-select.is-compact .custom-select-trigger {
+  min-height: 2.4rem;
+  border-radius: 0.85rem;
+  font-size: 0.88rem;
 }
 
 /* Scroll inside the table so the header stays visible on every list. */

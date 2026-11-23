@@ -3,6 +3,11 @@
 Read `CONTRIBUTING.md` first — it holds the reasoning behind the conventions
 below, and most of them exist because of a specific failure mode.
 
+Read `docs/design-system.md` before UI work. Buttons, dropdowns, fields, and
+color follow that file. Body text is Plus Jakarta Sans (`--sans`) and headings
+are Poppins (`--heading`). Do not introduce Inter, Roboto, or Lato, and do not
+hardcode a color that already has a token in `apps/web/src/index.css`.
+
 ## Things that will look like mistakes but are not
 
 - **`.js` extensions on relative imports in `apps/api`.** ESM with

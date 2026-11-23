@@ -405,7 +405,7 @@ export default function LevelsSettingsPage({
             <div
               className="figma-toast-title"
               style={{
-                fontFamily: "'Inter', sans-serif",
+                fontFamily: "var(--sans)",
                 fontWeight: 600,
                 fontSize: "14px",
                 lineHeight: "100%",
@@ -418,7 +418,7 @@ export default function LevelsSettingsPage({
               <div
                 className="figma-toast-subtext"
                 style={{
-                  fontFamily: "'Inter', sans-serif",
+                  fontFamily: "var(--sans)",
                   fontWeight: 500,
                   fontSize: "14px",
                   lineHeight: "24px",
