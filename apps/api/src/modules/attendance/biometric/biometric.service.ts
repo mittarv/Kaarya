@@ -47,7 +47,7 @@ export type UnifiedSegment = {
  */
 export function pairDailyEventsIntoSegments(
   events: DailyPunchEvent[],
-  pairingMode: "device" | "toggle" = "device",
+  pairingMode: "device" | "toggle" = "toggle",
 ): UnifiedSegment[] {
   if (!events.length) return [];
 
@@ -78,12 +78,9 @@ export function pairDailyEventsIntoSegments(
           });
           currentIn = null;
         } else {
-          // OUT without prior IN -> treat as instantaneous in/out check
-          segments.push({
-            checkIn: ev.punchedAt,
-            checkOut: ev.punchedAt,
-            source: ev.source,
-          });
+          // OUT without prior IN (common when machines always send status=1):
+          // open a check-in session instead of fake same-timestamp check-out.
+          currentIn = { punchedAt: ev.punchedAt, source: ev.source };
         }
       } else {
         // Unknown direction
@@ -360,7 +357,10 @@ export async function processPendingPunches(organizationId: string, options?: { 
   const settings = await prisma.biometricSettings.findUnique({
     where: { organizationId },
   });
-  const pairingMode: "device" | "toggle" = settings?.pairingMode === "toggle" ? "toggle" : "device";
+  // Default toggle: many eSSL devices send status=1 for every punch, so
+  // device-mode in/out flags are unreliable. Explicit "device" still wins.
+  // Schema default + migration backfill use toggle; only an explicit "device" row opts out.
+  const pairingMode: "device" | "toggle" = settings?.pairingMode === "device" ? "device" : "toggle";
   const duplicateWindowMinutes = settings?.duplicateWindowMinutes ?? 2;
   const autoMatch = settings?.autoMatchOnEmployeeNumber ?? true;
 
@@ -570,19 +570,35 @@ export async function processPendingPunches(organizationId: string, options?: { 
             },
           }));
 
+        // Stamp membership on this batch before the day-wide read. New punches are
+        // inserted with membershipId=null; without this the query below misses them,
+        // we write an empty attendance row, mark punches processed, and
+        // recomputeAttendanceRange deletes the empty row — check-in never appears.
+        await tx.biometricPunch.updateMany({
+          where: { id: { in: punchIds } },
+          data: { membershipId },
+        });
+
         // 6. Retrieve ALL biometric punches for this member & day
         const allDayBiometricPunches = await tx.biometricPunch.findMany({
           where: {
             organizationId,
-            membershipId,
             status: { in: ["pending", "processed"] },
             punchedAt: {
               gte: startOfDayInTimeZone(workDate, group.timeZone),
               lte: endOfDayInTimeZone(workDate, group.timeZone),
             },
+            OR: [{ membershipId }, { id: { in: punchIds } }],
           },
           orderBy: { punchedAt: "asc" },
         });
+
+        const dayPunchIdSet = new Set(allDayBiometricPunches.map((p) => p.id));
+        if (!punchIds.every((id) => dayPunchIdSet.has(id))) {
+          throw new Error(
+            `Biometric day read missed ${punchIds.length} pending punch(es) for ${membershipId} on ${workDate}`,
+          );
+        }
 
         // 7. Deduplicate biometric punches within duplicateWindowMinutes
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
@@ -643,6 +659,11 @@ export async function processPendingPunches(organizationId: string, options?: { 
 
         // 9. Pair unified chronological events into sessions
         const unifiedSegments = pairDailyEventsIntoSegments(events, pairingMode);
+        if (punchIds.length > 0 && unifiedSegments.length === 0) {
+          throw new Error(
+            `Biometric pairing produced no segments for ${membershipId} on ${workDate}`,
+          );
+        }
 
         // 10. Replace segments for this record
         await tx.attendanceSegment.deleteMany({
