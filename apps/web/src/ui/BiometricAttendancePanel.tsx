@@ -19,6 +19,8 @@ import {
   Users,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
+import { todayInTimeZone } from "../lib/attendance-time";
+import { activeMembership, readUser } from "../lib/auth";
 import type { PeopleDirectory } from "../lib/types";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -27,6 +29,17 @@ import ConfirmDialog from "./ConfirmDialog";
 import FormModal from "./FormModal";
 import LoadingMark from "./LoadingMark";
 import TablePagination from "./TablePagination";
+
+const MAPPING_HISTORY_PAGE_SIZE = 50;
+const MAPPING_HISTORY_DAY_SPAN = 14;
+
+/** Shift a YYYY-MM-DD calendar key by whole days in UTC (org-day arithmetic). */
+const shiftDateKey = (dateKey: string, days: number) => {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const utc = new Date(Date.UTC(year!, month! - 1, day!));
+  utc.setUTCDate(utc.getUTCDate() + days);
+  return utc.toISOString().slice(0, 10);
+};
 
 type SubTab = "devices" | "mappings" | "unmatched" | "punches" | "settings";
 
@@ -80,6 +93,7 @@ type Mapping = {
   avatarUrl: string | null;
   employmentStatus: string;
   createdAt: string;
+  lastPunchAt: string | null;
 };
 
 type Unmatched = {
@@ -191,7 +205,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [punches, setPunches] = useState<PunchLog[]>([]);
   const [punchesTotal, setPunchesTotal] = useState(0);
   const [settings, setSettings] = useState<BiometricSettingsData>({
-    pairingMode: "device",
+    pairingMode: "toggle",
     duplicateWindowMinutes: 2,
     offlineThresholdMinutes: 5,
     autoMatchOnEmployeeNumber: true,
@@ -206,6 +220,14 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   // Search & Filter States
   const [mappingQuery, setMappingQuery] = useState("");
   const [unmatchedQuery, setUnmatchedQuery] = useState("");
+  const [mappingHistory, setMappingHistory] = useState<PunchLog[]>([]);
+  const [mappingHistoryTotal, setMappingHistoryTotal] = useState(0);
+  const [mappingHistoryLoading, setMappingHistoryLoading] = useState(false);
+  const [mappingHistoryPage, setMappingHistoryPage] = useState(1);
+  const mappingQueryRef = useRef(mappingQuery);
+  mappingQueryRef.current = mappingQuery;
+  const mappingHistoryReqRef = useRef(0);
+  const orgTimeZone = activeMembership(readUser())?.organization.timezone;
 
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const [punchFilters, setPunchFilters] = useState<{
@@ -312,6 +334,40 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     }
   }, []);
 
+  const loadMappingHistory = useCallback(
+    async (search: string, page: number) => {
+      const reqId = ++mappingHistoryReqRef.current;
+      setMappingHistoryLoading(true);
+      try {
+        const toDay = todayInTimeZone(orgTimeZone);
+        const fromDay = shiftDateKey(toDay, -(MAPPING_HISTORY_DAY_SPAN - 1));
+        const params = new URLSearchParams({
+          from: fromDay,
+          to: toDay,
+          limit: String(MAPPING_HISTORY_PAGE_SIZE),
+          offset: String((Math.max(1, page) - 1) * MAPPING_HISTORY_PAGE_SIZE),
+        });
+        const q = search.trim();
+        if (q) params.set("q", q);
+        const res = await api<{
+          success: true;
+          data: { punches: PunchLog[]; total: number };
+        }>(`/api/org/attendance/biometric/punches?${params.toString()}`);
+        if (reqId !== mappingHistoryReqRef.current) return;
+        setMappingHistory(res.data.punches);
+        setMappingHistoryTotal(res.data.total);
+      } catch {
+        if (reqId !== mappingHistoryReqRef.current) return;
+        // keep previous
+      } finally {
+        if (reqId === mappingHistoryReqRef.current) {
+          setMappingHistoryLoading(false);
+        }
+      }
+    },
+    [orgTimeZone],
+  );
+
   const loadUnmatched = useCallback(async () => {
     try {
       const res = await api<{ success: true; data: Unmatched[] }>(
@@ -415,16 +471,27 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     }
   }, [showError]);
 
-  // Poll handler for active tab and summary
+  // Poll handler for active tab and summary.
+  // Mappings (+ last-punch aggregation) and mapping punch history are loaded on tab
+  // enter / manual refresh / debounced search only — not on the 5s poll — so search
+  // keystrokes cannot race history responses and the last-punch groupBy stays off the hot path.
   const pollActiveData = useCallback(async () => {
     await loadSummary();
     if (activeTab === "devices") await loadDevices();
-    else if (activeTab === "mappings") await loadMappings();
     else if (activeTab === "unmatched") await loadUnmatched();
     else if (activeTab === "punches") await loadPunches();
     setLastUpdated(new Date());
     setSecondsAgo(0);
-  }, [activeTab, loadDevices, loadMappings, loadPunches, loadSummary, loadUnmatched]);
+  }, [activeTab, loadDevices, loadPunches, loadSummary, loadUnmatched]);
+
+  // Debounced search + paging for mapping punch history
+  useEffect(() => {
+    if (activeTab !== "mappings") return;
+    const handle = window.setTimeout(() => {
+      void loadMappingHistory(mappingQuery, mappingHistoryPage);
+    }, 300);
+    return () => window.clearTimeout(handle);
+  }, [activeTab, loadMappingHistory, mappingHistoryPage, mappingQuery]);
 
   // Initial load
   useEffect(() => {
@@ -487,10 +554,13 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     return () => window.clearInterval(timer);
   }, [lastUpdated]);
 
-  // Tab switch immediately loads data for that tab
+  // Tab switch immediately loads data for that tab (including mappings, which the 5s poll skips).
   useEffect(() => {
     void pollActiveData();
-  }, [activeTab, pollActiveData]);
+    if (activeTab === "mappings") {
+      void loadMappings();
+    }
+  }, [activeTab, loadMappings, pollActiveData]);
 
   // Manual Refresh
   const handleManualRefresh = async () => {
@@ -501,6 +571,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       loadMappings(),
       loadUnmatched(),
       loadPunches(),
+      loadMappingHistory(mappingQueryRef.current, mappingHistoryPage),
     ]);
     setRefreshing(false);
     setLastUpdated(new Date());
@@ -799,7 +870,14 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       const num = (m.employeeNumber || "").toLowerCase();
       const uid = m.deviceUserId.toLowerCase();
       const dept = (m.department || "").toLowerCase();
-      return name.includes(q) || num.includes(q) || uid.includes(q) || dept.includes(q);
+      const desig = (m.designation || "").toLowerCase();
+      return (
+        name.includes(q) ||
+        num.includes(q) ||
+        uid.includes(q) ||
+        dept.includes(q) ||
+        desig.includes(q)
+      );
     });
   }, [mappingQuery, mappings]);
 
@@ -1458,20 +1536,28 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               gap: "0.75rem",
             }}
           >
-            <div className="la-search-wrap" style={{ flex: "1 1 300px", maxWidth: "400px" }}>
+            <div className="la-search-wrap" style={{ flex: "1 1 320px", maxWidth: "480px" }}>
               <Search size={16} className="la-search-icon" aria-hidden />
               <input
                 type="search"
                 className="input input-sm"
-                placeholder="Search by employee name, number, or machine ID..."
+                placeholder="Search mappings & punch history by name, number, or machine ID..."
                 value={mappingQuery}
-                onChange={(e) => setMappingQuery(e.target.value)}
+                onChange={(e) => {
+                  setMappingQuery(e.target.value);
+                  setMappingHistoryPage(1);
+                }}
               />
             </div>
             <div style={{ fontSize: "0.85rem", color: "var(--muted, #64748b)" }}>
               Showing {filteredMappings.length} of {mappings.length} mapping(s)
+              {mappingQuery.trim() ? " · history filtered" : ""}
             </div>
           </div>
+          <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+            Mappings are permanent links. Use search to find an employee, then review their recent
+            punch history below.
+          </p>
 
           {filteredMappings.length === 0 ? (
             <div className="la-empty-state">
@@ -1494,7 +1580,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               )}
             </div>
           ) : (
-            <div className="data-table-wrap">
+            <div className="data-table-wrap" style={{ maxHeight: "22rem", overflow: "auto" }}>
               <table className="data-table la-table">
                 <thead>
                   <tr>
@@ -1504,8 +1590,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                     <th>Department</th>
                     <th>Designation</th>
                     <th>Employment Status</th>
-                    <th>Mapped At</th>
-                    {canManage && <th style={{ textAlign: "right" }}>Actions</th>}
+                    <th>Last punch</th>
+                    <th>Linked on</th>
+                    <th style={{ textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1529,25 +1616,175 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                           {m.employmentStatus}
                         </span>
                       </td>
+                      <td>
+                        {m.lastPunchAt ? (
+                          <span title={new Date(m.lastPunchAt).toLocaleString()}>
+                            {formatLocalDate(m.lastPunchAt)}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td>{formatLocalDate(m.createdAt)}</td>
-                      {canManage && (
-                        <td style={{ textAlign: "right" }}>
+                      <td style={{ textAlign: "right" }}>
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            gap: "0.35rem",
+                            alignItems: "center",
+                          }}
+                        >
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
-                            onClick={() => setMappingToDelete(m)}
-                            title="Remove mapping"
+                            title="Show punch history for this employee"
+                            onClick={() => {
+                              setMappingQuery(m.employeeNumber || m.deviceUserId || m.employeeName);
+                              setMappingHistoryPage(1);
+                            }}
                           >
-                            <Trash2 size={14} color="#dc2626" />
+                            <Clock size={14} />
                           </button>
-                        </td>
-                      )}
+                          {canManage ? (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setMappingToDelete(m)}
+                              title="Remove mapping"
+                            >
+                              <Trash2 size={14} color="#dc2626" />
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+
+          <div
+            className="card card-compact"
+            style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
+          >
+            <div
+              className="section-head"
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "0.75rem",
+                flexWrap: "wrap",
+                marginBottom: 0,
+              }}
+            >
+              <div className="section-head-copy">
+                <h4 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
+                  Punch history (last 14 days)
+                </h4>
+                <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.8rem" }}>
+                  {mappingHistoryLoading
+                    ? "Loading…"
+                    : `Showing ${mappingHistory.length} of ${mappingHistoryTotal} punch(es)${
+                        mappingQuery.trim() ? ` matching “${mappingQuery.trim()}”` : ""
+                      }`}
+                </p>
+              </div>
+              {mappingQuery.trim() ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setMappingQuery("");
+                    setMappingHistoryPage(1);
+                  }}
+                >
+                  Clear search
+                </Button>
+              ) : null}
+            </div>
+
+            {mappingHistory.length === 0 ? (
+              <div className="la-empty-state" style={{ padding: "1.25rem 0.5rem" }}>
+                <Fingerprint size={32} className="muted" style={{ marginBottom: "0.35rem" }} />
+                <strong className="la-empty-title">No punch history</strong>
+                <p className="la-empty-message">
+                  {mappingQuery.trim()
+                    ? "No punches match this search in the last 14 days."
+                    : "Punches from mapped employees in the last 14 days will show here."}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="data-table-wrap" style={{ maxHeight: "22rem", overflow: "auto" }}>
+                  <table className="data-table la-table">
+                    <thead>
+                      <tr>
+                        <th>Punched time</th>
+                        <th>Employee</th>
+                        <th>Machine User ID</th>
+                        <th>Direction</th>
+                        <th>Status</th>
+                        <th>Machine</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {mappingHistory.map((p) => (
+                        <tr key={p.id}>
+                          <td>
+                            <strong title={new Date(p.punchedAt).toISOString()}>
+                              {p.deviceLocalTime}
+                            </strong>
+                          </td>
+                          <td>
+                            {p.employeeName ? (
+                              <>
+                                <strong>{p.employeeName}</strong>
+                                {p.employeeNumber ? (
+                                  <div className="muted" style={{ fontSize: "0.75rem" }}>
+                                    {p.employeeNumber}
+                                  </div>
+                                ) : null}
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td>
+                            <code style={{ fontSize: "0.85rem" }}>{p.deviceUserId}</code>
+                          </td>
+                          <td>{p.directionLabel}</td>
+                          <td>
+                            <span
+                              className={`la-status ${
+                                p.status === "processed"
+                                  ? "is-approved"
+                                  : p.status === "pending"
+                                    ? "is-pending"
+                                    : p.status === "unmatched"
+                                      ? "is-rejected"
+                                      : "is-muted"
+                              }`}
+                            >
+                              {p.status}
+                            </span>
+                          </td>
+                          <td>{p.deviceName || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <TablePagination
+                  page={mappingHistoryPage}
+                  pageSize={MAPPING_HISTORY_PAGE_SIZE}
+                  totalItems={mappingHistoryTotal}
+                  onPageChange={setMappingHistoryPage}
+                  itemLabel="punches"
+                />
+              </>
+            )}
+          </div>
         </div>
       )}
 
@@ -1993,10 +2230,11 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                     onChange={() => setSettings((s) => ({ ...s, pairingMode: "toggle" }))}
                   />
                   <div>
-                    <strong>Toggle Mode (Recommended for Single-Punch Devices)</strong>
+                    <strong>Toggle Mode (Recommended)</strong>
                     <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--muted, #64748b)" }}>
-                      Automatically alternates punches chronologically: 1st punch = Check In, 2nd =
-                      Check Out, 3rd = Check In, etc.
+                      Ignores the machine In/Out flag and alternates by order: 1st punch = Check In
+                      (open until the next punch), 2nd = Check Out, and so on. Use this when the
+                      device always sends the same status for every punch.
                     </p>
                   </div>
                 </label>
