@@ -600,9 +600,15 @@ export async function processPendingPunches(organizationId: string, options?: { 
           );
         }
 
-        // 7. Deduplicate biometric punches within duplicateWindowMinutes
+        // 7. Deduplicate accidental double-scans.
+        // Toggle mode alternates by order (1st=in, 2nd=out, …). Ingest dedupeKey only
+        // collapses identical deviceLocalTime, so a second beep 1–2s later would otherwise
+        // become an immediate checkout. Keep a short ~15s floor for that bounce; a real
+        // re-check-in ~1 minute later still opens a new session. Device mode keeps the
+        // configured duplicateWindowMinutes (and allows different inOutMode through).
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
-        const windowMs = duplicateWindowMinutes * 60 * 1000;
+        // Toggle ignores the admin minute setting (UI disables it) and always uses ~15s.
+        const windowMs = pairingMode === "toggle" ? 15_000 : duplicateWindowMinutes * 60 * 1000;
 
         for (const p of allDayBiometricPunches) {
           const prev = dedupedBiometricPunches[dedupedBiometricPunches.length - 1];
@@ -610,7 +616,11 @@ export async function processPendingPunches(organizationId: string, options?: { 
             dedupedBiometricPunches.push(p);
           } else {
             const diff = Math.abs(p.punchedAt.getTime() - prev.punchedAt.getTime());
-            if (diff >= windowMs || p.inOutMode !== prev.inOutMode) {
+            const keep =
+              pairingMode === "toggle"
+                ? diff >= windowMs
+                : diff >= windowMs || p.inOutMode !== prev.inOutMode;
+            if (keep) {
               dedupedBiometricPunches.push(p);
             }
           }

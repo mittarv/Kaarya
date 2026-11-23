@@ -2273,7 +2273,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               </div>
             </div>
 
-            {/* Duplicate Window */}
+            {/* Duplicate Window — device mode uses this setting; toggle uses a fixed ~15s bounce floor */}
             <div>
               <label
                 style={{
@@ -2292,6 +2292,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 className="input"
                 style={{ width: "160px" }}
                 value={settings.duplicateWindowMinutes}
+                disabled={settings.pairingMode === "toggle"}
                 onChange={(e) =>
                   setSettings((s) => ({
                     ...s,
@@ -2306,8 +2307,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   color: "var(--muted, #64748b)",
                 }}
               >
-                Rapid successive punches by the same employee within this window are safely
-                collapsed into one.
+                {settings.pairingMode === "toggle"
+                  ? "In Toggle Mode, punches still alternate in order (1st = check-in, 2nd = check-out, …). Accidental double-taps within ~15 seconds are collapsed; a re-check-in after about a minute still opens a new session. Exact same-second repeats are already ignored at ingest. This minute setting applies only in Device Direction Mode."
+                  : "In Device Direction Mode, rapid successive punches with the same In/Out flag within this window are collapsed into one."}
               </p>
             </div>
 
