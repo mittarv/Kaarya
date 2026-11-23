@@ -127,6 +127,13 @@ export const homePath = (user: User) => {
 
 export const acceptSession = (token: string, user: User) => {
   saveSession(token, user);
+  if (!user.isPlatformSuperadmin) {
+    localStorage.setItem("hrms_token", token);
+    localStorage.setItem(
+      "hrms_user",
+      JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
+    );
+  }
   void applyPublicBranding(user.colorScheme);
   return homePath(user);
 };

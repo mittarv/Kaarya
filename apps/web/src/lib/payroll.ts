@@ -259,8 +259,12 @@ export const formatShortDate = (iso: string | null | undefined) => {
 };
 
 const fileNameFrom = (header: string | null, fallback: string) => {
-  const match = header ? /filename="?([^";]+)"?/i.exec(header) : null;
-  return match?.[1] ?? fallback;
+  if (!header) return fallback;
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
+  const extracted = match?.[1]
+    ? decodeURIComponent(match[1].trim()).replace(/^["']|["']$/g, "")
+    : null;
+  return extracted || fallback;
 };
 
 /** Download a file from an authenticated API route (PDF payslip, CSV export, ZIP archive). */

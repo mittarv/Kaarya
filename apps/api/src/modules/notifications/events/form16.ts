@@ -17,7 +17,7 @@ type Actor = { membershipId: string | null; name: string | null };
 export const notifyForm16Published = (
   organizationId: string,
   documents: Array<{ id: string; membershipId: string; financialYear: string; revised: boolean }>,
-  actor: Actor,
+  _actor: Actor,
 ) =>
   notifyAfter("payroll.form16_published", async () => {
     const groups = new Map<string, typeof documents>();
@@ -35,11 +35,12 @@ export const notifyForm16Published = (
         organizationId,
         type: revised ? "payroll.form16_reissued" : "payroll.form16_published",
         eventKey: `payroll.form16_published:${group.map((doc) => doc.id).join(",")}`,
-        actorMembershipId: actor.membershipId,
+        actorMembershipId: null,
         entityType: "tax_document",
         entityId: first.id,
         linkPath: `payslips?tab=form16&fy=${first.financialYear}`,
         recipients: [employee],
+        email: () => true,
         content: () =>
           revised
             ? {

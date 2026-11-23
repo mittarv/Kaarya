@@ -11770,7 +11770,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 20px;
-  align-items: stretch;
+  align-items: start;
   width: 100%;
   flex: 1;
 }
@@ -11780,7 +11780,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
   display: flex;
   flex-direction: column;
   gap: 20px;
-  height: 100%;
 }
 
 /* Card Base */
@@ -11900,7 +11899,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
 /* Headcount Chart Card matching exact Figma properties */
 .figma-chart-card {
   width: 100% !important;
-  flex: 1 1 0% !important;
   background: #ffffff !important;
   border: 1px solid #e3e8f0 !important;
   border-radius: 12px !important;
@@ -11910,34 +11908,33 @@ body.is-instance-admin .instance-admin-main.figma-main,
   flex-direction: column !important;
   gap: 8px !important;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+  min-height: 380px !important;
 }
 
 .figma-chart-card .figma-card-body {
   width: 100% !important;
-  flex: 1 1 0% !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
-  min-height: 0 !important;
+  min-height: 280px !important;
   margin-top: 4px !important;
 }
 
 .figma-bar-chart-container {
   width: 100% !important;
-  flex: 1 1 0% !important;
   position: relative !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
   margin-top: 0 !important;
-  min-height: 0 !important;
+  min-height: 270px !important;
 }
 
 .figma-bar-chart-plot-area {
   width: 100% !important;
-  flex: 1 1 0% !important;
   position: relative !important;
-  min-height: 180px !important;
+  min-height: 240px !important;
+  height: 240px !important;
 }
 
 .figma-chart-header {
@@ -12249,6 +12246,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
   flex-direction: column;
   gap: 10px;
   margin-top: 4px;
+  max-height: 480px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 .figma-entity-row {
