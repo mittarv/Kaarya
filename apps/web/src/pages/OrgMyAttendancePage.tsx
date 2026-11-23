@@ -16,10 +16,28 @@ import {
 } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
-import { formatWorkDate } from "../lib/regularization";
+import {
+  attendanceStatusLabel,
+  correctableDayLabel,
+  correctableDays,
+  describeAttendance,
+  formatWorkDate,
+  proposedInstant,
+  regularizationDateBounds,
+  REGULARIZATION_STATUSES,
+  REGULARIZATION_WINDOW_DAYS,
+  type CorrectableDay,
+} from "../lib/regularization";
 import { formatDmy } from "../lib/dates";
-import type { AttendanceRecord, LeaveRequest, ShiftType } from "../lib/types";
+import type {
+  AttendanceRecord,
+  AttendanceRegularization,
+  LeaveRequest,
+  ShiftType,
+} from "../lib/types";
+import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import Button from "../ui/Button";
 import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
 
 const ATTENDANCE_STATUSES = [
@@ -197,8 +215,7 @@ export default function OrgMyAttendancePage({
   initialPane?: "attendance" | "requests";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  // Attendance regularization is not in use yet.
-  // const canRequestCorrection = Boolean(isEmployed);
+  const canRequestCorrection = Boolean(isEmployed);
   const canLeave =
     Boolean(isEmployed) ||
     permissions.includes("leave.create") ||
@@ -250,56 +267,62 @@ export default function OrgMyAttendancePage({
   const initialDoneRef = useRef(false);
   const bootedRef = useRef({ calendar: false, today: false, history: false, shift: false });
 
-  // Attendance regularization is not in use yet.
-  // const [regModal, setRegModal] = useState(false);
-  // const [regSaving, setRegSaving] = useState(false);
-  // const [regForm, setRegForm] = useState({
-  //   workDate: "",
-  //   checkInTime: "09:00",
-  //   checkOutTime: "18:00",
-  //   proposedStatus: "",
-  //   reason: "",
-  // });
-  // const [myRegs, setMyRegs] = useState<AttendanceRegularization[]>([]);
-  // const [regDays, setRegDays] = useState<CorrectableDay[] | null>(null);
+  const [regModal, setRegModal] = useState(false);
+  const [regSaving, setRegSaving] = useState(false);
+  const [regForm, setRegForm] = useState({
+    workDate: "",
+    checkInTime: "09:00",
+    checkOutTime: "18:00",
+    proposedStatus: "",
+    reason: "",
+  });
+  const [myRegs, setMyRegs] = useState<AttendanceRegularization[]>([]);
+  const [regDays, setRegDays] = useState<CorrectableDay[] | null>(null);
 
-  // const loadMyRegs = useCallback(async () => {
-  //   const body = await api<{ success: true; data: AttendanceRegularization[] }>(
-  //     "/api/org/attendance/regularizations/me",
-  //   );
-  //   setMyRegs(body.data);
-  //   return body.data;
-  // }, []);
+  const loadMyRegs = useCallback(async () => {
+    const body = await api<{ success: true; data: AttendanceRegularization[] }>(
+      "/api/org/attendance/regularizations/me",
+    );
+    setMyRegs(body.data);
+    return body.data;
+  }, []);
 
-  // useEffect(() => {
-  //   if (!isEmployed) return;
-  //   void loadMyRegs().catch(() => {});
-  // }, [isEmployed, loadMyRegs]);
+  useEffect(() => {
+    if (!isEmployed) return;
+    void loadMyRegs().catch(() => {});
+  }, [isEmployed, loadMyRegs]);
 
-  // const openRegModal = async () => {
-  //   setRegDays(null);
-  //   setRegModal(true);
-  //   try {
-  //     const { min, max } = regularizationDateBounds();
-  //     const [windowBody, regs] = await Promise.all([
-  //       api<{ success: true; data: AttendanceRecord[] }>(
-  //         `/api/org/attendance/me?${new URLSearchParams({ from: min, to: max, perPage: "100" })}`,
-  //       ),
-  //       loadMyRegs(),
-  //     ]);
-  //     const days = correctableDays({
-  //       recordsByDate: new Map(windowBody.data.map((row) => [row.workDate, row])),
-  //       workingDays: shifts[0]?.workingDays,
-  //       pendingDates: new Set(
-  //         regs.filter((r) => r.status === "pending").map((r) => r.record?.workDate ?? ""),
-  //       ),
-  //     });
-  //     setRegDays(days);
-  //   } catch (err) {
-  //     setRegDays([]);
-  //     showError(err instanceof Error ? err.message : "Could not load your recent days.");
-  //   }
-  // };
+  const openRegModal = async () => {
+    setRegDays(null);
+    setRegModal(true);
+    try {
+      const { min, max } = regularizationDateBounds();
+      const [windowBody, regs] = await Promise.all([
+        api<{ success: true; data: AttendanceRecord[] }>(
+          `/api/org/attendance/me?${new URLSearchParams({ from: min, to: max, perPage: "100" })}`,
+        ),
+        loadMyRegs(),
+      ]);
+      const days = correctableDays({
+        recordsByDate: new Map(windowBody.data.map((row) => [row.workDate, row])),
+        workingDays: shifts[0]?.workingDays,
+        pendingDates: new Set(
+          regs.filter((r) => r.status === "pending").map((r) => r.record?.workDate ?? ""),
+        ),
+      });
+      setRegDays(days);
+      setRegForm({
+        workDate: days[0]?.date ?? "",
+        checkInTime: "09:00",
+        checkOutTime: "18:00",
+        proposedStatus: "",
+        reason: "",
+      });
+    } catch (err) {
+      setRegDays([]);
+      showError(err instanceof Error ? err.message : "Could not load your recent days.");
+    }
+  };
 
   const loadCalendar = useCallback(async () => {
     const { from, to } = monthBounds(calMonth.year, calMonth.month);
@@ -546,43 +569,42 @@ export default function OrgMyAttendancePage({
     }
   };
 
-  // Attendance regularization is not in use yet.
-  // const submitRegularization = async () => {
-  //   if (!regForm.workDate || !regForm.reason.trim()) {
-  //     showError("Pick a day and enter a reason.");
-  //     return;
-  //   }
-  //   const proposedCheckIn = proposedInstant(regForm.workDate, regForm.checkInTime);
-  //   const proposedCheckOut = proposedInstant(regForm.workDate, regForm.checkOutTime);
-  //   if (!proposedCheckIn && !proposedCheckOut && !regForm.proposedStatus) {
-  //     showError("Enter a corrected check-in, check-out, or status.");
-  //     return;
-  //   }
-  //   if (proposedCheckIn && proposedCheckOut && proposedCheckOut <= proposedCheckIn) {
-  //     showError("Check-out must be after check-in.");
-  //     return;
-  //   }
-  //   setRegSaving(true);
-  //   try {
-  //     await api("/api/org/attendance/regularizations", {
-  //       method: "POST",
-  //       body: JSON.stringify({
-  //         workDate: regForm.workDate,
-  //         proposedCheckIn,
-  //         proposedCheckOut,
-  //         proposedStatus: regForm.proposedStatus || null,
-  //         reason: regForm.reason.trim(),
-  //       }),
-  //     });
-  //     showSuccess("Correction request sent for approval.");
-  //     setRegModal(false);
-  //     await Promise.all([loadMonth(), loadMyRegs()]);
-  //   } catch (err) {
-  //     showError(err instanceof Error ? err.message : "Could not submit regularization.");
-  //   } finally {
-  //     setRegSaving(false);
-  //   }
-  // };
+  const submitRegularization = async () => {
+    if (!regForm.workDate || !regForm.reason.trim()) {
+      showError("Pick a day and enter a reason.");
+      return;
+    }
+    const proposedCheckIn = proposedInstant(regForm.workDate, regForm.checkInTime);
+    const proposedCheckOut = proposedInstant(regForm.workDate, regForm.checkOutTime);
+    if (!proposedCheckIn && !proposedCheckOut && !regForm.proposedStatus) {
+      showError("Enter a corrected check-in, check-out, or status.");
+      return;
+    }
+    if (proposedCheckIn && proposedCheckOut && proposedCheckOut <= proposedCheckIn) {
+      showError("Check-out must be after check-in.");
+      return;
+    }
+    setRegSaving(true);
+    try {
+      await api("/api/org/attendance/regularizations", {
+        method: "POST",
+        body: JSON.stringify({
+          workDate: regForm.workDate,
+          proposedCheckIn,
+          proposedCheckOut,
+          proposedStatus: regForm.proposedStatus || null,
+          reason: regForm.reason.trim(),
+        }),
+      });
+      showSuccess("Correction request sent for approval.");
+      setRegModal(false);
+      await Promise.all([loadCalendar(), loadMyRegs()]);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not submit regularization.");
+    } finally {
+      setRegSaving(false);
+    }
+  };
 
   if (loading && !initialDone) {
     return <LoadingMark label="Loading attendance" />;
@@ -1240,7 +1262,85 @@ export default function OrgMyAttendancePage({
             ) : null}
           </section>
 
-          {/* Attendance regularization is not in use yet. */}
+          <section className="card card-compact att-reg-card">
+            <div className="section-head">
+              <div className="section-head-copy">
+                <h2>
+                  Attendance regularization
+                  {myRegs.some((r) => r.status === "pending") ? (
+                    <span className="la-status-pill is-pending att-reg-count">
+                      {myRegs.filter((r) => r.status === "pending").length} pending
+                    </span>
+                  ) : null}
+                </h2>
+                <p className="muted">
+                  Missed a punch or checked in at the wrong time? Request a correction for any
+                  working day in the last {REGULARIZATION_WINDOW_DAYS} days. Your manager or HR
+                  approves it.
+                </p>
+              </div>
+              {canRequestCorrection ? (
+                <div className="section-head-actions">
+                  <Button type="button" onClick={() => void openRegModal()}>
+                    Request correction
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+            {myRegs.length ? (
+              <div className="data-table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Recorded</th>
+                      <th>Requested</th>
+                      <th>Reason</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {myRegs.map((row) => (
+                      <tr key={row.id}>
+                        <td className="is-strong">{formatWorkDate(row.record?.workDate)}</td>
+                        <td className="muted">
+                          {describeAttendance({
+                            status: row.record?.status,
+                            checkIn: row.record?.checkIn,
+                            checkOut: row.record?.checkOut,
+                          })}
+                        </td>
+                        <td>
+                          {describeAttendance({
+                            status: row.proposedStatus,
+                            checkIn: row.proposedCheckIn,
+                            checkOut: row.proposedCheckOut,
+                          })}
+                        </td>
+                        <td className="muted">{row.reason}</td>
+                        <td>
+                          <span className={`la-status-pill is-${row.status}`}>
+                            {row.status === "pending"
+                              ? "Pending approval"
+                              : attendanceStatusLabel(row.status)}
+                          </span>
+                          {row.status === "rejected" && row.decisionNote ? (
+                            <span className="att-reg-note">{row.decisionNote}</span>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : canRequestCorrection ? (
+              <p className="muted">You have not requested any corrections yet.</p>
+            ) : (
+              <p className="muted">
+                Contact your manager or HR administrator to request an attendance correction.
+              </p>
+            )}
+          </section>
 
           {canLeave ? (
             <OrgMyLeavePage
@@ -1256,6 +1356,79 @@ export default function OrgMyAttendancePage({
         </div>
         {canLeave ? <LeaveBalanceTable onApply={() => setApplyOpen(true)} /> : null}
       </div>
+
+      <FormModal
+        open={regModal}
+        title="Request attendance correction"
+        description={`Pick a working day from the last ${REGULARIZATION_WINDOW_DAYS} days. Your manager or HR approves the change.`}
+        onClose={() => !regSaving && setRegModal(false)}
+        onSubmit={() => void submitRegularization()}
+        busy={regSaving}
+        submitLabel="Submit"
+      >
+        <label>
+          Attendance day
+          <select
+            value={regForm.workDate}
+            onChange={(e) => setRegForm((c) => ({ ...c, workDate: e.target.value }))}
+            disabled={!regDays?.length}
+            required
+          >
+            {regDays === null ? <option value="">Loading your recent days…</option> : null}
+            {regDays?.length === 0 ? <option value="">No days to correct</option> : null}
+            {regDays?.map((day) => (
+              <option key={day.date} value={day.date}>
+                {correctableDayLabel(day)}
+              </option>
+            ))}
+          </select>
+          <span className="field-help">
+            Holidays, weekly offs, approved leave and days already waiting for approval are not
+            listed.
+          </span>
+        </label>
+        <div className="grid-2">
+          <label>
+            Corrected check-in
+            <input
+              type="time"
+              value={regForm.checkInTime}
+              onChange={(e) => setRegForm((c) => ({ ...c, checkInTime: e.target.value }))}
+            />
+          </label>
+          <label>
+            Corrected check-out
+            <input
+              type="time"
+              value={regForm.checkOutTime}
+              onChange={(e) => setRegForm((c) => ({ ...c, checkOutTime: e.target.value }))}
+            />
+          </label>
+        </div>
+        <label>
+          Proposed status
+          <select
+            value={regForm.proposedStatus}
+            onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
+          >
+            <option value="">Keep current</option>
+            {REGULARIZATION_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {attendanceStatusLabel(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Reason
+          <textarea
+            rows={3}
+            value={regForm.reason}
+            onChange={(e) => setRegForm((c) => ({ ...c, reason: e.target.value }))}
+            required
+          />
+        </label>
+      </FormModal>
     </div>
   );
 }

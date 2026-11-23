@@ -316,6 +316,7 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
     documentType: doc.documentType as Form16DocumentType,
     financialYear: doc.financialYear,
     employeeNumber: doc.membership.employeeNumber,
+    employeeName: personName(doc.membership.user),
     version: doc.version,
   });
   res.setHeader("Content-Type", "application/pdf");
@@ -649,7 +650,7 @@ router.delete("/documents/:id", manage, async (req: AuthedRequest, res) => {
     action: "DELETE",
     entityType: "tax_document",
     entityId: doc.id,
-    description: `Discarded draft ${describeDoc(doc)} for ${name}.`,
+    description: `Deleted ${doc.status === "draft" ? "draft " : ""}${describeDoc(doc)} for ${name}.`,
   });
   res.json({
     success: true,

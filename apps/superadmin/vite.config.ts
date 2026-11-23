@@ -51,11 +51,19 @@ const redirectOrgPathsToWeb = (): Plugin => ({
       }
 
       const query = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
+      const forwardedHost = (
+        Array.isArray(req.headers["x-forwarded-host"])
+          ? req.headers["x-forwarded-host"][0]
+          : req.headers["x-forwarded-host"]
+      )
+        ?.split(",")[0]
+        ?.trim();
+      const hostHeader = forwardedHost || req.headers.host;
       res.statusCode = 302;
       res.setHeader(
         "Location",
         webAppRedirectUrl({
-          hostHeader: req.headers.host,
+          hostHeader,
           forwardedProto: Array.isArray(req.headers["x-forwarded-proto"])
             ? req.headers["x-forwarded-proto"][0]
             : req.headers["x-forwarded-proto"],
@@ -78,9 +86,10 @@ export default defineConfig({
     },
   },
   server: {
-    host: "127.0.0.1",
+    host: true,
     port,
     strictPort: true,
+    allowedHosts: [".ngrok-free.app", ".ngrok-free.dev", ".ngrok.io", ".ngrok.app"],
     proxy: {
       "/api": { target: apiTarget, changeOrigin: true, secure: false },
       "/uploads": { target: apiTarget, changeOrigin: true, secure: false },
