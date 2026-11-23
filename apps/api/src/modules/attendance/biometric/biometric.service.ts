@@ -600,24 +600,29 @@ export async function processPendingPunches(organizationId: string, options?: { 
           );
         }
 
-        // 7. Deduplicate for device mode only.
-        // Toggle mode is pure sequence: 1st punch = in, 2nd = out, 3rd = in, …
-        // Exact machine repeats are already blocked at ingest via dedupeKey
-        // (deviceId:deviceUserId:deviceLocalTime), so every stored punch must count.
+        // 7. Deduplicate accidental double-scans.
+        // Toggle mode alternates by order (1st=in, 2nd=out, …). Ingest dedupeKey only
+        // collapses identical deviceLocalTime, so a second beep 1–2s later would otherwise
+        // become an immediate checkout. Keep a short ~15s floor for that bounce; a real
+        // re-check-in ~1 minute later still opens a new session. Device mode keeps the
+        // configured duplicateWindowMinutes (and allows different inOutMode through).
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
-        if (pairingMode === "toggle") {
-          dedupedBiometricPunches.push(...allDayBiometricPunches);
-        } else {
-          const windowMs = duplicateWindowMinutes * 60 * 1000;
-          for (const p of allDayBiometricPunches) {
-            const prev = dedupedBiometricPunches[dedupedBiometricPunches.length - 1];
-            if (!prev) {
+        // Toggle ignores the admin minute setting (UI disables it) and always uses ~15s.
+        const windowMs =
+          pairingMode === "toggle" ? 15_000 : duplicateWindowMinutes * 60 * 1000;
+
+        for (const p of allDayBiometricPunches) {
+          const prev = dedupedBiometricPunches[dedupedBiometricPunches.length - 1];
+          if (!prev) {
+            dedupedBiometricPunches.push(p);
+          } else {
+            const diff = Math.abs(p.punchedAt.getTime() - prev.punchedAt.getTime());
+            const keep =
+              pairingMode === "toggle"
+                ? diff >= windowMs
+                : diff >= windowMs || p.inOutMode !== prev.inOutMode;
+            if (keep) {
               dedupedBiometricPunches.push(p);
-            } else {
-              const diff = Math.abs(p.punchedAt.getTime() - prev.punchedAt.getTime());
-              if (diff >= windowMs || p.inOutMode !== prev.inOutMode) {
-                dedupedBiometricPunches.push(p);
-              }
             }
           }
         }
