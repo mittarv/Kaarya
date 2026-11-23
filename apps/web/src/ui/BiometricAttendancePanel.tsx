@@ -472,17 +472,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   }, [showError]);
 
   // Poll handler for active tab and summary.
-  // Mapping punch history is loaded only via the debounced search effect / manual refresh
-  // so keystrokes do not refetch mappings or race history responses.
+  // Mappings (+ last-punch aggregation) and mapping punch history are loaded on tab
+  // enter / manual refresh / debounced search only — not on the 5s poll — so search
+  // keystrokes cannot race history responses and the last-punch groupBy stays off the hot path.
   const pollActiveData = useCallback(async () => {
     await loadSummary();
     if (activeTab === "devices") await loadDevices();
-    else if (activeTab === "mappings") await loadMappings();
     else if (activeTab === "unmatched") await loadUnmatched();
     else if (activeTab === "punches") await loadPunches();
     setLastUpdated(new Date());
     setSecondsAgo(0);
-  }, [activeTab, loadDevices, loadMappings, loadPunches, loadSummary, loadUnmatched]);
+  }, [activeTab, loadDevices, loadPunches, loadSummary, loadUnmatched]);
 
   // Debounced search + paging for mapping punch history
   useEffect(() => {
@@ -554,10 +554,13 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     return () => window.clearInterval(timer);
   }, [lastUpdated]);
 
-  // Tab switch immediately loads data for that tab
+  // Tab switch immediately loads data for that tab (including mappings, which the 5s poll skips).
   useEffect(() => {
     void pollActiveData();
-  }, [activeTab, pollActiveData]);
+    if (activeTab === "mappings") {
+      void loadMappings();
+    }
+  }, [activeTab, loadMappings, pollActiveData]);
 
   // Manual Refresh
   const handleManualRefresh = async () => {
