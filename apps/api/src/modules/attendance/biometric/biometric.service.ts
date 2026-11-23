@@ -600,9 +600,15 @@ export async function processPendingPunches(organizationId: string, options?: { 
           );
         }
 
-        // 7. Deduplicate biometric punches within duplicateWindowMinutes
+        // 7. Deduplicate accidental double-scans.
+        // Toggle mode alternates every punch; a 1–2 minute out→in is a real new session,
+        // so only collapse near-instant repeats (e.g. finger bounce). Device mode keeps the
+        // configured duplicateWindowMinutes and also allows different inOutMode through.
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
-        const windowMs = duplicateWindowMinutes * 60 * 1000;
+        const windowMs =
+          pairingMode === "toggle"
+            ? Math.min(duplicateWindowMinutes * 60 * 1000, 15_000)
+            : duplicateWindowMinutes * 60 * 1000;
 
         for (const p of allDayBiometricPunches) {
           const prev = dedupedBiometricPunches[dedupedBiometricPunches.length - 1];
@@ -610,7 +616,11 @@ export async function processPendingPunches(organizationId: string, options?: { 
             dedupedBiometricPunches.push(p);
           } else {
             const diff = Math.abs(p.punchedAt.getTime() - prev.punchedAt.getTime());
-            if (diff >= windowMs || p.inOutMode !== prev.inOutMode) {
+            const keep =
+              pairingMode === "toggle"
+                ? diff >= windowMs
+                : diff >= windowMs || p.inOutMode !== prev.inOutMode;
+            if (keep) {
               dedupedBiometricPunches.push(p);
             }
           }
