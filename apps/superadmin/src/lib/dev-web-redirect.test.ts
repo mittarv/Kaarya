@@ -15,16 +15,16 @@ describe("webAppRedirectUrl", () => {
     );
   });
 
-  it("honors x-forwarded-proto when present", () => {
+  it("omits the web port when redirecting through an ngrok domain", () => {
     assert.equal(
       webAppRedirectUrl({
-        hostHeader: "hrms.example.com",
-        forwardedProto: "https, http",
+        hostHeader: "elevate-confess-manpower.ngrok-free.dev",
+        forwardedProto: "https",
         webPort: 3000,
         pathname: "/acme/overview",
         query: "?x=1",
       }),
-      "https://hrms.example.com:3000/acme/overview?x=1",
+      "https://elevate-confess-manpower.ngrok-free.dev/acme/overview?x=1",
     );
   });
 });

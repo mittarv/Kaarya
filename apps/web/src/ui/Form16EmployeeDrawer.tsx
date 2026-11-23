@@ -83,7 +83,18 @@ export default function Form16EmployeeDrawer({
   const download = async (doc: Form16Document) => {
     setBusy(`download:${doc.id}`);
     try {
-      await downloadFromApi(`${BASE}/documents/${doc.id}/file`, `Form16_${doc.financialYear}.pdf`);
+      const part =
+        doc.documentType === "form16_part_a"
+          ? "PartA"
+          : doc.documentType === "form16_part_b"
+            ? "PartB"
+            : "Combined";
+      const num = (history?.employee.employeeNumber ?? "").replace(/[^A-Za-z0-9._-]/g, "");
+      const empName = (history?.employee.name ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
+      const who = [num, empName].filter(Boolean).join("_");
+      const version = doc.version > 1 ? `_v${doc.version}` : "";
+      const fallbackName = `${["Form16", part, `FY${doc.financialYear}`, who].filter(Boolean).join("_")}${version}.pdf`;
+      await downloadFromApi(`${BASE}/documents/${doc.id}/file`, fallbackName);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not download the file.");
     } finally {
@@ -344,6 +355,17 @@ export default function Form16EmployeeDrawer({
                                     </Button>
                                   </>
                                 ) : null}
+                                {canManage && doc.status === "withdrawn" ? (
+                                  <button
+                                    type="button"
+                                    className="payrun-icon-btn payrun-danger"
+                                    onClick={() => setDiscardTarget(doc)}
+                                    aria-label="Delete withdrawn document"
+                                    title="Delete withdrawn document"
+                                  >
+                                    <Trash2 size={16} />
+                                  </button>
+                                ) : null}
                               </div>
                             </li>
                           ))}
@@ -378,6 +400,7 @@ export default function Form16EmployeeDrawer({
         <label>
           Reason for re-issue
           <textarea
+            className="form16-reason-textarea"
             rows={3}
             maxLength={500}
             value={replaceReason}
@@ -407,16 +430,27 @@ export default function Form16EmployeeDrawer({
             <p>
               The employee will no longer see this document. The file stays on record for audit.
             </p>
-            <label>
-              Reason
+            <div className="form16-reason-field">
+              <label htmlFor="form16-withdraw-reason" className="form16-reason-label">
+                Reason
+              </label>
               <textarea
-                rows={3}
+                id="form16-withdraw-reason"
+                className="form16-reason-textarea"
+                autoFocus
+                rows={5}
                 maxLength={500}
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
+                data-gramm="false"
+                data-gramm_editor="false"
+                data-enable-grammarly="false"
                 value={withdrawReason}
                 onChange={(event) => setWithdrawReason(event.target.value)}
                 placeholder="For example: uploaded to the wrong employee"
               />
-            </label>
+            </div>
           </div>
         }
         onConfirm={() => void withdraw()}
@@ -425,10 +459,18 @@ export default function Form16EmployeeDrawer({
 
       <ConfirmDialog
         open={discardTarget !== null}
-        title="Discard this draft?"
-        description="The draft was never visible to the employee. The uploaded file is removed."
+        title={
+          discardTarget?.status === "withdrawn"
+            ? "Delete this withdrawn document?"
+            : "Discard this draft?"
+        }
+        description={
+          discardTarget?.status === "withdrawn"
+            ? "The withdrawn document and uploaded file will be permanently removed."
+            : "The draft was never visible to the employee. The uploaded file is removed."
+        }
         danger
-        confirmLabel="Discard"
+        confirmLabel={discardTarget?.status === "withdrawn" ? "Delete" : "Discard"}
         busy={busy === "discard"}
         onConfirm={() => void discard()}
         onClose={() => setDiscardTarget(null)}
