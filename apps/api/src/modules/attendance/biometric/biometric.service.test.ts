@@ -556,18 +556,16 @@ describe("biometric.service", () => {
 
     it("does not mark punches processed when the day read misses the batch", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({ pairingMode: "toggle" });
-      (prisma.biometricPunch.findMany as any)
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          {
-            id: "punch-miss",
-            deviceUserId: "183TBP",
-            punchedAt: new Date("2026-11-23T04:36:12Z"),
-            inOutMode: 1,
-            membershipId: null,
-            device: { timezone: "Asia/Kolkata" },
-          },
-        ]);
+      (prisma.biometricPunch.findMany as any).mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: "punch-miss",
+          deviceUserId: "183TBP",
+          punchedAt: new Date("2026-11-23T04:36:12Z"),
+          inOutMode: 1,
+          membershipId: null,
+          device: { timezone: "Asia/Kolkata" },
+        },
+      ]);
       (prisma.biometricUserMapping.findMany as any).mockResolvedValue([
         { deviceUserId: "183TBP", membershipId: "mem-183" },
       ]);
@@ -607,18 +605,16 @@ describe("biometric.service", () => {
 
     it("re-opens check-in when a third toggle punch arrives after a closed session", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({ pairingMode: "toggle" });
-      (prisma.biometricPunch.findMany as any)
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          {
-            id: "punch-3",
-            deviceUserId: "183TBP",
-            punchedAt: new Date("2026-11-20T05:58:49Z"),
-            inOutMode: 1,
-            membershipId: null,
-            device: { timezone: "Asia/Kolkata" },
-          },
-        ]);
+      (prisma.biometricPunch.findMany as any).mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: "punch-3",
+          deviceUserId: "183TBP",
+          punchedAt: new Date("2026-11-20T05:58:49Z"),
+          inOutMode: 1,
+          membershipId: null,
+          device: { timezone: "Asia/Kolkata" },
+        },
+      ]);
       (prisma.biometricUserMapping.findMany as any).mockResolvedValue([
         { deviceUserId: "183TBP", membershipId: "mem-183" },
       ]);

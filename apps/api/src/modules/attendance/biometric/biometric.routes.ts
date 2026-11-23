@@ -445,21 +445,44 @@ biometricRouter.get(
       orderBy: { createdAt: "desc" },
     });
 
+    const deviceUserIds = mappings.map((m) => m.deviceUserId);
+    const lastPunches =
+      deviceUserIds.length === 0
+        ? []
+        : await prisma.biometricPunch.groupBy({
+            by: ["deviceUserId"],
+            where: { organizationId, deviceUserId: { in: deviceUserIds } },
+            _max: { punchedAt: true },
+          });
+    const lastPunchByUser = new Map(
+      lastPunches.map((row) => [row.deviceUserId, row._max.punchedAt ?? null]),
+    );
+
+    const rows = mappings.map((m) => ({
+      id: m.id,
+      deviceUserId: m.deviceUserId,
+      membershipId: m.membershipId,
+      employeeName: `${m.membership.user.firstName} ${m.membership.user.lastName}`.trim(),
+      employeeNumber: m.membership.employeeNumber,
+      biometricId: m.membership.biometricId,
+      department: m.membership.department?.name,
+      designation: m.membership.designation?.name,
+      avatarUrl: m.membership.user.avatarUrl,
+      employmentStatus: m.membership.employmentStatus,
+      createdAt: m.createdAt,
+      lastPunchAt: lastPunchByUser.get(m.deviceUserId) ?? null,
+    }));
+
+    rows.sort((a, b) => {
+      const aPunch = a.lastPunchAt?.getTime() ?? 0;
+      const bPunch = b.lastPunchAt?.getTime() ?? 0;
+      if (bPunch !== aPunch) return bPunch - aPunch;
+      return b.createdAt.getTime() - a.createdAt.getTime();
+    });
+
     res.json({
       success: true,
-      data: mappings.map((m) => ({
-        id: m.id,
-        deviceUserId: m.deviceUserId,
-        membershipId: m.membershipId,
-        employeeName: `${m.membership.user.firstName} ${m.membership.user.lastName}`.trim(),
-        employeeNumber: m.membership.employeeNumber,
-        biometricId: m.membership.biometricId,
-        department: m.membership.department?.name,
-        designation: m.membership.designation?.name,
-        avatarUrl: m.membership.user.avatarUrl,
-        employmentStatus: m.membership.employmentStatus,
-        createdAt: m.createdAt,
-      })),
+      data: rows,
     });
   }),
 );
