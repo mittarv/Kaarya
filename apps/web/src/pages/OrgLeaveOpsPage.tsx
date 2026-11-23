@@ -1425,7 +1425,7 @@ export default function OrgLeaveOpsPage({
   const pendingTotal =
     (canReviewServiceRequests ? pendingServiceRequestsCount : 0) +
     (canReviewReimbursements ? pendingReimbursementCount : 0) +
-    (canApproveLeave ? allLeaveList.length + pendingCompOffCount : 0) +
+    (canApproveLeave ? pending.length + pendingCompOffCount : 0) +
     (canApproveAttendance ? pendingRegs.length : 0) +
     (canReviewExit ? voluntaryExits.length : 0) +
     (canReviewDocuments ? pendingDocuments.length : 0) +
