@@ -80,6 +80,7 @@ type Mapping = {
   avatarUrl: string | null;
   employmentStatus: string;
   createdAt: string;
+  lastPunchAt: string | null;
 };
 
 type Unmatched = {
@@ -1472,6 +1473,10 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               Showing {filteredMappings.length} of {mappings.length} mapping(s)
             </div>
           </div>
+          <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+            Linked machine IDs stay here permanently. Today&apos;s punches appear under{" "}
+            <strong>Last punch</strong> and in Punch Logs — not as new mapping rows.
+          </p>
 
           {filteredMappings.length === 0 ? (
             <div className="la-empty-state">
@@ -1494,7 +1499,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               )}
             </div>
           ) : (
-            <div className="data-table-wrap">
+            <div className="data-table-wrap" style={{ maxHeight: "28rem", overflow: "auto" }}>
               <table className="data-table la-table">
                 <thead>
                   <tr>
@@ -1504,7 +1509,8 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                     <th>Department</th>
                     <th>Designation</th>
                     <th>Employment Status</th>
-                    <th>Mapped At</th>
+                    <th>Last punch</th>
+                    <th>Linked on</th>
                     {canManage && <th style={{ textAlign: "right" }}>Actions</th>}
                   </tr>
                 </thead>
@@ -1528,6 +1534,15 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                         >
                           {m.employmentStatus}
                         </span>
+                      </td>
+                      <td>
+                        {m.lastPunchAt ? (
+                          <span title={new Date(m.lastPunchAt).toLocaleString()}>
+                            {formatLocalDate(m.lastPunchAt)}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td>{formatLocalDate(m.createdAt)}</td>
                       {canManage && (
