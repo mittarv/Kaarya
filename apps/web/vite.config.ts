@@ -51,11 +51,11 @@ export default defineConfig({
     proxy: {
       "/superadmin": {
         target: `http://127.0.0.1:${superadminPort}`,
-        changeOrigin: true,
+        changeOrigin: false,
       },
       "/god": {
         target: `http://127.0.0.1:${superadminPort}`,
-        changeOrigin: true,
+        changeOrigin: false,
         bypass(req) {
           if (req.url?.startsWith("/god-mode")) return req.url;
         },

@@ -2148,7 +2148,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         <div className="guide-overlay" role="presentation">
           {inviteSuccess ? (
             <div
-              className="guide-modal people-invite-modal"
+              className="guide-modal people-invite-modal people-invite-success-modal"
               role="dialog"
               aria-modal="true"
               aria-labelledby="people-invite-success-title"
@@ -2167,7 +2167,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               <div className="people-invite-success" role="document">
                 <div className="people-invite-success-icon-wrap" aria-hidden="true">
                   <div className="people-invite-success-icon-badge">
-                    <CheckCircle2 size={42} strokeWidth={2.2} />
+                    <CheckCircle2 size={24} strokeWidth={2.2} />
                   </div>
                 </div>
                 <h2 id="people-invite-success-title">
