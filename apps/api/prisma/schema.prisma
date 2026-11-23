@@ -3107,6 +3107,7 @@ model BiometricPunch {
 
   @@index([organizationId, status], map: "hrms_ce_biometric_punches_org_status_idx")
   @@index([organizationId, membershipId, punchedAt], map: "hrms_ce_biometric_punches_org_mem_punch_idx")
+  @@index([organizationId, deviceUserId, punchedAt], map: "hrms_ce_biometric_punches_org_user_punch_idx")
   @@map("hrms_ce_biometric_punches")
 }
 
@@ -3114,7 +3115,7 @@ model BiometricPunch {
 model BiometricSettings {
   id                        String   @id @default(uuid(7)) @db.Char(36)
   organizationId            String   @unique
-  pairingMode               String   @default("device") @db.VarChar(32) // device | toggle
+  pairingMode               String   @default("toggle") @db.VarChar(32) // device | toggle
   duplicateWindowMinutes    Int      @default(2)
   offlineThresholdMinutes   Int      @default(5)
   autoMatchOnEmployeeNumber Boolean  @default(true)
