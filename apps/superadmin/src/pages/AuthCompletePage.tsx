@@ -131,7 +131,16 @@ export default function AuthCompletePage() {
           if (active) setFailedMessage("Google sign-in did not return a token.");
           return;
         }
-        navigate(acceptSession(session.token, session.user), { replace: true });
+        const dest = acceptSession(session.token, session.user);
+        if (
+          dest.startsWith("http://") ||
+          dest.startsWith("https://") ||
+          !session.user.isPlatformSuperadmin
+        ) {
+          window.location.assign(dest);
+        } else {
+          navigate(dest, { replace: true });
+        }
       } catch (err: unknown) {
         if (!active) return;
         setFailedMessage(err instanceof Error ? err.message : "Google sign-in failed.");
