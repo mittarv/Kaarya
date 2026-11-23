@@ -8,6 +8,7 @@ import { taxDocumentObjectKey } from "../../lib/storage/document-keys.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { notifyForm16Requested } from "../notifications/events/form16.js";
+import { personName } from "../notifications/events/format.js";
 import {
   FORM16_DOCUMENT_TYPES,
   FORM16_TYPE_LABEL,
@@ -148,6 +149,8 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
       documentType: doc.documentType as Form16DocumentType,
       financialYear: doc.financialYear,
       employeeNumber: member.employeeNumber,
+      employeeName: personName(req.user),
+      version: doc.version,
     })}"`,
   );
   res.setHeader("Cache-Control", "private, no-store");

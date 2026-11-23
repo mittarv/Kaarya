@@ -8,6 +8,7 @@ import {
   LogIn,
   LogOut,
   Search,
+  Settings2,
   Trash2,
   X,
 } from "lucide-react";
@@ -228,7 +229,7 @@ function PendingVerificationsTable({
             type="text"
             value={query}
             placeholder="Search by employee, document, or module..."
-            aria-label="Search pending verifications"
+            aria-label="Search document verifications"
             onChange={(event) => onQueryChange(event.target.value)}
           />
         </div>
@@ -1421,6 +1422,15 @@ export default function OrgLeaveOpsPage({
     return [...seen.values()];
   }, [teamRequests]);
 
+  const pendingTotal =
+    (canReviewServiceRequests ? pendingServiceRequestsCount : 0) +
+    (canReviewReimbursements ? pendingReimbursementCount : 0) +
+    (canApproveLeave ? pending.length + pendingCompOffCount : 0) +
+    (canApproveAttendance ? pendingRegs.length : 0) +
+    (canReviewExit ? voluntaryExits.length : 0) +
+    (canReviewDocuments ? pendingDocuments.length : 0) +
+    (canReviewProfileChanges ? pendingProfileChanges.length : 0);
+
   if (loading) {
     return <LoadingMark label={showApprovals ? "Loading approvals" : "Loading leave"} />;
   }
@@ -1428,7 +1438,7 @@ export default function OrgLeaveOpsPage({
   return (
     <div className="org-stack org-stack-compact">
       {showHero ? (
-        <header className="la-page-head">
+        <header className={`la-page-head${showApprovals ? " approvals-head" : ""}`}>
           <div>
             <h1>{showApprovals ? "Approvals" : "Leave"}</h1>
             <p className="lede">
@@ -1441,6 +1451,21 @@ export default function OrgLeaveOpsPage({
                 : "Submit time off requests, check balances, and track your leave."}
             </p>
           </div>
+          {showApprovals ? (
+            <div className="la-page-head-actions">
+              <span className="approvals-pending-badge">{pendingTotal} pending</span>
+              {canManageRequestTypes ? (
+                <Button
+                  variant="ghost"
+                  className="btn-sm approvals-catalog-btn"
+                  onClick={() => setApprovalPane("request-types")}
+                >
+                  <Settings2 size={16} aria-hidden />
+                  Request Types Catalog
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           {!showApprovals && onOpenAttendance ? (
             <div className="la-page-head-actions">
               <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
@@ -1594,8 +1619,8 @@ export default function OrgLeaveOpsPage({
       ) : null}
 
       {showApprovals && canOpenApprovalQueue ? (
-        <section className="la-panel">
-          <div className="people-tabs-row" role="tablist" aria-label="Approval type">
+        <section className="approvals-workspace">
+          <div className="people-tabs-row approvals-tabs" role="tablist" aria-label="Approval type">
             {canReviewServiceRequests ? (
               <button
                 type="button"
@@ -1607,7 +1632,8 @@ export default function OrgLeaveOpsPage({
                   setApprovalPage(1);
                 }}
               >
-                Service Requests ({pendingServiceRequestsCount})
+                Service Requests{" "}
+                <span className="approvals-tab-count">({pendingServiceRequestsCount})</span>
               </button>
             ) : null}
             {canReviewReimbursements ? (
@@ -1618,7 +1644,8 @@ export default function OrgLeaveOpsPage({
                 className={`people-tab-pill${approvalPane === "reimbursements" ? " is-active" : ""}`}
                 onClick={() => setApprovalPane("reimbursements")}
               >
-                Reimbursements ({pendingReimbursementCount})
+                Reimbursements{" "}
+                <span className="approvals-tab-count">({pendingReimbursementCount})</span>
               </button>
             ) : null}
             {canApproveLeave ? (
@@ -1632,7 +1659,7 @@ export default function OrgLeaveOpsPage({
                   setApprovalPage(1);
                 }}
               >
-                Leave Requests({allLeaveList.length})
+                Leave Requests <span className="approvals-tab-count">({allLeaveList.length})</span>
               </button>
             ) : null}
             {canApproveAttendance ? (
@@ -1646,7 +1673,8 @@ export default function OrgLeaveOpsPage({
                   setApprovalPage(1);
                 }}
               >
-                Attendance Regularization ({pendingRegs.length})
+                Attendance Regularization{" "}
+                <span className="approvals-tab-count">({pendingRegs.length})</span>
               </button>
             ) : null}
             {canReviewExit ? (
@@ -1657,7 +1685,8 @@ export default function OrgLeaveOpsPage({
                 className={`people-tab-pill${approvalPane === "exit" ? " is-active" : ""}`}
                 onClick={() => setApprovalPane("exit")}
               >
-                Voluntary exit ({voluntaryExits.length})
+                Voluntary exit{" "}
+                <span className="approvals-tab-count">({voluntaryExits.length})</span>
               </button>
             ) : null}
             {canApproveLeave ? (
@@ -1668,7 +1697,7 @@ export default function OrgLeaveOpsPage({
                 className={`people-tab-pill${approvalPane === "comp-off" ? " is-active" : ""}`}
                 onClick={() => setApprovalPane("comp-off")}
               >
-                Comp Off({pendingCompOffCount})
+                Comp Off <span className="approvals-tab-count">({pendingCompOffCount})</span>
               </button>
             ) : null}
             {canReviewDocuments ? (
@@ -1682,7 +1711,8 @@ export default function OrgLeaveOpsPage({
                   setApprovalPage(1);
                 }}
               >
-                Pending verifications({pendingDocuments.length})
+                Document Verifications{" "}
+                <span className="approvals-tab-count">({pendingDocuments.length})</span>
               </button>
             ) : null}
             {canReviewProfileChanges ? (
@@ -1696,7 +1726,8 @@ export default function OrgLeaveOpsPage({
                   setApprovalPage(1);
                 }}
               >
-                Profile Changes({pendingProfileChanges.length})
+                Profile Changes{" "}
+                <span className="approvals-tab-count">({pendingProfileChanges.length})</span>
               </button>
             ) : null}
             {canManageRequestTypes ? (
@@ -1715,554 +1746,580 @@ export default function OrgLeaveOpsPage({
             ) : null}
           </div>
 
-          {approvalPane === "exit" ? (
-            voluntaryExits.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table la-table">
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th>Department</th>
-                      <th>Proposed last day</th>
-                      <th>Status</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {voluntaryExits.map((row) => (
-                      <tr key={row.id}>
-                        <td className="is-strong">{row.employee?.name ?? "Employee"}</td>
-                        <td>{row.employee?.department ?? "—"}</td>
-                        <td>{row.lastWorkingDay ?? "—"}</td>
-                        <td>Awaiting review</td>
-                        <td>
-                          <Link to={`${orgPath(orgSlug, "people")}?tab=exit&caseId=${row.id}`}>
-                            Review
-                          </Link>
-                        </td>
+          <div
+            className={
+              approvalPane === "service-requests"
+                ? "approvals-pane is-split"
+                : "approvals-pane la-panel"
+            }
+          >
+            {approvalPane === "exit" ? (
+              voluntaryExits.length ? (
+                <div className="data-table-wrap">
+                  <table className="data-table la-table">
+                    <thead>
+                      <tr>
+                        <th>Employee</th>
+                        <th>Department</th>
+                        <th>Proposed last day</th>
+                        <th>Status</th>
+                        <th />
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {voluntaryExits.map((row) => (
+                        <tr key={row.id}>
+                          <td className="is-strong">{row.employee?.name ?? "Employee"}</td>
+                          <td>{row.employee?.department ?? "—"}</td>
+                          <td>{row.lastWorkingDay ?? "—"}</td>
+                          <td>Awaiting review</td>
+                          <td>
+                            <Link to={`${orgPath(orgSlug, "people")}?tab=exit&caseId=${row.id}`}>
+                              Review
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="la-empty-state">
+                  <p className="la-empty-message">No voluntary exit requests waiting for review.</p>
+                </div>
+              )
+            ) : approvalPane === "comp-off" ? (
+              <CompOffTeamPanel mode="approvals" canApprove onChanged={() => void load()} />
+            ) : approvalPane === "documents" ? (
+              <PendingVerificationsTable
+                rows={pendingDocuments}
+                query={documentQuery}
+                page={approvalPage}
+                decidingId={decidingDocumentId}
+                onQueryChange={(value) => {
+                  setDocumentQuery(value);
+                  setApprovalPage(1);
+                }}
+                onPageChange={setApprovalPage}
+                onView={(row) => void previewDocument(row)}
+                onApprove={(row) => void decideDocument(row, "approved")}
+                onReject={(row) => {
+                  setRejectingDocument(row);
+                  setDocumentRejectReason("");
+                }}
+              />
+            ) : approvalPane === "profile-changes" ? (
+              <PendingProfileChangesTable
+                rows={pendingProfileChanges}
+                query={profileChangeQuery}
+                page={approvalPage}
+                decidingId={decidingProfileChangeId}
+                onQueryChange={(value) => {
+                  setProfileChangeQuery(value);
+                  setApprovalPage(1);
+                }}
+                onPageChange={setApprovalPage}
+                onView={(row) => setViewingProfileChange(row)}
+                onApprove={(row) => void decideProfileChange(row, "approved")}
+                onReject={(row) => {
+                  setRejectingProfileChange(row);
+                  setProfileChangeRejectReason("");
+                }}
+              />
+            ) : approvalPane === "service-requests" ? (
+              <ServiceRequestsApprovalsPanel
+                onCountChange={setPendingServiceRequestsCount}
+                initialRequestId={searchParams.get("request")}
+                employeeRecordPath={
+                  permissions.includes("people.read") || permissions.includes("people.edit")
+                    ? (membershipId) => orgPath(orgSlug, `people/${membershipId}`)
+                    : undefined
+                }
+              />
+            ) : approvalPane === "reimbursements" ? (
+              <ReimbursementApprovalsPanel
+                reimbursementPath={orgPath(orgSlug, "reimbursement")}
+                onCountChange={setPendingReimbursementCount}
+              />
+            ) : approvalPane === "request-types" ? (
+              <RequestTypesCatalogPanel onClose={() => setApprovalPane("service-requests")} />
+            ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
+              <>
+                <div className="la-empty-state">
+                  {approvalPane === "leave" ? (
+                    <>
+                      <img
+                        className="la-empty-illustration"
+                        src="/images/pending-leave-empty.png"
+                        alt=""
+                        aria-hidden="true"
+                      />
+                      <strong className="la-empty-title">
+                        {approvalStatus === "pending" ? "All caught up!" : "No requests found"}
+                      </strong>
+                      <p className="la-empty-message">
+                        {approvalStatus === "pending"
+                          ? "There are no pending leave requests to review."
+                          : `There are no ${approvalStatus === "all" ? "" : `${approvalStatus} `}leave requests to display.`}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="la-empty-message">No attendance regularizations found.</p>
+                  )}
+                </div>
+                <footer className="la-table-foot">
+                  <span>Showing 0–0 of 0</span>
+                  <div className="la-pager">
+                    <button
+                      type="button"
+                      className="la-page-btn"
+                      disabled
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="la-page-btn is-active"
+                      disabled
+                      aria-label="Page 1"
+                    >
+                      1
+                    </button>
+                    <button type="button" className="la-page-btn" disabled aria-label="Next page">
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                </footer>
+              </>
             ) : (
-              <div className="la-empty-state">
-                <p className="la-empty-message">No voluntary exit requests waiting for review.</p>
-              </div>
-            )
-          ) : approvalPane === "comp-off" ? (
-            <CompOffTeamPanel mode="approvals" canApprove onChanged={() => void load()} />
-          ) : approvalPane === "documents" ? (
-            <PendingVerificationsTable
-              rows={pendingDocuments}
-              query={documentQuery}
-              page={approvalPage}
-              decidingId={decidingDocumentId}
-              onQueryChange={(value) => {
-                setDocumentQuery(value);
-                setApprovalPage(1);
-              }}
-              onPageChange={setApprovalPage}
-              onView={(row) => void previewDocument(row)}
-              onApprove={(row) => void decideDocument(row, "approved")}
-              onReject={(row) => {
-                setRejectingDocument(row);
-                setDocumentRejectReason("");
-              }}
-            />
-          ) : approvalPane === "profile-changes" ? (
-            <PendingProfileChangesTable
-              rows={pendingProfileChanges}
-              query={profileChangeQuery}
-              page={approvalPage}
-              decidingId={decidingProfileChangeId}
-              onQueryChange={(value) => {
-                setProfileChangeQuery(value);
-                setApprovalPage(1);
-              }}
-              onPageChange={setApprovalPage}
-              onView={(row) => setViewingProfileChange(row)}
-              onApprove={(row) => void decideProfileChange(row, "approved")}
-              onReject={(row) => {
-                setRejectingProfileChange(row);
-                setProfileChangeRejectReason("");
-              }}
-            />
-          ) : approvalPane === "service-requests" ? (
-            <ServiceRequestsApprovalsPanel
-              canManageCatalog={canManageRequestTypes}
-              onOpenCatalog={() => setApprovalPane("request-types")}
-              onCountChange={setPendingServiceRequestsCount}
-              initialRequestId={searchParams.get("request")}
-              employeeRecordPath={
-                permissions.includes("people.read") || permissions.includes("people.edit")
-                  ? (membershipId) => orgPath(orgSlug, `people/${membershipId}`)
-                  : undefined
-              }
-            />
-          ) : approvalPane === "reimbursements" ? (
-            <ReimbursementApprovalsPanel
-              reimbursementPath={orgPath(orgSlug, "reimbursement")}
-              onCountChange={setPendingReimbursementCount}
-            />
-          ) : approvalPane === "request-types" ? (
-            <RequestTypesCatalogPanel onClose={() => setApprovalPane("service-requests")} />
-          ) : !(approvalPane === "leave" ? allLeaveList.length > 0 : pendingRegs.length > 0) ? (
-            <>
-              <div className="la-empty-state">
-                {approvalPane === "leave" ? (
-                  <>
-                    <img
-                      className="la-empty-illustration"
-                      src="/images/pending-leave-empty.png"
-                      alt=""
-                      aria-hidden="true"
+              <>
+                <div className="la-filterbar">
+                  <div className="la-search-wrap">
+                    <Search size={18} className="la-search-icon" aria-hidden />
+                    <input
+                      type="text"
+                      value={approvalQuery}
+                      placeholder="Search by employee name, ID or leave type..."
+                      aria-label="Search approvals"
+                      onChange={(event) => {
+                        setApprovalQuery(event.target.value);
+                        setApprovalPage(1);
+                      }}
                     />
-                    <strong className="la-empty-title">
-                      {approvalStatus === "pending" ? "All caught up!" : "No requests found"}
-                    </strong>
-                    <p className="la-empty-message">
-                      {approvalStatus === "pending"
-                        ? "There are no pending leave requests to review."
-                        : `There are no ${approvalStatus === "all" ? "" : `${approvalStatus} `}leave requests to display.`}
-                    </p>
-                  </>
-                ) : (
-                  <p className="la-empty-message">No attendance regularizations found.</p>
-                )}
-              </div>
-              <footer className="la-table-foot">
-                <span>Showing 0–0 of 0</span>
-                <div className="la-pager">
-                  <button type="button" className="la-page-btn" disabled aria-label="Previous page">
-                    <ChevronLeft size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="la-page-btn is-active"
-                    disabled
-                    aria-label="Page 1"
-                  >
-                    1
-                  </button>
-                  <button type="button" className="la-page-btn" disabled aria-label="Next page">
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              </footer>
-            </>
-          ) : (
-            <>
-              <div className="la-filterbar">
-                <div className="la-search-wrap">
-                  <Search size={18} className="la-search-icon" aria-hidden />
-                  <input
-                    type="text"
-                    value={approvalQuery}
-                    placeholder="Search by employee name, ID or leave type..."
-                    aria-label="Search approvals"
-                    onChange={(event) => {
-                      setApprovalQuery(event.target.value);
-                      setApprovalPage(1);
-                    }}
-                  />
-                </div>
-                {approvalPane === "leave" ? (
+                  </div>
+                  {approvalPane === "leave" ? (
+                    <div className="la-select-wrap">
+                      <select
+                        value={approvalTypeId}
+                        aria-label="Filter by leave type"
+                        onChange={(event) => {
+                          setApprovalTypeId(event.target.value);
+                          setApprovalPage(1);
+                        }}
+                      >
+                        <option value="">All leave types</option>
+                        {leaveTypes.map((row) => (
+                          <option key={row.id} value={row.id}>
+                            {row.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
                   <div className="la-select-wrap">
                     <select
-                      value={approvalTypeId}
-                      aria-label="Filter by leave type"
+                      value={approvalStatus}
+                      aria-label="Filter by status"
                       onChange={(event) => {
-                        setApprovalTypeId(event.target.value);
+                        setApprovalStatus(event.target.value);
                         setApprovalPage(1);
                       }}
                     >
-                      <option value="">All leave types</option>
-                      {leaveTypes.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.name}
-                        </option>
-                      ))}
+                      <option value="all">All statuses</option>
+                      <option value="pending">Pending</option>
+                      <option value="approved">Approved</option>
+                      <option value="rejected">Rejected</option>
                     </select>
                   </div>
-                ) : null}
-                <div className="la-select-wrap">
-                  <select
-                    value={approvalStatus}
-                    aria-label="Filter by status"
-                    onChange={(event) => {
-                      setApprovalStatus(event.target.value);
-                      setApprovalPage(1);
-                    }}
-                  >
-                    <option value="all">All statuses</option>
-                    <option value="pending">Pending</option>
-                    <option value="approved">Approved</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
                 </div>
-              </div>
 
-              {approvalPane === "leave" && canApproveLeave ? (
-                paginatedLeave.length ? (
-                  <div className="data-table-wrap">
-                    <table className="data-table la-table">
-                      <thead>
-                        <tr>
-                          <th className="is-sortable" onClick={() => toggleSort("employee")}>
-                            <span className="la-th-content">
-                              Employee{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "employee" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th className="is-sortable" onClick={() => toggleSort("leaveType")}>
-                            <span className="la-th-content">
-                              Leave Type{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "leaveType" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th className="is-sortable" onClick={() => toggleSort("from")}>
-                            <span className="la-th-content">
-                              From{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "from" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th className="is-sortable" onClick={() => toggleSort("to")}>
-                            <span className="la-th-content">
-                              To{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "to" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th className="is-sortable" onClick={() => toggleSort("balance")}>
-                            <span className="la-th-content">
-                              Current Balance{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "balance" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th>Reason</th>
-                          <th className="is-sortable" onClick={() => toggleSort("status")}>
-                            <span className="la-th-content">
-                              Status{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "status" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th className="is-sortable" onClick={() => toggleSort("submitted")}>
-                            <span className="la-th-content">
-                              Submitted On{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "submitted" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {paginatedLeave.map((row) => {
-                          const dept = getEmployeeDepartment(row.membershipId, row.membership);
-                          const isPending = row.status === "pending";
-                          return (
-                            <tr key={row.id}>
-                              <td>
-                                <div className="la-employee-cell">
-                                  <strong className="la-employee-name">
-                                    {row.membership?.name ?? "—"}
-                                  </strong>
-                                  <span className="la-employee-dept">{dept}</span>
-                                </div>
-                              </td>
-                              <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
-                              <td className="la-approval-date">{formatSlashDate(row.startDate)}</td>
-                              <td className="la-approval-date">{formatSlashDate(row.endDate)}</td>
-                              <td>{formatBalance(row.balanceAtSubmit)}</td>
-                              <td className="la-reason-cell" title={row.reason ?? ""}>
-                                {row.reason?.trim() || "—"}
-                              </td>
-                              <td>
-                                <span className={`la-status-badge is-${row.status}`}>
-                                  {statusLabel(row.status)}
-                                </span>
-                              </td>
-                              <td className="la-approval-date">{formatSlashDate(row.createdAt)}</td>
-                              <td>
-                                {isPending ? (
-                                  <div className="la-action-buttons">
-                                    <button
-                                      type="button"
-                                      className="la-action-btn is-approve"
-                                      aria-label={`Approve leave for ${row.membership?.name ?? "employee"}`}
-                                      onClick={() => setApprovingItem({ type: "leave", item: row })}
-                                    >
-                                      <Check size={18} strokeWidth={2.5} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="la-action-btn is-reject"
-                                      aria-label={`Reject leave for ${row.membership?.name ?? "employee"}`}
-                                      onClick={() => {
-                                        setRejectingItem({ type: "leave", item: row });
-                                        setRejectReason("");
-                                      }}
-                                    >
-                                      <X size={18} strokeWidth={2.5} />
-                                    </button>
+                {approvalPane === "leave" && canApproveLeave ? (
+                  paginatedLeave.length ? (
+                    <div className="data-table-wrap">
+                      <table className="data-table la-table">
+                        <thead>
+                          <tr>
+                            <th className="is-sortable" onClick={() => toggleSort("employee")}>
+                              <span className="la-th-content">
+                                Employee{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "employee" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th className="is-sortable" onClick={() => toggleSort("leaveType")}>
+                              <span className="la-th-content">
+                                Leave Type{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "leaveType" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th className="is-sortable" onClick={() => toggleSort("from")}>
+                              <span className="la-th-content">
+                                From{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "from" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th className="is-sortable" onClick={() => toggleSort("to")}>
+                              <span className="la-th-content">
+                                To{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "to" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th className="is-sortable" onClick={() => toggleSort("balance")}>
+                              <span className="la-th-content">
+                                Current Balance{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "balance" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th>Reason</th>
+                            <th className="is-sortable" onClick={() => toggleSort("status")}>
+                              <span className="la-th-content">
+                                Status{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "status" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th className="is-sortable" onClick={() => toggleSort("submitted")}>
+                              <span className="la-th-content">
+                                Submitted On{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "submitted" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {paginatedLeave.map((row) => {
+                            const dept = getEmployeeDepartment(row.membershipId, row.membership);
+                            const isPending = row.status === "pending";
+                            return (
+                              <tr key={row.id}>
+                                <td>
+                                  <div className="la-employee-cell">
+                                    <strong className="la-employee-name">
+                                      {row.membership?.name ?? "—"}
+                                    </strong>
+                                    <span className="la-employee-dept">{dept}</span>
                                   </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="la-view-link view-action"
-                                    onClick={() => setViewingLeave(row)}
-                                  >
-                                    View
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="la-empty-state">
-                    <p className="la-empty-message">No leave requests matching your filters.</p>
-                  </div>
-                )
-              ) : null}
-
-              {approvalPane === "regularization" && canApproveAttendance ? (
-                paginatedRegs.length ? (
-                  <div className="data-table-wrap">
-                    <table className="data-table la-table">
-                      <thead>
-                        <tr>
-                          <th className="is-sortable" onClick={() => toggleSort("employee")}>
-                            <span className="la-th-content">
-                              Employee{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "employee" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th className="is-sortable" onClick={() => toggleSort("from")}>
-                            <span className="la-th-content">
-                              Date{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "from" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th>Existing Punch Record</th>
-                          <th>Requested Correction</th>
-                          <th>Reason</th>
-                          <th className="is-sortable" onClick={() => toggleSort("status")}>
-                            <span className="la-th-content">
-                              Status{" "}
-                              <ArrowUpDown
-                                size={12}
-                                className={`la-sort-icon ${sortColumn === "status" ? "is-active" : ""}`}
-                              />
-                            </span>
-                          </th>
-                          <th>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {paginatedRegs.map((row) => {
-                          const dept = getEmployeeDepartment(row.membershipId, row.membership);
-                          const isPending = row.status === "pending";
-                          return (
-                            <tr key={row.id}>
-                              <td>
-                                <div className="la-employee-cell">
-                                  <strong className="la-employee-name">
-                                    {row.membership?.name ?? "—"}
-                                  </strong>
-                                  <span className="la-employee-dept">{dept}</span>
-                                </div>
-                              </td>
-                              <td>
-                                <div className="la-date-cell">
-                                  <span className="la-date-main">
-                                    {row.record?.workDate ? formatPretty(row.record.workDate) : "—"}
+                                </td>
+                                <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                                <td className="la-approval-date">
+                                  {formatSlashDate(row.startDate)}
+                                </td>
+                                <td className="la-approval-date">{formatSlashDate(row.endDate)}</td>
+                                <td>{formatBalance(row.balanceAtSubmit)}</td>
+                                <td className="la-reason-cell" title={row.reason ?? ""}>
+                                  {row.reason?.trim() || "—"}
+                                </td>
+                                <td>
+                                  <span className={`la-status-badge is-${row.status}`}>
+                                    {statusLabel(row.status)}
                                   </span>
-                                  <span className="la-date-sub">
-                                    {row.record?.workDate ? formatWeekday(row.record.workDate) : ""}
-                                  </span>
-                                </div>
-                              </td>
-                              <td>
-                                <div className="la-punch-badge is-existing">
-                                  <span className="la-punch-row">
-                                    <LogIn size={13} className="la-punch-icon" />{" "}
-                                    {formatClock(row.record?.checkIn)}
-                                  </span>
-                                  <span className="la-punch-row">
-                                    <LogOut size={13} className="la-punch-icon" />{" "}
-                                    {formatClock(row.record?.checkOut)}
-                                  </span>
-                                </div>
-                              </td>
-                              <td>
-                                <div className="la-punch-badge is-requested">
-                                  <span className="la-punch-row">
-                                    <LogIn size={13} className="la-punch-icon" />{" "}
-                                    {formatClock(row.proposedCheckIn)}
-                                  </span>
-                                  <span className="la-punch-row">
-                                    <LogOut size={13} className="la-punch-icon" />{" "}
-                                    {formatClock(row.proposedCheckOut)}
-                                  </span>
-                                </div>
-                              </td>
-                              <td className="la-reason-cell" title={row.reason}>
-                                {row.reason || "—"}
-                              </td>
-                              <td>
-                                <span className={`la-status-badge is-${row.status}`}>
-                                  {statusLabel(row.status)}
-                                </span>
-                              </td>
-                              <td>
-                                {isPending ? (
-                                  <div className="la-action-buttons">
+                                </td>
+                                <td className="la-approval-date">
+                                  {formatSlashDate(row.createdAt)}
+                                </td>
+                                <td>
+                                  {isPending ? (
+                                    <div className="la-action-buttons">
+                                      <button
+                                        type="button"
+                                        className="la-action-btn is-approve"
+                                        aria-label={`Approve leave for ${row.membership?.name ?? "employee"}`}
+                                        onClick={() =>
+                                          setApprovingItem({ type: "leave", item: row })
+                                        }
+                                      >
+                                        <Check size={18} strokeWidth={2.5} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="la-action-btn is-reject"
+                                        aria-label={`Reject leave for ${row.membership?.name ?? "employee"}`}
+                                        onClick={() => {
+                                          setRejectingItem({ type: "leave", item: row });
+                                          setRejectReason("");
+                                        }}
+                                      >
+                                        <X size={18} strokeWidth={2.5} />
+                                      </button>
+                                    </div>
+                                  ) : (
                                     <button
                                       type="button"
-                                      className="la-action-btn is-approve"
-                                      aria-label={`Approve regularization for ${row.membership?.name ?? "employee"}`}
-                                      onClick={() =>
-                                        setApprovingItem({ type: "regularization", item: row })
-                                      }
+                                      className="la-view-link view-action"
+                                      onClick={() => setViewingLeave(row)}
                                     >
-                                      <Check size={18} strokeWidth={2.5} />
+                                      View
                                     </button>
-                                    <button
-                                      type="button"
-                                      className="la-action-btn is-reject"
-                                      aria-label={`Reject regularization for ${row.membership?.name ?? "employee"}`}
-                                      onClick={() => {
-                                        setRejectingItem({ type: "regularization", item: row });
-                                        setRejectReason("");
-                                      }}
-                                    >
-                                      <X size={18} strokeWidth={2.5} />
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="la-view-link view-action"
-                                    onClick={() => setViewingReg(row)}
-                                  >
-                                    View
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="la-empty-state">
-                    <p className="la-empty-message">
-                      No attendance regularizations matching your filters.
-                    </p>
-                  </div>
-                )
-              ) : null}
-
-              <footer className="la-table-foot">
-                {activeSource.length === 0 ? (
-                  <>
-                    <span>Showing 0–0 of 0</span>
-                    <div className="la-pager">
-                      <button
-                        type="button"
-                        className="la-page-btn"
-                        disabled
-                        aria-label="Previous page"
-                      >
-                        <ChevronLeft size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        className="la-page-btn is-active"
-                        disabled
-                        aria-label="Page 1"
-                      >
-                        1
-                      </button>
-                      <button type="button" className="la-page-btn" disabled aria-label="Next page">
-                        <ChevronRight size={16} />
-                      </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
-                  </>
-                ) : (
-                  <>
-                    <span>
-                      Showing {activeStart + 1} -{" "}
-                      {Math.min(activeStart + approvalPageSize, activeSource.length)} of{" "}
-                      {activeSource.length} requests
-                    </span>
-                    <div className="la-pager">
-                      <button
-                        type="button"
-                        className="la-page-btn"
-                        aria-label="Previous page"
-                        disabled={approvalPageSafe <= 1}
-                        onClick={() => setApprovalPage(approvalPageSafe - 1)}
-                      >
-                        <ChevronLeft size={16} />
-                      </button>
-                      {Array.from({ length: totalApprovalPages }, (_, i) => i + 1).map((p) => (
+                  ) : (
+                    <div className="la-empty-state">
+                      <p className="la-empty-message">No leave requests matching your filters.</p>
+                    </div>
+                  )
+                ) : null}
+
+                {approvalPane === "regularization" && canApproveAttendance ? (
+                  paginatedRegs.length ? (
+                    <div className="data-table-wrap">
+                      <table className="data-table la-table">
+                        <thead>
+                          <tr>
+                            <th className="is-sortable" onClick={() => toggleSort("employee")}>
+                              <span className="la-th-content">
+                                Employee{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "employee" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th className="is-sortable" onClick={() => toggleSort("from")}>
+                              <span className="la-th-content">
+                                Date{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "from" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th>Existing Punch Record</th>
+                            <th>Requested Correction</th>
+                            <th>Reason</th>
+                            <th className="is-sortable" onClick={() => toggleSort("status")}>
+                              <span className="la-th-content">
+                                Status{" "}
+                                <ArrowUpDown
+                                  size={12}
+                                  className={`la-sort-icon ${sortColumn === "status" ? "is-active" : ""}`}
+                                />
+                              </span>
+                            </th>
+                            <th>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {paginatedRegs.map((row) => {
+                            const dept = getEmployeeDepartment(row.membershipId, row.membership);
+                            const isPending = row.status === "pending";
+                            return (
+                              <tr key={row.id}>
+                                <td>
+                                  <div className="la-employee-cell">
+                                    <strong className="la-employee-name">
+                                      {row.membership?.name ?? "—"}
+                                    </strong>
+                                    <span className="la-employee-dept">{dept}</span>
+                                  </div>
+                                </td>
+                                <td>
+                                  <div className="la-date-cell">
+                                    <span className="la-date-main">
+                                      {row.record?.workDate
+                                        ? formatPretty(row.record.workDate)
+                                        : "—"}
+                                    </span>
+                                    <span className="la-date-sub">
+                                      {row.record?.workDate
+                                        ? formatWeekday(row.record.workDate)
+                                        : ""}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td>
+                                  <div className="la-punch-badge is-existing">
+                                    <span className="la-punch-row">
+                                      <LogIn size={13} className="la-punch-icon" />{" "}
+                                      {formatClock(row.record?.checkIn)}
+                                    </span>
+                                    <span className="la-punch-row">
+                                      <LogOut size={13} className="la-punch-icon" />{" "}
+                                      {formatClock(row.record?.checkOut)}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td>
+                                  <div className="la-punch-badge is-requested">
+                                    <span className="la-punch-row">
+                                      <LogIn size={13} className="la-punch-icon" />{" "}
+                                      {formatClock(row.proposedCheckIn)}
+                                    </span>
+                                    <span className="la-punch-row">
+                                      <LogOut size={13} className="la-punch-icon" />{" "}
+                                      {formatClock(row.proposedCheckOut)}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="la-reason-cell" title={row.reason}>
+                                  {row.reason || "—"}
+                                </td>
+                                <td>
+                                  <span className={`la-status-badge is-${row.status}`}>
+                                    {statusLabel(row.status)}
+                                  </span>
+                                </td>
+                                <td>
+                                  {isPending ? (
+                                    <div className="la-action-buttons">
+                                      <button
+                                        type="button"
+                                        className="la-action-btn is-approve"
+                                        aria-label={`Approve regularization for ${row.membership?.name ?? "employee"}`}
+                                        onClick={() =>
+                                          setApprovingItem({ type: "regularization", item: row })
+                                        }
+                                      >
+                                        <Check size={18} strokeWidth={2.5} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="la-action-btn is-reject"
+                                        aria-label={`Reject regularization for ${row.membership?.name ?? "employee"}`}
+                                        onClick={() => {
+                                          setRejectingItem({ type: "regularization", item: row });
+                                          setRejectReason("");
+                                        }}
+                                      >
+                                        <X size={18} strokeWidth={2.5} />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="la-view-link view-action"
+                                      onClick={() => setViewingReg(row)}
+                                    >
+                                      View
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="la-empty-state">
+                      <p className="la-empty-message">
+                        No attendance regularizations matching your filters.
+                      </p>
+                    </div>
+                  )
+                ) : null}
+
+                <footer className="la-table-foot">
+                  {activeSource.length === 0 ? (
+                    <>
+                      <span>Showing 0–0 of 0</span>
+                      <div className="la-pager">
                         <button
-                          key={p}
                           type="button"
-                          className={`la-page-btn${approvalPageSafe === p ? " is-active" : ""}`}
-                          aria-label={`Page ${p}`}
-                          onClick={() => setApprovalPage(p)}
+                          className="la-page-btn"
+                          disabled
+                          aria-label="Previous page"
                         >
-                          {p}
+                          <ChevronLeft size={16} />
                         </button>
-                      ))}
-                      <button
-                        type="button"
-                        className="la-page-btn"
-                        aria-label="Next page"
-                        disabled={approvalPageSafe >= totalApprovalPages}
-                        onClick={() => setApprovalPage(approvalPageSafe + 1)}
-                      >
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
-                  </>
-                )}
-              </footer>
-            </>
-          )}
+                        <button
+                          type="button"
+                          className="la-page-btn is-active"
+                          disabled
+                          aria-label="Page 1"
+                        >
+                          1
+                        </button>
+                        <button
+                          type="button"
+                          className="la-page-btn"
+                          disabled
+                          aria-label="Next page"
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        Showing {activeStart + 1} -{" "}
+                        {Math.min(activeStart + approvalPageSize, activeSource.length)} of{" "}
+                        {activeSource.length} requests
+                      </span>
+                      <div className="la-pager">
+                        <button
+                          type="button"
+                          className="la-page-btn"
+                          aria-label="Previous page"
+                          disabled={approvalPageSafe <= 1}
+                          onClick={() => setApprovalPage(approvalPageSafe - 1)}
+                        >
+                          <ChevronLeft size={16} />
+                        </button>
+                        {Array.from({ length: totalApprovalPages }, (_, i) => i + 1).map((p) => (
+                          <button
+                            key={p}
+                            type="button"
+                            className={`la-page-btn${approvalPageSafe === p ? " is-active" : ""}`}
+                            aria-label={`Page ${p}`}
+                            onClick={() => setApprovalPage(p)}
+                          >
+                            {p}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="la-page-btn"
+                          aria-label="Next page"
+                          disabled={approvalPageSafe >= totalApprovalPages}
+                          onClick={() => setApprovalPage(approvalPageSafe + 1)}
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </footer>
+              </>
+            )}
+          </div>
         </section>
       ) : null}
 

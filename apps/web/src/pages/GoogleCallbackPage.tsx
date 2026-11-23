@@ -48,12 +48,14 @@ export default function GoogleCallbackPage() {
         }
         const preferredOrganizationId =
           body.data.organizationId || readStoredOrganizationId() || undefined;
-        navigate(
-          acceptSession(body.data.token, body.data.user, {
-            preferredOrganizationId,
-          }),
-          { replace: true },
-        );
+        const dest = acceptSession(body.data.token, body.data.user, {
+          preferredOrganizationId,
+        });
+        if (dest.startsWith("http://") || dest.startsWith("https://")) {
+          window.location.assign(dest);
+        } else {
+          navigate(dest, { replace: true });
+        }
       })
       .catch((err: unknown) => {
         exchanging.current = false;
