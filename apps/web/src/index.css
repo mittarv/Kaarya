@@ -66018,3 +66018,306 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   overflow-wrap: break-word;
   word-break: normal;
 }
+
+.biometric-ops-console .bio-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.biometric-ops-console .bio-stat-grid .la-stat {
+  cursor: pointer;
+  min-width: 0;
+}
+
+.biometric-ops-console .bio-stat-grid .la-stat strong {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.biometric-ops-console .bio-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+
+.biometric-ops-console .bio-sync-status {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+  color: var(--text, #1e293b);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.biometric-ops-console .bio-sync-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: #94a3b8;
+}
+
+.biometric-ops-console .bio-sync-dot.is-live {
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18);
+}
+
+.biometric-ops-console .bio-sync-refresh {
+  color: var(--muted, #64748b);
+  font-weight: 500;
+}
+
+.biometric-ops-console .bio-sync-refresh::before {
+  content: "·";
+  margin-right: 0.55rem;
+}
+
+.biometric-ops-console .bio-sync-bar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.biometric-ops-console .bio-adms {
+  padding: 1.15rem 1.25rem;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+
+.biometric-ops-console .bio-adms-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(18rem, 0.9fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.biometric-ops-console .bio-adms-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.biometric-ops-console .bio-adms-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) 1.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 8px;
+  background: var(--cream, #f7f8fc);
+}
+
+.biometric-ops-console .bio-adms-row dt,
+.biometric-ops-console .bio-adms-row dd,
+.biometric-ops-console .bio-adms-row .bio-adms-label,
+.biometric-ops-console .bio-adms-row .bio-adms-value {
+  margin: 0;
+}
+
+.biometric-ops-console .bio-adms-row dt,
+.biometric-ops-console .bio-adms-row .bio-adms-label {
+  color: var(--muted, #64748b);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.biometric-ops-console .bio-adms-row dd,
+.biometric-ops-console .bio-adms-row .bio-adms-value {
+  min-width: 0;
+  color: var(--text, #1e293b);
+  font-size: 0.9rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.biometric-ops-console .bio-adms-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted, #64748b);
+  cursor: pointer;
+}
+
+.biometric-ops-console .la-segment-btn {
+  white-space: nowrap;
+}
+
+.biometric-ops-console .bio-count-pill {
+  margin-left: 0.4rem;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 650;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+}
+
+.biometric-ops-console .bio-panel .data-table-wrap {
+  border: 1px solid var(--line, #e5e7eb);
+  border-radius: 10px;
+}
+
+.biometric-ops-console .bio-panel .la-empty-state {
+  border: 1px dashed var(--line, #cbd5e1);
+  border-radius: 10px;
+  background: var(--cream, #f8fafc);
+}
+
+.biometric-ops-console .bio-punch-filters {
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow-x: auto;
+}
+
+.biometric-ops-console .bio-presets {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 2.5rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.biometric-ops-console .bio-presets button {
+  height: 100%;
+  padding: 0 0.8rem;
+  border: 0;
+  border-right: 1px solid var(--line, #e2e8f0);
+  background: transparent;
+  color: var(--text, #1e293b);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.biometric-ops-console .bio-presets button:last-child {
+  border-right: 0;
+}
+
+.biometric-ops-console .bio-presets button.is-active {
+  background: var(--primary, #102a43);
+  color: var(--on-primary, #fff);
+}
+
+.biometric-ops-console .bio-export {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+  height: 2.5rem;
+  padding: 0 0.9rem;
+  white-space: nowrap;
+}
+
+.biometric-ops-console .guide-modal.bio-device-modal .guide-modal-head {
+  margin-bottom: 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.biometric-ops-console .guide-modal.bio-device-modal .guide-modal-head h2 {
+  font-family: var(--heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
+
+.biometric-ops-console .guide-modal.bio-device-modal .guide-modal-head .hint {
+  margin: 0.5rem 0 0;
+  max-width: 36rem;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.biometric-ops-console .bio-adms-steps {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: bio-step;
+}
+
+.biometric-ops-console .bio-adms-steps > li {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.8rem 0.9rem 0.8rem 3.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--primary) 3%, var(--surface));
+  counter-increment: bio-step;
+}
+
+.biometric-ops-console .bio-adms-steps > li::before {
+  content: counter(bio-step);
+  position: absolute;
+  top: 0.78rem;
+  left: 0.85rem;
+  display: grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.biometric-ops-console .bio-adms-steps strong {
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.biometric-ops-console .bio-adms-steps p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.biometric-ops-console .bio-adms-steps .bio-adms-row {
+  margin-top: 0.2rem;
+}
+
+@media (max-width: 1100px) {
+  .biometric-ops-console .bio-stat-grid,
+  .biometric-ops-console .bio-adms-layout {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .biometric-ops-console .bio-stat-grid,
+  .biometric-ops-console .bio-adms-layout {
+    grid-template-columns: 1fr;
+  }
+}

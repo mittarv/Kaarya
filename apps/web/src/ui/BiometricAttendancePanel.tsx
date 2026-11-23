@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Copy,
   Cpu,
@@ -136,7 +134,27 @@ type EmployeeOption = {
   employeeNumber: string | null;
 };
 
+/** Background refresh once a machine is registered. No machine means no poll. */
 const POLL_INTERVAL_MS = 5000;
+
+const refreshAgeLabel = (seconds: number) => {
+  if (seconds < 5) return "Data refreshed just now";
+  if (seconds < 60) return `Data refreshed ${seconds}s ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Data refreshed ${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  return `Data refreshed ${hours}h ago`;
+};
+
+/** Settings stay out of the console until that flow is ready to show. */
+const biometricSettingsVisible = () => false;
+
+function addCalendarDays(iso: string, days: number) {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 
 function formatRelativeTime(dateStr: string | null | undefined): string {
   if (!dateStr) return "—";
@@ -189,7 +207,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const canManage = permissions.includes("attendance.biometric_manage");
 
   // Navigation
-  const [activeTab, setActiveTab] = useState<SubTab>("devices");
+  const [activeTab, setActiveTab] = useState<SubTab>("punches");
   const [initialLoading, setInitialLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
@@ -213,8 +231,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [employeesList, setEmployeesList] = useState<EmployeeOption[]>([]);
   const [employeesLoadError, setEmployeesLoadError] = useState<string | null>(null);
 
-  // Setup Banner Visibility
-  const [showAdmsSetup, setShowAdmsSetup] = useState(false);
+  const [addGuideOpen, setAddGuideOpen] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Search & Filter States
@@ -229,7 +246,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const mappingHistoryReqRef = useRef(0);
   const orgTimeZone = activeMembership(readUser())?.organization.timezone;
 
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => todayInTimeZone(orgTimeZone), [orgTimeZone]);
+  const weekFrom = useMemo(() => addCalendarDays(todayStr, -7), [todayStr]);
+  const monthFrom = `${todayStr.slice(0, 8)}01`;
   const [punchFilters, setPunchFilters] = useState<{
     from: string;
     to: string;
@@ -299,6 +318,8 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 2000);
   };
+
+  const openAddMachine = () => setAddGuideOpen(true);
 
   // 1. Data Fetchers
   const loadSummary = useCallback(async () => {
@@ -520,11 +541,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     loadUnmatched,
   ]);
 
-  // 5-second Visibility-Aware Polling
+  // Poll only after a machine exists. An empty entity has nothing new to fetch.
   const pollRef = useRef(pollActiveData);
   pollRef.current = pollActiveData;
+  const machinesRegisteredNow = (summary?.devicesTotal ?? devices.length) > 0;
 
   useEffect(() => {
+    if (!machinesRegisteredNow) {
+      setIsPolling(false);
+      return;
+    }
+
     const tick = () => {
       if (document.visibilityState === "visible") {
         setIsPolling(true);
@@ -535,24 +562,21 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     };
 
     const intervalTimer = window.setInterval(tick, POLL_INTERVAL_MS);
-    const onFocus = () => tick();
-    window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", tick);
 
     return () => {
       window.clearInterval(intervalTimer);
-      window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, []);
+  }, [machinesRegisteredNow]);
 
-  // Second ticker for "Updated Xs ago"
   useEffect(() => {
+    if (!machinesRegisteredNow) return;
     const timer = window.setInterval(() => {
       setSecondsAgo(Math.floor((Date.now() - lastUpdated.getTime()) / 1000));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [lastUpdated]);
+  }, [lastUpdated, machinesRegisteredNow]);
 
   // Tab switch immediately loads data for that tab (including mappings, which the 5s poll skips).
   useEffect(() => {
@@ -591,7 +615,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
         method: "POST",
         body: JSON.stringify(deviceForm),
       });
-      showSuccess("Biometric machine registered successfully!");
+      showSuccess("Biometric machine added.");
       setAddDeviceOpen(false);
       setDeviceForm({ serialNumber: "", name: "", location: "", timezone: "Asia/Kolkata" });
       await Promise.all([loadDevices(), loadSummary()]);
@@ -897,6 +921,23 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     const thresholdMs = (settings.offlineThresholdMinutes || 5) * 60 * 1000;
     return Date.now() - new Date(d.lastSeenAt).getTime() < thresholdMs;
   };
+  const machinesRegistered = summary?.devicesTotal ?? devices.length;
+  const machineOnline = (summary?.devicesOnline ?? 0) > 0;
+  const machineLabel =
+    machinesRegistered === 0
+      ? "No machine connected"
+      : machineOnline
+        ? "Machine online"
+        : "No machine online";
+  const refreshLabel = !isPolling ? "Refresh paused" : refreshAgeLabel(secondsAgo);
+  const punchPreset =
+    punchFilters.from === todayStr && punchFilters.to === todayStr
+      ? "today"
+      : punchFilters.from === weekFrom && punchFilters.to === todayStr
+        ? "week"
+        : punchFilters.from === monthFrom && punchFilters.to === todayStr
+          ? "month"
+          : null;
 
   return (
     <div
@@ -904,27 +945,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}
     >
       {/* 1. Operational Summary KPI Row */}
-      <div className="la-stat-grid" style={{ marginBottom: "0.25rem" }}>
-        <article
-          className={`la-stat ${summary && summary.devicesOnline > 0 ? "is-green" : "is-amber"}`}
-          style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
-          onClick={() => setActiveTab("devices")}
-          title="Click to view machine registry"
-        >
-          <span className="la-stat-icon" aria-hidden>
-            <Cpu size={18} />
-          </span>
-          <span>
-            <strong>
-              {summary?.devicesOnline ?? 0} / {summary?.devicesTotal ?? 0}
-            </strong>
-            <span>Machines Online</span>
-          </span>
-        </article>
-
+      <div className="bio-stat-grid">
         <article
           className="la-stat is-blue"
-          style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
           onClick={() => {
             setPunchFilters((prev) => ({
               ...prev,
@@ -947,7 +970,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
         <article
           className={`la-stat ${summary && summary.unmatchedIds > 0 ? "is-red" : "is-green"}`}
-          style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
           onClick={() => setActiveTab("unmatched")}
           title="Click to resolve unmatched punches"
         >
@@ -961,18 +983,31 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
         </article>
 
         <article
+          className={`la-stat ${machineOnline ? "is-green" : "is-amber"}`}
+          onClick={() => setActiveTab("devices")}
+          title="Click to view machine registry"
+        >
+          <span className="la-stat-icon" aria-hidden>
+            <Cpu size={18} />
+          </span>
+          <span>
+            <strong>
+              {summary?.devicesOnline ?? 0} / {summary?.devicesTotal ?? 0}
+            </strong>
+            <span>Machines Online</span>
+          </span>
+        </article>
+
+        <article
           className="la-stat is-teal"
-          style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
           onClick={() => setActiveTab("punches")}
-          title="Click to inspect latest punch log"
+          title="Click to inspect the latest punch"
         >
           <span className="la-stat-icon" aria-hidden>
             <Clock size={18} />
           </span>
           <span>
-            <strong style={{ fontSize: "1.1rem" }}>
-              {summary?.lastPunchAt ? formatRelativeTime(summary.lastPunchAt) : "—"}
-            </strong>
+            <strong>{summary?.lastPunchAt ? formatRelativeTime(summary.lastPunchAt) : "—"}</strong>
             <span>
               {summary?.lastPunchDeviceUserId
                 ? `Last Punch (${summary.lastPunchDeviceUserId})`
@@ -983,302 +1018,26 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       </div>
 
       {/* 2. Top Live-Indicator & Collapsible ADMS Setup Bar */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.75rem",
-          padding: "0.6rem 0.9rem",
-          background: "var(--surface, #f8fafc)",
-          border: "1px solid var(--border, #e2e8f0)",
-          borderRadius: "8px",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
-          <span
-            style={{
-              width: "9px",
-              height: "9px",
-              borderRadius: "50%",
-              backgroundColor: isPolling ? "#22c55e" : "#94a3b8",
-              boxShadow: isPolling ? "0 0 0 3px rgba(34, 197, 94, 0.2)" : "none",
-            }}
-          />
-          <span
-            style={{ fontSize: "0.85rem", color: "var(--foreground, #334155)", fontWeight: 500 }}
-          >
-            {isPolling ? "Live Sync Active" : "Sync Paused"}
-          </span>
-          <span style={{ fontSize: "0.8rem", color: "var(--muted, #64748b)" }}>
-            · Updated {secondsAgo === 0 ? "just now" : `${secondsAgo}s ago`}
-          </span>
+      <div className="bio-sync-bar">
+        <div className="bio-sync-status">
+          <span className={`bio-sync-dot ${machineOnline ? "is-live" : "is-idle"}`} aria-hidden />
+          <span>{machineLabel}</span>
+          {machinesRegistered > 0 ? <span className="bio-sync-refresh">{refreshLabel}</span> : null}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setShowAdmsSetup((prev) => !prev)}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.35rem",
-              fontSize: "0.8rem",
-            }}
-          >
-            <Cpu size={14} />
-            <span>Machine Cloud Server (ADMS)</span>
-            {showAdmsSetup ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          </button>
+        {machinesRegistered > 0 ? (
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => void handleManualRefresh()}
             disabled={refreshing}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "0.35rem",
-              fontSize: "0.8rem",
-            }}
             title="Refresh operational data"
           >
             <RefreshCw size={14} className={refreshing ? "spin" : ""} />
             <span>Refresh</span>
           </button>
-        </div>
+        ) : null}
       </div>
-
-      {/* Collapsible ADMS Setup Card */}
-      {showAdmsSetup && serverInfo && (
-        <div
-          style={{
-            background: "var(--surface, #ffffff)",
-            color: "var(--text, #000f2d)",
-            borderRadius: "var(--radius, 12px)",
-            padding: "1.15rem 1.25rem",
-            display: "flex",
-            flexDirection: "column",
-            gap: "1rem",
-            border: "1px solid var(--line, #e5e7eb)",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "flex-start",
-              flexWrap: "wrap",
-              gap: "1rem",
-            }}
-          >
-            <div style={{ maxWidth: "620px", flex: "1 1 280px" }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.5rem",
-                  marginBottom: "0.4rem",
-                }}
-              >
-                <Cpu size={18} color="var(--primary, #2a3878)" />
-                <h3
-                  style={{
-                    fontSize: "1rem",
-                    fontWeight: 600,
-                    margin: 0,
-                    color: "var(--text, #000f2d)",
-                    fontFamily: "var(--heading, inherit)",
-                  }}
-                >
-                  Connect biometric machine (ADMS)
-                </h3>
-              </div>
-              <p
-                style={{
-                  fontSize: "0.85rem",
-                  color: "var(--muted, #62677b)",
-                  margin: 0,
-                  lineHeight: 1.5,
-                }}
-              >
-                On the machine, open{" "}
-                <strong style={{ color: "var(--text, #000f2d)" }}>
-                  Menu → Comm. → Cloud Server Setting (or ADMS)
-                </strong>
-                . Enter the Server Address and Port below exactly — no <code>http://</code> or{" "}
-                <code>https://</code>. Set Domain Mode {serverInfo.isDomain ? "ON" : "OFF"} and
-                HTTPS {serverInfo.httpsRequired ? "ON" : "OFF"}.
-              </p>
-              {serverInfo.notes ? (
-                <p
-                  style={{
-                    margin: "0.55rem 0 0",
-                    fontSize: "0.8rem",
-                    color: "var(--muted, #62677b)",
-                    lineHeight: 1.45,
-                  }}
-                >
-                  {serverInfo.notes}
-                </p>
-              ) : null}
-              <div
-                style={{
-                  marginTop: "0.75rem",
-                  padding: "0.55rem 0.7rem",
-                  background: "var(--warning-surface, #fffbeb)",
-                  border: "1px solid var(--warning-line, #fde68a)",
-                  borderRadius: "8px",
-                  fontSize: "0.78rem",
-                  color: "var(--warning-text, #b45309)",
-                  display: "flex",
-                  gap: "0.45rem",
-                  alignItems: "flex-start",
-                }}
-              >
-                <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: "2px" }} />
-                <span>
-                  <strong>Before changing:</strong> note your current machine server settings (e.g.{" "}
-                  <code>192.168.0.10:9090</code>) so you can switch back if needed.
-                </span>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "0.65rem",
-                alignItems: "stretch",
-              }}
-            >
-              <div
-                style={{
-                  background: "var(--cream, #f7f8fc)",
-                  padding: "0.55rem 0.8rem",
-                  borderRadius: "8px",
-                  border: "1px solid var(--line, #e5e7eb)",
-                  minWidth: "180px",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: "0.7rem",
-                    color: "var(--muted, #62677b)",
-                    marginBottom: "4px",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.02em",
-                  }}
-                >
-                  Server Address
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <code
-                    style={{
-                      fontSize: "0.9rem",
-                      color: "var(--primary, #2a3878)",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {serverInfo.serverAddress}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(serverInfo.serverAddress, "addr")}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color:
-                        copiedField === "addr"
-                          ? "var(--success, #059669)"
-                          : "var(--muted, #62677b)",
-                      padding: 0,
-                      display: "inline-flex",
-                    }}
-                    title="Copy address"
-                  >
-                    {copiedField === "addr" ? <Check size={14} /> : <Copy size={14} />}
-                  </button>
-                </div>
-                <div
-                  style={{
-                    marginTop: "0.35rem",
-                    fontSize: "0.72rem",
-                    color: "var(--muted, #62677b)",
-                  }}
-                >
-                  Domain Mode: {serverInfo.isDomain ? "ON" : "OFF"}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  background: "var(--cream, #f7f8fc)",
-                  padding: "0.55rem 0.8rem",
-                  borderRadius: "8px",
-                  border: "1px solid var(--line, #e5e7eb)",
-                  minWidth: "120px",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: "0.7rem",
-                    color: "var(--muted, #62677b)",
-                    marginBottom: "4px",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.02em",
-                  }}
-                >
-                  Server Port
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                  <code
-                    style={{
-                      fontSize: "0.9rem",
-                      color: "var(--primary, #2a3878)",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {serverInfo.serverPort}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => copyToClipboard(String(serverInfo.serverPort), "port")}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color:
-                        copiedField === "port"
-                          ? "var(--success, #059669)"
-                          : "var(--muted, #62677b)",
-                      padding: 0,
-                      display: "inline-flex",
-                    }}
-                    title="Copy port"
-                  >
-                    {copiedField === "port" ? <Check size={14} /> : <Copy size={14} />}
-                  </button>
-                </div>
-                <div
-                  style={{
-                    marginTop: "0.35rem",
-                    fontSize: "0.72rem",
-                    color: "var(--muted, #62677b)",
-                  }}
-                >
-                  HTTPS: {serverInfo.httpsRequired ? "ON" : "OFF"}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* 3. Sub-Tabs Navigation */}
       <div
@@ -1295,10 +1054,10 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
         <div className="la-segment" role="tablist">
           <button
             type="button"
-            className={`la-segment-btn ${activeTab === "devices" ? "is-active" : ""}`}
-            onClick={() => setActiveTab("devices")}
+            className={`la-segment-btn ${activeTab === "punches" ? "is-active" : ""}`}
+            onClick={() => setActiveTab("punches")}
           >
-            Machines ({devices.length})
+            Punch Logs
           </button>
           <button
             type="button"
@@ -1313,29 +1072,16 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
             onClick={() => setActiveTab("unmatched")}
           >
             <span>Unmatched Punches</span>
-            {unmatched.length > 0 && (
-              <span
-                style={{
-                  marginLeft: "0.4rem",
-                  background: "#ef4444",
-                  color: "#fff",
-                  fontSize: "0.7rem",
-                  fontWeight: 600,
-                  padding: "1px 6px",
-                  borderRadius: "10px",
-                }}
-              >
-                {unmatched.length}
-              </span>
-            )}
+            {unmatched.length > 0 && <span className="bio-count-pill">{unmatched.length}</span>}
           </button>
           <button
             type="button"
-            className={`la-segment-btn ${activeTab === "punches" ? "is-active" : ""}`}
-            onClick={() => setActiveTab("punches")}
+            className={`la-segment-btn ${activeTab === "devices" ? "is-active" : ""}`}
+            onClick={() => setActiveTab("devices")}
           >
-            Punch Logs
+            Machines ({devices.length})
           </button>
+          {/* Settings tab hidden for now.
           <button
             type="button"
             className={`la-segment-btn ${activeTab === "settings" ? "is-active" : ""}`}
@@ -1343,13 +1089,14 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
           >
             Settings
           </button>
+          */}
         </div>
 
         {canManage && (
           <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
             {activeTab === "devices" && (
-              <Button variant="primary" onClick={() => setAddDeviceOpen(true)}>
-                <Plus size={16} /> Add Machine
+              <Button variant="primary" onClick={openAddMachine}>
+                <Plus size={16} /> Add biometric machine
               </Button>
             )}
             {activeTab === "mappings" && (
@@ -1378,7 +1125,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
       {/* 4. Tab Content: Machines */}
       {activeTab === "devices" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <div className="la-panel bio-panel">
           {devices.length === 0 ? (
             <div className="la-empty-state">
               <Cpu size={40} className="muted" style={{ marginBottom: "0.5rem" }} />
@@ -1387,12 +1134,8 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 Add your eSSL or ZKTeco device serial number to begin streaming attendance punches.
               </p>
               {canManage && (
-                <Button
-                  variant="primary"
-                  onClick={() => setAddDeviceOpen(true)}
-                  style={{ marginTop: "0.5rem" }}
-                >
-                  <Plus size={16} /> Register First Machine
+                <Button variant="primary" onClick={openAddMachine} style={{ marginTop: "0.5rem" }}>
+                  <Plus size={16} /> Add biometric machine
                 </Button>
               )}
             </div>
@@ -1525,7 +1268,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
       {/* 5. Tab Content: Employee Mappings */}
       {activeTab === "mappings" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <div className="la-panel bio-panel">
           <div
             className="la-filterbar"
             style={{
@@ -1790,7 +1533,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
       {/* 6. Tab Content: Unmatched Punches */}
       {activeTab === "unmatched" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <div className="la-panel bio-panel">
           <div
             className="la-filterbar"
             style={{
@@ -1919,153 +1662,126 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
       {/* 7. Tab Content: Punch Logs */}
       {activeTab === "punches" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <div className="la-panel bio-panel">
           {/* Punch Filters Bar */}
-          <div
-            className="la-filterbar"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.75rem",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "0.75rem",
-              background: "var(--surface, #f8fafc)",
-              border: "1px solid var(--border, #e2e8f0)",
-              borderRadius: "8px",
-            }}
-          >
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
-              {/* Date pickers */}
-              <div style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-                <span style={{ fontSize: "0.75rem", color: "var(--muted, #64748b)" }}>From:</span>
-                <input
-                  type="date"
-                  className="input input-sm"
-                  value={punchFilters.from}
-                  onChange={(e) =>
-                    setPunchFilters((prev) => ({ ...prev, from: e.target.value, page: 1 }))
-                  }
-                />
-              </div>
-              <div style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-                <span style={{ fontSize: "0.75rem", color: "var(--muted, #64748b)" }}>To:</span>
-                <input
-                  type="date"
-                  className="input input-sm"
-                  value={punchFilters.to}
-                  onChange={(e) =>
-                    setPunchFilters((prev) => ({ ...prev, to: e.target.value, page: 1 }))
-                  }
-                />
-              </div>
-
-              {/* Quick Presets */}
-              <div style={{ display: "inline-flex", gap: "0.25rem" }}>
-                <button
-                  type="button"
-                  className={`btn btn-ghost btn-sm ${punchFilters.from === todayStr && punchFilters.to === todayStr ? "is-active" : ""}`}
-                  style={{ fontSize: "0.75rem", padding: "0.2rem 0.5rem" }}
-                  onClick={() =>
-                    setPunchFilters((prev) => ({ ...prev, from: todayStr, to: todayStr, page: 1 }))
-                  }
-                >
-                  Today
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ fontSize: "0.75rem", padding: "0.2rem 0.5rem" }}
-                  onClick={() => {
-                    const d = new Date();
-                    d.setDate(d.getDate() - 7);
-                    setPunchFilters((prev) => ({
-                      ...prev,
-                      from: d.toISOString().slice(0, 10),
-                      to: todayStr,
-                      page: 1,
-                    }));
-                  }}
-                >
-                  Last 7 Days
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ fontSize: "0.75rem", padding: "0.2rem 0.5rem" }}
-                  onClick={() => {
-                    const d = new Date();
-                    d.setDate(1);
-                    setPunchFilters((prev) => ({
-                      ...prev,
-                      from: d.toISOString().slice(0, 10),
-                      to: todayStr,
-                      page: 1,
-                    }));
-                  }}
-                >
-                  This Month
-                </button>
-              </div>
-
-              {/* Status Select */}
+          <div className="la-filterbar la-filterbar-fields att-history-filters bio-punch-filters">
+            <label className="la-search">
+              <Search size={14} aria-hidden />
+              <span className="sr-only">Search punches</span>
+              <input
+                type="search"
+                placeholder="Search punches..."
+                value={punchFilters.q}
+                onChange={(e) =>
+                  setPunchFilters((prev) => ({ ...prev, q: e.target.value, page: 1 }))
+                }
+              />
+            </label>
+            <label className="la-field">
+              <span className="sr-only">Status</span>
               <select
-                className="input input-sm"
+                aria-label="Status"
                 value={punchFilters.status}
                 onChange={(e) =>
                   setPunchFilters((prev) => ({ ...prev, status: e.target.value, page: 1 }))
                 }
               >
-                <option value="">All Statuses</option>
+                <option value="">All statuses</option>
                 <option value="processed">Processed</option>
                 <option value="pending">Pending</option>
                 <option value="unmatched">Unmatched</option>
                 <option value="locked">Locked (Payroll)</option>
                 <option value="ignored">Ignored / On Leave</option>
               </select>
-
-              {/* Device Select */}
+            </label>
+            <label className="la-field">
+              <span className="sr-only">Machine</span>
               <select
-                className="input input-sm"
+                aria-label="Machine"
                 value={punchFilters.deviceId}
                 onChange={(e) =>
                   setPunchFilters((prev) => ({ ...prev, deviceId: e.target.value, page: 1 }))
                 }
               >
-                <option value="">All Machines</option>
+                <option value="">All machines</option>
                 {devices.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name} ({d.serialNumber})
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-              <div className="la-search-wrap" style={{ width: "200px" }}>
-                <Search size={14} className="la-search-icon" aria-hidden />
-                <input
-                  type="search"
-                  className="input input-sm"
-                  placeholder="Search punches..."
-                  value={punchFilters.q}
-                  onChange={(e) =>
-                    setPunchFilters((prev) => ({ ...prev, q: e.target.value, page: 1 }))
-                  }
-                />
-              </div>
-
-              <Button
-                variant="ghost"
-                onClick={handleExportCsv}
-                disabled={exportingCsv || punchesTotal === 0}
-                style={{ fontSize: "0.8rem", padding: "0.3rem 0.65rem" }}
-                title="Download CSV for currently filtered range"
+            </label>
+            <label className="la-field att-range-field">
+              <span>From</span>
+              <input
+                type="date"
+                aria-label="From"
+                value={punchFilters.from}
+                onChange={(e) =>
+                  setPunchFilters((prev) => ({ ...prev, from: e.target.value, page: 1 }))
+                }
+              />
+            </label>
+            <label className="la-field att-range-field">
+              <span>To</span>
+              <input
+                type="date"
+                aria-label="To"
+                value={punchFilters.to}
+                onChange={(e) =>
+                  setPunchFilters((prev) => ({ ...prev, to: e.target.value, page: 1 }))
+                }
+              />
+            </label>
+            <div className="bio-presets" role="group" aria-label="Punch date range">
+              <button
+                type="button"
+                className={punchPreset === "today" ? "is-active" : ""}
+                onClick={() =>
+                  setPunchFilters((prev) => ({ ...prev, from: todayStr, to: todayStr, page: 1 }))
+                }
               >
-                <Download size={14} />
-                <span>{exportingCsv ? "Exporting…" : "Export CSV"}</span>
-              </Button>
+                Today
+              </button>
+              <button
+                type="button"
+                className={punchPreset === "week" ? "is-active" : ""}
+                onClick={() =>
+                  setPunchFilters((prev) => ({
+                    ...prev,
+                    from: weekFrom,
+                    to: todayStr,
+                    page: 1,
+                  }))
+                }
+              >
+                Last 7 days
+              </button>
+              <button
+                type="button"
+                className={punchPreset === "month" ? "is-active" : ""}
+                onClick={() =>
+                  setPunchFilters((prev) => ({
+                    ...prev,
+                    from: monthFrom,
+                    to: todayStr,
+                    page: 1,
+                  }))
+                }
+              >
+                This month
+              </button>
             </div>
+            <Button
+              variant="ghost"
+              className="la-export-btn bio-export"
+              onClick={handleExportCsv}
+              disabled={exportingCsv || punchesTotal === 0}
+              title="Download CSV for the current filters"
+            >
+              <Download size={15} aria-hidden />
+              {exportingCsv ? "Exporting…" : "Export CSV"}
+            </Button>
           </div>
 
           {punches.length === 0 ? (
@@ -2073,7 +1789,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               <Fingerprint size={36} className="muted" style={{ marginBottom: "0.5rem" }} />
               <strong className="la-empty-title">No punches found</strong>
               <p className="la-empty-message">
-                No biometric punches match your selected date range and filter criteria.
+                {devices.length === 0
+                  ? "No biometric machine is registered for this entity, so there are no punches to show."
+                  : "No biometric punches match the selected dates and filters."}
               </p>
             </div>
           ) : (
@@ -2180,8 +1898,8 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
         </div>
       )}
 
-      {/* 8. Tab Content: Settings */}
-      {activeTab === "settings" && (
+      {/* Settings screen hidden for now. */}
+      {biometricSettingsVisible() ? (
         <div
           style={{ maxWidth: "680px", display: "flex", flexDirection: "column", gap: "1.25rem" }}
         >
@@ -2383,96 +2101,137 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
             )}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* MODALS */}
 
-      {/* 1. Register Machine Modal */}
       <FormModal
+        className="bio-device-modal"
+        open={addGuideOpen}
+        title="Add biometric machine"
+        description="Set the machine cloud server first. Then add the machine here."
+        submitLabel="Add biometric machine"
+        onSubmit={() => {
+          setAddGuideOpen(false);
+          setAddDeviceOpen(true);
+        }}
+        onClose={() => setAddGuideOpen(false)}
+      >
+        <ol className="bio-adms-steps">
+          <li>
+            <strong>Open the cloud server menu</strong>
+            <p>On the machine, open Menu, then Comm., then Cloud Server Setting (or ADMS).</p>
+          </li>
+          <li>
+            <strong>Enter the server address</strong>
+            <p>Type the address exactly. Do not include http:// or https://.</p>
+            {serverInfo ? (
+              <div className="bio-adms-row">
+                <span className="bio-adms-label">Server address</span>
+                <span className="bio-adms-value">
+                  <code>{serverInfo.serverAddress}</code>
+                </span>
+                <button
+                  type="button"
+                  className="bio-adms-copy-btn"
+                  onClick={() => copyToClipboard(serverInfo.serverAddress, "addr")}
+                  title="Copy address"
+                >
+                  {copiedField === "addr" ? <Check size={14} /> : <Copy size={14} />}
+                </button>
+              </div>
+            ) : (
+              <p>Server address is still loading.</p>
+            )}
+          </li>
+          <li>
+            <strong>Enter the server port</strong>
+            <p>Use this port on the machine.</p>
+            {serverInfo ? (
+              <div className="bio-adms-row">
+                <span className="bio-adms-label">Server port</span>
+                <span className="bio-adms-value">
+                  <code>{serverInfo.serverPort}</code>
+                </span>
+                <button
+                  type="button"
+                  className="bio-adms-copy-btn"
+                  onClick={() => copyToClipboard(String(serverInfo.serverPort), "port")}
+                  title="Copy port"
+                >
+                  {copiedField === "port" ? <Check size={14} /> : <Copy size={14} />}
+                </button>
+              </div>
+            ) : (
+              <p>Server port is still loading.</p>
+            )}
+          </li>
+          <li>
+            <strong>Set domain mode and HTTPS</strong>
+            <p>
+              {serverInfo
+                ? `Set Domain mode to ${serverInfo.isDomain ? "ON" : "OFF"} and HTTPS to ${serverInfo.httpsRequired ? "ON" : "OFF"}.`
+                : "Domain mode and HTTPS appear here once the server details load."}
+            </p>
+          </li>
+          <li>
+            <strong>Note the current machine settings</strong>
+            <p>
+              Write down the server address already on the machine, such as 192.168.0.10:9090, so
+              you can switch back if needed.
+            </p>
+          </li>
+        </ol>
+        {serverInfo?.notes ? <p className="field-help">{serverInfo.notes}</p> : null}
+      </FormModal>
+
+      <FormModal
+        className="bio-device-modal"
         open={addDeviceOpen}
-        title="Register Biometric Machine"
-        submitLabel={savingDevice ? "Registering…" : "Register Machine"}
+        title="Add biometric machine"
+        description="Enter the serial number, name, physical location, and time zone."
+        submitLabel="Add biometric machine"
         busy={savingDevice}
         onSubmit={handleAddDevice}
         onClose={() => setAddDeviceOpen(false)}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <div>
-            <label
-              style={{
-                fontSize: "0.8rem",
-                fontWeight: 600,
-                display: "block",
-                marginBottom: "0.25rem",
-              }}
-            >
-              Machine Serial Number *
-            </label>
-            <input
-              type="text"
-              className="input"
-              placeholder="e.g. CQZ7232860416"
-              value={deviceForm.serialNumber}
-              onChange={(e) => setDeviceForm((f) => ({ ...f, serialNumber: e.target.value }))}
-            />
-          </div>
-          <div>
-            <label
-              style={{
-                fontSize: "0.8rem",
-                fontWeight: 600,
-                display: "block",
-                marginBottom: "0.25rem",
-              }}
-            >
-              Machine Name *
-            </label>
-            <input
-              type="text"
-              className="input"
-              placeholder="e.g. Office Front Gate"
-              value={deviceForm.name}
-              onChange={(e) => setDeviceForm((f) => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div>
-            <label
-              style={{
-                fontSize: "0.8rem",
-                fontWeight: 600,
-                display: "block",
-                marginBottom: "0.25rem",
-              }}
-            >
-              Physical Location
-            </label>
-            <input
-              type="text"
-              className="input"
-              placeholder="e.g. Building A - Ground Floor"
-              value={deviceForm.location}
-              onChange={(e) => setDeviceForm((f) => ({ ...f, location: e.target.value }))}
-            />
-          </div>
-          <div>
-            <label
-              style={{
-                fontSize: "0.8rem",
-                fontWeight: 600,
-                display: "block",
-                marginBottom: "0.25rem",
-              }}
-            >
-              Timezone
-            </label>
-            <input
-              type="text"
-              className="input"
-              value={deviceForm.timezone}
-              onChange={(e) => setDeviceForm((f) => ({ ...f, timezone: e.target.value }))}
-            />
-          </div>
-        </div>
+        <label>
+          Machine serial number
+          <input
+            type="text"
+            required
+            placeholder="e.g. CQZ7232860416"
+            value={deviceForm.serialNumber}
+            onChange={(e) => setDeviceForm((f) => ({ ...f, serialNumber: e.target.value }))}
+          />
+        </label>
+        <label>
+          Machine name
+          <input
+            type="text"
+            required
+            placeholder="e.g. Office Front Gate"
+            value={deviceForm.name}
+            onChange={(e) => setDeviceForm((f) => ({ ...f, name: e.target.value }))}
+          />
+        </label>
+        <label>
+          Physical location
+          <input
+            type="text"
+            placeholder="e.g. Building A - Ground Floor"
+            value={deviceForm.location}
+            onChange={(e) => setDeviceForm((f) => ({ ...f, location: e.target.value }))}
+          />
+        </label>
+        <label>
+          Time zone
+          <input
+            type="text"
+            value={deviceForm.timezone}
+            onChange={(e) => setDeviceForm((f) => ({ ...f, timezone: e.target.value }))}
+          />
+        </label>
       </FormModal>
 
       {/* 2. Edit Machine Modal */}
