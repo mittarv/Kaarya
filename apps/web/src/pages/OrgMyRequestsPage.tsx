@@ -315,7 +315,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
       if (sourceType === "leave") {
         await api(`/api/org/leave/requests/${id}/cancel`, {
           method: "POST",
-          body: JSON.stringify({ reason: "Withdrawn by employee" }),
+          body: JSON.stringify({ cancelReason: "Withdrawn by employee" }),
         });
       } else if (sourceType === "comp_off") {
         await api(`/api/org/leave/comp-off/requests/${id}/cancel`, { method: "POST" });
