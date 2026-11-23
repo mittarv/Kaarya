@@ -66,12 +66,7 @@ export default function ConfirmDialog({
       ) ?? dialog;
     focusTarget?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === "Escape" &&
-        !busyRef.current &&
-        !confirmingRef.current &&
-        isTopLayer()
-      ) {
+      if (event.key === "Escape" && !busyRef.current && !confirmingRef.current && isTopLayer()) {
         onCloseRef.current();
       }
     };
