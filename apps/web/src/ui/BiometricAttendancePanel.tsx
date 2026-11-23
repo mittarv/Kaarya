@@ -19,6 +19,8 @@ import {
   Users,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
+import { todayInTimeZone } from "../lib/attendance-time";
+import { activeMembership, readUser } from "../lib/auth";
 import type { PeopleDirectory } from "../lib/types";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -27,6 +29,17 @@ import ConfirmDialog from "./ConfirmDialog";
 import FormModal from "./FormModal";
 import LoadingMark from "./LoadingMark";
 import TablePagination from "./TablePagination";
+
+const MAPPING_HISTORY_PAGE_SIZE = 50;
+const MAPPING_HISTORY_DAY_SPAN = 14;
+
+/** Shift a YYYY-MM-DD calendar key by whole days in UTC (org-day arithmetic). */
+const shiftDateKey = (dateKey: string, days: number) => {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const utc = new Date(Date.UTC(year!, month! - 1, day!));
+  utc.setUTCDate(utc.getUTCDate() + days);
+  return utc.toISOString().slice(0, 10);
+};
 
 type SubTab = "devices" | "mappings" | "unmatched" | "punches" | "settings";
 
@@ -210,6 +223,11 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [mappingHistory, setMappingHistory] = useState<PunchLog[]>([]);
   const [mappingHistoryTotal, setMappingHistoryTotal] = useState(0);
   const [mappingHistoryLoading, setMappingHistoryLoading] = useState(false);
+  const [mappingHistoryPage, setMappingHistoryPage] = useState(1);
+  const mappingQueryRef = useRef(mappingQuery);
+  mappingQueryRef.current = mappingQuery;
+  const mappingHistoryReqRef = useRef(0);
+  const orgTimeZone = activeMembership(readUser())?.organization.timezone;
 
   const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const [punchFilters, setPunchFilters] = useState<{
@@ -317,16 +335,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   }, []);
 
   const loadMappingHistory = useCallback(
-    async (search = mappingQuery) => {
+    async (search: string, page: number) => {
+      const reqId = ++mappingHistoryReqRef.current;
       setMappingHistoryLoading(true);
       try {
-        const from = new Date();
-        from.setDate(from.getDate() - 14);
+        const toDay = todayInTimeZone(orgTimeZone);
+        const fromDay = shiftDateKey(toDay, -(MAPPING_HISTORY_DAY_SPAN - 1));
         const params = new URLSearchParams({
-          from: from.toISOString().slice(0, 10),
-          to: todayStr,
-          limit: "100",
-          offset: "0",
+          from: fromDay,
+          to: toDay,
+          limit: String(MAPPING_HISTORY_PAGE_SIZE),
+          offset: String((Math.max(1, page) - 1) * MAPPING_HISTORY_PAGE_SIZE),
         });
         const q = search.trim();
         if (q) params.set("q", q);
@@ -334,15 +353,19 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
           success: true;
           data: { punches: PunchLog[]; total: number };
         }>(`/api/org/attendance/biometric/punches?${params.toString()}`);
+        if (reqId !== mappingHistoryReqRef.current) return;
         setMappingHistory(res.data.punches);
         setMappingHistoryTotal(res.data.total);
       } catch {
+        if (reqId !== mappingHistoryReqRef.current) return;
         // keep previous
       } finally {
-        setMappingHistoryLoading(false);
+        if (reqId === mappingHistoryReqRef.current) {
+          setMappingHistoryLoading(false);
+        }
       }
     },
-    [mappingQuery, todayStr],
+    [orgTimeZone],
   );
 
   const loadUnmatched = useCallback(async () => {
@@ -448,35 +471,27 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     }
   }, [showError]);
 
-  // Poll handler for active tab and summary
+  // Poll handler for active tab and summary.
+  // Mapping punch history is loaded only via the debounced search effect / manual refresh
+  // so keystrokes do not refetch mappings or race history responses.
   const pollActiveData = useCallback(async () => {
     await loadSummary();
     if (activeTab === "devices") await loadDevices();
-    else if (activeTab === "mappings") {
-      await loadMappings();
-      await loadMappingHistory();
-    } else if (activeTab === "unmatched") await loadUnmatched();
+    else if (activeTab === "mappings") await loadMappings();
+    else if (activeTab === "unmatched") await loadUnmatched();
     else if (activeTab === "punches") await loadPunches();
     setLastUpdated(new Date());
     setSecondsAgo(0);
-  }, [
-    activeTab,
-    loadDevices,
-    loadMappingHistory,
-    loadMappings,
-    loadPunches,
-    loadSummary,
-    loadUnmatched,
-  ]);
+  }, [activeTab, loadDevices, loadMappings, loadPunches, loadSummary, loadUnmatched]);
 
-  // Debounced search for mapping punch history
+  // Debounced search + paging for mapping punch history
   useEffect(() => {
     if (activeTab !== "mappings") return;
     const handle = window.setTimeout(() => {
-      void loadMappingHistory(mappingQuery);
+      void loadMappingHistory(mappingQuery, mappingHistoryPage);
     }, 300);
     return () => window.clearTimeout(handle);
-  }, [activeTab, loadMappingHistory, mappingQuery]);
+  }, [activeTab, loadMappingHistory, mappingHistoryPage, mappingQuery]);
 
   // Initial load
   useEffect(() => {
@@ -553,6 +568,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       loadMappings(),
       loadUnmatched(),
       loadPunches(),
+      loadMappingHistory(mappingQueryRef.current, mappingHistoryPage),
     ]);
     setRefreshing(false);
     setLastUpdated(new Date());
@@ -1524,7 +1540,10 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 className="input input-sm"
                 placeholder="Search mappings & punch history by name, number, or machine ID..."
                 value={mappingQuery}
-                onChange={(e) => setMappingQuery(e.target.value)}
+                onChange={(e) => {
+                  setMappingQuery(e.target.value);
+                  setMappingHistoryPage(1);
+                }}
               />
             </div>
             <div style={{ fontSize: "0.85rem", color: "var(--muted, #64748b)" }}>
@@ -1616,9 +1635,10 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                             type="button"
                             className="btn btn-ghost btn-sm"
                             title="Show punch history for this employee"
-                            onClick={() =>
-                              setMappingQuery(m.employeeNumber || m.deviceUserId || m.employeeName)
-                            }
+                            onClick={() => {
+                              setMappingQuery(m.employeeNumber || m.deviceUserId || m.employeeName);
+                              setMappingHistoryPage(1);
+                            }}
                           >
                             <Clock size={14} />
                           </button>
@@ -1669,7 +1689,13 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </p>
               </div>
               {mappingQuery.trim() ? (
-                <Button variant="ghost" onClick={() => setMappingQuery("")}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setMappingQuery("");
+                    setMappingHistoryPage(1);
+                  }}
+                >
                   Clear search
                 </Button>
               ) : null}
@@ -1686,65 +1712,74 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </p>
               </div>
             ) : (
-              <div className="data-table-wrap" style={{ maxHeight: "22rem", overflow: "auto" }}>
-                <table className="data-table la-table">
-                  <thead>
-                    <tr>
-                      <th>Punched time</th>
-                      <th>Employee</th>
-                      <th>Machine User ID</th>
-                      <th>Direction</th>
-                      <th>Status</th>
-                      <th>Machine</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {mappingHistory.map((p) => (
-                      <tr key={p.id}>
-                        <td>
-                          <strong title={new Date(p.punchedAt).toISOString()}>
-                            {p.deviceLocalTime}
-                          </strong>
-                        </td>
-                        <td>
-                          {p.employeeName ? (
-                            <>
-                              <strong>{p.employeeName}</strong>
-                              {p.employeeNumber ? (
-                                <div className="muted" style={{ fontSize: "0.75rem" }}>
-                                  {p.employeeNumber}
-                                </div>
-                              ) : null}
-                            </>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td>
-                          <code style={{ fontSize: "0.85rem" }}>{p.deviceUserId}</code>
-                        </td>
-                        <td>{p.directionLabel}</td>
-                        <td>
-                          <span
-                            className={`la-status ${
-                              p.status === "processed"
-                                ? "is-approved"
-                                : p.status === "pending"
-                                  ? "is-pending"
-                                  : p.status === "unmatched"
-                                    ? "is-rejected"
-                                    : "is-muted"
-                            }`}
-                          >
-                            {p.status}
-                          </span>
-                        </td>
-                        <td>{p.deviceName || "—"}</td>
+              <>
+                <div className="data-table-wrap" style={{ maxHeight: "22rem", overflow: "auto" }}>
+                  <table className="data-table la-table">
+                    <thead>
+                      <tr>
+                        <th>Punched time</th>
+                        <th>Employee</th>
+                        <th>Machine User ID</th>
+                        <th>Direction</th>
+                        <th>Status</th>
+                        <th>Machine</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {mappingHistory.map((p) => (
+                        <tr key={p.id}>
+                          <td>
+                            <strong title={new Date(p.punchedAt).toISOString()}>
+                              {p.deviceLocalTime}
+                            </strong>
+                          </td>
+                          <td>
+                            {p.employeeName ? (
+                              <>
+                                <strong>{p.employeeName}</strong>
+                                {p.employeeNumber ? (
+                                  <div className="muted" style={{ fontSize: "0.75rem" }}>
+                                    {p.employeeNumber}
+                                  </div>
+                                ) : null}
+                              </>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td>
+                            <code style={{ fontSize: "0.85rem" }}>{p.deviceUserId}</code>
+                          </td>
+                          <td>{p.directionLabel}</td>
+                          <td>
+                            <span
+                              className={`la-status ${
+                                p.status === "processed"
+                                  ? "is-approved"
+                                  : p.status === "pending"
+                                    ? "is-pending"
+                                    : p.status === "unmatched"
+                                      ? "is-rejected"
+                                      : "is-muted"
+                              }`}
+                            >
+                              {p.status}
+                            </span>
+                          </td>
+                          <td>{p.deviceName || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <TablePagination
+                  page={mappingHistoryPage}
+                  pageSize={MAPPING_HISTORY_PAGE_SIZE}
+                  totalItems={mappingHistoryTotal}
+                  onPageChange={setMappingHistoryPage}
+                  itemLabel="punches"
+                />
+              </>
             )}
           </div>
         </div>
