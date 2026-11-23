@@ -31,6 +31,8 @@ export type CompensationSliceLine = {
   componentId: string;
   name: string;
   componentType: StructureComponentType;
+  /** Catalog short code, so payroll formulas can say BASIC when the name differs. */
+  code?: string | null;
   annualAmount: number;
   taxable: boolean;
   payFrequency: string;
@@ -54,12 +56,13 @@ export type PayslipAdjustmentInput = {
   taxable: boolean;
 };
 
-/** Payroll-only statutory deductions (PT/TDS) — annual amounts, prorated like monthly structure lines. */
+/** Payroll-only statutory deductions (PT/TDS), evaluated per salary version. */
 export type PayslipPayrollDeductionInput = {
   componentId: string;
   label: string;
-  annualAmount: number;
   taxable: boolean;
+  /** Annual amount for each compensation version that overlaps the month. */
+  byCompensationId: Array<{ compensationId: string; annualAmount: number }>;
 };
 
 export type PayslipReimbursementInput = {
@@ -435,9 +438,24 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   }));
 
   (input.payrollDeductions ?? []).forEach((deduction, index) => {
-    if (deduction.annualAmount <= 0) return;
-    const rate = deduction.annualAmount / 12;
-    const amount = (rate * paidDays) / period.days;
+    let amount = 0;
+    let monthlyRate = 0;
+    let rateFrom = "";
+    for (const part of deduction.byCompensationId) {
+      if (part.annualAmount <= 0) continue;
+      const slice = monthSlices.find((row) => row.compensationId === part.compensationId);
+      const days = slice ? daysBySlice.get(slice.compensationId) : undefined;
+      if (!slice || !days) continue;
+      const paid = days.covered - days.lop - days.manual;
+      if (paid <= 0) continue;
+      const rate = part.annualAmount / 12;
+      amount += (rate * paid) / period.days;
+      if (slice.effectiveFrom >= rateFrom) {
+        monthlyRate = rate;
+        rateFrom = slice.effectiveFrom;
+      }
+    }
+    amount = roundMoney(amount);
     if (amount <= 0) return;
     items.push({
       section: "deduction",
@@ -446,8 +464,8 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       componentId: deduction.componentId,
       sourceId: deduction.componentId,
       payFrequency: "monthly",
-      monthlyRate: roundMoney(rate),
-      amount: roundMoney(amount),
+      monthlyRate: roundMoney(monthlyRate),
+      amount,
       taxable: deduction.taxable,
       sortOrder: 9_000 + index,
     });

@@ -7,6 +7,11 @@ describe("evaluateFormula", () => {
     expect(result).toEqual({ ok: true, value: 50 });
   });
 
+  it("treats a minus between a name and a number as subtraction", () => {
+    const result = evaluateFormula("BASIC-100", { BASIC: 300_000 });
+    expect(result).toEqual({ ok: true, value: 299_900 });
+  });
+
   it("resolves a named variable", () => {
     const result = evaluateFormula("BASIC * 0.12", { BASIC: 300_000 });
     expect(result).toEqual({ ok: true, value: 36_000 });

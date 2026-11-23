@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { asPayFrequency, calculateCompensation, roundMoney } from "./calculation-engine.js";
+import {
+  asPayFrequency,
+  calculateCompensation,
+  evaluatePayrollDeduction,
+  roundMoney,
+} from "./calculation-engine.js";
 import { validateTemplateLines } from "./template-validation.js";
 
 describe("calculation-engine", () => {
@@ -296,5 +301,84 @@ describe("custom_formula components", () => {
     const special1 = r1.lines.find((l) => l.componentId === "special")?.annualAmount;
     const special2 = r2.lines.find((l) => l.componentId === "special")?.annualAmount;
     expect(special1).toBe(special2);
+  });
+
+  it("uses employer contributions that are ordered after a GROSS formula", () => {
+    const result = calculateCompensation(1_000_000, [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+        percent: 50,
+        taxable: true,
+        sortOrder: 0,
+      },
+      {
+        componentId: "allowance",
+        componentName: "Gross allowance",
+        componentType: "earning",
+        calculationMethod: "custom_formula",
+        formula: "GROSS * 0.10",
+        taxable: true,
+        sortOrder: 1,
+      },
+      {
+        componentId: "employer",
+        componentName: "Employer PF",
+        componentType: "employer_contribution",
+        calculationMethod: "fixed",
+        amount: 100_000,
+        taxable: false,
+        sortOrder: 2,
+      },
+      {
+        componentId: "special",
+        componentName: "Special Allowance",
+        componentType: "earning",
+        calculationMethod: "remaining_of_gross",
+        taxable: true,
+        sortOrder: 3,
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = new Map(result.lines.map((line) => [line.componentId, line.annualAmount]));
+    expect(byId.get("allowance")).toBe(90_000);
+    expect(byId.get("special")).toBe(310_000);
+    expect(result.allocationTotal).toBe(1_000_000);
+  });
+});
+
+describe("evaluatePayrollDeduction", () => {
+  it("resolves a formula by component code when the display name differs", () => {
+    const result = evaluatePayrollDeduction({
+      annualCtc: 600_000,
+      componentName: "Employee PF",
+      calculationMethod: "custom_formula",
+      formula: "BASIC * 0.12",
+      structureLines: [
+        {
+          componentId: "basic",
+          componentName: "Base Salary",
+          componentType: "earning",
+          code: "BASIC",
+          annualAmount: 300_000,
+        },
+      ],
+    });
+    expect(result).toEqual({ ok: true, annualAmount: 36_000 });
+  });
+
+  it("reports a missing percent reference instead of a zero amount", () => {
+    const result = evaluatePayrollDeduction({
+      annualCtc: 600_000,
+      componentName: "Professional Tax",
+      calculationMethod: "percent_of_component",
+      percent: 10,
+      referenceComponentId: null,
+      structureLines: [],
+    });
+    expect(result.ok).toBe(false);
   });
 });
