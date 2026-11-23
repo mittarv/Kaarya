@@ -65278,7 +65278,18 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   color: var(--text);
 }
 
-.workspace :is(button, input, select, textarea, label, .btn, .custom-select-trigger, .custom-select-menu, .data-table) {
+.workspace
+  :is(
+    button,
+    input,
+    select,
+    textarea,
+    label,
+    .btn,
+    .custom-select-trigger,
+    .custom-select-menu,
+    .data-table
+  ) {
   font-family: var(--sans);
 }
 
