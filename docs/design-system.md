@@ -8,46 +8,46 @@ Tokens live in `:root` in `apps/web/src/index.css`. Use the CSS variables. Do no
 
 ## Type
 
-| Use | Family | Token |
-| --- | --- | --- |
-| Body, labels, buttons, inputs, tables, menus | Plus Jakarta Sans | `--sans` |
-| `h1`–`h6` | Poppins | `--heading` |
+| Use                                          | Family            | Token       |
+| -------------------------------------------- | ----------------- | ----------- |
+| Body, labels, buttons, inputs, tables, menus | Plus Jakarta Sans | `--sans`    |
+| `h1`–`h6`                                    | Poppins           | `--heading` |
 
 Named scales are in `packages/config/tailwind/typography.css`. Product screens use these sizes:
 
-| Role | Size / line height | Weight |
-| --- | --- | --- |
-| Page title | 24px / 32px | 600–700 |
-| Section title | 20px / 28px | 600 |
-| Body | 16px / 24px | 400 |
+| Role          | Size / line height  | Weight            |
+| ------------- | ------------------- | ----------------- |
+| Page title    | 24px / 32px         | 600–700           |
+| Section title | 20px / 28px         | 600               |
+| Body          | 16px / 24px         | 400               |
 | Control label | 0.92rem, weight 600 | Plus Jakarta Sans |
-| Helper text | 0.8rem / 1.4 | 500, `--muted` |
-| Table text | 0.92rem | 400, header 700 |
-| Small button | 0.875rem / 1.2 | 650 |
+| Helper text   | 0.8rem / 1.4        | 500, `--muted`    |
+| Table text    | 0.92rem             | 400, header 700   |
+| Small button  | 0.875rem / 1.2      | 650               |
 
 Workspace page titles stay at 24px. Do not use the 40px display heading on an operational screen.
 
 ## Color
 
-| Role | Token | Value |
-| --- | --- | --- |
-| Primary | `--primary` | `#2a3878` |
-| Primary hover | `--primary-hover` | `#354796` |
-| Primary pressed | `--primary-pressed` | `#202b60` |
-| Text on primary | `--on-primary` | `#ffffff` |
-| Page background | `--bg` | `#f7f8fc` |
-| Surface | `--surface` | `#ffffff` |
-| Text | `--text` | `#000f2d` |
-| Secondary text | `--muted` | `#62677b` |
-| Border | `--line` | `#e5e7eb` |
-| Link and focus | `--link`, `--focus` | `#2a3878`, `#354796` |
-| Disabled fill | `--primary-disabled` | `#d0d5dd` |
-| Disabled label | `--primary-disabled-text` | `#a1acc5` |
-| Danger | `--danger` | `#b42318` |
-| Danger surface / line / text | `--danger-surface`, `--danger-line`, `--danger-text` | `#fef2f2`, `#fca5a5`, `#991b1b` |
-| Warning | `--warning` | `#f59e0b` |
+| Role                          | Token                                                   | Value                           |
+| ----------------------------- | ------------------------------------------------------- | ------------------------------- |
+| Primary                       | `--primary`                                             | `#2a3878`                       |
+| Primary hover                 | `--primary-hover`                                       | `#354796`                       |
+| Primary pressed               | `--primary-pressed`                                     | `#202b60`                       |
+| Text on primary               | `--on-primary`                                          | `#ffffff`                       |
+| Page background               | `--bg`                                                  | `#f7f8fc`                       |
+| Surface                       | `--surface`                                             | `#ffffff`                       |
+| Text                          | `--text`                                                | `#000f2d`                       |
+| Secondary text                | `--muted`                                               | `#62677b`                       |
+| Border                        | `--line`                                                | `#e5e7eb`                       |
+| Link and focus                | `--link`, `--focus`                                     | `#2a3878`, `#354796`            |
+| Disabled fill                 | `--primary-disabled`                                    | `#d0d5dd`                       |
+| Disabled label                | `--primary-disabled-text`                               | `#a1acc5`                       |
+| Danger                        | `--danger`                                              | `#b42318`                       |
+| Danger surface / line / text  | `--danger-surface`, `--danger-line`, `--danger-text`    | `#fef2f2`, `#fca5a5`, `#991b1b` |
+| Warning                       | `--warning`                                             | `#f59e0b`                       |
 | Warning surface / line / text | `--warning-surface`, `--warning-line`, `--warning-text` | `#fffbeb`, `#fde68a`, `#b45309` |
-| Success | `--success` | `#059669` |
+| Success                       | `--success`                                             | `#059669`                       |
 | Success surface / line / text | `--success-surface`, `--success-line`, `--success-text` | `#ecfdf5`, `#a7f3d0`, `#065f46` |
 
 Required markers and field errors use `#b42346`.
@@ -56,18 +56,18 @@ Instance branding may repaint `--primary` at runtime. Controls still read `var(-
 
 ## Space and radius
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `--touch` | 2.75rem (44px) | Minimum height of inputs and the large button |
-| `--btn-radius` | 0.5rem (8px) | Buttons |
-| Field radius | 0.9rem | Text inputs, native selects, textareas |
-| Dropdown trigger | 0.85rem | `.custom-select-trigger` |
-| Dropdown menu | 0.9rem | `.custom-select-menu` |
-| Menu item | 0.7rem | Option buttons |
-| `--radius` | 0.9rem–1.4rem | Dialogs |
-| `--gap` | 0.75rem–1.5rem | Stacks of sections |
-| Label-to-control gap | 0.35rem | `label` and `.field` |
-| Focus ring | 2px solid `--focus`, offset 2px | Keyboard focus |
+| Token                | Value                           | Use                                           |
+| -------------------- | ------------------------------- | --------------------------------------------- |
+| `--touch`            | 2.75rem (44px)                  | Minimum height of inputs and the large button |
+| `--btn-radius`       | 0.5rem (8px)                    | Buttons                                       |
+| Field radius         | 0.9rem                          | Text inputs, native selects, textareas        |
+| Dropdown trigger     | 0.85rem                         | `.custom-select-trigger`                      |
+| Dropdown menu        | 0.9rem                          | `.custom-select-menu`                         |
+| Menu item            | 0.7rem                          | Option buttons                                |
+| `--radius`           | 0.9rem–1.4rem                   | Dialogs                                       |
+| `--gap`              | 0.75rem–1.5rem                  | Stacks of sections                            |
+| Label-to-control gap | 0.35rem                         | `label` and `.field`                          |
+| Focus ring           | 2px solid `--focus`, offset 2px | Keyboard focus                                |
 
 ## Button
 
@@ -82,15 +82,15 @@ Shared rules for `.btn-primary` and `.btn-secondary`:
 - Font: Plus Jakarta Sans, `0.875rem`, weight 650, line-height 1.2
 - White space: nowrap
 
-| | Background | Text | Border |
-| --- | --- | --- | --- |
-| Primary | `--primary` | `--on-primary` | `--primary` |
-| Primary hover / focus | `--primary-hover` | `--on-primary` | `--primary-hover` |
-| Secondary | `--surface` | `--text` | `--line` |
-| Secondary hover | 7% `--primary` mixed into `--surface` | `--text` | `--line` |
-| Secondary danger | `#fff8f7` | `#b42318` | `#f0c2bc` |
-| Secondary danger hover | `#fdeceb` | `#9f1d14` | `#f0c2bc` |
-| Disabled | unchanged fill, opacity 0.55 | | cursor `not-allowed` |
+|                        | Background                            | Text           | Border               |
+| ---------------------- | ------------------------------------- | -------------- | -------------------- |
+| Primary                | `--primary`                           | `--on-primary` | `--primary`          |
+| Primary hover / focus  | `--primary-hover`                     | `--on-primary` | `--primary-hover`    |
+| Secondary              | `--surface`                           | `--text`       | `--line`             |
+| Secondary hover        | 7% `--primary` mixed into `--surface` | `--text`       | `--line`             |
+| Secondary danger       | `#fff8f7`                             | `#b42318`      | `#f0c2bc`            |
+| Secondary danger hover | `#fdeceb`                             | `#9f1d14`      | `#f0c2bc`            |
+| Disabled               | unchanged fill, opacity 0.55          |                | cursor `not-allowed` |
 
 Danger is `.btn-secondary.is-danger`. Do not make a destructive action the primary blue button.
 
@@ -177,12 +177,12 @@ Use `Callout` (`apps/web/src/ui/Callout.tsx`) and `.app-callout`.
 - Title `0.95rem`, weight 700, `--text`
 - Copy `0.84rem`, line-height 1.5, `--muted`
 
-| Tone | Class | Accent |
-| --- | --- | --- |
+| Tone    | Class          | Accent               |
+| ------- | -------------- | -------------------- |
 | Default | `.app-callout` | `--teal` (`#2a3878`) |
-| Info | `.is-info` | `#455ac3` |
-| Warning | `.is-warning` | `#d97706` |
-| Danger | `.is-danger` | `#e11d48` |
+| Info    | `.is-info`     | `#455ac3`            |
+| Warning | `.is-warning`  | `#d97706`            |
+| Danger  | `.is-danger`   | `#e11d48`            |
 
 ## Snackbar
 
