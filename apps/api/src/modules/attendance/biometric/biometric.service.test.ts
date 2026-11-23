@@ -701,7 +701,7 @@ describe("biometric.service", () => {
       );
     });
 
-    it("keeps a toggle re-check-in ~1 minute after checkout (does not treat as duplicate)", async () => {
+    it("pairs every toggle punch by sequence even inside the duplicate window", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({
         pairingMode: "toggle",
         duplicateWindowMinutes: 2,
