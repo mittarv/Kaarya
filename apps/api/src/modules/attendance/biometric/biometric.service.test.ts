@@ -554,6 +554,57 @@ describe("biometric.service", () => {
       );
     });
 
+    it("does not mark punches processed when the day read misses the batch", async () => {
+      (prisma.biometricSettings.findUnique as any).mockResolvedValue({ pairingMode: "toggle" });
+      (prisma.biometricPunch.findMany as any)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            id: "punch-miss",
+            deviceUserId: "183TBP",
+            punchedAt: new Date("2026-11-23T04:36:12Z"),
+            inOutMode: 1,
+            membershipId: null,
+            device: { timezone: "Asia/Kolkata" },
+          },
+        ]);
+      (prisma.biometricUserMapping.findMany as any).mockResolvedValue([
+        { deviceUserId: "183TBP", membershipId: "mem-183" },
+      ]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        { id: "mem-183", employeeNumber: "183TBP", biometricId: null },
+      ]);
+
+      const markProcessed = vi.fn().mockResolvedValue({ count: 1 });
+      (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
+        const tx = {
+          attendanceRecord: {
+            findUnique: vi.fn().mockResolvedValue(null),
+            create: vi.fn().mockResolvedValue({ id: "rec-1", segments: [], regularizations: [] }),
+            update: vi.fn(),
+          },
+          attendanceSegment: {
+            deleteMany: vi.fn(),
+            createMany: vi.fn(),
+          },
+          biometricPunch: {
+            updateMany: vi.fn(async (args: any) => {
+              if (args?.data?.status === "processed") return markProcessed(args);
+              return { count: 1 };
+            }),
+            // Day read returns nothing — the failure mode that wiped today's check-ins
+            findMany: vi.fn().mockResolvedValue([]),
+          },
+          leaveRequest: { findFirst: vi.fn().mockResolvedValue(null) },
+        };
+        return cb(tx);
+      });
+
+      const res = await processPendingPunches("org-1");
+      expect(res.processed).toBe(0);
+      expect(markProcessed).not.toHaveBeenCalled();
+    });
+
     it("re-opens check-in when a third toggle punch arrives after a closed session", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({ pairingMode: "toggle" });
       (prisma.biometricPunch.findMany as any)

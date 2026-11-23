@@ -570,8 +570,9 @@ export async function processPendingPunches(organizationId: string, options?: { 
           }));
 
         // Stamp membership on this batch before the day-wide read. New punches are
-        // inserted with membershipId=null; without this, checkout punches are missing
-        // from the query below and the open check-in session never closes.
+        // inserted with membershipId=null; without this the query below misses them,
+        // we write an empty attendance row, mark punches processed, and
+        // recomputeAttendanceRange deletes the empty row — check-in never appears.
         await tx.biometricPunch.updateMany({
           where: { id: { in: punchIds } },
           data: { membershipId },
@@ -590,6 +591,13 @@ export async function processPendingPunches(organizationId: string, options?: { 
           },
           orderBy: { punchedAt: "asc" },
         });
+
+        const dayPunchIdSet = new Set(allDayBiometricPunches.map((p) => p.id));
+        if (!punchIds.every((id) => dayPunchIdSet.has(id))) {
+          throw new Error(
+            `Biometric day read missed ${punchIds.length} pending punch(es) for ${membershipId} on ${workDate}`,
+          );
+        }
 
         // 7. Deduplicate biometric punches within duplicateWindowMinutes
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
@@ -650,6 +658,11 @@ export async function processPendingPunches(organizationId: string, options?: { 
 
         // 9. Pair unified chronological events into sessions
         const unifiedSegments = pairDailyEventsIntoSegments(events, pairingMode);
+        if (punchIds.length > 0 && unifiedSegments.length === 0) {
+          throw new Error(
+            `Biometric pairing produced no segments for ${membershipId} on ${workDate}`,
+          );
+        }
 
         // 10. Replace segments for this record
         await tx.attendanceSegment.deleteMany({
