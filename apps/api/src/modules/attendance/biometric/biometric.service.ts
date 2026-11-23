@@ -608,8 +608,7 @@ export async function processPendingPunches(organizationId: string, options?: { 
         // configured duplicateWindowMinutes (and allows different inOutMode through).
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
         // Toggle ignores the admin minute setting (UI disables it) and always uses ~15s.
-        const windowMs =
-          pairingMode === "toggle" ? 15_000 : duplicateWindowMinutes * 60 * 1000;
+        const windowMs = pairingMode === "toggle" ? 15_000 : duplicateWindowMinutes * 60 * 1000;
 
         for (const p of allDayBiometricPunches) {
           const prev = dedupedBiometricPunches[dedupedBiometricPunches.length - 1];
