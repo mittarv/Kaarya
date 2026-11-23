@@ -187,24 +187,61 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
           message: `Enter a formula for ${line.componentName}.`,
         };
       }
+      const balanceId = remainingLines[0]?.componentId;
+      const usesGross = /\bgross\b/i.test(line.formula);
+      if (usesGross && line.componentType === "employer_contribution") {
+        return {
+          ok: false,
+          code: "formula_gross_circular",
+          message: `${line.componentName} is an employer contribution, so it cannot use GROSS.`,
+        };
+      }
+      for (const ref of formulaReferences(line.formula)) {
+        if (ref.toLowerCase() === "ctc" || ref.toLowerCase() === "gross") continue;
+        if (balanceId && resolveRefToId(ref) === balanceId) {
+          return {
+            ok: false,
+            code: "formula_balance_ref",
+            message: `${line.componentName} cannot use the balance component. Use GROSS after employer contributions are known.`,
+          };
+        }
+      }
     }
   }
 
-  // Topo order for percent_of_component + custom_formula edges
+  // Topo order for percent_of_component + custom_formula edges.
+  // GROSS is CTC minus every employer contribution, so a formula that reads
+  // GROSS waits until those employer amounts exist.
   const dependents = new Map<string, string[]>();
   const indegree = new Map<string, number>();
   for (const line of lines) {
     indegree.set(line.componentId, indegree.get(line.componentId) ?? 0);
   }
+  const addEdge = (fromId: string, toId: string) => {
+    if (!byId.has(fromId) || fromId === toId) return;
+    const list = dependents.get(fromId) ?? [];
+    if (list.includes(toId)) return;
+    list.push(toId);
+    dependents.set(fromId, list);
+    indegree.set(toId, (indegree.get(toId) ?? 0) + 1);
+  };
   for (const line of lines) {
     if (isRemaining(line.calculationMethod)) continue;
     for (const rawRef of lineDependsOn(line)) {
       const refId = resolveRefToId(rawRef);
-      if (!refId || !byId.has(refId) || refId === line.componentId) continue;
-      const list = dependents.get(refId) ?? [];
-      list.push(line.componentId);
-      dependents.set(refId, list);
-      indegree.set(line.componentId, (indegree.get(line.componentId) ?? 0) + 1);
+      if (!refId) continue;
+      addEdge(refId, line.componentId);
+    }
+    if (
+      line.calculationMethod === "custom_formula" &&
+      line.formula &&
+      /\bgross\b/i.test(line.formula)
+    ) {
+      for (const other of lines) {
+        if (other.componentType !== "employer_contribution") continue;
+        if (isRemaining(other.calculationMethod)) continue;
+        addEdge(other.componentId, line.componentId);
+      }
     }
   }
 

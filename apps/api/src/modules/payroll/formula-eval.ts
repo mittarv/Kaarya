@@ -8,7 +8,7 @@ export type FormulaSuccess = { ok: true; value: number };
 export type FormulaResult = FormulaSuccess | FormulaFailure;
 
 const TOKEN =
-  /\s*([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z0-9_-]+\}|[+\-*/(),])/y;
+  /\s*([0-9]*\.?[0-9]+(?:[eE][-+]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z0-9_-]+\}|[+\-*/(),])/y;
 
 type Tok = { kind: "num" | "id" | "op"; value: string };
 
