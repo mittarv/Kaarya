@@ -57525,6 +57525,16 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   gap: 0.75rem;
 }
 
+.lt-page .la-filterbar.is-period-only {
+  display: flex;
+  align-items: center;
+}
+
+.lt-page .la-filterbar.is-period-only .lt-filter-controls {
+  display: flex;
+  align-items: center;
+}
+
 .lt-page .la-filterbar > .la-search {
   width: 100%;
   max-width: none;
