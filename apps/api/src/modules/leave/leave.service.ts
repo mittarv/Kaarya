@@ -586,6 +586,15 @@ export const createRequest = withRequestIndex(
     if (leaveType.status !== "active") {
       throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
     }
+    if (isMaternityLeaveType(leaveType)) {
+      const profile = await prisma.employeeProfile.findUnique({
+        where: { membershipId: args.membershipId },
+        select: { gender: true },
+      });
+      if (!isFemaleGender(profile?.gender)) {
+        throw new HttpError(400, "Maternity leave is only applicable to female employees.");
+      }
+    }
     if (!args.skipNoticeCheck && leaveType.minNoticeDays > 0) {
       const gapDays = noticeGapDays(args.startDate);
       if (gapDays < leaveType.minNoticeDays) {
@@ -1226,9 +1235,16 @@ export const adjustBalance = async (args: {
   return { entry, balance };
 };
 
+const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string | null }) =>
+  /\bmaternity\b/i.test(leaveType.name ?? "") ||
+  (leaveType.code ?? "").trim().toLowerCase() === "maternity";
+
+const isFemaleGender = (gender: string | null | undefined) =>
+  (gender ?? "").trim().toLowerCase() === "female";
+
 /** Every leave type's balance for the leave year containing today (or the last working day). */
 export const listBalances = async (organizationId: string, membershipId: string) => {
-  const [leaveTypes, context] = await Promise.all([
+  const [allLeaveTypes, context, profile] = await Promise.all([
     prisma.leaveType.findMany({
       where: { organizationId },
       orderBy: { name: "asc" },
@@ -1246,7 +1262,15 @@ export const listBalances = async (organizationId: string, membershipId: string)
       },
     }),
     loadCycleContext(prisma, organizationId, membershipId),
+    prisma.employeeProfile.findUnique({
+      where: { membershipId },
+      select: { gender: true },
+    }),
   ]);
+  const female = isFemaleGender(profile?.gender);
+  const leaveTypes = female
+    ? allLeaveTypes
+    : allLeaveTypes.filter((leaveType) => !isMaternityLeaveType(leaveType));
   if (leaveTypes.some((leaveType) => leaveType.compOff)) {
     await expireCompOffCredits(prisma, { organizationId, membershipId });
   }
