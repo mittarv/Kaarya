@@ -50429,6 +50429,21 @@ label.sal-type-option.is-selected {
   margin-top: 0.5rem;
 }
 
+.sal-formula-presets {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.sal-formula-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 label.sal-method-option {
   position: relative;
   display: flex;

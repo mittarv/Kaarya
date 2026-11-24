@@ -13,6 +13,11 @@ import {
 } from "./arrears.js";
 import { promoteDueCompensations } from "./compensation-lifecycle.js";
 import { appendEvent } from "./reimbursement-claim-helpers.js";
+import {
+  evaluatePayrollDeduction,
+  type CalculationMethod,
+  type ComponentType,
+} from "./calculation-engine.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
 import {
   calculatePayslip,
@@ -264,9 +269,24 @@ const EXITED_WITHOUT_LAST_DAY = "Marked exited without a last working day.";
 const asStructureType = (value: string): StructureComponentType | null =>
   value === "earning" || value === "deduction" || value === "employer_contribution" ? value : null;
 
-const compensationSlice = (
-  row: Prisma.EmployeeCompensationGetPayload<{ include: { lines: true } }>,
-): ArrearsVersion => ({
+const compensationSlice = (row: {
+  id: string;
+  createdAt: Date;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  annualCtc: { toString(): string } | number | null;
+  currency: string;
+  lines: Array<{
+    componentId: string;
+    componentNameSnapshot: string;
+    componentType: string;
+    annualAmount: { toString(): string } | number | null;
+    taxable: boolean;
+    payFrequency: string;
+    sortOrder: number;
+    component?: { code: string | null } | null;
+  }>;
+}): ArrearsVersion => ({
   compensationId: row.id,
   createdAt: row.createdAt,
   effectiveFrom: toDateOnly(row.effectiveFrom),
@@ -281,6 +301,7 @@ const compensationSlice = (
         componentId: line.componentId,
         name: line.componentNameSnapshot,
         componentType,
+        code: line.component?.code ?? null,
         annualAmount: decimalToNumber(line.annualAmount) ?? 0,
         taxable: line.taxable,
         payFrequency: line.payFrequency,
@@ -368,6 +389,7 @@ export const calculateRun = async (
     claims,
     publishedEarlier,
     arrearsElsewhere,
+    payrollOnlyComponents,
   ] = await Promise.all([
     tx.employeeCompensation.findMany({
       where: {
@@ -376,7 +398,12 @@ export const calculateRun = async (
         effectiveFrom: { lte: toDate(period.end) },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(bucketStart) } }],
       },
-      include: { lines: { orderBy: { sortOrder: "asc" } } },
+      include: {
+        lines: {
+          orderBy: { sortOrder: "asc" },
+          include: { component: { select: { code: true } } },
+        },
+      },
       orderBy: { effectiveFrom: "asc" },
     }),
     tx.leaveRequest.findMany({
@@ -452,6 +479,15 @@ export const calculateRun = async (
         amount: true,
         payslip: { select: { membershipId: true } },
       },
+    }),
+    tx.salaryComponent.findMany({
+      where: {
+        entityId: run.entityId,
+        appliesIn: "payroll",
+        componentType: "deduction",
+        status: "active",
+      },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
   ]);
 
@@ -539,6 +575,54 @@ export const calculateRun = async (
         arrearsFor: line.key,
         currency: line.currency,
       }));
+    const monthSlices = slices.filter(
+      (slice) =>
+        slice.effectiveFrom <= period.end &&
+        (slice.effectiveTo === null || slice.effectiveTo >= period.start),
+    );
+    const payrollNotes: Array<{ code: string; message: string }> = [];
+    const payrollDeductions = payrollOnlyComponents.flatMap((component) => {
+      const byCompensationId: Array<{ compensationId: string; annualAmount: number }> = [];
+      for (const slice of monthSlices) {
+        const evaluated = evaluatePayrollDeduction({
+          annualCtc: slice.annualCtc,
+          componentName: component.name,
+          calculationMethod: component.calculationMethod as CalculationMethod,
+          percent: decimalToNumber(component.defaultPercent),
+          amount: decimalToNumber(component.defaultAmount),
+          formula: component.defaultFormula,
+          referenceComponentId: null,
+          structureLines: slice.lines.map((line) => ({
+            componentId: line.componentId,
+            componentName: line.name,
+            componentType: line.componentType as ComponentType,
+            code: line.code,
+            annualAmount: line.annualAmount,
+          })),
+        });
+        if (!evaluated.ok) {
+          payrollNotes.push({
+            code: "payroll_deduction_failed",
+            message: `${component.name} was not applied: ${evaluated.message}`,
+          });
+          return [];
+        }
+        byCompensationId.push({
+          compensationId: slice.compensationId,
+          annualAmount: evaluated.annualAmount,
+        });
+      }
+      if (byCompensationId.every((part) => part.annualAmount <= 0)) return [];
+      return [
+        {
+          componentId: component.id,
+          label: component.name,
+          taxable: component.taxable,
+          byCompensationId,
+        },
+      ];
+    });
+
     const payslipInput: Omit<PayslipCalcInput, "reimbursements"> = {
       year: run.periodYear,
       month: run.periodMonth,
@@ -549,6 +633,7 @@ export const calculateRun = async (
       slices,
       unpaidLeave,
       manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
+      payrollDeductions,
       adjustments: slipAdjustments
         .filter((row) => (decimalToNumber(row.amount) ?? 0) > 0)
         .map((row) => ({
@@ -616,7 +701,7 @@ export const calculateRun = async (
       lopAmount: result.lopAmount,
       netPay: result.netPay,
       employee: employeeSnapshot(member, period),
-      notes: result.notes,
+      notes: [...result.notes, ...payrollNotes],
       calculatedAt: now,
     };
     const payslipId = slip
@@ -984,7 +1069,12 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
         effectiveFrom: { lte: toDate(periodEnd) },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(lookbackStart) } }],
       },
-      include: { lines: { orderBy: { sortOrder: "asc" } } },
+      include: {
+        lines: {
+          orderBy: { sortOrder: "asc" },
+          include: { component: { select: { code: true } } },
+        },
+      },
       orderBy: { effectiveFrom: "asc" },
     }),
     tx.leaveRequest.findMany({

@@ -1,8 +1,15 @@
 /** Client-side CTC preview mirroring apps/api calculation-engine (UX only). */
 
+import { evaluateFormula, formulaReferences, formulaVarsFromAmounts } from "./formula-eval";
+
 export type PreviewComponentType = "earning" | "deduction" | "employer_contribution";
 export type PreviewCalcMethod =
-  "fixed" | "percent_of_ctc" | "percent_of_component" | "remaining_of_ctc";
+  | "fixed"
+  | "percent_of_ctc"
+  | "percent_of_component"
+  | "remaining_of_ctc"
+  | "remaining_of_gross"
+  | "custom_formula";
 
 export type PreviewLineInput = {
   componentId: string;
@@ -11,6 +18,8 @@ export type PreviewLineInput = {
   calculationMethod: PreviewCalcMethod;
   percent?: number | null;
   amount?: number | null;
+  formula?: string | null;
+  code?: string | null;
   referenceComponentId?: string | null;
   payFrequency?: string;
   sortOrder: number;
@@ -25,6 +34,7 @@ export type PreviewSuccess = {
   employerTotal: number;
   deductionsTotal: number;
   allocationTotal: number;
+  grossTotal: number;
   gap: number;
   allocatedPct: number;
   status: "balanced" | "under" | "over" | "error";
@@ -39,6 +49,7 @@ export type PreviewFailure = {
 export type PreviewResult = PreviewSuccess | PreviewFailure;
 
 const TOLERANCE = 0.01;
+const REMAINING = new Set(["remaining_of_ctc", "remaining_of_gross"]);
 
 export const roundMoney = (value: number): number => {
   if (!Number.isFinite(value)) return 0;
@@ -50,6 +61,8 @@ const asNumber = (value: number | null | undefined): number | null => {
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 };
+
+const isRemaining = (method: PreviewCalcMethod) => REMAINING.has(method);
 
 export const previewCompensation = (
   annualCtc: number,
@@ -71,19 +84,40 @@ export const previewCompensation = (
     };
   }
 
-  const remainingLines = lines.filter((l) => l.calculationMethod === "remaining_of_ctc");
+  const byCode = new Map<string, string>();
+  const byNameKey = new Map<string, string>();
+  for (const line of lines) {
+    if (line.code) byCode.set(line.code.toLowerCase(), line.componentId);
+    byNameKey.set(
+      line.componentName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_|_$/g, ""),
+      line.componentId,
+    );
+  }
+  const resolveRefToId = (ref: string): string | null => {
+    if (byId.has(ref)) return ref;
+    const lower = ref.toLowerCase();
+    if (byCode.has(lower)) return byCode.get(lower)!;
+    const nameKey = lower.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    if (byNameKey.has(nameKey)) return byNameKey.get(nameKey)!;
+    return null;
+  };
+
+  const remainingLines = lines.filter((l) => isRemaining(l.calculationMethod));
   if (remainingLines.length > 1) {
     return {
       ok: false,
       code: "template_multiple_remaining",
-      message: "Only one Remaining CTC line is allowed.",
+      message: "Only one balance / remaining line is allowed.",
     };
   }
   if (remainingLines.some((l) => l.componentType !== "earning")) {
     return {
       ok: false,
       code: "template_remaining_not_earning",
-      message: "Remaining CTC must be an earning (e.g. Special Allowance).",
+      message: "Balance of CTC/gross must be an earning (e.g. Special Allowance).",
     };
   }
 
@@ -104,17 +138,77 @@ export const previewCompensation = (
         };
       }
     }
+    if (line.calculationMethod === "custom_formula" && !line.formula?.trim()) {
+      return {
+        ok: false,
+        code: "formula_empty",
+        message: `Enter a formula for ${line.componentName}.`,
+      };
+    }
+    if (line.calculationMethod === "custom_formula" && line.formula?.trim()) {
+      const balanceId = remainingLines[0]?.componentId;
+      const usesGross = /\bgross\b/i.test(line.formula);
+      if (usesGross && line.componentType === "employer_contribution") {
+        return {
+          ok: false,
+          code: "formula_gross_circular",
+          message: `${line.componentName} is an employer contribution, so it cannot use GROSS.`,
+        };
+      }
+      for (const ref of formulaReferences(line.formula)) {
+        if (ref.toLowerCase() === "ctc" || ref.toLowerCase() === "gross") continue;
+        if (balanceId && resolveRefToId(ref) === balanceId) {
+          return {
+            ok: false,
+            code: "formula_balance_ref",
+            message: `${line.componentName} cannot use the balance component. Use GROSS after employer contributions are known.`,
+          };
+        }
+      }
+    }
   }
 
   const dependents = new Map<string, string[]>();
   const indegree = new Map<string, number>();
   for (const line of lines) {
     indegree.set(line.componentId, indegree.get(line.componentId) ?? 0);
+  }
+  const addEdge = (fromId: string, toId: string) => {
+    if (!byId.has(fromId) || fromId === toId) return;
+    const list = dependents.get(fromId) ?? [];
+    if (list.includes(toId)) return;
+    list.push(toId);
+    dependents.set(fromId, list);
+    indegree.set(toId, (indegree.get(toId) ?? 0) + 1);
+  };
+  for (const line of lines) {
+    if (isRemaining(line.calculationMethod)) continue;
+    const refs: string[] = [];
     if (line.calculationMethod === "percent_of_component" && line.referenceComponentId) {
-      const list = dependents.get(line.referenceComponentId) ?? [];
-      list.push(line.componentId);
-      dependents.set(line.referenceComponentId, list);
-      indegree.set(line.componentId, (indegree.get(line.componentId) ?? 0) + 1);
+      refs.push(line.referenceComponentId);
+    }
+    if (line.calculationMethod === "custom_formula" && line.formula) {
+      for (const ref of formulaReferences(line.formula)) {
+        if (ref.toLowerCase() === "ctc" || ref.toLowerCase() === "gross") continue;
+        refs.push(ref);
+      }
+      if (line.referenceComponentId) refs.push(line.referenceComponentId);
+    }
+    for (const raw of refs) {
+      const refId = resolveRefToId(raw);
+      if (!refId) continue;
+      addEdge(refId, line.componentId);
+    }
+    if (
+      line.calculationMethod === "custom_formula" &&
+      line.formula &&
+      /\bgross\b/i.test(line.formula)
+    ) {
+      for (const other of lines) {
+        if (other.componentType !== "employer_contribution") continue;
+        if (isRemaining(other.calculationMethod)) continue;
+        addEdge(other.componentId, line.componentId);
+      }
     }
   }
 
@@ -133,7 +227,7 @@ export const previewCompensation = (
     return {
       ok: false,
       code: "template_circular_reference",
-      message: "Component percentage references form a cycle.",
+      message: "Component percentage/formula references form a cycle.",
     };
   }
 
@@ -141,7 +235,7 @@ export const previewCompensation = (
 
   for (const id of topo) {
     const line = byId.get(id)!;
-    if (line.calculationMethod === "remaining_of_ctc") continue;
+    if (isRemaining(line.calculationMethod)) continue;
 
     if (line.calculationMethod === "fixed") {
       const amount = asNumber(line.amount);
@@ -187,18 +281,50 @@ export const previewCompensation = (
         };
       }
       amounts.set(line.componentId, roundMoney((base * percent) / 100));
+      continue;
+    }
+
+    if (line.calculationMethod === "custom_formula") {
+      const vars = formulaVarsFromAmounts(
+        annualCtc,
+        lines.map((l) => ({
+          componentId: l.componentId,
+          componentName: l.componentName,
+          componentType: l.componentType,
+          code: l.code,
+          annualAmount: amounts.get(l.componentId) ?? 0,
+        })),
+        amounts,
+      );
+      const evaluated = evaluateFormula(line.formula!, vars);
+      if (!evaluated.ok) {
+        return {
+          ok: false,
+          code: evaluated.code,
+          message: `${line.componentName}: ${evaluated.message}`,
+        };
+      }
+      amounts.set(line.componentId, roundMoney(Math.max(0, evaluated.value)));
     }
   }
 
   if (remainingLines[0]) {
     const remainingLine = remainingLines[0];
-    let used = 0;
+    let employerUsed = 0;
+    let earningsUsed = 0;
+    let allUsed = 0;
     for (const line of lines) {
       if (line.componentId === remainingLine.componentId) continue;
       if (line.componentType === "deduction") continue;
-      used += amounts.get(line.componentId) ?? 0;
+      const amount = amounts.get(line.componentId) ?? 0;
+      allUsed += amount;
+      if (line.componentType === "employer_contribution") employerUsed += amount;
+      if (line.componentType === "earning") earningsUsed += amount;
     }
-    const remaining = roundMoney(annualCtc - used);
+    const remaining =
+      remainingLine.calculationMethod === "remaining_of_gross"
+        ? roundMoney(annualCtc - employerUsed - earningsUsed)
+        : roundMoney(annualCtc - allUsed);
     if (remaining < -TOLERANCE) {
       return {
         ok: false,
@@ -241,6 +367,7 @@ export const previewCompensation = (
     employerTotal,
     deductionsTotal,
     allocationTotal,
+    grossTotal: earningsTotal,
     gap,
     allocatedPct,
     status,
@@ -257,7 +384,11 @@ export const fixedTemplateCtc = (lines: PreviewLineInput[]): number | null => {
   if (!lines.length) return null;
   if (
     lines.some(
-      (l) => l.calculationMethod === "percent_of_ctc" || l.calculationMethod === "remaining_of_ctc",
+      (l) =>
+        l.calculationMethod === "percent_of_ctc" ||
+        l.calculationMethod === "remaining_of_ctc" ||
+        l.calculationMethod === "remaining_of_gross" ||
+        l.calculationMethod === "custom_formula",
     )
   ) {
     return null;

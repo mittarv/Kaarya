@@ -13,6 +13,7 @@ import {
   currencySymbol,
   describeRule,
   formatAmount,
+  FORMULA_PRESETS,
   formatPayout,
   formatPlainNumber,
   linesToPreviewInputs,
@@ -28,6 +29,9 @@ import {
   type SalaryComponent,
   type SalaryTemplate,
 } from "../lib/salary-structure";
+
+const isRemainingMethod = (method: CalcMethod) =>
+  method === "remaining_of_ctc" || method === "remaining_of_gross";
 import {
   DEFAULT_SAMPLE_CTC,
   fixedTemplateCtc,
@@ -320,7 +324,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
 
   const catalogById = useMemo(() => new Map(components.map((c) => [c.id, c])), [components]);
   const activeComponents = useMemo(
-    () => components.filter((c) => c.status === "active"),
+    () => components.filter((c) => c.status === "active" && c.appliesIn !== "payroll"),
     [components],
   );
 
@@ -344,7 +348,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
       activeComponents.some((c) => c.componentType === type) ||
       lines.some((l) => typeOf(l) === type),
   );
-  const hasRemaining = lines.some((l) => l.calculationMethod === "remaining_of_ctc");
+  const hasRemaining = lines.some((l) => isRemainingMethod(l.calculationMethod));
   const balanced = preview.ok && preview.status === "balanced";
 
   const blockers: string[] = [];
@@ -373,7 +377,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
 
   const addComponent = (component: SalaryComponent) => {
     let method = component.calculationMethod;
-    if (method === "remaining_of_ctc" && (hasRemaining || component.componentType !== "earning")) {
+    if (isRemainingMethod(method) && (hasRemaining || component.componentType !== "earning")) {
       method = "percent_of_ctc";
     }
     setLines((current) => [
@@ -383,10 +387,12 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
         calculationMethod: method,
         percent: component.defaultPercent ?? "",
         amount: component.defaultAmount ?? "",
+        formula: component.defaultFormula ?? "",
         referenceComponentId: "",
         componentName: component.name,
         componentType: component.componentType,
         componentStatus: component.status,
+        code: component.code,
       },
     ]);
   };
@@ -406,9 +412,10 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
       ...current,
       {
         componentId: preferred.id,
-        calculationMethod: "remaining_of_ctc",
+        calculationMethod: "remaining_of_gross",
         percent: "",
         amount: "",
+        formula: "",
         referenceComponentId: "",
         componentName: preferred.name,
         componentType: preferred.componentType,
@@ -432,6 +439,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
             ? Number(line.percent)
             : null,
         amount: line.calculationMethod === "fixed" ? Number(line.amount) : null,
+        formula: line.calculationMethod === "custom_formula" ? line.formula || null : null,
         referenceComponentId:
           line.calculationMethod === "percent_of_component" ? line.referenceComponentId : null,
         sortOrder: index,
@@ -743,14 +751,14 @@ function TemplateLineRow({
     (l) =>
       l.componentId &&
       l.componentId !== line.componentId &&
-      l.calculationMethod !== "remaining_of_ctc",
+      !isRemainingMethod(l.calculationMethod),
   );
   const label = nameOf(line.componentId) ?? "Component";
 
   const methodAllowed = (method: CalcMethod) => {
-    if (method !== "remaining_of_ctc") return true;
+    if (!isRemainingMethod(method)) return true;
     if (type !== "earning") return false;
-    return !hasRemaining || line.calculationMethod === "remaining_of_ctc";
+    return !hasRemaining || isRemainingMethod(line.calculationMethod);
   };
 
   return (
@@ -845,6 +853,32 @@ function TemplateLineRow({
             <span>/ yr</span>
           </label>
         ) : null}
+
+        {line.calculationMethod === "custom_formula" ? (
+          <div className="sal-formula-field">
+            <input
+              type="text"
+              className="salary-form-input"
+              placeholder="e.g. min(BASIC * 0.12, 36000)"
+              value={line.formula ?? ""}
+              aria-label={`${label} formula`}
+              onChange={(e) => onChange({ formula: e.target.value })}
+            />
+            <div className="sal-formula-presets">
+              {FORMULA_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="sal-btn-secondary"
+                  title={preset.hint}
+                  onClick={() => onChange({ formula: preset.formula })}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="sal-line-result">
@@ -870,7 +904,11 @@ function TemplateLineRow({
 
       <p className="sal-line-rule">
         <strong>{label}</strong> = {describeRule(line, currency, nameOf)}
-        {line.calculationMethod === "remaining_of_ctc" ? " (balances the total)" : ""}
+        {line.calculationMethod === "remaining_of_gross"
+          ? " (fills gross after other earnings)"
+          : line.calculationMethod === "remaining_of_ctc"
+            ? " (balances the total)"
+            : ""}
         {annual !== undefined ? ` · ${formatAmount(annual, currency, { whole: true })} a year` : ""}
       </p>
     </li>
