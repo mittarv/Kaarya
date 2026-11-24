@@ -11,7 +11,6 @@ import {
   Building2,
   ChevronRight,
   ExternalLink,
-  Filter,
   LayoutGrid,
   MapPin,
   Minus,
@@ -19,9 +18,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  SlidersHorizontal,
-  UserCheck,
-  UserMinus,
   Users,
   X,
   Zap,
@@ -32,6 +28,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 import OrgChartCompactView from "../ui/OrgChartCompactView";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import {
@@ -138,7 +135,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   // Filters
-  const [showFilters, setShowFilters] = useState(false);
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>("all");
   const [selectedLocationFilter, setSelectedLocationFilter] = useState<string>("all");
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>("all");
@@ -582,16 +578,66 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
               ) : null}
             </div>
 
-            {/* Filter Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowFilters((s) => !s)}
-              className={`oc-btn-tool${hasActiveFilters || showFilters ? " is-active" : ""}`}
-            >
-              <Filter size={14} />
-              <span>Filters</span>
-              {hasActiveFilters ? <span className="oc-filter-indicator" /> : null}
-            </button>
+            {/* Inline Filter Dropdowns (single row, with chevron arrows) */}
+            <Select
+              compact
+              matchTrigger
+              className="oc-inline-select"
+              aria-label="Filter by department"
+              value={selectedDeptFilter}
+              onChange={setSelectedDeptFilter}
+              options={[
+                { value: "all", label: "All Departments" },
+                ...(data?.departments ?? []).map((dept) => ({
+                  value: dept.id,
+                  label: `${dept.name} (${dept.memberCount})`,
+                })),
+              ]}
+            />
+
+            {filterOptions.locations.length > 0 ? (
+              <Select
+                compact
+                matchTrigger
+                className="oc-inline-select"
+                aria-label="Filter by location"
+                value={selectedLocationFilter}
+                onChange={setSelectedLocationFilter}
+                options={[
+                  { value: "all", label: "All Locations" },
+                  ...filterOptions.locations.map((loc) => ({ value: loc, label: loc })),
+                ]}
+              />
+            ) : null}
+
+            {filterOptions.types.length > 0 ? (
+              <Select
+                compact
+                matchTrigger
+                className="oc-inline-select"
+                aria-label="Filter by employment type"
+                value={selectedTypeFilter}
+                onChange={setSelectedTypeFilter}
+                options={[
+                  { value: "all", label: "All Types" },
+                  ...filterOptions.types.map((type) => ({ value: type, label: type })),
+                ]}
+              />
+            ) : null}
+
+            {hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDeptFilter("all");
+                  setSelectedLocationFilter("all");
+                  setSelectedTypeFilter("all");
+                }}
+                className="oc-filter-clear oc-inline-clear"
+              >
+                Clear
+              </button>
+            ) : null}
 
             {/* My Position shortcut */}
             {data?.currentUser.membershipId ? (
@@ -605,154 +651,35 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                 <span>My position</span>
               </button>
             ) : null}
-
-            {/* Tree expansion toggles (tree views only) */}
-            {viewMode !== "department" ? (
-              <div className="oc-expand-tools">
-                <button
-                  type="button"
-                  onClick={handleExpandAll}
-                  title="Expand all levels"
-                  className="oc-expand-btn"
-                >
-                  Expand
-                </button>
-                <span style={{ color: "var(--line)" }}>/</span>
-                <button
-                  type="button"
-                  onClick={handleCollapseAll}
-                  title="Collapse all levels"
-                  className="oc-expand-btn"
-                >
-                  Collapse
-                </button>
-              </div>
-            ) : null}
           </div>
         </div>
-
-        {/* Filter bar collapsible drawer */}
-        {showFilters ? (
-          <div className="oc-filter-bar">
-            {/* Department */}
-            <div className="oc-filter-group">
-              <span className="oc-filter-label">Department:</span>
-              <select
-                value={selectedDeptFilter}
-                onChange={(e) => setSelectedDeptFilter(e.target.value)}
-                className="oc-filter-select"
-              >
-                <option value="all">All Departments</option>
-                {data?.departments.map((dept) => (
-                  <option key={dept.id} value={dept.id}>
-                    {dept.name} ({dept.memberCount})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Work Location */}
-            {filterOptions.locations.length > 0 ? (
-              <div className="oc-filter-group">
-                <span className="oc-filter-label">Location:</span>
-                <select
-                  value={selectedLocationFilter}
-                  onChange={(e) => setSelectedLocationFilter(e.target.value)}
-                  className="oc-filter-select"
-                >
-                  <option value="all">All Locations</option>
-                  {filterOptions.locations.map((loc) => (
-                    <option key={loc} value={loc}>
-                      {loc}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
-
-            {/* Employment Type */}
-            {filterOptions.types.length > 0 ? (
-              <div className="oc-filter-group">
-                <span className="oc-filter-label">Type:</span>
-                <select
-                  value={selectedTypeFilter}
-                  onChange={(e) => setSelectedTypeFilter(e.target.value)}
-                  className="oc-filter-select"
-                >
-                  <option value="all">All Types</option>
-                  {filterOptions.types.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
-
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDeptFilter("all");
-                  setSelectedLocationFilter("all");
-                  setSelectedTypeFilter("all");
-                }}
-                className="oc-filter-clear"
-              >
-                Clear filters
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* Admin indicators bar (HR / Admins with people.edit) */}
-        {canManagePeople && data?.adminSummary ? (
-          <div className="oc-admin-banner">
-            <span className="oc-admin-title">
-              <SlidersHorizontal size={13} style={{ color: "var(--muted)" }} />
-              Admin checks:
-            </span>
-            {data.adminSummary.missingManagerCount > 0 ? (
-              <span className="oc-admin-chip is-warning">
-                <UserMinus size={13} />
-                <span>
-                  <strong>{data.adminSummary.missingManagerCount}</strong> employees without
-                  reporting manager
-                </span>
-                <button
-                  type="button"
-                  onClick={() => navigate(orgSlug ? `/${orgSlug}/people` : "/login")}
-                  className="oc-admin-chip-action"
-                >
-                  View
-                </button>
-              </span>
-            ) : null}
-
-            {data.adminSummary.managerExitedCount > 0 ? (
-              <span className="oc-admin-chip is-danger">
-                <UserCheck size={13} />
-                <span>
-                  <strong>{data.adminSummary.managerExitedCount}</strong> manager exited
-                </span>
-              </span>
-            ) : null}
-
-            {data.adminSummary.departmentsWithoutHeadCount > 0 ? (
-              <span className="oc-admin-chip is-neutral">
-                <Building2 size={13} />
-                <span>
-                  <strong>{data.adminSummary.departmentsWithoutHeadCount}</strong> departments
-                  without head
-                </span>
-              </span>
-            ) : null}
-          </div>
-        ) : null}
       </header>
 
       {/* Main Content Area */}
       <div style={{ flex: "1 1 auto", position: "relative", overflow: "hidden", display: "flex" }}>
+        {viewMode !== "department" ? (
+          <div className="oc-chart-expand-bar">
+            <button
+              type="button"
+              onClick={handleExpandAll}
+              title="Expand all levels"
+              className="oc-expand-btn"
+            >
+              Expand
+            </button>
+            <span className="oc-expand-slash" aria-hidden>
+              /
+            </span>
+            <button
+              type="button"
+              onClick={handleCollapseAll}
+              title="Collapse all levels"
+              className="oc-expand-btn"
+            >
+              Collapse
+            </button>
+          </div>
+        ) : null}
         {viewMode === "hierarchy" ? (
           /* Hierarchy Interactive Canvas */
           <div

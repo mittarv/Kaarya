@@ -421,7 +421,7 @@ export default function OrgAttendancePage({
 
       {tab === "team" && canView ? (
         <>
-          <div className="la-stat-grid">
+          <div className="la-stat-grid la-stat-grid-4">
             {attendanceStats.map((stat) => {
               const Icon = stat.icon;
               return (
@@ -624,29 +624,31 @@ export default function OrgAttendancePage({
             ) : (
               <p className="muted la-empty">No attendance records in this range.</p>
             )}
-            <footer className="la-table-foot">
-              <span>
-                Page {pagination.page} of {pagination.totalPages}
-              </span>
-              <div className="la-pager">
-                <button
-                  type="button"
-                  aria-label="Previous page"
-                  disabled={pagination.page <= 1}
-                  onClick={() => void loadTeam(pagination.page - 1)}
-                >
-                  <ChevronLeft size={16} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next page"
-                  disabled={pagination.page >= pagination.totalPages}
-                  onClick={() => void loadTeam(pagination.page + 1)}
-                >
-                  <ChevronRight size={16} aria-hidden />
-                </button>
-              </div>
-            </footer>
+            {pagination.totalPages > 1 ? (
+              <footer className="la-table-foot">
+                <span>
+                  Page {pagination.page} of {pagination.totalPages}
+                </span>
+                <div className="la-pager">
+                  <button
+                    type="button"
+                    aria-label="Previous page"
+                    disabled={pagination.page <= 1}
+                    onClick={() => void loadTeam(pagination.page - 1)}
+                  >
+                    <ChevronLeft size={16} aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next page"
+                    disabled={pagination.page >= pagination.totalPages}
+                    onClick={() => void loadTeam(pagination.page + 1)}
+                  >
+                    <ChevronRight size={16} aria-hidden />
+                  </button>
+                </div>
+              </footer>
+            ) : null}
           </section>
         </>
       ) : null}

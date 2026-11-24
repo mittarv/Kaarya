@@ -1,24 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
+  CalendarDays,
   CheckCircle2,
+  ClipboardList,
   Clock,
   Download,
-  ExternalLink,
-  Eye,
   FileCheck2,
   FileText,
   FileUp,
-  Filter,
-  ListChecks,
+  LogOut,
   Paperclip,
   Plus,
+  Receipt,
   RotateCcw,
+  RotateCw,
   Search,
   Send,
-  Settings,
+  Stethoscope,
   Trash2,
+  User,
   X,
   XCircle,
 } from "lucide-react";
@@ -28,12 +30,14 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import { markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import type {
   EmployeeRequestDetail,
   EmployeeRequestTypeCatalogItem,
   UnifiedMyRequestItem,
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
+import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
 
 const authHeaders = () => {
@@ -62,9 +66,11 @@ const CATEGORY_NAMES: Record<string, string> = {
 
 const FY_OPTIONS = ["2025-26", "2024-25", "2023-24", "2022-23"];
 
-export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: string[] }) {
-  const { orgSlug = "" } = useParams();
-  const navigate = useNavigate();
+export default function OrgMyRequestsPage({
+  permissions: _permissions = [],
+}: {
+  permissions?: string[];
+}) {
   const { showSuccess, showError } = useAppSnackbar();
   const downloadAttachment = (url: string, fileName: string) => {
     void downloadFromApi(url, fileName).catch((err: unknown) =>
@@ -73,28 +79,6 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
   };
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const resolveItemLink = useCallback(
-    (link?: string | null) => {
-      if (!link) return "";
-      if (link.startsWith("http://") || link.startsWith("https://")) return link;
-      const clean = link.replace(/^\//, "");
-      return orgSlug ? `/${orgSlug}/${clean}` : `/${clean}`;
-    },
-    [orgSlug],
-  );
-
-  const canReviewApprovals =
-    permissions.includes("requests.hr.review") ||
-    permissions.includes("requests.finance.review") ||
-    permissions.includes("people.edit") ||
-    permissions.includes("documents.verify") ||
-    permissions.includes("leave.approve");
-
-  const canManageTypes =
-    permissions.includes("requests.types.manage") ||
-    permissions.includes("people.edit") ||
-    permissions.includes("structure.manage");
-
   // Filters & pagination
   const [statusTab, setStatusTab] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -102,13 +86,17 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
-  const limit = 15;
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const limit = useResponsivePageSize({ containerRef: tableContainerRef, defaultPageSize: 10 });
 
   // Data
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<UnifiedMyRequestItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  useEffect(() => {
+    if (page > totalPages) setPage(Math.max(1, totalPages));
+  }, [page, totalPages]);
   const [counts, setCounts] = useState({
     all: 0,
     open: 0,
@@ -120,10 +108,11 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
   // Catalog
   const [catalog, setCatalog] = useState<EmployeeRequestTypeCatalogItem[]>([]);
 
-  // Selected request detail drawer
+  // Selected request detail drawer (for service requests) & summary modal (for other request types)
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(() =>
     searchParams.get("id"),
   );
+  const [selectedSummaryItem, setSelectedSummaryItem] = useState<UnifiedMyRequestItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [requestDetail, setRequestDetail] = useState<EmployeeRequestDetail | null>(null);
 
@@ -163,6 +152,9 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
 
   // Withdraw state
   const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawTarget, setWithdrawTarget] = useState<{ id: string; sourceType?: string } | null>(
+    null,
+  );
 
   // Load catalog on mount
   useEffect(() => {
@@ -286,12 +278,8 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
       void markMyRequestSeen(item.sourceType, item.sourceId).catch(() => undefined);
     }
     if (item.sourceType !== "service_request") {
-      // If external link exists, navigate to native page or show modal
-      const target = resolveItemLink(item.link);
-      if (target) {
-        navigate(target);
-        return;
-      }
+      setSelectedSummaryItem(item);
+      return;
     }
     setSelectedRequestId(item.id);
     const next = new URLSearchParams(searchParams);
@@ -307,9 +295,15 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
     setSearchParams(next, { replace: true });
   };
 
-  // Withdraw service request or other pending request types
-  const handleWithdraw = async (id: string, sourceType?: string) => {
-    if (!window.confirm("Are you sure you want to withdraw this request?")) return;
+  // Open withdraw confirmation modal
+  const handleWithdraw = (id: string, sourceType?: string) => {
+    setWithdrawTarget({ id, sourceType });
+  };
+
+  // Execute withdraw after confirmation
+  const confirmWithdraw = async () => {
+    if (!withdrawTarget) return;
+    const { id, sourceType } = withdrawTarget;
     setWithdrawing(true);
     try {
       if (sourceType === "leave") {
@@ -325,6 +319,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
         await api(`/api/org/my-requests/${id}/withdraw`, { method: "POST" });
       }
       showSuccess("Request has been withdrawn.");
+      setWithdrawTarget(null);
       void fetchRequests();
       if (requestDetail?.id === id) {
         setRequestDetail((prev) => (prev ? { ...prev, status: "withdrawn" } : null));
@@ -512,13 +507,40 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
     }
   };
 
+  // Helper for normalized status label
+  const getSimpleStatusLabel = (commonStatus: string) => {
+    switch (commonStatus) {
+      case "approved":
+        return "Approved";
+      case "rejected":
+        return "Rejected";
+      case "withdrawn":
+        return "Withdrawn";
+      default:
+        return "Pending";
+    }
+  };
+
+  // Professional icon for request type in detail popup
+  const getRequestIcon = (item: UnifiedMyRequestItem) => {
+    const label = item.requestTypeLabel.toLowerCase();
+    if (label.includes("sick") || label.includes("medical")) return <Stethoscope size={19} />;
+    if (item.category === "leave" || item.category === "comp_off")
+      return <CalendarDays size={19} />;
+    if (item.category === "reimbursement" || item.category === "finance")
+      return <Receipt size={19} />;
+    if (item.category === "document_review" || item.category === "forms")
+      return <FileText size={19} />;
+    if (item.category === "profile_change") return <User size={19} />;
+    if (item.category === "resignation") return <LogOut size={19} />;
+    return <ClipboardList size={19} />;
+  };
+
   // Helper for status badge class
   const getStatusClass = (status: string) => {
     switch (status) {
       case "approved":
         return "is-approved";
-      case "under_review":
-        return "is-under-review";
       case "rejected":
         return "is-rejected";
       case "withdrawn":
@@ -554,18 +576,6 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
           </p>
         </div>
         <div className="mr-head-actions">
-          {canReviewApprovals ? (
-            <Link to={`/${orgSlug}/approvals?pane=service-requests`} className="mr-nav-link-btn">
-              <ListChecks size={15} aria-hidden />
-              <span>Review Requests</span>
-            </Link>
-          ) : null}
-          {canManageTypes ? (
-            <Link to={`/${orgSlug}/approvals?pane=request-types`} className="mr-nav-link-btn">
-              <Settings size={15} aria-hidden />
-              <span>Manage Request Types</span>
-            </Link>
-          ) : null}
           <button
             type="button"
             className="btn-primary mr-new-btn"
@@ -602,7 +612,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
             setPage(1);
           }}
         >
-          <span className="mr-stat-label">Open (Pending & Review)</span>
+          <span className="mr-stat-label">Pending</span>
           <strong className="mr-stat-value">{counts.open}</strong>
         </button>
         <button
@@ -647,7 +657,7 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
           <Search size={15} className="mr-search-icon" aria-hidden />
           <input
             type="search"
-            placeholder="Search by reference, type, or details..."
+            placeholder="Search by category..."
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -658,62 +668,78 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
         </div>
 
         {/* Category Dropdown */}
-        <div className="mr-select-wrap">
-          <Filter size={14} className="mr-filter-icon" aria-hidden />
-          <select
+        <div className="mr-filter-group">
+          <label className="mr-filter-label" htmlFor="mr-category-filter">
+            Categories
+          </label>
+          <Select
+            id="mr-category-filter"
+            compact
+            matchTrigger
+            className="mr-category-select"
+            aria-label="Filter by category"
             value={categoryFilter}
-            onChange={(e) => {
-              setCategoryFilter(e.target.value);
+            onChange={(val) => {
+              setCategoryFilter(val);
               setPage(1);
             }}
-            className="mr-select"
-            aria-label="Filter by category"
-          >
-            <option value="all">All Categories</option>
-            <option value="hr_admin">HR Administration</option>
-            <option value="finance">Finance</option>
-            <option value="forms">Forms (Form 16, etc.)</option>
-            <option value="document_review">Document Review</option>
-            <option value="leave">Leave</option>
-            <option value="comp_off">Comp Off</option>
-            <option value="regularization">Attendance Regularization</option>
-            <option value="reimbursement">Reimbursement</option>
-            <option value="profile_change">Profile Change</option>
-            <option value="resignation">Resignation</option>
-            <option value="other">Other</option>
-          </select>
+            options={[
+              { value: "all", label: "All Categories" },
+              { value: "hr_admin", label: "HR Administration" },
+              { value: "finance", label: "Finance" },
+              { value: "forms", label: "Forms (Form 16, etc.)" },
+              { value: "document_review", label: "Document Review" },
+              { value: "leave", label: "Leave" },
+              { value: "comp_off", label: "Comp Off" },
+              { value: "regularization", label: "Attendance Regularization" },
+              { value: "reimbursement", label: "Reimbursement" },
+              { value: "profile_change", label: "Profile Change" },
+              { value: "resignation", label: "Resignation" },
+              { value: "other", label: "Other" },
+            ]}
+          />
         </div>
 
         {/* Date Filters: Separate From Date and To Date */}
-        <div className="mr-date-field-wrap">
-          <label className="mr-date-label">From</label>
-          <input
-            type="date"
-            value={dateFrom}
-            max={dateTo || undefined}
-            onChange={(e) => {
-              setDateFrom(e.target.value);
-              setPage(1);
-            }}
-            className="mr-date-input-single"
-            aria-label="From Date"
-            title="From Date"
-          />
+        <div className="mr-filter-group">
+          <label className="mr-filter-label" htmlFor="mr-date-from">
+            From Date
+          </label>
+          <div className="mr-date-field-wrap">
+            <input
+              id="mr-date-from"
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+              className="mr-date-input-single"
+              aria-label="From Date"
+              title="From Date"
+            />
+          </div>
         </div>
-        <div className="mr-date-field-wrap">
-          <label className="mr-date-label">To</label>
-          <input
-            type="date"
-            value={dateTo}
-            min={dateFrom || undefined}
-            onChange={(e) => {
-              setDateTo(e.target.value);
-              setPage(1);
-            }}
-            className="mr-date-input-single"
-            aria-label="To Date"
-            title="To Date"
-          />
+        <div className="mr-filter-group">
+          <label className="mr-filter-label" htmlFor="mr-date-to">
+            To Date
+          </label>
+          <div className="mr-date-field-wrap">
+            <input
+              id="mr-date-to"
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              className="mr-date-input-single"
+              aria-label="To Date"
+              title="To Date"
+            />
+          </div>
         </div>
 
         {categoryFilter !== "all" || searchQuery || dateFrom || dateTo || statusTab !== "all" ? (
@@ -735,150 +761,127 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
       </div>
 
       {/* Main Request Table / Cards */}
-      {loading ? (
-        <LoadingMark label="Loading your requests..." />
-      ) : items.length ? (
-        <div className="mr-table-container">
-          <div className="data-table-wrap">
-            <table className="data-table mr-table">
-              <thead>
-                <tr>
-                  <th>Reference</th>
-                  <th>Request Type</th>
-                  <th>Category</th>
-                  <th>Submitted on</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((row) => (
-                  <tr key={row.id} className="mr-row">
-                    <td className="mr-cell-ref">
-                      <button
-                        type="button"
-                        className="mr-ref-link"
-                        onClick={() => handleOpenDetail(row)}
-                      >
-                        {row.reference}
-                      </button>
-                    </td>
-                    <td className="mr-cell-type">
-                      <div className="mr-type-main">
-                        <strong>{row.requestTypeLabel}</strong>
-                        {row.details ? (
-                          <span className="mr-type-details-snippet">
-                            {row.details.length > 60
-                              ? `${row.details.slice(0, 58).trim()}...`
-                              : row.details}
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="mr-cell-category">
-                      <span className="mr-cat-tag">{row.categoryLabel}</span>
-                    </td>
-                    <td className="mr-cell-date">{formatDmy(row.submittedAt)}</td>
-                    <td className="mr-cell-status">
-                      <span className={`mr-status-pill ${getStatusClass(row.commonStatus)}`}>
-                        {getStatusIcon(row.commonStatus)}
-                        <span>{row.displayStatus}</span>
-                      </span>
-                      {row.decisionReason && row.commonStatus === "rejected" ? (
-                        <span className="mr-reason-snippet" title={row.decisionReason}>
-                          {row.decisionReason.length > 40
-                            ? `${row.decisionReason.slice(0, 38)}...`
-                            : row.decisionReason}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="mr-cell-actions">
-                      <div className="mr-row-actions">
+      <div ref={tableContainerRef}>
+        {loading ? (
+          <LoadingMark label="Loading your requests..." />
+        ) : items.length ? (
+          <div className="mr-table-container">
+            <div className="data-table-wrap">
+              <table className="data-table mr-table">
+                <thead>
+                  <tr>
+                    <th>Request</th>
+                    <th>Category</th>
+                    <th>Submitted</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((row) => (
+                    <tr key={row.id} className="mr-row">
+                      <td className="mr-cell-type">
                         <button
                           type="button"
-                          className="mr-action-icon-btn"
-                          title="View details"
+                          className="mr-request-title-btn"
                           onClick={() => handleOpenDetail(row)}
                         >
-                          <Eye size={18} aria-hidden />
+                          {row.requestTypeLabel}
                         </button>
-                        {row.canWithdraw ? (
+                      </td>
+                      <td className="mr-cell-category">
+                        <span className="mr-cat-tag">{row.categoryLabel}</span>
+                      </td>
+                      <td className="mr-cell-date">{formatDmy(row.submittedAt)}</td>
+                      <td className="mr-cell-status">
+                        <span className={`mr-status-pill ${getStatusClass(row.commonStatus)}`}>
+                          <span className="mr-status-dot" aria-hidden />
+                          <span>{getSimpleStatusLabel(row.commonStatus)}</span>
+                        </span>
+                      </td>
+                      <td className="mr-cell-actions">
+                        <div className="mr-row-actions">
                           <button
                             type="button"
-                            className="mr-action-icon-btn is-danger"
-                            title="Withdraw request"
-                            onClick={() => handleWithdraw(row.sourceId, row.sourceType)}
+                            className="mr-action-link"
+                            onClick={() => handleOpenDetail(row)}
                           >
-                            <RotateCcw size={17} aria-hidden />
+                            View
                           </button>
-                        ) : null}
-                        {row.canReupload ? (
-                          <button
-                            type="button"
-                            className="mr-action-btn-small is-reupload"
-                            onClick={() => {
-                              setDocumentToReupload({
-                                id: row.sourceId,
-                                title: row.requestTypeLabel,
-                                reason: row.decisionReason,
-                              });
-                              setIsReuploadModalOpen(true);
-                            }}
-                          >
-                            <FileUp size={16} aria-hidden />
-                            <span>Re-upload</span>
-                          </button>
-                        ) : null}
-                        {row.link ? (
-                          <Link
-                            to={resolveItemLink(row.link)}
-                            className="mr-action-icon-btn"
-                            title="Open native record"
-                          >
-                            <ExternalLink size={17} aria-hidden />
-                          </Link>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                          {row.canWithdraw ? (
+                            <>
+                              <span className="mr-action-sep" aria-hidden />
+                              <button
+                                type="button"
+                                className="mr-action-link is-danger"
+                                onClick={() => handleWithdraw(row.sourceId, row.sourceType)}
+                              >
+                                Withdraw
+                              </button>
+                            </>
+                          ) : null}
+                          {row.canReupload ? (
+                            <>
+                              <span className="mr-action-sep" aria-hidden />
+                              <button
+                                type="button"
+                                className="mr-action-link"
+                                onClick={() => {
+                                  setDocumentToReupload({
+                                    id: row.sourceId,
+                                    title: row.requestTypeLabel,
+                                    reason: row.decisionReason,
+                                  });
+                                  setIsReuploadModalOpen(true);
+                                }}
+                              >
+                                Re-upload
+                              </button>
+                            </>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-          {/* Pagination Controls */}
-          <TablePagination
-            page={page}
-            pageSize={limit}
-            totalItems={totalCount}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            itemLabel="requests"
-          />
-        </div>
-      ) : (
-        <div className="mr-empty-card">
-          <FileText size={44} className="mr-empty-icon" aria-hidden />
-          <h3>No requests found</h3>
-          <p className="muted">
-            {statusTab !== "all" || categoryFilter !== "all" || searchQuery
-              ? "No requests match your current filters. Try clearing filters or search terms."
-              : 'You haven\'t raised any requests yet. Click "New Request" to get started.'}
-          </p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => {
-              setDuplicateOpenError(null);
-              setForm16PublishedId(null);
-              setIsNewModalOpen(true);
-            }}
-          >
-            <Plus size={16} aria-hidden />
-            <span>New Request</span>
-          </button>
-        </div>
-      )}
+            {/* Pagination Controls */}
+            <TablePagination
+              page={page}
+              pageSize={limit}
+              totalItems={totalCount}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              className="mr-table-foot"
+              itemLabel="requests"
+            />
+          </div>
+        ) : (
+          <div className="mr-empty-card">
+            <FileText size={44} className="mr-empty-icon" aria-hidden />
+            <h3>No requests found</h3>
+            <p className="muted">
+              {statusTab !== "all" || categoryFilter !== "all" || searchQuery
+                ? "No requests match your current filters. Try clearing filters or search terms."
+                : 'You haven\'t raised any requests yet. Click "New Request" to get started.'}
+            </p>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                setDuplicateOpenError(null);
+                setForm16PublishedId(null);
+                setIsNewModalOpen(true);
+              }}
+            >
+              <Plus size={16} aria-hidden />
+              <span>New Request</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Request Detail Slide-Over Drawer */}
       {selectedRequestId && (
@@ -1037,27 +1040,39 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                     ) : null}
                   </section>
 
-                  {/* Timeline Events */}
+                  {/* Timeline Events (ascending chronological order) */}
                   <section className="mr-section">
-                    <h3 className="mr-section-title">Activity Timeline</h3>
+                    <h3 className="mr-section-title">Request Timeline</h3>
                     <div className="mr-timeline">
-                      {requestDetail.events.map((evt) => (
-                        <div key={evt.id} className="mr-timeline-step">
-                          <div className="mr-timeline-marker" />
-                          <div className="mr-timeline-content">
-                            <div className="mr-timeline-head">
-                              <strong>
-                                {evt.action.charAt(0).toUpperCase() +
-                                  evt.action.slice(1).replace("_", " ")}
-                              </strong>
-                              <time>{formatDmy(evt.createdAt)}</time>
+                      {[...requestDetail.events]
+                        .sort(
+                          (a, b) =>
+                            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+                        )
+                        .map((evt) => {
+                          const actionLabel =
+                            evt.action.charAt(0).toUpperCase() +
+                            evt.action.slice(1).replaceAll("_", " ");
+                          const isRejectedEvent = evt.action.toLowerCase().includes("reject");
+                          return (
+                            <div key={evt.id} className="mr-timeline-step">
+                              <div
+                                className={`mr-timeline-marker${isRejectedEvent ? " is-rejected" : ""}`}
+                              />
+                              <div className="mr-timeline-content">
+                                <div className="mr-timeline-head">
+                                  <strong className={isRejectedEvent ? "mr-text-rejected" : ""}>
+                                    {actionLabel}
+                                  </strong>
+                                  <time>{formatDmy(evt.createdAt)}</time>
+                                </div>
+                                <span className="mr-timeline-actor">
+                                  by {evt.actor.firstName} {evt.actor.lastName}
+                                </span>
+                              </div>
                             </div>
-                            <span className="mr-timeline-actor">
-                              by {evt.actor.firstName} {evt.actor.lastName}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                          );
+                        })}
                     </div>
                   </section>
 
@@ -1178,6 +1193,151 @@ export default function OrgMyRequestsPage({ permissions = [] }: { permissions?: 
                 </button>
               </div>
             ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Request Detail Popup Modal (for Leave, Comp Off, Reimbursement, Documents, etc.) */}
+      {selectedSummaryItem && (
+        <div className="mr-modal-backdrop" onClick={() => setSelectedSummaryItem(null)}>
+          <div
+            className="mr-modal mr-summary-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mr-summary-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-summary-head">
+              <div className="mr-summary-modal-title-wrap">
+                <span className="mr-summary-emoji" aria-hidden>
+                  {getRequestIcon(selectedSummaryItem)}
+                </span>
+                <div>
+                  <h2 id="mr-summary-modal-title" className="mr-summary-title">
+                    {selectedSummaryItem.requestTypeLabel}
+                  </h2>
+                  <span className="mr-summary-sub">
+                    {selectedSummaryItem.reference} · {selectedSummaryItem.categoryLabel}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="mr-summary-close-btn"
+                aria-label="Close"
+                onClick={() => setSelectedSummaryItem(null)}
+              >
+                <X size={18} aria-hidden />
+              </button>
+            </div>
+
+            <div className="mr-summary-body">
+              <div className="mr-summary-meta-grid">
+                <div>
+                  <span className="mr-summary-meta-label">Status</span>
+                  <span
+                    className={`mr-status-pill ${getStatusClass(selectedSummaryItem.commonStatus)}`}
+                  >
+                    <span className="mr-status-dot" aria-hidden />
+                    <span>{getSimpleStatusLabel(selectedSummaryItem.commonStatus)}</span>
+                  </span>
+                </div>
+                <div>
+                  <span className="mr-summary-meta-label">Submitted on</span>
+                  <strong className="mr-summary-meta-value">
+                    {formatDmy(selectedSummaryItem.submittedAt)}
+                  </strong>
+                </div>
+              </div>
+
+              {selectedSummaryItem.details ? (
+                <div className="mr-summary-box">
+                  <span className="mr-summary-meta-label">Reason / Details</span>
+                  <p>{selectedSummaryItem.details}</p>
+                </div>
+              ) : null}
+
+              {selectedSummaryItem.commonStatus === "rejected" &&
+              selectedSummaryItem.decisionReason ? (
+                <div className="mr-summary-box is-rejected">
+                  <span className="mr-summary-meta-label mr-text-rejected">
+                    Reason for Rejection
+                  </span>
+                  <p>{selectedSummaryItem.decisionReason}</p>
+                </div>
+              ) : null}
+            </div>
+
+            {selectedSummaryItem.canWithdraw ? (
+              <div className="mr-summary-foot">
+                <button
+                  type="button"
+                  className="btn-secondary is-danger"
+                  onClick={() => {
+                    const target = selectedSummaryItem;
+                    setSelectedSummaryItem(null);
+                    handleWithdraw(target.sourceId, target.sourceType);
+                  }}
+                >
+                  Withdraw
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Withdraw Confirmation Modal */}
+      {withdrawTarget && (
+        <div
+          className="mr-modal-backdrop"
+          onClick={() => {
+            if (!withdrawing) setWithdrawTarget(null);
+          }}
+        >
+          <div
+            className="mr-modal mr-withdraw-confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mr-withdraw-confirm-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="mr-withdraw-confirm-close"
+              aria-label="Close"
+              disabled={withdrawing}
+              onClick={() => setWithdrawTarget(null)}
+            >
+              <X size={20} aria-hidden />
+            </button>
+            <div className="mr-withdraw-confirm-icon" aria-hidden>
+              <RotateCw size={28} />
+            </div>
+            <h2 id="mr-withdraw-confirm-title" className="mr-withdraw-confirm-title">
+              Withdraw Request?
+            </h2>
+            <p className="mr-withdraw-confirm-text">
+              Once withdrawn, it will no longer be processed.
+            </p>
+            <div className="mr-withdraw-confirm-actions">
+              <button
+                type="button"
+                className="mr-withdraw-cancel-btn"
+                disabled={withdrawing}
+                onClick={() => setWithdrawTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="mr-withdraw-submit-btn"
+                disabled={withdrawing}
+                onClick={() => void confirmWithdraw()}
+              >
+                {withdrawing ? "Withdrawing…" : "Withdraw"}
+              </button>
+            </div>
           </div>
         </div>
       )}
