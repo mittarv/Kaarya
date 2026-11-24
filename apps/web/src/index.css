@@ -66034,6 +66034,12 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   word-break: normal;
 }
 
+.biometric-ops-console {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
 .biometric-ops-console .bio-stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -66192,12 +66198,123 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   border: 1px dashed var(--line, #cbd5e1);
   border-radius: 10px;
   background: var(--cream, #f8fafc);
+  padding: 1.75rem 1rem;
+}
+
+.biometric-ops-console .data-table-wrap:has(.bio-punch-table),
+.biometric-ops-console .data-table-wrap:has(.bio-map-table) {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.biometric-ops-console .bio-punch-table,
+.biometric-ops-console .bio-map-table {
+  width: max-content;
 }
 
 .biometric-ops-console .bio-punch-filters {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.biometric-ops-console .bio-tab-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+  border-bottom: 1px solid var(--border, #e2e8f0);
+  padding-bottom: 0.6rem;
+}
+
+.biometric-ops-console .bio-tab-row .la-segment {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.biometric-ops-console .bio-stamp {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  line-height: 1.3;
+}
+
+.biometric-ops-console .bio-stamp strong {
+  font-weight: 700;
+}
+
+.biometric-ops-console .bio-stamp span {
+  color: var(--muted, #64748b);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.biometric-ops-console .bio-row-actions {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.biometric-ops-console .bio-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+}
+
+.biometric-ops-console .bio-icon-btn:hover {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+}
+
+.biometric-ops-console .bio-map-table th,
+.biometric-ops-console .bio-map-table td,
+.biometric-ops-console .bio-punch-table th,
+.biometric-ops-console .bio-punch-table td {
+  white-space: nowrap;
+}
+
+.biometric-ops-console .data-table {
+  min-width: 0;
+}
+
+.biometric-ops-console .bio-panel,
+.biometric-ops-console .data-table-wrap,
+.biometric-ops-console .bio-punch-filters,
+.biometric-ops-console .bio-sync-bar {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.biometric-ops-console .bio-map-table th:last-child,
+.biometric-ops-console .bio-map-table td:last-child,
+.biometric-ops-console .bio-device-table th:last-child,
+.biometric-ops-console .bio-device-table td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--surface);
+}
+
+.biometric-ops-console .bio-map-table thead th:last-child,
+.biometric-ops-console .bio-device-table thead th:last-child {
+  z-index: 6;
+  background: color-mix(in srgb, var(--text) 2.5%, var(--surface));
 }
 
 .biometric-ops-console .bio-presets {
