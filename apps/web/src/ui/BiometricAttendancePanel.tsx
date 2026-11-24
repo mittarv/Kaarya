@@ -173,13 +173,6 @@ function NoMachinePrompt({ canAdd, onAdd }: { canAdd: boolean; onAdd: () => void
   );
 }
 
-function addCalendarDays(iso: string, days: number) {
-  const [year, month, day] = iso.split("-").map(Number);
-  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
 function formatRelativeTime(dateStr: string | null | undefined): string {
   if (!dateStr) return "—";
   const date = new Date(dateStr);
