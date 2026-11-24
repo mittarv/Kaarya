@@ -273,19 +273,44 @@ function pairPunches(punches: PunchLog[]): PunchSession[] {
       const checkOut = toggle
         ? index % 2 === 1
         : punch.inOutMode === 1 || punch.directionLabel === "Check Out";
-      if (!checkOut) {
-        if (openCheckIn) sessions.push(sessionFrom(openCheckIn, null));
-        openCheckIn = punch;
+      if (checkOut && openCheckIn) {
+        sessions.push(sessionFrom(openCheckIn, punch));
+        openCheckIn = null;
         return;
       }
-      sessions.push(sessionFrom(openCheckIn, punch));
-      openCheckIn = null;
+      // A checkout with no earlier punch is the start of the visible day.
+      if (openCheckIn) sessions.push(sessionFrom(openCheckIn, null));
+      openCheckIn = punch;
     });
     if (openCheckIn) sessions.push(sessionFrom(openCheckIn, null));
   }
 
   sessions.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
   return sessions;
+}
+
+const SUCCESSFUL_PUNCH_STATUS = "processed,locked";
+const PUNCH_FETCH_PAGE = 200;
+
+async function fetchAllPunches(base: URLSearchParams): Promise<PunchLog[]> {
+  const punches: PunchLog[] = [];
+  let offset = 0;
+  let total = Number.POSITIVE_INFINITY;
+  while (offset < total) {
+    const params = new URLSearchParams(base);
+    params.set("status", SUCCESSFUL_PUNCH_STATUS);
+    params.set("limit", String(PUNCH_FETCH_PAGE));
+    params.set("offset", String(offset));
+    const res = await api<{
+      success: true;
+      data: { punches: PunchLog[]; total: number };
+    }>(`/api/org/attendance/biometric/punches?${params.toString()}`);
+    punches.push(...res.data.punches);
+    total = res.data.total;
+    if (res.data.punches.length === 0) break;
+    offset += res.data.punches.length;
+  }
+  return punches;
 }
 
 export default function BiometricAttendancePanel({ permissions }: { permissions: string[] }) {
@@ -307,7 +332,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [unmatched, setUnmatched] = useState<Unmatched[]>([]);
   const [punches, setPunches] = useState<PunchLog[]>([]);
-  const [punchesTotal, setPunchesTotal] = useState(0);
   const [settings, setSettings] = useState<BiometricSettingsData>({
     pairingMode: "toggle",
     duplicateWindowMinutes: 2,
@@ -325,6 +349,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [unmatchedQuery, setUnmatchedQuery] = useState("");
   const [mappingHistory, setMappingHistory] = useState<PunchLog[]>([]);
   const mappingHistoryReqRef = useRef(0);
+  const punchReqRef = useRef(0);
   const orgTimeZone = activeMembership(readUser())?.organization.timezone;
 
   const todayStr = useMemo(() => todayInTimeZone(orgTimeZone), [orgTimeZone]);
@@ -440,19 +465,10 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     try {
       const toDay = todayInTimeZone(orgTimeZone);
       const fromDay = shiftDateKey(toDay, -(MAPPING_HISTORY_DAY_SPAN - 1));
-      const params = new URLSearchParams({
-        from: fromDay,
-        to: toDay,
-        status: "processed",
-        limit: "200",
-        offset: "0",
-      });
-      const res = await api<{
-        success: true;
-        data: { punches: PunchLog[]; total: number };
-      }>(`/api/org/attendance/biometric/punches?${params.toString()}`);
+      const params = new URLSearchParams({ from: fromDay, to: toDay });
+      const rows = await fetchAllPunches(params);
       if (reqId !== mappingHistoryReqRef.current) return;
-      setMappingHistory(res.data.punches);
+      setMappingHistory(rows);
     } catch {
       if (reqId !== mappingHistoryReqRef.current) return;
     }
@@ -470,27 +486,20 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   }, []);
 
   const loadPunches = useCallback(async () => {
+    const reqId = ++punchReqRef.current;
     try {
       const params = new URLSearchParams();
-      params.set("status", "processed");
       if (punchFilters.deviceId) params.set("deviceId", punchFilters.deviceId);
       if (punchFilters.from) params.set("from", punchFilters.from);
       if (punchFilters.to) params.set("to", punchFilters.to);
       if (punchFilters.q.trim()) params.set("q", punchFilters.q.trim());
-      params.set("limit", String(punchFilters.limit));
-      params.set("offset", String((punchFilters.page - 1) * punchFilters.limit));
-
-      const res = await api<{
-        success: true;
-        data: { punches: PunchLog[]; total: number; limit: number; offset: number };
-      }>(`/api/org/attendance/biometric/punches?${params.toString()}`);
-
-      setPunches(res.data.punches);
-      setPunchesTotal(res.data.total);
+      const rows = await fetchAllPunches(params);
+      if (reqId !== punchReqRef.current) return;
+      setPunches(rows);
     } catch {
-      // keep previous
+      if (reqId !== punchReqRef.current) return;
     }
-  }, [punchFilters]);
+  }, [punchFilters.deviceId, punchFilters.from, punchFilters.to, punchFilters.q]);
 
   const loadSettingsAndInfo = useCallback(async () => {
     try {
@@ -879,7 +888,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     setExportingCsv(true);
     try {
       const params = new URLSearchParams();
-      params.set("status", "processed");
+      params.set("status", SUCCESSFUL_PUNCH_STATUS);
       if (punchFilters.deviceId) params.set("deviceId", punchFilters.deviceId);
       if (punchFilters.from) params.set("from", punchFilters.from);
       if (punchFilters.to) params.set("to", punchFilters.to);
@@ -977,14 +986,29 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   }, [unmatchedQuery, unmatched]);
 
   const punchSessions = useMemo(
-    () => pairPunches(punches.filter((punch) => punch.status === "processed")),
+    () =>
+      pairPunches(
+        punches.filter((punch) => punch.status === "processed" || punch.status === "locked"),
+      ),
     [punches],
   );
+  const visiblePunchSessions = useMemo(() => {
+    const start = (punchFilters.page - 1) * punchFilters.limit;
+    return punchSessions.slice(start, start + punchFilters.limit);
+  }, [punchFilters.limit, punchFilters.page, punchSessions]);
   const latestSessionByMember = useMemo(() => {
-    const map = new Map<string, PunchSession>();
+    const grouped = new Map<string, PunchSession[]>();
     for (const session of pairPunches(mappingHistory)) {
       const key = session.membershipId || session.deviceUserId;
-      if (!map.has(key)) map.set(key, session);
+      const list = grouped.get(key) ?? [];
+      list.push(session);
+      grouped.set(key, list);
+    }
+    const map = new Map<string, PunchSession>();
+    for (const [key, sessions] of grouped) {
+      const completed = sessions.find((session) => session.checkIn && session.checkOut);
+      const chosen = completed ?? sessions[0];
+      if (chosen) map.set(key, chosen);
     }
     return map;
   }, [mappingHistory]);
@@ -1362,7 +1386,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
           </div>
           <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
             Each row links a machine user ID to an employee. Check-in and check-out are the latest
-            successful pair from the last 14 days.
+            completed pair from the last 14 days.
           </p>
 
           {filteredMappings.length === 0 ? (
@@ -1677,7 +1701,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               variant="ghost"
               className="la-export-btn bio-export"
               onClick={handleExportCsv}
-              disabled={exportingCsv || punchesTotal === 0}
+              disabled={exportingCsv || punchSessions.length === 0}
               title="Download CSV for the current filters"
             >
               <Download size={15} aria-hidden />
@@ -1711,7 +1735,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   </tr>
                 </thead>
                 <tbody>
-                  {punchSessions.map((session) => (
+                  {visiblePunchSessions.map((session) => (
                     <tr key={session.id}>
                       <td>
                         <strong>{session.employeeName || "—"}</strong>
@@ -1735,8 +1759,8 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               <TablePagination
                 page={punchFilters.page}
                 pageSize={punchFilters.limit}
-                totalItems={punchesTotal}
-                itemLabel="punches"
+                totalItems={punchSessions.length}
+                itemLabel="sessions"
                 onPageChange={(nextPage) =>
                   setPunchFilters((prev) => ({ ...prev, page: nextPage }))
                 }
