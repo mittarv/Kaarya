@@ -20,7 +20,6 @@ import {
   attendanceStatusLabel,
   correctableDayLabel,
   correctableDays,
-  describeAttendance,
   formatWorkDate,
   proposedInstant,
   regularizationDateBounds,
@@ -37,7 +36,6 @@ import type {
 } from "../lib/types";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
-import Button from "../ui/Button";
 import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
 
 const ATTENDANCE_STATUSES = [
@@ -215,7 +213,7 @@ export default function OrgMyAttendancePage({
   initialPane?: "attendance" | "requests";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const canRequestCorrection = Boolean(isEmployed);
+  const _canRequestCorrection = Boolean(isEmployed);
   const canLeave =
     Boolean(isEmployed) ||
     permissions.includes("leave.create") ||
@@ -276,7 +274,7 @@ export default function OrgMyAttendancePage({
     proposedStatus: "",
     reason: "",
   });
-  const [myRegs, setMyRegs] = useState<AttendanceRegularization[]>([]);
+  const [_myRegs, setMyRegs] = useState<AttendanceRegularization[]>([]);
   const [regDays, setRegDays] = useState<CorrectableDay[] | null>(null);
 
   const loadMyRegs = useCallback(async () => {
@@ -292,7 +290,7 @@ export default function OrgMyAttendancePage({
     void loadMyRegs().catch(() => {});
   }, [isEmployed, loadMyRegs]);
 
-  const openRegModal = async () => {
+  const _openRegModal = async () => {
     setRegDays(null);
     setRegModal(true);
     try {
@@ -1238,85 +1236,7 @@ export default function OrgMyAttendancePage({
             ) : null}
           </section>
 
-          <section className="card card-compact att-reg-card">
-            <div className="section-head">
-              <div className="section-head-copy">
-                <h2>
-                  Attendance regularization
-                  {myRegs.some((r) => r.status === "pending") ? (
-                    <span className="la-status-pill is-pending att-reg-count">
-                      {myRegs.filter((r) => r.status === "pending").length} pending
-                    </span>
-                  ) : null}
-                </h2>
-                <p className="muted">
-                  Missed a punch or checked in at the wrong time? Request a correction for any
-                  working day in the last {REGULARIZATION_WINDOW_DAYS} days. Your manager or HR
-                  approves it.
-                </p>
-              </div>
-              {canRequestCorrection ? (
-                <div className="section-head-actions">
-                  <Button type="button" onClick={() => void openRegModal()}>
-                    Request correction
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-            {myRegs.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Recorded</th>
-                      <th>Requested</th>
-                      <th>Reason</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {myRegs.map((row) => (
-                      <tr key={row.id}>
-                        <td className="is-strong">{formatWorkDate(row.record?.workDate)}</td>
-                        <td className="muted">
-                          {describeAttendance({
-                            status: row.record?.status,
-                            checkIn: row.record?.checkIn,
-                            checkOut: row.record?.checkOut,
-                          })}
-                        </td>
-                        <td>
-                          {describeAttendance({
-                            status: row.proposedStatus,
-                            checkIn: row.proposedCheckIn,
-                            checkOut: row.proposedCheckOut,
-                          })}
-                        </td>
-                        <td className="muted">{row.reason}</td>
-                        <td>
-                          <span className={`la-status-pill is-${row.status}`}>
-                            {row.status === "pending"
-                              ? "Pending approval"
-                              : attendanceStatusLabel(row.status)}
-                          </span>
-                          {row.status === "rejected" && row.decisionNote ? (
-                            <span className="att-reg-note">{row.decisionNote}</span>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : canRequestCorrection ? (
-              <p className="muted">You have not requested any corrections yet.</p>
-            ) : (
-              <p className="muted">
-                Contact your manager or HR administrator to request an attendance correction.
-              </p>
-            )}
-          </section>
+          {/* Attendance regularization is hidden for now. */}
 
           {canLeave ? (
             <OrgMyLeavePage

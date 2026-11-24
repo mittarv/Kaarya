@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, RotateCcw, Search, X } from "lucide-react";
+import { CalendarDays, Check, RotateCcw, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -187,115 +187,125 @@ export default function CompOffTeamPanel({
         </div>
       )}
 
-      <div className="la-filterbar">
-        <div className="la-search-wrap">
-          <Search size={18} className="la-search-icon" aria-hidden />
-          <input
-            type="text"
-            value={filters.query}
-            placeholder={
-              mode === "tracker"
-                ? "Search by employee or ID"
-                : "Search by employee, ID, department or remarks..."
-            }
-            aria-label="Search comp-off requests"
-            onChange={(event) => setFilters((c) => ({ ...c, query: event.target.value }))}
-          />
-        </div>
-        {mode === "tracker" ? (
-          <div className="la-select-wrap">
-            <select
-              value={filters.status}
-              aria-label="Filter by approval status"
-              onChange={(event) =>
-                setFilters((c) => ({
-                  ...c,
-                  status: event.target.value as CompOffFilters["status"],
-                }))
+      {rows.length > 0 ||
+      filters.query ||
+      filters.status ||
+      filters.state ||
+      range.from ||
+      range.to ? (
+        <div className="la-filterbar">
+          <div className="la-search-wrap">
+            <Search size={18} className="la-search-icon" aria-hidden />
+            <input
+              type="text"
+              value={filters.query}
+              placeholder={
+                mode === "tracker"
+                  ? "Search by employee or ID"
+                  : "Search by employee, ID, department or remarks..."
               }
-            >
-              <option value="">All approval status</option>
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="cancelled">Withdrawn</option>
-            </select>
+              aria-label="Search comp-off requests"
+              onChange={(event) => setFilters((c) => ({ ...c, query: event.target.value }))}
+            />
           </div>
-        ) : null}
-        {showReview ? (
-          <div className="la-select-wrap">
-            <select
-              value={filters.state}
-              aria-label="Filter by comp-off status"
-              onChange={(event) =>
-                setFilters((c) => ({ ...c, state: event.target.value as CompOffFilters["state"] }))
-              }
-            >
-              <option value="">All comp-off status</option>
-              <option value="active">Active</option>
-              <option value="used">Used</option>
-              <option value="expired">Expired</option>
-            </select>
-          </div>
-        ) : null}
-        <label className="comp-off-range-field">
-          <span>From</span>
-          <input
-            type="date"
-            value={range.from}
-            aria-label="Worked on or after"
-            max={range.to || undefined}
-            onChange={(event) => setRange((c) => ({ ...c, from: event.target.value }))}
-          />
-        </label>
-        <label className="comp-off-range-field">
-          <span>To</span>
-          <input
-            type="date"
-            value={range.to}
-            aria-label="Worked on or before"
-            min={range.from || undefined}
-            onChange={(event) => setRange((c) => ({ ...c, to: event.target.value }))}
-          />
-        </label>
-        {filters.query || filters.status || filters.state || range.from || range.to ? (
-          <button
-            type="button"
-            className="att-range-reset-btn"
-            onClick={() => {
-              setFilters({ query: "", status: "", state: "" });
-              setRange({ from: "", to: "" });
-            }}
-            title="Reset all filters"
-          >
-            <RotateCcw size={13} aria-hidden /> Reset filters
-          </button>
-        ) : null}
-        {showSelection && selectedRows.length ? (
-          <div className="la-comp-off-bulk">
-            <span>{selectedRows.length} selected</span>
+          {mode === "tracker" ? (
+            <div className="la-select-wrap">
+              <select
+                value={filters.status}
+                aria-label="Filter by approval status"
+                onChange={(event) =>
+                  setFilters((c) => ({
+                    ...c,
+                    status: event.target.value as CompOffFilters["status"],
+                  }))
+                }
+              >
+                <option value="">All approval status</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="cancelled">Withdrawn</option>
+              </select>
+            </div>
+          ) : null}
+          {showReview ? (
+            <div className="la-select-wrap">
+              <select
+                value={filters.state}
+                aria-label="Filter by comp-off status"
+                onChange={(event) =>
+                  setFilters((c) => ({
+                    ...c,
+                    state: event.target.value as CompOffFilters["state"],
+                  }))
+                }
+              >
+                <option value="">All comp-off status</option>
+                <option value="active">Active</option>
+                <option value="used">Used</option>
+                <option value="expired">Expired</option>
+              </select>
+            </div>
+          ) : null}
+          <label className="comp-off-range-field">
+            <span>From</span>
+            <input
+              type="date"
+              value={range.from}
+              aria-label="Worked on or after"
+              max={range.to || undefined}
+              onChange={(event) => setRange((c) => ({ ...c, from: event.target.value }))}
+            />
+          </label>
+          <label className="comp-off-range-field">
+            <span>To</span>
+            <input
+              type="date"
+              value={range.to}
+              aria-label="Worked on or before"
+              min={range.from || undefined}
+              onChange={(event) => setRange((c) => ({ ...c, to: event.target.value }))}
+            />
+          </label>
+          {filters.query || filters.status || filters.state || range.from || range.to ? (
             <button
               type="button"
-              className="la-action-btn is-approve"
-              aria-label="Approve selected comp-off requests"
-              onClick={() => setApproving(selectedRows)}
-            >
-              <Check size={18} strokeWidth={2.5} />
-            </button>
-            <button
-              type="button"
-              className="la-action-btn is-reject"
-              aria-label="Reject selected comp-off requests"
+              className="att-range-reset-btn"
               onClick={() => {
-                setRejecting(selectedRows);
-                setRejectNote("");
+                setFilters({ query: "", status: "", state: "" });
+                setRange({ from: "", to: "" });
               }}
+              title="Reset all filters"
             >
-              <X size={18} strokeWidth={2.5} />
+              <RotateCcw size={13} aria-hidden /> Reset filters
             </button>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+          {showSelection && selectedRows.length ? (
+            <div className="la-comp-off-bulk">
+              <span>{selectedRows.length} selected</span>
+              <button
+                type="button"
+                className="la-action-btn is-approve"
+                aria-label="Approve selected comp-off requests"
+                onClick={() => setApproving(selectedRows)}
+              >
+                <Check size={18} strokeWidth={2.5} />
+              </button>
+              <button
+                type="button"
+                className="la-action-btn is-reject"
+                aria-label="Reject selected comp-off requests"
+                onClick={() => {
+                  setRejecting(selectedRows);
+                  setRejectNote("");
+                }}
+              >
+                <X size={18} strokeWidth={2.5} />
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {loading ? (
         <LoadingMark label="Loading comp-off requests" />
@@ -429,6 +439,13 @@ export default function CompOffTeamPanel({
         </div>
       ) : (
         <div className="la-empty-state">
+          <CalendarDays
+            size={28}
+            strokeWidth={1.6}
+            aria-hidden
+            className="muted"
+            style={{ marginBottom: "0.4rem" }}
+          />
           <p className="la-empty-message">
             {rows.length
               ? "No comp-off requests match your filters."

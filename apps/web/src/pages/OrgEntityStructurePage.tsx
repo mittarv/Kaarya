@@ -10,7 +10,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Eye,
   Layers,
   Lightbulb,
   MoreVertical,
@@ -18,6 +17,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Shield,
   Trash2,
@@ -29,6 +29,7 @@ import {
 import LoadingMark from "../ui/LoadingMark";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import { orgPath } from "../lib/paths";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
@@ -213,6 +214,15 @@ export default function OrgEntityStructurePage({
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const pageSize = useResponsivePageSize({
+    containerRef: tableContainerRef,
+    defaultPageSize: PAGE_SIZE,
+  });
+
+  useEffect(() => {
+    if (page > totalPages) setPage(Math.max(1, totalPages));
+  }, [page, totalPages]);
 
   // Data & Request State
   const [rows, setRows] = useState<EntityRow[] | null>(null);
@@ -222,7 +232,6 @@ export default function OrgEntityStructurePage({
 
   // Action Menu State
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
 
   // Modals State
   const [viewingRow, setViewingRow] = useState<EntityRow | null>(null);
@@ -500,7 +509,7 @@ export default function OrgEntityStructurePage({
         params.set("limit", "1000");
       } else {
         params.set("page", String(page));
-        params.set("limit", String(PAGE_SIZE));
+        params.set("limit", String(pageSize));
       }
 
       const qs = params.toString();
@@ -611,13 +620,13 @@ export default function OrgEntityStructurePage({
 
       // Server pagination or fallback client slicing
       const total = res.pagination?.total ?? filtered.length;
-      const pages = res.pagination?.totalPages ?? Math.max(1, Math.ceil(total / PAGE_SIZE));
+      const pages = res.pagination?.totalPages ?? Math.max(1, Math.ceil(total / pageSize));
       setTotalCount(total);
       setTotalPages(pages);
 
       const finalRows = res.pagination
         ? filtered
-        : filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+        : filtered.slice((page - 1) * pageSize, page * pageSize);
 
       setRows(finalRows);
     } catch (err) {
@@ -638,6 +647,7 @@ export default function OrgEntityStructurePage({
     sortBy,
     sortOrder,
     page,
+    pageSize,
     currentTabConfig,
   ]);
 
@@ -2145,7 +2155,7 @@ export default function OrgEntityStructurePage({
               ) : null}
 
               {/* Main Table Card (100% width, no horizontal/vertical scrollbars) */}
-              <div className="entity-table-card">
+              <div ref={tableContainerRef} className="entity-table-card">
                 {error ? (
                   <div className="entity-error-state" role="alert">
                     <Ban size={24} className="entity-error-icon" aria-hidden="true" />
@@ -2509,7 +2519,7 @@ export default function OrgEntityStructurePage({
                               </>
                             )}
 
-                            {/* Actions: View Link Button + Three-dot Menu */}
+                            {/* Actions: Inline View (blue), Edit (black), Deactivate/Reactivate, Delete (red) */}
                             <td
                               className="entity-actions-cell th-col-actions"
                               onClick={(e) => e.stopPropagation()}
@@ -2524,117 +2534,69 @@ export default function OrgEntityStructurePage({
                                   View
                                 </button>
 
-                                {canManageCurrentTab && (
-                                  <div
-                                    className={`entity-menu-wrap${activeMenuId === row.id ? " is-open" : ""}`}
-                                  >
-                                    <button
-                                      type="button"
-                                      className="entity-menu-btn"
-                                      aria-label={`More options for ${row.name}`}
-                                      aria-haspopup="true"
-                                      aria-expanded={activeMenuId === row.id}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setActiveMenuId((prev) =>
-                                          prev === row.id ? null : row.id,
-                                        );
-                                      }}
-                                    >
-                                      <MoreVertical size={16} />
-                                    </button>
-
-                                    {activeMenuId === row.id ? (
-                                      <div
-                                        className="entity-action-popover"
-                                        ref={menuRef}
-                                        role="menu"
+                                {canManageCurrentTab ? (
+                                  <>
+                                    {!(
+                                      activeTab === "departments" &&
+                                      (row.raw.instanceManaged || row.raw.instanceDepartmentId)
+                                    ) && (
+                                      <button
+                                        type="button"
+                                        className="entity-view-btn is-edit"
+                                        onClick={() => openEditModal(row)}
+                                        title={`Edit ${row.name}`}
                                       >
+                                        <Pencil size={14} aria-hidden="true" />
+                                        <span>Edit</span>
+                                      </button>
+                                    )}
+
+                                    {activeTab !== "employeeTypes" && (
+                                      <button
+                                        type="button"
+                                        className={`entity-view-btn ${
+                                          row.status === "active" ? "is-danger" : "is-reactivate"
+                                        }`}
+                                        onClick={() => {
+                                          if (row.status === "active") {
+                                            setDeactivatingRow(row);
+                                          } else {
+                                            void handleToggleStatus(row);
+                                          }
+                                        }}
+                                        disabled={actionBusy}
+                                      >
+                                        {row.status === "active" ? (
+                                          <>
+                                            <Ban size={14} aria-hidden="true" />
+                                            <span>Deactivate</span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <RotateCcw size={14} aria-hidden="true" />
+                                            <span>Reactivate</span>
+                                          </>
+                                        )}
+                                      </button>
+                                    )}
+
+                                    {activeTab !== "costCenters" &&
+                                      activeTab !== "revenueCenters" &&
+                                      (activeTab !== "departments" ||
+                                        (!row.raw.instanceManaged &&
+                                          !row.raw.instanceDepartmentId)) && (
                                         <button
                                           type="button"
-                                          className="entity-action-item is-view"
-                                          role="menuitem"
-                                          onClick={() => {
-                                            setActiveMenuId(null);
-                                            handleViewRow(row);
-                                          }}
+                                          className="entity-view-btn is-danger"
+                                          onClick={() => setDeletingRow(row)}
+                                          title={`Delete ${row.name}`}
                                         >
-                                          <Eye size={14} aria-hidden="true" />
-                                          <span>View</span>
+                                          <Trash2 size={14} aria-hidden="true" />
+                                          <span>Delete</span>
                                         </button>
-
-                                        {!(
-                                          activeTab === "departments" &&
-                                          (row.raw.instanceManaged || row.raw.instanceDepartmentId)
-                                        ) && (
-                                          <button
-                                            type="button"
-                                            className="entity-action-item"
-                                            role="menuitem"
-                                            onClick={() => openEditModal(row)}
-                                          >
-                                            <Pencil size={14} aria-hidden="true" />
-                                            <span>Edit</span>
-                                          </button>
-                                        )}
-
-                                        {/* Deactivate/Reactivate only for entities with status (not employeeTypes) */}
-                                        {activeTab !== "employeeTypes" && (
-                                          <button
-                                            type="button"
-                                            className={`entity-action-item ${
-                                              row.status === "active"
-                                                ? "is-deactivate"
-                                                : "is-reactivate"
-                                            }`}
-                                            role="menuitem"
-                                            onClick={() => {
-                                              setActiveMenuId(null);
-                                              if (row.status === "active") {
-                                                setDeactivatingRow(row);
-                                              } else {
-                                                void handleToggleStatus(row);
-                                              }
-                                            }}
-                                            disabled={actionBusy}
-                                          >
-                                            {row.status === "active" ? (
-                                              <>
-                                                <Trash2 size={14} aria-hidden="true" />
-                                                <span>Deactivate</span>
-                                              </>
-                                            ) : (
-                                              <>
-                                                <Lightbulb size={14} aria-hidden="true" />
-                                                <span>Reactivate</span>
-                                              </>
-                                            )}
-                                          </button>
-                                        )}
-
-                                        {/* Delete option for employeeTypes or custom records (not supported for centers or instance-managed depts) */}
-                                        {activeTab !== "costCenters" &&
-                                          activeTab !== "revenueCenters" &&
-                                          (activeTab !== "departments" ||
-                                            (!row.raw.instanceManaged &&
-                                              !row.raw.instanceDepartmentId)) && (
-                                            <button
-                                              type="button"
-                                              className="entity-action-item is-danger"
-                                              role="menuitem"
-                                              onClick={() => {
-                                                setActiveMenuId(null);
-                                                setDeletingRow(row);
-                                              }}
-                                            >
-                                              <Trash2 size={14} aria-hidden="true" />
-                                              <span>Delete</span>
-                                            </button>
-                                          )}
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                )}
+                                      )}
+                                  </>
+                                ) : null}
                               </div>
                             </td>
                           </tr>
@@ -2656,12 +2618,12 @@ export default function OrgEntityStructurePage({
                   </div>
                 )}
 
-                {/* Bottom Pagination Bar - always shown with < > and page number */}
-                {hasRows && totalCount > 0 ? (
+                {/* Bottom Pagination Bar - shown only when total rows exceed page size */}
+                {hasRows && totalCount > pageSize ? (
                   <div className="entity-table-footer">
                     <span className="entity-table-footer-info">
-                      Showing {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, totalCount)}{" "}
-                      of {totalCount} {currentTabConfig.label.toLowerCase()}
+                      Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)} of{" "}
+                      {totalCount} {currentTabConfig.label.toLowerCase()}
                     </span>
                     <div className="entity-pagination-bar" aria-label="Pagination Navigation">
                       <button

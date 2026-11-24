@@ -439,6 +439,7 @@ export default function OrgPoliciesPage({
   const [pendingShiftStatus, setPendingShiftStatus] = useState<ShiftType | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const [autoApproval, setAutoApproval] = useState(true);
+  const [pendingAutoApproval, setPendingAutoApproval] = useState<boolean | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const [holidaySearch, setHolidaySearch] = useState("");
@@ -910,13 +911,13 @@ export default function OrgPoliciesPage({
                       aria-checked={autoApproval}
                       checked={autoApproval}
                       disabled={savingSettings || loading}
-                      onChange={(e) => void handleToggleAutoApproval(e.target.checked)}
+                      onChange={(e) => setPendingAutoApproval(e.target.checked)}
                     />
                     <span className="reim-slider" />
                   </span>
                   <span className="reim-toggle-text">
                     <span className="reim-toggle-title">
-                      {autoApproval ? "Auto-approval ON" : "Auto-approval OFF"}
+                      {autoApproval ? "Auto-approval (On)" : "Auto-approval (Off)"}
                     </span>
                     <span className="reim-toggle-sub">
                       {autoApproval ? "Instant approval" : "Requires manager review"}
@@ -1083,6 +1084,7 @@ export default function OrgPoliciesPage({
                 </div>
                 <Select
                   compact
+                  matchTrigger
                   className="hol-year"
                   aria-label="Filter by year"
                   value={holidayYear}
@@ -1687,6 +1689,26 @@ export default function OrgPoliciesPage({
         </div>
       </FormModal>
 
+      <ConfirmDialog
+        open={pendingAutoApproval !== null}
+        title={pendingAutoApproval ? "Enable leave auto-approval?" : "Disable leave auto-approval?"}
+        description={
+          pendingAutoApproval
+            ? "New leave requests will be automatically approved upon submission without requiring manager review."
+            : "New leave requests will require manager review and approval before being granted."
+        }
+        confirmLabel={pendingAutoApproval ? "Turn On" : "Turn Off"}
+        danger={Boolean(pendingAutoApproval)}
+        busy={savingSettings}
+        onClose={() => !savingSettings && setPendingAutoApproval(null)}
+        onConfirm={() => {
+          if (pendingAutoApproval !== null) {
+            const next = pendingAutoApproval;
+            setPendingAutoApproval(null);
+            void handleToggleAutoApproval(next);
+          }
+        }}
+      />
       <ConfirmDialog
         open={Boolean(pendingDeleteLeave)}
         title="Remove leave type?"
