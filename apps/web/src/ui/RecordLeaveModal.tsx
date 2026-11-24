@@ -133,11 +133,26 @@ export default function RecordLeaveModal({
       })),
     [employees],
   );
-  const leaveTypeOptions = useMemo(
-    () => leaveTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })),
-    [leaveTypes],
+  const allowedTypeIds = useMemo(
+    () => (balances ? new Set(balances.map((row) => row.leaveTypeId)) : null),
+    [balances],
   );
-  const selectedType = leaveTypes.find((row) => row.id === form.leaveTypeId);
+  const availableLeaveTypes = useMemo(
+    () => (allowedTypeIds ? leaveTypes.filter((row) => allowedTypeIds.has(row.id)) : leaveTypes),
+    [allowedTypeIds, leaveTypes],
+  );
+  const leaveTypeOptions = useMemo(
+    () => availableLeaveTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })),
+    [availableLeaveTypes],
+  );
+
+  useEffect(() => {
+    if (allowedTypeIds && form.leaveTypeId && !allowedTypeIds.has(form.leaveTypeId)) {
+      setForm((current) => ({ ...current, leaveTypeId: "" }));
+    }
+  }, [allowedTypeIds, form.leaveTypeId]);
+
+  const selectedType = availableLeaveTypes.find((row) => row.id === form.leaveTypeId);
   const selectedBalance = balances?.find((row) => row.leaveTypeId === form.leaveTypeId);
   const availableDays = selectedBalance?.available ?? selectedBalance?.balance;
   const singleDay = Boolean(form.startDate && form.startDate === form.endDate);

@@ -66221,12 +66221,12 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
 }
 
 .biometric-ops-console .data-table-wrap:has(.bio-map-table) {
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
+  overflow-x: hidden;
 }
 
 .biometric-ops-console .bio-map-table {
-  width: max-content;
+  width: 100%;
 }
 
 .biometric-ops-console .bio-punch-filters {
@@ -66236,6 +66236,36 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   gap: 0.65rem;
   min-width: 0;
   max-width: 100%;
+}
+
+.biometric-ops-console .bio-filter-clear {
+  margin-left: auto;
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.biometric-ops-console .bio-filter-clear:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+  border-color: var(--line);
+}
+
+.biometric-ops-console .bio-filter-clear:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .biometric-ops-console .bio-punch-filters > .la-search,
@@ -66332,15 +66362,25 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   background: color-mix(in srgb, var(--primary) 10%, var(--surface));
 }
 
-.biometric-ops-console .bio-map-table th,
-.biometric-ops-console .bio-map-table td,
 .biometric-ops-console .bio-punch-table th,
 .biometric-ops-console .bio-punch-table td {
   white-space: nowrap;
 }
 
+.biometric-ops-console .bio-map-table th {
+  white-space: nowrap;
+}
+
 .biometric-ops-console .data-table {
   min-width: 0;
+}
+
+.biometric-ops-console .data-table thead th {
+  background: color-mix(in srgb, var(--primary) 8%, var(--bg));
+  color: var(--text);
+  font-weight: 700;
+  padding: 0.7rem 0.75rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 14%, var(--line));
 }
 
 .biometric-ops-console .bio-panel,
@@ -66351,8 +66391,6 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   max-width: 100%;
 }
 
-.biometric-ops-console .bio-map-table th:last-child,
-.biometric-ops-console .bio-map-table td:last-child,
 .biometric-ops-console .bio-device-table th:last-child,
 .biometric-ops-console .bio-device-table td:last-child {
   position: sticky;
@@ -66361,10 +66399,9 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   background: var(--surface);
 }
 
-.biometric-ops-console .bio-map-table thead th:last-child,
 .biometric-ops-console .bio-device-table thead th:last-child {
   z-index: 6;
-  background: color-mix(in srgb, var(--text) 2.5%, var(--surface));
+  background: color-mix(in srgb, var(--primary) 8%, var(--bg));
 }
 
 .biometric-ops-console .bio-presets {

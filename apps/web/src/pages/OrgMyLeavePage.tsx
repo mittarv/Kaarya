@@ -53,7 +53,12 @@ type SelfProfileLite = {
   department?: { name: string } | null;
   designation?: { name: string } | null;
   reportsTo?: { name: string } | null;
+  profile?: { gender?: string | null } | null;
 };
+
+const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string | null }) =>
+  /\bmaternity\b/i.test(leaveType.name ?? "") ||
+  (leaveType.code ?? "").trim().toLowerCase() === "maternity";
 
 const TEAM_PAGE_SIZE = 4;
 
@@ -234,8 +239,13 @@ export default function OrgMyLeavePage({
       ),
     ]);
 
+    const isFemale = (profBody?.data?.profile?.gender ?? "").trim().toLowerCase() === "female";
     setBalances(balBody.data.filter((row) => row.status !== "inactive"));
-    setLeaveTypes(typesBody.data.filter((row) => row.status?.toLowerCase() === "active"));
+    setLeaveTypes(
+      typesBody.data.filter(
+        (row) => row.status?.toLowerCase() === "active" && (isFemale || !isMaternityLeaveType(row)),
+      ),
+    );
     setRequests(reqBody.data);
     setTotalUnfilteredCount(allReqBody.data.length);
     if (profBody?.data) {
