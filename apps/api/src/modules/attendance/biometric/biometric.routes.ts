@@ -768,7 +768,12 @@ function buildPunchesWhere(
   query: Record<string, unknown>,
   timeZone: string,
 ) {
-  const status = query.status ? String(query.status) : undefined;
+  const statuses = query.status
+    ? String(query.status)
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean)
+    : [];
   const deviceId = query.deviceId ? String(query.deviceId) : undefined;
   const membershipId = query.membershipId ? String(query.membershipId) : undefined;
   const deviceUserId = query.deviceUserId ? String(query.deviceUserId) : undefined;
@@ -779,7 +784,8 @@ function buildPunchesWhere(
 
   const where: Record<string, unknown> = {
     organizationId,
-    ...(status ? { status } : {}),
+    ...(statuses.length === 1 ? { status: statuses[0] } : {}),
+    ...(statuses.length > 1 ? { status: { in: statuses } } : {}),
     ...(deviceId ? { deviceId } : {}),
     ...(membershipId ? { membershipId } : {}),
     ...(deviceUserId ? { deviceUserId } : {}),
