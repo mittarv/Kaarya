@@ -66201,22 +66201,72 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   padding: 1.75rem 1rem;
 }
 
-.biometric-ops-console .data-table-wrap:has(.bio-punch-table),
+.biometric-ops-console .data-table-wrap:has(.bio-punch-table) {
+  width: 100%;
+}
+
+.biometric-ops-console .bio-punch-table {
+  width: 100%;
+}
+
+.biometric-ops-console .bio-punch-table th:nth-child(2),
+.biometric-ops-console .bio-punch-table td:nth-child(2),
+.biometric-ops-console .bio-punch-table th:nth-child(4),
+.biometric-ops-console .bio-punch-table td:nth-child(4),
+.biometric-ops-console .bio-punch-table th:nth-child(5),
+.biometric-ops-console .bio-punch-table td:nth-child(5),
+.biometric-ops-console .bio-punch-table th:nth-child(6),
+.biometric-ops-console .bio-punch-table td:nth-child(6) {
+  width: 1%;
+}
+
 .biometric-ops-console .data-table-wrap:has(.bio-map-table) {
   width: fit-content;
   max-width: 100%;
 }
 
-.biometric-ops-console .bio-punch-table,
 .biometric-ops-console .bio-map-table {
   width: max-content;
 }
 
 .biometric-ops-console .bio-punch-filters {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0.65rem;
   min-width: 0;
   max-width: 100%;
+}
+
+.biometric-ops-console .bio-punch-filters > .la-search,
+.biometric-ops-console .bio-punch-filters > .att-range-field,
+.biometric-ops-console .bio-punch-filters > .bio-presets,
+.biometric-ops-console .bio-machine-select,
+.biometric-ops-console .bio-machine-select .custom-select-trigger {
+  height: 2.5rem;
+  min-height: 2.5rem;
+  border-radius: 0.5rem;
+  box-sizing: border-box;
+}
+
+.biometric-ops-console .bio-machine-select {
+  flex: 0 1 13.5rem;
+  width: 13.5rem;
+  min-width: 11rem;
+  max-width: 100%;
+}
+
+.biometric-ops-console .bio-machine-select .custom-select-trigger {
+  padding: 0 2rem 0 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.biometric-ops-console .bio-tab-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .biometric-ops-console .bio-tab-row {
@@ -66349,17 +66399,6 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
 .biometric-ops-console .bio-presets button.is-active {
   background: var(--primary, #102a43);
   color: var(--on-primary, #fff);
-}
-
-.biometric-ops-console .bio-export {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  flex: 0 0 auto;
-  height: 2.5rem;
-  padding: 0 0.9rem;
-  white-space: nowrap;
 }
 
 .biometric-ops-console .guide-modal.bio-device-modal .guide-modal-head {
