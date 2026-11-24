@@ -841,6 +841,7 @@ biometricRouter.get(
             select: {
               id: true,
               employeeNumber: true,
+              department: { select: { name: true } },
               user: { select: { firstName: true, lastName: true, email: true } },
             },
           },
@@ -886,6 +887,7 @@ biometricRouter.get(
             ? `${p.membership.user.firstName} ${p.membership.user.lastName}`.trim()
             : null,
           employeeNumber: p.membership?.employeeNumber ?? null,
+          department: p.membership?.department?.name ?? null,
           membershipId: p.membershipId,
           processedAt: p.processedAt,
         })),
