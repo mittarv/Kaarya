@@ -1231,7 +1231,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 <Plus size={16} /> Add biometric machine
               </Button>
             )}
-            {canManage && activeTab === "mappings" && (
+            {canManage && activeTab === "mappings" && !noMachine && (
               <>
                 <Button variant="ghost" onClick={handleAutoMatch}>
                   <Users size={16} /> Auto-Match Employees
@@ -1241,11 +1241,14 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </Button>
               </>
             )}
-            {canManage && activeTab === "unmatched" && selectedUnmatchedIds.size > 0 && (
-              <Button variant="primary" onClick={() => setBulkAssignOpen(true)}>
-                <Users size={16} /> Assign Selected ({selectedUnmatchedIds.size})
-              </Button>
-            )}
+            {canManage &&
+              activeTab === "unmatched" &&
+              !noMachine &&
+              selectedUnmatchedIds.size > 0 && (
+                <Button variant="primary" onClick={() => setBulkAssignOpen(true)}>
+                  <Users size={16} /> Assign Selected ({selectedUnmatchedIds.size})
+                </Button>
+              )}
             {activeTab === "punches" && !noMachine && (
               <>
                 {canManage && (
@@ -1258,7 +1261,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   </Button>
                 )}
                 <Button
-                  variant="ghost"
+                  variant="primary"
                   onClick={handleExportCsv}
                   disabled={exportingCsv || punchSessions.length === 0}
                   title="Download the punches for the current filters"
@@ -1462,7 +1465,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                         <th>Employee name</th>
                         <th>Machine user ID</th>
                         <th>Department</th>
-                        <th>Designation</th>
                         <th>Check-in</th>
                         <th>Check-out</th>
                         <th>Linked on</th>
@@ -1485,7 +1487,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                               </code>
                             </td>
                             <td>{m.department || "—"}</td>
-                            <td>{m.designation || "—"}</td>
                             <td>
                               <PunchStamp value={session?.checkIn ?? null} />
                             </td>
@@ -1553,11 +1554,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                     <Button variant="ghost" onClick={handleAutoMatch}>
                       <Users size={16} /> Auto-Match All
                     </Button>
-                    {selectedUnmatchedIds.size > 0 && (
-                      <Button variant="primary" onClick={() => setBulkAssignOpen(true)}>
-                        <Users size={16} /> Assign Selected ({selectedUnmatchedIds.size})
-                      </Button>
-                    )}
                   </div>
                 )}
               </div>
@@ -1733,6 +1729,28 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                     }
                   />
                 </label>
+                <button
+                  type="button"
+                  className="bio-filter-clear"
+                  disabled={
+                    !punchFilters.q &&
+                    !punchFilters.deviceId &&
+                    !punchFilters.from &&
+                    !punchFilters.to
+                  }
+                  onClick={() =>
+                    setPunchFilters((prev) => ({
+                      ...prev,
+                      q: "",
+                      deviceId: "",
+                      from: "",
+                      to: "",
+                      page: 1,
+                    }))
+                  }
+                >
+                  Clear
+                </button>
               </div>
               <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
                 Successful punches only. Showing the last {DEFAULT_PUNCH_DAY_SPAN} days until you
