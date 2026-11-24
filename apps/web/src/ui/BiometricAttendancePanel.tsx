@@ -150,9 +150,24 @@ const refreshAgeLabel = (seconds: number) => {
 /** Settings stay out of the console until that flow is ready to show. */
 const biometricSettingsVisible = () => false;
 
+const DEFAULT_PUNCH_DAY_SPAN = 30;
+
 function orderedDateRange(from: string, to: string) {
   if (from && to && from > to) return { from: to, to: from };
   return { from, to };
+}
+
+function boundedPunchRange(from: string, to: string, today: string) {
+  if (from && to) return orderedDateRange(from, to);
+  if (from) {
+    const windowEnd = shiftDateKey(from, DEFAULT_PUNCH_DAY_SPAN - 1);
+    const boundedTo = from <= today && windowEnd > today ? today : windowEnd;
+    return { from, to: boundedTo };
+  }
+  if (to) {
+    return { from: shiftDateKey(to, -(DEFAULT_PUNCH_DAY_SPAN - 1)), to };
+  }
+  return { from: shiftDateKey(today, -(DEFAULT_PUNCH_DAY_SPAN - 1)), to: today };
 }
 
 function NoMachinePrompt({ canAdd, onAdd }: { canAdd: boolean; onAdd: () => void }) {
@@ -514,10 +529,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const loadPunches = useCallback(async () => {
     const reqId = ++punchReqRef.current;
     try {
-      const params = new URLSearchParams();
+      const range = boundedPunchRange(punchFilters.from, punchFilters.to, todayStr);
+      const params = new URLSearchParams({ from: range.from, to: range.to });
       if (punchFilters.deviceId) params.set("deviceId", punchFilters.deviceId);
-      if (punchFilters.from) params.set("from", punchFilters.from);
-      if (punchFilters.to) params.set("to", punchFilters.to);
       if (punchFilters.q.trim()) params.set("q", punchFilters.q.trim());
       const rows = await fetchAllPunches(params);
       if (reqId !== punchReqRef.current) return;
@@ -525,7 +539,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     } catch {
       if (reqId !== punchReqRef.current) return;
     }
-  }, [punchFilters.deviceId, punchFilters.from, punchFilters.to, punchFilters.q]);
+  }, [punchFilters.deviceId, punchFilters.from, punchFilters.to, punchFilters.q, todayStr]);
 
   const loadSettingsAndInfo = useCallback(async () => {
     try {
@@ -913,11 +927,13 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const handleExportCsv = async () => {
     setExportingCsv(true);
     try {
-      const params = new URLSearchParams();
-      params.set("status", SUCCESSFUL_PUNCH_STATUS);
+      const range = boundedPunchRange(punchFilters.from, punchFilters.to, todayStr);
+      const params = new URLSearchParams({
+        status: SUCCESSFUL_PUNCH_STATUS,
+        from: range.from,
+        to: range.to,
+      });
       if (punchFilters.deviceId) params.set("deviceId", punchFilters.deviceId);
-      if (punchFilters.from) params.set("from", punchFilters.from);
-      if (punchFilters.to) params.set("to", punchFilters.to);
       if (punchFilters.q.trim()) params.set("q", punchFilters.q.trim());
 
       const headers = new Headers();
@@ -1719,8 +1735,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </label>
               </div>
               <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-                Successful punches only. Choose a from date and a to date to narrow the list. Failed
-                and unmatched punches stay on the Unmatched punches page.
+                Successful punches only. Showing the last {DEFAULT_PUNCH_DAY_SPAN} days until you
+                pick a from and to date. Failed and unmatched punches stay on the Unmatched punches
+                page.
               </p>
 
               {punchSessions.length === 0 ? (
