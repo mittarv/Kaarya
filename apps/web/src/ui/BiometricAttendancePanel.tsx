@@ -28,7 +28,6 @@ import FormModal from "./FormModal";
 import LoadingMark from "./LoadingMark";
 import TablePagination from "./TablePagination";
 
-const MAPPING_HISTORY_PAGE_SIZE = 50;
 const MAPPING_HISTORY_DAY_SPAN = 14;
 
 /** Shift a YYYY-MM-DD calendar key by whole days in UTC (org-day arithmetic). */
@@ -187,19 +186,131 @@ function formatLocalDate(isoStr: string | null | undefined): string {
   }
 }
 
-function verifyModeLabel(mode: number): string {
-  switch (mode) {
-    case 1:
-      return "Fingerprint";
-    case 2:
-      return "PIN / Passcode";
-    case 3:
-      return "Card";
-    case 4:
-      return "Face";
-    default:
-      return `Mode ${mode}`;
+const STAMP_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function stampFromLocal(value: string | null | undefined): { time: string; date: string } | null {
+  if (!value) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(value);
+  if (match) {
+    const month = STAMP_MONTHS[Number(match[2]) - 1] ?? match[2];
+    return { time: `${match[4]}:${match[5]}`, date: `${match[3]} ${month} ${match[1]}` };
   }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const day = String(parsed.getDate()).padStart(2, "0");
+  const hours = String(parsed.getHours()).padStart(2, "0");
+  const minutes = String(parsed.getMinutes()).padStart(2, "0");
+  return {
+    time: `${hours}:${minutes}`,
+    date: `${day} ${STAMP_MONTHS[parsed.getMonth()]} ${parsed.getFullYear()}`,
+  };
+}
+
+function PunchStamp({ value }: { value: string | null }) {
+  const stamp = stampFromLocal(value);
+  if (!stamp) return <>—</>;
+  return (
+    <span className="bio-stamp">
+      <strong>{stamp.time}</strong>
+      <span>{stamp.date}</span>
+    </span>
+  );
+}
+
+type PunchSession = {
+  id: string;
+  membershipId: string | null;
+  employeeName: string | null;
+  deviceUserId: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  sortKey: string;
+};
+
+function sessionFrom(checkIn: PunchLog | null, checkOut: PunchLog | null): PunchSession {
+  const source = checkIn ?? checkOut;
+  return {
+    id: `${checkIn?.id ?? "none"}:${checkOut?.id ?? "none"}`,
+    membershipId: source?.membershipId ?? null,
+    employeeName: source?.employeeName ?? null,
+    deviceUserId: source?.deviceUserId ?? "",
+    checkIn: checkIn?.deviceLocalTime || checkIn?.punchedAt || null,
+    checkOut: checkOut?.deviceLocalTime || checkOut?.punchedAt || null,
+    sortKey: checkOut?.punchedAt || checkIn?.punchedAt || "",
+  };
+}
+
+/** Pair successful punches into a check-in and check-out on the same day. */
+function pairPunches(punches: PunchLog[]): PunchSession[] {
+  const groups = new Map<string, PunchLog[]>();
+  for (const punch of punches) {
+    const day = (punch.deviceLocalTime || punch.punchedAt).slice(0, 10);
+    const key = `${punch.membershipId || punch.deviceUserId}|${day}`;
+    const list = groups.get(key) ?? [];
+    list.push(punch);
+    groups.set(key, list);
+  }
+
+  const sessions: PunchSession[] = [];
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.punchedAt.localeCompare(b.punchedAt));
+    const toggle = list.some((punch) => punch.directionLabel === "Punch");
+    let openCheckIn: PunchLog | null = null;
+    list.forEach((punch, index) => {
+      const checkOut = toggle
+        ? index % 2 === 1
+        : punch.inOutMode === 1 || punch.directionLabel === "Check Out";
+      if (checkOut && openCheckIn) {
+        sessions.push(sessionFrom(openCheckIn, punch));
+        openCheckIn = null;
+        return;
+      }
+      // A checkout with no earlier punch is the start of the visible day.
+      if (openCheckIn) sessions.push(sessionFrom(openCheckIn, null));
+      openCheckIn = punch;
+    });
+    if (openCheckIn) sessions.push(sessionFrom(openCheckIn, null));
+  }
+
+  sessions.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+  return sessions;
+}
+
+const SUCCESSFUL_PUNCH_STATUS = "processed,locked";
+const PUNCH_FETCH_PAGE = 200;
+
+async function fetchAllPunches(base: URLSearchParams): Promise<PunchLog[]> {
+  const punches: PunchLog[] = [];
+  let offset = 0;
+  let total = Number.POSITIVE_INFINITY;
+  while (offset < total) {
+    const params = new URLSearchParams(base);
+    params.set("status", SUCCESSFUL_PUNCH_STATUS);
+    params.set("limit", String(PUNCH_FETCH_PAGE));
+    params.set("offset", String(offset));
+    const res = await api<{
+      success: true;
+      data: { punches: PunchLog[]; total: number };
+    }>(`/api/org/attendance/biometric/punches?${params.toString()}`);
+    punches.push(...res.data.punches);
+    total = res.data.total;
+    if (res.data.punches.length === 0) break;
+    offset += res.data.punches.length;
+  }
+  return punches;
 }
 
 export default function BiometricAttendancePanel({ permissions }: { permissions: string[] }) {
@@ -221,7 +332,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [unmatched, setUnmatched] = useState<Unmatched[]>([]);
   const [punches, setPunches] = useState<PunchLog[]>([]);
-  const [punchesTotal, setPunchesTotal] = useState(0);
   const [settings, setSettings] = useState<BiometricSettingsData>({
     pairingMode: "toggle",
     duplicateWindowMinutes: 2,
@@ -231,19 +341,15 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [employeesList, setEmployeesList] = useState<EmployeeOption[]>([]);
   const [employeesLoadError, setEmployeesLoadError] = useState<string | null>(null);
 
-  const [addGuideOpen, setAddGuideOpen] = useState(false);
+  const [setupGuide, setSetupGuide] = useState<"add" | "learn" | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Search & Filter States
   const [mappingQuery, setMappingQuery] = useState("");
   const [unmatchedQuery, setUnmatchedQuery] = useState("");
   const [mappingHistory, setMappingHistory] = useState<PunchLog[]>([]);
-  const [mappingHistoryTotal, setMappingHistoryTotal] = useState(0);
-  const [mappingHistoryLoading, setMappingHistoryLoading] = useState(false);
-  const [mappingHistoryPage, setMappingHistoryPage] = useState(1);
-  const mappingQueryRef = useRef(mappingQuery);
-  mappingQueryRef.current = mappingQuery;
   const mappingHistoryReqRef = useRef(0);
+  const punchReqRef = useRef(0);
   const orgTimeZone = activeMembership(readUser())?.organization.timezone;
 
   const todayStr = useMemo(() => todayInTimeZone(orgTimeZone), [orgTimeZone]);
@@ -252,7 +358,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   const [punchFilters, setPunchFilters] = useState<{
     from: string;
     to: string;
-    status: string;
     deviceId: string;
     q: string;
     limit: number;
@@ -260,7 +365,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   }>({
     from: todayStr,
     to: todayStr,
-    status: "",
     deviceId: "",
     q: "",
     limit: 50,
@@ -319,7 +423,8 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const openAddMachine = () => setAddGuideOpen(true);
+  const openAddMachine = () => setSetupGuide("add");
+  const openSetupSteps = () => setSetupGuide("learn");
 
   // 1. Data Fetchers
   const loadSummary = useCallback(async () => {
@@ -355,39 +460,19 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     }
   }, []);
 
-  const loadMappingHistory = useCallback(
-    async (search: string, page: number) => {
-      const reqId = ++mappingHistoryReqRef.current;
-      setMappingHistoryLoading(true);
-      try {
-        const toDay = todayInTimeZone(orgTimeZone);
-        const fromDay = shiftDateKey(toDay, -(MAPPING_HISTORY_DAY_SPAN - 1));
-        const params = new URLSearchParams({
-          from: fromDay,
-          to: toDay,
-          limit: String(MAPPING_HISTORY_PAGE_SIZE),
-          offset: String((Math.max(1, page) - 1) * MAPPING_HISTORY_PAGE_SIZE),
-        });
-        const q = search.trim();
-        if (q) params.set("q", q);
-        const res = await api<{
-          success: true;
-          data: { punches: PunchLog[]; total: number };
-        }>(`/api/org/attendance/biometric/punches?${params.toString()}`);
-        if (reqId !== mappingHistoryReqRef.current) return;
-        setMappingHistory(res.data.punches);
-        setMappingHistoryTotal(res.data.total);
-      } catch {
-        if (reqId !== mappingHistoryReqRef.current) return;
-        // keep previous
-      } finally {
-        if (reqId === mappingHistoryReqRef.current) {
-          setMappingHistoryLoading(false);
-        }
-      }
-    },
-    [orgTimeZone],
-  );
+  const loadMappingHistory = useCallback(async () => {
+    const reqId = ++mappingHistoryReqRef.current;
+    try {
+      const toDay = todayInTimeZone(orgTimeZone);
+      const fromDay = shiftDateKey(toDay, -(MAPPING_HISTORY_DAY_SPAN - 1));
+      const params = new URLSearchParams({ from: fromDay, to: toDay });
+      const rows = await fetchAllPunches(params);
+      if (reqId !== mappingHistoryReqRef.current) return;
+      setMappingHistory(rows);
+    } catch {
+      if (reqId !== mappingHistoryReqRef.current) return;
+    }
+  }, [orgTimeZone]);
 
   const loadUnmatched = useCallback(async () => {
     try {
@@ -401,27 +486,20 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   }, []);
 
   const loadPunches = useCallback(async () => {
+    const reqId = ++punchReqRef.current;
     try {
       const params = new URLSearchParams();
-      if (punchFilters.status) params.set("status", punchFilters.status);
       if (punchFilters.deviceId) params.set("deviceId", punchFilters.deviceId);
       if (punchFilters.from) params.set("from", punchFilters.from);
       if (punchFilters.to) params.set("to", punchFilters.to);
       if (punchFilters.q.trim()) params.set("q", punchFilters.q.trim());
-      params.set("limit", String(punchFilters.limit));
-      params.set("offset", String((punchFilters.page - 1) * punchFilters.limit));
-
-      const res = await api<{
-        success: true;
-        data: { punches: PunchLog[]; total: number; limit: number; offset: number };
-      }>(`/api/org/attendance/biometric/punches?${params.toString()}`);
-
-      setPunches(res.data.punches);
-      setPunchesTotal(res.data.total);
+      const rows = await fetchAllPunches(params);
+      if (reqId !== punchReqRef.current) return;
+      setPunches(rows);
     } catch {
-      // keep previous
+      if (reqId !== punchReqRef.current) return;
     }
-  }, [punchFilters]);
+  }, [punchFilters.deviceId, punchFilters.from, punchFilters.to, punchFilters.q]);
 
   const loadSettingsAndInfo = useCallback(async () => {
     try {
@@ -505,14 +583,10 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     setSecondsAgo(0);
   }, [activeTab, loadDevices, loadPunches, loadSummary, loadUnmatched]);
 
-  // Debounced search + paging for mapping punch history
   useEffect(() => {
     if (activeTab !== "mappings") return;
-    const handle = window.setTimeout(() => {
-      void loadMappingHistory(mappingQuery, mappingHistoryPage);
-    }, 300);
-    return () => window.clearTimeout(handle);
-  }, [activeTab, loadMappingHistory, mappingHistoryPage, mappingQuery]);
+    void loadMappingHistory();
+  }, [activeTab, loadMappingHistory]);
 
   // Initial load
   useEffect(() => {
@@ -595,7 +669,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       loadMappings(),
       loadUnmatched(),
       loadPunches(),
-      loadMappingHistory(mappingQueryRef.current, mappingHistoryPage),
+      loadMappingHistory(),
     ]);
     setRefreshing(false);
     setLastUpdated(new Date());
@@ -814,7 +888,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     setExportingCsv(true);
     try {
       const params = new URLSearchParams();
-      if (punchFilters.status) params.set("status", punchFilters.status);
+      params.set("status", SUCCESSFUL_PUNCH_STATUS);
       if (punchFilters.deviceId) params.set("deviceId", punchFilters.deviceId);
       if (punchFilters.from) params.set("from", punchFilters.from);
       if (punchFilters.to) params.set("to", punchFilters.to);
@@ -911,6 +985,34 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     return unmatched.filter((u) => u.deviceUserId.toLowerCase().includes(q));
   }, [unmatchedQuery, unmatched]);
 
+  const punchSessions = useMemo(
+    () =>
+      pairPunches(
+        punches.filter((punch) => punch.status === "processed" || punch.status === "locked"),
+      ),
+    [punches],
+  );
+  const visiblePunchSessions = useMemo(() => {
+    const start = (punchFilters.page - 1) * punchFilters.limit;
+    return punchSessions.slice(start, start + punchFilters.limit);
+  }, [punchFilters.limit, punchFilters.page, punchSessions]);
+  const latestSessionByMember = useMemo(() => {
+    const grouped = new Map<string, PunchSession[]>();
+    for (const session of pairPunches(mappingHistory)) {
+      const key = session.membershipId || session.deviceUserId;
+      const list = grouped.get(key) ?? [];
+      list.push(session);
+      grouped.set(key, list);
+    }
+    const map = new Map<string, PunchSession>();
+    for (const [key, sessions] of grouped) {
+      const completed = sessions.find((session) => session.checkIn && session.checkOut);
+      const chosen = completed ?? sessions[0];
+      if (chosen) map.set(key, chosen);
+    }
+    return map;
+  }, [mappingHistory]);
+
   if (initialLoading) {
     return <LoadingMark label="Loading biometric attendance operations..." />;
   }
@@ -942,7 +1044,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   return (
     <div
       className="biometric-ops-console"
-      style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}
+      style={{ display: "flex", flexDirection: "column", gap: "1rem" }}
     >
       {/* 1. Operational Summary KPI Row */}
       <div className="bio-stat-grid">
@@ -1040,17 +1142,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       </div>
 
       {/* 3. Sub-Tabs Navigation */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "0.75rem",
-          borderBottom: "1px solid var(--border, #e2e8f0)",
-          paddingBottom: "0.6rem",
-        }}
-      >
+      <div className="bio-tab-row">
         <div className="la-segment" role="tablist">
           <button
             type="button"
@@ -1094,6 +1186,11 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
         {canManage && (
           <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            {activeTab === "devices" && devices.length > 0 && (
+              <Button variant="ghost" onClick={openSetupSteps}>
+                Setup steps
+              </Button>
+            )}
             {activeTab === "devices" && (
               <Button variant="primary" onClick={openAddMachine}>
                 <Plus size={16} /> Add biometric machine
@@ -1141,7 +1238,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
             </div>
           ) : (
             <div className="data-table-wrap">
-              <table className="data-table la-table">
+              <table className="data-table la-table bio-device-table">
                 <thead>
                   <tr>
                     <th>Device Name</th>
@@ -1210,16 +1307,10 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                         </td>
                         {canManage && (
                           <td style={{ textAlign: "right" }}>
-                            <div
-                              style={{
-                                display: "inline-flex",
-                                gap: "0.4rem",
-                                alignItems: "center",
-                              }}
-                            >
+                            <div className="bio-row-actions">
                               <button
                                 type="button"
-                                className="btn btn-ghost btn-sm"
+                                className="bio-icon-btn"
                                 onClick={() => {
                                   setEditingDevice({
                                     id: d.id,
@@ -1235,7 +1326,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-ghost btn-sm"
+                                className="bio-icon-btn"
                                 onClick={() => void handleToggleDeviceStatus(d)}
                                 title={disabled ? "Enable machine" : "Disable machine"}
                               >
@@ -1247,7 +1338,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-ghost btn-sm"
+                                className="bio-icon-btn"
                                 onClick={() => setDeviceToDelete(d)}
                                 title="Delete machine"
                               >
@@ -1284,22 +1375,18 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               <input
                 type="search"
                 className="input input-sm"
-                placeholder="Search mappings & punch history by name, number, or machine ID..."
+                placeholder="Search by employee name or machine user ID"
                 value={mappingQuery}
-                onChange={(e) => {
-                  setMappingQuery(e.target.value);
-                  setMappingHistoryPage(1);
-                }}
+                onChange={(e) => setMappingQuery(e.target.value)}
               />
             </div>
             <div style={{ fontSize: "0.85rem", color: "var(--muted, #64748b)" }}>
               Showing {filteredMappings.length} of {mappings.length} mapping(s)
-              {mappingQuery.trim() ? " · history filtered" : ""}
             </div>
           </div>
           <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-            Mappings are permanent links. Use search to find an employee, then review their recent
-            punch history below.
+            Each row links a machine user ID to an employee. Check-in and check-out are the latest
+            completed pair from the last 14 days.
           </p>
 
           {filteredMappings.length === 0 ? (
@@ -1323,214 +1410,69 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               )}
             </div>
           ) : (
-            <div className="data-table-wrap" style={{ maxHeight: "22rem", overflow: "auto" }}>
-              <table className="data-table la-table">
+            <div className="data-table-wrap">
+              <table className="data-table la-table bio-map-table">
                 <thead>
                   <tr>
-                    <th>Machine User ID</th>
-                    <th>Employee Name</th>
-                    <th>Employee Number</th>
+                    <th>Employee name</th>
+                    <th>Machine user ID</th>
                     <th>Department</th>
                     <th>Designation</th>
-                    <th>Employment Status</th>
-                    <th>Last punch</th>
+                    <th>Check-in</th>
+                    <th>Check-out</th>
                     <th>Linked on</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
+                    {canManage ? <th style={{ textAlign: "right" }}>Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredMappings.map((m) => (
-                    <tr key={m.id}>
-                      <td>
-                        <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
-                          {m.deviceUserId}
-                        </code>
-                      </td>
-                      <td>
-                        <strong>{m.employeeName}</strong>
-                      </td>
-                      <td>{m.employeeNumber || "—"}</td>
-                      <td>{m.department || "—"}</td>
-                      <td>{m.designation || "—"}</td>
-                      <td>
-                        <span
-                          className={`la-status ${m.employmentStatus === "active" ? "is-approved" : "is-muted"}`}
-                        >
-                          {m.employmentStatus}
-                        </span>
-                      </td>
-                      <td>
-                        {m.lastPunchAt ? (
-                          <span title={new Date(m.lastPunchAt).toLocaleString()}>
-                            {formatLocalDate(m.lastPunchAt)}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td>{formatLocalDate(m.createdAt)}</td>
-                      <td style={{ textAlign: "right" }}>
-                        <div
-                          style={{
-                            display: "inline-flex",
-                            gap: "0.35rem",
-                            alignItems: "center",
-                          }}
-                        >
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            title="Show punch history for this employee"
-                            onClick={() => {
-                              setMappingQuery(m.employeeNumber || m.deviceUserId || m.employeeName);
-                              setMappingHistoryPage(1);
-                            }}
-                          >
-                            <Clock size={14} />
-                          </button>
-                          {canManage ? (
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => setMappingToDelete(m)}
-                              title="Remove mapping"
-                            >
-                              <Trash2 size={14} color="#dc2626" />
-                            </button>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredMappings.map((m) => {
+                    const session =
+                      latestSessionByMember.get(m.membershipId) ||
+                      latestSessionByMember.get(m.deviceUserId);
+                    return (
+                      <tr key={m.id}>
+                        <td>
+                          <strong>{m.employeeName}</strong>
+                        </td>
+                        <td>
+                          <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                            {m.deviceUserId}
+                          </code>
+                        </td>
+                        <td>{m.department || "—"}</td>
+                        <td>{m.designation || "—"}</td>
+                        <td>
+                          <PunchStamp value={session?.checkIn ?? null} />
+                        </td>
+                        <td>
+                          <PunchStamp value={session?.checkOut ?? null} />
+                        </td>
+                        <td>
+                          <PunchStamp value={m.createdAt} />
+                        </td>
+                        {canManage ? (
+                          <td style={{ textAlign: "right" }}>
+                            <div className="bio-row-actions">
+                              <button
+                                type="button"
+                                className="bio-icon-btn"
+                                onClick={() => setMappingToDelete(m)}
+                                title="Remove mapping"
+                              >
+                                <Trash2 size={14} color="#dc2626" />
+                              </button>
+                            </div>
+                          </td>
+                        ) : null}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
-
-          <div
-            className="card card-compact"
-            style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
-          >
-            <div
-              className="section-head"
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: "0.75rem",
-                flexWrap: "wrap",
-                marginBottom: 0,
-              }}
-            >
-              <div className="section-head-copy">
-                <h4 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
-                  Punch history (last 14 days)
-                </h4>
-                <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.8rem" }}>
-                  {mappingHistoryLoading
-                    ? "Loading…"
-                    : `Showing ${mappingHistory.length} of ${mappingHistoryTotal} punch(es)${
-                        mappingQuery.trim() ? ` matching “${mappingQuery.trim()}”` : ""
-                      }`}
-                </p>
-              </div>
-              {mappingQuery.trim() ? (
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setMappingQuery("");
-                    setMappingHistoryPage(1);
-                  }}
-                >
-                  Clear search
-                </Button>
-              ) : null}
-            </div>
-
-            {mappingHistory.length === 0 ? (
-              <div className="la-empty-state" style={{ padding: "1.25rem 0.5rem" }}>
-                <Fingerprint size={32} className="muted" style={{ marginBottom: "0.35rem" }} />
-                <strong className="la-empty-title">No punch history</strong>
-                <p className="la-empty-message">
-                  {mappingQuery.trim()
-                    ? "No punches match this search in the last 14 days."
-                    : "Punches from mapped employees in the last 14 days will show here."}
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="data-table-wrap" style={{ maxHeight: "22rem", overflow: "auto" }}>
-                  <table className="data-table la-table">
-                    <thead>
-                      <tr>
-                        <th>Punched time</th>
-                        <th>Employee</th>
-                        <th>Machine User ID</th>
-                        <th>Direction</th>
-                        <th>Status</th>
-                        <th>Machine</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {mappingHistory.map((p) => (
-                        <tr key={p.id}>
-                          <td>
-                            <strong title={new Date(p.punchedAt).toISOString()}>
-                              {p.deviceLocalTime}
-                            </strong>
-                          </td>
-                          <td>
-                            {p.employeeName ? (
-                              <>
-                                <strong>{p.employeeName}</strong>
-                                {p.employeeNumber ? (
-                                  <div className="muted" style={{ fontSize: "0.75rem" }}>
-                                    {p.employeeNumber}
-                                  </div>
-                                ) : null}
-                              </>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                          <td>
-                            <code style={{ fontSize: "0.85rem" }}>{p.deviceUserId}</code>
-                          </td>
-                          <td>{p.directionLabel}</td>
-                          <td>
-                            <span
-                              className={`la-status ${
-                                p.status === "processed"
-                                  ? "is-approved"
-                                  : p.status === "pending"
-                                    ? "is-pending"
-                                    : p.status === "unmatched"
-                                      ? "is-rejected"
-                                      : "is-muted"
-                              }`}
-                            >
-                              {p.status}
-                            </span>
-                          </td>
-                          <td>{p.deviceName || "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <TablePagination
-                  page={mappingHistoryPage}
-                  pageSize={MAPPING_HISTORY_PAGE_SIZE}
-                  totalItems={mappingHistoryTotal}
-                  onPageChange={setMappingHistoryPage}
-                  itemLabel="punches"
-                />
-              </>
-            )}
-          </div>
         </div>
       )}
-
       {/* 6. Tab Content: Unmatched Punches */}
       {activeTab === "unmatched" && (
         <div className="la-panel bio-panel">
@@ -1678,23 +1620,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               />
             </label>
             <label className="la-field">
-              <span className="sr-only">Status</span>
-              <select
-                aria-label="Status"
-                value={punchFilters.status}
-                onChange={(e) =>
-                  setPunchFilters((prev) => ({ ...prev, status: e.target.value, page: 1 }))
-                }
-              >
-                <option value="">All statuses</option>
-                <option value="processed">Processed</option>
-                <option value="pending">Pending</option>
-                <option value="unmatched">Unmatched</option>
-                <option value="locked">Locked (Payroll)</option>
-                <option value="ignored">Ignored / On Leave</option>
-              </select>
-            </label>
-            <label className="la-field">
               <span className="sr-only">Machine</span>
               <select
                 aria-label="Machine"
@@ -1776,108 +1701,55 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               variant="ghost"
               className="la-export-btn bio-export"
               onClick={handleExportCsv}
-              disabled={exportingCsv || punchesTotal === 0}
+              disabled={exportingCsv || punchSessions.length === 0}
               title="Download CSV for the current filters"
             >
               <Download size={15} aria-hidden />
               {exportingCsv ? "Exporting…" : "Export CSV"}
             </Button>
           </div>
+          <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+            Successful punches only. Failed and unmatched punches stay on the Unmatched punches
+            page.
+          </p>
 
-          {punches.length === 0 ? (
+          {punchSessions.length === 0 ? (
             <div className="la-empty-state">
               <Fingerprint size={36} className="muted" style={{ marginBottom: "0.5rem" }} />
-              <strong className="la-empty-title">No punches found</strong>
+              <strong className="la-empty-title">No successful punches</strong>
               <p className="la-empty-message">
                 {devices.length === 0
                   ? "No biometric machine is registered for this entity, so there are no punches to show."
-                  : "No biometric punches match the selected dates and filters."}
+                  : "No successful punches match the selected dates and filters."}
               </p>
             </div>
           ) : (
             <div className="data-table-wrap">
-              <table className="data-table la-table">
+              <table className="data-table la-table bio-punch-table">
                 <thead>
                   <tr>
-                    <th>Punched Time (Local)</th>
-                    <th>Employee</th>
-                    <th>Machine User ID</th>
-                    <th>Direction</th>
-                    <th>Verify Mode</th>
-                    <th>Machine</th>
-                    <th>Status</th>
-                    <th>Failure Reason</th>
+                    <th>Employee name</th>
+                    <th>Machine user ID</th>
+                    <th>Check-in</th>
+                    <th>Check-out</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {punches.map((p) => (
-                    <tr key={p.id}>
+                  {visiblePunchSessions.map((session) => (
+                    <tr key={session.id}>
                       <td>
-                        <strong title={new Date(p.punchedAt).toISOString()}>
-                          {p.deviceLocalTime}
-                        </strong>
-                        <div className="muted" style={{ fontSize: "0.75rem" }}>
-                          {formatRelativeTime(p.punchedAt)}
-                        </div>
-                      </td>
-                      <td>
-                        {p.employeeName ? (
-                          <div>
-                            <strong>{p.employeeName}</strong>
-                            {p.employeeNumber && (
-                              <span
-                                className="muted"
-                                style={{ fontSize: "0.75rem", marginLeft: "0.35rem" }}
-                              >
-                                ({p.employeeNumber})
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="muted" style={{ fontStyle: "italic" }}>
-                            Unmatched
-                          </span>
-                        )}
+                        <strong>{session.employeeName || "—"}</strong>
                       </td>
                       <td>
                         <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
-                          {p.deviceUserId}
+                          {session.deviceUserId}
                         </code>
                       </td>
                       <td>
-                        <span
-                          className={`la-status ${p.inOutMode === 0 ? "is-approved" : p.inOutMode === 1 ? "is-rejected" : "is-muted"}`}
-                        >
-                          {p.directionLabel}
-                        </span>
-                      </td>
-                      <td>{verifyModeLabel(p.verifyMode)}</td>
-                      <td>
-                        <span>{p.deviceName}</span>
+                        <PunchStamp value={session.checkIn} />
                       </td>
                       <td>
-                        <span
-                          className={`la-status ${
-                            p.status === "processed"
-                              ? "is-approved"
-                              : p.status === "pending"
-                                ? "is-pending"
-                                : p.status === "unmatched"
-                                  ? "is-rejected"
-                                  : "is-muted"
-                          }`}
-                        >
-                          {p.status}
-                        </span>
-                      </td>
-                      <td>
-                        {p.failureReason ? (
-                          <span style={{ fontSize: "0.8rem", color: "#ef4444" }}>
-                            {p.failureReason}
-                          </span>
-                        ) : (
-                          "—"
-                        )}
+                        <PunchStamp value={session.checkOut} />
                       </td>
                     </tr>
                   ))}
@@ -1887,8 +1759,8 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               <TablePagination
                 page={punchFilters.page}
                 pageSize={punchFilters.limit}
-                totalItems={punchesTotal}
-                itemLabel="punches"
+                totalItems={punchSessions.length}
+                itemLabel="sessions"
                 onPageChange={(nextPage) =>
                   setPunchFilters((prev) => ({ ...prev, page: nextPage }))
                 }
@@ -2107,15 +1979,22 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
       <FormModal
         className="bio-device-modal"
-        open={addGuideOpen}
-        title="Add biometric machine"
-        description="Set the machine cloud server first. Then add the machine here."
-        submitLabel="Add biometric machine"
+        open={setupGuide !== null}
+        title={
+          setupGuide === "learn" ? "How to connect a biometric machine" : "Add biometric machine"
+        }
+        description={
+          setupGuide === "learn"
+            ? "These five steps are how the machine reaches this HRMS."
+            : "Set the machine cloud server first. Then add the machine here."
+        }
+        submitLabel={setupGuide === "learn" ? "Done" : "Add biometric machine"}
         onSubmit={() => {
-          setAddGuideOpen(false);
-          setAddDeviceOpen(true);
+          const mode = setupGuide;
+          setSetupGuide(null);
+          if (mode === "add") setAddDeviceOpen(true);
         }}
-        onClose={() => setAddGuideOpen(false)}
+        onClose={() => setSetupGuide(null)}
       >
         <ol className="bio-adms-steps">
           <li>
