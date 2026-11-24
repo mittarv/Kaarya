@@ -1176,37 +1176,13 @@ export default function OrgMyAttendancePage({
                           <td>{formatTime(row.checkOut)}</td>
                           <td>{formatHours(row, now.getTime())}</td>
                           <td>
-                            <div
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.35rem",
-                              }}
-                            >
-                              {statusLabel(row.status) ? (
-                                <span className={`att-badge-pill ${statusClass}`}>
-                                  {statusLabel(row.status)}
-                                </span>
-                              ) : (
-                                "—"
-                              )}
-                              {row.statusSource && row.statusSource !== "engine" ? (
-                                <span
-                                  style={{
-                                    fontSize: "0.68rem",
-                                    padding: "0.1rem 0.35rem",
-                                    borderRadius: "0.25rem",
-                                    fontWeight: 600,
-                                    background: "rgba(0,0,0,0.06)",
-                                    color: "var(--muted)",
-                                    textTransform: "capitalize",
-                                  }}
-                                  title={`Source: ${row.statusSource}`}
-                                >
-                                  {row.statusSource}
-                                </span>
-                              ) : null}
-                            </div>
+                            {statusLabel(row.status) ? (
+                              <span className={`att-badge-pill ${statusClass}`}>
+                                {statusLabel(row.status)}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
                           </td>
                         </tr>
                       );
