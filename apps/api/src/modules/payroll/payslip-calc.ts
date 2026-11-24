@@ -31,6 +31,8 @@ export type CompensationSliceLine = {
   componentId: string;
   name: string;
   componentType: StructureComponentType;
+  /** Catalog short code, so payroll formulas can say BASIC when the name differs. */
+  code?: string | null;
   annualAmount: number;
   taxable: boolean;
   payFrequency: string;
@@ -52,6 +54,15 @@ export type PayslipAdjustmentInput = {
   label: string;
   amount: number;
   taxable: boolean;
+};
+
+/** Payroll-only statutory deductions (PT/TDS), evaluated per salary version. */
+export type PayslipPayrollDeductionInput = {
+  componentId: string;
+  label: string;
+  taxable: boolean;
+  /** Annual amount for each compensation version that overlaps the month. */
+  byCompensationId: Array<{ compensationId: string; annualAmount: number }>;
 };
 
 export type PayslipReimbursementInput = {
@@ -80,6 +91,8 @@ export type PayslipCalcInput = {
   manualLopDays: number;
   adjustments: PayslipAdjustmentInput[];
   reimbursements: PayslipReimbursementInput[];
+  /** PT/TDS-style deductions that are not part of the CTC structure. */
+  payrollDeductions?: PayslipPayrollDeductionInput[];
 };
 
 export const PAYSLIP_SECTIONS = [
@@ -93,7 +106,7 @@ export type PayslipSection = (typeof PAYSLIP_SECTIONS)[number];
 
 export type PayslipItemDraft = {
   section: PayslipSection;
-  source: "structure" | "adjustment" | "reimbursement";
+  source: "structure" | "adjustment" | "reimbursement" | "payroll";
   label: string;
   componentId: string | null;
   sourceId: string | null;
@@ -423,6 +436,40 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     taxable: line.taxable,
     sortOrder: line.sortOrder,
   }));
+
+  (input.payrollDeductions ?? []).forEach((deduction, index) => {
+    let amount = 0;
+    let monthlyRate = 0;
+    let rateFrom = "";
+    for (const part of deduction.byCompensationId) {
+      if (part.annualAmount <= 0) continue;
+      const slice = monthSlices.find((row) => row.compensationId === part.compensationId);
+      const days = slice ? daysBySlice.get(slice.compensationId) : undefined;
+      if (!slice || !days) continue;
+      const paid = days.covered - days.lop - days.manual;
+      if (paid <= 0) continue;
+      const rate = part.annualAmount / 12;
+      amount += (rate * paid) / period.days;
+      if (slice.effectiveFrom >= rateFrom) {
+        monthlyRate = rate;
+        rateFrom = slice.effectiveFrom;
+      }
+    }
+    amount = roundMoney(amount);
+    if (amount <= 0) return;
+    items.push({
+      section: "deduction",
+      source: "payroll",
+      label: deduction.label,
+      componentId: deduction.componentId,
+      sourceId: deduction.componentId,
+      payFrequency: "monthly",
+      monthlyRate: roundMoney(monthlyRate),
+      amount,
+      taxable: deduction.taxable,
+      sortOrder: 9_000 + index,
+    });
+  });
 
   input.adjustments.forEach((adjustment, index) => {
     items.push({

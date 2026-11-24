@@ -31,11 +31,13 @@ import {
   formatPlainNumber,
   linesToPreviewInputs,
   mapTemplateLinesToForm,
+  FORMULA_PRESETS,
   METHOD_INFO,
   METHOD_ORDER,
   PAY_FREQUENCY_INFO,
   PAY_FREQUENCY_ORDER,
   type CalcMethod,
+  type ComponentAppliesIn,
   type PayFrequency,
   type Compensation,
   type ComponentType,
@@ -62,11 +64,18 @@ const describeComponentRule = (c: SalaryComponent) => {
         : "Fixed amount";
     case "remaining_of_ctc":
       return "Balance of CTC";
+    case "remaining_of_gross":
+      return "Balance of monthly gross";
+    case "custom_formula":
+      return c.defaultFormula?.trim() ? `Formula: ${c.defaultFormula.trim()}` : "Custom formula";
   }
 };
 
 const isPercentMethod = (method: CalcMethod) =>
   method === "percent_of_ctc" || method === "percent_of_component";
+
+const isRemainingMethod = (method: CalcMethod) =>
+  method === "remaining_of_ctc" || method === "remaining_of_gross";
 
 export default function OrgSalaryStructurePage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -90,6 +99,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     calculationMethod: "percent_of_ctc" as CalcMethod,
     defaultPercent: "",
     defaultAmount: "",
+    defaultFormula: "",
+    appliesIn: "structure" as ComponentAppliesIn,
     taxable: true,
     payFrequency: "monthly" as PayFrequency,
     description: "",
@@ -340,6 +351,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       calculationMethod: type === "earning" ? "percent_of_ctc" : "fixed",
       defaultPercent: "",
       defaultAmount: "",
+      defaultFormula: "",
+      appliesIn: "structure",
       taxable: type === "earning",
       payFrequency: "monthly",
       description: "",
@@ -355,6 +368,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       calculationMethod: row.calculationMethod,
       defaultPercent: row.defaultPercent ?? "",
       defaultAmount: row.defaultAmount ?? "",
+      defaultFormula: row.defaultFormula ?? "",
+      appliesIn: row.appliesIn ?? "structure",
       taxable: row.taxable,
       payFrequency: row.payFrequency ?? "monthly",
       description: row.description ?? "",
@@ -380,6 +395,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           method === "fixed" && componentForm.defaultAmount
             ? Number(componentForm.defaultAmount)
             : null,
+        defaultFormula:
+          method === "custom_formula" ? componentForm.defaultFormula.trim() || null : null,
+        appliesIn:
+          componentForm.componentType === "deduction" ? componentForm.appliesIn : "structure",
         taxable: componentForm.taxable,
         payFrequency: componentForm.payFrequency,
         description: componentForm.description.trim() || null,
@@ -1209,8 +1228,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                       setComponentForm((f) => ({
                         ...f,
                         componentType: type,
+                        appliesIn: type !== "deduction" ? "structure" : f.appliesIn,
                         calculationMethod:
-                          type !== "earning" && f.calculationMethod === "remaining_of_ctc"
+                          type !== "earning" && isRemainingMethod(f.calculationMethod)
                             ? "fixed"
                             : f.calculationMethod,
                       }));
@@ -1248,10 +1268,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   How the amount is worked out. You can still change it in each template.
                 </p>
                 <div className="sal-method-options">
-                  {METHOD_ORDER.filter(
-                    (method) =>
-                      method !== "remaining_of_ctc" || componentForm.componentType === "earning",
-                  ).map((method) => (
+                  {METHOD_ORDER.filter((method) => {
+                    if (!isRemainingMethod(method)) return true;
+                    if (componentForm.componentType !== "earning") return false;
+                    if (componentForm.appliesIn === "payroll") return false;
+                    return true;
+                  }).map((method) => (
                     <label
                       key={method}
                       className={`sal-method-option${componentForm.calculationMethod === method ? " is-selected" : ""}`}
@@ -1313,6 +1335,69 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     Pre-filled when you add this component to a template.
                   </span>
                 </label>
+              ) : componentForm.calculationMethod === "custom_formula" ? (
+                <div className="sal-field">
+                  <span className="sal-label">Default formula (optional)</span>
+                  <input
+                    type="text"
+                    className="salary-form-input"
+                    placeholder="e.g. min(BASIC * 0.12, 36000)"
+                    value={componentForm.defaultFormula}
+                    onChange={(e) =>
+                      setComponentForm((f) => ({ ...f, defaultFormula: e.target.value }))
+                    }
+                  />
+                  <span className="sal-field-note">
+                    Pre-filled when you add this component to a template. Use CTC, GROSS, or a
+                    component code/name.
+                  </span>
+                  <div className="sal-formula-presets">
+                    {FORMULA_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="sal-btn-secondary"
+                        title={preset.hint}
+                        onClick={() =>
+                          setComponentForm((f) => ({ ...f, defaultFormula: preset.formula }))
+                        }
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {componentForm.componentType === "deduction" ? (
+                <div className="sal-field">
+                  <span className="sal-label">Where this deduction applies</span>
+                  <Select
+                    value={componentForm.appliesIn}
+                    aria-label="Applies in"
+                    matchTrigger
+                    options={[
+                      { value: "structure", label: "Salary structure — appears on template CTC" },
+                      {
+                        value: "payroll",
+                        label: "Payroll only — deducted at payroll, not on template",
+                      },
+                    ]}
+                    onChange={(value) =>
+                      setComponentForm((f) => ({
+                        ...f,
+                        appliesIn: value as ComponentAppliesIn,
+                        calculationMethod:
+                          value === "payroll" && isRemainingMethod(f.calculationMethod)
+                            ? "fixed"
+                            : f.calculationMethod,
+                      }))
+                    }
+                  />
+                  <p className="sal-field-note">
+                    Payroll-only components (e.g. PT, TDS) are not shown in the template builder.
+                  </p>
+                </div>
               ) : null}
 
               <div className="salary-toggle-field">
