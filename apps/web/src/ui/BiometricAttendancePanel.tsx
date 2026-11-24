@@ -11,7 +11,6 @@ import {
   Plus,
   Power,
   PowerOff,
-  RefreshCw,
   Search,
   Trash2,
   Users,
@@ -363,7 +362,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   // Navigation
   const [activeTab, setActiveTab] = useState<SubTab>("punches");
   const [initialLoading, setInitialLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [secondsAgo, setSecondsAgo] = useState(0);
   const [isPolling, setIsPolling] = useState(true);
@@ -465,7 +463,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
   };
 
   const openAddMachine = () => setSetupGuide("add");
-  const openSetupSteps = () => setSetupGuide("learn");
 
   // 1. Data Fetchers
   const loadSummary = useCallback(async () => {
@@ -728,23 +725,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     }
   }, [activeTab, loadMappings, pollActiveData]);
 
-  // Manual Refresh
-  const handleManualRefresh = async () => {
-    setRefreshing(true);
-    await Promise.all([
-      loadSummary(),
-      loadDevices(),
-      loadMappings(),
-      loadUnmatched(),
-      loadPunches(),
-      loadMappingHistory(),
-    ]);
-    setRefreshing(false);
-    setLastUpdated(new Date());
-    setSecondsAgo(0);
-    showSuccess("Biometric operational data refreshed.");
-  };
-
   // Device Actions
   const handleAddDevice = async () => {
     if (!deviceForm.serialNumber.trim() || !deviceForm.name.trim()) {
@@ -996,22 +976,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     }
   };
 
-  // Reprocess Pending
-  const handleReprocessAll = async () => {
-    try {
-      const res = await api<{ success: true; message: string }>(
-        "/api/org/attendance/biometric/reprocess",
-        {
-          method: "POST",
-        },
-      );
-      showSuccess(res.message);
-      await Promise.all([loadPunches(), loadSummary()]);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Reprocess failed");
-    }
-  };
-
   // Settings Save
   const [savingSettings, setSavingSettings] = useState(false);
   const handleSaveSettings = async () => {
@@ -1189,19 +1153,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
           <span>{machineLabel}</span>
           {machinesRegistered > 0 ? <span className="bio-sync-refresh">{refreshLabel}</span> : null}
         </div>
-
-        {machinesRegistered > 0 ? (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => void handleManualRefresh()}
-            disabled={refreshing}
-            title="Refresh operational data"
-          >
-            <RefreshCw size={14} className={refreshing ? "spin" : ""} />
-            <span>Refresh</span>
-          </button>
-        ) : null}
       </div>
 
       {/* 3. Sub-Tabs Navigation */}
@@ -1249,25 +1200,15 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
         {(canManage || activeTab === "punches") && (
           <div className="bio-tab-actions">
-            {canManage && activeTab === "devices" && devices.length > 0 && (
-              <Button variant="ghost" onClick={openSetupSteps}>
-                Setup steps
-              </Button>
-            )}
             {canManage && activeTab === "devices" && (
               <Button variant="primary" onClick={openAddMachine}>
                 <Plus size={16} /> Add biometric machine
               </Button>
             )}
             {canManage && activeTab === "mappings" && !noMachine && (
-              <>
-                <Button variant="ghost" onClick={handleAutoMatch}>
-                  <Users size={16} /> Auto-Match Employees
-                </Button>
-                <Button variant="primary" onClick={() => setAddMappingOpen(true)}>
-                  <Plus size={16} /> Add Mapping
-                </Button>
-              </>
+              <Button variant="primary" onClick={() => setAddMappingOpen(true)}>
+                <Plus size={16} /> Add Mapping
+              </Button>
             )}
             {canManage &&
               activeTab === "unmatched" &&
@@ -1278,26 +1219,15 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </Button>
               )}
             {activeTab === "punches" && !noMachine && (
-              <>
-                {canManage && (
-                  <Button
-                    variant="ghost"
-                    onClick={handleReprocessAll}
-                    title="Match punches that are still waiting and write them into attendance"
-                  >
-                    <RefreshCw size={16} /> Apply waiting punches
-                  </Button>
-                )}
-                <Button
-                  variant="primary"
-                  onClick={handleExportCsv}
-                  disabled={exportingCsv || punchSessions.length === 0}
-                  title="Download the punches for the current filters"
-                >
-                  <Download size={16} aria-hidden />
-                  {exportingCsv ? "Exporting…" : "Export CSV"}
-                </Button>
-              </>
+              <Button
+                variant="primary"
+                onClick={handleExportCsv}
+                disabled={exportingCsv || punchSessions.length === 0}
+                title="Download the punches for the current filters"
+              >
+                <Download size={16} aria-hidden />
+                {exportingCsv ? "Exporting…" : "Export CSV"}
+              </Button>
             )}
           </div>
         )}

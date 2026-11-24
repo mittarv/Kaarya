@@ -305,36 +305,36 @@ function PendingVerificationsTable({
           <p className="la-empty-message">No documents match your search.</p>
         </div>
       )}
-      <footer className="la-table-foot">
-        <span>
-          {filtered.length
-            ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length}`
-            : "Showing 0–0 of 0"}
-        </span>
-        <div className="la-pager">
-          <button
-            type="button"
-            className="la-page-btn"
-            aria-label="Previous page"
-            disabled={pageSafe <= 1}
-            onClick={() => onPageChange(pageSafe - 1)}
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <button type="button" className="la-page-btn is-active" aria-label={`Page ${pageSafe}`}>
-            {pageSafe}
-          </button>
-          <button
-            type="button"
-            className="la-page-btn"
-            aria-label="Next page"
-            disabled={pageSafe >= pageCount}
-            onClick={() => onPageChange(pageSafe + 1)}
-          >
-            <ChevronRight size={16} />
-          </button>
-        </div>
-      </footer>
+      {pageCount > 1 ? (
+        <footer className="la-table-foot">
+          <span>
+            Showing {start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}
+          </span>
+          <div className="la-pager">
+            <button
+              type="button"
+              className="la-page-btn"
+              aria-label="Previous page"
+              disabled={pageSafe <= 1}
+              onClick={() => onPageChange(pageSafe - 1)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button type="button" className="la-page-btn is-active" aria-label={`Page ${pageSafe}`}>
+              {pageSafe}
+            </button>
+            <button
+              type="button"
+              className="la-page-btn"
+              aria-label="Next page"
+              disabled={pageSafe >= pageCount}
+              onClick={() => onPageChange(pageSafe + 1)}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </footer>
+      ) : null}
     </>
   );
 }
@@ -527,36 +527,36 @@ function PendingProfileChangesTable({
           <p className="la-empty-message">No profile changes match your search.</p>
         </div>
       )}
-      <footer className="la-table-foot">
-        <span>
-          {filtered.length
-            ? `Showing ${start + 1}–${Math.min(start + pageSize, filtered.length)} of ${filtered.length}`
-            : "Showing 0–0 of 0"}
-        </span>
-        <div className="la-pager">
-          <button
-            type="button"
-            className="la-page-btn"
-            aria-label="Previous page"
-            disabled={pageSafe <= 1}
-            onClick={() => onPageChange(pageSafe - 1)}
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <button type="button" className="la-page-btn is-active" aria-label={`Page ${pageSafe}`}>
-            {pageSafe}
-          </button>
-          <button
-            type="button"
-            className="la-page-btn"
-            aria-label="Next page"
-            disabled={pageSafe >= pageCount}
-            onClick={() => onPageChange(pageSafe + 1)}
-          >
-            <ChevronRight size={16} />
-          </button>
-        </div>
-      </footer>
+      {pageCount > 1 ? (
+        <footer className="la-table-foot">
+          <span>
+            Showing {start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}
+          </span>
+          <div className="la-pager">
+            <button
+              type="button"
+              className="la-page-btn"
+              aria-label="Previous page"
+              disabled={pageSafe <= 1}
+              onClick={() => onPageChange(pageSafe - 1)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button type="button" className="la-page-btn is-active" aria-label={`Page ${pageSafe}`}>
+              {pageSafe}
+            </button>
+            <button
+              type="button"
+              className="la-page-btn"
+              aria-label="Next page"
+              disabled={pageSafe >= pageCount}
+              onClick={() => onPageChange(pageSafe + 1)}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </footer>
+      ) : null}
     </>
   );
 }
@@ -1867,30 +1867,6 @@ export default function OrgLeaveOpsPage({
                     <p className="la-empty-message">No attendance regularizations found.</p>
                   )}
                 </div>
-                <footer className="la-table-foot">
-                  <span>Showing 0–0 of 0</span>
-                  <div className="la-pager">
-                    <button
-                      type="button"
-                      className="la-page-btn"
-                      disabled
-                      aria-label="Previous page"
-                    >
-                      <ChevronLeft size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="la-page-btn is-active"
-                      disabled
-                      aria-label="Page 1"
-                    >
-                      1
-                    </button>
-                    <button type="button" className="la-page-btn" disabled aria-label="Next page">
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
-                </footer>
               </>
             ) : (
               <>
@@ -2245,78 +2221,46 @@ export default function OrgLeaveOpsPage({
                   )
                 ) : null}
 
-                <footer className="la-table-foot">
-                  {activeSource.length === 0 ? (
-                    <>
-                      <span>Showing 0–0 of 0</span>
-                      <div className="la-pager">
+                {totalApprovalPages > 1 ? (
+                  <footer className="la-table-foot">
+                    <span>
+                      Showing {activeStart + 1} -{" "}
+                      {Math.min(activeStart + approvalPageSize, activeSource.length)} of{" "}
+                      {activeSource.length} requests
+                    </span>
+                    <div className="la-pager">
+                      <button
+                        type="button"
+                        className="la-page-btn"
+                        aria-label="Previous page"
+                        disabled={approvalPageSafe <= 1}
+                        onClick={() => setApprovalPage(approvalPageSafe - 1)}
+                      >
+                        <ChevronLeft size={16} />
+                      </button>
+                      {Array.from({ length: totalApprovalPages }, (_, i) => i + 1).map((p) => (
                         <button
+                          key={p}
                           type="button"
-                          className="la-page-btn"
-                          disabled
-                          aria-label="Previous page"
+                          className={`la-page-btn${approvalPageSafe === p ? " is-active" : ""}`}
+                          aria-label={`Page ${p}`}
+                          onClick={() => setApprovalPage(p)}
                         >
-                          <ChevronLeft size={16} />
+                          {p}
                         </button>
-                        <button
-                          type="button"
-                          className="la-page-btn is-active"
-                          disabled
-                          aria-label="Page 1"
-                        >
-                          1
-                        </button>
-                        <button
-                          type="button"
-                          className="la-page-btn"
-                          disabled
-                          aria-label="Next page"
-                        >
-                          <ChevronRight size={16} />
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        Showing {activeStart + 1} -{" "}
-                        {Math.min(activeStart + approvalPageSize, activeSource.length)} of{" "}
-                        {activeSource.length} requests
-                      </span>
-                      <div className="la-pager">
-                        <button
-                          type="button"
-                          className="la-page-btn"
-                          aria-label="Previous page"
-                          disabled={approvalPageSafe <= 1}
-                          onClick={() => setApprovalPage(approvalPageSafe - 1)}
-                        >
-                          <ChevronLeft size={16} />
-                        </button>
-                        {Array.from({ length: totalApprovalPages }, (_, i) => i + 1).map((p) => (
-                          <button
-                            key={p}
-                            type="button"
-                            className={`la-page-btn${approvalPageSafe === p ? " is-active" : ""}`}
-                            aria-label={`Page ${p}`}
-                            onClick={() => setApprovalPage(p)}
-                          >
-                            {p}
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          className="la-page-btn"
-                          aria-label="Next page"
-                          disabled={approvalPageSafe >= totalApprovalPages}
-                          onClick={() => setApprovalPage(approvalPageSafe + 1)}
-                        >
-                          <ChevronRight size={16} />
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </footer>
+                      ))}
+                      <button
+                        type="button"
+                        className="la-page-btn"
+                        aria-label="Next page"
+                        disabled={approvalPageSafe >= totalApprovalPages}
+                        onClick={() => setApprovalPage(approvalPageSafe + 1)}
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  </footer>
+                ) : null}
               </>
             )}
           </div>
