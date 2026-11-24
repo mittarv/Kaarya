@@ -408,6 +408,51 @@ describe("calculatePayslip", () => {
     expect(amountOf(ok(base({ ...rehired, month: 9 })), "Bonus")).toBe(9_782.61);
   });
 
+  it("prorates a payroll deduction across a mid-month salary revision", () => {
+    const result = ok(
+      base({
+        year: 2026,
+        month: 6,
+        slices: [
+          standard({
+            compensationId: "early",
+            effectiveFrom: "2026-01-01",
+            effectiveTo: "2026-06-15",
+            annualCtc: 600_000,
+            lines: [
+              line("Basic", "earning", 300_000),
+              line("Special", "earning", 300_000, "monthly", 1),
+            ],
+          }),
+          standard({
+            compensationId: "later",
+            effectiveFrom: "2026-06-16",
+            effectiveTo: null,
+            annualCtc: 1_200_000,
+            lines: [
+              line("Basic", "earning", 600_000),
+              line("Special", "earning", 600_000, "monthly", 1),
+            ],
+          }),
+        ],
+        payrollDeductions: [
+          {
+            componentId: "pf",
+            label: "Employee PF",
+            taxable: false,
+            byCompensationId: [
+              { compensationId: "early", annualAmount: 36_000 },
+              { compensationId: "later", annualAmount: 72_000 },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(amountOf(result, "Employee PF")).toBe(4_500);
+    expect(result.grossEarnings).toBe(75_000);
+    expect(result.netPay).toBe(70_500);
+  });
+
   it("reports the unpaid leave it counted, day by day", () => {
     const result = ok(
       base({

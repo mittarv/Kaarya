@@ -8,6 +8,8 @@ export const serializeSalaryComponent = (row: {
   calculationMethod: string;
   defaultPercent: { toString(): string } | null;
   defaultAmount: { toString(): string } | null;
+  defaultFormula?: string | null;
+  appliesIn?: string | null;
   taxable: boolean;
   payFrequency: string;
   status: string;
@@ -23,6 +25,8 @@ export const serializeSalaryComponent = (row: {
   calculationMethod: row.calculationMethod,
   defaultPercent: decimalToString(row.defaultPercent),
   defaultAmount: decimalToString(row.defaultAmount),
+  defaultFormula: row.defaultFormula ?? null,
+  appliesIn: row.appliesIn === "payroll" ? "payroll" : "structure",
   taxable: row.taxable,
   payFrequency: row.payFrequency,
   status: row.status,
@@ -38,15 +42,18 @@ export const serializeTemplateLine = (row: {
   calculationMethod: string;
   percent: { toString(): string } | null;
   amount: { toString(): string } | null;
+  formula?: string | null;
   referenceComponentId: string | null;
   sortOrder: number;
   component?: {
     id: string;
     name: string;
+    code?: string | null;
     componentType: string;
     status: string;
     taxable: boolean;
     payFrequency?: string;
+    appliesIn?: string | null;
   };
 }) => ({
   id: row.id,
@@ -54,16 +61,19 @@ export const serializeTemplateLine = (row: {
   calculationMethod: row.calculationMethod,
   percent: decimalToString(row.percent),
   amount: decimalToString(row.amount),
+  formula: row.formula ?? null,
   referenceComponentId: row.referenceComponentId,
   sortOrder: row.sortOrder,
   component: row.component
     ? {
         id: row.component.id,
         name: row.component.name,
+        code: row.component.code ?? null,
         componentType: row.component.componentType,
         status: row.component.status,
         taxable: row.component.taxable,
         payFrequency: row.component.payFrequency ?? "monthly",
+        appliesIn: row.component.appliesIn === "payroll" ? "payroll" : "structure",
       }
     : undefined,
 });
@@ -103,6 +113,7 @@ export const serializeCompensationLine = (row: {
   componentType: string;
   calculationMethod: string;
   percent: { toString(): string } | null;
+  formula?: string | null;
   referenceComponentId: string | null;
   annualAmount: { toString(): string };
   taxable: boolean;
@@ -115,6 +126,7 @@ export const serializeCompensationLine = (row: {
   componentType: row.componentType,
   calculationMethod: row.calculationMethod,
   percent: decimalToString(row.percent),
+  formula: row.formula ?? null,
   referenceComponentId: row.referenceComponentId,
   annualAmount: decimalToString(row.annualAmount),
   taxable: row.taxable,

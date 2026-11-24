@@ -835,6 +835,10 @@ model SalaryComponent {
   calculationMethod String   @db.VarChar(32)
   defaultPercent    Decimal? @db.Decimal(9, 4)
   defaultAmount     Decimal? @db.Decimal(18, 2)
+  /// Safe expression for custom_formula defaults, e.g. min(BASIC * 0.12, 36000).
+  defaultFormula    String?  @db.VarChar(500)
+  /// structure = CTC templates; payroll = PT/TDS-style deductions applied only on payslips.
+  appliesIn         String   @default("structure") @db.VarChar(16)
   taxable           Boolean  @default(true)
   payFrequency      String   @default("monthly") @db.VarChar(16)
   status            String   @default("active") @db.VarChar(16)
@@ -885,6 +889,7 @@ model SalaryTemplateLine {
   calculationMethod    String   @db.VarChar(32)
   percent              Decimal? @db.Decimal(9, 4)
   amount               Decimal? @db.Decimal(18, 2)
+  formula              String?  @db.VarChar(500)
   referenceComponentId String?
   sortOrder            Int      @default(0)
   createdAt            DateTime @default(now())
@@ -938,6 +943,7 @@ model EmployeeCompensationLine {
   componentType         String   @db.VarChar(32)
   calculationMethod     String   @db.VarChar(32)
   percent               Decimal? @db.Decimal(9, 4)
+  formula               String?  @db.VarChar(500)
   referenceComponentId  String?
   annualAmount          Decimal  @db.Decimal(18, 2)
   taxable               Boolean
