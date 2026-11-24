@@ -1,14 +1,4 @@
-import {
-  ArrowUpDown,
-  CalendarPlus,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  Upload,
-  UserPlus,
-  X,
-} from "lucide-react";
+import { ArrowUpDown, CalendarPlus, CheckCircle2, Search, Upload, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -74,6 +64,8 @@ import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
 import LoadingMark from "../ui/LoadingMark";
+import TablePagination from "../ui/TablePagination";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
@@ -1057,6 +1049,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [page, setPage] = useState(() =>
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const peoplePageSize = useResponsivePageSize({
+    containerRef: tableContainerRef,
+    defaultPageSize: PEOPLE_PAGE_SIZE,
+  });
   const [roster, setRoster] = useState<PeopleRoster>(() =>
     employeeDirectory || !canManagePeople
       ? "onboarded"
@@ -1285,7 +1282,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     params.set("sortOrder", sortOrder);
     params.set("roster", roster);
     params.set("page", String(page));
-    params.set("perPage", String(PEOPLE_PAGE_SIZE));
+    params.set("perPage", String(peoplePageSize));
     if (highlightId) params.set("membershipId", highlightId);
     const query = params.toString();
 
@@ -1380,6 +1377,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     sortBy,
     sortOrder,
     page,
+    peoplePageSize,
     roster,
     highlightId,
   ]);
@@ -1460,6 +1458,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const onboardingTotal = people?.onboardingTotal ?? people?.pendingInvites?.length ?? 0;
   const resultTotal = people?.pagination?.total ?? 0;
   const totalPages = people?.pagination?.totalPages ?? 1;
+  useEffect(() => {
+    if (page > totalPages) setPage(Math.max(1, totalPages));
+  }, [page, totalPages]);
   const isEmpty = roster === "onboarding" ? resultTotal === 0 : membersOnPage === 0;
   const isDataLoading = loading || people === null;
 
@@ -1959,14 +1960,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div className="data-table-wrap">
+                        <div ref={tableContainerRef} className="data-table-wrap">
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
                                 {canAssignCenters &&
                                 roster === "onboarded" &&
                                 !employeeDirectory ? (
-                                  <th style={{ width: "36px", textAlign: "center" }}>
+                                  <th className="people-check-col">
                                     <input
                                       type="checkbox"
                                       checked={isAllSelected}
@@ -2007,7 +2008,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                     roster === "onboarded" &&
                                     !employeeDirectory ? (
                                       <td
-                                        style={{ width: "36px", textAlign: "center" }}
+                                        className="people-check-col"
                                         onClick={(e) => e.stopPropagation()}
                                       >
                                         {member.membershipId ? (
@@ -2111,31 +2112,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       </div>
                     ) : null}
 
-                    {resultTotal > PEOPLE_PAGE_SIZE ? (
-                      <div className="people-pagination">
-                        <button
-                          type="button"
-                          className="people-page-btn"
-                          disabled={page <= 1}
-                          onClick={() => setPage((current) => Math.max(1, current - 1))}
-                          aria-label="Previous page"
-                        >
-                          <ChevronLeft size={16} />
-                        </button>
-                        <span className="people-page-btn is-active" aria-current="page">
-                          {page}
-                        </span>
-                        <button
-                          type="button"
-                          className="people-page-btn"
-                          disabled={page >= totalPages}
-                          onClick={() => setPage((current) => current + 1)}
-                          aria-label="Next page"
-                        >
-                          <ChevronRight size={16} />
-                        </button>
-                      </div>
-                    ) : null}
+                    <TablePagination
+                      page={page}
+                      pageSize={peoplePageSize}
+                      totalItems={resultTotal}
+                      totalPages={totalPages}
+                      onPageChange={setPage}
+                      itemLabel="employees"
+                    />
                   </>
                 )}
               </div>
@@ -2311,7 +2295,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     </div>
                   </div>
 
-                  <div className="people-form-row-1">
+                  <div className="people-form-row-2">
                     <div className="people-form-group">
                       <span className="people-field-label">Reporting manager</span>
                       <Select
@@ -2333,6 +2317,23 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       />
                       <span className="people-field-subtext">
                         Only people whose job title can approve leave or attendance are listed.
+                      </span>
+                    </div>
+
+                    <div className="people-form-group">
+                      <span className="people-field-label">
+                        Joining date <span className="req">*</span>
+                      </span>
+                      <input
+                        id="invite-joined-on"
+                        type="date"
+                        className="people-text-input"
+                        value={joinedOn}
+                        onChange={(e) => setJoinedOn(e.target.value)}
+                        required
+                      />
+                      <span className="people-field-subtext">
+                        Leave renews every year on this date.
                       </span>
                     </div>
                   </div>
@@ -2377,25 +2378,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           })),
                         ]}
                       />
-                    </div>
-                  </div>
-
-                  <div className="people-form-row-2">
-                    <div className="people-form-group">
-                      <span className="people-field-label">
-                        Joining date <span className="req">*</span>
-                      </span>
-                      <input
-                        id="invite-joined-on"
-                        type="date"
-                        className="people-text-input"
-                        value={joinedOn}
-                        onChange={(e) => setJoinedOn(e.target.value)}
-                        required
-                      />
-                      <span className="people-field-subtext">
-                        Leave renews every year on this date.
-                      </span>
                     </div>
                   </div>
                 </div>
