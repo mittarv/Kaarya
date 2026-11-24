@@ -180,7 +180,7 @@ const getApprovedDate = (claim: Claim) => {
   return formatDate(claim.updatedAt || claim.createdAt);
 };
 
-const PAGE_SIZE = 5;
+const PAGE_SIZE = 10;
 
 function DisbursementMenu({
   anchorRef,
@@ -1184,7 +1184,7 @@ export default function OrgReimbursementPage({
           )}
 
           {/* Pagination Footer */}
-          {filteredCategories.length > 0 ? (
+          {totalCategoryPages > 1 ? (
             <div className="reim-pagination-bar">
               <span>
                 Showing {(categoryPage - 1) * PAGE_SIZE + 1}–
@@ -1411,7 +1411,7 @@ export default function OrgReimbursementPage({
           )}
 
           {/* Pagination Footer */}
-          {filteredReviewClaims.length > 0 ? (
+          {totalReviewPages > 1 ? (
             <div className="reim-pagination-bar">
               <span>
                 Showing {(reviewPage - 1) * PAGE_SIZE + 1}–
@@ -1717,7 +1717,7 @@ export default function OrgReimbursementPage({
           ) : null}
 
           {/* Pagination Footer */}
-          {filteredDisbursementClaims.length > 0 ? (
+          {totalDisbursePages > 1 ? (
             <div className="reim-pagination-bar">
               <span>
                 Showing {(disbursePage - 1) * PAGE_SIZE + 1}–
