@@ -19,9 +19,14 @@ export default function TablePagination({
   className = "",
   itemLabel = "requests",
 }: TablePaginationProps) {
-  const calculatedTotalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const calculatedTotalPages = Math.max(1, Math.ceil(totalItems / Math.max(1, pageSize)));
   const totalPages = propTotalPages ?? calculatedTotalPages;
   const currentPage = Math.min(Math.max(1, page), totalPages);
+
+  // Show pagination only when total rows exceed at least 10 rows and the current page size.
+  if (totalItems <= Math.max(10, pageSize) && totalPages <= 1) {
+    return null;
+  }
 
   const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endItem = Math.min(currentPage * pageSize, totalItems);

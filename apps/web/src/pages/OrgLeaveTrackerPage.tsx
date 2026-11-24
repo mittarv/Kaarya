@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CalendarClock,
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -535,14 +536,13 @@ export default function OrgLeaveTrackerPage({
         <div className="la-panel-toolbar">
           <h2>
             Leave requests
-            {rows ? <span className="lt-count">{filtered.length}</span> : null}
             {autoApproval ? (
               <span
                 className="policies-badge is-paid"
                 style={{ marginLeft: "0.5rem", fontSize: "0.75rem", verticalAlign: "middle" }}
                 title="Leave requests are automatically approved upon submission"
               >
-                Auto-approval ON
+                Auto-approval (On)
               </span>
             ) : null}
           </h2>
@@ -565,16 +565,20 @@ export default function OrgLeaveTrackerPage({
           </div>
         </div>
 
-        <div className="la-filterbar">
-          <label className="la-search">
-            <Search size={14} aria-hidden />
-            <span className="sr-only">Search employees</span>
-            <input
-              value={query}
-              placeholder="Search name, ID, department…"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
+        <div
+          className={`la-filterbar${(rows && rows.length > 0) || hasFilters ? "" : " is-period-only"}`}
+        >
+          {(rows && rows.length > 0) || hasFilters ? (
+            <label className="la-search">
+              <Search size={14} aria-hidden />
+              <span className="sr-only">Search employees</span>
+              <input
+                value={query}
+                placeholder="Search name, ID, department…"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+          ) : null}
           <div className="lt-filter-controls">
             <div className="lt-period-filter">
               <label className="la-select">
@@ -623,47 +627,51 @@ export default function OrgLeaveTrackerPage({
                 </div>
               ) : null}
             </div>
-            <label className="la-select">
-              <span className="sr-only">Status</span>
-              <select
-                value={status}
-                onChange={(e) => {
-                  setTile(null);
-                  setStatus(e.target.value as StatusFilter);
-                }}
-              >
-                {STATUS_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.value === "all" || (status !== "all" && option.value !== status)
-                      ? option.label
-                      : `${option.label} (${statusCounts[option.value] ?? 0})`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="la-select">
-              <span className="sr-only">Leave type</span>
-              <select value={leaveTypeId} onChange={(e) => setLeaveTypeId(e.target.value)}>
-                <option value="">All leave types</option>
-                {typeOrder.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {departments.length ? (
-              <label className="la-select">
-                <span className="sr-only">Department</span>
-                <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-                  <option value="">All departments</option>
-                  {departments.map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {(rows && rows.length > 0) || hasFilters ? (
+              <>
+                <label className="la-select">
+                  <span className="sr-only">Status</span>
+                  <select
+                    value={status}
+                    onChange={(e) => {
+                      setTile(null);
+                      setStatus(e.target.value as StatusFilter);
+                    }}
+                  >
+                    {STATUS_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.value === "all" || (status !== "all" && option.value !== status)
+                          ? option.label
+                          : `${option.label} (${statusCounts[option.value] ?? 0})`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="la-select">
+                  <span className="sr-only">Leave type</span>
+                  <select value={leaveTypeId} onChange={(e) => setLeaveTypeId(e.target.value)}>
+                    <option value="">All leave types</option>
+                    {typeOrder.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {departments.length ? (
+                  <label className="la-select">
+                    <span className="sr-only">Department</span>
+                    <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+                      <option value="">All departments</option>
+                      {departments.map(([id, name]) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+              </>
             ) : null}
           </div>
         </div>
@@ -850,15 +858,15 @@ export default function OrgLeaveTrackerPage({
                 </tbody>
               </table>
             </div>
-            <footer className="la-table-foot">
-              <span>
-                Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length}
-                {rows && rows.length >= LIST_LIMIT
-                  ? ` · only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
-                  : ""}
-              </span>
-              {pageCount > 1 ? (
+            {pageCount > 1 ? (
+              <footer className="la-table-foot">
+                <span>
+                  Showing {(currentPage - 1) * PAGE_SIZE + 1}–
+                  {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length}
+                  {rows && rows.length >= LIST_LIMIT
+                    ? ` · only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
+                    : ""}
+                </span>
                 <div className="la-pager">
                   <button
                     type="button"
@@ -880,13 +888,24 @@ export default function OrgLeaveTrackerPage({
                     <ChevronRight size={16} aria-hidden />
                   </button>
                 </div>
-              ) : null}
-            </footer>
+              </footer>
+            ) : null}
           </>
         ) : (
           <div className="lt-empty">
+            <CalendarDays
+              size={28}
+              strokeWidth={1.6}
+              aria-hidden
+              className="muted"
+              style={{ marginBottom: "0.4rem" }}
+            />
             <p>
-              {hasFilters ? "No leave matches these filters." : "No leave requests in this period."}
+              {hasFilters
+                ? "No leave matches these filters."
+                : period === "any"
+                  ? "No leave requests yet."
+                  : "No leave requests in this period."}
             </p>
             {hasFilters ? (
               <button type="button" className="text-btn" onClick={clearFilters}>

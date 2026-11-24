@@ -4,7 +4,6 @@ import {
   Banknote,
   BookOpen,
   ArrowRight,
-  CalendarCheck,
   CalendarDays,
   ChevronRight,
   ClipboardList,
@@ -27,7 +26,7 @@ import {
   leaveModuleEnabled,
   payrollModuleEnabled,
 } from "../lib/module-access";
-import type { AttendanceRecord, LeaveBalance, OrgSetupProgress, Workspace } from "../lib/types";
+import type { AttendanceRecord, OrgSetupProgress, Workspace } from "../lib/types";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import FormModal from "../ui/FormModal";
@@ -346,10 +345,6 @@ function EmployeeDashboard({
   const [listDialog, setListDialog] = useState<{ title: string; rows: DashboardListRow[] } | null>(
     null,
   );
-  const [stats, setStats] = useState({
-    leaveDays: null as number | null,
-    attendancePct: null as number | null,
-  });
   const anniversaryMonth = new Date().getMonth() + 1;
 
   useEffect(() => {
@@ -477,50 +472,6 @@ function EmployeeDashboard({
     return () => observer.disconnect();
   }, [holidays.length, loadingHolidays]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const now = new Date();
-    const month = String(now.getMonth() + 1).padStart(2, "0");
-    const from = `${now.getFullYear()}-${month}-01`;
-    const to = `${now.getFullYear()}-${month}-${String(now.getDate()).padStart(2, "0")}`;
-    void Promise.all([
-      leaveOn
-        ? api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
-            success: true as const,
-            data: [] as LeaveBalance[],
-          }))
-        : Promise.resolve({ success: true as const, data: [] as LeaveBalance[] }),
-      attendanceOn
-        ? api<{ success: true; data: AttendanceRecord[] }>(
-            `/api/org/attendance/me?perPage=100&from=${from}&to=${to}`,
-          ).catch(() => ({ success: true as const, data: [] as AttendanceRecord[] }))
-        : Promise.resolve({ success: true as const, data: [] as AttendanceRecord[] }),
-    ]).then(([balances, attendance]) => {
-      if (cancelled) return;
-      const leaveDays = balances.data.reduce((sum, row) => {
-        if (row.status && row.status !== "active") return sum;
-        if (row.paid === false || row.compOff) return sum;
-        const value = Number.parseFloat(row.available ?? row.balance ?? "0");
-        return Number.isFinite(value) ? sum + value : sum;
-      }, 0);
-      const counted = attendance.data.filter(
-        (row) => !["holiday", "week_off", "weekly_off"].includes(row.status),
-      );
-      const present = counted.filter(
-        (row) =>
-          ["present", "late", "half_day", "work_from_home"].includes(row.status) ||
-          Boolean(row.checkIn),
-      );
-      setStats({
-        leaveDays: Number.isFinite(leaveDays) ? leaveDays : null,
-        attendancePct: counted.length ? Math.round((present.length / counted.length) * 100) : null,
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [leaveOn, attendanceOn]);
-
   const [openRequestsWidget, setOpenRequestsWidget] = useState<{
     openCount: number;
     recentOpen: Array<{
@@ -577,12 +528,24 @@ function EmployeeDashboard({
     }, new Map<string, (typeof weekLeave)[number]>()),
   ].map(([, row]) => row);
 
-  const leaveLabel =
-    stats.leaveDays === null
-      ? "—"
-      : Number.isInteger(stats.leaveDays)
-        ? String(stats.leaveDays)
-        : stats.leaveDays.toFixed(1);
+  const celebrations: DashboardListRow[] = [
+    ...(home?.birthdays ?? []).map((item) => ({
+      id: `birthday:${item.membershipId}`,
+      name: item.name,
+      detail: "Birthday",
+      date: item.label,
+    })),
+    ...(home?.anniversaries ?? []).map((item) => ({
+      id: `anniversary:${item.membershipId}`,
+      name: item.name,
+      detail: "Work anniversary",
+      date: item.label,
+    })),
+  ];
+
+  const hasOpenRequests =
+    openRequestsWidget.openCount > 0 || openRequestsWidget.recentOpen.length > 0;
+
   const displayName =
     [profile?.firstName || user?.firstName, profile?.lastName || user?.lastName]
       .filter(Boolean)
@@ -616,45 +579,6 @@ function EmployeeDashboard({
       ) : (
         <div className="bolt-layout">
           <div className="bolt-main">
-            {leaveOn || attendanceOn ? (
-              <div
-                className={`bolt-kpis ${
-                  leaveOn && attendanceOn ? "bolt-kpis-two" : "bolt-kpis-one"
-                }`}
-              >
-                {leaveOn ? (
-                  <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
-                    <span className="bolt-kpi-top">
-                      <span className="bolt-kpi-icon tone-green" aria-hidden>
-                        <CalendarDays size={18} />
-                      </span>
-                      <span className="bolt-kpi-label">Leave balance</span>
-                      <ChevronRight size={16} />
-                    </span>
-                    <strong>
-                      {leaveLabel} <small>days available</small>
-                    </strong>
-                    <span>Across eligible leave types</span>
-                  </Link>
-                ) : null}
-                {attendanceOn ? (
-                  <Link className="bolt-kpi" to={rewriteNavRoute(slug, "/app/time-leave")}>
-                    <span className="bolt-kpi-top">
-                      <span className="bolt-kpi-icon tone-blue" aria-hidden>
-                        <CalendarCheck size={18} />
-                      </span>
-                      <span className="bolt-kpi-label">Attendance</span>
-                      <ChevronRight size={16} />
-                    </span>
-                    <strong>
-                      {stats.attendancePct === null ? "—" : `${stats.attendancePct}%`}
-                    </strong>
-                    <span>Attendance this month</span>
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
-
             {leaveOn || knowledgeOn || payrollOn ? (
               <section className="bolt-quick-block">
                 <div className="bolt-card-head">
@@ -770,20 +694,15 @@ function EmployeeDashboard({
 
               <section className="bolt-card is-fixed">
                 <div className="bolt-card-head">
-                  <h2>Birthdays This Month</h2>
-                  {home && home.birthdays.length > 3 ? (
+                  <h2>Celebrations This Month</h2>
+                  {celebrations.length > 3 ? (
                     <button
                       type="button"
                       className="overview-view-all"
                       onClick={() =>
                         setListDialog({
-                          title: "Birthdays This Month",
-                          rows: home.birthdays.map((item) => ({
-                            id: item.membershipId,
-                            name: item.name,
-                            detail: "Birthday",
-                            date: item.label,
-                          })),
+                          title: "Celebrations This Month",
+                          rows: celebrations,
                         })
                       }
                     >
@@ -791,24 +710,25 @@ function EmployeeDashboard({
                     </button>
                   ) : null}
                 </div>
-                {home?.birthdays.length ? (
+                {celebrations.length ? (
                   <ul className="bolt-rows">
-                    {home.birthdays.slice(0, 3).map((item) => (
-                      <li key={item.membershipId}>
+                    {celebrations.slice(0, 3).map((item) => (
+                      <li key={item.id}>
                         <span className="bolt-avatar" aria-hidden>
                           {initials(item.name)}
                         </span>
                         <span>
                           <strong>{item.name}</strong>
+                          <small>{item.detail}</small>
                         </span>
-                        <time>{item.label}</time>
+                        <time>{item.date}</time>
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <DashboardEmptyState
                     image="/images/dashboard/dashboard-no-birthdays.png"
-                    message="No birthdays this month."
+                    message="No birthdays or work anniversaries this month."
                   />
                 )}
               </section>
@@ -868,53 +788,6 @@ function EmployeeDashboard({
                 </section>
               ) : null}
 
-              <section className="bolt-card is-fixed">
-                <div className="bolt-card-head">
-                  <h2>Work Anniversaries</h2>
-                  {home && home.anniversaries.length > 3 ? (
-                    <button
-                      type="button"
-                      className="overview-view-all"
-                      onClick={() =>
-                        setListDialog({
-                          title: "Work Anniversaries",
-                          rows: home.anniversaries.map((item) => ({
-                            id: item.membershipId,
-                            name: item.name,
-                            detail: "Work anniversary",
-                            date: item.label,
-                          })),
-                        })
-                      }
-                    >
-                      View all <ArrowRight size={14} aria-hidden />
-                    </button>
-                  ) : null}
-                </div>
-                {home?.anniversaries.length ? (
-                  <ul className="bolt-rows">
-                    {home.anniversaries.slice(0, 3).map((item) => (
-                      <li key={item.membershipId}>
-                        <span className="bolt-avatar" aria-hidden>
-                          {initials(item.name)}
-                        </span>
-                        <span>
-                          <strong>{item.name}</strong>
-                        </span>
-                        <time>{item.label}</time>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <DashboardEmptyState
-                    image="/images/dashboard/dashboard-no-anniversaries.png"
-                    message="No work anniversaries this month."
-                  />
-                )}
-              </section>
-            </div>
-
-            <div className="bolt-split">
               <section className="bolt-card is-fixed mr-widget-card">
                 <div className="bolt-card-head">
                   <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -923,12 +796,14 @@ function EmployeeDashboard({
                       <span className="mr-badge-count">{openRequestsWidget.openCount}</span>
                     ) : null}
                   </div>
-                  <Link
-                    to={rewriteNavRoute(slug, "/app/my-requests")}
-                    className="overview-view-all"
-                  >
-                    View all <ArrowRight size={14} aria-hidden />
-                  </Link>
+                  {hasOpenRequests ? (
+                    <Link
+                      to={rewriteNavRoute(slug, "/app/my-requests")}
+                      className="overview-view-all"
+                    >
+                      View all <ArrowRight size={14} aria-hidden />
+                    </Link>
+                  ) : null}
                 </div>
                 {openRequestsWidget.recentOpen.length ? (
                   <ul className="bolt-rows mr-widget-rows">

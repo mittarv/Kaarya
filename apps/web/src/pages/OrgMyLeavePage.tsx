@@ -60,7 +60,7 @@ const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string |
   /\bmaternity\b/i.test(leaveType.name ?? "") ||
   (leaveType.code ?? "").trim().toLowerCase() === "maternity";
 
-const TEAM_PAGE_SIZE = 4;
+const TEAM_PAGE_SIZE = 10;
 
 const emptyForm = (): RequestForm => ({
   leaveTypeId: "",
