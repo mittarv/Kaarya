@@ -1331,6 +1331,15 @@ export const previewRequest = async (args: {
   const beforeJoining = context.joinedOn !== null && args.startDate < context.joinedOn;
   const issues: string[] = [];
   if (leaveType.status !== "active") issues.push(LEAVE_MESSAGES.leaveTypeInactive);
+  if (isMaternityLeaveType(leaveType)) {
+    const profile = await prisma.employeeProfile.findUnique({
+      where: { membershipId: args.membershipId },
+      select: { gender: true },
+    });
+    if (!isFemaleGender(profile?.gender)) {
+      issues.push("Maternity leave is only applicable to female employees.");
+    }
+  }
   if (beforeJoining) issues.push(LEAVE_MESSAGES.beforeJoining);
   if (args.startDate < todayKey()) issues.push(LEAVE_MESSAGES.pastDate);
   if ((args.startHalfDay || args.endHalfDay) && !leaveType.halfDayAllowed) {
