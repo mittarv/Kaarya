@@ -628,32 +628,60 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     void loadMappingHistory();
   }, [activeTab, loadMappingHistory]);
 
-  // Initial load
+  // Initial load (runs once on mount so filter changes never reload the whole page).
+  const didInitRef = useRef(false);
+  const initLoadersRef = useRef({
+    loadSummary,
+    loadDevices,
+    loadMappings,
+    loadUnmatched,
+    loadPunches,
+    loadSettingsAndInfo,
+    loadEmployees,
+  });
+  initLoadersRef.current = {
+    loadSummary,
+    loadDevices,
+    loadMappings,
+    loadUnmatched,
+    loadPunches,
+    loadSettingsAndInfo,
+    loadEmployees,
+  };
+
   useEffect(() => {
+    if (didInitRef.current) return;
+    didInitRef.current = true;
     const init = async () => {
       setInitialLoading(true);
+      const loaders = initLoadersRef.current;
       await Promise.all([
-        loadSummary(),
-        loadDevices(),
-        loadMappings(),
-        loadUnmatched(),
-        loadPunches(),
-        loadSettingsAndInfo(),
-        loadEmployees(),
+        loaders.loadSummary(),
+        loaders.loadDevices(),
+        loaders.loadMappings(),
+        loaders.loadUnmatched(),
+        loaders.loadPunches(),
+        loaders.loadSettingsAndInfo(),
+        loaders.loadEmployees(),
       ]);
       setInitialLoading(false);
       setLastUpdated(new Date());
     };
     void init();
-  }, [
-    loadDevices,
-    loadEmployees,
-    loadMappings,
-    loadPunches,
-    loadSettingsAndInfo,
-    loadSummary,
-    loadUnmatched,
-  ]);
+  }, []);
+
+  // Refresh only punch logs when filters change, without resetting the page.
+  const punchFiltersInitializedRef = useRef(false);
+  useEffect(() => {
+    if (!punchFiltersInitializedRef.current) {
+      punchFiltersInitializedRef.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void loadPunches();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [loadPunches]);
 
   // Poll only after a machine exists. An empty entity has nothing new to fetch.
   const pollRef = useRef(pollActiveData);
@@ -1432,10 +1460,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   Showing {filteredMappings.length} of {mappings.length} mapping(s)
                 </div>
               </div>
-              <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-                Each row links a machine user ID to an employee. Check-in and check-out are the
-                latest completed pair from the last 14 days.
-              </p>
 
               {filteredMappings.length === 0 ? (
                 <div className="la-empty-state">
@@ -1752,11 +1776,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   Clear
                 </button>
               </div>
-              <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-                Successful punches only. Showing the last {DEFAULT_PUNCH_DAY_SPAN} days until you
-                pick a from and to date. Failed and unmatched punches stay on the Unmatched punches
-                page.
-              </p>
 
               {punchSessions.length === 0 ? (
                 <div className="la-empty-state">
