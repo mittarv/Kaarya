@@ -83,6 +83,12 @@ function statusLabel(status: string) {
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
+/** Hide internal upload marker — do not label attendance as "import(ed)" in the UI. */
+function displayAttendanceSource(source: string | null | undefined, fallback = "App") {
+  if (!source || source === "import" || source === "engine") return fallback;
+  return source;
+}
+
 export default function OrgAttendancePage({
   permissions,
   initialTab,
@@ -605,27 +611,9 @@ export default function OrgAttendancePage({
                         </td>
                         <td>{formatHours(row)}</td>
                         <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-                            <span className={`la-status is-${row.status}`}>
-                              {statusLabel(row.status)}
-                            </span>
-                            {row.statusSource && row.statusSource !== "engine" ? (
-                              <span
-                                style={{
-                                  fontSize: "0.68rem",
-                                  padding: "0.1rem 0.35rem",
-                                  borderRadius: "0.25rem",
-                                  fontWeight: 600,
-                                  background: "var(--surface-subtle, rgba(0,0,0,0.06))",
-                                  color: "var(--muted)",
-                                  textTransform: "capitalize",
-                                }}
-                                title={`Source: ${row.statusSource}`}
-                              >
-                                {row.statusSource}
-                              </span>
-                            ) : null}
-                          </div>
+                          <span className={`la-status is-${row.status}`}>
+                            {statusLabel(row.status)}
+                          </span>
                         </td>
                         <td>{row.shiftType?.code ?? "—"}</td>
                       </tr>
@@ -953,7 +941,7 @@ export default function OrgAttendancePage({
             <article className="card card-compact">
               <span className="muted">Source</span>
               <strong style={{ textTransform: "capitalize" }}>
-                {selectedRecord?.statusSource ? selectedRecord.statusSource : "App"}
+                {displayAttendanceSource(selectedRecord?.statusSource)}
               </strong>
             </article>
           </div>
@@ -992,7 +980,7 @@ export default function OrgAttendancePage({
                             className={`la-tag ${seg.source === "biometric" ? "is-accent" : ""}`}
                             style={{ textTransform: "capitalize", fontSize: "0.75rem" }}
                           >
-                            {seg.source || "web"}
+                            {displayAttendanceSource(seg.source, "web")}
                           </span>
                         </td>
                         <td>
@@ -1014,7 +1002,7 @@ export default function OrgAttendancePage({
                         className="la-tag"
                         style={{ textTransform: "capitalize", fontSize: "0.75rem" }}
                       >
-                        {selectedRecord?.statusSource || "web"}
+                        {displayAttendanceSource(selectedRecord?.statusSource, "web")}
                       </span>
                     </td>
                     <td>
