@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
@@ -25,6 +26,8 @@ type Props = {
   compact?: boolean;
   /** Keep the menu the same width and left edge as the trigger. */
   matchTrigger?: boolean;
+  leadingIcon?: ReactNode;
+  menuClassName?: string;
   id?: string;
   "aria-label"?: string;
   name?: string;
@@ -41,6 +44,8 @@ export default function Select({
   searchable = false,
   compact = false,
   matchTrigger = false,
+  leadingIcon,
+  menuClassName,
   id,
   "aria-label": ariaLabel,
   name,
@@ -321,6 +326,11 @@ export default function Select({
           if (!disabled) setOpen((current) => !current);
         }}
       >
+        {leadingIcon ? (
+          <span className="custom-select-leading" aria-hidden>
+            {leadingIcon}
+          </span>
+        ) : null}
         <span className={selected?.value ? "" : "is-placeholder"}>
           {selected?.label || placeholder}
         </span>
@@ -332,7 +342,14 @@ export default function Select({
         ? createPortal(
             <ul
               ref={menuRef}
-              className={`custom-select-menu is-portaled${className ? ` ${className}-menu` : ""}`}
+              className={[
+                "custom-select-menu",
+                "is-portaled",
+                className && !/\s/.test(className.trim()) ? `${className.trim()}-menu` : "",
+                menuClassName,
+              ]
+                .filter(Boolean)
+                .join(" ")}
               role="listbox"
               id={listId}
               aria-labelledby={fieldId}
