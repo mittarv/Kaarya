@@ -985,6 +985,7 @@ const parsePeopleRoster = (value: string | null): PeopleRoster => {
 };
 
 function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: string[] }) {
+  const navigate = useNavigate();
   const { showError, showSuccess } = useAppSnackbar();
   const [searchParams, setSearchParams] = useSearchParams();
   const employeeDirectory = searchParams.get("view") === "directory";
@@ -1987,7 +1988,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 {canManagePeople && !employeeDirectory ? (
                                   <th className="people-manager-col">Reporting manager</th>
                                 ) : null}
-                                {canViewEmployeeDetail && !employeeDirectory ? <th>View</th> : null}
                               </tr>
                             </thead>
                             <tbody>
@@ -1995,12 +1995,36 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 const personName =
                                   [member.firstName, member.lastName].filter(Boolean).join(" ") ||
                                   member.email;
+                                const canOpenProfile = canViewEmployeeDetail && !employeeDirectory;
+                                const employeePath = `${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`;
                                 return (
                                   <tr
                                     key={member.id}
                                     className={
-                                      member.membershipId === highlightId
-                                        ? "is-highlighted"
+                                      `${member.membershipId === highlightId ? "is-highlighted " : ""}${canOpenProfile ? "is-clickable employee-row-clickable" : ""}`.trim() ||
+                                      undefined
+                                    }
+                                    tabIndex={canOpenProfile ? 0 : undefined}
+                                    aria-label={
+                                      canOpenProfile
+                                        ? `Open ${personName}'s employee profile`
+                                        : undefined
+                                    }
+                                    onClick={
+                                      canOpenProfile ? () => navigate(employeePath) : undefined
+                                    }
+                                    onKeyDown={
+                                      canOpenProfile
+                                        ? (event) => {
+                                            if (
+                                              event.target !== event.currentTarget ||
+                                              (event.key !== "Enter" && event.key !== " ")
+                                            ) {
+                                              return;
+                                            }
+                                            event.preventDefault();
+                                            navigate(employeePath);
+                                          }
                                         : undefined
                                     }
                                   >
@@ -2091,16 +2115,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                         {member.reportsTo?.name || (
                                           <span className="empty-dash">—</span>
                                         )}
-                                      </td>
-                                    ) : null}
-                                    {canViewEmployeeDetail && !employeeDirectory ? (
-                                      <td>
-                                        <Link
-                                          className="text-btn view-action"
-                                          to={`${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`}
-                                        >
-                                          View
-                                        </Link>
                                       </td>
                                     ) : null}
                                   </tr>
