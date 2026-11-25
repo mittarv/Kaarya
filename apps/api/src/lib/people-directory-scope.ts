@@ -34,6 +34,12 @@ const SCOPE_RANK: Record<AccessScope, number> = {
 export const widerScope = (left: AccessScope, right: AccessScope): AccessScope =>
   SCOPE_RANK[left] >= SCOPE_RANK[right] ? left : right;
 
+const isHrOperationsAttendanceViewer = (roleSlug: string, designationName: string | null) =>
+  roleSlug === "hroa" ||
+  /\b(?:hroa|hr\s*(?:ops|operations?)(?:\s+(?:associate|administrator|admin|officer|team))?)\b/i.test(
+    designationName ?? "",
+  );
+
 /**
  * HR Admin (role `hr`, or a job title that matches {@link isHrAdminTitle}) is
  * organization-wide. Other roles take the wider of the job-title scope and the
@@ -45,9 +51,18 @@ export const chooseDirectoryPermissionScope = (input: {
   designationScope: AccessScope | null;
   roleScope: AccessScope | null;
   fallback: AccessScope;
+  permission?: Permission;
 }): AccessScope => {
   if (input.roleSlug === "org_admin") return "ORGANIZATION";
   if (input.roleSlug === "hr" || isHrAdminTitle(input.designationName)) return "ORGANIZATION";
+  // HR Operations needs the full attendance register for operational work, while
+  // keeping its other permissions at their explicitly configured scopes.
+  if (
+    input.permission === "attendance.view" &&
+    isHrOperationsAttendanceViewer(input.roleSlug, input.designationName)
+  ) {
+    return "ORGANIZATION";
+  }
   if (input.designationScope && input.roleScope) {
     return widerScope(input.designationScope, input.roleScope);
   }
@@ -99,6 +114,7 @@ export const resolvePermissionScope = async (
     designationScope,
     roleScope,
     fallback: defaultScopeForPermission(permission) || DEFAULT_ACCESS_SCOPE,
+    permission,
   });
 };
 
