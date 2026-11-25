@@ -7,10 +7,8 @@ import {
   CalendarDays,
   CalendarOff,
   CircleCheck,
-  Download,
   ClipboardList,
   Clock3,
-  Info,
   Pencil,
   Plus,
   Search,
@@ -116,9 +114,9 @@ const holidayTypeMeta = (holidayType: string) => {
       : typeLower === "regional"
         ? "Regional"
         : isPublic
-          ? "Public Holiday"
+          ? "Public"
           : typeLower === "optional"
-            ? "Optional Holiday"
+            ? "Optional"
             : "Company";
   return { isPublic, typeLabel };
 };
@@ -147,7 +145,7 @@ const downloadHolidayCalendar = (
     name: string;
     date: string;
     holidayType: string;
-    calendarName: string;
+    country?: string | null;
   }>,
   year: string,
   entityName: string,
@@ -155,11 +153,15 @@ const downloadHolidayCalendar = (
   const pageWidth = 1275;
   const pageHeight = 1650;
   const margin = 70;
-  const columns = [margin, 205, 605, 850, pageWidth - margin];
+  const columns = [margin, 235, 345, 760, 945, pageWidth - margin];
   const pages: HTMLCanvasElement[] = [];
   let canvas = document.createElement("canvas");
   let context = canvas.getContext("2d")!;
   let cursorY = 0;
+  const primaryColor =
+    typeof window !== "undefined"
+      ? getComputedStyle(document.documentElement).getPropertyValue("--primary").trim()
+      : "";
 
   const startPage = () => {
     canvas = document.createElement("canvas");
@@ -173,7 +175,7 @@ const downloadHolidayCalendar = (
     let headingY = 72;
     const entity = entityName.trim();
     if (entity) {
-      context.fillStyle = "#2A3878";
+      context.fillStyle = primaryColor || "#2A3878";
       context.font = "700 30px system-ui, Arial, sans-serif";
       const nameLines = wrapText(entity, pageWidth - margin * 2).slice(0, 2);
       for (const line of nameLines) {
@@ -198,7 +200,7 @@ const downloadHolidayCalendar = (
     context.fillRect(margin, cursorY, pageWidth - margin * 2, 54);
     context.fillStyle = "#27324b";
     context.font = "600 18px system-ui, Arial, sans-serif";
-    ["Date", "Holiday", "Type", "Calendar"].forEach((label, index) => {
+    ["Date", "Day", "Holiday name", "Type", "Country"].forEach((label, index) => {
       context.fillText(label, columns[index] + 12, cursorY + 34);
     });
     cursorY += 54;
@@ -243,10 +245,11 @@ const downloadHolidayCalendar = (
     const date = holidayDateParts(holiday.date);
     const { typeLabel } = holidayTypeMeta(holiday.holidayType);
     const values = [
-      `${date.day} ${date.month} ${date.year}`,
-      holiday.name,
+      formatDmy(holiday.date),
+      date.weekday || "—",
+      formatHolidayName(holiday.name),
       typeLabel,
-      holiday.calendarName || "Holiday calendar",
+      holiday.country ? countryName(holiday.country) : "—",
     ];
     const wrapped = values.map((value, index) =>
       wrapText(value, columns[index + 1] - columns[index] - 24),
@@ -336,11 +339,26 @@ const holidayDateParts = (isoDate: string) => {
     return { weekday: "", day: "", month: isoDate, year: "" };
   }
   return {
-    weekday: date.toLocaleDateString("en-US", { weekday: "long" }),
+    weekday: date.toLocaleDateString("en-US", { weekday: "short" }),
     day: String(date.getDate()),
     month: date.toLocaleDateString("en-US", { month: "short" }),
     year: String(date.getFullYear()),
   };
+};
+
+const formatHolidayName = (raw: string) => {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const lettersOnly = trimmed.replace(/[^a-zA-Z]/g, "");
+  if (
+    !lettersOnly ||
+    (lettersOnly !== lettersOnly.toUpperCase() && lettersOnly !== lettersOnly.toLowerCase())
+  ) {
+    return trimmed;
+  }
+  return trimmed
+    .toLowerCase()
+    .replace(/(^|[\s-])([a-z])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
 };
 
 const allowanceLabel = (row: LeaveType) =>
@@ -471,6 +489,16 @@ export default function OrgPoliciesPage({
       .sort((a, b) => a.code.localeCompare(b.code));
   }, [holidayCalendars]);
 
+  useEffect(() => {
+    if (
+      selectedCountry === "all" &&
+      availableCountries.length === 1 &&
+      availableCountries[0]?.code
+    ) {
+      setSelectedCountry(availableCountries[0].code);
+    }
+  }, [availableCountries, selectedCountry]);
+
   const filteredHolidayCalendars = useMemo(() => {
     if (selectedCountry === "all") return holidayCalendars;
     return holidayCalendars.filter(
@@ -488,16 +516,6 @@ export default function OrgPoliciesPage({
       ),
     );
   }, [filteredHolidayCalendars]);
-
-  const holidayYearSummary = useMemo(() => {
-    const rows = flatEmployeeHolidaysAll.filter(
-      (holiday) => !holidayYear || holiday.date.startsWith(holidayYear),
-    );
-    return {
-      dates: rows.length,
-      days: new Set(rows.map((holiday) => holiday.date.slice(0, 10))).size,
-    };
-  }, [flatEmployeeHolidaysAll, holidayYear]);
 
   const flatEmployeeHolidays = useMemo(() => {
     return flatEmployeeHolidaysAll
@@ -791,9 +809,9 @@ export default function OrgPoliciesPage({
 
   return (
     <div
-      className={`org-stack policies-page${embedded ? " is-embedded" : ""}${
-        embedded && view === "configuration" ? " is-config" : ""
-      }`}
+      className={`org-stack policies-page${employeeHolidaysOnly ? " hol-employee-page" : ""}${
+        embedded ? " is-embedded" : ""
+      }${embedded && view === "configuration" ? " is-config" : ""}`}
     >
       {employeeHolidaysOnly ? null : embedded ? null : (
         <header className="policies-hero">
@@ -1039,165 +1057,142 @@ export default function OrgPoliciesPage({
 
       {tab === "holidays" && employeeHolidaysOnly ? (
         <section className="hol-page" aria-label="Holidays">
-          <header className="hol-toolbar">
-            <div className="hol-toolbar-copy">
-              <div className="hol-title-row">
-                <h1>Holiday Calendar</h1>
-                <details className="hol-help">
-                  <summary aria-label="Holiday type information" title="Holiday type information">
-                    <Info size={15} aria-hidden />
-                  </summary>
-                  <div className="hol-help-popover">
-                    <strong>Holiday types</strong>
-                    <p>
-                      <b>Public Holiday:</b> A day observed as a holiday across the organization.
-                    </p>
-                    <p>
-                      <b>Optional Holiday:</b> An eligible day employees may choose to observe,
-                      subject to the organization’s policy.
-                    </p>
-                  </div>
-                </details>
+          <div className="hol-title-section">
+            <h1 className="hol-heading">Holidays</h1>
+            <p className="hol-subheading">Public and company holidays for your entity.</p>
+          </div>
+
+          <div className="hol-table-card">
+            {/* Tabs and Filters Row */}
+            <div className="hol-filters-row">
+              {/* Search-Input (Figma: Fixed 451px, Height: 38px, Radius: 8px, Border: 1px #E5E7EB, Gap: 8px) */}
+              <div className="hol-search-container">
+                <Search size={16} className="hol-figma-search-icon" aria-hidden />
+                <input
+                  type="text"
+                  placeholder="Search holidays"
+                  value={holidaySearch}
+                  onChange={(e) => setHolidaySearch(e.target.value)}
+                  className="hol-figma-search-input"
+                  aria-label="Search holidays"
+                />
               </div>
-              <p>
-                {loading
-                  ? "Loading the calendar for this entity."
-                  : holidayYearSummary.dates
-                    ? `${holidayYearSummary.dates} holiday dates across ${holidayYearSummary.days} calendar days in ${holidayYear}`
-                    : flatEmployeeHolidaysAll.length
-                      ? `No holidays scheduled in ${holidayYear}.`
-                      : "Holiday dates published for this entity."}
-              </p>
-            </div>
-            {flatEmployeeHolidaysAll.length > 0 ? (
-              <div className="hol-filters">
-                <div className="hol-search-wrap">
-                  <Search size={15} className="hol-search-icon" aria-hidden />
-                  <input
-                    type="search"
-                    placeholder="Search holidays…"
-                    value={holidaySearch}
-                    onChange={(e) => setHolidaySearch(e.target.value)}
-                    className="hol-search-input"
-                    aria-label="Search holidays"
+
+              <div className="hol-controls-right">
+                {/* Frame 427319924: Country group (Figma: Hug 205px, Height 38px, Gap 17px) */}
+                <div className="hol-country-group">
+                  <span className="hol-label">Country</span>
+                  <Select
+                    className="hol-select hol-country-select"
+                    menuClassName="hol-select-menu"
+                    value={
+                      selectedCountry === "all" && availableCountries.length === 1
+                        ? availableCountries[0]?.code || "all"
+                        : selectedCountry
+                    }
+                    onChange={setSelectedCountry}
+                    options={
+                      availableCountries.length === 1
+                        ? availableCountries.map(({ code }) => ({
+                            value: code,
+                            label: countryName(code),
+                          }))
+                        : [
+                            { value: "all", label: "All Countries" },
+                            ...availableCountries.map(({ code }) => ({
+                              value: code,
+                              label: countryName(code),
+                            })),
+                          ]
+                    }
+                    aria-label="Filter by country"
+                    matchTrigger
                   />
                 </div>
-                <Select
-                  compact
-                  matchTrigger
-                  className="hol-year"
-                  aria-label="Filter by year"
-                  value={holidayYear}
-                  onChange={setHolidayYear}
-                  options={availableHolidayYears.map((y) => ({ value: y, label: y }))}
-                />
-                <Button
+
+                {/* Year group (Figma: Width 156px, Height 38px, Gap 10px) */}
+                <div className="hol-year-group">
+                  <span className="hol-label">Year</span>
+                  <Select
+                    className="hol-select hol-year-select"
+                    menuClassName="hol-select-menu"
+                    value={holidayYear}
+                    onChange={setHolidayYear}
+                    options={availableHolidayYears.map((y) => ({
+                      value: y,
+                      label: y,
+                    }))}
+                    leadingIcon={<CalendarDays size={14} className="hol-cal-icon" />}
+                    aria-label="Filter by year"
+                    matchTrigger
+                  />
+                </div>
+
+                {/* Download PDF button (Figma: Fixed 140px, Fixed 40px, Radius 9px, Padding 12px 20px, Gap 8px) */}
+                <button
                   type="button"
-                  className="hol-download-button"
+                  className="btn-primary hol-download-btn"
                   onClick={() =>
                     downloadHolidayCalendar(flatEmployeeHolidays, holidayYear, entityName)
                   }
                 >
-                  <Download size={15} aria-hidden />
                   Download PDF
-                </Button>
-              </div>
-            ) : null}
-          </header>
-
-          {availableCountries.length > 1 ? (
-            <div
-              className="holiday-country-bar"
-              role="tablist"
-              aria-label="Filter holidays by country"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.5rem",
-                padding: "0.5rem 1rem",
-                flexWrap: "wrap",
-                borderBottom: "1px solid var(--border-color, #e2e8f0)",
-              }}
-            >
-              <span className="hint" style={{ margin: 0, fontWeight: 600 }}>
-                Country:
-              </span>
-              <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className={`people-tab-pill${selectedCountry === "all" ? " is-active" : ""}`}
-                  onClick={() => setSelectedCountry("all")}
-                >
-                  All Countries ({holidayCalendars.length})
                 </button>
-                {availableCountries.map(({ code, count }) => (
-                  <button
-                    key={code}
-                    type="button"
-                    className={`people-tab-pill${selectedCountry === code ? " is-active" : ""}`}
-                    onClick={() => setSelectedCountry(code)}
-                  >
-                    {countryName(code)} ({count})
-                  </button>
-                ))}
               </div>
             </div>
-          ) : null}
 
-          {loading ? (
-            <PoliciesSkeleton columns={6} label="Loading holidays" />
-          ) : flatEmployeeHolidays.length ? (
-            <div className="hol-table-wrap">
-              <table className="hol-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Day</th>
-                    <th>Holiday</th>
-                    <th>Country</th>
-                    <th>Calendar</th>
-                    <th>Type</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {flatEmployeeHolidays.map((row) => {
-                    const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
-                    const date = holidayDateParts(row.date);
-                    return (
-                      <tr key={row.id}>
-                        <td>
-                          <time dateTime={row.date}>{formatDmy(row.date)}</time>
-                        </td>
-                        <td>{date.weekday}</td>
-                        <td className="is-strong">{row.name}</td>
-                        <td>
-                          {row.country ? (
+            {/* Table */}
+            {loading ? (
+              <PoliciesSkeleton columns={5} label="Loading holidays" />
+            ) : flatEmployeeHolidays.length ? (
+              <div className="hol-table-container">
+                <table className="hol-figma-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Day</th>
+                      <th>Holiday name</th>
+                      <th>Type</th>
+                      <th>Country</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {flatEmployeeHolidays.map((row) => {
+                      const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
+                      const date = holidayDateParts(row.date);
+                      const displayTitle = formatHolidayName(row.name);
+                      return (
+                        <tr key={row.id}>
+                          <td className="hol-col-date">
+                            <time dateTime={row.date}>{formatDmy(row.date)}</time>
+                          </td>
+                          <td className="hol-col-day">{date.weekday}</td>
+                          <td className="hol-col-name">{displayTitle}</td>
+                          <td className="hol-col-type">
                             <span
-                              className="policy-badge is-active"
-                              title={countryName(row.country)}
+                              className={`hol-badge ${
+                                isPublic
+                                  ? "hol-badge-public"
+                                  : typeLabel === "Company"
+                                    ? "hol-badge-company"
+                                    : "hol-badge-optional"
+                              }`}
                             >
-                              {row.country.toUpperCase()} • {countryName(row.country)}
+                              {typeLabel}
                             </span>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td>{row.calendarName || "Calendar"}</td>
-                        <td>
-                          <span className={`hol-type ${isPublic ? "is-public" : "is-company"}`}>
-                            {typeLabel}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="policies-empty hol-empty">
-              <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
-              <div>
+                          </td>
+                          <td className="hol-col-country">
+                            {row.country ? countryName(row.country) : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="hol-empty-state">
+                <CalendarDays size={32} strokeWidth={1.6} className="hol-empty-icon" aria-hidden />
                 <h3>No holidays listed</h3>
                 <p>
                   {holidaySearch
@@ -1207,8 +1202,8 @@ export default function OrgPoliciesPage({
                       : "Your entity has not published holiday dates yet."}
                 </p>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </section>
       ) : tab === "holidays" ? (
         <section className="card policies-card">
