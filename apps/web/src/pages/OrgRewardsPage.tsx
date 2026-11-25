@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Award, Check, CheckCircle2, Info, Trophy, Users, Vote } from "lucide-react";
+import { Award, Check, CheckCircle2, Grid2X2, Info, List, Trophy, Users, Vote } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
@@ -25,16 +25,17 @@ import Select from "../ui/Select";
 import { RewardStepMark, RewardTrophyMark } from "../ui/RewardMarks";
 
 type Tab = "winners" | "nominations" | "voting" | "awards" | "received";
+type WinnersView = "grid" | "list";
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Trophy }> = [
   { id: "winners", label: "Winners", icon: Trophy },
   { id: "nominations", label: "Nominations", icon: Users },
   { id: "voting", label: "Voting", icon: Vote },
-  { id: "awards", label: "My awards", icon: Award },
-  { id: "received", label: "Citations received", icon: Award },
+  { id: "awards", label: "My Award", icon: Award },
 ];
 
-const isTab = (value: string | null): value is Tab => TABS.some((tab) => tab.id === value);
+const isTab = (value: string | null): value is Tab =>
+  TABS.some((tab) => tab.id === value) || value === "received";
 
 const errorText = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -283,6 +284,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
   const tab: Tab = isTab(params.get("tab")) ? (params.get("tab") as Tab) : "winners";
   const requestedYear = Number(params.get("year"));
   const [data, setData] = useState<MyRewardsDashboard | null>(null);
+  const [winnersView, setWinnersView] = useState<WinnersView>("grid");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [nominateOpen, setNominateOpen] = useState(false);
@@ -414,13 +416,14 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           <div className="rr-history-tabs" role="tablist" aria-label="Rewards history">
             {TABS.map((item) => {
               const Icon = item.icon;
+              const isSelected = tab === item.id || (item.id === "awards" && tab === "received");
               return (
                 <button
                   key={item.id}
                   type="button"
                   role="tab"
-                  aria-selected={tab === item.id}
-                  className={`people-tab-pill${tab === item.id ? " is-active" : ""}`}
+                  aria-selected={isSelected}
+                  className={`people-tab-pill${isSelected ? " is-active" : ""}`}
                   onClick={() => setQuery({ tab: item.id === "winners" ? null : item.id })}
                 >
                   <Icon size={18} aria-hidden />
@@ -429,24 +432,48 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
               );
             })}
           </div>
-          <label className="rr-year">
-            <span>Year</span>
-            <Select
-              compact
-              matchTrigger
-              value={String(data.year)}
-              onChange={(value) => setQuery({ year: value })}
-              options={data.years.map((value) => ({
-                value: String(value),
-                label: String(value),
-              }))}
-            />
-          </label>
+          <div className="rr-results-tools">
+            {tab === "winners" ? (
+              <div className="rr-view-toggle" role="group" aria-label="Winner display">
+                <button
+                  type="button"
+                  aria-label="Grid view"
+                  aria-pressed={winnersView === "grid"}
+                  className={winnersView === "grid" ? "is-active" : ""}
+                  onClick={() => setWinnersView("grid")}
+                >
+                  <Grid2X2 size={16} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  aria-label="List view"
+                  aria-pressed={winnersView === "list"}
+                  className={winnersView === "list" ? "is-active" : ""}
+                  onClick={() => setWinnersView("list")}
+                >
+                  <List size={17} aria-hidden />
+                </button>
+              </div>
+            ) : null}
+            <label className="rr-year">
+              <span>Year</span>
+              <Select
+                compact
+                matchTrigger
+                value={String(data.year)}
+                onChange={(value) => setQuery({ year: value })}
+                options={data.years.map((value) => ({
+                  value: String(value),
+                  label: String(value),
+                }))}
+              />
+            </label>
+          </div>
         </div>
 
         <section className="rr-card rr-results-card">
           {loading ? <LoadingMark label="Loading" /> : null}
-          {!loading && tab === "winners" ? <WinnersTab data={data} /> : null}
+          {!loading && tab === "winners" ? <WinnersTab data={data} view={winnersView} /> : null}
           {!loading && tab === "nominations" ? (
             <NominationsTab
               data={data}
@@ -465,8 +492,14 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
               }}
             />
           ) : null}
-          {!loading && tab === "awards" ? <AwardsTab data={data} /> : null}
-          {!loading && tab === "received" ? <ReceivedTab data={data} /> : null}
+          {!loading && (tab === "awards" || tab === "received") ? (
+            <AwardsTab
+              key={tab}
+              data={data}
+              initialSection={tab === "received" ? "received" : "awards"}
+              onSectionChange={(section) => setQuery({ tab: section })}
+            />
+          ) : null}
         </section>
       </div>
 
@@ -516,6 +549,7 @@ function RewardsHeader({
     <header className="page-header rr-header">
       <div>
         <h1>Rewards &amp; Recognition</h1>
+        <p className="rr-subtitle">Going above and beyond? Recognize a colleague every month.</p>
       </div>
       {showNominate ? (
         <div className="page-header-actions">
@@ -668,8 +702,11 @@ function CurrentCycleCard({
   );
 }
 
-function WinnersTab({ data }: { data: MyRewardsDashboard }) {
+function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersView }) {
   const [awardFilter, setAwardFilter] = useState<"all" | string>("all");
+  const [selectedWinner, setSelectedWinner] = useState<
+    MyRewardsDashboard["winners"][number]["winners"][number] | null
+  >(null);
   const months = data.winners.filter((row) => row.winners.length || row.endedWithoutWinners);
   const filters = useMemo(() => {
     const rows = [...data.categories];
@@ -711,7 +748,7 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
     );
   const filterLabel = filters.find((row) => row.key === awardFilter)?.label ?? "winners";
   return (
-    <div className="rr-winners-content">
+    <div className={`rr-winners-content is-${view}`}>
       <div
         className="people-tabs-row rr-award-filters"
         role="group"
@@ -738,47 +775,157 @@ function WinnersTab({ data }: { data: MyRewardsDashboard }) {
         ))}
       </div>
       {filteredMonths.length ? (
-        <div className="rr-months">
-          {filteredMonths.map((month) => (
-            <article
-              key={month.cycle.id}
-              className={`rr-month${month.endedWithoutWinners ? " is-ended-without-winners" : ""}`}
-            >
-              <header>
-                <h3>{month.cycle.label}</h3>
-                {month.announcedAt ? (
-                  <small>Announced {formatDate(month.announcedAt)}</small>
-                ) : null}
-              </header>
-              {month.endedWithoutWinners ? (
-                <NoWinnersEmpty message="This month ended without winners." />
-              ) : (
-                <ul className="rr-winner-list">
-                  {month.winners.map((winner) => (
-                    <li key={winner.id} className="rr-winner">
-                      <div className="rr-winner-head">
-                        <RewardPersonChip person={winner.person} size="md" />
-                        <span className={`rr-award is-${winner.awardType}`}>
-                          <RewardTrophyMark className="rr-inline-mark" />
-                          {awardLabel(winner.awardType, data.categories)}
-                        </span>
-                        <span className="rr-winner-votes">
-                          {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
-                        </span>
-                      </div>
-                      <CitationText text={winner.citation} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </article>
-          ))}
-        </div>
+        view === "grid" ? (
+          <div className="rr-months">
+            {filteredMonths.map((month) => (
+              <article
+                key={month.cycle.id}
+                className={`rr-month${month.endedWithoutWinners ? " is-ended-without-winners" : ""}`}
+              >
+                <header>
+                  <h3>{month.cycle.label}</h3>
+                  {month.announcedAt ? (
+                    <small>Announced {formatDate(month.announcedAt)}</small>
+                  ) : null}
+                </header>
+                {month.endedWithoutWinners ? (
+                  <NoWinnersEmpty message="This month ended without winners." />
+                ) : (
+                  <ul className="rr-winner-list is-grid">
+                    {month.winners.map((winner) => (
+                      <li key={winner.id} className="rr-winner">
+                        <div className="rr-winner-head">
+                          <RewardPersonChip person={winner.person} size="md" />
+                          <span
+                            className={`rr-award is-${winner.awardType}`}
+                            title={awardLabel(winner.awardType, data.categories)}
+                            aria-label={awardLabel(winner.awardType, data.categories)}
+                          >
+                            <RewardTrophyMark className="rr-inline-mark" />
+                            {awardLabel(winner.awardType, data.categories)}
+                          </span>
+                          <span className="rr-winner-votes">
+                            {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
+                          </span>
+                          <button
+                            type="button"
+                            className="rr-winner-details-trigger"
+                            aria-label={`View details for ${winner.person?.name ?? "winner"}`}
+                            aria-haspopup="dialog"
+                            onClick={() => setSelectedWinner(winner)}
+                          >
+                            <Info size={14} aria-hidden />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <WinnersTable months={filteredMonths} data={data} onSelect={setSelectedWinner} />
+        )
       ) : (
         <NoWinnersEmpty
           message={`No ${awardFilter === "all" ? "winners" : filterLabel.toLowerCase()} were announced in ${data.year}.`}
         />
       )}
+      <FormModal
+        open={Boolean(selectedWinner)}
+        title="Winner details"
+        submitLabel="Close"
+        hideCancel
+        hideCloseButton
+        className="rr-modal rr-winner-details-modal"
+        onClose={() => setSelectedWinner(null)}
+        onSubmit={() => setSelectedWinner(null)}
+      >
+        {selectedWinner ? (
+          <div className="rr-winner-details">
+            <div className="rr-winner-details-person">
+              <RewardPersonChip person={selectedWinner.person} size="lg" />
+              <span className={`rr-award is-${selectedWinner.awardType}`}>
+                <RewardTrophyMark className="rr-inline-mark" />
+                {awardLabel(selectedWinner.awardType, data.categories)}
+              </span>
+              <small>
+                {selectedWinner.voteCount} vote{selectedWinner.voteCount === 1 ? "" : "s"}
+              </small>
+            </div>
+            <div className="rr-winner-details-citation">
+              <h3>Citation</h3>
+              <p>{selectedWinner.citation}</p>
+            </div>
+          </div>
+        ) : null}
+      </FormModal>
+    </div>
+  );
+}
+
+function WinnersTable({
+  months,
+  data,
+  onSelect,
+}: {
+  months: Array<MyRewardsDashboard["winners"][number]>;
+  data: MyRewardsDashboard;
+  onSelect: (winner: MyRewardsDashboard["winners"][number]["winners"][number]) => void;
+}) {
+  return (
+    <div className="rr-winner-table-wrap">
+      <table className="rr-winner-table">
+        <thead>
+          <tr>
+            <th scope="col">Month</th>
+            <th scope="col">Employee</th>
+            <th scope="col">Award</th>
+            <th scope="col">Votes</th>
+            <th scope="col">
+              <span className="rr-sr">Details</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {months.map((month) =>
+            month.winners.length ? (
+              month.winners.map((winner) => (
+                <tr key={winner.id}>
+                  <td>{month.cycle.label}</td>
+                  <td>
+                    <RewardPersonChip person={winner.person} />
+                  </td>
+                  <td>
+                    <span className={`rr-award is-${winner.awardType}`}>
+                      <RewardTrophyMark className="rr-inline-mark" />
+                      {awardLabel(winner.awardType, data.categories)}
+                    </span>
+                  </td>
+                  <td>{winner.voteCount}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="rr-link"
+                      onClick={() => onSelect(winner)}
+                      aria-label={`View details for ${winner.person?.name ?? "winner"}`}
+                      aria-haspopup="dialog"
+                    >
+                      View details
+                    </button>
+                  </td>
+                </tr>
+              ))
+            ) : (
+              <tr key={month.cycle.id} className="rr-winner-table-empty-month">
+                <td>{month.cycle.label}</td>
+                <td colSpan={4}>This month ended without winners.</td>
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -885,7 +1032,48 @@ function NominationsTab({
   );
 }
 
-function AwardsTab({ data }: { data: MyRewardsDashboard }) {
+function AwardsTab({
+  data,
+  initialSection = "awards",
+  onSectionChange,
+}: {
+  data: MyRewardsDashboard;
+  initialSection?: "awards" | "received";
+  onSectionChange: (section: "awards" | "received") => void;
+}) {
+  const [section, setSection] = useState<"awards" | "received">(initialSection);
+  return (
+    <div className="rr-my-awards">
+      <div className="people-tabs-row rr-award-filters" role="group" aria-label="My recognition">
+        <button
+          type="button"
+          aria-pressed={section === "awards"}
+          className={`people-tab-pill${section === "awards" ? " is-active" : ""}`}
+          onClick={() => {
+            setSection("awards");
+            onSectionChange("awards");
+          }}
+        >
+          My awards
+        </button>
+        <button
+          type="button"
+          aria-pressed={section === "received"}
+          className={`people-tab-pill${section === "received" ? " is-active" : ""}`}
+          onClick={() => {
+            setSection("received");
+            onSectionChange("received");
+          }}
+        >
+          Citations received
+        </button>
+      </div>
+      {section === "received" ? <ReceivedTab data={data} /> : <AwardItems data={data} />}
+    </div>
+  );
+}
+
+function AwardItems({ data }: { data: MyRewardsDashboard }) {
   if (!data.awards.length) {
     return (
       <RewardSpot
