@@ -9,7 +9,12 @@ import {
 import { assertPayrollUnlockedForDates } from "../../../lib/payroll-lock.js";
 import { recomputeAttendanceRange } from "../attendance-day-engine.js";
 import { parentClocksFromSegments, type SegmentClock } from "../attendance-segments.js";
-import { type ParsedAdmsPunch } from "./adms.protocol.js";
+import {
+  buildUpdateUserInfoCommand,
+  formatAdmsCommandPollResponse,
+  type ParsedAdmsCommandAck,
+  type ParsedAdmsPunch,
+} from "./adms.protocol.js";
 
 export type DeviceSummary = {
   id: string;
@@ -786,6 +791,182 @@ export async function mapUnmatchedUser(
     },
   });
 
-  // 3. Immediately trigger reprocessing
-  return processPendingPunches(organizationId);
+  // 3. Push employee display name to machines that already know this PIN
+  const nameSync = await queueDeviceUserNameSync(organizationId, deviceUserId, membershipId);
+
+  // 4. Immediately trigger reprocessing
+  const result = await processPendingPunches(organizationId);
+  return { ...result, nameSync };
+}
+
+/**
+ * Resolves the on-device display name for a membership (preferred name, else legal name).
+ */
+export async function resolveMembershipDisplayName(
+  organizationId: string,
+  membershipId: string,
+): Promise<string | null> {
+  const membership = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId },
+    select: {
+      profile: { select: { preferredName: true } },
+      user: { select: { firstName: true, lastName: true } },
+    },
+  });
+  if (!membership) return null;
+
+  const preferred = membership.profile?.preferredName?.trim();
+  if (preferred) return preferred;
+
+  const full = `${membership.user.firstName} ${membership.user.lastName}`.trim();
+  return full || null;
+}
+
+/**
+ * Queues ADMS `DATA UPDATE USERINFO` commands so machines that already received
+ * punches for this PIN show the Kaarya employee name after their next poll.
+ *
+ * Only targets devices that have seen this deviceUserId (avoids creating empty
+ * users on unrelated machines).
+ */
+export async function queueDeviceUserNameSync(
+  organizationId: string,
+  deviceUserId: string,
+  membershipId: string,
+): Promise<{ queued: number; skippedReason?: string }> {
+  const displayName = await resolveMembershipDisplayName(organizationId, membershipId);
+  if (!displayName) {
+    return { queued: 0, skippedReason: "no_display_name" };
+  }
+
+  const command = buildUpdateUserInfoCommand(deviceUserId, displayName);
+  if (!command) {
+    return { queued: 0, skippedReason: "invalid_command" };
+  }
+
+  const deviceRows = await prisma.biometricPunch.findMany({
+    where: {
+      organizationId,
+      deviceUserId,
+      device: { status: { not: "disabled" } },
+    },
+    select: { deviceId: true },
+    distinct: ["deviceId"],
+  });
+
+  if (deviceRows.length === 0) {
+    return { queued: 0, skippedReason: "no_devices" };
+  }
+
+  // Drop any still-pending name updates for the same PIN on these devices.
+  const pinPrefix = `DATA UPDATE USERINFO PIN=${deviceUserId.trim()}\t`;
+  await prisma.biometricDeviceCommand.updateMany({
+    where: {
+      organizationId,
+      deviceId: { in: deviceRows.map((d) => d.deviceId) },
+      status: "pending",
+      command: { startsWith: pinPrefix },
+    },
+    data: { status: "failed", returnCode: null },
+  });
+
+  let queued = 0;
+  for (const row of deviceRows) {
+    await prisma.biometricDeviceCommand.create({
+      data: {
+        organizationId,
+        deviceId: row.deviceId,
+        command,
+        status: "pending",
+      },
+    });
+    queued++;
+  }
+
+  logger.info(
+    { organizationId, deviceUserId, membershipId, queued, displayName },
+    "[ADMS] Queued device user name sync after assign",
+  );
+  return { queued };
+}
+
+/**
+ * Returns pending ADMS commands for a device poll (`GET /iclock/getrequest`),
+ * marks them sent, and formats the wire response.
+ */
+export async function takePendingDeviceCommands(serialNumber: string): Promise<string> {
+  const sn = serialNumber.trim();
+  if (!sn) return "OK\n";
+
+  const device = await prisma.biometricDevice.findFirst({
+    where: { serialNumber: sn },
+    select: { id: true, organizationId: true, status: true },
+  });
+  if (!device || device.status === "disabled") {
+    return "OK\n";
+  }
+
+  const pending = await prisma.biometricDeviceCommand.findMany({
+    where: {
+      organizationId: device.organizationId,
+      deviceId: device.id,
+      status: "pending",
+    },
+    orderBy: { cmdSeq: "asc" },
+    take: 20,
+    select: { id: true, cmdSeq: true, command: true },
+  });
+
+  if (pending.length === 0) {
+    return formatAdmsCommandPollResponse([]);
+  }
+
+  const now = new Date();
+  await prisma.biometricDeviceCommand.updateMany({
+    where: {
+      organizationId: device.organizationId,
+      id: { in: pending.map((c) => c.id) },
+      status: "pending",
+    },
+    data: { status: "sent", sentAt: now },
+  });
+
+  return formatAdmsCommandPollResponse(pending);
+}
+
+/**
+ * Applies device command ACKs from `POST /iclock/devicecmd`.
+ */
+export async function acknowledgeDeviceCommands(
+  serialNumber: string,
+  acks: ParsedAdmsCommandAck[],
+): Promise<void> {
+  if (acks.length === 0) return;
+
+  const sn = serialNumber.trim();
+  if (!sn) return;
+
+  const device = await prisma.biometricDevice.findFirst({
+    where: { serialNumber: sn },
+    select: { id: true, organizationId: true },
+  });
+  if (!device) return;
+
+  const now = new Date();
+  for (const ack of acks) {
+    const status = ack.returnCode === 0 ? "acked" : "failed";
+    await prisma.biometricDeviceCommand.updateMany({
+      where: {
+        organizationId: device.organizationId,
+        deviceId: device.id,
+        cmdSeq: ack.cmdSeq,
+        status: { in: ["pending", "sent"] },
+      },
+      data: {
+        status,
+        returnCode: ack.returnCode,
+        ackedAt: now,
+      },
+    });
+  }
 }

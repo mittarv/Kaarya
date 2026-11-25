@@ -204,3 +204,96 @@ export function buildAdmsHandshakeResponse(
     ``,
   ].join("\n");
 }
+
+/** Typical eSSL / ZKTeco on-device name length limit. */
+export const ADMS_USER_NAME_MAX_LEN = 24;
+
+/**
+ * Sanitizes an employee display name for ADMS USERINFO (no tabs/newlines; truncated).
+ */
+export function sanitizeAdmsUserName(name: string, maxLen = ADMS_USER_NAME_MAX_LEN): string {
+  const cleaned = name
+    .replace(/[\t\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+  if (cleaned.length <= maxLen) return cleaned;
+  return cleaned.slice(0, maxLen).trim();
+}
+
+/**
+ * Builds the ADMS command body (without `C:<id>:`) to set/update a user's display name
+ * on the device without clearing fingerprints.
+ *
+ * Wire form when served: `C:<cmdSeq>:DATA UPDATE USERINFO PIN=<pin>\tName=<name>\tPri=0`
+ */
+export function buildUpdateUserInfoCommand(
+  deviceUserId: string,
+  displayName: string,
+): string | null {
+  const pin = deviceUserId.trim();
+  const name = sanitizeAdmsUserName(displayName);
+  if (!pin || !name) return null;
+  // Keep PIN free of whitespace / control chars that would break the wire format.
+  if (/[\t\r\n]/.test(pin)) return null;
+  return `DATA UPDATE USERINFO PIN=${pin}\tName=${name}\tPri=0`;
+}
+
+/**
+ * Formats queued commands for GET /iclock/getrequest.
+ * Returns `OK\n` when there is nothing pending.
+ */
+export function formatAdmsCommandPollResponse(
+  commands: Array<{ cmdSeq: number; command: string }>,
+): string {
+  if (commands.length === 0) return "OK\n";
+  return `${commands.map((c) => `C:${c.cmdSeq}:${c.command}`).join("\n")}\n`;
+}
+
+export type ParsedAdmsCommandAck = {
+  cmdSeq: number;
+  returnCode: number;
+  command?: string;
+};
+
+/**
+ * Parses POST /iclock/devicecmd bodies like:
+ *   ID=12&Return=0&CMD=DATA
+ * or multiple lines of the same form.
+ */
+export function parseAdmsDeviceCmdBody(bodyText: string): ParsedAdmsCommandAck[] {
+  const text = (bodyText || "").trim();
+  if (!text) return [];
+
+  const results: ParsedAdmsCommandAck[] = [];
+  // Support both newline-separated records and a single querystring-style body.
+  const chunks = text.includes("\n") ? text.split(/\r?\n/) : [text];
+
+  for (const raw of chunks) {
+    const line = raw.trim();
+    if (!line) continue;
+
+    const params = new URLSearchParams(line.includes("=") ? line.replace(/&amp;/g, "&") : "");
+    // Also accept space-separated KEY=VALUE tokens if URLSearchParams alone is thin.
+    if (![...params.keys()].length || !params.has("ID")) {
+      for (const token of line.split(/[\s&]+/)) {
+        const eq = token.indexOf("=");
+        if (eq <= 0) continue;
+        params.set(token.slice(0, eq), token.slice(eq + 1));
+      }
+    }
+
+    const idRaw = params.get("ID") ?? params.get("Id") ?? params.get("id");
+    const returnRaw = params.get("Return") ?? params.get("return") ?? params.get("RET");
+    if (idRaw == null || returnRaw == null) continue;
+
+    const cmdSeq = Number.parseInt(idRaw, 10);
+    const returnCode = Number.parseInt(returnRaw, 10);
+    if (!Number.isFinite(cmdSeq) || !Number.isFinite(returnCode)) continue;
+
+    const command = params.get("CMD") ?? params.get("Cmd") ?? undefined;
+    results.push({ cmdSeq, returnCode, command: command ?? undefined });
+  }
+
+  return results;
+}
