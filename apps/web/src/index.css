@@ -49794,6 +49794,19 @@ label.sal-add-field {
   flex: 1 1 9rem;
 }
 
+.sal-fixed-amount {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.sal-line-basis {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 7.5rem;
+}
+
 .sal-unit-input {
   display: inline-flex;
   align-items: center;
