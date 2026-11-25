@@ -34,6 +34,13 @@ const SCOPE_RANK: Record<AccessScope, number> = {
 export const widerScope = (left: AccessScope, right: AccessScope): AccessScope =>
   SCOPE_RANK[left] >= SCOPE_RANK[right] ? left : right;
 
+const HR_OPERATIONS_ATTENDANCE_PERMISSIONS: ReadonlySet<Permission> = new Set([
+  "attendance.view",
+  "attendance.approve",
+  "attendance.correct",
+  "attendance.export",
+]);
+
 const isHrOperationsAttendanceViewer = (roleSlug: string, designationName: string | null) =>
   roleSlug === "hroa" ||
   /\b(?:hroa|hr\s*(?:ops|operations?)(?:\s+(?:associate|administrator|admin|officer|team))?)\b/i.test(
@@ -58,7 +65,8 @@ export const chooseDirectoryPermissionScope = (input: {
   // HR Operations needs the full attendance register for operational work, while
   // keeping its other permissions at their explicitly configured scopes.
   if (
-    input.permission === "attendance.view" &&
+    input.permission &&
+    HR_OPERATIONS_ATTENDANCE_PERMISSIONS.has(input.permission) &&
     isHrOperationsAttendanceViewer(input.roleSlug, input.designationName)
   ) {
     return "ORGANIZATION";
