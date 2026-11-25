@@ -285,7 +285,7 @@ export function parseAdmsDeviceCmdBody(bodyText: string): ParsedAdmsCommandAck[]
 
     const idRaw = params.get("ID") ?? params.get("Id") ?? params.get("id");
     const returnRaw = params.get("Return") ?? params.get("return") ?? params.get("RET");
-    if (idRaw == null || returnRaw == null) continue;
+    if (idRaw === null || returnRaw === null) continue;
 
     const cmdSeq = Number.parseInt(idRaw, 10);
     const returnCode = Number.parseInt(returnRaw, 10);
