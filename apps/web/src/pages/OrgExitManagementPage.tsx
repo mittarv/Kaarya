@@ -558,6 +558,8 @@ export default function OrgExitManagementPage({
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to advance stage.";
       if (/blocker/i.test(message)) {
+        setAdvanceModal(null);
+        setAdvanceNote("");
         setBlockerAlert(blockerItems(message));
       } else {
         showError(message);
