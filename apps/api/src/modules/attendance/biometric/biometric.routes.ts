@@ -12,6 +12,7 @@ import {
   autoMatchUnmappedUsers,
   mapUnmatchedUser,
   processPendingPunches,
+  queueDeviceUserNameSync,
 } from "./biometric.service.js";
 import { isValidIanaTimeZone } from "./adms.protocol.js";
 import {
@@ -542,12 +543,21 @@ biometricRouter.post(
       },
     });
 
+    const nameSync = await queueDeviceUserNameSync(
+      organizationId,
+      parsed.deviceUserId,
+      parsed.membershipId,
+    );
+
     void processPendingPunches(organizationId);
 
     res.status(201).json({
       success: true,
-      message: "Mapping saved and past punches queued for processing.",
-      data: mapping,
+      message:
+        nameSync.queued > 0
+          ? "Mapping saved, past punches queued, and name sync queued to biometric machine."
+          : "Mapping saved and past punches queued for processing.",
+      data: { ...mapping, nameSync },
     });
   }),
 );
@@ -659,9 +669,16 @@ biometricRouter.post(
 
     const result = await mapUnmatchedUser(organizationId, parsed.deviceUserId, parsed.membershipId);
 
+    const nameSyncNote =
+      result.nameSync.queued > 0
+        ? " Name sync queued to biometric machine."
+        : result.nameSync.skippedReason
+          ? ` Name sync skipped (${result.nameSync.skippedReason}).`
+          : "";
+
     res.json({
       success: true,
-      message: `Employee mapped. Processed ${result.processed} punches.`,
+      message: `Employee mapped. Processed ${result.processed} punches.${nameSyncNote}`,
       data: result,
     });
   }),
@@ -708,6 +725,7 @@ biometricRouter.post(
       return;
     }
 
+    let nameSyncQueued = 0;
     for (const item of parsed.items) {
       await prisma.biometricUserMapping.upsert({
         where: {
@@ -737,14 +755,26 @@ biometricRouter.post(
           status: "pending",
         },
       });
+
+      const nameSync = await queueDeviceUserNameSync(
+        organizationId,
+        item.deviceUserId,
+        item.membershipId,
+      );
+      nameSyncQueued += nameSync.queued;
     }
 
     const result = await processPendingPunches(organizationId);
 
+    const nameSyncNote =
+      nameSyncQueued > 0
+        ? " Name sync queued to biometric machines."
+        : " Name sync was not queued (no eligible devices or display name).";
+
     res.json({
       success: true,
-      message: `Mapped ${parsed.items.length} employee(s). Processed ${result.processed} punches.`,
-      data: result,
+      message: `Mapped ${parsed.items.length} employee(s). Processed ${result.processed} punches.${nameSyncNote}`,
+      data: { ...result, nameSyncQueued },
     });
   }),
 );

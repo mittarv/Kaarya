@@ -7,6 +7,8 @@ const { mockBiometricService } = vi.hoisted(() => {
     recordDeviceHeartbeat: vi.fn().mockResolvedValue(undefined),
     recordRawPunches: vi.fn().mockResolvedValue({ insertedCount: 1 }),
     processPendingPunches: vi.fn().mockResolvedValue({ processed: 1 }),
+    takePendingDeviceCommands: vi.fn().mockResolvedValue("OK\n"),
+    acknowledgeDeviceCommands: vi.fn().mockResolvedValue(undefined),
   };
   return { mockBiometricService };
 });
@@ -232,6 +234,82 @@ describe("adms.routes gatekeeping", () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe("OK: 1\n");
       expect(mockBiometricService.recordRawPunches).toHaveBeenCalled();
+    });
+  });
+
+  describe("GET /getrequest command poll", () => {
+    it("serves pending device commands for the serial number", async () => {
+      mockBiometricService.getDeviceBySerialNumber.mockResolvedValue({
+        id: "dev-1",
+        organizationId: "org-1",
+        status: "online",
+        organization: {
+          modules: [{ enabled: true }],
+        },
+      });
+      mockBiometricService.takePendingDeviceCommands.mockResolvedValue(
+        "C:7:DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0\n",
+      );
+      const handler = handlerFor(admsRouter, "GET", "/getrequest");
+      const req = {
+        query: { SN: "SN-1" },
+        headers: {},
+        socket: {},
+      } as unknown as Request;
+      const res = makeRes();
+
+      await handler(req, res as unknown as Response);
+
+      expect(res.body).toBe("C:7:DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0\n");
+      expect(mockBiometricService.takePendingDeviceCommands).toHaveBeenCalledWith("SN-1");
+      expect(mockBiometricService.recordDeviceHeartbeat).toHaveBeenCalled();
+    });
+
+    it("withholds queued commands when the biometric module is disabled", async () => {
+      mockBiometricService.getDeviceBySerialNumber.mockResolvedValue({
+        id: "dev-1",
+        organizationId: "org-1",
+        status: "online",
+        organization: {
+          modules: [],
+        },
+      });
+      const handler = handlerFor(admsRouter, "GET", "/getrequest");
+      const req = {
+        query: { SN: "SN-1" },
+        headers: {},
+        socket: {},
+      } as unknown as Request;
+      const res = makeRes();
+
+      await handler(req, res as unknown as Response);
+
+      expect(res.body).toBe("OK\n");
+      expect(mockBiometricService.takePendingDeviceCommands).not.toHaveBeenCalled();
+      expect(mockBiometricService.recordDeviceHeartbeat).not.toHaveBeenCalled();
+    });
+
+    it("withholds queued commands when the device is disabled", async () => {
+      mockBiometricService.getDeviceBySerialNumber.mockResolvedValue({
+        id: "dev-1",
+        organizationId: "org-1",
+        status: "disabled",
+        organization: {
+          modules: [{ enabled: true }],
+        },
+      });
+      const handler = handlerFor(admsRouter, "GET", "/getrequest");
+      const req = {
+        query: { SN: "SN-1" },
+        headers: {},
+        socket: {},
+      } as unknown as Request;
+      const res = makeRes();
+
+      await handler(req, res as unknown as Response);
+
+      expect(res.body).toBe("OK\n");
+      expect(mockBiometricService.takePendingDeviceCommands).not.toHaveBeenCalled();
     });
   });
 });
