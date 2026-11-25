@@ -761,7 +761,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
           </div>
         ) : (
           <div className="payrun-table-wrap">
-            <table className="payrun-table data-table">
+            <table className="payrun-table payrun-table--runs data-table">
+              <colgroup>
+                <col className="payrun-run-month-col" />
+                <col className="payrun-run-status-col" />
+                <col className="payrun-run-employees-col" />
+                <col className="payrun-run-gross-col" />
+                <col className="payrun-run-net-col" />
+                <col className="payrun-run-progress-col" />
+                <col className="payrun-run-chevron-col" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Month</th>
@@ -791,14 +800,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
                     <td className="num payrun-strong">
                       <MoneyLines lines={totalsByCurrency(run.totals, "netPay", run.currency)} />
                     </td>
-                    <td className="payrun-progress">
-                      {(["draft", "finalized", "published", "skipped"] as const)
-                        .filter((status) => run.counts[status] > 0)
-                        .map((status) => (
-                          <span key={status} className={`payrun-count is-${status}`}>
-                            {run.counts[status]} {STATUS_LABEL[status].toLowerCase()}
-                          </span>
-                        ))}
+                    <td className="payrun-progress-cell">
+                      <div className="payrun-progress">
+                        {(["draft", "finalized", "published", "skipped"] as const)
+                          .filter((status) => run.counts[status] > 0)
+                          .map((status) => (
+                            <span key={status} className={`payrun-count is-${status}`}>
+                              {run.counts[status]} {STATUS_LABEL[status].toLowerCase()}
+                            </span>
+                          ))}
+                      </div>
                     </td>
                     <td className="payrun-chevron">
                       <ChevronRight size={16} aria-hidden />
