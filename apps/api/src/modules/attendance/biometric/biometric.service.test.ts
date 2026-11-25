@@ -1245,11 +1245,36 @@ describe("biometric.service", () => {
 
       const body = await takePendingDeviceCommands("SN-1");
       expect(body).toBe("C:7:DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0\n");
+      expect(prisma.biometricDeviceCommand.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ status: { in: ["pending", "sent"] } }),
+        }),
+      );
       expect(prisma.biometricDeviceCommand.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: expect.objectContaining({ status: { in: ["pending", "sent"] } }),
           data: expect.objectContaining({ status: "sent" }),
         }),
       );
+    });
+
+    it("re-delivers unacked sent commands so dropped polls are retried", async () => {
+      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
+        id: "dev-1",
+        organizationId: "org-1",
+        status: "online",
+      });
+      (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([
+        {
+          id: "cmd-2",
+          cmdSeq: 8,
+          command: "DATA UPDATE USERINFO PIN=245FSP\tName=Ada\tPri=0",
+        },
+      ]);
+      (prisma.biometricDeviceCommand.updateMany as any).mockResolvedValue({ count: 1 });
+
+      const body = await takePendingDeviceCommands("SN-1");
+      expect(body).toBe("C:8:DATA UPDATE USERINFO PIN=245FSP\tName=Ada\tPri=0\n");
     });
   });
 });

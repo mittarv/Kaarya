@@ -187,16 +187,31 @@ const handleCdataPost = async (req: Request, res: Response) => {
 /**
  * Heartbeat & Command Poll: GET /iclock/getrequest[|.aspx]?SN=...
  * Serves pending ADMS commands (e.g. USERINFO name sync after Assign to Employee).
+ * Withholds and retains queued commands when the device or biometric module is disabled.
  */
 const handleGetRequest = async (req: Request, res: Response) => {
   const sn = String(req.query.SN || req.query.sn || "").trim();
-  if (sn) {
-    await recordDeviceHeartbeat(sn, getClientIp(req));
-    const body = await takePendingDeviceCommands(sn);
-    res.type("text/plain").send(body);
+  if (!sn) {
+    res.type("text/plain").send("OK\n");
     return;
   }
-  res.type("text/plain").send("OK\n");
+
+  const device = await getDeviceBySerialNumber(sn);
+  if (!device) {
+    res.type("text/plain").send("OK\n");
+    return;
+  }
+
+  const isModuleEnabled = device.organization.modules.some((m) => m.enabled);
+  if (!isModuleEnabled || device.status === "disabled") {
+    // Do not consume pending commands while access is gated — deliver after re-enable.
+    res.type("text/plain").send("OK\n");
+    return;
+  }
+
+  await recordDeviceHeartbeat(sn, getClientIp(req));
+  const body = await takePendingDeviceCommands(sn);
+  res.type("text/plain").send(body);
 };
 
 /**
