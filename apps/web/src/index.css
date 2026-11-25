@@ -12065,6 +12065,15 @@ html[data-theme="dark"] .policies-icon-btn.is-danger:focus-visible {
   background: color-mix(in srgb, var(--text) 2%, var(--surface));
 }
 
+.employee-directory-table tbody tr.employee-row-clickable {
+  cursor: pointer;
+}
+
+.employee-directory-table tbody tr.employee-row-clickable:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
 .employee-directory-table th:nth-child(1),
 .employee-directory-table td:nth-child(1),
 .employee-directory-table th:nth-child(2),
@@ -52775,6 +52784,36 @@ button.lt-cal-cell:focus-visible {
   font-size: 0.86rem;
 }
 
+.payrun-table--runs {
+  table-layout: fixed;
+  min-width: 64rem;
+}
+
+.payrun-table--runs .payrun-run-month-col {
+  width: 19%;
+}
+
+.payrun-table--runs .payrun-run-status-col {
+  width: 13%;
+}
+
+.payrun-table--runs .payrun-run-employees-col {
+  width: 11%;
+}
+
+.payrun-table--runs .payrun-run-gross-col,
+.payrun-table--runs .payrun-run-net-col {
+  width: 16%;
+}
+
+.payrun-table--runs .payrun-run-progress-col {
+  width: 20%;
+}
+
+.payrun-table--runs .payrun-run-chevron-col {
+  width: 5%;
+}
+
 .payrun-table th {
   padding: 0.8rem 1rem;
   text-align: left;
@@ -52906,6 +52945,10 @@ td.payrun-row-actions {
   display: flex;
   gap: 0.35rem;
   flex-wrap: wrap;
+}
+
+.payrun-progress-cell {
+  white-space: normal !important;
 }
 
 .payrun-count,
@@ -53243,7 +53286,9 @@ span.payrun-row-actions {
 .payrun-money-lines {
   display: inline-flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 0.1rem;
+  text-align: right;
 }
 
 .payrun-check-row.is-disabled {
