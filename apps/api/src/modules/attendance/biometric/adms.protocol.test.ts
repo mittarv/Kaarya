@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAdmsHandshakeResponse,
+  buildUpdateUserInfoCommand,
+  formatAdmsCommandPollResponse,
   getTimeZoneOffsetMinutes,
   isCleanNumeric,
   isValidIanaTimeZone,
   parseAdmsAttlogBody,
+  parseAdmsDeviceCmdBody,
   parseDeviceTimeToUtc,
+  sanitizeAdmsUserName,
 } from "./adms.protocol.js";
 
 describe("adms.protocol", () => {
@@ -179,6 +183,40 @@ describe("adms.protocol", () => {
       );
       expect(response).toContain("Stamp=1794567890");
       expect(response).toContain("OpStamp=500");
+    });
+  });
+
+  describe("USERINFO name sync helpers", () => {
+    it("sanitizes and truncates names for the device", () => {
+      expect(sanitizeAdmsUserName("  Nalla\tAnantha  ")).toBe("Nalla Anantha");
+      expect(sanitizeAdmsUserName("A".repeat(30)).length).toBe(24);
+      expect(sanitizeAdmsUserName("")).toBe("");
+    });
+
+    it("builds DATA UPDATE USERINFO with tab-separated Name and Pri", () => {
+      const cmd = buildUpdateUserInfoCommand("245FSP", "Nalla Anantha");
+      expect(cmd).toBe("DATA UPDATE USERINFO PIN=245FSP\tName=Nalla Anantha\tPri=0");
+      expect(buildUpdateUserInfoCommand("245FSP", "")).toBeNull();
+      expect(buildUpdateUserInfoCommand("bad\tid", "Name")).toBeNull();
+    });
+
+    it("formats getrequest poll responses", () => {
+      expect(formatAdmsCommandPollResponse([])).toBe("OK\n");
+      expect(
+        formatAdmsCommandPollResponse([
+          { cmdSeq: 12, command: "DATA UPDATE USERINFO PIN=245FSP\tName=Ada\tPri=0" },
+        ]),
+      ).toBe("C:12:DATA UPDATE USERINFO PIN=245FSP\tName=Ada\tPri=0\n");
+    });
+
+    it("parses device command ACK bodies", () => {
+      expect(parseAdmsDeviceCmdBody("ID=12&Return=0&CMD=DATA")).toEqual([
+        { cmdSeq: 12, returnCode: 0, command: "DATA" },
+      ]);
+      expect(parseAdmsDeviceCmdBody("ID=1&Return=0&CMD=DATA\nID=2&Return=-1002&CMD=DATA")).toEqual([
+        { cmdSeq: 1, returnCode: 0, command: "DATA" },
+        { cmdSeq: 2, returnCode: -1002, command: "DATA" },
+      ]);
     });
   });
 });

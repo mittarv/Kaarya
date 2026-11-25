@@ -12,6 +12,7 @@ import {
   autoMatchUnmappedUsers,
   mapUnmatchedUser,
   processPendingPunches,
+  queueDeviceUserNameSync,
 } from "./biometric.service.js";
 import { isValidIanaTimeZone } from "./adms.protocol.js";
 import {
@@ -661,7 +662,7 @@ biometricRouter.post(
 
     res.json({
       success: true,
-      message: `Employee mapped. Processed ${result.processed} punches.`,
+      message: `Employee mapped. Processed ${result.processed} punches. Name sync queued to biometric machine.`,
       data: result,
     });
   }),
@@ -737,13 +738,15 @@ biometricRouter.post(
           status: "pending",
         },
       });
+
+      await queueDeviceUserNameSync(organizationId, item.deviceUserId, item.membershipId);
     }
 
     const result = await processPendingPunches(organizationId);
 
     res.json({
       success: true,
-      message: `Mapped ${parsed.items.length} employee(s). Processed ${result.processed} punches.`,
+      message: `Mapped ${parsed.items.length} employee(s). Processed ${result.processed} punches. Name sync queued to biometric machines.`,
       data: result,
     });
   }),
