@@ -31461,6 +31461,22 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   text-align: left;
 }
 
+.la-leave-view-row > strong.la-leave-view-type {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.la-leave-view-row > strong.la-leave-view-type .leave-pay-tag {
+  margin-left: 0;
+}
+
+.la-approval-leave-type {
+  display: flex;
+  align-items: center;
+}
+
 .la-leave-view-row.is-reason {
   min-height: 42px;
   border-bottom: 0;
@@ -65722,6 +65738,13 @@ html[data-theme="dark"] .mr-cat-tag {
 .approvals-tabs-more .people-tab-pill {
   width: 100%;
   min-width: 0;
+}
+
+.approvals-tabs-more .people-tab-pill:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
 }
 
 .approvals-status-grid {
