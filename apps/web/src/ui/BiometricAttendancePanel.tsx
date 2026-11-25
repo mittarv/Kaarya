@@ -873,7 +873,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
           membershipId: assignMembershipId,
         }),
       });
-      showSuccess(`Mapped Machine ID ${assignTargetUserId} and reprocessed punches!`);
+      showSuccess(
+        `Mapped Machine ID ${assignTargetUserId}. Name will sync to the biometric machine on its next poll.`,
+      );
       setAssignModalOpen(false);
       setAssignTargetUserId("");
       setAssignMembershipId("");
@@ -901,7 +903,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
         body: JSON.stringify({ items }),
       });
       showSuccess(
-        `Mapped ${selectedUnmatchedIds.size} machine user ID(s) and reprocessed attendance!`,
+        `Mapped ${selectedUnmatchedIds.size} machine user ID(s). Names will sync to biometric machines on their next poll.`,
       );
       setBulkAssignOpen(false);
       setSelectedUnmatchedIds(new Set());

@@ -4,6 +4,7 @@ vi.mock("../../../lib/prisma.js", () => ({
   prisma: {
     biometricDevice: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
@@ -18,6 +19,11 @@ vi.mock("../../../lib/prisma.js", () => ({
       upsert: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
+    },
+    biometricDeviceCommand: {
+      findMany: vi.fn(),
+      create: vi.fn(),
       updateMany: vi.fn(),
     },
     biometricSettings: {
@@ -93,9 +99,11 @@ import {
   mapUnmatchedUser,
   pairDailyEventsIntoSegments,
   processPendingPunches,
+  queueDeviceUserNameSync,
   recordDeviceHeartbeat,
   recordRawPunches,
   resolveAutoMatchMembership,
+  takePendingDeviceCommands,
   type DailyPunchEvent,
 } from "./biometric.service.js";
 
@@ -1141,11 +1149,18 @@ describe("biometric.service", () => {
     });
 
     it("attaches valid organization membership and reprocesses punches", async () => {
-      (prisma.membership.findFirst as any).mockResolvedValue({ id: "mem-1" });
+      (prisma.membership.findFirst as any)
+        .mockResolvedValueOnce({ id: "mem-1" })
+        .mockResolvedValueOnce({
+          profile: { preferredName: null },
+          user: { firstName: "Ada", lastName: "Lovelace" },
+        });
       (prisma.biometricSettings.findUnique as any).mockResolvedValue(null);
       (prisma.biometricPunch.findMany as any).mockResolvedValue([]);
       (prisma.biometricUserMapping.findMany as any).mockResolvedValue([]);
       (prisma.membership.findMany as any).mockResolvedValue([]);
+      (prisma.biometricDeviceCommand.updateMany as any).mockResolvedValue({ count: 0 });
+      (prisma.biometricDeviceCommand.create as any).mockResolvedValue({ id: "cmd-1" });
 
       const result = await mapUnmatchedUser("org-1", "183TBP", "mem-1");
       expect(prisma.biometricUserMapping.upsert).toHaveBeenCalledWith(
@@ -1175,6 +1190,66 @@ describe("biometric.service", () => {
         },
       });
       expect(result).toHaveProperty("processed");
+      expect(result.nameSync.queued).toBe(0);
+    });
+  });
+
+  describe("queueDeviceUserNameSync", () => {
+    it("queues DATA UPDATE USERINFO on devices that saw the PIN", async () => {
+      (prisma.membership.findFirst as any).mockResolvedValue({
+        profile: { preferredName: "Anantha" },
+        user: { firstName: "Nalla", lastName: "Anantha" },
+      });
+      (prisma.biometricPunch.findMany as any).mockResolvedValue([{ deviceId: "dev-1" }]);
+      (prisma.biometricDeviceCommand.updateMany as any).mockResolvedValue({ count: 0 });
+      (prisma.biometricDeviceCommand.create as any).mockResolvedValue({ id: "cmd-1" });
+
+      const result = await queueDeviceUserNameSync("org-1", "245FSP", "mem-1");
+      expect(result.queued).toBe(1);
+      expect(prisma.biometricDeviceCommand.create).toHaveBeenCalledWith({
+        data: {
+          organizationId: "org-1",
+          deviceId: "dev-1",
+          command: "DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0",
+          status: "pending",
+        },
+      });
+    });
+  });
+
+  describe("takePendingDeviceCommands", () => {
+    it("returns OK when there is nothing pending", async () => {
+      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
+        id: "dev-1",
+        organizationId: "org-1",
+        status: "online",
+      });
+      (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([]);
+      await expect(takePendingDeviceCommands("SN-1")).resolves.toBe("OK\n");
+    });
+
+    it("marks pending commands sent and returns wire format", async () => {
+      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
+        id: "dev-1",
+        organizationId: "org-1",
+        status: "online",
+      });
+      (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([
+        {
+          id: "cmd-1",
+          cmdSeq: 7,
+          command: "DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0",
+        },
+      ]);
+      (prisma.biometricDeviceCommand.updateMany as any).mockResolvedValue({ count: 1 });
+
+      const body = await takePendingDeviceCommands("SN-1");
+      expect(body).toBe("C:7:DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0\n");
+      expect(prisma.biometricDeviceCommand.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: "sent" }),
+        }),
+      );
     });
   });
 });

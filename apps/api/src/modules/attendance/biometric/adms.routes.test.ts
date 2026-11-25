@@ -7,6 +7,8 @@ const { mockBiometricService } = vi.hoisted(() => {
     recordDeviceHeartbeat: vi.fn().mockResolvedValue(undefined),
     recordRawPunches: vi.fn().mockResolvedValue({ insertedCount: 1 }),
     processPendingPunches: vi.fn().mockResolvedValue({ processed: 1 }),
+    takePendingDeviceCommands: vi.fn().mockResolvedValue("OK\n"),
+    acknowledgeDeviceCommands: vi.fn().mockResolvedValue(undefined),
   };
   return { mockBiometricService };
 });
@@ -232,6 +234,27 @@ describe("adms.routes gatekeeping", () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe("OK: 1\n");
       expect(mockBiometricService.recordRawPunches).toHaveBeenCalled();
+    });
+  });
+
+  describe("GET /getrequest command poll", () => {
+    it("serves pending device commands for the serial number", async () => {
+      mockBiometricService.takePendingDeviceCommands.mockResolvedValue(
+        "C:7:DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0\n",
+      );
+      const handler = handlerFor(admsRouter, "GET", "/getrequest");
+      const req = {
+        query: { SN: "SN-1" },
+        headers: {},
+        socket: {},
+      } as unknown as Request;
+      const res = makeRes();
+
+      await handler(req, res as unknown as Response);
+
+      expect(res.body).toBe("C:7:DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0\n");
+      expect(mockBiometricService.takePendingDeviceCommands).toHaveBeenCalledWith("SN-1");
+      expect(mockBiometricService.recordDeviceHeartbeat).toHaveBeenCalled();
     });
   });
 });

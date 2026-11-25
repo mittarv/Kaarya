@@ -1,11 +1,17 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { logger } from "../../../lib/logger.js";
-import { buildAdmsHandshakeResponse, parseAdmsAttlogBody } from "./adms.protocol.js";
 import {
+  buildAdmsHandshakeResponse,
+  parseAdmsAttlogBody,
+  parseAdmsDeviceCmdBody,
+} from "./adms.protocol.js";
+import {
+  acknowledgeDeviceCommands,
   getDeviceBySerialNumber,
+  processPendingPunches,
   recordDeviceHeartbeat,
   recordRawPunches,
-  processPendingPunches,
+  takePendingDeviceCommands,
 } from "./biometric.service.js";
 
 const admsRouter = Router();
@@ -180,13 +186,16 @@ const handleCdataPost = async (req: Request, res: Response) => {
 
 /**
  * Heartbeat & Command Poll: GET /iclock/getrequest[|.aspx]?SN=...
+ * Serves pending ADMS commands (e.g. USERINFO name sync after Assign to Employee).
  */
 const handleGetRequest = async (req: Request, res: Response) => {
   const sn = String(req.query.SN || req.query.sn || "").trim();
   if (sn) {
     await recordDeviceHeartbeat(sn, getClientIp(req));
+    const body = await takePendingDeviceCommands(sn);
+    res.type("text/plain").send(body);
+    return;
   }
-  // Currently no pending device commands; return OK
   res.type("text/plain").send("OK\n");
 };
 
@@ -197,6 +206,11 @@ const handleDeviceCmd = async (req: Request, res: Response) => {
   const sn = String(req.query.SN || req.query.sn || "").trim();
   if (sn) {
     await recordDeviceHeartbeat(sn, getClientIp(req));
+    const rawBody = typeof req.body === "string" ? req.body : String(req.body ?? "");
+    const acks = parseAdmsDeviceCmdBody(rawBody);
+    if (acks.length > 0) {
+      await acknowledgeDeviceCommands(sn, acks);
+    }
   }
   res.type("text/plain").send("OK\n");
 };
