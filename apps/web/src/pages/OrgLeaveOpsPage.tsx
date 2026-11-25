@@ -101,9 +101,26 @@ const documentAuthHeaders = () => {
 
 function formatBalance(value: string | number | null | undefined) {
   if (value === null || value === undefined || value === "") return "—";
-  const n = Math.round(Number(value));
+  const n = Number(value);
   if (Number.isNaN(n)) return String(value);
-  return n >= 0 && n < 10 ? `0${n}` : String(n);
+  const formatted = String(n);
+  return Number.isInteger(n) && n >= 0 && n < 10 ? `0${formatted}` : formatted;
+}
+
+function halfDayLabel(
+  request: Pick<LeaveRequest, "startDate" | "endDate" | "startHalfDay" | "endHalfDay">,
+) {
+  const startHalf = request.startHalfDay?.toUpperCase();
+  const endHalf = request.endHalfDay?.toUpperCase();
+  if (request.startDate === request.endDate) {
+    const half = startHalf ?? endHalf;
+    return half ? `${half} half-day` : null;
+  }
+  const boundaries = [
+    startHalf ? `Starts ${startHalf}` : null,
+    endHalf ? `Ends ${endHalf}` : null,
+  ].filter(Boolean);
+  return boundaries.length ? `${boundaries.join(" · ")} half-day` : null;
 }
 
 function formatDays(value: string | number | null | undefined): string {
@@ -688,6 +705,8 @@ export default function OrgLeaveOpsPage({
     if (canReviewReimbursements) return "reimbursements";
     return "leave";
   });
+  const [otherQueuesExpanded, setOtherQueuesExpanded] = useState(false);
+  const isOtherApprovalQueue = !["leave", "comp-off", "profile-changes"].includes(approvalPane);
   const [pendingServiceRequestsCount, setPendingServiceRequestsCount] = useState(0);
   const [pendingReimbursementCount, setPendingReimbursementCount] = useState(0);
   const [pendingDocuments, setPendingDocuments] = useState<PendingDocumentVerification[]>([]);
@@ -1671,7 +1690,8 @@ export default function OrgLeaveOpsPage({
           canReviewDocuments ? (
             <details
               className="approvals-more-queues"
-              open={!["leave", "comp-off", "profile-changes"].includes(approvalPane)}
+              open={isOtherApprovalQueue || otherQueuesExpanded}
+              onToggle={(event) => setOtherQueuesExpanded(event.currentTarget.open)}
             >
               <summary>Other approval queues</summary>
               <div
@@ -1944,9 +1964,11 @@ export default function OrgLeaveOpsPage({
                   {approvalPane === "leave" ? (
                     <>
                       <label className="approvals-date-field">
-                        <span className="approvals-date-placeholder" aria-hidden="true">
-                          From Date
-                        </span>
+                        {!approvalFromDate ? (
+                          <span className="approvals-date-placeholder" aria-hidden="true">
+                            From Date
+                          </span>
+                        ) : null}
                         <input
                           type="date"
                           className={approvalFromDate ? "" : "is-empty"}
@@ -1962,9 +1984,11 @@ export default function OrgLeaveOpsPage({
                         />
                       </label>
                       <label className="approvals-date-field">
-                        <span className="approvals-date-placeholder" aria-hidden="true">
-                          To Date
-                        </span>
+                        {!approvalToDate ? (
+                          <span className="approvals-date-placeholder" aria-hidden="true">
+                            To Date
+                          </span>
+                        ) : null}
                         <input
                           type="date"
                           className={approvalToDate ? "" : "is-empty"}
@@ -2464,8 +2488,9 @@ export default function OrgLeaveOpsPage({
                     </div>
                     <div>
                       <span className="la-modal-card-label">LEAVE TYPE</span>
-                      <div className="la-modal-card-value">
+                      <div className="la-modal-card-value la-approval-leave-type">
                         {approvingItem.item.leaveType?.name ?? "—"}
+                        <LeavePayTag paid={approvingItem.item.leaveType?.paid} />
                       </div>
                     </div>
                     <div>
@@ -2478,9 +2503,12 @@ export default function OrgLeaveOpsPage({
                         {approvingItem.item.dayCount} day
                         {Number(approvingItem.item.dayCount) === 1 ? "" : "s"}
                       </div>
+                      {halfDayLabel(approvingItem.item) ? (
+                        <div className="la-modal-card-sub">{halfDayLabel(approvingItem.item)}</div>
+                      ) : null}
                     </div>
                     <div>
-                      <span className="la-modal-card-label">CURRENT BALANCE</span>
+                      <span className="la-modal-card-label">BALANCE AT SUBMISSION</span>
                       <div className="la-modal-card-value">
                         {formatBalance(approvingItem.item.balanceAtSubmit)}
                       </div>
@@ -2742,7 +2770,10 @@ export default function OrgLeaveOpsPage({
             <div className="la-leave-view-details">
               <div className="la-leave-view-row">
                 <span>Leave Type</span>
-                <strong>{viewingLeave.leaveType?.name ?? "—"}</strong>
+                <strong className="la-leave-view-type">
+                  {viewingLeave.leaveType?.name ?? "—"}
+                  <LeavePayTag paid={viewingLeave.leaveType?.paid} />
+                </strong>
               </div>
               <div className="la-leave-view-row">
                 <span>Duration</span>
@@ -2752,8 +2783,14 @@ export default function OrgLeaveOpsPage({
                   {` (${Number(viewingLeave.dayCount).toFixed(2)} ${Number(viewingLeave.dayCount) === 1 ? "day" : "days"})`}
                 </strong>
               </div>
+              {halfDayLabel(viewingLeave) ? (
+                <div className="la-leave-view-row">
+                  <span>Period</span>
+                  <strong>{halfDayLabel(viewingLeave)}</strong>
+                </div>
+              ) : null}
               <div className="la-leave-view-row">
-                <span>Current Balance</span>
+                <span>Balance at submission</span>
                 <strong>
                   {formatBalance(viewingLeave.balanceAtSubmit)}
                   {viewingLeave.balanceAtSubmit !== null &&
@@ -2771,6 +2808,12 @@ export default function OrgLeaveOpsPage({
                 <span>Reason</span>
                 <strong>{viewingLeave.reason?.trim() || "No reason provided."}</strong>
               </div>
+              {viewingLeave.decisionNote?.trim() ? (
+                <div className="la-leave-view-row is-reason">
+                  <span>Decision note</span>
+                  <strong>{viewingLeave.decisionNote.trim()}</strong>
+                </div>
+              ) : null}
             </div>
             <div className="la-leave-view-actions">
               <Button type="button" variant="ghost" onClick={() => setViewingLeave(null)}>
