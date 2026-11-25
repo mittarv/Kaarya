@@ -66982,3 +66982,260 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Rewards & Recognition employee view: Figma winner grid and list switch. */
+.rr-page:not(.rr-admin) .rr-header h1 {
+  margin-bottom: 0.2rem;
+}
+
+.rr-page:not(.rr-admin) .rr-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.rr-results-tools {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1.2rem;
+  margin-left: auto;
+}
+
+.rr-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.18rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+}
+
+.rr-view-toggle button {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.38rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.rr-view-toggle button.is-active {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+}
+
+.rr-view-toggle button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.rr-page:not(.rr-admin) .rr-months {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.9rem;
+}
+
+.rr-page:not(.rr-admin) .rr-month {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface);
+}
+
+.rr-page:not(.rr-admin) .rr-month > header {
+  margin-bottom: 0.65rem;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-grid .rr-winner {
+  min-width: 0;
+  padding: 0.65rem;
+  border-radius: 0.65rem;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-grid .rr-winner-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 1.75rem;
+  align-items: start;
+  gap: 0.45rem;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-grid .rr-person {
+  min-width: 0;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-grid .rr-award {
+  grid-column: 2;
+  grid-row: 1;
+  width: 1.5rem;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  justify-content: center;
+  padding: 0.25rem;
+  overflow: hidden;
+  font-size: 0;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-grid .rr-winner-votes {
+  grid-column: 1 / -1;
+  margin-left: 2.5rem;
+  font-size: 0.72rem;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-grid .rr-citation {
+  display: none;
+}
+
+.rr-page:not(.rr-admin) .rr-winners-content.is-list .rr-months {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-list .rr-winner {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) minmax(8rem, auto) minmax(0, 2fr);
+  align-items: center;
+  gap: 0.8rem 1rem;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-list .rr-winner-head {
+  display: contents;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-list .rr-award {
+  justify-self: start;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-list .rr-citation {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .rr-results-tools {
+    gap: 0.6rem;
+  }
+
+  .rr-page:not(.rr-admin) .rr-months {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .rr-page:not(.rr-admin) .rr-winner-list.is-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-results-tools {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+.rr-winner-details-trigger {
+  position: static;
+  grid-column: 3;
+  grid-row: 1;
+  display: grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.rr-page:not(.rr-admin) .rr-winner-list.is-grid .rr-winner {
+  min-width: 0;
+}
+
+.rr-winner-details-trigger:focus-visible,
+.rr-winner-table button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.rr-winner-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+}
+
+.rr-winner-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.rr-winner-table th,
+.rr-winner-table td {
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.rr-winner-table th {
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.rr-winner-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rr-winner-table .rr-person-text small {
+  display: none;
+}
+
+.rr-winner-details-person {
+  display: grid;
+  justify-items: start;
+  gap: 0.7rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.rr-winner-details-citation h3 {
+  margin: 1rem 0 0.4rem;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.rr-winner-details-citation p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.rr-winner-details-modal {
+  width: min(100%, 34rem);
+}
+
+@media (max-width: 560px) {
+  .rr-winner-table {
+    min-width: 42rem;
+  }
+}
