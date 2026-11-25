@@ -67204,6 +67204,11 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   border-bottom: 0;
 }
 
+.rr-winner-table-empty-month td:last-child {
+  color: var(--muted);
+  white-space: normal;
+}
+
 .rr-winner-table .rr-person-text small {
   display: none;
 }
