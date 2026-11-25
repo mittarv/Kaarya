@@ -497,6 +497,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
               key={tab}
               data={data}
               initialSection={tab === "received" ? "received" : "awards"}
+              onSectionChange={(section) => setQuery({ tab: section })}
             />
           ) : null}
         </section>
@@ -706,9 +707,6 @@ function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersVie
   const [selectedWinner, setSelectedWinner] = useState<
     MyRewardsDashboard["winners"][number]["winners"][number] | null
   >(null);
-  useEffect(() => {
-    if (view === "grid") setAwardFilter("all");
-  }, [view]);
   const months = data.winners.filter((row) => row.winners.length || row.endedWithoutWinners);
   const filters = useMemo(() => {
     const rows = [...data.categories];
@@ -751,33 +749,31 @@ function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersVie
   const filterLabel = filters.find((row) => row.key === awardFilter)?.label ?? "winners";
   return (
     <div className={`rr-winners-content is-${view}`}>
-      {view === "list" ? (
-        <div
-          className="people-tabs-row rr-award-filters"
-          role="group"
-          aria-label="Filter winners by award"
+      <div
+        className="people-tabs-row rr-award-filters"
+        role="group"
+        aria-label="Filter winners by award"
+      >
+        <button
+          type="button"
+          className={`people-tab-pill${awardFilter === "all" ? " is-active" : ""}`}
+          aria-pressed={awardFilter === "all"}
+          onClick={() => setAwardFilter("all")}
         >
+          All winners
+        </button>
+        {filters.map((award) => (
           <button
+            key={award.key}
             type="button"
-            className={`people-tab-pill${awardFilter === "all" ? " is-active" : ""}`}
-            aria-pressed={awardFilter === "all"}
-            onClick={() => setAwardFilter("all")}
+            className={`people-tab-pill${awardFilter === award.key ? " is-active" : ""}`}
+            aria-pressed={awardFilter === award.key}
+            onClick={() => setAwardFilter(award.key)}
           >
-            All winners
+            {award.label}
           </button>
-          {filters.map((award) => (
-            <button
-              key={award.key}
-              type="button"
-              className={`people-tab-pill${awardFilter === award.key ? " is-active" : ""}`}
-              aria-pressed={awardFilter === award.key}
-              onClick={() => setAwardFilter(award.key)}
-            >
-              {award.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
+        ))}
+      </div>
       {filteredMonths.length ? (
         view === "grid" ? (
           <div className="rr-months">
@@ -800,7 +796,11 @@ function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersVie
                       <li key={winner.id} className="rr-winner">
                         <div className="rr-winner-head">
                           <RewardPersonChip person={winner.person} size="md" />
-                          <span className={`rr-award is-${winner.awardType}`}>
+                          <span
+                            className={`rr-award is-${winner.awardType}`}
+                            title={awardLabel(winner.awardType, data.categories)}
+                            aria-label={awardLabel(winner.awardType, data.categories)}
+                          >
                             <RewardTrophyMark className="rr-inline-mark" />
                             {awardLabel(winner.awardType, data.categories)}
                           </span>
@@ -874,10 +874,6 @@ function WinnersTable({
   data: MyRewardsDashboard;
   onSelect: (winner: MyRewardsDashboard["winners"][number]["winners"][number]) => void;
 }) {
-  const rows = months.flatMap((month) =>
-    month.winners.map((winner) => ({ month: month.cycle.label, winner })),
-  );
-  if (!rows.length) return <NoWinnersEmpty message="No winners were announced in this period." />;
   return (
     <div className="rr-winner-table-wrap">
       <table className="rr-winner-table">
@@ -893,32 +889,41 @@ function WinnersTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ month, winner }) => (
-            <tr key={winner.id}>
-              <td>{month}</td>
-              <td>
-                <RewardPersonChip person={winner.person} />
-              </td>
-              <td>
-                <span className={`rr-award is-${winner.awardType}`}>
-                  <RewardTrophyMark className="rr-inline-mark" />
-                  {awardLabel(winner.awardType, data.categories)}
-                </span>
-              </td>
-              <td>{winner.voteCount}</td>
-              <td>
-                <button
-                  type="button"
-                  className="rr-link"
-                  onClick={() => onSelect(winner)}
-                  aria-label={`View details for ${winner.person?.name ?? "winner"}`}
-                  aria-haspopup="dialog"
-                >
-                  View details
-                </button>
-              </td>
-            </tr>
-          ))}
+          {months.map((month) =>
+            month.winners.length ? (
+              month.winners.map((winner) => (
+                <tr key={winner.id}>
+                  <td>{month.cycle.label}</td>
+                  <td>
+                    <RewardPersonChip person={winner.person} />
+                  </td>
+                  <td>
+                    <span className={`rr-award is-${winner.awardType}`}>
+                      <RewardTrophyMark className="rr-inline-mark" />
+                      {awardLabel(winner.awardType, data.categories)}
+                    </span>
+                  </td>
+                  <td>{winner.voteCount}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="rr-link"
+                      onClick={() => onSelect(winner)}
+                      aria-label={`View details for ${winner.person?.name ?? "winner"}`}
+                      aria-haspopup="dialog"
+                    >
+                      View details
+                    </button>
+                  </td>
+                </tr>
+              ))
+            ) : (
+              <tr key={month.cycle.id} className="rr-winner-table-empty-month">
+                <td>{month.cycle.label}</td>
+                <td colSpan={4}>This month ended without winners.</td>
+              </tr>
+            ),
+          )}
         </tbody>
       </table>
     </div>
@@ -1030,9 +1035,11 @@ function NominationsTab({
 function AwardsTab({
   data,
   initialSection = "awards",
+  onSectionChange,
 }: {
   data: MyRewardsDashboard;
   initialSection?: "awards" | "received";
+  onSectionChange: (section: "awards" | "received") => void;
 }) {
   const [section, setSection] = useState<"awards" | "received">(initialSection);
   return (
@@ -1042,7 +1049,10 @@ function AwardsTab({
           type="button"
           aria-pressed={section === "awards"}
           className={`people-tab-pill${section === "awards" ? " is-active" : ""}`}
-          onClick={() => setSection("awards")}
+          onClick={() => {
+            setSection("awards");
+            onSectionChange("awards");
+          }}
         >
           My awards
         </button>
@@ -1050,7 +1060,10 @@ function AwardsTab({
           type="button"
           aria-pressed={section === "received"}
           className={`people-tab-pill${section === "received" ? " is-active" : ""}`}
-          onClick={() => setSection("received")}
+          onClick={() => {
+            setSection("received");
+            onSectionChange("received");
+          }}
         >
           Citations received
         </button>
