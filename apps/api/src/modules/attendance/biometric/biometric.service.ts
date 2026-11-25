@@ -341,6 +341,9 @@ export async function autoMatchUnmappedUsers(organizationId: string) {
         },
       });
 
+      // Same name push as Assign / Add Mapping so the device display stays in sync.
+      await queueDeviceUserNameSync(organizationId, item.deviceUserId, matched.id);
+
       matchedCount++;
     }
   }
@@ -858,13 +861,13 @@ export async function queueDeviceUserNameSync(
     return { queued: 0, skippedReason: "no_devices" };
   }
 
-  // Drop any still-pending name updates for the same PIN on these devices.
+  // Drop any still-pending / unacked name updates for the same PIN on these devices.
   const pinPrefix = `DATA UPDATE USERINFO PIN=${deviceUserId.trim()}\t`;
   await prisma.biometricDeviceCommand.updateMany({
     where: {
       organizationId,
       deviceId: { in: deviceRows.map((d) => d.deviceId) },
-      status: "pending",
+      status: { in: ["pending", "sent"] },
       command: { startsWith: pinPrefix },
     },
     data: { status: "failed", returnCode: null },
@@ -891,8 +894,13 @@ export async function queueDeviceUserNameSync(
 }
 
 /**
- * Returns pending ADMS commands for a device poll (`GET /iclock/getrequest`),
+ * Returns pending / unacked ADMS commands for a device poll (`GET /iclock/getrequest`),
  * marks them sent, and formats the wire response.
+ *
+ * Re-delivers `sent` commands that were never ACKed so a dropped poll response
+ * does not leave the machine stuck on the old display name.
+ * Callers must gate on biometric module + device status before invoking this
+ * (see `handleGetRequest`); this still refuses disabled devices as a safety net.
  */
 export async function takePendingDeviceCommands(serialNumber: string): Promise<string> {
   const sn = serialNumber.trim();
@@ -910,7 +918,7 @@ export async function takePendingDeviceCommands(serialNumber: string): Promise<s
     where: {
       organizationId: device.organizationId,
       deviceId: device.id,
-      status: "pending",
+      status: { in: ["pending", "sent"] },
     },
     orderBy: { cmdSeq: "asc" },
     take: 20,
@@ -926,7 +934,7 @@ export async function takePendingDeviceCommands(serialNumber: string): Promise<s
     where: {
       organizationId: device.organizationId,
       id: { in: pending.map((c) => c.id) },
-      status: "pending",
+      status: { in: ["pending", "sent"] },
     },
     data: { status: "sent", sentAt: now },
   });
