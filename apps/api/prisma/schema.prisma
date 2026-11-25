@@ -372,6 +372,7 @@ model Organization {
   biometricUserMappings              BiometricUserMapping[]
   biometricPunches                   BiometricPunch[]
   biometricSettings                  BiometricSettings?
+  biometricDeviceCommands            BiometricDeviceCommand[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -3061,12 +3062,36 @@ model BiometricDevice {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   punches      BiometricPunch[]
   userMappings BiometricUserMapping[]
+  commands     BiometricDeviceCommand[]
 
   @@index([organizationId], map: "hrms_ce_biometric_devices_org_idx")
   @@map("hrms_ce_biometric_devices")
+}
+
+/// Pending / completed ADMS commands to push to a biometric device (e.g. name sync).
+model BiometricDeviceCommand {
+  id             String    @id @default(uuid(7)) @db.Char(36)
+  organizationId String
+  deviceId       String    @db.Char(36)
+  /// Integer ID embedded in the ADMS wire format `C:<cmdSeq>:...`.
+  cmdSeq         Int       @unique @default(autoincrement())
+  /// Command body without the `C:<cmdSeq>:` prefix, e.g. `DATA UPDATE USERINFO PIN=...\tName=...`.
+  command        String    @db.VarChar(512)
+  status         String    @default("pending") @db.VarChar(32) // pending | sent | acked | failed
+  returnCode     Int?
+  createdAt      DateTime  @default(now())
+  sentAt         DateTime?
+  ackedAt        DateTime?
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  device       BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, status], map: "hrms_ce_biometric_device_cmds_device_status_idx")
+  @@index([organizationId], map: "hrms_ce_biometric_device_cmds_org_idx")
+  @@map("hrms_ce_biometric_device_commands")
 }
 
 /// Mapping from a biometric device user ID (e.g. "183TBP", "101") to an employee membership.
