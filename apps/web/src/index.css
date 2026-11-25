@@ -65646,6 +65646,7 @@ html[data-theme="dark"] .mr-cat-tag {
 }
 
 .approvals-more-queues {
+  width: 100%;
   color: var(--muted);
   font-size: 0.82rem;
 }
@@ -65662,9 +65663,15 @@ html[data-theme="dark"] .mr-cat-tag {
 }
 
 .approvals-tabs-more {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.4rem;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(2.5rem, auto);
+  align-self: stretch !important;
+  justify-self: stretch !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  gap: 0.4rem !important;
 }
 
 .approvals-tabs-more .people-tab-pill {
@@ -65800,6 +65807,12 @@ html[data-theme="dark"] .mr-cat-tag {
 
   .approvals-tabs-more {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 460px) {
+  .approvals-tabs-more {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
