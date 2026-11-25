@@ -96,11 +96,16 @@ export type EmployeeOption = {
   department: string | null;
 };
 
+/** How the fixed-amount input is entered in the template builder. Stored amounts stay annual. */
+export type AmountBasis = "year" | "month";
+
 export type FormTemplateLine = {
   componentId: string;
   calculationMethod: CalcMethod;
   percent: string;
   amount: string;
+  /** year = amount is yearly; month = amount is monthly (×12 for CTC). Default year. */
+  amountBasis?: AmountBasis;
   formula: string;
   referenceComponentId: string;
   componentName?: string;
@@ -167,8 +172,8 @@ export const METHOD_INFO: Record<CalcMethod, { label: string; hint: string }> = 
     hint: "e.g. HRA is 40% of Basic",
   },
   fixed: {
-    label: "Fixed amount per year",
-    hint: "e.g. a fixed allowance of ₹48,000 a year",
+    label: "Fixed amount",
+    hint: "Enter a fixed amount per year or per month",
   },
   remaining_of_ctc: {
     label: "Balance of CTC",
@@ -344,6 +349,7 @@ export const describeRule = (
     calculationMethod: CalcMethod;
     percent?: string | null;
     amount?: string | null;
+    amountBasis?: AmountBasis;
     formula?: string | null;
     referenceComponentId?: string | null;
   },
@@ -359,10 +365,14 @@ export const describeRule = (
         return base ? `A percentage of ${base}` : "A percentage of another component";
       return `${line.percent}% of ${base ?? "another component"}`;
     }
-    case "fixed":
-      return line.amount
-        ? `${formatAmount(line.amount, currency)} a year`
-        : "A fixed yearly amount";
+    case "fixed": {
+      if (!line.amount) return "A fixed amount";
+      const basis = "amountBasis" in line && line.amountBasis === "month" ? "month" : "year";
+      const n = Number(line.amount);
+      if (!Number.isFinite(n)) return "A fixed amount";
+      // `amount` on the form is what the user typed for the chosen basis.
+      return `${formatAmount(n, currency)} a ${basis === "month" ? "month" : "year"}`;
+    }
     case "remaining_of_ctc":
       return "Balance of CTC";
     case "remaining_of_gross":
@@ -389,7 +399,9 @@ export const mapTemplateLinesToForm = (lines: TemplateLine[] | undefined): FormT
     componentId: line.componentId,
     calculationMethod: line.calculationMethod,
     percent: line.percent ?? "",
+    // Stored amounts are always annual; the builder defaults to per-year entry.
     amount: line.amount ?? "",
+    amountBasis: "year" as const,
     formula: line.formula ?? "",
     referenceComponentId: line.referenceComponentId ?? "",
     componentName: line.component?.name,
@@ -417,7 +429,13 @@ export const linesToPreviewInputs = (
         componentType,
         calculationMethod: line.calculationMethod,
         percent: line.percent ? Number(line.percent) : null,
-        amount: line.amount ? Number(line.amount) : null,
+        amount: (() => {
+          if (!line.amount) return null;
+          const n = Number(line.amount);
+          if (!Number.isFinite(n)) return null;
+          // Builder may enter monthly; CTC math always uses annual.
+          return line.calculationMethod === "fixed" && line.amountBasis === "month" ? n * 12 : n;
+        })(),
         formula: line.formula || null,
         code: component?.code ?? line.code ?? null,
         referenceComponentId: line.referenceComponentId || null,
