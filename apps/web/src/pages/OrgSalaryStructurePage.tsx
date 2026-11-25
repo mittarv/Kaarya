@@ -448,7 +448,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     if (!deleteComponentFor) return;
     setDeleteComponentBusy(true);
     try {
-      await api(`/api/org/payroll/salary-components/${deleteComponentFor.id}`, { method: "DELETE" });
+      await api(`/api/org/payroll/salary-components/${deleteComponentFor.id}`, {
+        method: "DELETE",
+      });
       showSuccess(`Deleted ${deleteComponentFor.name}.`);
       setDeleteComponentFor(null);
       setComponentModal(null);
