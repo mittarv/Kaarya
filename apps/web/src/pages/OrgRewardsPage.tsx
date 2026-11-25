@@ -416,13 +416,14 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           <div className="rr-history-tabs" role="tablist" aria-label="Rewards history">
             {TABS.map((item) => {
               const Icon = item.icon;
+              const isSelected = tab === item.id || (item.id === "awards" && tab === "received");
               return (
                 <button
                   key={item.id}
                   type="button"
                   role="tab"
-                  aria-selected={tab === item.id}
-                  className={`people-tab-pill${tab === item.id ? " is-active" : ""}`}
+                  aria-selected={isSelected}
+                  className={`people-tab-pill${isSelected ? " is-active" : ""}`}
                   onClick={() => setQuery({ tab: item.id === "winners" ? null : item.id })}
                 >
                   <Icon size={18} aria-hidden />
