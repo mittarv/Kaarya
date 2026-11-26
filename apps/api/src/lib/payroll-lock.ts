@@ -79,3 +79,55 @@ export const assertPayrollUnlockedForDates = async (
         : LEAVE_MESSAGES.payrollLocked;
   throw new HttpError(409, message);
 };
+
+/**
+ * Leave requests may be submitted during a locked payroll period by default,
+ * but the lock can opt into blocking new requests. Existing approvals and other
+ * leave writes still use assertPayrollUnlockedForDates so payroll inputs stay frozen.
+ * Returns true when a request overlaps a locked period so auto-approval can be deferred.
+ */
+export const checkLeaveRequestSubmission = async (
+  db: Db,
+  organizationId: string,
+  startDate: string,
+  endDate: string,
+  context?: PayrollWriteContext,
+): Promise<boolean> => {
+  const locked = await db.payrollPeriodLock.findFirst({
+    where: {
+      organizationId,
+      locked: true,
+      startDate: { lte: toDate(endDate) },
+      endDate: { gte: toDate(startDate) },
+    },
+    select: { id: true, periodName: true, blockLeaveRequests: true },
+  });
+  if (!locked) return false;
+
+  if (locked.blockLeaveRequests) {
+    const granted = new Set(context?.grantedPermissions ?? []);
+    const reason = context?.payrollOverrideReason?.trim();
+    if (!canOverridePayrollLock(granted, "leave") || !reason) {
+      throw new HttpError(409, `New leave requests are blocked for "${locked.periodName}".`);
+    }
+    await writeAuditLog(db, {
+      organizationId,
+      actorUserId: context?.actorUserId ?? null,
+      actorName: context?.actorName ?? null,
+      action: "UPDATE",
+      entityType: "payroll_period_lock",
+      entityId: locked.id,
+      feature: "leave",
+      description: `Payroll lock override for ${locked.periodName}.`,
+      metadata: {
+        periodName: locked.periodName,
+        startDate: startDate,
+        endDate: endDate,
+        overrideReason: reason,
+        action: "submit_leave_request",
+      },
+    });
+  }
+
+  return true;
+};
