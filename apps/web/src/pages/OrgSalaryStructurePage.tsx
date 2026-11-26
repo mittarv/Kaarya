@@ -637,7 +637,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         </div>
       </div>
 
-      <div className="salary-tabs-bar" role="tablist">
+      <div className="salary-tabs-bar karya-tabs" role="tablist">
         <button
           type="button"
           role="tab"
@@ -729,7 +729,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
           ) : (
             <>
-              <div className="sal-type-tabs" role="tablist" aria-label="Component type">
+              <div className="sal-type-tabs karya-tabs" role="tablist" aria-label="Component type">
                 {componentTypeTabs.map((type) => (
                   <button
                     key={type}
