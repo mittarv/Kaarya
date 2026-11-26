@@ -50377,22 +50377,33 @@ label.sal-check-input {
 }
 
 .sal-summary td {
-  padding: 0.35rem 0;
+  box-sizing: border-box;
+  padding: 0.4rem 0.25rem;
   color: var(--text);
   text-align: right;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: clamp(0.68rem, 1.5vw, 0.8rem);
+  white-space: nowrap;
+  font-size: 0.76rem;
 }
 
 .sal-summary td:first-child {
   width: 44%;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   text-align: left;
   white-space: normal;
+  overflow-wrap: normal;
   color: var(--muted);
+}
+
+.sal-summary-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.sal-summary th {
+  box-sizing: border-box;
+  padding-inline: 0.25rem;
 }
 
 .sal-summary tr.is-total td,
