@@ -103,9 +103,7 @@ export function SampleCtcCheck({
         <div className="sal-fixed-ctc">
           <span className="sal-label">Annual total from selected amounts</span>
           <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
-          <p>
-            This total is calculated from the fixed amounts in the selected components.
-          </p>
+          <p>This total is calculated from the fixed amounts in the selected components.</p>
         </div>
       ) : showSampleInput ? (
         <>
@@ -173,8 +171,8 @@ export function SampleCtcCheck({
                 ) : (
                   <>
                     For an annual salary budget of{" "}
-                    <strong>{formatAmount(sample, currency, { whole: true })}</strong>, your selected
-                    components add up to the full amount.
+                    <strong>{formatAmount(sample, currency, { whole: true })}</strong>, your
+                    selected components add up to the full amount.
                   </>
                 )}
               </span>
@@ -220,56 +218,56 @@ export function SampleCtcCheck({
                 shown before income tax.
               </p>
               <table className="sal-summary">
-              <thead>
-                <tr>
-                  <th />
-                  <th>Per month</th>
-                  <th>Per year</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>
-                    <span className="sal-summary-label">
-                      <span className="sal-dot is-earning" /> Earnings
-                    </span>
-                  </td>
-                  <td>{money(totals.monthly.earnings)}</td>
-                  <td>{formatAmount(totals.earnings, currency, { whole: true })}</td>
-                </tr>
-                {totals.employer > 0 ? (
+                <thead>
+                  <tr>
+                    <th />
+                    <th>Per month</th>
+                    <th>Per year</th>
+                  </tr>
+                </thead>
+                <tbody>
                   <tr>
                     <td>
                       <span className="sal-summary-label">
-                        <span className="sal-dot is-employer" /> Employer contributions
+                        <span className="sal-dot is-earning" /> Earnings
                       </span>
                     </td>
-                    <td>{money(totals.monthly.employer)}</td>
-                    <td>{formatAmount(totals.employer, currency, { whole: true })}</td>
+                    <td>{money(totals.monthly.earnings)}</td>
+                    <td>{formatAmount(totals.earnings, currency, { whole: true })}</td>
                   </tr>
-                ) : null}
-                <tr className="is-total">
-                  <td>Annual total</td>
-                  <td>{money(totals.monthly.earnings + totals.monthly.employer)}</td>
-                  <td>{formatAmount(totals.ctc, currency, { whole: true })}</td>
-                </tr>
-                {totals.deductions > 0 ? (
-                  <tr>
-                    <td>
-                      <span className="sal-summary-label">
-                        <span className="sal-dot is-deduction" /> Deductions
-                      </span>
-                    </td>
-                    <td>− {money(totals.monthly.deductions)}</td>
-                    <td>− {formatAmount(totals.deductions, currency, { whole: true })}</td>
+                  {totals.employer > 0 ? (
+                    <tr>
+                      <td>
+                        <span className="sal-summary-label">
+                          <span className="sal-dot is-employer" /> Employer contributions
+                        </span>
+                      </td>
+                      <td>{money(totals.monthly.employer)}</td>
+                      <td>{formatAmount(totals.employer, currency, { whole: true })}</td>
+                    </tr>
+                  ) : null}
+                  <tr className="is-total">
+                    <td>Annual total</td>
+                    <td>{money(totals.monthly.earnings + totals.monthly.employer)}</td>
+                    <td>{formatAmount(totals.ctc, currency, { whole: true })}</td>
                   </tr>
-                ) : null}
-                <tr className="is-takehome">
-                  <td>Take-home (before tax)</td>
-                  <td>{money(totals.monthly.takeHome)}</td>
-                  <td>{formatAmount(totals.takeHome, currency, { whole: true })}</td>
-                </tr>
-              </tbody>
+                  {totals.deductions > 0 ? (
+                    <tr>
+                      <td>
+                        <span className="sal-summary-label">
+                          <span className="sal-dot is-deduction" /> Deductions
+                        </span>
+                      </td>
+                      <td>− {money(totals.monthly.deductions)}</td>
+                      <td>− {formatAmount(totals.deductions, currency, { whole: true })}</td>
+                    </tr>
+                  ) : null}
+                  <tr className="is-takehome">
+                    <td>Take-home (before tax)</td>
+                    <td>{money(totals.monthly.takeHome)}</td>
+                    <td>{formatAmount(totals.takeHome, currency, { whole: true })}</td>
+                  </tr>
+                </tbody>
               </table>
             </>
           ) : null}
