@@ -168,191 +168,191 @@ export default function OnboardOrgModal({
         size="lg"
         onClose={() => !saving && !showReimbursementSetup && onClose()}
       >
-          <form className="admin-modal-form onboard-entity-form" onSubmit={onSubmit} noValidate>
-            <section className="onboard-section">
-              <h3 className="onboard-section-title">Entity details</h3>
-              <label
-                className={`admin-field${attempted && form.name.trim().length < 2 ? " is-invalid" : ""}`}
-              >
-                <span>Entity name</span>
-                <input
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  required
-                  minLength={2}
-                  autoComplete="off"
-                  aria-invalid={attempted && form.name.trim().length < 2}
-                />
-                {attempted && form.name.trim().length < 2 ? (
-                  <small className="field-error">Entity name is required.</small>
-                ) : null}
-              </label>
-              <div className="admin-field">
-                <span>Entity logo (optional)</span>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "1rem",
-                    marginTop: "0.35rem",
-                  }}
-                >
-                  {form.logoDataUrl ? (
-                    <div
-                      style={{
-                        position: "relative",
-                        width: 52,
-                        height: 52,
-                        borderRadius: 8,
-                        border: "1px solid var(--line, #cbd5e1)",
-                        overflow: "hidden",
-                        background: "var(--surface, #fff)",
-                      }}
-                    >
-                      <img
-                        src={form.logoDataUrl}
-                        alt="Logo preview"
-                        style={{ width: "100%", height: "100%", objectFit: "contain" }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setForm({ ...form, logoDataUrl: null })}
-                        style={{
-                          position: "absolute",
-                          top: 2,
-                          right: 2,
-                          background: "rgba(0,0,0,0.6)",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: "50%",
-                          width: 18,
-                          height: 18,
-                          cursor: "pointer",
-                          display: "grid",
-                          placeItems: "center",
-                          fontSize: 11,
-                          lineHeight: 1,
-                        }}
-                        title="Remove logo"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ) : (
-                    <label
-                      className="button button--secondary"
-                      style={{
-                        cursor: "pointer",
-                        fontSize: "0.85rem",
-                        padding: "0.4rem 0.8rem",
-                        margin: 0,
-                      }}
-                    >
-                      Upload Logo
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                        style={{ display: "none" }}
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          if (!file) return;
-                          try {
-                            const dataUrl = await readLogoFile(file);
-                            setForm((prev) => ({ ...prev, logoDataUrl: dataUrl }));
-                          } catch (err) {
-                            onError(
-                              err instanceof Error ? err.message : "Could not read logo image.",
-                            );
-                          }
-                        }}
-                      />
-                    </label>
-                  )}
-                  <span
-                    className="hint"
-                    style={{ fontSize: "0.8rem", color: "var(--muted, #64748b)" }}
-                  >
-                    PNG, JPEG, WebP, or SVG (under 1.5 MB)
-                  </span>
-                </div>
-              </div>
-              <HolidayCalendarMultiSelect
-                selectedIds={form.holidayCalendarIds}
-                onChange={(holidayCalendarIds) => setForm({ ...form, holidayCalendarIds })}
+        <form className="admin-modal-form onboard-entity-form" onSubmit={onSubmit} noValidate>
+          <section className="onboard-section">
+            <h3 className="onboard-section-title">Entity details</h3>
+            <label
+              className={`admin-field${attempted && form.name.trim().length < 2 ? " is-invalid" : ""}`}
+            >
+              <span>Entity name</span>
+              <input
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+                required
+                minLength={2}
+                autoComplete="off"
+                aria-invalid={attempted && form.name.trim().length < 2}
               />
-            </section>
-
-            <section className="onboard-section onboard-section-wide">
-              <EntityModulesSelector
-                modules={modules}
-                selectedIds={form.moduleIds}
-                onChange={(moduleIds) => {
-                  const wasEnabled = form.moduleIds.includes("reimbursements");
-                  const isEnabled = moduleIds.includes("reimbursements");
-                  setForm({ ...form, moduleIds });
-                  if (!wasEnabled && isEnabled) setShowReimbursementSetup(true);
-                }}
-                disabled={saving}
-              />
-              {form.moduleIds.includes("reimbursements") ? (
-                <button
-                  type="button"
-                  className="entity-modules-btn"
-                  onClick={() => setShowReimbursementSetup(true)}
-                  disabled={saving}
-                >
-                  Configure Reimbursements
-                </button>
+              {attempted && form.name.trim().length < 2 ? (
+                <small className="field-error">Entity name is required.</small>
               ) : null}
-            </section>
-
-            <section className="onboard-section">
+            </label>
+            <div className="admin-field">
+              <span>Entity logo (optional)</span>
               <div
-                className={
-                  attempted &&
-                  ((adminPick.mode === "existing" && !adminPick.userId) ||
-                    (adminPick.mode === "invite" && !adminPick.email.trim()))
-                    ? "admin-field is-invalid"
-                    : undefined
-                }
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "1rem",
+                  marginTop: "0.35rem",
+                }}
               >
-                <EntityAdministratorPicker
-                  admins={existingAdmins}
-                  value={adminPick}
-                  onChange={setAdminPick}
-                />
-                {attempted &&
-                ((adminPick.mode === "existing" && !adminPick.userId) ||
-                  (adminPick.mode === "invite" && !adminPick.email.trim())) ? (
-                  <small className="field-error">Choose or invite an administrator.</small>
-                ) : null}
+                {form.logoDataUrl ? (
+                  <div
+                    style={{
+                      position: "relative",
+                      width: 52,
+                      height: 52,
+                      borderRadius: 8,
+                      border: "1px solid var(--line, #cbd5e1)",
+                      overflow: "hidden",
+                      background: "var(--surface, #fff)",
+                    }}
+                  >
+                    <img
+                      src={form.logoDataUrl}
+                      alt="Logo preview"
+                      style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, logoDataUrl: null })}
+                      style={{
+                        position: "absolute",
+                        top: 2,
+                        right: 2,
+                        background: "rgba(0,0,0,0.6)",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "50%",
+                        width: 18,
+                        height: 18,
+                        cursor: "pointer",
+                        display: "grid",
+                        placeItems: "center",
+                        fontSize: 11,
+                        lineHeight: 1,
+                      }}
+                      title="Remove logo"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : (
+                  <label
+                    className="button button--secondary"
+                    style={{
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                      padding: "0.4rem 0.8rem",
+                      margin: 0,
+                    }}
+                  >
+                    Upload Logo
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      style={{ display: "none" }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        try {
+                          const dataUrl = await readLogoFile(file);
+                          setForm((prev) => ({ ...prev, logoDataUrl: dataUrl }));
+                        } catch (err) {
+                          onError(
+                            err instanceof Error ? err.message : "Could not read logo image.",
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+                <span
+                  className="hint"
+                  style={{ fontSize: "0.8rem", color: "var(--muted, #64748b)" }}
+                >
+                  PNG, JPEG, WebP, or SVG (under 1.5 MB)
+                </span>
               </div>
-            </section>
-
-            <section className="onboard-section onboard-section-wide">
-              <AuthMethodFields
-                value={form.auth}
-                onChange={(auth) => setForm({ ...form, auth })}
-                instanceGoogleConfigured={instanceGoogleConfigured}
-                redirectUri={redirectUri}
-                onOpenGoogleGuide={() => setGuide("google")}
-                layout="stacked"
-              />
-            </section>
-            <div className="admin-form-actions">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button type="submit" className="admin-btn-primary" disabled={saving}>
-                {saving
-                  ? "Creating entity…"
-                  : sendingInvite
-                    ? "Create entity and send invitation"
-                    : "Create entity"}
-              </Button>
             </div>
-          </form>
+            <HolidayCalendarMultiSelect
+              selectedIds={form.holidayCalendarIds}
+              onChange={(holidayCalendarIds) => setForm({ ...form, holidayCalendarIds })}
+            />
+          </section>
+
+          <section className="onboard-section onboard-section-wide">
+            <EntityModulesSelector
+              modules={modules}
+              selectedIds={form.moduleIds}
+              onChange={(moduleIds) => {
+                const wasEnabled = form.moduleIds.includes("reimbursements");
+                const isEnabled = moduleIds.includes("reimbursements");
+                setForm({ ...form, moduleIds });
+                if (!wasEnabled && isEnabled) setShowReimbursementSetup(true);
+              }}
+              disabled={saving}
+            />
+            {form.moduleIds.includes("reimbursements") ? (
+              <button
+                type="button"
+                className="entity-modules-btn"
+                onClick={() => setShowReimbursementSetup(true)}
+                disabled={saving}
+              >
+                Configure Reimbursements
+              </button>
+            ) : null}
+          </section>
+
+          <section className="onboard-section">
+            <div
+              className={
+                attempted &&
+                ((adminPick.mode === "existing" && !adminPick.userId) ||
+                  (adminPick.mode === "invite" && !adminPick.email.trim()))
+                  ? "admin-field is-invalid"
+                  : undefined
+              }
+            >
+              <EntityAdministratorPicker
+                admins={existingAdmins}
+                value={adminPick}
+                onChange={setAdminPick}
+              />
+              {attempted &&
+              ((adminPick.mode === "existing" && !adminPick.userId) ||
+                (adminPick.mode === "invite" && !adminPick.email.trim())) ? (
+                <small className="field-error">Choose or invite an administrator.</small>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="onboard-section onboard-section-wide">
+            <AuthMethodFields
+              value={form.auth}
+              onChange={(auth) => setForm({ ...form, auth })}
+              instanceGoogleConfigured={instanceGoogleConfigured}
+              redirectUri={redirectUri}
+              onOpenGoogleGuide={() => setGuide("google")}
+              layout="stacked"
+            />
+          </section>
+          <div className="admin-form-actions">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" className="admin-btn-primary" disabled={saving}>
+              {saving
+                ? "Creating entity…"
+                : sendingInvite
+                  ? "Create entity and send invitation"
+                  : "Create entity"}
+            </Button>
+          </div>
+        </form>
       </AdminModal>
       {showReimbursementSetup ? (
         <ReimbursementSetupModal

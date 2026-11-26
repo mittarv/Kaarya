@@ -390,7 +390,7 @@ router.post("/settings/sync", ...manage, async (req: AuthedRequest, res) => {
       continue;
     }
     const employeeEmail = (item.employeeEmail || item.email || "").trim().toLowerCase();
-    const membership = employeeEmail
+    let membership = employeeEmail
       ? await prisma.membership.findFirst({
           where: {
             organizationId: entityId,
@@ -399,16 +399,17 @@ router.post("/settings/sync", ...manage, async (req: AuthedRequest, res) => {
           },
           select: { id: true },
         })
-      : item.employeeNumber
-        ? await prisma.membership.findFirst({
-            where: {
-              organizationId: entityId,
-              employeeNumber: item.employeeNumber,
-              isEmployed: true,
-            },
-            select: { id: true },
-          })
-        : null;
+      : null;
+    if (!membership && item.employeeNumber) {
+      membership = await prisma.membership.findFirst({
+        where: {
+          organizationId: entityId,
+          employeeNumber: item.employeeNumber,
+          isEmployed: true,
+        },
+        select: { id: true },
+      });
+    }
     if (!membership) {
       skipped += 1;
       continue;
