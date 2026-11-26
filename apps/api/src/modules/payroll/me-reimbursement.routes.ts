@@ -117,9 +117,6 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
       ...((await isExternalReimbursementSource(req.organizationId!))
         ? { externalImport: { isNot: null } }
         : {}),
-      ...((await isExternalReimbursementSource(req.organizationId!))
-        ? { externalImport: { isNot: null } }
-        : {}),
     },
     include: claimInclude,
     orderBy: { createdAt: "desc" },

@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
@@ -37,7 +38,9 @@ import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import { activeMembership, readUser } from "../lib/auth";
+import { EXTERNAL_REIMBURSEMENT_EXAMPLE_JSON } from "../lib/external-reimbursement-contract";
 import { readStoredOrganizationId } from "../lib/org-routes";
+import { orgPath } from "../lib/paths";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
@@ -183,24 +186,7 @@ const getApprovedDate = (claim: Claim) => {
   return formatDate(claim.updatedAt || claim.createdAt);
 };
 
-const EXTERNAL_REIMBURSEMENT_EXAMPLE = JSON.stringify(
-  {
-    data: [
-      {
-        externalId: "expense-1042",
-        employeeNumber: "EMP-001",
-        title: "Client travel",
-        category: "Travel",
-        expenseDate: "2026-11-25",
-        description: "Taxi to client office",
-        currency: "INR",
-        amountClaimed: 850.5,
-      },
-    ],
-  },
-  null,
-  2,
-);
+const EXTERNAL_REIMBURSEMENT_EXAMPLE = EXTERNAL_REIMBURSEMENT_EXAMPLE_JSON;
 
 function DisbursementMenu({
   anchorRef,
@@ -256,6 +242,7 @@ export default function OrgReimbursementPage({
   permissions: string[];
   payrollEnabled: boolean;
 }) {
+  const { orgSlug = "" } = useParams();
   const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("reimbursement.categories.manage");
   const canReview = permissions.includes("reimbursement.claims.review");
@@ -1236,11 +1223,11 @@ export default function OrgReimbursementPage({
                   <p className="reim-card-subtitle">
                     Kaarya sends a GET request to the URL above, accepts JSON directly or inside a{" "}
                     <code>data</code> array, and sends an optional token as{" "}
-                    <code>Authorization: Bearer …</code>. Each claim needs an{" "}
-                    <code>externalId</code>, <code>employeeNumber</code> matching an active
-                    employee, title, category, ISO expense date, currency, and amount. Claims are
-                    imported as submitted for employer review. IDs make repeated syncs idempotent;
-                    existing claims that have moved beyond submitted are not overwritten.
+                    <code>Authorization: Bearer …</code>. Match employees with{" "}
+                    <code>employeeEmail</code> (preferred) or <code>employeeNumber</code>. Each
+                    claim also needs <code>externalId</code>, title, category, ISO expense date,
+                    currency, and amount. Imported claims are submitted for employer review; sync is
+                    idempotent by <code>externalId</code>.
                   </p>
                   <pre
                     style={{
@@ -1266,6 +1253,12 @@ export default function OrgReimbursementPage({
                     >
                       <Copy size={15} /> Copy example
                     </Button>
+                    <Link
+                      to={orgPath(orgSlug, "reimbursement-provider-format")}
+                      className="btn ghost"
+                    >
+                      <FileText size={15} /> Full format guide
+                    </Link>
                     <Button
                       variant="ghost"
                       disabled={syncingExternal || !externalApiUrl}

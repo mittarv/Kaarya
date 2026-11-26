@@ -132,8 +132,16 @@ export const serializeReimbursementClaim = (
   receiptFileName: row.receiptFileName,
   receiptMimeType: row.receiptMimeType,
   receiptFileSize: row.receiptFileSize,
-  attachments: [
-    ...(row.receiptStorageKey && row.receiptFileName
+  // Prefer the attachments table. Including both legacy columns and rows caused
+  // the same receipt to render twice after remove/re-attach cycles.
+  attachments: row.attachments?.length
+    ? row.attachments.map((attachment) => ({
+        id: attachment.id,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        fileSize: attachment.fileSize,
+      }))
+    : row.receiptStorageKey && row.receiptFileName
       ? [
           {
             id: "legacy",
@@ -142,14 +150,7 @@ export const serializeReimbursementClaim = (
             fileSize: row.receiptFileSize ?? 0,
           },
         ]
-      : []),
-    ...(row.attachments ?? []).map((attachment) => ({
-      id: attachment.id,
-      fileName: attachment.fileName,
-      mimeType: attachment.mimeType,
-      fileSize: attachment.fileSize,
-    })),
-  ],
+      : [],
   reviewerComment: row.reviewerComment,
   resubmittedFromId: row.resubmittedFromId,
   payrollCycleId: row.payrollCycleId,
