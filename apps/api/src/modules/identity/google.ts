@@ -2,6 +2,13 @@ import { env } from "../../config/env.js";
 import { decryptSecret, googleRedirectUri } from "../../lib/crypto.js";
 import { googleEmailIsVerified } from "./google-verified.js";
 
+/** Google account photo from userinfo or a relay token. Stored on the user at sign-in. */
+export const googlePictureUrl = (value: string | null | undefined) => {
+  const picture = value?.trim() || "";
+  if (!picture.startsWith("https://") || picture.length > 512) return null;
+  return picture;
+};
+
 export type GoogleProfile = {
   sub: string;
   email: string;
@@ -64,13 +71,12 @@ export const exchangeGoogleCode = async (
   }
 
   const names = (profile.name || "").split(/\s+/);
-  const picture = profile.picture?.trim() || null;
   const result: GoogleProfile = {
     sub: profile.sub.trim(),
     email: profile.email.toLowerCase().trim(),
     firstName: profile.given_name?.trim() || names[0] || "Team",
     lastName: profile.family_name?.trim() || names.slice(1).join(" ") || "Member",
-    picture: picture && picture.length <= 512 ? picture : null,
+    picture: googlePictureUrl(profile.picture),
   };
   return result;
 };
