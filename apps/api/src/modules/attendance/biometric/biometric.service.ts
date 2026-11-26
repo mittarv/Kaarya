@@ -893,6 +893,27 @@ export async function queueDeviceUserNameSync(
   return { queued };
 }
 
+/** Queue refreshed employee names for every biometric ID already linked to them. */
+export async function queueMembershipDeviceNameSync(
+  organizationId: string,
+  membershipId: string,
+): Promise<number> {
+  const mappings = await prisma.biometricUserMapping.findMany({
+    where: { organizationId, membershipId },
+    select: { deviceUserId: true },
+  });
+  let queued = 0;
+  for (const mapping of mappings) {
+    const result = await queueDeviceUserNameSync(
+      organizationId,
+      mapping.deviceUserId,
+      membershipId,
+    );
+    queued += result.queued;
+  }
+  return queued;
+}
+
 /**
  * Returns pending / unacked ADMS commands for a device poll (`GET /iclock/getrequest`),
  * marks them sent, and formats the wire response.
@@ -914,29 +935,34 @@ export async function takePendingDeviceCommands(serialNumber: string): Promise<s
     return "OK\n";
   }
 
-  const pending = await prisma.biometricDeviceCommand.findMany({
-    where: {
-      organizationId: device.organizationId,
-      deviceId: device.id,
-      status: { in: ["pending", "sent"] },
-    },
-    orderBy: { cmdSeq: "asc" },
-    take: 20,
-    select: { id: true, cmdSeq: true, command: true },
-  });
-
-  if (pending.length === 0) {
-    return formatAdmsCommandPollResponse([]);
-  }
-
   const now = new Date();
-  await prisma.biometricDeviceCommand.updateMany({
-    where: {
-      organizationId: device.organizationId,
-      id: { in: pending.map((c) => c.id) },
-      status: { in: ["pending", "sent"] },
-    },
-    data: { status: "sent", sentAt: now },
+  // Serialize polls for one device and give an unacked command a short retry
+  // window. This prevents overlapping polls from returning the same command.
+  const retryBefore = new Date(now.getTime() - 30_000);
+  const pending = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM hrms_ce_biometric_devices WHERE id = ${device.id} FOR UPDATE`;
+    const commands = await tx.biometricDeviceCommand.findMany({
+      where: {
+        organizationId: device.organizationId,
+        deviceId: device.id,
+        OR: [{ status: "pending" }, { status: "sent", sentAt: { lt: retryBefore } }],
+      },
+      orderBy: { cmdSeq: "asc" },
+      take: 20,
+      select: { id: true, cmdSeq: true, command: true },
+    });
+
+    if (commands.length > 0) {
+      await tx.biometricDeviceCommand.updateMany({
+        where: {
+          organizationId: device.organizationId,
+          id: { in: commands.map((command) => command.id) },
+          status: { in: ["pending", "sent"] },
+        },
+        data: { status: "sent", sentAt: now },
+      });
+    }
+    return commands;
   });
 
   return formatAdmsCommandPollResponse(pending);
