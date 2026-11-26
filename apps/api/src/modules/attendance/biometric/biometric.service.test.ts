@@ -1257,10 +1257,7 @@ describe("biometric.service", () => {
       expect(prisma.biometricDeviceCommand.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            OR: [
-              { status: "pending" },
-              { status: "sent", sentAt: { lt: expect.any(Date) } },
-            ],
+            OR: [{ status: "pending" }, { status: "sent", sentAt: { lt: expect.any(Date) } }],
           }),
         }),
       );
