@@ -14,6 +14,7 @@ import { api, ApiError, getToken } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { readUser } from "../lib/auth";
 import { readStoredOrganizationId } from "../lib/org-routes";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import { shortDisplayName } from "../lib/display-name";
@@ -157,6 +158,11 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   const [feature, setFeature] = useState("");
   const [action, setAction] = useState("");
   const [page, setPage] = useState(1);
+  const tableContainerRef = useRef<HTMLTableElement>(null);
+  const pageSize = useResponsivePageSize({
+    containerRef: tableContainerRef,
+    measureKey: [list?.items.length, search, module, feature, action].join(":"),
+  });
   const [retentionYears, setRetentionYears] = useState(1);
   const [retentionBanner, setRetentionBanner] = useState<{
     years: number;
@@ -166,7 +172,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   const activeRequestIdRef = useRef(0);
 
   const query = (targetPage = page) => {
-    const params = new URLSearchParams({ page: String(targetPage), pageSize: "10" });
+    const params = new URLSearchParams({ page: String(targetPage), pageSize: String(pageSize) });
     if (search.trim()) params.set("search", search.trim());
     if (module) params.set("module", module);
     if (feature) params.set("feature", feature);
@@ -205,7 +211,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
   useEffect(() => {
     void load().catch((err) => showError(mapError(err, "Could not load audit trail.")));
-  }, [canView, page, module, feature, action, showError]);
+  }, [canView, page, module, feature, action, showError, pageSize]);
 
   if (!canView) {
     return <p className="error">You don't have permission to view the audit trail.</p>;
@@ -278,6 +284,9 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   };
 
   const totalPages = list ? Math.ceil(list.total / list.pageSize) : 1;
+  useEffect(() => {
+    if (list && page > totalPages) setPage(Math.max(1, totalPages));
+  }, [list, page, totalPages]);
   const paginationRange = () => {
     const pages: number[] = [];
     const maxButtons = 5;
@@ -421,7 +430,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
         {list?.items.length ? (
           <div className={`audit-table-wrap${loading ? " is-loading" : ""}`}>
-            <table className="audit-table">
+            <table ref={tableContainerRef} className="audit-table">
               <thead>
                 <tr>
                   <th>Date & time</th>

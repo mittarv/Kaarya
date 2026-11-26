@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpDown, CalendarOff, Clock, FileText, Palmtree, Plus, Search, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
@@ -27,6 +27,7 @@ import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 
 type RequestForm = {
   leaveTypeId: string;
@@ -56,11 +57,11 @@ type SelfProfileLite = {
   profile?: { gender?: string | null } | null;
 };
 
+const TEAM_PAGE_SIZE = 10;
+
 const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string | null }) =>
   /\bmaternity\b/i.test(leaveType.name ?? "") ||
   (leaveType.code ?? "").trim().toLowerCase() === "maternity";
-
-const TEAM_PAGE_SIZE = 10;
 
 const emptyForm = (): RequestForm => ({
   leaveTypeId: "",
@@ -179,7 +180,13 @@ export default function OrgMyLeavePage({
   >("");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
-  const perPage = 5;
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const perPage = useResponsivePageSize({
+    containerRef: tableContainerRef,
+    measureKey: [requests.length, filters.status, filters.leaveTypeId, sortField, sortDir].join(
+      ":",
+    ),
+  });
 
   const [calMonth] = useState(() => {
     const now = new Date();
@@ -315,6 +322,9 @@ export default function OrgMyLeavePage({
 
   const totalRequestsCount = sortedRequests.length;
   const totalPages = Math.max(1, Math.ceil(totalRequestsCount / perPage));
+  useEffect(() => {
+    setPage((current) => Math.min(current, totalPages));
+  }, [totalPages]);
   const paginatedRequests = useMemo(() => {
     const start = (page - 1) * perPage;
     return sortedRequests.slice(start, start + perPage);
@@ -553,7 +563,11 @@ export default function OrgMyLeavePage({
           </div>
           <div className="la-page-head-actions">
             {showExtras ? (
-              <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
+              <div
+                className="la-segment karya-tabs"
+                role="tablist"
+                aria-label="Attendance or Leave"
+              >
                 <button
                   type="button"
                   className="la-segment-btn"
@@ -679,7 +693,7 @@ export default function OrgMyLeavePage({
             </div>
 
             {totalRequestsCount > 0 ? (
-              <div className="att-table-container">
+              <div ref={tableContainerRef} className="att-table-container">
                 <table className="att-custom-table">
                   <thead>
                     <tr>
@@ -789,7 +803,7 @@ export default function OrgMyLeavePage({
             )}
 
             {/* Pagination */}
-            {totalPages > 1 ? (
+            {totalRequestsCount > 0 ? (
               <div
                 style={{
                   display: "flex",

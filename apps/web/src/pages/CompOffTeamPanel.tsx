@@ -149,7 +149,11 @@ export default function CompOffTeamPanel({
       className={`la-comp-off-team ${mode === "tracker" ? "la-panel" : "la-comp-off-queue"}`}
     >
       {mode === "approvals" ? (
-        <div className="la-switch la-pill-switch" role="tablist" aria-label="Comp-off view">
+        <div
+          className="la-switch la-pill-switch karya-tabs"
+          role="tablist"
+          aria-label="Comp-off view"
+        >
           {(["pending", "history"] as const).map((value) => (
             <button
               key={value}

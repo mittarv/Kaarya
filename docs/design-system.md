@@ -1,10 +1,10 @@
 # Kaarya design system
 
-This is the visual standard for `apps/web` and `apps/superadmin`. Build new screens from these tokens and classes. Do not invent a second button, dropdown, or palette.
+This is the visual standard for `apps/web` and `apps/superadmin`. Build new screens from the app's existing tokens and shared classes. Do not invent a second button, dropdown, or palette. `AGENTS.md` explains the implementation rules; this file records the visual standards.
 
 The Figma file [HRMS Design System](https://www.figma.com/design/w1LZQj97QZBmxssR4KcdML/HRMS---Design-System?node-id=0-1) is a color reference. Its primary (`#2a3878`) matches `--primary` in the organization app. Its type styles use Inter. Kaarya does not. Headings stay Poppins. Body text and controls stay Plus Jakarta Sans. Do not add Inter, Roboto, or Lato.
 
-Tokens live in `:root` in `apps/web/src/index.css`. Use the CSS variables. Do not paste a hex that already has a token.
+Tokens live in each app's `:root` in its `src/index.css`. Use the variables from the app being changed. Do not assume the two apps have identical token values, and do not paste a hex that already has a token.
 
 ## Type
 
@@ -22,12 +22,15 @@ Named scales are in `packages/config/tailwind/typography.css`. Product screens u
 | Body          | 16px / 24px         | 400               |
 | Control label | 0.92rem, weight 600 | Plus Jakarta Sans |
 | Helper text   | 0.8rem / 1.4        | 500, `--muted`    |
-| Table text    | 0.92rem             | 400, header 700   |
+| Table body    | 14px / 1.45         | 400               |
+| Table header  | 13px / 1.4          | 500               |
 | Small button  | 0.875rem / 1.2      | 650               |
 
 Workspace page titles stay at 24px. Do not use the 40px display heading on an operational screen.
 
 ## Color
+
+The following values are the default organization-app (`apps/web`) tokens:
 
 | Role                          | Token                                                   | Value                           |
 | ----------------------------- | ------------------------------------------------------- | ------------------------------- |
@@ -54,6 +57,11 @@ Required markers and field errors use `#b42346`.
 
 Instance branding may repaint `--primary` at runtime. Controls still read `var(--primary)`. Do not hardcode `#2a3878` on a control that should follow the organization color.
 
+The instance app (`apps/superadmin`) has its own defaults: `--bg` and `--cream`
+are `#f4f6fb`, `--surface` is `#ffffff`, `--text` is `#000f2d`, `--muted` is
+`#5c6b7a`, `--line` is `#d9deee`, `--primary` is `#3f52ac`, and `--focus` is
+`#354796`. Read and use that app's variables when changing superadmin UI.
+
 ## Space and radius
 
 | Token                | Value                           | Use                                           |
@@ -68,6 +76,35 @@ Instance branding may repaint `--primary` at runtime. Controls still read `var(-
 | `--gap`              | 0.75rem–1.5rem                  | Stacks of sections                            |
 | Label-to-control gap | 0.35rem                         | `label` and `.field`                          |
 | Focus ring           | 2px solid `--focus`, offset 2px | Keyboard focus                                |
+
+Use `--page-pad-x`, `--page-pad-y`, and `--gap` for responsive page and section
+spacing. Keep the existing `clamp()` behavior; do not replace responsive tokens
+with fixed viewport-specific padding.
+
+## Responsive layouts
+
+- Prefer the shared `clamp()` spacing tokens and flexible grid/flex tracks such
+  as `minmax(0, 1fr)` so content can shrink and wrap naturally.
+- Keep controls at their documented touch target and let toolbars wrap when
+  their available width is limited. Avoid fixed viewport widths for content
+  panels and forms.
+- At narrow widths, preserve readable table columns with horizontal overflow
+  rather than compressing the table until values become unreadable.
+- Reflow cards, filters, and action groups using the component's existing
+  breakpoints. Do not introduce a new breakpoint for a single screen when an
+  existing shared layout rule fits.
+
+## Borders, dividers, and shadows
+
+- Use `1px solid var(--line)` for standard control and panel outlines unless a
+  component already defines a shared variant.
+- Use a light divider between table rows and sections. Avoid zebra striping in
+  Karya tables; body rows remain white.
+- Keep shadows reserved for layered surfaces such as menus and dialogs. Do not
+  add shadows to every table or card to compensate for weak borders.
+- Keep rounded corners consistent by component: `--btn-radius` for buttons,
+  the documented field/menu radii for controls, and `12px` for the shared Karya
+  table outline.
 
 ## Button
 
@@ -132,6 +169,8 @@ Compact trigger (`.custom-select.is-compact`): min-height `2.4rem`, padding `0.4
 - Font Plus Jakarta Sans, color `--text`, line-height 1.45
 - Selected (`.is-on`): background 16% `--primary` mixed into `--surface`
 - Label: `0.9rem`, weight 650. Description under it: `0.78rem`, weight 400, `--muted`, one line with ellipsis
+- The Karya request-category filter (`.mr-category-select-menu`) uses regular
+  weight (400) for option labels, including the selected option.
 
 **Search inside the menu** (when searchable, or when there are more than 12 options)
 
@@ -210,14 +249,73 @@ Menus stay above dialogs: `--z-overlay` is 1000, `--z-popover` is 10100.
 
 ## Table
 
-Use `.data-table` inside `.table-wrap`.
+All tables in the Karya organization dashboard use one shared visual format.
+Prefer `.data-table` inside the existing table wrapper and preserve the
+component's semantic columns and content.
 
-- Font Plus Jakarta Sans, `0.92rem`
-- Cell padding `0.55rem 0.45rem`, left aligned, middle aligned
-- Row divider: bottom border
-- Header weight 700, `--text`, sticky
-- Empty cell: centered, `--muted`
-- The table min-width is `44rem`. The wrap scrolls sideways. Do not squash columns until names truncate with no way to read them.
+| Part                       | Standard                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Outer outline              | `1px solid #d5d9e0`, `12px` radius, white surface                                                         |
+| Header background and text | `#f7f9fc` background; `#53627d` text                                                                      |
+| Header type and spacing    | 13px, weight 500, line-height 1.4, padding `14px 20px`                                                    |
+| Body background            | White for every cell and row; no alternating gray rows or gray hover fill                                 |
+| Body type and spacing      | 14px, line-height 1.45, normal weight 400, padding `16px 20px`                                            |
+| Row divider                | `1px solid #e9edf2`                                                                                       |
+| Pagination footer          | White surface, light top divider, row range on the left, controls on the right                            |
+| Page controls              | Previous, current page, next; 34px square controls with 6px corners; active fill `#1e3a52` and white text |
+
+The shared implementation is at the end of `apps/web/src/index.css`. Keep the
+specific header colors above even when other page-level color tokens differ.
+Do not add per-table zebra striping, bold body defaults, sticky headers, or
+different cell padding. Preserve semantic emphasis on individual values only
+when the data calls for it. Keep empty-state text centered and muted.
+
+`.data-table` currently has a `44rem` minimum width for tables without
+pagination. A table using `useResponsivePageSize` must fit its container without
+horizontal scrolling: the shared responsive-pagination class removes the
+minimum width and wraps cell content to fit. Keep paginated rows in normal page
+flow so the footer remains below them. Wide, non-paginated tables may retain
+horizontal overflow when needed to keep their columns readable.
+
+### Responsive table pagination
+
+- Use `useResponsivePageSize` from `apps/web/src/lib/useResponsivePageSize.ts`
+  for each paginated Karya table. Determine the page size from the table's
+  available viewport height and measured header/row heights; do not hardcode a
+  row count such as 5, 10, or 50.
+- Paginated tables must not introduce horizontal scrolling. Let the shared
+  responsive-pagination styling fit the table to its container and wrap cell
+  content when needed.
+- Recalculate on viewport and observed layout resize. Include changing filters,
+  tabs, and table data in the measurement key when they change which table is
+  visible or its row height.
+- Pass the calculated size to server pagination and refetch when it changes.
+  For client-side data, recalculate the visible slice. Keep range text, totals,
+  current page, and previous/next states in sync; clamp the page when a new size
+  or filter reduces the number of pages.
+- Keep the compact pager at the row-range footer. Show only previous, current,
+  and next controls, including the current page with disabled arrows when there
+  is just one page.
+
+## Scrollbars
+
+Use the shared Karya scrollbar variables in `apps/web/src/index.css`:
+
+| Token               | Value         | Use                                                |
+| ------------------- | ------------- | -------------------------------------------------- |
+| `--scrollbar-size`  | `4px`         | Extra-thin vertical and horizontal scrollbar width |
+| `--scrollbar-thumb` | `#5267BF`     | Thumb color                                        |
+| `--scrollbar-track` | `transparent` | Track color                                        |
+
+Thumbs are rounded and use the same color on hover. Keep scrollbars subtle and
+visible only where content overflows. Do not hide a scrollbar when it is needed
+to reach content. Prefer pagination for long data tables and reserve horizontal
+scrolling for narrow screens or genuinely wide tables.
+
+In the Karya web app, only a centered 40% segment of the WebKit thumb is colored;
+the native thumb hit area and scroll ratio remain unchanged. Hide WebKit
+scrollbar arrow buttons. These visual changes do not alter content height or
+scrolling behavior.
 
 ## What to keep doing
 
