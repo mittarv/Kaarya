@@ -500,6 +500,7 @@ router.get(
         startDate: row.startDate.toISOString().slice(0, 10),
         endDate: row.endDate.toISOString().slice(0, 10),
         locked: row.locked,
+        blockLeaveRequests: row.blockLeaveRequests,
         lockedAt: row.lockedAt.toISOString(),
         unlockReason: row.unlockReason,
         unlockedAt: row.unlockedAt?.toISOString() ?? null,
@@ -516,6 +517,14 @@ router.post(
     const periodName = typeof req.body?.periodName === "string" ? req.body.periodName.trim() : "";
     const startDate = typeof req.body?.startDate === "string" ? req.body.startDate.trim() : "";
     const endDate = typeof req.body?.endDate === "string" ? req.body.endDate.trim() : "";
+    const blockLeaveRequests = req.body?.blockLeaveRequests === true;
+    if (
+      req.body?.blockLeaveRequests !== undefined &&
+      typeof req.body.blockLeaveRequests !== "boolean"
+    ) {
+      res.status(400).json({ success: false, message: "blockLeaveRequests must be a boolean." });
+      return;
+    }
     if (
       !periodName ||
       !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
@@ -553,6 +562,7 @@ router.post(
         periodName,
         startDate: new Date(`${startDate}T00:00:00.000Z`),
         endDate: new Date(`${endDate}T00:00:00.000Z`),
+        blockLeaveRequests,
         locked: true,
         lockedById: req.user!.id,
       },
@@ -565,7 +575,8 @@ router.post(
       entityType: "payroll_period_lock",
       entityId: row.id,
       feature: "attendance",
-      description: `Locked payroll period ${periodName} (${startDate}–${endDate}).`,
+      description: `Locked payroll period ${periodName} (${startDate}–${endDate}); new leave requests ${blockLeaveRequests ? "blocked" : "allowed"}.`,
+      metadata: { blockLeaveRequests },
     });
     res.status(201).json({
       success: true,
@@ -575,6 +586,7 @@ router.post(
         startDate,
         endDate,
         locked: true,
+        blockLeaveRequests,
       },
     });
   }),

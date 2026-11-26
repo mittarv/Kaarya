@@ -4,6 +4,7 @@ import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { FilingRecord, FilingRequirement, LegalEntity, StatutoryScheme } from "../lib/types";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import CountrySelect from "../ui/CountrySelect";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
@@ -73,8 +74,6 @@ const SCHEME_TYPE_OPTIONS = [
   { value: "filing_only", label: "Filing only" },
 ];
 
-const ITEMS_PER_PAGE = 10;
-
 export default function OrgCompliancePage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
   const countries = useCountryCatalog();
@@ -91,11 +90,16 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   ];
   const visiblePanes = panes.filter((row) => row.visible);
   const [pane, setPane] = useState<Pane>(visiblePanes[0]?.id ?? "entities");
+  const tableContainerRef = useRef<HTMLDivElement>(null);
 
   const [entities, setEntities] = useState<LegalEntity[] | null>(null);
   const [schemes, setSchemes] = useState<StatutoryScheme[] | null>(null);
   const [records, setRecords] = useState<FilingRecord[] | null>(null);
   const [requirements, setRequirements] = useState<FilingRequirement[] | null>(null);
+  const pageSize = useResponsivePageSize({
+    containerRef: tableContainerRef,
+    measureKey: [pane, entities?.length, schemes?.length, records?.length].join(":"),
+  });
 
   // Search & Filter state
   const [search, setSearch] = useState("");
@@ -218,11 +222,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     );
   }, [entities, search]);
 
-  const totalEntityPages = Math.max(1, Math.ceil(filteredEntities.length / ITEMS_PER_PAGE));
+  const totalEntityPages = Math.max(1, Math.ceil(filteredEntities.length / pageSize));
   const paginatedEntities = useMemo(() => {
-    const start = (entityPage - 1) * ITEMS_PER_PAGE;
-    return filteredEntities.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredEntities, entityPage]);
+    const start = (entityPage - 1) * pageSize;
+    return filteredEntities.slice(start, start + pageSize);
+  }, [filteredEntities, entityPage, pageSize]);
 
   const filteredSchemes = useMemo(() => {
     if (!schemes) return [];
@@ -242,21 +246,21 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     return list;
   }, [schemes, schemeTypeFilter, search]);
 
-  const totalSchemePages = Math.max(1, Math.ceil(filteredSchemes.length / ITEMS_PER_PAGE));
+  const totalSchemePages = Math.max(1, Math.ceil(filteredSchemes.length / pageSize));
   const paginatedSchemes = useMemo(() => {
-    const start = (schemePage - 1) * ITEMS_PER_PAGE;
-    return filteredSchemes.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredSchemes, schemePage]);
+    const start = (schemePage - 1) * pageSize;
+    return filteredSchemes.slice(start, start + pageSize);
+  }, [filteredSchemes, schemePage, pageSize]);
 
   const filteredRecords = useMemo(() => {
     return records || [];
   }, [records]);
 
-  const totalFilingPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
+  const totalFilingPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const paginatedRecords = useMemo(() => {
-    const start = (filingPage - 1) * ITEMS_PER_PAGE;
-    return filteredRecords.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredRecords, filingPage]);
+    const start = (filingPage - 1) * pageSize;
+    return filteredRecords.slice(start, start + pageSize);
+  }, [filteredRecords, filingPage, pageSize]);
 
   // Reset pagination on search / filter / pane changes
   useEffect(() => {
@@ -421,7 +425,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
       </header>
 
       {/* Segmented Navigation Tabs */}
-      <div className="compl-tabs" role="tablist">
+      <div className="compl-tabs karya-tabs" role="tablist">
         {visiblePanes.map((row) => (
           <button
             key={row.id}
@@ -520,7 +524,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             </div>
           ) : (
             <>
-              <div className="compl-table-wrap">
+              <div ref={tableContainerRef} className="compl-table-wrap">
                 <table className="compl-table">
                   <thead>
                     <tr>
@@ -578,10 +582,9 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
               {/* Pagination Bar */}
               <div className="compl-pagination-bar">
                 <span>
-                  Showing{" "}
-                  {filteredEntities.length === 0 ? 0 : (entityPage - 1) * ITEMS_PER_PAGE + 1}
+                  Showing {filteredEntities.length === 0 ? 0 : (entityPage - 1) * pageSize + 1}
                   {" - "}
-                  {Math.min(entityPage * ITEMS_PER_PAGE, filteredEntities.length)} of{" "}
+                  {Math.min(entityPage * pageSize, filteredEntities.length)} of{" "}
                   {filteredEntities.length} legal entities
                 </span>
                 <div className="compl-pagination-nav">
@@ -718,7 +721,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             </div>
           ) : (
             <>
-              <div className="compl-table-wrap">
+              <div ref={tableContainerRef} className="compl-table-wrap">
                 <table className="compl-table">
                   <thead>
                     <tr>
@@ -782,9 +785,9 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
               {/* Pagination Bar */}
               <div className="compl-pagination-bar">
                 <span>
-                  Showing {filteredSchemes.length === 0 ? 0 : (schemePage - 1) * ITEMS_PER_PAGE + 1}
+                  Showing {filteredSchemes.length === 0 ? 0 : (schemePage - 1) * pageSize + 1}
                   {" - "}
-                  {Math.min(schemePage * ITEMS_PER_PAGE, filteredSchemes.length)} of{" "}
+                  {Math.min(schemePage * pageSize, filteredSchemes.length)} of{" "}
                   {filteredSchemes.length} schemes
                 </span>
                 <div className="compl-pagination-nav">
@@ -910,7 +913,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </div>
               ) : (
                 <>
-                  <div className="compl-table-wrap">
+                  <div ref={tableContainerRef} className="compl-table-wrap">
                     <table className="compl-table">
                       <thead>
                         <tr>
@@ -968,10 +971,9 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                   {/* Pagination Bar for Filing Status table (no endless scrolling!) */}
                   <div className="compl-pagination-bar">
                     <span>
-                      Showing{" "}
-                      {filteredRecords.length === 0 ? 0 : (filingPage - 1) * ITEMS_PER_PAGE + 1}
+                      Showing {filteredRecords.length === 0 ? 0 : (filingPage - 1) * pageSize + 1}
                       {" - "}
-                      {Math.min(filingPage * ITEMS_PER_PAGE, filteredRecords.length)} of{" "}
+                      {Math.min(filingPage * pageSize, filteredRecords.length)} of{" "}
                       {filteredRecords.length} filing records
                     </span>
                     <div className="compl-pagination-nav">
