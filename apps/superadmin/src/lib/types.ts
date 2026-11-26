@@ -45,6 +45,12 @@ export type Organization = {
     status: string;
     companyPolicyId: string | null;
   }>;
+  reimbursementSettings?: {
+    source: "in_house" | "external" | string;
+    externalProvider: string | null;
+    externalApiUrl: string | null;
+    externalApiTokenConfigured?: boolean;
+  } | null;
 };
 
 export type User = {
