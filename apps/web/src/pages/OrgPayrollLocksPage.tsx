@@ -14,12 +14,13 @@ type PayrollLock = {
   startDate: string;
   endDate: string;
   locked: boolean;
+  blockLeaveRequests: boolean;
   lockedAt: string;
   unlockReason: string | null;
   unlockedAt: string | null;
 };
 
-const emptyForm = { periodName: "", startDate: "", endDate: "" };
+const emptyForm = { periodName: "", startDate: "", endDate: "", blockLeaveRequests: false };
 
 export default function OrgPayrollLocksPage() {
   const { showError, showSuccess } = useAppSnackbar();
@@ -71,6 +72,7 @@ export default function OrgPayrollLocksPage() {
           periodName: form.periodName.trim(),
           startDate: form.startDate,
           endDate: form.endDate,
+          blockLeaveRequests: form.blockLeaveRequests,
         }),
       });
       showSuccess("Payroll period locked.");
@@ -160,6 +162,23 @@ export default function OrgPayrollLocksPage() {
         <Button type="submit" disabled={saving}>
           <Lock size={16} aria-hidden /> {saving ? "Locking…" : "Lock period"}
         </Button>
+        <label className="payrun-lock-setting">
+          <input
+            type="checkbox"
+            checked={form.blockLeaveRequests}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, blockLeaveRequests: event.target.checked }))
+            }
+            aria-describedby="payrun-lock-setting-help"
+          />
+          <span>
+            <strong>Block new leave requests</strong>
+            <small id="payrun-lock-setting-help">
+              Off by default. When off, requests can be submitted but stay pending while locked and
+              need approval after the period is unlocked. Reimbursements are not affected.
+            </small>
+          </span>
+        </label>
       </form>
 
       {error ? (
@@ -193,6 +212,7 @@ export default function OrgPayrollLocksPage() {
                 <th>Period name</th>
                 <th>Start date</th>
                 <th>End date</th>
+                <th>Leave requests</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -202,6 +222,9 @@ export default function OrgPayrollLocksPage() {
                   <td className="is-strong">{row.periodName}</td>
                   <td>{formatWorkDate(row.startDate)}</td>
                   <td>{formatWorkDate(row.endDate)}</td>
+                  <td>
+                    {!row.locked ? "Not active" : row.blockLeaveRequests ? "Blocked" : "Allowed"}
+                  </td>
                   <td>
                     <span className="att-lock-status">
                       <span
@@ -270,9 +293,11 @@ export default function OrgPayrollLocksPage() {
             <li>
               <h3>What is blocked</h3>
               <p>
-                While a period is locked, nobody can apply, approve or withdraw leave, punch, or
-                approve corrections for dates inside it. Only people with a payroll exception
-                permission can make changes, and they must give a reason.
+                Attendance changes and leave approvals or other leave changes are frozen for dates
+                inside a locked period. New leave requests are allowed by default but stay pending
+                while locked and need approval after the period is unlocked. Turn on “Block new leave
+                requests” when creating a lock if employees should not be able to submit requests for
+                those dates. Reimbursements are not affected.
               </p>
             </li>
             <li>
