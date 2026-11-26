@@ -23,6 +23,7 @@ import {
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import MyForm16Panel from "../ui/MyForm16Panel";
+import PagedTable from "../ui/PagedTable";
 import PayslipView from "../ui/PayslipView";
 import Select from "../ui/Select";
 
@@ -279,7 +280,13 @@ export default function OrgMyPayslipsPage() {
           <p>When payroll publishes your payslip, you can view and download it here.</p>
         </div>
       ) : (
-        <div className="payrun-table-wrap">
+        <PagedTable
+          items={data.payslips}
+          resetKey={year ?? data.payslips.length}
+          itemLabel="payslips"
+          className="payrun-table-wrap"
+        >
+          {(rows) => (
           <table className="payrun-table data-table">
             <thead>
               <tr>
@@ -294,7 +301,7 @@ export default function OrgMyPayslipsPage() {
               </tr>
             </thead>
             <tbody>
-              {data.payslips.map((row) => (
+              {rows.map((row) => (
                 <tr key={row.id} className="is-clickable" onClick={() => setOpen(row.id)}>
                   <td className="payrun-strong">{row.period.label}</td>
                   <td className="num">
@@ -331,7 +338,8 @@ export default function OrgMyPayslipsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+          )}
+        </PagedTable>
       )}
 
       {slip

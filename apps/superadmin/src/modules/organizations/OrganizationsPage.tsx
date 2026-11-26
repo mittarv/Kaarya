@@ -1,15 +1,10 @@
 import { usePlatform } from "../admin/PlatformContext";
-import {
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconSearch,
-  IconX,
-} from "../admin/icons";
+import { IconChevronDown, IconSearch, IconX } from "../admin/icons";
 import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import { api } from "../../lib/api";
+import TablePagination from "../../ui/TablePagination";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -846,46 +841,14 @@ export default function OrganizationsPage() {
                   </tbody>
                 </table>
               </div>
-              {totalCount > 5 ? (
-                <div className="orgs-table-footer">
-                  <div
-                    className="orgs-pagination"
-                    role="navigation"
-                    aria-label="Pagination Navigation"
-                  >
-                    <button
-                      type="button"
-                      className="orgs-page-btn"
-                      disabled={safePage <= 1}
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      aria-label="Previous page"
-                      title="Previous page"
-                    >
-                      <IconChevronLeft width={16} height={16} />
-                    </button>
-
-                    <button
-                      type="button"
-                      className="orgs-page-btn is-active"
-                      aria-label={`Page ${safePage}`}
-                      aria-current="page"
-                    >
-                      {safePage}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="orgs-page-btn"
-                      disabled={safePage >= totalPages}
-                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                      aria-label="Next page"
-                      title="Next page"
-                    >
-                      <IconChevronRight width={16} height={16} />
-                    </button>
-                  </div>
-                </div>
-              ) : null}
+              <TablePagination
+                page={safePage}
+                pageSize={PAGE_SIZE}
+                totalItems={totalCount}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+                itemLabel="entities"
+              />
             </>
           )}
         </div>

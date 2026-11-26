@@ -34,6 +34,7 @@ import { orgPath } from "../lib/paths";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
+import TablePagination from "../ui/TablePagination";
 
 export type EntityTabKey =
   "departments" | "titles" | "levels" | "employeeTypes" | "costCenters" | "revenueCenters";
@@ -1299,9 +1300,6 @@ export default function OrgEntityStructurePage({
     return sortedJobTitles.slice(start, start + jobTitlePageSize);
   }, [sortedJobTitles, jobTitlePage, jobTitlePageSize]);
 
-  const fromIndex = totalJobTitles === 0 ? 0 : (jobTitlePage - 1) * jobTitlePageSize + 1;
-  const toIndex = Math.min(jobTitlePage * jobTitlePageSize, totalJobTitles);
-
   const handleJobTitleSort = (field: "name" | "status" | "createdAt") => {
     if (jobTitleSortBy === field) {
       setJobTitleSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
@@ -1771,46 +1769,14 @@ export default function OrgEntityStructurePage({
             </table>
           </div>
 
-          {/* Pagination */}
-          <div className="job-titles-pagination">
-            <span className="job-titles-pagination-info">
-              Showing {fromIndex}-{toIndex} of {totalJobTitles} job titles
-            </span>
-            <div className="job-titles-pagination-btns">
-              <button
-                type="button"
-                disabled={jobTitlePage <= 1}
-                onClick={() => setJobTitlePage((p) => Math.max(1, p - 1))}
-                className="pagination-btn"
-                aria-label="Previous page"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              {Array.from({ length: Math.max(1, totalJobTitlePages) }).map((_, idx) => {
-                const pageNum = idx + 1;
-                return (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    className={`pagination-page-btn${pageNum === jobTitlePage ? " is-active" : ""}`}
-                    onClick={() => setJobTitlePage(pageNum)}
-                    aria-current={pageNum === jobTitlePage ? "page" : undefined}
-                  >
-                    {pageNum}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                disabled={jobTitlePage >= totalJobTitlePages}
-                onClick={() => setJobTitlePage((p) => Math.min(totalJobTitlePages, p + 1))}
-                className="pagination-btn"
-                aria-label="Next page"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
+          <TablePagination
+            page={jobTitlePage}
+            pageSize={jobTitlePageSize}
+            totalItems={totalJobTitles}
+            totalPages={totalJobTitlePages}
+            onPageChange={setJobTitlePage}
+            itemLabel="job titles"
+          />
         </main>
       </div>
     );
@@ -1986,51 +1952,14 @@ export default function OrgEntityStructurePage({
               </table>
             </div>
 
-            <div className="dept-table-footer">
-              <div className="dept-table-count">
-                {deptEmpTotal > 0
-                  ? `Showing ${(deptEmpPage - 1) * 10 + 1}-${Math.min(deptEmpPage * 10, deptEmpTotal)} of ${deptEmpTotal} employees`
-                  : "Showing 0 employees"}
-              </div>
-
-              {sortedDeptEmployees.length > 0 && (
-                <div className="entity-pagination-bar" aria-label="Department employees pagination">
-                  <button
-                    type="button"
-                    className="entity-page-btn"
-                    disabled={deptEmpPage <= 1}
-                    onClick={() => handleDeptEmpPageChange(deptEmpPage - 1)}
-                    aria-label="Previous page"
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-
-                  {Array.from({ length: Math.max(1, deptEmpTotalPages) }).map((_, idx) => {
-                    const pageNum = idx + 1;
-                    return (
-                      <button
-                        key={pageNum}
-                        type="button"
-                        className={`entity-page-btn${pageNum === deptEmpPage ? " is-active" : ""}`}
-                        onClick={() => handleDeptEmpPageChange(pageNum)}
-                      >
-                        {pageNum}
-                      </button>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    className="entity-page-btn"
-                    disabled={deptEmpPage >= deptEmpTotalPages}
-                    onClick={() => handleDeptEmpPageChange(deptEmpPage + 1)}
-                    aria-label="Next page"
-                  >
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              )}
-            </div>
+            <TablePagination
+              page={deptEmpPage}
+              pageSize={10}
+              totalItems={deptEmpTotal}
+              totalPages={deptEmpTotalPages}
+              onPageChange={handleDeptEmpPageChange}
+              itemLabel="employees"
+            />
           </div>
         </div>
       ) : (
@@ -2618,52 +2547,15 @@ export default function OrgEntityStructurePage({
                   </div>
                 )}
 
-                {/* Bottom Pagination Bar - shown only when total rows exceed page size */}
-                {hasRows && totalCount > pageSize ? (
-                  <div className="entity-table-footer">
-                    <span className="entity-table-footer-info">
-                      Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)} of{" "}
-                      {totalCount} {currentTabConfig.label.toLowerCase()}
-                    </span>
-                    <div className="entity-pagination-bar" aria-label="Pagination Navigation">
-                      <button
-                        type="button"
-                        className="entity-page-btn"
-                        disabled={page <= 1}
-                        onClick={() => setPage((p) => Math.max(1, p - 1))}
-                        aria-label="Previous page"
-                        title="Previous page"
-                      >
-                        <ChevronLeft size={16} />
-                      </button>
-
-                      {Array.from({ length: Math.max(1, totalPages) }).map((_, idx) => {
-                        const pageNumber = idx + 1;
-                        return (
-                          <button
-                            key={pageNumber}
-                            type="button"
-                            className={`entity-page-btn${pageNumber === page ? " is-active" : ""}`}
-                            onClick={() => setPage(pageNumber)}
-                            aria-current={pageNumber === page ? "page" : undefined}
-                          >
-                            {pageNumber}
-                          </button>
-                        );
-                      })}
-
-                      <button
-                        type="button"
-                        className="entity-page-btn"
-                        disabled={page >= totalPages}
-                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                        aria-label="Next page"
-                        title="Next page"
-                      >
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
-                  </div>
+                {hasRows ? (
+                  <TablePagination
+                    page={page}
+                    pageSize={pageSize}
+                    totalItems={totalCount}
+                    totalPages={totalPages}
+                    onPageChange={setPage}
+                    itemLabel={currentTabConfig.label.toLowerCase()}
+                  />
                 ) : null}
               </div>
             </>

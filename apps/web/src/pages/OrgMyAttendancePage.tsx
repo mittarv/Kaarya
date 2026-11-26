@@ -36,6 +36,7 @@ import type {
 } from "../lib/types";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import TablePagination from "../ui/TablePagination";
 import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
 
 const ATTENDANCE_STATUSES = [
@@ -1203,42 +1204,15 @@ export default function OrgMyAttendancePage({
                 </p>
               </div>
             )}
-            {historyPagination.totalPages > 1 ? (
-              <div className="att-history-pagination" aria-label="Attendance history pagination">
-                <span>
-                  Showing {(historyPagination.page - 1) * historyPagination.perPage + 1}–
-                  {Math.min(
-                    historyPagination.page * historyPagination.perPage,
-                    historyPagination.total,
-                  )}{" "}
-                  of {historyPagination.total}
-                </span>
-                <div className="ep-pagination-controls">
-                  <button
-                    type="button"
-                    className="ep-page-btn"
-                    aria-label="Previous page"
-                    disabled={historyPage <= 1}
-                    onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}
-                  >
-                    <ChevronLeft size={16} aria-hidden />
-                  </button>
-                  <span className="ep-page-number">
-                    {historyPage} / {historyPagination.totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="ep-page-btn"
-                    aria-label="Next page"
-                    disabled={historyPage >= historyPagination.totalPages}
-                    onClick={() =>
-                      setHistoryPage((page) => Math.min(historyPagination.totalPages, page + 1))
-                    }
-                  >
-                    <ChevronRight size={16} aria-hidden />
-                  </button>
-                </div>
-              </div>
+            {historyPagination.total > 0 ? (
+              <TablePagination
+                page={historyPage}
+                pageSize={10}
+                totalItems={historyPagination.total}
+                totalPages={historyPagination.totalPages}
+                onPageChange={setHistoryPage}
+                itemLabel="records"
+              />
             ) : null}
           </section>
 

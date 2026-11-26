@@ -29,6 +29,7 @@ import Form16BulkUpload from "../ui/Form16BulkUpload";
 import Form16EmployeeDrawer from "../ui/Form16EmployeeDrawer";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
 import Select from "../ui/Select";
 
 const BASE = "/api/org/payroll/form16";
@@ -429,7 +430,13 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
           <p>Employees appear here for each financial year they worked in.</p>
         </div>
       ) : (
-        <div className="payrun-table-wrap">
+        <PagedTable
+          items={rows}
+          resetKey={`${status}|${departmentId}|${search}`}
+          itemLabel="employees"
+          className="payrun-table-wrap"
+        >
+          {(pageRows) => (
           <table className={`payrun-table data-table${loading ? " is-loading" : ""}`}>
             <thead>
               <tr>
@@ -453,14 +460,14 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 ? (
+              {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={canManage ? 7 : 6} className="payrun-none">
                     No employees match these filters.
                   </td>
                 </tr>
               ) : (
-                rows.map((row) => (
+                pageRows.map((row) => (
                   <tr
                     key={row.membershipId}
                     className={`is-clickable${selected.has(row.membershipId) ? " is-selected" : ""}`}
@@ -511,7 +518,8 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
               )}
             </tbody>
           </table>
-        </div>
+          )}
+        </PagedTable>
       )}
 
       {openMember ? (

@@ -2,10 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Download,
   Search,
   X,
@@ -21,8 +17,10 @@ import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import Button from "../ui/Button";
+import TablePagination from "../ui/TablePagination";
 import {
   formatAuditChange,
+  formatAuditTimestamp,
   labelAuditAction,
   labelAuditEntity,
   labelAuditFeature,
@@ -59,14 +57,16 @@ const getAvatarInitials = (name?: string | null) => {
 
 const formatAuditDateTime = (isoDate: string) => {
   const d = new Date(isoDate);
-  const dateStr = `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+  if (Number.isNaN(d.getTime())) {
+    return { dateStr: formatDmy(isoDate), timeStr: "" };
+  }
   const timeStr = d.toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
     second: "2-digit",
     hour12: true,
   });
-  return { dateStr, timeStr };
+  return { dateStr: formatDmy(d), timeStr };
 };
 
 function AuditDropdownFilter({
@@ -259,16 +259,9 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           body: JSON.stringify({ retentionYears }),
         },
       );
-      const now = new Date();
-      const dateFormatted = formatDmy(now);
-      const timeFormatted = now.toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      });
       setRetentionBanner({
         years: retentionYears,
-        updatedAt: `${dateFormatted}, ${timeFormatted}`,
+        updatedAt: formatAuditTimestamp(new Date().toISOString()),
       });
       showSuccess(body.message);
       await load();
@@ -278,19 +271,9 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   };
 
   const totalPages = list ? Math.ceil(list.total / list.pageSize) : 1;
-  const paginationRange = () => {
-    const pages: number[] = [];
-    const maxButtons = 5;
-    let start = Math.max(1, page - 2);
-    let end = Math.min(totalPages, start + maxButtons - 1);
-    if (end - start < maxButtons - 1) {
-      start = Math.max(1, end - maxButtons + 1);
-    }
-    for (let i = start; i <= end; i++) {
-      pages.push(i);
-    }
-    return pages;
-  };
+  useEffect(() => {
+    if (list && page > totalPages) setPage(Math.max(1, totalPages));
+  }, [list, page, totalPages]);
 
   return (
     <div className="org-stack org-stack-compact">
@@ -480,64 +463,14 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         ) : null}
 
         {list && list.total > 0 ? (
-          <div className="audit-pagination-bar">
-            <div className="audit-pagination-info">
-              Showing {Math.min((page - 1) * list.pageSize + 1, list.total)}–
-              {Math.min(page * list.pageSize, list.total)} of {list.total} results
-            </div>
-            <div className="audit-pagination-controls">
-              <button
-                type="button"
-                className="audit-page-btn audit-page-arrow"
-                disabled={page <= 1}
-                onClick={() => setPage(1)}
-                aria-label="First page"
-                title="First page"
-              >
-                <ChevronsLeft size={14} />
-              </button>
-              <button
-                type="button"
-                className="audit-page-btn audit-page-arrow"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                aria-label="Previous page"
-                title="Previous page"
-              >
-                <ChevronLeft size={14} />
-              </button>
-              {paginationRange().map((pageNum) => (
-                <button
-                  key={pageNum}
-                  type="button"
-                  className={`audit-page-btn${page === pageNum ? " is-active" : ""}`}
-                  onClick={() => setPage(pageNum)}
-                >
-                  {pageNum}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="audit-page-btn audit-page-arrow"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                aria-label="Next page"
-                title="Next page"
-              >
-                <ChevronRight size={14} />
-              </button>
-              <button
-                type="button"
-                className="audit-page-btn audit-page-arrow"
-                disabled={page >= totalPages}
-                onClick={() => setPage(totalPages)}
-                aria-label="Last page"
-                title="Last page"
-              >
-                <ChevronsRight size={14} />
-              </button>
-            </div>
-          </div>
+          <TablePagination
+            page={page}
+            pageSize={list.pageSize}
+            totalItems={list.total}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            itemLabel="results"
+          />
         ) : null}
       </section>
 
@@ -572,7 +505,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
             <dl className="audit-event-meta">
               <div>
                 <dt>When</dt>
-                <dd>{new Date(selected.createdAt).toLocaleString()}</dd>
+                <dd>{formatAuditTimestamp(selected.createdAt)}</dd>
               </div>
               <div>
                 <dt>Performed by</dt>

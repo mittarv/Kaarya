@@ -21,6 +21,7 @@ import { membershipBySlug } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
+import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import Select from "../ui/Select";
@@ -962,80 +963,84 @@ export default function OrgPoliciesPage({
             {loading ? (
               <PoliciesSkeleton columns={canEdit ? 8 : 7} label="Loading leave types" />
             ) : leaveTypes.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table policies-table">
-                  <thead>
-                    <tr>
-                      <th>Leave type</th>
-                      <th>Code</th>
-                      <th>Paid / Unpaid</th>
-                      <th className="is-numeric">Allowance</th>
-                      <th className="is-numeric">Min. notice</th>
-                      <th className="is-numeric">Carry-forward</th>
-                      <th>Status</th>
-                      {canEdit ? <th className="is-actions">Actions</th> : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leaveTypes.map((row) => (
-                      <tr
-                        key={row.id}
-                        className={row.status !== "active" ? "is-muted-row" : undefined}
-                      >
-                        <td className="is-strong">{row.name}</td>
-                        <td className="is-muted-cell">{row.code}</td>
-                        <td>
-                          <span className={`policies-badge${row.paid ? " is-paid" : " is-unpaid"}`}>
-                            {row.paid ? "Paid" : "Unpaid"}
-                          </span>
-                        </td>
-                        <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
-                        <td className="is-numeric is-muted-cell">
-                          {row.minNoticeDays ? noticeDaysLabel(row.minNoticeDays) : "—"}
-                        </td>
-                        <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
-                        <td>
-                          <StatusPill active={row.status === "active"} />
-                        </td>
-                        {canEdit ? (
-                          <td className="is-actions">
-                            <div className="policies-row-actions">
-                              <button
-                                type="button"
-                                className="la-text-action"
-                                onClick={() => openEditLeave(row)}
-                              >
-                                Edit
-                              </button>
-                              <IconAction
-                                label={
-                                  row.status === "active"
-                                    ? `Deactivate ${row.name}`
-                                    : `Reactivate ${row.name}`
-                                }
-                                onClick={() => setPendingLeaveStatus(row)}
-                              >
-                                {row.status === "active" ? (
-                                  <Ban size={16} strokeWidth={2} />
-                                ) : (
-                                  <CircleCheck size={16} strokeWidth={2} />
-                                )}
-                              </IconAction>
-                              <IconAction
-                                danger
-                                label={`Delete ${row.name}`}
-                                onClick={() => setPendingDeleteLeave(row)}
-                              >
-                                <Trash2 size={16} strokeWidth={2} />
-                              </IconAction>
-                            </div>
-                          </td>
-                        ) : null}
+              <PagedTable items={leaveTypes} itemLabel="leave types">
+                {(rows) => (
+                  <table className="data-table policies-table">
+                    <thead>
+                      <tr>
+                        <th>Leave type</th>
+                        <th>Code</th>
+                        <th>Paid / Unpaid</th>
+                        <th className="is-numeric">Allowance</th>
+                        <th className="is-numeric">Min. notice</th>
+                        <th className="is-numeric">Carry-forward</th>
+                        <th>Status</th>
+                        {canEdit ? <th className="is-actions">Actions</th> : null}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr
+                          key={row.id}
+                          className={row.status !== "active" ? "is-muted-row" : undefined}
+                        >
+                          <td className="is-strong">{row.name}</td>
+                          <td className="is-muted-cell">{row.code}</td>
+                          <td>
+                            <span
+                              className={`policies-badge${row.paid ? " is-paid" : " is-unpaid"}`}
+                            >
+                              {row.paid ? "Paid" : "Unpaid"}
+                            </span>
+                          </td>
+                          <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
+                          <td className="is-numeric is-muted-cell">
+                            {row.minNoticeDays ? noticeDaysLabel(row.minNoticeDays) : "—"}
+                          </td>
+                          <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
+                          <td>
+                            <StatusPill active={row.status === "active"} />
+                          </td>
+                          {canEdit ? (
+                            <td className="is-actions">
+                              <div className="policies-row-actions">
+                                <button
+                                  type="button"
+                                  className="la-text-action"
+                                  onClick={() => openEditLeave(row)}
+                                >
+                                  Edit
+                                </button>
+                                <IconAction
+                                  label={
+                                    row.status === "active"
+                                      ? `Deactivate ${row.name}`
+                                      : `Reactivate ${row.name}`
+                                  }
+                                  onClick={() => setPendingLeaveStatus(row)}
+                                >
+                                  {row.status === "active" ? (
+                                    <Ban size={16} strokeWidth={2} />
+                                  ) : (
+                                    <CircleCheck size={16} strokeWidth={2} />
+                                  )}
+                                </IconAction>
+                                <IconAction
+                                  danger
+                                  label={`Delete ${row.name}`}
+                                  onClick={() => setPendingDeleteLeave(row)}
+                                >
+                                  <Trash2 size={16} strokeWidth={2} />
+                                </IconAction>
+                              </div>
+                            </td>
+                          ) : null}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </PagedTable>
             ) : (
               <div className="policies-empty">
                 <CalendarOff size={32} strokeWidth={1.6} aria-hidden />
@@ -1145,51 +1150,58 @@ export default function OrgPoliciesPage({
             {loading ? (
               <PoliciesSkeleton columns={5} label="Loading holidays" />
             ) : flatEmployeeHolidays.length ? (
-              <div className="hol-table-container">
-                <table className="hol-figma-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Day</th>
-                      <th>Holiday name</th>
-                      <th>Type</th>
-                      <th>Country</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {flatEmployeeHolidays.map((row) => {
-                      const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
-                      const date = holidayDateParts(row.date);
-                      const displayTitle = formatHolidayName(row.name);
-                      return (
-                        <tr key={row.id}>
-                          <td className="hol-col-date">
-                            <time dateTime={row.date}>{formatDmy(row.date)}</time>
-                          </td>
-                          <td className="hol-col-day">{date.weekday}</td>
-                          <td className="hol-col-name">{displayTitle}</td>
-                          <td className="hol-col-type">
-                            <span
-                              className={`hol-badge ${
-                                isPublic
-                                  ? "hol-badge-public"
-                                  : typeLabel === "Company"
-                                    ? "hol-badge-company"
-                                    : "hol-badge-optional"
-                              }`}
-                            >
-                              {typeLabel}
-                            </span>
-                          </td>
-                          <td className="hol-col-country">
-                            {row.country ? countryName(row.country) : "—"}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <PagedTable
+                items={flatEmployeeHolidays}
+                resetKey={`${holidayYear}:${holidaySearch}`}
+                itemLabel="holidays"
+                className="hol-table-container"
+              >
+                {(rows) => (
+                  <table className="hol-figma-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Day</th>
+                        <th>Holiday name</th>
+                        <th>Type</th>
+                        <th>Country</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => {
+                        const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
+                        const date = holidayDateParts(row.date);
+                        const displayTitle = formatHolidayName(row.name);
+                        return (
+                          <tr key={row.id}>
+                            <td className="hol-col-date">
+                              <time dateTime={row.date}>{formatDmy(row.date)}</time>
+                            </td>
+                            <td className="hol-col-day">{date.weekday}</td>
+                            <td className="hol-col-name">{displayTitle}</td>
+                            <td className="hol-col-type">
+                              <span
+                                className={`hol-badge ${
+                                  isPublic
+                                    ? "hol-badge-public"
+                                    : typeLabel === "Company"
+                                      ? "hol-badge-company"
+                                      : "hol-badge-optional"
+                                }`}
+                              >
+                                {typeLabel}
+                              </span>
+                            </td>
+                            <td className="hol-col-country">
+                              {row.country ? countryName(row.country) : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </PagedTable>
             ) : (
               <div className="hol-empty-state">
                 <CalendarDays size={32} strokeWidth={1.6} className="hol-empty-icon" aria-hidden />
@@ -1259,36 +1271,42 @@ export default function OrgPoliciesPage({
           {loading ? (
             <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
           ) : filteredHolidayCalendars.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table policies-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Country</th>
-                    <th>Year</th>
-                    <th>Status</th>
-                    <th>Default</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredHolidayCalendars.map((row) => (
-                    <tr key={row.id}>
-                      <td className="is-strong">{row.name}</td>
-                      <td>
-                        <span className="policy-badge is-active">
-                          {row.country} • {countryName(row.country)}
-                        </span>
-                      </td>
-                      <td className="is-muted-cell">{row.year}</td>
-                      <td>
-                        <StatusPill active={row.status === "active"} />
-                      </td>
-                      <td className="is-muted-cell">{row.isDefault ? "Yes" : "—"}</td>
+            <PagedTable
+              items={filteredHolidayCalendars}
+              resetKey={selectedCountry}
+              itemLabel="calendars"
+            >
+              {(rows) => (
+                <table className="data-table policies-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Country</th>
+                      <th>Year</th>
+                      <th>Status</th>
+                      <th>Default</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="is-strong">{row.name}</td>
+                        <td>
+                          <span className="policy-badge is-active">
+                            {row.country} • {countryName(row.country)}
+                          </span>
+                        </td>
+                        <td className="is-muted-cell">{row.year}</td>
+                        <td>
+                          <StatusPill active={row.status === "active"} />
+                        </td>
+                        <td className="is-muted-cell">{row.isDefault ? "Yes" : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </PagedTable>
           ) : (
             <div className="policies-empty">
               <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
@@ -1322,66 +1340,68 @@ export default function OrgPoliciesPage({
           {loading ? (
             <PoliciesSkeleton columns={canEditShifts ? 7 : 6} label="Loading shift types" />
           ) : shifts.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table policies-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Code</th>
-                    <th>Hours</th>
-                    <th>Working days</th>
-                    <th className="is-numeric">Break</th>
-                    <th>Status</th>
-                    {canEditShifts ? <th className="is-actions">Actions</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {shifts.map((row) => (
-                    <tr
-                      key={row.id}
-                      className={row.status !== "active" ? "is-muted-row" : undefined}
-                    >
-                      <td className="is-strong">{row.name}</td>
-                      <td className="is-muted-cell">{row.code}</td>
-                      <td className="is-muted-cell">
-                        {row.startTime} – {row.endTime}
-                      </td>
-                      <td>{formatWorkingDays(row.workingDays)}</td>
-                      <td className="is-numeric is-muted-cell">{row.breakMinutes} min</td>
-                      <td>
-                        <StatusPill active={row.status === "active"} />
-                      </td>
-                      {canEditShifts ? (
-                        <td className="is-actions">
-                          <div className="policies-row-actions">
-                            <IconAction
-                              label={`Edit ${row.name}`}
-                              onClick={() => openEditShift(row)}
-                            >
-                              <Pencil size={16} strokeWidth={2} />
-                            </IconAction>
-                            <IconAction
-                              label={
-                                row.status === "active"
-                                  ? `Deactivate ${row.name}`
-                                  : `Reactivate ${row.name}`
-                              }
-                              onClick={() => setPendingShiftStatus(row)}
-                            >
-                              {row.status === "active" ? (
-                                <Ban size={16} strokeWidth={2} />
-                              ) : (
-                                <CircleCheck size={16} strokeWidth={2} />
-                              )}
-                            </IconAction>
-                          </div>
-                        </td>
-                      ) : null}
+            <PagedTable items={shifts} itemLabel="shift types">
+              {(rows) => (
+                <table className="data-table policies-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Code</th>
+                      <th>Hours</th>
+                      <th>Working days</th>
+                      <th className="is-numeric">Break</th>
+                      <th>Status</th>
+                      {canEditShifts ? <th className="is-actions">Actions</th> : null}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr
+                        key={row.id}
+                        className={row.status !== "active" ? "is-muted-row" : undefined}
+                      >
+                        <td className="is-strong">{row.name}</td>
+                        <td className="is-muted-cell">{row.code}</td>
+                        <td className="is-muted-cell">
+                          {row.startTime} – {row.endTime}
+                        </td>
+                        <td>{formatWorkingDays(row.workingDays)}</td>
+                        <td className="is-numeric is-muted-cell">{row.breakMinutes} min</td>
+                        <td>
+                          <StatusPill active={row.status === "active"} />
+                        </td>
+                        {canEditShifts ? (
+                          <td className="is-actions">
+                            <div className="policies-row-actions">
+                              <IconAction
+                                label={`Edit ${row.name}`}
+                                onClick={() => openEditShift(row)}
+                              >
+                                <Pencil size={16} strokeWidth={2} />
+                              </IconAction>
+                              <IconAction
+                                label={
+                                  row.status === "active"
+                                    ? `Deactivate ${row.name}`
+                                    : `Reactivate ${row.name}`
+                                }
+                                onClick={() => setPendingShiftStatus(row)}
+                              >
+                                {row.status === "active" ? (
+                                  <Ban size={16} strokeWidth={2} />
+                                ) : (
+                                  <CircleCheck size={16} strokeWidth={2} />
+                                )}
+                              </IconAction>
+                            </div>
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </PagedTable>
           ) : (
             <div className="policies-empty">
               <Clock3 size={32} strokeWidth={1.6} aria-hidden />

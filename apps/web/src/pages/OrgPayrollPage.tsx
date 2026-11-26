@@ -43,6 +43,7 @@ import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
 import PayslipView from "../ui/PayslipView";
 import Select from "../ui/Select";
 
@@ -760,7 +761,13 @@ export default function OrgPayrollPage({ permissions }: Props) {
             </ol>
           </div>
         ) : (
-          <div className="payrun-table-wrap">
+          <PagedTable
+            items={runs}
+            resetKey={runs.length}
+            itemLabel="payroll runs"
+            className="payrun-table-wrap"
+          >
+            {(rows) => (
             <table className="payrun-table payrun-table--runs data-table">
               <colgroup>
                 <col className="payrun-run-month-col" />
@@ -783,7 +790,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {runs.map((run) => (
+                {rows.map((run) => (
                   <tr key={run.id} className="is-clickable" onClick={() => openRun(run.id)}>
                     <td className="payrun-strong">{run.label}</td>
                     <td>
@@ -818,7 +825,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 ))}
               </tbody>
             </table>
-          </div>
+            )}
+          </PagedTable>
         )}
         {newRunModal}
         {customRangeModal}
@@ -1070,7 +1078,13 @@ export default function OrgPayrollPage({ permissions }: Props) {
         </div>
       ) : null}
 
-      <div className="payrun-table-wrap">
+      <PagedTable
+        items={visibleRows}
+        resetKey={`${statusFilter}|${search}`}
+        itemLabel="payslips"
+        className="payrun-table-wrap"
+      >
+        {(pageRows) => (
         <table className="payrun-table data-table">
           <thead>
             <tr>
@@ -1105,7 +1119,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 </td>
               </tr>
             ) : (
-              visibleRows.map((row) => {
+              pageRows.map((row) => {
                 const lop = row.unpaidLeaveDays + row.manualLopDays;
                 const warn = row.notes.some((note) => note.code === "negative_net_pay");
                 return (
@@ -1176,7 +1190,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
             )}
           </tbody>
         </table>
-      </div>
+        )}
+      </PagedTable>
 
       {slip
         ? createPortal(

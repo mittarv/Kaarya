@@ -134,6 +134,7 @@ export default function BrandingSettingsPage() {
   const [colors, setColors] = useState<Record<string, string>>(initialBranding.colors);
   const [_loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const isLoaded = useRef(false);
 
   useEffect(() => {
@@ -194,7 +195,7 @@ export default function BrandingSettingsPage() {
 
   const onSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!dirty || saving) return;
+    if (!editing || !dirty || saving) return;
     if (!organizationName.trim()) {
       setError("Organization name is required.");
       return;
@@ -218,6 +219,7 @@ export default function BrandingSettingsPage() {
       applyColorScheme(body.data.colorScheme);
       await refreshSession();
       setNotice(body.message || "Branding saved.");
+      setEditing(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save branding changes.");
     } finally {
@@ -296,6 +298,7 @@ export default function BrandingSettingsPage() {
               onChange={(e) => setOrganizationName(e.target.value)}
               placeholder="e.g. Acme Corp"
               autoComplete="off"
+              readOnly={!editing}
             />
           </div>
 
@@ -315,7 +318,11 @@ export default function BrandingSettingsPage() {
                     key={preset.id}
                     type="button"
                     className={`figma-palette-card ${isSelected ? "is-selected" : ""}`}
-                    onClick={() => setColors({ ...preset.values })}
+                    disabled={!editing}
+                    onClick={() => {
+                      if (!editing) return;
+                      setColors({ ...preset.values });
+                    }}
                     aria-label={`Select ${preset.name} theme`}
                   >
                     {isSelected && (
@@ -359,7 +366,10 @@ export default function BrandingSettingsPage() {
                     <label className="figma-color-label">{label}</label>
                     <div
                       className="figma-color-box"
-                      onClick={() => colorInputRefs[key]?.current?.click()}
+                      onClick={() => {
+                        if (!editing) return;
+                        colorInputRefs[key]?.current?.click();
+                      }}
                     >
                       <span
                         className="figma-color-swatch"
@@ -371,6 +381,7 @@ export default function BrandingSettingsPage() {
                         ref={colorInputRefs[key]}
                         value={val.startsWith("#") && val.length === 7 ? val : "#35658a"}
                         onChange={(e) => handleColorChange(key, e.target.value)}
+                        disabled={!editing}
                         style={{ display: "none" }}
                       />
                       <input
@@ -378,6 +389,7 @@ export default function BrandingSettingsPage() {
                         className="figma-color-hex-input"
                         value={val}
                         onChange={(e) => handleColorChange(key, e.target.value)}
+                        readOnly={!editing}
                         spellCheck={false}
                         autoComplete="off"
                         onClick={(e) => e.stopPropagation()}
@@ -444,32 +456,49 @@ export default function BrandingSettingsPage() {
       {/* Footer Action Bar */}
       <div className="figma-branding-footer">
         <div className="figma-branding-footer-left">
-          {dirty ? (
+          {editing && dirty ? (
             <>
               <span className="figma-unsaved-dot" />
               <span className="figma-unsaved-text">You have unsaved changes</span>
             </>
           ) : (
-            <span className="figma-saved-text">All changes saved</span>
+            <span className="figma-saved-text">
+              {editing ? "No unsaved changes" : "Viewing saved branding"}
+            </span>
           )}
         </div>
         <div className="figma-branding-footer-actions">
-          <button
-            type="button"
-            className="figma-branding-btn-reset"
-            onClick={onReset}
-            disabled={!dirty || saving}
-          >
-            Reset
-          </button>
-          <button
-            type="button"
-            className={`figma-branding-btn-save ${dirty && !saving ? "is-active" : ""}`}
-            onClick={() => void onSave()}
-            disabled={!dirty || saving}
-          >
-            {saving ? "Saving…" : "Save changes"}
-          </button>
+          {editing ? (
+            <>
+              <button
+                type="button"
+                className="figma-branding-btn-reset"
+                onClick={() => {
+                  onReset();
+                  setEditing(false);
+                }}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`figma-branding-btn-save ${dirty && !saving ? "is-active" : ""}`}
+                onClick={() => void onSave()}
+                disabled={!dirty || saving}
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="figma-branding-btn-save is-active"
+              onClick={() => setEditing(true)}
+            >
+              Edit
+            </button>
+          )}
         </div>
       </div>
     </div>

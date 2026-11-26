@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { EmployeeCustomFieldDefinition, FieldSensitivityPolicy } from "../lib/types";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import PagedTable from "./PagedTable";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -286,7 +287,13 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
         {/* Existing Custom Field Definitions (if any) */}
         {customDefinitions.length ? (
-          <div className="settings-custom-table-wrapper">
+          <PagedTable
+            items={customDefinitions}
+            resetKey={customDefinitions.length}
+            itemLabel="custom fields"
+            className="settings-custom-table-wrapper"
+          >
+            {(pageRows) => (
             <table className="settings-table settings-custom-table">
               <thead>
                 <tr>
@@ -298,7 +305,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                 </tr>
               </thead>
               <tbody>
-                {customDefinitions.map((item) => (
+                {pageRows.map((item) => (
                   <tr key={item.id}>
                     <td>
                       <span className="settings-field-name">{item.label}</span>
@@ -327,10 +334,17 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                 ))}
               </tbody>
             </table>
-          </div>
+            )}
+          </PagedTable>
         ) : null}
 
-        <div className="settings-table-wrapper">
+        <PagedTable
+          items={rows}
+          resetKey={rows.length}
+          itemLabel="fields"
+          className="settings-table-wrapper"
+        >
+          {(pageRows) => (
           <table className="settings-table">
             <thead>
               <tr>
@@ -343,7 +357,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.key}>
                   <td className="col-field">
                     <span className="settings-field-name">
@@ -429,7 +443,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               ))}
             </tbody>
           </table>
-        </div>
+          )}
+        </PagedTable>
 
         {/* Bottom Toolbar: Save settings */}
         {canManage && isEditing ? (

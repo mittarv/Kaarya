@@ -16,6 +16,7 @@ import {
 import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import Button from "./Button";
+import PagedTable from "./PagedTable";
 
 type AttendanceRowMessage = {
   type: "error" | "warning";
@@ -861,15 +862,13 @@ export default function UploadAttendanceModal({
                   </div>
 
                   {/* Preview Table */}
-                  <div
+                  <PagedTable
+                    items={filteredRows}
+                    resetKey={filterStatus}
+                    itemLabel="rows"
                     className="att-upload-preview-wrap"
-                    style={{
-                      maxHeight: "18rem",
-                      overflowY: "auto",
-                      border: "1px solid var(--border)",
-                      borderRadius: "var(--radius)",
-                    }}
                   >
+                    {(pageRows) => (
                     <table
                       style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.825rem" }}
                     >
@@ -1006,7 +1005,7 @@ export default function UploadAttendanceModal({
                             </td>
                           </tr>
                         ) : (
-                          filteredRows.slice(0, 100).map((row) => {
+                          pageRows.map((row) => {
                             const punch = row as ValidatedAttendanceRow & {
                               punchTime?: string;
                               direction?: string;
@@ -1172,7 +1171,8 @@ export default function UploadAttendanceModal({
                         )}
                       </tbody>
                     </table>
-                  </div>
+                    )}
+                  </PagedTable>
 
                   {/* Conflict Handling Selection (Section 9) */}
                   <div
@@ -1402,15 +1402,13 @@ export default function UploadAttendanceModal({
                   <div>No historical attendance imports yet.</div>
                 </div>
               ) : (
-                <div
+                <PagedTable
+                  items={historyList}
+                  resetKey={historyList.length}
+                  itemLabel="imports"
                   className="att-upload-history-wrap"
-                  style={{
-                    border: "1px solid var(--border)",
-                    borderRadius: "var(--radius)",
-                    maxHeight: "18.5rem",
-                    overflow: "auto",
-                  }}
                 >
+                  {(pageRows) => (
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
                     <thead
                       style={{
@@ -1438,7 +1436,7 @@ export default function UploadAttendanceModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {historyList.map((batch) => {
+                      {pageRows.map((batch) => {
                         const isCompleted = batch.status === "completed";
                         return (
                           <tr
@@ -1591,7 +1589,8 @@ export default function UploadAttendanceModal({
                       })}
                     </tbody>
                   </table>
-                </div>
+                  )}
+                </PagedTable>
               )}
             </div>
           )}
