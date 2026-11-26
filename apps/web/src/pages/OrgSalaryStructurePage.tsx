@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { activeMembership, readUser } from "../lib/auth";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
@@ -52,7 +53,7 @@ import {
 /** Components tab order: the two everyday types first. */
 const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_contribution"];
 
-const describeComponentRule = (c: SalaryComponent) => {
+const describeComponentRule = (c: SalaryComponent, currency: string) => {
   switch (c.calculationMethod) {
     case "percent_of_ctc":
       return c.defaultPercent ? `${Number(c.defaultPercent)}% of CTC` : "Percentage of CTC";
@@ -62,7 +63,7 @@ const describeComponentRule = (c: SalaryComponent) => {
         : "Percentage of another component";
     case "fixed":
       return c.defaultAmount
-        ? `Fixed: ${formatPlainNumber(Number(c.defaultAmount), "INR")} a year`
+        ? `Fixed: ${formatPlainNumber(Number(c.defaultAmount), currency)} a year`
         : "Fixed amount";
     case "remaining_of_ctc":
       return "Balance of CTC";
@@ -92,6 +93,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [templates, setTemplates] = useState<SalaryTemplate[] | null>(null);
   const [compensations, setCompensations] = useState<Compensation[] | null>(null);
   const [scheduledCompensations, setScheduledCompensations] = useState<Compensation[]>([]);
+  const orgCurrency =
+    activeMembership(readUser())?.organization?.currency ||
+    templates?.find((t) => t.currency)?.currency ||
+    compensations?.find((c) => c.currency)?.currency ||
+    "INR";
 
   const [componentModal, setComponentModal] = useState<"create" | SalaryComponent | null>(null);
   const [componentForm, setComponentForm] = useState({
@@ -791,7 +797,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           </td>
                           <td>
                             <span className="salary-formula-chip">
-                              {describeComponentRule(row)}
+                              {describeComponentRule(row, orgCurrency)}
                             </span>
                           </td>
                           <td>{PAY_FREQUENCY_INFO[row.payFrequency ?? "monthly"].label}</td>
