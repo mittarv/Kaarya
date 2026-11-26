@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -45,9 +45,9 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveRequestModal from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 
 const LIST_LIMIT = 1000;
-const PAGE_SIZE = 12;
 
 type StatusFilter = "all" | "approved" | "pending" | "rejected" | "cancelled";
 type Tile = "today" | "soon" | "pending" | "month";
@@ -164,9 +164,23 @@ export default function OrgLeaveTrackerPage({
   const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("applied");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
+  const tableContainerRef = useRef<HTMLDivElement>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
   const [loadingRows, setLoadingRows] = useState(true);
+  const pageSize = useResponsivePageSize({
+    containerRef: tableContainerRef,
+    measureKey: [
+      loadingRows,
+      rows?.length,
+      query,
+      status,
+      period,
+      tile,
+      leaveTypeId,
+      departmentId,
+    ].join(":"),
+  });
   const [autoApproval, setAutoApproval] = useState(false);
   const [summary, setSummary] = useState<{
     approved: LeaveRequest[];
@@ -371,9 +385,9 @@ export default function OrgLeaveTrackerPage({
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const hasFilters = Boolean(
     tile || period !== "month" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
@@ -699,7 +713,10 @@ export default function OrgLeaveTrackerPage({
           <LoadingMark label="Loading leave" />
         ) : filtered.length ? (
           <>
-            <div className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}>
+            <div
+              ref={tableContainerRef}
+              className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}
+            >
               <table className="data-table la-table lt-table">
                 <thead>
                   <tr>
@@ -858,11 +875,11 @@ export default function OrgLeaveTrackerPage({
                 </tbody>
               </table>
             </div>
-            {pageCount > 1 ? (
+            {filtered.length > 0 ? (
               <footer className="la-table-foot">
                 <span>
-                  Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-                  {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length}
+                  Showing {(currentPage - 1) * pageSize + 1}–
+                  {Math.min(currentPage * pageSize, filtered.length)} of {filtered.length}
                   {rows && rows.length >= LIST_LIMIT
                     ? ` · only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
                     : ""}
@@ -876,8 +893,8 @@ export default function OrgLeaveTrackerPage({
                   >
                     <ChevronLeft size={16} aria-hidden />
                   </button>
-                  <span className="lt-page-label">
-                    {currentPage} / {pageCount}
+                  <span className="la-page-btn la-pager-btn is-active" aria-current="page">
+                    {currentPage}
                   </span>
                   <button
                     type="button"
