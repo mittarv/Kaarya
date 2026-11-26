@@ -19,6 +19,7 @@ import { readStoredOrganizationId } from "../lib/org-routes";
 import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import Select from "../ui/Select";
 import {
   adjustmentLabel,
   canWithdrawOwnLeave,
@@ -1601,17 +1602,21 @@ export default function OrgLeaveOpsPage({
               <div className="grid-2">
                 <label>
                   Employee
-                  <select
+                  <Select
+                    aria-label="Employee"
+                    searchable
                     value={adjustForm.membershipId}
-                    onChange={(e) => setAdjustForm((c) => ({ ...c, membershipId: e.target.value }))}
-                  >
-                    <option value="">Select…</option>
-                    {(directory?.members ?? []).map((m) => (
-                      <option key={m.membershipId ?? m.id} value={m.membershipId ?? m.id}>
-                        {[m.firstName, m.lastName].filter(Boolean).join(" ") || m.email}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select…"
+                    onChange={(next) => setAdjustForm((c) => ({ ...c, membershipId: next }))}
+                    options={[
+                      { value: "", label: "Select…" },
+                      ...(directory?.members ?? []).map((m) => ({
+                        value: m.membershipId ?? m.id,
+                        label: [m.firstName, m.lastName].filter(Boolean).join(" ") || m.email,
+                        description: m.email,
+                      })),
+                    ]}
+                  />
                 </label>
                 <label>
                   Leave type
@@ -3081,17 +3086,21 @@ export default function OrgLeaveOpsPage({
               <div className="grid-2">
                 <label>
                   Employee
-                  <select
+                  <Select
+                    aria-label="Employee"
+                    searchable
                     value={adjustForm.membershipId}
-                    onChange={(e) => setAdjustForm((c) => ({ ...c, membershipId: e.target.value }))}
-                  >
-                    <option value="">Select…</option>
-                    {(directory?.members ?? []).map((m) => (
-                      <option key={m.membershipId ?? m.id} value={m.membershipId ?? m.id}>
-                        {[m.firstName, m.lastName].filter(Boolean).join(" ") || m.email}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select…"
+                    onChange={(next) => setAdjustForm((c) => ({ ...c, membershipId: next }))}
+                    options={[
+                      { value: "", label: "Select…" },
+                      ...(directory?.members ?? []).map((m) => ({
+                        value: m.membershipId ?? m.id,
+                        label: [m.firstName, m.lastName].filter(Boolean).join(" ") || m.email,
+                        description: m.email,
+                      })),
+                    ]}
+                  />
                 </label>
                 <label>
                   Leave type

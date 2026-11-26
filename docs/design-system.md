@@ -158,25 +158,26 @@ Compact trigger (`.custom-select.is-compact`): min-height `2.4rem`, padding `0.4
 **Menu** (`.custom-select-menu`)
 
 - Opens `0.3rem` below the trigger, or above when `.is-open-above`
-- Padding `0.3rem`, max-height `16rem`, scroll inside the menu
-- Border `1px solid var(--line)`, radius `0.9rem`, background `#ffffff`
-- Shadow `0 12px 32px` at 16% `--navy`
+- Padding `0`, max-height `20rem`, internal scroll inside `.custom-select-list` with visible thin scrollbar
+- Border `1px solid var(--line)`, radius `0.9rem`, background `var(--surface)`
+- Shadow `0 12px 32px` at 14% `--navy`
 - Portaled menus use `position: fixed` and `z-index: var(--z-popover)` so they sit above dialogs
 
 **Option**
 
-- Full width, left aligned, padding `0.55rem 0.7rem`, radius `0.7rem`
-- Font Plus Jakarta Sans, color `--text`, line-height 1.45
-- Selected (`.is-on`): background 16% `--primary` mixed into `--surface`
-- Label: `0.9rem`, weight 650. Description under it: `0.78rem`, weight 400, `--muted`, one line with ellipsis
+- Full width, left aligned, padding `0.52rem 0.7rem`, radius `0.65rem`
+- Font Plus Jakarta Sans, color `--text`, line-height 1.4, wraps long labels cleanly
+- Hover / keyboard focus (`.is-highlighted`): tinted surface with `1px solid var(--line)` border
+- Selected (`.is-on`): background 12% `--primary` mixed into `--surface`, border 26% `--primary`
+- Label: `0.875rem`, weight 500 (600 when selected). Description under it: `0.78rem`, weight 400, `--muted`, one line with ellipsis
 - The Karya request-category filter (`.mr-category-select-menu`) uses regular
   weight (400) for option labels, including the selected option.
 
-**Search inside the menu** (when searchable, or when there are more than 12 options)
+**Search inside the menu** (when searchable, or when there are more than 8 options)
 
-- Padding `0.45rem 0.65rem`, radius `0.65rem`, font-size `0.85rem`
-- Border `1px solid var(--line)`, background `#ffffff`
-- Sticky to the top of the menu
+- Pinned above `.custom-select-list` in `.custom-select-search-wrap` so it stays visible while options scroll
+- Padding `0.45rem 0.65rem`, radius `0.65rem`, font-size `0.875rem`
+- Border `1px solid var(--line)`, subtle tinted surface with leading search icon
 
 A native `select` is only for places that already use one. It matches the text field: min-height 44px, radius `0.9rem`, padding `0.75rem 0.9rem`, extra right padding `2.4rem`, and the chevron sits `0.9rem` from the right.
 

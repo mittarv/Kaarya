@@ -7,6 +7,7 @@ import {
   type CompanyForm,
   readLogoFile,
 } from "../lib/org";
+import SearchableSelect from "./SearchableSelect";
 
 type Props = {
   value: CompanyForm;
@@ -116,25 +117,30 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
         </label>
         <label>
           Timezone
-          <select value={value.timezone} onChange={(e) => set({ timezone: e.target.value })}>
-            {TIMEZONES.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={value.timezone}
+            onChange={(timezone) => set({ timezone })}
+            placeholder="Select timezone"
+            searchPlaceholder="Search timezones"
+            itemLabel="timezones"
+            options={TIMEZONES.map((zone) => ({ value: zone, label: zone }))}
+          />
         </label>
       </div>
       <div className="grid-2">
         <label>
           Currency
-          <select value={value.currency} onChange={(e) => set({ currency: e.target.value })}>
-            {CURRENCIES.map((code) => (
-              <option key={code} value={code}>
-                {CURRENCY_LABELS[code] ?? code}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={value.currency}
+            onChange={(currency) => set({ currency })}
+            placeholder="Select currency"
+            searchPlaceholder="Search currencies"
+            itemLabel="currencies"
+            options={CURRENCIES.map((code) => ({
+              value: code,
+              label: CURRENCY_LABELS[code] ?? code,
+            }))}
+          />
         </label>
         <label>
           Fiscal year starts

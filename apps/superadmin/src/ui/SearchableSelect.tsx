@@ -1,5 +1,17 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import { IconSearch } from "../modules/admin/icons";
+
+const MENU_MAX_HEIGHT = 320;
 
 export type SearchableSelectOption = { value: string; label: string };
 
@@ -10,6 +22,7 @@ type Props = {
   placeholder?: string;
   searchPlaceholder?: string;
   emptyMessage?: string;
+  itemLabel?: string;
   disabled?: boolean;
   id?: string;
 };
@@ -21,6 +34,7 @@ export default function SearchableSelect({
   placeholder = "Select",
   searchPlaceholder = "Search",
   emptyMessage = "No matches",
+  itemLabel = "options",
   disabled = false,
   id,
 }: Props) {
@@ -29,11 +43,12 @@ export default function SearchableSelect({
   const listId = `${fieldId}-list`;
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [panelStyle, setPanelStyle] = useState<{ top: number; left: number; width: number } | null>(
-    null,
-  );
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [panelStyle, setPanelStyle] = useState<CSSProperties | null>(null);
 
   const selected = useMemo(
     () => options.find((option) => option.value === value),
@@ -50,8 +65,22 @@ export default function SearchableSelect({
   }, [options, query]);
 
   useEffect(() => {
+    if (!open) {
+      setHighlightedIndex(-1);
+      return;
+    }
+    if (query.trim()) {
+      setHighlightedIndex(visible.length > 0 ? 0 : -1);
+    } else {
+      const selectedIdx = visible.findIndex((option) => option.value === value);
+      setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : visible.length > 0 ? 0 : -1);
+    }
+  }, [open, query, visible, value]);
+
+  useEffect(() => {
     const onPointer = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !panelRef.current?.contains(target)) {
         setOpen(false);
         setQuery("");
       }
@@ -69,29 +98,54 @@ export default function SearchableSelect({
       const control = rootRef.current?.querySelector(".searchable-select-control");
       if (!(control instanceof HTMLElement)) return;
       const rect = control.getBoundingClientRect();
-      setPanelStyle({ top: rect.bottom + 6, left: rect.left, width: rect.width });
+      const gap = 6;
+      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - gap - 12);
+      const spaceAbove = Math.max(0, rect.top - gap - 12);
+      const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+      const availableSpace = openAbove ? spaceAbove : spaceBelow;
+      const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
+      const width = Math.min(Math.max(rect.width, 220), Math.max(0, window.innerWidth - 16));
+      const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
+      const top = openAbove ? Math.max(12, rect.top - maxHeight - gap) : rect.bottom + gap;
+      setPanelStyle({
+        position: "fixed",
+        top,
+        left,
+        width,
+        maxHeight,
+        right: "auto",
+        zIndex: 10100,
+      });
+    };
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && panelRef.current?.contains(target)) return;
+      place();
     };
     place();
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open]);
+  }, [open, visible.length]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        setQuery("");
-        inputRef.current?.blur();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  useLayoutEffect(() => {
+    if (!open || highlightedIndex < 0) return;
+    const list = listRef.current;
+    if (!list) return;
+    const target = list.querySelector<HTMLButtonElement>(
+      `button[data-index="${highlightedIndex}"]`,
+    );
+    if (!target) return;
+    const top = target.offsetTop;
+    const bottom = top + target.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = bottom - list.clientHeight;
+    }
+  }, [open, highlightedIndex, query]);
 
   const pick = (next: string) => {
     onChange(next);
@@ -99,7 +153,65 @@ export default function SearchableSelect({
     setQuery("");
   };
 
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      setQuery("");
+      inputRef.current?.blur();
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      if (visible.length > 0) {
+        setHighlightedIndex((prev) => (prev + 1) % visible.length);
+      }
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      if (visible.length > 0) {
+        setHighlightedIndex((prev) => (prev <= 0 ? visible.length - 1 : prev - 1));
+      }
+      return;
+    }
+    if (event.key === "Home" && open) {
+      event.preventDefault();
+      if (visible.length > 0) setHighlightedIndex(0);
+      return;
+    }
+    if (event.key === "End" && open) {
+      event.preventDefault();
+      if (visible.length > 0) setHighlightedIndex(visible.length - 1);
+      return;
+    }
+    if (event.key === "Enter" && open) {
+      event.preventDefault();
+      const chosen = (highlightedIndex >= 0 ? visible[highlightedIndex] : undefined) || visible[0];
+      if (chosen) {
+        pick(chosen.value);
+      }
+      return;
+    }
+    if (event.key === "Tab") {
+      setOpen(false);
+      setQuery("");
+    }
+  };
+
   const inputValue = open ? query : (selected?.label ?? "");
+  const activeOptionId =
+    open && highlightedIndex >= 0 && visible[highlightedIndex]
+      ? `${fieldId}-opt-${highlightedIndex}`
+      : undefined;
 
   return (
     <div
@@ -116,9 +228,11 @@ export default function SearchableSelect({
           aria-expanded={open}
           aria-controls={listId}
           aria-autocomplete="list"
+          aria-activedescendant={activeOptionId}
           disabled={disabled}
           placeholder={open ? searchPlaceholder : placeholder}
           value={inputValue}
+          onKeyDown={handleKeyDown}
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);
@@ -148,61 +262,67 @@ export default function SearchableSelect({
         ) : null}
       </div>
 
-      {open && !disabled ? (
-        <div
-          className="searchable-select-panel"
-          id={listId}
-          role="listbox"
-          aria-labelledby={fieldId}
-          style={
-            panelStyle
-              ? {
-                  position: "fixed",
-                  top: panelStyle.top,
-                  left: panelStyle.left,
-                  width: panelStyle.width,
-                  right: "auto",
-                }
-              : undefined
-          }
-        >
-          {query.trim() ? (
-            <p className="searchable-select-meta">
-              {visible.length
-                ? `${visible.length} ${visible.length === 1 ? "country" : "countries"}`
-                : emptyMessage}
-            </p>
-          ) : (
-            <p className="searchable-select-meta">
-              <span>Type to filter</span>
-              <span>
-                {options.length} {options.length === 1 ? "country" : "countries"}
-              </span>
-            </p>
-          )}
-          <ul>
-            {visible.length ? (
-              visible.map((option) => (
-                <li key={option.value || "empty"}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={option.value === value}
-                    className={option.value === value ? "is-on" : ""}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => pick(option.value)}
-                  >
-                    <span>{option.label}</span>
-                    {option.value ? <small>{option.value}</small> : null}
-                  </button>
-                </li>
-              ))
-            ) : (
-              <li className="searchable-select-empty">{emptyMessage}</li>
-            )}
-          </ul>
-        </div>
-      ) : null}
+      {open && !disabled && panelStyle
+        ? createPortal(
+            <div
+              ref={panelRef}
+              className="searchable-select-panel is-portaled"
+              id={listId}
+              role="listbox"
+              aria-labelledby={fieldId}
+              style={panelStyle}
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              {query.trim() ? (
+                <p className="searchable-select-meta">
+                  {visible.length ? `${visible.length} ${itemLabel}` : emptyMessage}
+                </p>
+              ) : (
+                <p className="searchable-select-meta">
+                  <span>Type to filter</span>
+                  <span>
+                    {options.length} {itemLabel}
+                  </span>
+                </p>
+              )}
+              <ul ref={listRef}>
+                {visible.length ? (
+                  visible.map((option, index) => {
+                    const isSelected = option.value === value;
+                    const isHighlighted = index === highlightedIndex;
+                    return (
+                      <li key={option.value || `empty-${index}`}>
+                        <button
+                          id={`${fieldId}-opt-${index}`}
+                          type="button"
+                          role="option"
+                          tabIndex={-1}
+                          data-index={index}
+                          aria-selected={isSelected}
+                          className={[
+                            isSelected ? "is-on" : "",
+                            isHighlighted ? "is-highlighted" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                          onMouseEnter={() => setHighlightedIndex(index)}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => pick(option.value)}
+                        >
+                          <span>{option.label}</span>
+                          {option.value ? <small>{option.value}</small> : null}
+                        </button>
+                      </li>
+                    );
+                  })
+                ) : (
+                  <li className="searchable-select-empty">{emptyMessage}</li>
+                )}
+              </ul>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

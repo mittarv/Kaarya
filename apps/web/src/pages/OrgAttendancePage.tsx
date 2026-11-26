@@ -16,6 +16,7 @@ import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { localTodayIso } from "../lib/leave";
+import Select from "../ui/Select";
 import type {
   AttendanceRecord,
   AttendanceRegularization,
@@ -670,33 +671,31 @@ export default function OrgAttendancePage({
               </label>
               <label className="la-field">
                 <span className="sr-only">Department</span>
-                <select
+                <Select
+                  compact
                   aria-label="Department"
                   value={filters.departmentId}
-                  onChange={(e) => setFilters((c) => ({ ...c, departmentId: e.target.value }))}
-                >
-                  <option value="">All departments</option>
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="All departments"
+                  onChange={(next) => setFilters((c) => ({ ...c, departmentId: next }))}
+                  options={[
+                    { value: "", label: "All departments" },
+                    ...departments.map((d) => ({ value: d.id, label: d.name })),
+                  ]}
+                />
               </label>
               <label className="la-field">
                 <span className="sr-only">Shift</span>
-                <select
+                <Select
+                  compact
                   aria-label="Shift"
                   value={filters.shiftTypeId}
-                  onChange={(e) => setFilters((c) => ({ ...c, shiftTypeId: e.target.value }))}
-                >
-                  <option value="">All shifts</option>
-                  {shifts.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="All shifts"
+                  onChange={(next) => setFilters((c) => ({ ...c, shiftTypeId: next }))}
+                  options={[
+                    { value: "", label: "All shifts" },
+                    ...shifts.map((s) => ({ value: s.id, label: s.name })),
+                  ]}
+                />
               </label>
               {period !== "today" ||
               filters.status ||
