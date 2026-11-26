@@ -1625,17 +1625,18 @@ model AttendanceCorrectionHistory {
 }
 
 model PayrollPeriodLock {
-  id             String    @id @default(uuid())
-  organizationId String
-  periodName     String
-  startDate      DateTime  @db.Date
-  endDate        DateTime  @db.Date
-  locked         Boolean   @default(true)
-  lockedById     String?
-  lockedAt       DateTime  @default(now())
-  unlockReason   String?   @db.VarChar(500)
-  unlockedById   String?
-  unlockedAt     DateTime?
+  id                 String    @id @default(uuid())
+  organizationId     String
+  periodName         String
+  startDate          DateTime  @db.Date
+  endDate            DateTime  @db.Date
+  locked             Boolean   @default(true)
+  blockLeaveRequests Boolean   @default(false)
+  lockedById         String?
+  lockedAt           DateTime  @default(now())
+  unlockReason       String?   @db.VarChar(500)
+  unlockedById       String?
+  unlockedAt         DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
