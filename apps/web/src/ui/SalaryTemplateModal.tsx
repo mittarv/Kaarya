@@ -216,7 +216,9 @@ export function SampleCtcCheck({
               <tbody>
                 <tr>
                   <td>
-                    <span className="sal-dot is-earning" /> Earnings
+                    <span className="sal-summary-label">
+                      <span className="sal-dot is-earning" /> Earnings
+                    </span>
                   </td>
                   <td>{money(totals.monthly.earnings)}</td>
                   <td>{formatAmount(totals.earnings, currency, { whole: true })}</td>
@@ -224,7 +226,9 @@ export function SampleCtcCheck({
                 {totals.employer > 0 ? (
                   <tr>
                     <td>
-                      <span className="sal-dot is-employer" /> Employer contributions
+                      <span className="sal-summary-label">
+                        <span className="sal-dot is-employer" /> Employer contributions
+                      </span>
                     </td>
                     <td>{money(totals.monthly.employer)}</td>
                     <td>{formatAmount(totals.employer, currency, { whole: true })}</td>
@@ -238,7 +242,9 @@ export function SampleCtcCheck({
                 {totals.deductions > 0 ? (
                   <tr>
                     <td>
-                      <span className="sal-dot is-deduction" /> Deductions
+                      <span className="sal-summary-label">
+                        <span className="sal-dot is-deduction" /> Deductions
+                      </span>
                     </td>
                     <td>− {money(totals.monthly.deductions)}</td>
                     <td>− {formatAmount(totals.deductions, currency, { whole: true })}</td>
