@@ -1,3 +1,4 @@
+import { useState } from "react";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
 
@@ -12,10 +13,37 @@ type Props = {
   value: ReimbursementSetup;
   onChange: (value: ReimbursementSetup) => void;
   onClose: () => void;
+  /** Shown when external is selected — open-source provider contract. */
+  formatDocsHref?: string;
 };
 
-export default function ReimbursementSetupModal({ value, onChange, onClose }: Props) {
+const isValidHttpsUrl = (raw: string) => {
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+};
+
+export default function ReimbursementSetupModal({
+  value,
+  onChange,
+  onClose,
+  formatDocsHref = "https://github.com/mittarv/hrms/blob/dev/docs/integrations/external-reimbursements.md",
+}: Props) {
+  const [attempted, setAttempted] = useState(false);
   const update = (patch: Partial<ReimbursementSetup>) => onChange({ ...value, ...patch });
+
+  const externalInvalid =
+    value.source === "external" &&
+    (!value.provider.trim() || !isValidHttpsUrl(value.apiUrl.trim()));
+
+  const finish = () => {
+    setAttempted(true);
+    if (externalInvalid) return;
+    onClose();
+  };
 
   return (
     <AdminModal
@@ -24,9 +52,14 @@ export default function ReimbursementSetupModal({ value, onChange, onClose }: Pr
       onClose={onClose}
       size="md"
       footer={
-        <Button type="button" className="admin-btn-primary" onClick={onClose}>
-          Done
-        </Button>
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="button" className="admin-btn-primary" onClick={finish}>
+            Done
+          </Button>
+        </>
       }
     >
       <div
@@ -55,29 +88,41 @@ export default function ReimbursementSetupModal({ value, onChange, onClose }: Pr
         >
           <span className="reimbursement-setup-option-title">External provider</span>
           <span className="reimbursement-setup-option-copy">
-            Claims come from your provider; employees view synced claims in Kaarya.
+            Claims come from your provider; employees view synced claims in Kaarya (read-only).
           </span>
         </button>
       </div>
 
       {value.source === "external" ? (
         <div className="reimbursement-setup-fields">
-          <label className="admin-field">
+          <label
+            className={`admin-field${attempted && !value.provider.trim() ? " is-invalid" : ""}`}
+          >
             <span>Provider name</span>
             <input
               value={value.provider}
               onChange={(event) => update({ provider: event.target.value })}
               placeholder="e.g. Acme Expenses"
+              autoComplete="off"
             />
+            {attempted && !value.provider.trim() ? (
+              <small className="field-error">Provider name is required.</small>
+            ) : null}
           </label>
-          <label className="admin-field">
+          <label
+            className={`admin-field${attempted && !isValidHttpsUrl(value.apiUrl.trim()) ? " is-invalid" : ""}`}
+          >
             <span>Claims API URL</span>
             <input
               type="url"
               value={value.apiUrl}
               onChange={(event) => update({ apiUrl: event.target.value })}
               placeholder="https://provider.example/api/claims"
+              autoComplete="off"
             />
+            {attempted && !isValidHttpsUrl(value.apiUrl.trim()) ? (
+              <small className="field-error">Enter a valid HTTPS URL without credentials.</small>
+            ) : null}
           </label>
           <label className="admin-field">
             <span>
@@ -91,7 +136,11 @@ export default function ReimbursementSetupModal({ value, onChange, onClose }: Pr
             />
           </label>
           <p className="reimbursement-setup-help">
-            The API must return the documented JSON contract. Kaarya encrypts the token at rest.
+            The API must return the documented JSON contract (match employees by{" "}
+            <code>employeeEmail</code>). Kaarya encrypts the token at rest.{" "}
+            <a href={formatDocsHref} target="_blank" rel="noreferrer">
+              Open supported format
+            </a>
           </p>
         </div>
       ) : (
