@@ -790,12 +790,7 @@ function EmployeeDashboard({
 
               <section className="bolt-card is-fixed mr-widget-card">
                 <div className="bolt-card-head">
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    <h2>My Open Requests</h2>
-                    {openRequestsWidget.openCount > 0 ? (
-                      <span className="mr-badge-count">{openRequestsWidget.openCount}</span>
-                    ) : null}
-                  </div>
+                  <h2>My Open Requests</h2>
                   {hasOpenRequests ? (
                     <Link
                       to={rewriteNavRoute(slug, "/app/my-requests")}
@@ -821,9 +816,7 @@ function EmployeeDashboard({
                           </Link>
                           <small className="muted">{item.reference}</small>
                         </span>
-                        <span className={`mr-status-pill is-${item.commonStatus}`}>
-                          {item.displayStatus}
-                        </span>
+                        <span className={`mr-status-pill is-${item.commonStatus}`}>Pending</span>
                       </li>
                     ))}
                   </ul>
@@ -842,7 +835,7 @@ function EmployeeDashboard({
                 firstName={profile?.firstName || user?.firstName}
                 lastName={profile?.lastName || user?.lastName}
                 email={profile?.email || user?.email}
-                avatarUrl={profile?.avatarUrl}
+                avatarUrl={profile?.avatarUrl || user?.avatarUrl}
                 size="lg"
               />
               <strong className="bolt-profile-name">{displayName}</strong>
