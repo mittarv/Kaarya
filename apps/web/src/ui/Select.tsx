@@ -6,12 +6,15 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 
 const SELECT_OPEN_EVENT = "hrms-select-open";
+const MENU_MAX_HEIGHT = 320;
+const SEARCH_THRESHOLD = 8;
 
 export type SelectOption = { value: string; label: string; description?: string };
 
@@ -55,11 +58,16 @@ export default function Select({
   const fieldId = id || generatedId;
   const listId = `${fieldId}-list`;
   const rootRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLUListElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const typeaheadBufferRef = useRef("");
   const typeaheadTimerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
+  const [openAbove, setOpenAbove] = useState(false);
   const [query, setQuery] = useState("");
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({
     position: "fixed",
     visibility: "hidden",
@@ -70,7 +78,7 @@ export default function Select({
     [options, value],
   );
 
-  const showSearch = searchable || options.length > 12;
+  const showSearch = searchable || options.length > SEARCH_THRESHOLD;
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -106,12 +114,33 @@ export default function Select({
     return [...startsWithMatches, ...wordStartsWithMatches, ...containsMatches];
   }, [options, query]);
 
+  const closeMenu = (restoreFocus = false) => {
+    setOpen(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    }
+  };
+
   useEffect(() => {
     if (!open) {
       setQuery("");
+      setHighlightedIndex(-1);
       setMenuStyle((prev) => ({ ...prev, visibility: "hidden" }));
+      return;
     }
-  }, [open]);
+    const selectedIdx = options.findIndex((option) => option.value === value);
+    setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : options.length > 0 ? 0 : -1);
+  }, [open, options, value]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (query.trim()) {
+      setHighlightedIndex(visible.length > 0 ? 0 : -1);
+    } else {
+      const selectedIdx = visible.findIndex((option) => option.value === value);
+      setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : visible.length > 0 ? 0 : -1);
+    }
+  }, [open, query, visible, value]);
 
   useEffect(() => {
     if (!open) return;
@@ -134,19 +163,32 @@ export default function Select({
       if (!root) return;
       const trigger = root.getBoundingClientRect();
       const gap = 6;
-      const measured = menu?.scrollHeight ?? 0;
-      const contentHeight =
-        measured > 0 ? measured : Math.min(Math.max(visible.length, 1) * 44 + 16, 480);
-      const spaceBelow = Math.max(0, window.innerHeight - trigger.bottom - gap - 8);
-      const spaceAbove = Math.max(0, trigger.top - gap - 8);
-      const openAbove = spaceBelow < Math.min(contentHeight, 160) && spaceAbove > spaceBelow;
-      const maxHeight = Math.max(140, Math.min(contentHeight, openAbove ? spaceAbove : spaceBelow));
+      const searchChrome = showSearch ? 52 : 0;
+      const estimatedHeight = Math.min(
+        Math.max(visible.length, 1) * 40 + searchChrome + 16,
+        MENU_MAX_HEIGHT,
+      );
+      const measured = menu ? menu.scrollHeight : 0;
+      const desiredHeight = Math.min(
+        measured > 0 ? Math.max(measured, estimatedHeight) : estimatedHeight,
+        MENU_MAX_HEIGHT,
+      );
+      const spaceBelow = Math.max(0, window.innerHeight - trigger.bottom - gap - 12);
+      const spaceAbove = Math.max(0, trigger.top - gap - 12);
+      const shouldOpenAbove = spaceBelow < Math.min(desiredHeight, 200) && spaceAbove > spaceBelow;
+      const availableSpace = shouldOpenAbove ? spaceAbove : spaceBelow;
+      const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
+      const renderedHeight = Math.min(desiredHeight, maxHeight);
       const requestedWidth = matchTrigger
-        ? Math.max(trigger.width, 120)
-        : Math.max(trigger.width, 168);
+        ? Math.max(trigger.width, 140)
+        : Math.max(trigger.width, 220);
       const width = Math.min(requestedWidth, Math.max(0, window.innerWidth - 16));
       const left = Math.min(Math.max(8, trigger.left), Math.max(8, window.innerWidth - width - 8));
-      const top = openAbove ? Math.max(8, trigger.top - maxHeight - gap) : trigger.bottom + gap;
+      const top = shouldOpenAbove
+        ? Math.max(12, trigger.top - renderedHeight - gap)
+        : trigger.bottom + gap;
+
+      setOpenAbove(shouldOpenAbove);
       setMenuStyle((prev) => {
         if (
           prev.top === top &&
@@ -180,20 +222,31 @@ export default function Select({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, visible.length, query, matchTrigger]);
+  }, [open, visible.length, query, matchTrigger, showSearch]);
 
   useLayoutEffect(() => {
-    if (!open || query) return;
-    const menu = menuRef.current;
-    const active = menu?.querySelector<HTMLButtonElement>("button.is-on");
-    if (!menu || !active) return;
-    const top = active.offsetTop;
-    const bottom = top + active.offsetHeight;
-    if (top < menu.scrollTop) menu.scrollTop = top;
-    else if (bottom > menu.scrollTop + menu.clientHeight) {
-      menu.scrollTop = bottom - menu.clientHeight;
+    if (!open) return;
+    if (showSearch) {
+      searchInputRef.current?.focus({ preventScroll: true });
     }
-  }, [open, query]);
+  }, [open, showSearch]);
+
+  useLayoutEffect(() => {
+    if (!open || highlightedIndex < 0) return;
+    const list = listRef.current;
+    if (!list) return;
+    const target = list.querySelector<HTMLButtonElement>(
+      `button[data-index="${highlightedIndex}"]`,
+    );
+    if (!target) return;
+    const top = target.offsetTop;
+    const bottom = top + target.offsetHeight;
+    if (top < list.scrollTop) {
+      list.scrollTop = top;
+    } else if (bottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = bottom - list.clientHeight;
+    }
+  }, [open, highlightedIndex, query]);
 
   useEffect(() => {
     if (!open) return;
@@ -204,7 +257,10 @@ export default function Select({
       }
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu(true);
+      }
     };
     window.addEventListener("mousedown", onPointer);
     window.addEventListener("keydown", onKey);
@@ -217,34 +273,96 @@ export default function Select({
   useEffect(() => {
     if (!open || showSearch) return;
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        if (visible.length === 0) return;
+        setHighlightedIndex((prev) => (prev + 1) % visible.length);
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        if (visible.length === 0) return;
+        setHighlightedIndex((prev) => (prev <= 0 ? visible.length - 1 : prev - 1));
+        return;
+      }
+      if (event.key === "Home") {
+        event.preventDefault();
+        if (visible.length > 0) setHighlightedIndex(0);
+        return;
+      }
+      if (event.key === "End") {
+        event.preventDefault();
+        if (visible.length > 0) setHighlightedIndex(visible.length - 1);
+        return;
+      }
+      if (event.key === "Enter") {
+        const current = highlightedIndex >= 0 ? visible[highlightedIndex] : undefined;
+        if (current) {
+          event.preventDefault();
+          onChange(current.value);
+          closeMenu(true);
+        }
+        return;
+      }
+      if (event.key === "Tab") {
+        setOpen(false);
+        return;
+      }
       if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
         const char = event.key.toLowerCase();
-        const matches = visible.filter(
-          (opt) => opt.value && opt.label.toLowerCase().startsWith(char),
-        );
+        const matches = visible
+          .map((opt, idx) => ({ opt, idx }))
+          .filter(({ opt }) => opt.value && opt.label.toLowerCase().startsWith(char));
         if (matches.length > 0) {
-          const activeIndex = matches.findIndex((opt) => opt.value === value);
-          const next = matches[(activeIndex + 1) % matches.length];
+          const activePos = matches.findIndex(({ idx }) => idx === highlightedIndex);
+          const next = matches[(activePos + 1) % matches.length];
           if (next) {
-            const btn = menuRef.current?.querySelector<HTMLButtonElement>(
-              `button[data-value="${CSS.escape(next.value)}"]`,
-            );
-            btn?.focus();
-            btn?.scrollIntoView({ block: "nearest" });
+            setHighlightedIndex(next.idx);
           }
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, showSearch, visible, value]);
+  }, [open, showSearch, visible, highlightedIndex, onChange]);
 
   const pick = (next: string) => {
     onChange(next);
-    setOpen(false);
+    closeMenu(true);
   };
 
-  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+  const handleSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (visible.length > 0) {
+        setHighlightedIndex((prev) => (prev + 1) % visible.length);
+      }
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (visible.length > 0) {
+        setHighlightedIndex((prev) => (prev <= 0 ? visible.length - 1 : prev - 1));
+      }
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      if (visible.length > 0) setHighlightedIndex(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      if (visible.length > 0) setHighlightedIndex(visible.length - 1);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const chosen =
+        (highlightedIndex >= 0 ? visible[highlightedIndex] : undefined) ||
+        visible.find((opt) => Boolean(opt.value)) ||
+        visible[0];
+      if (chosen) {
+        pick(chosen.value);
+      }
+    } else if (event.key === "Tab") {
+      setOpen(false);
+    }
+  };
+
+  const handleTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -255,7 +373,7 @@ export default function Select({
       return;
     }
 
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (!open && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const char = event.key.toLowerCase();
       if (typeaheadTimerRef.current) window.clearTimeout(typeaheadTimerRef.current);
       typeaheadTimerRef.current = window.setTimeout(() => {
@@ -263,7 +381,7 @@ export default function Select({
       }, 700);
 
       const prevBuffer = typeaheadBufferRef.current;
-      let nextBuffer = prevBuffer + char;
+      const nextBuffer = prevBuffer + char;
       typeaheadBufferRef.current = nextBuffer;
 
       // When the same single character is pressed repeatedly, cycle through matching options
@@ -295,9 +413,21 @@ export default function Select({
     }
   };
 
+  const searchAriaLabel = ariaLabel ? `Search ${ariaLabel}` : "Search options";
+  const activeOptionId =
+    open && highlightedIndex >= 0 && visible[highlightedIndex]
+      ? `${fieldId}-opt-${highlightedIndex}`
+      : undefined;
+
   return (
     <div
-      className={["custom-select", open ? "is-open" : "", compact ? "is-compact" : "", className]
+      className={[
+        "custom-select",
+        open ? "is-open" : "",
+        openAbove ? "is-open-above" : "",
+        compact ? "is-compact" : "",
+        className,
+      ]
         .filter(Boolean)
         .join(" ")}
       ref={rootRef}
@@ -313,12 +443,14 @@ export default function Select({
         onChange={() => undefined}
       />
       <button
+        ref={triggerRef}
         type="button"
         id={fieldId}
         className="custom-select-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
+        aria-activedescendant={!showSearch ? activeOptionId : undefined}
         aria-label={ariaLabel}
         disabled={disabled}
         onKeyDown={handleTriggerKeyDown}
@@ -340,81 +472,87 @@ export default function Select({
       </button>
       {open
         ? createPortal(
-            <ul
+            <div
               ref={menuRef}
               className={[
                 "custom-select-menu",
                 "is-portaled",
+                openAbove ? "is-open-above" : "",
                 className && !/\s/.test(className.trim()) ? `${className.trim()}-menu` : "",
                 menuClassName,
               ]
                 .filter(Boolean)
                 .join(" ")}
-              role="listbox"
-              id={listId}
-              aria-labelledby={fieldId}
               style={menuStyle}
               onMouseDown={(e) => e.stopPropagation()}
             >
               {showSearch ? (
-                <li>
+                <div className="custom-select-search-wrap">
+                  <Search size={15} className="custom-select-search-icon" aria-hidden />
                   <input
+                    ref={searchInputRef}
                     className="custom-select-search"
-                    type="text"
+                    type="search"
                     value={query}
-                    placeholder="Search…"
-                    aria-label="Search options"
+                    placeholder="Search"
+                    aria-label={searchAriaLabel}
+                    aria-controls={listId}
+                    aria-activedescendant={activeOptionId}
                     onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        const firstValid = visible.find((opt) => Boolean(opt.value)) || visible[0];
-                        if (firstValid) {
-                          pick(firstValid.value);
-                        }
-                      } else if (event.key === "ArrowDown") {
-                        event.preventDefault();
-                        const firstBtn = menuRef.current?.querySelector<HTMLButtonElement>(
-                          "button[role='option']:not([disabled])",
-                        );
-                        firstBtn?.focus();
-                      }
-                    }}
+                    onKeyDown={handleSearchKeyDown}
                     onMouseDown={(event) => event.stopPropagation()}
-                    autoFocus
                   />
-                </li>
+                </div>
               ) : null}
-              {visible.length ? (
-                visible.map((option) => (
-                  <li key={option.value || "empty"}>
-                    <button
-                      type="button"
-                      role="option"
-                      data-value={option.value}
-                      aria-selected={option.value === value}
-                      className={option.value === value ? "is-on" : ""}
-                      onClick={() => pick(option.value)}
-                    >
-                      <span className="custom-select-option-content">
-                        <span className="custom-select-option-label">{option.label}</span>
-                        {option.description ? (
-                          <small className="custom-select-option-description">
-                            {option.description}
-                          </small>
-                        ) : null}
-                      </span>
-                    </button>
+              <ul
+                ref={listRef}
+                className="custom-select-list"
+                role="listbox"
+                id={listId}
+                aria-labelledby={fieldId}
+              >
+                {visible.length ? (
+                  visible.map((option, index) => {
+                    const isSelected = option.value === value;
+                    const isHighlighted = index === highlightedIndex;
+                    return (
+                      <li key={option.value || `empty-${index}`}>
+                        <button
+                          id={`${fieldId}-opt-${index}`}
+                          type="button"
+                          role="option"
+                          tabIndex={-1}
+                          data-index={index}
+                          data-value={option.value}
+                          aria-selected={isSelected}
+                          className={[
+                            isSelected ? "is-on" : "",
+                            isHighlighted ? "is-highlighted" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                          onMouseEnter={() => setHighlightedIndex(index)}
+                          onClick={() => pick(option.value)}
+                        >
+                          <span className="custom-select-option-content">
+                            <span className="custom-select-option-label">{option.label}</span>
+                            {option.description ? (
+                              <small className="custom-select-option-description">
+                                {option.description}
+                              </small>
+                            ) : null}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })
+                ) : (
+                  <li className="custom-select-empty" role="presentation">
+                    {options.length === 0 ? "No options available" : "No matches found"}
                   </li>
-                ))
-              ) : (
-                <li>
-                  <button type="button" disabled>
-                    No matches
-                  </button>
-                </li>
-              )}
-            </ul>,
+                )}
+              </ul>
+            </div>,
             document.body,
           )
         : null}

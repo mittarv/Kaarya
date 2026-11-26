@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import Select from "../ui/Select";
 import {
   LEAVE_TYPE_COLORS,
   addDays,
@@ -659,25 +660,31 @@ export default function OrgLeaveTrackerPage({
             </label>
             <label className="la-select">
               <span className="sr-only">Leave type</span>
-              <select value={leaveTypeId} onChange={(e) => setLeaveTypeId(e.target.value)}>
-                <option value="">All leave types</option>
-                {typeOrder.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+              <Select
+                compact
+                aria-label="Leave type"
+                value={leaveTypeId}
+                placeholder="All leave types"
+                onChange={setLeaveTypeId}
+                options={[
+                  { value: "", label: "All leave types" },
+                  ...typeOrder.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+              />
             </label>
             <label className="la-select">
               <span className="sr-only">Department</span>
-              <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-                <option value="">All departments</option>
-                {departments.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+              <Select
+                compact
+                aria-label="Department"
+                value={departmentId}
+                placeholder="All departments"
+                onChange={setDepartmentId}
+                options={[
+                  { value: "", label: "All departments" },
+                  ...departments.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+              />
             </label>
           </div>
         </div>

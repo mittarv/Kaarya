@@ -4,9 +4,12 @@ import {
   AlertCircle,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Clock,
   Download,
+  Eye,
   FileCheck2,
   FileText,
   FileUp,
@@ -132,6 +135,13 @@ export default function OrgMyRequestsPage({
 
   // New Request Modal state
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [attachmentsExpanded, setAttachmentsExpanded] = useState(true);
+  const [previewFile, setPreviewFile] = useState<{
+    file: File;
+    url: string;
+    kind: "image" | "pdf" | "unsupported";
+  } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState<"hr_admin" | "finance" | "forms" | "other">(
     "hr_admin",
   );
@@ -420,6 +430,120 @@ export default function OrgMyRequestsPage({
       setReuploading(false);
     }
   };
+
+  const STATUS_EMPTY_LABELS: Record<string, string> = {
+    open: "pending",
+    approved: "approved",
+    rejected: "rejected",
+    withdrawn: "withdrawn",
+  };
+
+  const hasActiveFilters =
+    statusTab !== "all" ||
+    categoryFilter !== "all" ||
+    Boolean(searchQuery.trim()) ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo);
+
+  const resetFilters = () => {
+    setStatusTab("all");
+    setCategoryFilter("all");
+    setSearchQuery("");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  };
+
+  const emptyStateCopy = useMemo(() => {
+    if (!hasActiveFilters) {
+      return {
+        title: "No requests yet",
+        description: 'You haven\'t raised any requests yet. Click "New Request" to get started.',
+      };
+    }
+
+    const statusLabel = statusTab !== "all" ? (STATUS_EMPTY_LABELS[statusTab] ?? statusTab) : null;
+    const categoryLabel =
+      categoryFilter !== "all" ? (CATEGORY_NAMES[categoryFilter] ?? categoryFilter) : null;
+    const trimmedSearch = searchQuery.trim();
+    const hasDateFilter = Boolean(dateFrom || dateTo);
+    const hasSecondaryFilter = Boolean(categoryLabel || trimmedSearch || hasDateFilter);
+
+    const activeParts: string[] = [];
+    if (categoryLabel) activeParts.push(`category "${categoryLabel}"`);
+    if (trimmedSearch) activeParts.push(`search "${trimmedSearch}"`);
+    if (dateFrom && dateTo) activeParts.push(`dates ${dateFrom} to ${dateTo}`);
+    else if (dateFrom) activeParts.push(`from ${dateFrom}`);
+    else if (dateTo) activeParts.push(`until ${dateTo}`);
+
+    if (statusLabel && !hasSecondaryFilter) {
+      return {
+        title: `No ${statusLabel} requests`,
+        description: `You don't have any ${statusLabel} requests right now.`,
+      };
+    }
+    if (statusLabel && hasSecondaryFilter) {
+      return {
+        title: `No ${statusLabel} requests found`,
+        description: `No ${statusLabel} requests match ${activeParts.join(", ")}.`,
+      };
+    }
+    if (categoryLabel && !trimmedSearch && !hasDateFilter) {
+      return {
+        title: `No ${categoryLabel} requests`,
+        description: `You don't have any requests under ${categoryLabel} right now.`,
+      };
+    }
+    return {
+      title: "No matching requests",
+      description: `No requests match ${activeParts.join(", ")}.`,
+    };
+  }, [hasActiveFilters, statusTab, categoryFilter, searchQuery, dateFrom, dateTo]);
+
+  const closeLocalFilePreview = useCallback(() => {
+    setPreviewFile((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+    setPreviewError(null);
+  }, []);
+
+  const openLocalFilePreview = useCallback((file: File) => {
+    const mime = (file.type || "").toLowerCase();
+    const lowerName = file.name.toLowerCase();
+    const isImage = mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(lowerName);
+    const isPdf = mime === "application/pdf" || lowerName.endsWith(".pdf");
+    const kind: "image" | "pdf" | "unsupported" = isImage ? "image" : isPdf ? "pdf" : "unsupported";
+    try {
+      const url = URL.createObjectURL(file);
+      setPreviewError(null);
+      setPreviewFile((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { file, url, kind };
+      });
+    } catch {
+      setPreviewFile({ file, url: "", kind: "unsupported" });
+      setPreviewError("Could not generate a preview for this file.");
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewFile?.url) URL.revokeObjectURL(previewFile.url);
+    };
+  }, [previewFile]);
+
+  useEffect(() => {
+    if (!previewFile) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeLocalFilePreview();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewFile, closeLocalFilePreview]);
 
   // Selected request type object in New Request Modal
   const selectedType = useMemo(
@@ -750,20 +874,12 @@ export default function OrgMyRequestsPage({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="mr-clear-btn"
-          onClick={() => {
-            setStatusTab("all");
-            setCategoryFilter("all");
-            setSearchQuery("");
-            setDateFrom("");
-            setDateTo("");
-            setPage(1);
-          }}
-        >
-          Clear filters
-        </button>
+        {hasActiveFilters ? (
+          <button type="button" className="mr-clear-btn" onClick={resetFilters}>
+            <RotateCcw size={14} aria-hidden />
+            <span>Clear filters</span>
+          </button>
+        ) : null}
       </div>
 
       {/* Main Request Table / Cards */}
@@ -878,24 +994,28 @@ export default function OrgMyRequestsPage({
         ) : (
           <div className="mr-empty-card">
             <FileText size={44} className="mr-empty-icon" aria-hidden />
-            <h3>No requests found</h3>
-            <p className="muted">
-              {statusTab !== "all" || categoryFilter !== "all" || searchQuery
-                ? "No requests match your current filters. Try clearing filters or search terms."
-                : 'You haven\'t raised any requests yet. Click "New Request" to get started.'}
-            </p>
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => {
-                setDuplicateOpenError(null);
-                setForm16PublishedId(null);
-                setIsNewModalOpen(true);
-              }}
-            >
-              <Plus size={16} aria-hidden />
-              <span>New Request</span>
-            </button>
+            <h3>{emptyStateCopy.title}</h3>
+            <p className="muted">{emptyStateCopy.description}</p>
+            <div className="mr-empty-actions">
+              {hasActiveFilters ? (
+                <button type="button" className="btn-secondary" onClick={resetFilters}>
+                  <RotateCcw size={15} aria-hidden />
+                  <span>Clear filters</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setDuplicateOpenError(null);
+                  setForm16PublishedId(null);
+                  setIsNewModalOpen(true);
+                }}
+              >
+                <Plus size={16} aria-hidden />
+                <span>New Request</span>
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -1559,50 +1679,96 @@ export default function OrgMyRequestsPage({
               </div>
 
               {/* Attachments Section */}
-              <div className="mr-form-group">
-                <label>Attachments {selectedType?.attachmentRequired ? "*" : "(Optional)"}</label>
-                <div className="mr-file-dropzone">
-                  <FileUp size={24} className="mr-dropzone-icon" aria-hidden />
-                  <p>
-                    Drop files here or <strong>browse</strong>
-                  </p>
-                  <small className="muted">
-                    PDF, DOCX, JPG, PNG up to 10 MB each (Max 5 files)
-                  </small>
-                  <input
-                    type="file"
-                    multiple
-                    accept=".pdf,.docx,.jpg,.jpeg,.png"
-                    onChange={(e) => {
-                      if (e.target.files) {
-                        const newFiles = Array.from(e.target.files);
-                        setFilesToUpload((prev) => [...prev, ...newFiles].slice(0, 5));
-                      }
-                    }}
-                    className="mr-dropzone-input"
-                  />
-                </div>
+              <div className="mr-form-group mr-attachments-group">
+                <button
+                  type="button"
+                  className="mr-attachments-toggle"
+                  aria-expanded={attachmentsExpanded}
+                  onClick={() => setAttachmentsExpanded((prev) => !prev)}
+                >
+                  <span className="mr-attachments-toggle-title">
+                    <span>Attachments {selectedType?.attachmentRequired ? "*" : "(Optional)"}</span>
+                    {filesToUpload.length > 0 ? (
+                      <span className="mr-attachments-count">{filesToUpload.length}</span>
+                    ) : null}
+                  </span>
+                  {attachmentsExpanded ? (
+                    <ChevronUp size={16} aria-hidden />
+                  ) : (
+                    <ChevronDown size={16} aria-hidden />
+                  )}
+                </button>
 
-                {filesToUpload.length ? (
-                  <ul className="mr-uploaded-file-list">
-                    {filesToUpload.map((f, i) => (
-                      <li key={i}>
-                        <Paperclip size={14} aria-hidden />
-                        <span>{f.name}</span>
-                        <small>({(f.size / 1024).toFixed(0)} KB)</small>
-                        <button
-                          type="button"
-                          className="mr-remove-file-btn"
-                          onClick={() =>
-                            setFilesToUpload((prev) => prev.filter((_, idx) => idx !== i))
+                {attachmentsExpanded ? (
+                  <div className="mr-attachments-body">
+                    <div className="mr-file-dropzone">
+                      <FileUp size={22} className="mr-dropzone-icon" aria-hidden />
+                      <p>
+                        {filesToUpload.length > 0 ? (
+                          <strong>Upload another file</strong>
+                        ) : (
+                          <>
+                            Drop files here or <strong>browse</strong>
+                          </>
+                        )}
+                      </p>
+                      <small className="muted">
+                        PDF, DOCX, JPG, PNG up to 10 MB each ({filesToUpload.length}/5 files)
+                      </small>
+                      <input
+                        type="file"
+                        multiple
+                        accept=".pdf,.docx,.jpg,.jpeg,.png"
+                        disabled={filesToUpload.length >= 5}
+                        onChange={(e) => {
+                          if (e.target.files) {
+                            const newFiles = Array.from(e.target.files);
+                            setFilesToUpload((prev) => [...prev, ...newFiles].slice(0, 5));
                           }
-                          aria-label={`Remove ${f.name}`}
-                        >
-                          <Trash2 size={13} aria-hidden />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                          e.target.value = "";
+                        }}
+                        className="mr-dropzone-input"
+                        aria-label={
+                          filesToUpload.length > 0 ? "Upload another file" : "Upload attachments"
+                        }
+                      />
+                    </div>
+
+                    {filesToUpload.length ? (
+                      <ul className="mr-uploaded-file-list">
+                        {filesToUpload.map((f, i) => (
+                          <li key={`${f.name}-${f.size}-${i}`}>
+                            <Paperclip size={14} aria-hidden />
+                            <span title={f.name}>{f.name}</span>
+                            <small>({Math.max(1, Math.round(f.size / 1024))} KB)</small>
+                            <div className="mr-file-row-actions">
+                              <button
+                                type="button"
+                                className="mr-preview-file-btn"
+                                onClick={() => openLocalFilePreview(f)}
+                                aria-label={`Preview ${f.name}`}
+                                title="Preview file"
+                              >
+                                <Eye size={14} aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                className="mr-remove-file-btn"
+                                onClick={() => {
+                                  if (previewFile?.file === f) closeLocalFilePreview();
+                                  setFilesToUpload((prev) => prev.filter((_, idx) => idx !== i));
+                                }}
+                                aria-label={`Remove ${f.name}`}
+                                title="Remove file"
+                              >
+                                <Trash2 size={14} aria-hidden />
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 
@@ -1626,6 +1792,75 @@ export default function OrgMyRequestsPage({
           </div>
         </div>
       )}
+
+      {/* Attachment Preview Modal */}
+      {previewFile ? (
+        <div className="mr-modal-backdrop mr-preview-backdrop" onClick={closeLocalFilePreview}>
+          <div
+            className="mr-modal mr-preview-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview ${previewFile.file.name}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mr-modal-header">
+              <div className="mr-preview-title">
+                <h2 title={previewFile.file.name}>{previewFile.file.name}</h2>
+                <small className="muted">
+                  {Math.max(1, Math.round(previewFile.file.size / 1024))} KB
+                </small>
+              </div>
+              <button
+                type="button"
+                className="mr-modal-close"
+                onClick={closeLocalFilePreview}
+                aria-label="Close preview"
+              >
+                <X size={20} aria-hidden />
+              </button>
+            </div>
+            <div className="mr-preview-body">
+              {previewError || previewFile.kind === "unsupported" || !previewFile.url ? (
+                <div className="mr-preview-fallback">
+                  <FileText size={36} aria-hidden />
+                  <p>
+                    {previewError ||
+                      "Preview is not available for this file type. You can download it to view."}
+                  </p>
+                </div>
+              ) : previewFile.kind === "image" ? (
+                <img
+                  src={previewFile.url}
+                  alt={previewFile.file.name}
+                  className="mr-preview-image"
+                  onError={() => setPreviewError("Could not load a preview for this image file.")}
+                />
+              ) : (
+                <iframe
+                  src={previewFile.url}
+                  title={previewFile.file.name}
+                  className="mr-preview-frame"
+                />
+              )}
+            </div>
+            <div className="mr-modal-footer mr-preview-footer">
+              {previewFile.url ? (
+                <a
+                  href={previewFile.url}
+                  download={previewFile.file.name}
+                  className="btn-secondary"
+                >
+                  <Download size={15} aria-hidden />
+                  <span>Download</span>
+                </a>
+              ) : null}
+              <button type="button" className="btn-primary" onClick={closeLocalFilePreview}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Document Re-upload Modal */}
       {isReuploadModalOpen && documentToReupload && (
