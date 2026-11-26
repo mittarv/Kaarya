@@ -87,18 +87,29 @@ const asNumber = (value: number | null | undefined): number | null => {
 
 const isRemaining = (method: CalculationMethod) => REMAINING_METHODS.has(method);
 
+/** Monthly Gross / Gross is a container for % parts — never add it again with those parts. */
+const isGrossContainerName = (name: string | undefined) =>
+  /\b((monthly|annual)\s+)?gross\b/i.test(String(name ?? "").trim());
+
 /**
- * When other earnings fully split a base via % of that base (e.g. Monthly Gross
- * with Basic+HRA+Allowance = 100% of Gross), the base must not also count toward
- * CTC — otherwise Gross + its parts double-count. A partial base like Basic that
- * HRA is only 40% of still counts toward CTC.
+ * When other earnings split a base via % of that base, the base must not also
+ * count toward CTC (Gross + Basic + HRA would double-count).
+ *
+ * - Any *Gross* container with at least one % dependent is reference-only.
+ * - Other bases (e.g. Basic) only when dependents sum to ~100% of them.
+ *   HRA at 40% of Basic still leaves Basic counting toward CTC.
  */
 export const isReferenceOnlyBase = (
-  line: Pick<CalcLineInput, "componentId" | "componentType">,
+  line: Pick<CalcLineInput, "componentId" | "componentType" | "componentName">,
   lines: Array<
     Pick<
       CalcLineInput,
-      "componentId" | "componentType" | "calculationMethod" | "referenceComponentId" | "percent"
+      | "componentId"
+      | "componentType"
+      | "componentName"
+      | "calculationMethod"
+      | "referenceComponentId"
+      | "percent"
     >
   >,
 ): boolean => {
@@ -111,6 +122,7 @@ export const isReferenceOnlyBase = (
       other.referenceComponentId === line.componentId,
   );
   if (!dependents.length) return false;
+  if (isGrossContainerName(line.componentName)) return true;
   const pctSum = dependents.reduce((sum, d) => sum + (Number(d.percent) || 0), 0);
   return Math.abs(pctSum - 100) <= 0.05;
 };
