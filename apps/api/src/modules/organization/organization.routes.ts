@@ -143,6 +143,12 @@ const exposeOrg = <
       };
     }>;
     companies?: Array<{ parentCompanyName: string | null }>;
+    reimbursementSettings?: {
+      source: string;
+      externalProvider: string | null;
+      externalApiUrl: string | null;
+      externalApiTokenCipher: string | null;
+    } | null;
   },
 >(
   org: T,
@@ -153,6 +159,7 @@ const exposeOrg = <
     holidayCalendars,
     handbookPolicies,
     companies,
+    reimbursementSettings,
     ...rest
   } = org;
   const parentCompanyName = companies?.[0]?.parentCompanyName?.trim() || null;
@@ -166,6 +173,14 @@ const exposeOrg = <
     ...(handbookPolicies
       ? { handbookPolicies: handbookPolicies.map(serializeAttachedHandbookPolicy) }
       : {}),
+    reimbursementSettings: reimbursementSettings
+      ? {
+          source: reimbursementSettings.source === "external" ? "external" : "in_house",
+          externalProvider: reimbursementSettings.externalProvider,
+          externalApiUrl: reimbursementSettings.externalApiUrl,
+          externalApiTokenConfigured: Boolean(reimbursementSettings.externalApiTokenCipher),
+        }
+      : null,
   };
 };
 
@@ -184,6 +199,14 @@ organizationRouter.get(
       orderBy: { createdAt: "desc" },
       include: {
         modules: true,
+        reimbursementSettings: {
+          select: {
+            source: true,
+            externalProvider: true,
+            externalApiUrl: true,
+            externalApiTokenCipher: true,
+          },
+        },
         memberships: {
           where: { roleSlug: "org_admin" },
           include: {
@@ -755,9 +778,7 @@ organizationRouter.patch(
               }
               if (!provider || !validUrl) {
                 throw Object.assign(
-                  new Error(
-                    "External reimbursements require a provider name and HTTPS API URL.",
-                  ),
+                  new Error("External reimbursements require a provider name and HTTPS API URL."),
                   { status: 400, code: "invalid_reimbursement_setup" },
                 );
               }
@@ -819,7 +840,18 @@ organizationRouter.patch(
               : {}),
             ...(parsed.data.logoUrl !== undefined ? { logoUrl: resolvedLogoUrl } : {}),
           },
-          include: { ...orgAttachmentInclude, modules: true },
+          include: {
+            ...orgAttachmentInclude,
+            modules: true,
+            reimbursementSettings: {
+              select: {
+                source: true,
+                externalProvider: true,
+                externalApiUrl: true,
+                externalApiTokenCipher: true,
+              },
+            },
+          },
         });
 
         if (parsed.data.logoUrl !== undefined) {
