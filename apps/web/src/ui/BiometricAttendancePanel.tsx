@@ -21,6 +21,7 @@ import { activeMembership, readUser } from "../lib/auth";
 import type { PeopleDirectory } from "../lib/types";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import Button from "./Button";
 import ConfirmDialog from "./ConfirmDialog";
 import FormModal from "./FormModal";
@@ -399,15 +400,18 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     to: string;
     deviceId: string;
     q: string;
-    limit: number;
     page: number;
   }>({
     from: "",
     to: "",
     deviceId: "",
     q: "",
-    limit: 50,
     page: 1,
+  });
+  const punchTableRef = useRef<HTMLDivElement>(null);
+  const punchPageSize = useResponsivePageSize({
+    containerRef: punchTableRef,
+    measureKey: activeTab,
   });
 
   // Modal States
@@ -1029,9 +1033,16 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     [punches],
   );
   const visiblePunchSessions = useMemo(() => {
-    const start = (punchFilters.page - 1) * punchFilters.limit;
-    return punchSessions.slice(start, start + punchFilters.limit);
-  }, [punchFilters.limit, punchFilters.page, punchSessions]);
+    const start = (punchFilters.page - 1) * punchPageSize;
+    return punchSessions.slice(start, start + punchPageSize);
+  }, [punchPageSize, punchFilters.page, punchSessions]);
+  const punchTotalPages = Math.max(1, Math.ceil(punchSessions.length / punchPageSize));
+  useEffect(() => {
+    setPunchFilters((current) => ({
+      ...current,
+      page: Math.min(current.page, punchTotalPages),
+    }));
+  }, [punchTotalPages]);
   const latestSessionByMember = useMemo(() => {
     const grouped = new Map<string, PunchSession[]>();
     for (const session of pairPunches(mappingHistory)) {
@@ -1159,7 +1170,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
       {/* 3. Sub-Tabs Navigation */}
       <div className="bio-tab-row">
-        <div className="la-segment" role="tablist">
+        <div className="la-segment karya-tabs" role="tablist">
           <button
             type="button"
             className={`la-segment-btn ${activeTab === "punches" ? "is-active" : ""}`}
@@ -1718,7 +1729,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   </p>
                 </div>
               ) : (
-                <div className="data-table-wrap">
+                <div ref={punchTableRef} className="data-table-wrap">
                   <table className="data-table la-table bio-punch-table">
                     <thead>
                       <tr>
@@ -1757,7 +1768,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
                   <TablePagination
                     page={punchFilters.page}
-                    pageSize={punchFilters.limit}
+                    pageSize={punchPageSize}
                     totalItems={punchSessions.length}
                     itemLabel="sessions"
                     onPageChange={(nextPage) =>

@@ -486,7 +486,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             </div>
 
             {/* View Mode Toggle */}
-            <div className="oc-view-switch" role="tablist" aria-label="View mode">
+            <div className="oc-view-switch karya-tabs" role="tablist" aria-label="View mode">
               {HIERARCHY_VIEW_ENABLED ? (
                 <button
                   type="button"
