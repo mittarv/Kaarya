@@ -100,6 +100,7 @@ export const checkLeaveRequestSubmission = async (
       startDate: { lte: toDate(endDate) },
       endDate: { gte: toDate(startDate) },
     },
+    orderBy: [{ blockLeaveRequests: "desc" }, { startDate: "asc" }],
     select: { id: true, periodName: true, blockLeaveRequests: true },
   });
   if (!locked) return false;
