@@ -291,6 +291,7 @@ export default function OrgHomePage() {
     return <Navigate to={navTo("")} replace />;
   }
   const payrollOn = payrollModuleEnabled(workspace.modules);
+  const reimbursementsOn = isModuleEnabled(workspace.modules, "reimbursements");
   const rewardsOn = rewardsModuleEnabled(workspace.modules);
   const accessOn = isModuleEnabled(workspace.modules, "access");
   const attendanceOn = isModuleEnabled(workspace.modules, "attendance");
@@ -299,10 +300,13 @@ export default function OrgHomePage() {
   const employeesOn = isModuleEnabled(workspace.modules, "employees");
   const timePane = new URLSearchParams(location.search).get("pane");
 
-  if (section === "reimbursement" && (!payrollOn || !hasReimbursementOpsAccess(permissions))) {
+  if (
+    section === "reimbursement" &&
+    (!reimbursementsOn || !hasReimbursementOpsAccess(permissions))
+  ) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "my-reimbursement" && !payrollOn) {
+  if (section === "my-reimbursement" && !reimbursementsOn) {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "payroll-locks" && (!payrollOn || !hasPayrollLockAccess(permissions))) {
@@ -579,7 +583,7 @@ export default function OrgHomePage() {
           attendanceEnabled={attendanceOn}
           leaveEnabled={leaveOn}
           employeesEnabled={employeesOn}
-          payrollEnabled={payrollOn}
+          reimbursementsEnabled={reimbursementsOn}
         />
       ) : null}
       {section === "knowledge" ? (

@@ -133,7 +133,8 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     has(granted, "people.edit") ||
     has(granted, "requests.types.manage");
   const canReviewReimbursements =
-    has(granted, "reimbursement.claims.review") && (await moduleEnabled(organizationId, "payroll"));
+    has(granted, "reimbursement.claims.review") &&
+    (await moduleEnabled(organizationId, "reimbursements"));
   const canApprovals =
     canApproveLeave ||
     canApproveAttendance ||
