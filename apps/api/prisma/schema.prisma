@@ -310,6 +310,7 @@ model Organization {
   reimbursementCategories            ReimbursementCategory[]
   reimbursementClaims                ReimbursementClaim[]
   reimbursementSettings              ReimbursementSettings?
+  externalReimbursementImports        ExternalReimbursementClaimImport[]
   designations                       Designation[]
   roles                              OrgRole[]
   companies                          Company[]
@@ -2230,6 +2231,11 @@ model LeaveSettings {
 model ReimbursementSettings {
   entityId         String   @id
   financeThreshold Decimal? @db.Decimal(18, 2)
+  source           String   @default("in_house") @db.VarChar(20)
+  externalProvider String?  @db.VarChar(120)
+  externalApiUrl   String?  @db.VarChar(2048)
+  externalApiTokenCipher String? @db.Text
+  externalLastSync DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -2296,6 +2302,7 @@ model ReimbursementClaim {
   resubmissions   ReimbursementClaim[]           @relation("ClaimResubmit")
   events          ReimbursementClaimEvent[]
   attachments     ReimbursementClaimAttachment[]
+  externalImport  ExternalReimbursementClaimImport?
 
   @@index([entityId, status], map: "hrms_ce_reimb_claim_entity_status_idx")
   @@index([entityId, membershipId, expenseDate], map: "hrms_ce_reimb_claim_member_date_idx")
@@ -2317,6 +2324,22 @@ model ReimbursementClaimAttachment {
 
   @@index([claimId, createdAt], map: "hrms_ce_reimb_attachment_claim_idx")
   @@map("hrms_ce_reimbursement_claim_attachments")
+}
+
+model ExternalReimbursementClaimImport {
+  id         String   @id @default(uuid())
+  entityId   String
+  externalId String   @db.VarChar(191)
+  claimId    String   @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  entity Organization        @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  claim  ReimbursementClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@unique([entityId, externalId], map: "hrms_ce_reimb_external_entity_external_id")
+  @@index([entityId], map: "hrms_ce_reimb_external_entity_idx")
+  @@map("hrms_ce_reimbursement_external_imports")
 }
 
 model ReimbursementClaimEvent {

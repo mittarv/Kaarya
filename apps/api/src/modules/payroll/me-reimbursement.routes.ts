@@ -1,4 +1,5 @@
 import { Router, type Response } from "express";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { prisma } from "../../lib/prisma.js";
@@ -35,6 +36,22 @@ import { serializeReimbursementClaim } from "./serialize-reimbursement.js";
 
 const router = Router();
 router.use(requireAuth, requireOrgMember, requireModuleEnabled("payroll"));
+router.use(async (req: AuthedRequest, res, next) => {
+  if (req.method === "GET") return next();
+  const settings = await prisma.reimbursementSettings.findUnique({
+    where: { entityId: req.organizationId! },
+    select: { source: true },
+  });
+  if (settings?.source === "external") {
+    res.status(409).json({
+      success: false,
+      code: "external_reimbursement_read_only",
+      message: "Submit reimbursement claims through your organization's external provider.",
+    });
+    return;
+  }
+  next();
+});
 const view = [requireAuth, requirePermission("reimbursement.self.view")] as const;
 const submit = [requireAuth, requirePermission("reimbursement.self.submit")] as const;
 
@@ -81,12 +98,29 @@ const requireMembership = (req: AuthedRequest, res: Response) => {
   return req.membershipId;
 };
 
+const isExternalReimbursementSource = async (entityId: string) => {
+  const settings = await prisma.reimbursementSettings.findUnique({
+    where: { entityId },
+    select: { source: true },
+  });
+  return settings?.source === "external";
+};
+
 router.get("/", ...view, async (req: AuthedRequest, res) => {
   const membershipId = requireMembership(req, res);
   if (!membershipId) return;
 
   const rows = await prisma.reimbursementClaim.findMany({
-    where: { entityId: req.organizationId!, membershipId },
+    where: {
+      entityId: req.organizationId!,
+      membershipId,
+      ...((await isExternalReimbursementSource(req.organizationId!))
+        ? { externalImport: { isNot: null } }
+        : {}),
+      ...((await isExternalReimbursementSource(req.organizationId!))
+        ? { externalImport: { isNot: null } }
+        : {}),
+    },
     include: claimInclude,
     orderBy: { createdAt: "desc" },
     take: 200,
@@ -103,6 +137,9 @@ router.get("/:id", ...view, async (req: AuthedRequest, res) => {
       id: paramId(req.params.id),
       entityId: req.organizationId!,
       membershipId,
+      ...((await isExternalReimbursementSource(req.organizationId!))
+        ? { externalImport: { isNot: null } }
+        : {}),
     },
     include: claimInclude,
   });
@@ -122,6 +159,9 @@ router.get("/:id/receipt", ...view, async (req: AuthedRequest, res) => {
       id: paramId(req.params.id),
       entityId: req.organizationId!,
       membershipId,
+      ...((await isExternalReimbursementSource(req.organizationId!))
+        ? { externalImport: { isNot: null } }
+        : {}),
     },
   });
   if (!row?.receiptStorageKey) {
@@ -150,7 +190,13 @@ router.get("/:id/receipts/:attachmentId", ...view, async (req: AuthedRequest, re
     where: {
       id: paramId(req.params.attachmentId),
       claimId: paramId(req.params.id),
-      claim: { entityId: req.organizationId!, membershipId },
+      claim: {
+        entityId: req.organizationId!,
+        membershipId,
+        ...((await isExternalReimbursementSource(req.organizationId!))
+          ? { externalImport: { isNot: null } }
+          : {}),
+      },
     },
   });
   if (!attachment) {
@@ -551,16 +597,56 @@ router.post(
       });
       return;
     }
-    const uploads = req.receiptUploads ?? [];
-    const existingAttachmentCount = await prisma.reimbursementClaimAttachment.count({
+    const incoming = req.receiptUploads ?? [];
+    const existingAttachments = await prisma.reimbursementClaimAttachment.findMany({
       where: { claimId: claim.id },
     });
-    const existingReceiptCount = existingAttachmentCount + Number(Boolean(claim.receiptStorageKey));
+    const existingReceiptCount =
+      existingAttachments.length + Number(Boolean(claim.receiptStorageKey));
+    const storage = getBlobStorage();
+    const seenHashes = new Set<string>();
+    for (const attachment of existingAttachments) {
+      try {
+        const bytes = await storage.getObject(
+          reimbursementReceiptObjectKey(req.organizationId!, claim.id, attachment.storageKey),
+        );
+        seenHashes.add(createHash("sha256").update(bytes).digest("hex"));
+      } catch {
+        /* an unavailable legacy receipt does not block a replacement upload */
+      }
+    }
+    if (claim.receiptStorageKey) {
+      try {
+        const bytes = await storage.getObject(
+          reimbursementReceiptObjectKey(req.organizationId!, claim.id, claim.receiptStorageKey),
+        );
+        seenHashes.add(createHash("sha256").update(bytes).digest("hex"));
+      } catch {
+        /* an unavailable legacy receipt does not block a replacement upload */
+      }
+    }
+    const uploads = incoming.filter((upload) => {
+      const hash = createHash("sha256").update(upload.buffer).digest("hex");
+      if (seenHashes.has(hash)) return false;
+      seenHashes.add(hash);
+      return true;
+    });
     if (existingReceiptCount + uploads.length > 10) {
       res.status(400).json({ success: false, message: "A claim can have up to 10 receipts." });
       return;
     }
-    const storage = getBlobStorage();
+    if (uploads.length === 0) {
+      const unchanged = await prisma.reimbursementClaim.findUnique({
+        where: { id: claim.id },
+        include: claimInclude,
+      });
+      if (!unchanged) {
+        res.status(404).json({ success: false, message: "Claim not found." });
+        return;
+      }
+      res.json({ success: true, data: await serializeOwn(req.organizationId!, unchanged) });
+      return;
+    }
     const uploadedKeys: string[] = [];
     const records = [];
     try {
