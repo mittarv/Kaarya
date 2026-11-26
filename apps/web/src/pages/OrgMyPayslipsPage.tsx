@@ -174,7 +174,7 @@ export default function OrgMyPayslipsPage() {
     setSearchParams(params);
   };
   const tabs = (
-    <div className="people-tabs-row" role="tablist" aria-label="Pay documents">
+    <div className="people-tabs-row karya-tabs" role="tablist" aria-label="Pay documents">
       <button
         type="button"
         role="tab"

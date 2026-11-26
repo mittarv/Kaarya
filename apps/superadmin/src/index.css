@@ -17285,3 +17285,145 @@ body.is-instance-admin h2 {
 body.is-instance-admin :is(button, input, select, textarea, label, p, td, th, li, .figma-btn) {
   font-family: var(--sans);
 }
+
+/* Shared table format across the instance dashboard. */
+html.is-instance-admin body.is-instance-admin table {
+  box-sizing: border-box !important;
+  border: 1px solid var(--sa-line, #e2e8f0) !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  background: var(--sa-surface, #ffffff) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.875rem !important;
+  line-height: 1.45 !important;
+}
+
+html.is-instance-admin body.is-instance-admin table thead th {
+  padding: 0.85rem 1.25rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--sa-line, #e2e8f0) !important;
+  background: color-mix(in srgb, var(--sa-ink, #101b36) 3%, var(--sa-surface, #ffffff)) !important;
+  color: var(--sa-mute, #64748b) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.4 !important;
+  text-transform: none !important;
+  white-space: nowrap;
+}
+
+html.is-instance-admin body.is-instance-admin table tbody td {
+  padding: 1rem 1.25rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--sa-line, #e2e8f0) 75%, transparent) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.875rem !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  vertical-align: middle !important;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  table
+  tbody
+  tr:nth-child(even):not([class*="is-"])
+  td {
+  background: color-mix(
+    in srgb,
+    var(--sa-ink, #101b36) 2.5%,
+    var(--sa-surface, #ffffff)
+  ) !important;
+}
+
+html.is-instance-admin body.is-instance-admin table tbody tr:hover td {
+  background: color-mix(in srgb, var(--sa-ink, #101b36) 4%, var(--sa-surface, #ffffff)) !important;
+}
+
+html.is-instance-admin body.is-instance-admin table tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  :is([class*="table-wrap"], [class*="table-wrapper"], [class*="table-container"]) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+/* The organizations grid uses legacy important declarations for column sizing. */
+html.is-instance-admin body.is-instance-admin .orgs-table-wrapper .orgs-data-table {
+  border: 1px solid var(--sa-line, #e2e8f0) !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  background: var(--sa-surface, #ffffff) !important;
+}
+
+html.is-instance-admin body.is-instance-admin .orgs-table-wrapper .orgs-data-table thead th {
+  padding: 0.85rem 1.25rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--sa-line, #e2e8f0) !important;
+  border-radius: 0 !important;
+  background: color-mix(in srgb, var(--sa-ink, #101b36) 3%, var(--sa-surface, #ffffff)) !important;
+  color: var(--sa-mute, #64748b) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+}
+
+html.is-instance-admin body.is-instance-admin .orgs-table-wrapper .orgs-data-table tbody td {
+  padding: 1rem 1.25rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--sa-line, #e2e8f0) 75%, transparent) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.875rem !important;
+  font-weight: 400 !important;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  .orgs-table-wrapper
+  .orgs-data-table
+  tbody
+  tr:last-child
+  td {
+  border-bottom: 0 !important;
+}
+
+/* Keep instance dashboard table paging controls outside the row area. */
+html.is-instance-admin
+  body.is-instance-admin
+  :is([class*="table-wrap"], [class*="table-wrapper"], [class*="table-container"]):has(table) {
+  max-height: none !important;
+  overflow-y: visible !important;
+}
+
+html.is-instance-admin body.is-instance-admin .la-table-foot {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--sa-line, #e2e8f0);
+  color: var(--sa-mute, #64748b);
+  font-size: 13px;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  .la-pager
+  > button[aria-label^="Page"]:not(.is-active),
+html.is-instance-admin body.is-instance-admin .la-pager-ellipsis {
+  display: none !important;
+}

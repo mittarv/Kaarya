@@ -1,83 +1,127 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 type UseResponsivePageSizeOptions = {
   containerRef: RefObject<HTMLElement | null>;
-  defaultPageSize?: number;
-  minRows?: number;
-  maxRows?: number;
+  measureKey?: unknown;
   fallbackRowHeight?: number;
   fallbackHeaderHeight?: number;
   footerHeight?: number;
   bottomMargin?: number;
+  onMeasure?: (pageSize: number) => void;
+  lockRowHeightAfterFirstMeasure?: boolean;
 };
 
 /**
- * Computes how many table rows fit cleanly inside the table container's available
- * vertical space (recalculated via ResizeObserver and window resize).
+ * Computes how many table rows fit below the table in the visible viewport,
+ * recalculating when the table or window size changes.
  */
 export function useResponsivePageSize({
   containerRef,
-  defaultPageSize = 10,
-  minRows = 10,
-  maxRows = 50,
+  measureKey,
   fallbackRowHeight = 56,
   fallbackHeaderHeight = 48,
-  footerHeight = 52,
+  footerHeight = 64,
   bottomMargin = 28,
+  onMeasure,
+  lockRowHeightAfterFirstMeasure = false,
 }: UseResponsivePageSizeOptions): number {
-  const [pageSize, setPageSize] = useState(defaultPageSize);
+  const measuredRowHeight = useRef<number | null>(null);
+  const measuredViewportWidth = useRef<number | null>(null);
+  const onMeasureRef = useRef(onMeasure);
+  onMeasureRef.current = onMeasure;
+  const [pageSize, setPageSize] = useState(() => {
+    if (typeof window === "undefined") return 1;
+    const estimatedBodyHeight =
+      window.innerHeight - fallbackHeaderHeight - footerHeight - bottomMargin;
+    return Math.max(1, Math.floor(estimatedBodyHeight / fallbackRowHeight));
+  });
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+    let observedNode: HTMLElement | null = null;
+    let observer: ResizeObserver;
+    const paginationClass = "has-responsive-pagination";
 
     const compute = () => {
       const node = containerRef.current;
-      if (!node) return;
+      const rect = node?.getBoundingClientRect();
+      const viewportAvailable = Math.max(1, window.innerHeight - (rect?.top ?? 0) - bottomMargin);
+      const availableHeight = viewportAvailable;
 
-      const rect = node.getBoundingClientRect();
-      const viewportAvailable = Math.max(240, window.innerHeight - rect.top - bottomMargin);
-      const containerHeight = node.clientHeight > 0 ? node.clientHeight : viewportAvailable;
-      // Use the smaller of viewport-remaining height and an explicitly bounded container height
-      const style = window.getComputedStyle(node);
-      const hasBoundedHeight = style.maxHeight !== "none" || style.height !== "auto";
-      const availableHeight = hasBoundedHeight
-        ? Math.min(containerHeight, viewportAvailable)
-        : viewportAvailable;
-
-      const thead = node.querySelector("thead");
-      const firstRow = node.querySelector("tbody tr");
+      const thead = node?.querySelector("thead");
+      const firstRow = node?.querySelector("tbody tr");
       const headerHeight = thead?.getBoundingClientRect().height || fallbackHeaderHeight;
-      const rowHeight = firstRow?.getBoundingClientRect().height || fallbackRowHeight;
+      const renderedRowHeight = firstRow?.getBoundingClientRect().height || null;
+      if (
+        lockRowHeightAfterFirstMeasure &&
+        measuredViewportWidth.current !== null &&
+        measuredViewportWidth.current !== window.innerWidth
+      ) {
+        measuredRowHeight.current = null;
+      }
+      if (
+        renderedRowHeight &&
+        (!lockRowHeightAfterFirstMeasure || measuredRowHeight.current === null)
+      ) {
+        measuredRowHeight.current = renderedRowHeight;
+        measuredViewportWidth.current = window.innerWidth;
+      }
+      const rowHeight = lockRowHeightAfterFirstMeasure
+        ? (measuredRowHeight.current ?? renderedRowHeight ?? fallbackRowHeight)
+        : (renderedRowHeight ?? fallbackRowHeight);
 
       const bodyHeight = Math.max(rowHeight, availableHeight - headerHeight - footerHeight);
       const fitted = Math.floor(bodyHeight / Math.max(32, rowHeight));
-      const clamped = Math.max(minRows, Math.min(maxRows, fitted));
+      const fittedPageSize = Math.max(1, fitted);
 
-      setPageSize((prev) => (prev === clamped ? prev : clamped));
+      setPageSize((prev) => (prev === fittedPageSize ? prev : fittedPageSize));
+      if (firstRow) onMeasureRef.current?.(fittedPageSize);
     };
 
-    compute();
+    observer = new ResizeObserver(compute);
 
-    const observer = new ResizeObserver(() => {
+    const attach = () => {
+      const node = containerRef.current;
+      if (node !== observedNode) {
+        observer.disconnect();
+        observedNode?.classList.remove(paginationClass);
+        observedNode = node;
+        if (node) {
+          node.classList.add(paginationClass);
+          observer.observe(node);
+          if (node.parentElement) observer.observe(node.parentElement);
+        }
+      }
       compute();
-    });
-    observer.observe(el);
-    if (el.parentElement) observer.observe(el.parentElement);
+    };
 
-    window.addEventListener("resize", compute);
+    const attachedInitially = Boolean(containerRef.current);
+    attach();
+
+    const mutationObserver = new MutationObserver(() => {
+      if (containerRef.current) {
+        attach();
+        mutationObserver.disconnect();
+      }
+    });
+    if (!attachedInitially && document.body) {
+      mutationObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    window.addEventListener("resize", attach);
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", compute);
+      mutationObserver.disconnect();
+      window.removeEventListener("resize", attach);
+      observedNode?.classList.remove(paginationClass);
     };
   }, [
     containerRef,
-    minRows,
-    maxRows,
+    measureKey,
     fallbackRowHeight,
     fallbackHeaderHeight,
     footerHeight,
     bottomMargin,
+    lockRowHeightAfterFirstMeasure,
   ]);
 
   return pageSize;

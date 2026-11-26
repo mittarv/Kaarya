@@ -413,7 +413,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
 
       <div className="rr-results">
         <div className="rr-results-navigation">
-          <div className="rr-history-tabs" role="tablist" aria-label="Rewards history">
+          <div className="rr-history-tabs karya-tabs" role="tablist" aria-label="Rewards history">
             {TABS.map((item) => {
               const Icon = item.icon;
               const isSelected = tab === item.id || (item.id === "awards" && tab === "received");
@@ -1044,7 +1044,11 @@ function AwardsTab({
   const [section, setSection] = useState<"awards" | "received">(initialSection);
   return (
     <div className="rr-my-awards">
-      <div className="people-tabs-row rr-award-filters" role="group" aria-label="My recognition">
+      <div
+        className="people-tabs-row rr-award-filters karya-tabs"
+        role="group"
+        aria-label="My recognition"
+      >
         <button
           type="button"
           aria-pressed={section === "awards"}
