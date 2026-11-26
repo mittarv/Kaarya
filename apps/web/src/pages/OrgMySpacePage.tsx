@@ -816,7 +816,7 @@ function EmployeeDashboard({
                           </Link>
                           <small className="muted">{item.reference}</small>
                         </span>
-                        <span className={`mr-status-pill is-${item.commonStatus}`}>Pending</span>
+                        <span className="mr-status-pill is-pending">Pending</span>
                       </li>
                     ))}
                   </ul>
