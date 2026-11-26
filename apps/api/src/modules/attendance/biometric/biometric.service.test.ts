@@ -1218,6 +1218,15 @@ describe("biometric.service", () => {
   });
 
   describe("takePendingDeviceCommands", () => {
+    beforeEach(() => {
+      (prisma.$transaction as any).mockImplementation((callback: (tx: any) => Promise<any>) =>
+        callback({
+          $queryRaw: vi.fn().mockResolvedValue([]),
+          biometricDeviceCommand: prisma.biometricDeviceCommand,
+        }),
+      );
+    });
+
     it("returns OK when there is nothing pending", async () => {
       (prisma.biometricDevice.findFirst as any).mockResolvedValue({
         id: "dev-1",
@@ -1247,7 +1256,9 @@ describe("biometric.service", () => {
       expect(body).toBe("C:7:DATA UPDATE USERINFO PIN=245FSP\tName=Anantha\tPri=0\n");
       expect(prisma.biometricDeviceCommand.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ status: { in: ["pending", "sent"] } }),
+          where: expect.objectContaining({
+            OR: [{ status: "pending" }, { status: "sent", sentAt: { lt: expect.any(Date) } }],
+          }),
         }),
       );
       expect(prisma.biometricDeviceCommand.updateMany).toHaveBeenCalledWith(
