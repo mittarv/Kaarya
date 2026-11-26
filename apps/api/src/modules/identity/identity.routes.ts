@@ -859,6 +859,7 @@ identityRouter.post("/complete", async (req, res) => {
       email: profile.email,
       firstName: names.firstName,
       lastName: names.lastName,
+      picture: profile.picture,
     },
     { source: profile.source },
   );
