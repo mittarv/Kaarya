@@ -295,9 +295,9 @@ export default function OrgPayrollLocksPage() {
               <p>
                 Attendance changes and leave approvals or other leave changes are frozen for dates
                 inside a locked period. New leave requests are allowed by default but stay pending
-                while locked and need approval after the period is unlocked. Turn on “Block new leave
-                requests” when creating a lock if employees should not be able to submit requests for
-                those dates. Reimbursements are not affected.
+                while locked and need approval after the period is unlocked. Turn on “Block new
+                leave requests” when creating a lock if employees should not be able to submit
+                requests for those dates. Reimbursements are not affected.
               </p>
             </li>
             <li>
