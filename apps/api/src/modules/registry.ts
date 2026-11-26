@@ -57,6 +57,14 @@ export const HRMS_MODULES: HrmsModule[] = [
     employeeDefault: false,
   },
   {
+    id: "reimbursements",
+    name: "Reimbursements",
+    description: "Employee claims, approvals, and in-house or external provider sync",
+    core: false,
+    defaultEnabled: false,
+    employeeDefault: true,
+  },
+  {
     id: "knowledge",
     name: "Policies & links",
     description: "Entity policies, handbook, and important links",

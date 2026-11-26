@@ -9,10 +9,12 @@ import { normalizeNameKey } from "../../lib/names.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
+  requireOrgMember,
   requireAnyPermission,
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { decimalToNumber } from "./payroll.helpers.js";
 import {
   CATEGORY_STATUSES,
@@ -24,6 +26,7 @@ import {
 import { serializeReimbursementCategory } from "./serialize-reimbursement.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("reimbursements"));
 const read = [
   requireAuth,
   requireAnyPermission(
