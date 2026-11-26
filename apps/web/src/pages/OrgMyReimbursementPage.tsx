@@ -275,6 +275,7 @@ export default function OrgMyReimbursementPage() {
   const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingDraftId = useRef<string | null>(null);
+  const submittingRef = useRef(false);
   const previewTicket = useRef(0);
 
   const today = localDateString();
@@ -475,10 +476,13 @@ export default function OrgMyReimbursementPage() {
     const identities = new Set(
       receiptFiles.map((file) => `${file.name}:${file.size}:${file.lastModified}`),
     );
+    const savedKeys = new Set(
+      savedReceipts.map((receipt) => `${receipt.fileName}:${receipt.fileSize}`),
+    );
     const unique: File[] = [];
     for (const file of files) {
       const identity = `${file.name}:${file.size}:${file.lastModified}`;
-      if (identities.has(identity)) continue;
+      if (identities.has(identity) || savedKeys.has(`${file.name}:${file.size}`)) continue;
       identities.add(identity);
       unique.push(file);
     }
@@ -504,6 +508,7 @@ export default function OrgMyReimbursementPage() {
     savedCount: number;
     removed: Array<{ claimId: string; attachmentId?: string }>;
   }) => {
+    if (submittingRef.current || saving) return;
     const source = override ?? {
       title: form.title,
       categoryId: form.categoryId,
@@ -571,6 +576,7 @@ export default function OrgMyReimbursementPage() {
       return;
     }
 
+    submittingRef.current = true;
     setSaving(true);
     try {
       const payload = {
@@ -665,6 +671,7 @@ export default function OrgMyReimbursementPage() {
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not submit reimbursement.");
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
@@ -1462,11 +1469,23 @@ function DetailDialog({
       showEditError("Receipt must be a JPG, PNG, or PDF file.");
       return;
     }
-    if (saved.length + newFiles.length + incoming.length > 10) {
+    const identities = new Set(
+      newFiles.map((file) => `${file.name}:${file.size}:${file.lastModified}`),
+    );
+    const unique: File[] = [];
+    for (const file of incoming) {
+      const identity = `${file.name}:${file.size}:${file.lastModified}`;
+      if (identities.has(identity)) continue;
+      identities.add(identity);
+      unique.push(file);
+    }
+    if (unique.length < incoming.length) showEditError("That receipt is already attached.");
+    if (saved.length + newFiles.length + unique.length > 10) {
       showEditError("A claim can have up to 10 receipts.");
       return;
     }
-    setNewFiles((current) => [...current, ...incoming]);
+    if (!unique.length) return;
+    setNewFiles((current) => [...current, ...unique]);
   };
 
   const facts: Array<{ label: string; value: string; role?: string | null }> = [

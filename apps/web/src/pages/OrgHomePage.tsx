@@ -76,6 +76,9 @@ const OrgEntityStructurePage = lazy(() => import("./OrgEntityStructurePage"));
 const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
 const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
 const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
+const OrgExternalReimbursementFormatPage = lazy(
+  () => import("./OrgExternalReimbursementFormatPage"),
+);
 const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
 const OrgPayrollPage = lazy(() => import("./OrgPayrollPage"));
 const OrgPayrollLocksPage = lazy(() => import("./OrgPayrollLocksPage"));
@@ -95,6 +98,7 @@ const KNOWN_SECTIONS = new Set([
   "my-reimbursement",
   "my-requests",
   "reimbursement",
+  "reimbursement-provider-format",
   "payslips",
   "payroll-runs",
   "payroll-locks",
@@ -301,7 +305,7 @@ export default function OrgHomePage() {
   const timePane = new URLSearchParams(location.search).get("pane");
 
   if (
-    section === "reimbursement" &&
+    (section === "reimbursement" || section === "reimbursement-provider-format") &&
     (!reimbursementsOn || !hasReimbursementOpsAccess(permissions))
   ) {
     return <Navigate to={navTo("")} replace />;
@@ -613,6 +617,13 @@ export default function OrgHomePage() {
       {section === "reimbursement" ? (
         <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
           <OrgReimbursementPage permissions={permissions} payrollEnabled={payrollOn} />
+        </Suspense>
+      ) : null}
+      {section === "reimbursement-provider-format" ? (
+        <Suspense fallback={<LoadingMark label="Loading provider format" />}>
+          <OrgExternalReimbursementFormatPage
+            reimbursementPath={navTo("reimbursement")}
+          />
         </Suspense>
       ) : null}
       {section === "payroll-runs" ? (
