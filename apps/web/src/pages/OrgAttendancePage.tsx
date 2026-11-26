@@ -15,6 +15,7 @@ import {
 import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { localTodayIso } from "../lib/leave";
 import type {
   AttendanceRecord,
   AttendanceRegularization,
@@ -42,6 +43,8 @@ import { biometricModuleEnabled, type ModuleLike } from "../lib/module-access";
 
 type Tab = "team" | "regularizations" | "biometric";
 
+type AttendanceStatKey = "present" | "half_day" | "on_leave" | "not_checked_in";
+
 type Pagination = {
   page: number;
   perPage: number;
@@ -58,11 +61,42 @@ const ATTENDANCE_STATUSES = [
   "half_day",
 ] as const;
 
+const ATTENDANCE_PERIODS = [
+  { id: "today", label: "Today", days: 0 },
+  { id: "7", label: "Last 7 days", days: 6 },
+  { id: "30", label: "Last 30 days", days: 29 },
+] as const;
+
+type AttendancePeriod = (typeof ATTENDANCE_PERIODS)[number]["id"];
+
+/** Shift a YYYY-MM-DD by whole local calendar days. Inclusive ranges use days - 1. */
+function shiftLocalIso(iso: string, days: number) {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year || 1970, (month || 1) - 1, day || 1);
+  date.setDate(date.getDate() + days);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function rangeForPeriod(period: AttendancePeriod, today = localTodayIso()) {
+  const days = ATTENDANCE_PERIODS.find((item) => item.id === period)?.days ?? 0;
+  return { from: shiftLocalIso(today, -days), to: today };
+}
+
 function formatClock(value: string | null) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+  return date
+    .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+    .replace(" ", "\u00a0");
+}
+
+function matchesStat(row: AttendanceRecord, key: AttendanceStatKey) {
+  if (key === "not_checked_in") return !row.checkIn && row.status !== "on_leave";
+  return row.status === key;
 }
 
 function formatHours(row: AttendanceRecord) {
@@ -88,6 +122,40 @@ function statusLabel(status: string) {
 function displayAttendanceSource(source: string | null | undefined, fallback = "App") {
   if (!source || source === "import" || source === "engine") return fallback;
   return source;
+}
+
+/** Punch origin shown in the clock-in dialog. "web" is the in-app check-in. */
+function clockSourceLabel(source: string | null | undefined) {
+  const shown = displayAttendanceSource(source);
+  if (shown.toLowerCase() === "web") return "App";
+  return shown.charAt(0).toUpperCase() + shown.slice(1);
+}
+
+/** Prefer the punch sources. The day status source is only a fallback when no punches exist. */
+function dayClockSourceLabel(
+  record:
+    | {
+        statusSource?: string | null;
+        segments?: Array<{ source?: string | null }> | null;
+      }
+    | null
+    | undefined,
+) {
+  const labels = [
+    ...new Set((record?.segments ?? []).map((segment) => clockSourceLabel(segment.source))),
+  ];
+  if (labels.length === 1) return labels[0] ?? "App";
+  if (labels.length > 1) return "Mixed";
+  return clockSourceLabel(record?.statusSource);
+}
+
+function periodForRange(from: string, to: string): AttendancePeriod | null {
+  if (!from || !to) return null;
+  const match = ATTENDANCE_PERIODS.find((item) => {
+    const range = rangeForPeriod(item.id);
+    return range.from === from && range.to === to;
+  });
+  return match?.id ?? null;
 }
 
 export default function OrgAttendancePage({
@@ -127,14 +195,14 @@ export default function OrgAttendancePage({
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
-  const [filters, setFilters] = useState({
-    from: "",
-    to: "",
+  const [period, setPeriod] = useState<AttendancePeriod | null>("today");
+  const [dateRange, setDateRange] = useState(() => rangeForPeriod("today"));
+  const [filters, setFilters] = useState(() => ({
+    ...rangeForPeriod("today"),
     status: "",
     departmentId: "",
     shiftTypeId: "",
-  });
-  const [dateRangeDraft, setDateRangeDraft] = useState({ from: "", to: "" });
+  }));
   const [recordQuery, setRecordQuery] = useState("");
   const attendancePageSize = useResponsivePageSize({
     containerRef: attendanceTableRef,
@@ -363,27 +431,48 @@ export default function OrgAttendancePage({
     });
   }, [recordQuery, records]);
 
-  const attendanceStats = useMemo(() => {
-    const count = (status: string) => visibleRecords.filter((row) => row.status === status).length;
-    return [
-      { key: "present", label: "Present", value: count("present"), tone: "green", icon: UserCheck },
-      { key: "half", label: "Half Day", value: count("half_day"), tone: "red", icon: UserX },
-      {
-        key: "leave",
-        label: "On Leave",
-        value: count("on_leave"),
-        tone: "blue",
-        icon: CalendarDays,
-      },
-      {
-        key: "in",
-        label: "Not Checked In",
-        value: visibleRecords.filter((row) => !row.checkIn && row.status !== "on_leave").length,
-        tone: "violet",
-        icon: LogIn,
-      },
-    ];
+  const pageStatCounts = useMemo(() => {
+    const count = (key: AttendanceStatKey) =>
+      visibleRecords.filter((row) => matchesStat(row, key)).length;
+    return {
+      present: count("present"),
+      half_day: count("half_day"),
+      on_leave: count("on_leave"),
+      not_checked_in: count("not_checked_in"),
+    };
   }, [visibleRecords]);
+  const [summaryCounts, setSummaryCounts] = useState(pageStatCounts);
+  useEffect(() => {
+    if (filters.status) return;
+    setSummaryCounts(pageStatCounts);
+  }, [filters.status, pageStatCounts]);
+
+  const attendanceStats = [
+    {
+      key: "present" as const,
+      label: "Present",
+      tone: "green",
+      icon: UserCheck,
+    },
+    {
+      key: "half_day" as const,
+      label: "Half Day",
+      tone: "red",
+      icon: UserX,
+    },
+    {
+      key: "on_leave" as const,
+      label: "On Leave",
+      tone: "blue",
+      icon: CalendarDays,
+    },
+    {
+      key: "not_checked_in" as const,
+      label: "Not Checked In",
+      tone: "violet",
+      icon: LogIn,
+    },
+  ];
 
   const visibleTabs = useMemo(() => {
     const tabs: Array<{ id: Tab; label: string }> = [];
@@ -444,23 +533,67 @@ export default function OrgAttendancePage({
           <div className="la-stat-grid la-stat-grid-4">
             {attendanceStats.map((stat) => {
               const Icon = stat.icon;
-              return (
-                <article key={stat.key} className={`la-stat is-${stat.tone}`}>
+              const filtersByStatus = stat.key !== "not_checked_in";
+              const selected = filtersByStatus && filters.status === stat.key;
+              const value = selected ? pagination.total : summaryCounts[stat.key];
+              const body = (
+                <>
                   <span className="la-stat-icon" aria-hidden>
                     <Icon size={18} />
                   </span>
                   <span>
-                    <strong>{stat.value}</strong>
+                    <strong>{value}</strong>
                     <span>{stat.label}</span>
                   </span>
-                </article>
+                </>
+              );
+              if (!filtersByStatus) {
+                return (
+                  <article key={stat.key} className={`la-stat is-${stat.tone}`}>
+                    {body}
+                  </article>
+                );
+              }
+              return (
+                <button
+                  key={stat.key}
+                  type="button"
+                  className={`la-stat is-${stat.tone}${selected ? " is-selected" : ""}`}
+                  aria-pressed={selected}
+                  onClick={() =>
+                    setFilters((current) => ({
+                      ...current,
+                      status: current.status === stat.key ? "" : stat.key,
+                    }))
+                  }
+                >
+                  {body}
+                </button>
               );
             })}
           </div>
           <section className="la-panel">
             <div className="la-panel-toolbar">
               <h2>Attendance History</h2>
-              <div className="lt-toolbar-actions">
+              <div className="lt-toolbar-actions att-history-actions">
+                <div className="att-period" role="group" aria-label="Attendance period">
+                  {ATTENDANCE_PERIODS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`att-period-btn${period === item.id ? " is-active" : ""}`}
+                      aria-pressed={period === item.id}
+                      onClick={() => {
+                        const range = rangeForPeriod(item.id);
+                        setPeriod(item.id);
+                        setDateRange(range);
+                        setFilters((current) => ({ ...current, ...range }));
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
                 {canUpload ? (
                   <Button type="button" variant="ghost" onClick={() => setUploadModalOpen(true)}>
                     <Upload size={15} aria-hidden /> Upload Attendance
@@ -493,12 +626,13 @@ export default function OrgAttendancePage({
                 <input
                   type="date"
                   aria-label="From"
-                  value={dateRangeDraft.from}
-                  onChange={(e) => {
-                    const next = { ...dateRangeDraft, from: e.target.value };
-                    setDateRangeDraft(next);
+                  value={dateRange.from}
+                  onChange={(event) => {
+                    const next = { ...dateRange, from: event.target.value };
+                    setDateRange(next);
                     if (!next.from || !next.to || next.from <= next.to) {
                       setFilters((current) => ({ ...current, from: next.from, to: next.to }));
+                      setPeriod(periodForRange(next.from, next.to));
                     }
                   }}
                 />
@@ -508,12 +642,13 @@ export default function OrgAttendancePage({
                 <input
                   type="date"
                   aria-label="To"
-                  value={dateRangeDraft.to}
-                  onChange={(e) => {
-                    const next = { ...dateRangeDraft, to: e.target.value };
-                    setDateRangeDraft(next);
+                  value={dateRange.to}
+                  onChange={(event) => {
+                    const next = { ...dateRange, to: event.target.value };
+                    setDateRange(next);
                     if (!next.from || !next.to || next.from <= next.to) {
                       setFilters((current) => ({ ...current, from: next.from, to: next.to }));
+                      setPeriod(periodForRange(next.from, next.to));
                     }
                   }}
                 />
@@ -563,8 +698,7 @@ export default function OrgAttendancePage({
                   ))}
                 </select>
               </label>
-              {dateRangeDraft.from ||
-              dateRangeDraft.to ||
+              {period !== "today" ||
               filters.status ||
               filters.departmentId ||
               filters.shiftTypeId ||
@@ -573,8 +707,15 @@ export default function OrgAttendancePage({
                   type="button"
                   className="att-range-reset-btn"
                   onClick={() => {
-                    setDateRangeDraft({ from: "", to: "" });
-                    setFilters({ from: "", to: "", status: "", departmentId: "", shiftTypeId: "" });
+                    const range = rangeForPeriod("today");
+                    setPeriod("today");
+                    setDateRange(range);
+                    setFilters({
+                      ...range,
+                      status: "",
+                      departmentId: "",
+                      shiftTypeId: "",
+                    });
                     setRecordQuery("");
                   }}
                   title="Reset all filters"
@@ -590,7 +731,7 @@ export default function OrgAttendancePage({
                     <tr>
                       <th>Employee</th>
                       <th>Employee ID</th>
-                      <th>Date</th>
+                      {filters.from && filters.from === filters.to ? null : <th>Date</th>}
                       <th>Check In</th>
                       <th>Check Out</th>
                       <th>Clock-ins</th>
@@ -604,9 +745,11 @@ export default function OrgAttendancePage({
                       <tr key={row.id}>
                         <td className="is-strong">{row.membership?.name ?? "—"}</td>
                         <td>{row.membership?.employeeNumber ?? "—"}</td>
-                        <td>{formatWorkDate(row.workDate)}</td>
-                        <td>{formatClock(row.checkIn)}</td>
-                        <td>{formatClock(row.checkOut)}</td>
+                        {filters.from && filters.from === filters.to ? null : (
+                          <td className="att-work-date">{formatWorkDate(row.workDate)}</td>
+                        )}
+                        <td className="att-clock">{formatClock(row.checkIn)}</td>
+                        <td className="att-clock">{formatClock(row.checkOut)}</td>
                         <td>
                           {row.segments && row.segments.length > 1 ? (
                             <button
@@ -642,7 +785,15 @@ export default function OrgAttendancePage({
                 </table>
               </div>
             ) : (
-              <p className="muted la-empty">No attendance records in this range.</p>
+              <p className="muted la-empty">
+                {period === "today"
+                  ? "No attendance for today."
+                  : period === "7"
+                    ? "No attendance in the last 7 days."
+                    : period === "30"
+                      ? "No attendance in the last 30 days."
+                      : "No attendance records in this range."}
+              </p>
             )}
             {records.length > 0 ? (
               <footer className="la-table-foot">
@@ -967,9 +1118,7 @@ export default function OrgAttendancePage({
             </article>
             <article className="card card-compact">
               <span className="muted">Source</span>
-              <strong style={{ textTransform: "capitalize" }}>
-                {displayAttendanceSource(selectedRecord?.statusSource)}
-              </strong>
+              <strong>{dayClockSourceLabel(selectedRecord)}</strong>
             </article>
           </div>
 
@@ -1005,9 +1154,9 @@ export default function OrgAttendancePage({
                         <td>
                           <span
                             className={`la-tag ${seg.source === "biometric" ? "is-accent" : ""}`}
-                            style={{ textTransform: "capitalize", fontSize: "0.75rem" }}
+                            style={{ fontSize: "0.75rem" }}
                           >
-                            {displayAttendanceSource(seg.source, "web")}
+                            {clockSourceLabel(seg.source)}
                           </span>
                         </td>
                         <td>
@@ -1025,11 +1174,8 @@ export default function OrgAttendancePage({
                     <td>{formatClock(selectedRecord?.checkOut ?? null)}</td>
                     <td>{selectedRecord ? formatHours(selectedRecord) : "—"}</td>
                     <td>
-                      <span
-                        className="la-tag"
-                        style={{ textTransform: "capitalize", fontSize: "0.75rem" }}
-                      >
-                        {displayAttendanceSource(selectedRecord?.statusSource, "web")}
+                      <span className="la-tag" style={{ fontSize: "0.75rem" }}>
+                        {dayClockSourceLabel(selectedRecord)}
                       </span>
                     </td>
                     <td>
