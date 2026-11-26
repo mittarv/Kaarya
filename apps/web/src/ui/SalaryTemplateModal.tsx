@@ -387,6 +387,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
         calculationMethod: method,
         percent: component.defaultPercent ?? "",
         amount: component.defaultAmount ?? "",
+        amountBasis: "year",
         formula: component.defaultFormula ?? "",
         referenceComponentId: "",
         componentName: component.name,
@@ -438,7 +439,14 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
           line.calculationMethod === "percent_of_component"
             ? Number(line.percent)
             : null,
-        amount: line.calculationMethod === "fixed" ? Number(line.amount) : null,
+        amount:
+          line.calculationMethod === "fixed"
+            ? (() => {
+                const n = Number(line.amount);
+                if (!Number.isFinite(n)) return null;
+                return line.amountBasis === "month" ? n * 12 : n;
+              })()
+            : null,
         formula: line.calculationMethod === "custom_formula" ? line.formula || null : null,
         referenceComponentId:
           line.calculationMethod === "percent_of_component" ? line.referenceComponentId : null,
@@ -838,20 +846,43 @@ function TemplateLineRow({
         ) : null}
 
         {line.calculationMethod === "fixed" ? (
-          <label className="sal-unit-input is-money">
-            <span>{currencySymbol(currency)}</span>
-            <input
-              type="number"
-              min={0}
-              step="1"
-              inputMode="decimal"
-              value={line.amount}
-              placeholder="e.g. 19200"
-              aria-label={`${label} yearly amount`}
-              onChange={(e) => onChange({ amount: e.target.value })}
-            />
-            <span>/ yr</span>
-          </label>
+          <div className="sal-fixed-amount">
+            <label className="sal-unit-input is-money">
+              <span>{currencySymbol(currency)}</span>
+              <input
+                type="number"
+                min={0}
+                step="1"
+                inputMode="decimal"
+                value={line.amount}
+                placeholder={line.amountBasis === "month" ? "e.g. 17000" : "e.g. 204000"}
+                aria-label={`${label} amount`}
+                onChange={(e) => onChange({ amount: e.target.value })}
+              />
+            </label>
+            <select
+              className="salary-form-select sal-line-basis"
+              value={line.amountBasis ?? "year"}
+              aria-label={`${label} amount period`}
+              onChange={(e) => {
+                const next = e.target.value as "year" | "month";
+                const prev = line.amountBasis ?? "year";
+                const n = Number(line.amount);
+                if (Number.isFinite(n) && n > 0 && next !== prev) {
+                  // Keep the same money when switching period.
+                  onChange({
+                    amountBasis: next,
+                    amount: String(next === "month" ? Math.round((n / 12) * 100) / 100 : n * 12),
+                  });
+                } else {
+                  onChange({ amountBasis: next });
+                }
+              }}
+            >
+              <option value="year">per year</option>
+              <option value="month">per month</option>
+            </select>
+          </div>
         ) : null}
 
         {line.calculationMethod === "custom_formula" ? (
@@ -909,7 +940,11 @@ function TemplateLineRow({
           : line.calculationMethod === "remaining_of_ctc"
             ? " (balances the total)"
             : ""}
-        {annual !== undefined ? ` · ${formatAmount(annual, currency, { whole: true })} a year` : ""}
+        {annual !== undefined && line.calculationMethod !== "fixed"
+          ? ` · ${formatAmount(annual, currency, { whole: true })} a year`
+          : annual !== undefined && line.amountBasis === "month"
+            ? ` · ${formatAmount(annual, currency, { whole: true })} a year`
+            : ""}
       </p>
     </li>
   );

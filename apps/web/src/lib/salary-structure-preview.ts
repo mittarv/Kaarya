@@ -64,6 +64,24 @@ const asNumber = (value: number | null | undefined): number | null => {
 
 const isRemaining = (method: PreviewCalcMethod) => REMAINING.has(method);
 
+/** Mirror of calculation-engine: full % splits of a base must not double-count the base. */
+const isReferenceOnlyBase = (
+  line: Pick<PreviewLineInput, "componentId" | "componentType">,
+  lines: PreviewLineInput[],
+): boolean => {
+  if (line.componentType !== "earning") return false;
+  const dependents = lines.filter(
+    (other) =>
+      other.componentId !== line.componentId &&
+      other.componentType === "earning" &&
+      other.calculationMethod === "percent_of_component" &&
+      other.referenceComponentId === line.componentId,
+  );
+  if (!dependents.length) return false;
+  const pctSum = dependents.reduce((sum, d) => sum + (Number(d.percent) || 0), 0);
+  return Math.abs(pctSum - 100) <= 0.05;
+};
+
 export const previewCompensation = (
   annualCtc: number,
   lines: PreviewLineInput[],
@@ -304,6 +322,15 @@ export const previewCompensation = (
           message: `${line.componentName}: ${evaluated.message}`,
         };
       }
+      // Match API calculateCompensation: reject negatives instead of clamping to 0,
+      // so the builder preview doesn't look saveable when activation would fail.
+      if (evaluated.value < -TOLERANCE) {
+        return {
+          ok: false,
+          code: "formula_negative",
+          message: `${line.componentName} formula produced a negative amount.`,
+        };
+      }
       amounts.set(line.componentId, roundMoney(Math.max(0, evaluated.value)));
     }
   }
@@ -316,6 +343,7 @@ export const previewCompensation = (
     for (const line of lines) {
       if (line.componentId === remainingLine.componentId) continue;
       if (line.componentType === "deduction") continue;
+      if (isReferenceOnlyBase(line, lines)) continue;
       const amount = amounts.get(line.componentId) ?? 0;
       allUsed += amount;
       if (line.componentType === "employer_contribution") employerUsed += amount;
@@ -347,6 +375,7 @@ export const previewCompensation = (
   let employerTotal = 0;
   let deductionsTotal = 0;
   for (const line of results) {
+    if (isReferenceOnlyBase(line, lines)) continue;
     if (line.componentType === "earning")
       earningsTotal = roundMoney(earningsTotal + line.annualAmount);
     else if (line.componentType === "employer_contribution")

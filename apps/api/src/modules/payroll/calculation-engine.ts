@@ -87,6 +87,34 @@ const asNumber = (value: number | null | undefined): number | null => {
 
 const isRemaining = (method: CalculationMethod) => REMAINING_METHODS.has(method);
 
+/**
+ * When other earnings fully split a base via % of that base (e.g. Monthly Gross
+ * with Basic+HRA+Allowance = 100% of Gross), the base must not also count toward
+ * CTC — otherwise Gross + its parts double-count. A partial base like Basic that
+ * HRA is only 40% of still counts toward CTC.
+ */
+export const isReferenceOnlyBase = (
+  line: Pick<CalcLineInput, "componentId" | "componentType">,
+  lines: Array<
+    Pick<
+      CalcLineInput,
+      "componentId" | "componentType" | "calculationMethod" | "referenceComponentId" | "percent"
+    >
+  >,
+): boolean => {
+  if (line.componentType !== "earning") return false;
+  const dependents = lines.filter(
+    (other) =>
+      other.componentId !== line.componentId &&
+      other.componentType === "earning" &&
+      other.calculationMethod === "percent_of_component" &&
+      other.referenceComponentId === line.componentId,
+  );
+  if (!dependents.length) return false;
+  const pctSum = dependents.reduce((sum, d) => sum + (Number(d.percent) || 0), 0);
+  return Math.abs(pctSum - 100) <= 0.05;
+};
+
 const lineDependsOn = (line: CalcLineInput): string[] => {
   if (line.calculationMethod === "percent_of_component" && line.referenceComponentId) {
     return [line.referenceComponentId];
@@ -364,6 +392,7 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
     for (const line of lines) {
       if (line.componentId === remainingLine.componentId) continue;
       if (line.componentType === "deduction") continue;
+      if (isReferenceOnlyBase(line, lines)) continue;
       const amount = amounts.get(line.componentId) ?? 0;
       allUsed += amount;
       if (line.componentType === "employer_contribution") employerUsed += amount;
@@ -403,6 +432,7 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
   let employerTotal = 0;
   let deductionsTotal = 0;
   for (const line of results) {
+    if (isReferenceOnlyBase(line, results)) continue;
     if (line.componentType === "earning")
       earningsTotal = roundMoney(earningsTotal + line.annualAmount);
     else if (line.componentType === "employer_contribution")

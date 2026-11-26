@@ -10,13 +10,16 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   UserRoundPlus,
   Wallet,
   X,
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { activeMembership, readUser } from "../lib/auth";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
@@ -50,7 +53,7 @@ import {
 /** Components tab order: the two everyday types first. */
 const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_contribution"];
 
-const describeComponentRule = (c: SalaryComponent) => {
+const describeComponentRule = (c: SalaryComponent, currency: string) => {
   switch (c.calculationMethod) {
     case "percent_of_ctc":
       return c.defaultPercent ? `${Number(c.defaultPercent)}% of CTC` : "Percentage of CTC";
@@ -60,7 +63,7 @@ const describeComponentRule = (c: SalaryComponent) => {
         : "Percentage of another component";
     case "fixed":
       return c.defaultAmount
-        ? `Fixed: ${formatPlainNumber(Number(c.defaultAmount), "INR")} a year`
+        ? `Fixed: ${formatPlainNumber(Number(c.defaultAmount), currency)} a year`
         : "Fixed amount";
     case "remaining_of_ctc":
       return "Balance of CTC";
@@ -90,6 +93,11 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [templates, setTemplates] = useState<SalaryTemplate[] | null>(null);
   const [compensations, setCompensations] = useState<Compensation[] | null>(null);
   const [scheduledCompensations, setScheduledCompensations] = useState<Compensation[]>([]);
+  const orgCurrency =
+    activeMembership(readUser())?.organization?.currency ||
+    templates?.find((t) => t.currency)?.currency ||
+    compensations?.find((c) => c.currency)?.currency ||
+    "INR";
 
   const [componentModal, setComponentModal] = useState<"create" | SalaryComponent | null>(null);
   const [componentForm, setComponentForm] = useState({
@@ -107,6 +115,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   });
   const [componentBusy, setComponentBusy] = useState(false);
   const [componentTypeTab, setComponentTypeTab] = useState<string>("earning");
+  const [deleteComponentFor, setDeleteComponentFor] = useState<SalaryComponent | null>(null);
+  const [deleteComponentBusy, setDeleteComponentBusy] = useState(false);
 
   const [templateEditor, setTemplateEditor] = useState<{ template: SalaryTemplate | null } | null>(
     null,
@@ -432,9 +442,29 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         method: "PATCH",
         body: JSON.stringify({ status: row.status === "active" ? "inactive" : "active" }),
       });
+      showSuccess(row.status === "active" ? "Component deactivated." : "Component activated.");
+      setComponentModal(null);
       await loadComponents();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update status.");
+    }
+  };
+
+  const deleteComponent = async () => {
+    if (!deleteComponentFor) return;
+    setDeleteComponentBusy(true);
+    try {
+      await api(`/api/org/payroll/salary-components/${deleteComponentFor.id}`, {
+        method: "DELETE",
+      });
+      showSuccess(`Deleted ${deleteComponentFor.name}.`);
+      setDeleteComponentFor(null);
+      setComponentModal(null);
+      await loadComponents();
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : "Could not delete component.");
+    } finally {
+      setDeleteComponentBusy(false);
     }
   };
 
@@ -750,7 +780,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         <th>Name</th>
                         <th>How it&apos;s calculated</th>
                         <th>Paid</th>
-                        <th>Taxable</th>
                         <th>Status</th>
                         {canComponents ? <th>Actions</th> : null}
                       </tr>
@@ -768,11 +797,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           </td>
                           <td>
                             <span className="salary-formula-chip">
-                              {describeComponentRule(row)}
+                              {describeComponentRule(row, orgCurrency)}
                             </span>
                           </td>
                           <td>{PAY_FREQUENCY_INFO[row.payFrequency ?? "monthly"].label}</td>
-                          <td className="salary-td-taxable">{row.taxable ? "Yes" : "No"}</td>
                           <td>
                             <span
                               className={`salary-status-badge ${row.status === "active" ? "is-active" : "is-inactive"}`}
@@ -794,18 +822,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                                 <span className="salary-action-divider">|</span>
                                 <button
                                   type="button"
-                                  className={`salary-action-deactivate ${row.status === "active" ? "is-deactivate" : "is-activate"}`}
-                                  onClick={() => void toggleComponentStatus(row)}
+                                  className="salary-action-deactivate is-deactivate"
+                                  onClick={() => setDeleteComponentFor(row)}
                                 >
-                                  {row.status === "active" ? (
-                                    <>
-                                      <Ban size={14} /> Deactivate
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Check size={14} /> Activate
-                                    </>
-                                  )}
+                                  <Trash2 size={14} /> Delete
                                 </button>
                               </div>
                             </td>
@@ -1419,6 +1439,24 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </div>
 
               <div className="salary-modal-actions">
+                {componentModal !== "create" ? (
+                  <button
+                    type="button"
+                    className={`salary-action-deactivate ${componentModal.status === "active" ? "is-deactivate" : "is-activate"}`}
+                    disabled={componentBusy}
+                    onClick={() => void toggleComponentStatus(componentModal)}
+                  >
+                    {componentModal.status === "active" ? (
+                      <>
+                        <Ban size={14} /> Deactivate
+                      </>
+                    ) : (
+                      <>
+                        <Check size={14} /> Activate
+                      </>
+                    )}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="salary-modal-cancel-btn"
@@ -1434,6 +1472,26 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(deleteComponentFor)}
+        title="Delete component?"
+        description={
+          deleteComponentFor ? (
+            <>
+              This permanently removes <strong>{deleteComponentFor.name}</strong>. If it is used in
+              a template or someone&apos;s CTC, delete will be blocked — deactivate it instead.
+            </>
+          ) : null
+        }
+        confirmLabel="Delete"
+        danger
+        busy={deleteComponentBusy}
+        onConfirm={() => void deleteComponent()}
+        onClose={() => {
+          if (!deleteComponentBusy) setDeleteComponentFor(null);
+        }}
+      />
 
       {templateEditor ? (
         <SalaryTemplateModal
