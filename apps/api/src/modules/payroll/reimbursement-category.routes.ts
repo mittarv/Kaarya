@@ -128,20 +128,35 @@ const requestProviderApi = (
     request.end();
   });
 
-const externalClaimSchema = z.object({
-  externalId: z.string().trim().min(1).max(191),
-  employeeNumber: z.string().trim().min(1).max(191),
-  title: z.string().trim().min(1).max(160),
-  category: z.string().trim().min(1).max(120),
-  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  description: z.string().trim().max(1000).default(""),
-  currency: z
-    .string()
-    .trim()
-    .regex(/^[A-Z]{3}$/i)
-    .default("INR"),
-  amountClaimed: z.number().positive().finite(),
-});
+const externalClaimSchema = z
+  .object({
+    externalId: z.string().trim().min(1).max(191),
+    /** Preferred: match an active Kaarya user by work email (case-insensitive). */
+    employeeEmail: z.string().trim().email().max(254).optional(),
+    /** Alias accepted for providers that already send `email`. */
+    email: z.string().trim().email().max(254).optional(),
+    /** Fallback when email is not available. */
+    employeeNumber: z.string().trim().min(1).max(191).optional(),
+    title: z.string().trim().min(1).max(160),
+    category: z.string().trim().min(1).max(120),
+    expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    description: z.string().trim().max(1000).default(""),
+    currency: z
+      .string()
+      .trim()
+      .regex(/^[A-Z]{3}$/i)
+      .default("INR"),
+    amountClaimed: z.number().positive().finite(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.employeeEmail && !value.email && !value.employeeNumber) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide employeeEmail (preferred) or employeeNumber.",
+        path: ["employeeEmail"],
+      });
+    }
+  });
 
 router.get("/", ...read, async (req: AuthedRequest, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
@@ -374,10 +389,26 @@ router.post("/settings/sync", ...manage, async (req: AuthedRequest, res) => {
       skipped += 1;
       continue;
     }
-    const membership = await prisma.membership.findFirst({
-      where: { organizationId: entityId, employeeNumber: item.employeeNumber, isEmployed: true },
-      select: { id: true },
-    });
+    const employeeEmail = (item.employeeEmail || item.email || "").trim().toLowerCase();
+    const membership = employeeEmail
+      ? await prisma.membership.findFirst({
+          where: {
+            organizationId: entityId,
+            isEmployed: true,
+            user: { email: employeeEmail },
+          },
+          select: { id: true },
+        })
+      : item.employeeNumber
+        ? await prisma.membership.findFirst({
+            where: {
+              organizationId: entityId,
+              employeeNumber: item.employeeNumber,
+              isEmployed: true,
+            },
+            select: { id: true },
+          })
+        : null;
     if (!membership) {
       skipped += 1;
       continue;

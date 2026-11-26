@@ -80,6 +80,10 @@ const updateOrgSchema = z
     holidayCalendarIds: z.array(z.string().min(1)).optional(),
     handbookPolicyIds: z.array(z.string().min(1)).optional(),
     moduleIds: z.array(z.string()).optional(),
+    reimbursementSource: z.enum(["in_house", "external"]).optional(),
+    reimbursementProvider: z.string().trim().max(120).optional(),
+    reimbursementApiUrl: z.string().trim().max(2048).optional(),
+    reimbursementApiToken: z.string().trim().max(4096).optional(),
   })
   .refine(
     (data) =>
@@ -87,10 +91,11 @@ const updateOrgSchema = z
       data.logoUrl !== undefined ||
       data.holidayCalendarIds !== undefined ||
       data.handbookPolicyIds !== undefined ||
-      data.moduleIds !== undefined,
+      data.moduleIds !== undefined ||
+      data.reimbursementSource !== undefined,
     {
       message:
-        "Provide a name, logo, holiday calendars, handbook policies, and/or enabled features.",
+        "Provide a name, logo, holiday calendars, handbook policies, enabled features, and/or reimbursement setup.",
     },
   );
 
@@ -737,10 +742,56 @@ organizationRouter.patch(
             });
           }
           if (selectedSet.has("reimbursements")) {
+            const source = parsed.data.reimbursementSource ?? "in_house";
+            const provider = parsed.data.reimbursementProvider?.trim() || null;
+            const apiUrl = parsed.data.reimbursementApiUrl?.trim() || null;
+            if (source === "external") {
+              let validUrl = false;
+              try {
+                const url = new URL(apiUrl || "");
+                validUrl = url.protocol === "https:" && !url.username && !url.password;
+              } catch {
+                /* invalid */
+              }
+              if (!provider || !validUrl) {
+                throw Object.assign(
+                  new Error(
+                    "External reimbursements require a provider name and HTTPS API URL.",
+                  ),
+                  { status: 400, code: "invalid_reimbursement_setup" },
+                );
+              }
+            }
             await tx.reimbursementSettings.upsert({
               where: { entityId: existing.id },
-              create: { entityId: existing.id },
-              update: {},
+              create: {
+                entityId: existing.id,
+                source,
+                externalProvider: source === "external" ? provider : null,
+                externalApiUrl: source === "external" ? apiUrl : null,
+                externalApiTokenCipher:
+                  source === "external" && parsed.data.reimbursementApiToken
+                    ? encryptSecret(parsed.data.reimbursementApiToken)
+                    : null,
+              },
+              update: {
+                ...(parsed.data.reimbursementSource
+                  ? {
+                      source,
+                      externalProvider: source === "external" ? provider : null,
+                      externalApiUrl: source === "external" ? apiUrl : null,
+                      ...(source !== "external"
+                        ? { externalApiTokenCipher: null }
+                        : parsed.data.reimbursementApiToken
+                          ? {
+                              externalApiTokenCipher: encryptSecret(
+                                parsed.data.reimbursementApiToken,
+                              ),
+                            }
+                          : {}),
+                    }
+                  : {}),
+              },
             });
           }
         }
