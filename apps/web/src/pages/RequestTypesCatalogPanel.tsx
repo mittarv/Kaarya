@@ -46,10 +46,7 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
   // Pagination
   const [page, setPage] = useState(1);
   const tableContainerRef = useRef<HTMLDivElement>(null);
-  const pageSize = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    measureKey: [loading, types.length, searchQuery, categoryFilter, statusFilter].join(":"),
-  });
+  const pageSize = useResponsivePageSize({ containerRef: tableContainerRef, defaultPageSize: 10 });
 
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);

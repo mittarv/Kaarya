@@ -25,7 +25,6 @@ import type {
 } from "../lib/types";
 import { getToken } from "../lib/api";
 import { readStoredOrganizationId } from "../lib/org-routes";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import {
   attendanceStatusLabel,
   describeAttendance,
@@ -190,10 +189,15 @@ export default function OrgAttendancePage({
 
   const defaultTab: Tab = initialTab || "team";
   const [tab, setTab] = useState<Tab>(defaultTab);
-  const attendanceTableRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
+  const [pagination, setPagination] = useState<Pagination>({
+    page: 1,
+    perPage: 20,
+    total: 0,
+    totalPages: 1,
+  });
   const [departments, setDepartments] = useState<Department[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
   const [period, setPeriod] = useState<AttendancePeriod | null>("today");
@@ -205,24 +209,6 @@ export default function OrgAttendancePage({
     shiftTypeId: "",
   }));
   const [recordQuery, setRecordQuery] = useState("");
-  const attendancePageSize = useResponsivePageSize({
-    containerRef: attendanceTableRef,
-    measureKey: [
-      tab,
-      records.length,
-      filters.from,
-      filters.to,
-      filters.status,
-      filters.departmentId,
-      filters.shiftTypeId,
-    ].join(":"),
-  });
-  const [pagination, setPagination] = useState<Pagination>({
-    page: 1,
-    perPage: attendancePageSize,
-    total: 0,
-    totalPages: 1,
-  });
 
   const [decision, setDecision] = useState<{
     reg: AttendanceRegularization;
@@ -255,28 +241,22 @@ export default function OrgAttendancePage({
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
 
-  const loadTeam = useCallback(
-    async (page = 1) => {
-      const current = filtersRef.current;
-      const params = new URLSearchParams({
-        page: String(page),
-        perPage: String(attendancePageSize),
-      });
-      if (current.from) params.set("from", current.from);
-      if (current.to) params.set("to", current.to);
-      if (current.status) params.set("status", current.status);
-      if (current.departmentId) params.set("departmentId", current.departmentId);
-      if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
-      const body = await api<{
-        success: true;
-        data: AttendanceRecord[];
-        pagination: Pagination;
-      }>(`/api/org/attendance?${params}`);
-      setRecords(body.data);
-      setPagination(body.pagination);
-    },
-    [attendancePageSize],
-  );
+  const loadTeam = useCallback(async (page = 1) => {
+    const current = filtersRef.current;
+    const params = new URLSearchParams({ page: String(page), perPage: "20" });
+    if (current.from) params.set("from", current.from);
+    if (current.to) params.set("to", current.to);
+    if (current.status) params.set("status", current.status);
+    if (current.departmentId) params.set("departmentId", current.departmentId);
+    if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
+    const body = await api<{
+      success: true;
+      data: AttendanceRecord[];
+      pagination: Pagination;
+    }>(`/api/org/attendance?${params}`);
+    setRecords(body.data);
+    setPagination(body.pagination);
+  }, []);
 
   const loadPending = useCallback(async () => {
     if (!canApprove) {
@@ -491,7 +471,7 @@ export default function OrgAttendancePage({
       {onOpenLeave ? (
         <header className="la-page-head">
           <div className="la-page-head-actions">
-            <div className="la-segment karya-tabs" role="tablist" aria-label="Attendance or Leave">
+            <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
               <button type="button" className="la-segment-btn is-active" role="tab" aria-selected>
                 Attendance
               </button>
@@ -509,7 +489,7 @@ export default function OrgAttendancePage({
       ) : null}
 
       {!hideSectionTabs && visibleTabs.length > 1 ? (
-        <div className="la-subnav karya-tabs" role="tablist" aria-label="Attendance sections">
+        <div className="la-subnav" role="tablist" aria-label="Attendance sections">
           {visibleTabs.map((item) => (
             <button
               key={item.id}
@@ -724,7 +704,7 @@ export default function OrgAttendancePage({
               ) : null}
             </div>
             {visibleRecords.length ? (
-              <div ref={attendanceTableRef} className="data-table-wrap att-history-table-wrap">
+              <div className="data-table-wrap att-history-table-wrap">
                 <table className="data-table la-table att-history-table">
                   <thead>
                     <tr>
@@ -794,12 +774,10 @@ export default function OrgAttendancePage({
                       : "No attendance records in this range."}
               </p>
             )}
-            {records.length > 0 ? (
+            {pagination.totalPages > 1 ? (
               <footer className="la-table-foot">
-                <span className="la-table-foot-info">
-                  Showing {(pagination.page - 1) * pagination.perPage + 1}–
-                  {Math.min(pagination.page * pagination.perPage, pagination.total)} of{" "}
-                  {pagination.total} records
+                <span>
+                  Page {pagination.page} of {pagination.totalPages}
                 </span>
                 <div className="la-pager">
                   <button
@@ -810,9 +788,6 @@ export default function OrgAttendancePage({
                   >
                     <ChevronLeft size={16} aria-hidden />
                   </button>
-                  <span className="la-page-btn la-pager-btn is-active" aria-current="page">
-                    {pagination.page}
-                  </span>
                   <button
                     type="button"
                     aria-label="Next page"
