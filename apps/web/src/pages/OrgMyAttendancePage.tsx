@@ -28,6 +28,7 @@ import {
   type CorrectableDay,
 } from "../lib/regularization";
 import { formatDmy } from "../lib/dates";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import type {
   AttendanceRecord,
   AttendanceRegularization,
@@ -228,9 +229,13 @@ export default function OrgMyAttendancePage({
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [historyRecords, setHistoryRecords] = useState<AttendanceRecord[]>([]);
   const [historyPage, setHistoryPage] = useState(1);
+  const historyTableRef = useRef<HTMLDivElement>(null);
+  const historyPageSize = useResponsivePageSize({
+    containerRef: historyTableRef,
+    measureKey: historyRecords.length,
+  });
   const [historyPagination, setHistoryPagination] = useState({
     page: 1,
-    perPage: 10,
     total: 0,
     totalPages: 1,
   });
@@ -346,7 +351,10 @@ export default function OrgMyAttendancePage({
 
   const loadHistory = useCallback(
     async (signal?: AbortSignal) => {
-      const params = new URLSearchParams({ page: String(historyPage), perPage: "10" });
+      const params = new URLSearchParams({
+        page: String(historyPage),
+        perPage: String(historyPageSize),
+      });
       if (filters.from) params.set("from", filters.from);
       if (filters.to) params.set("to", filters.to);
       if (filters.status) params.set("status", filters.status);
@@ -359,8 +367,14 @@ export default function OrgMyAttendancePage({
       setHistoryRecords(body.data);
       setHistoryPagination(body.pagination);
     },
-    [filters, historyPage],
+    [filters, historyPage, historyPageSize],
   );
+
+  useEffect(() => {
+    if (historyPagination.page === historyPage && historyPage > historyPagination.totalPages) {
+      setHistoryPage(Math.max(1, historyPagination.totalPages));
+    }
+  }, [historyPage, historyPagination.page, historyPagination.totalPages]);
 
   const loadShiftContext = useCallback(async () => {
     const [shiftResult, profileResult, holidayResult] = await Promise.allSettled([
@@ -1141,7 +1155,7 @@ export default function OrgMyAttendancePage({
             </div>
 
             {historyRecords.length ? (
-              <div className="att-table-container">
+              <div ref={historyTableRef} className="att-table-container">
                 <table className="att-custom-table att-history-table">
                   <thead>
                     <tr>
@@ -1197,15 +1211,12 @@ export default function OrgMyAttendancePage({
                 </p>
               </div>
             )}
-            {historyPagination.totalPages > 1 ? (
+            {historyPagination.total > 0 ? (
               <div className="att-history-pagination" aria-label="Attendance history pagination">
                 <span>
-                  Showing {(historyPagination.page - 1) * historyPagination.perPage + 1}–
-                  {Math.min(
-                    historyPagination.page * historyPagination.perPage,
-                    historyPagination.total,
-                  )}{" "}
-                  of {historyPagination.total}
+                  Showing {(historyPagination.page - 1) * historyPageSize + 1}–
+                  {Math.min(historyPagination.page * historyPageSize, historyPagination.total)} of{" "}
+                  {historyPagination.total}
                 </span>
                 <div className="ep-pagination-controls">
                   <button
@@ -1217,9 +1228,14 @@ export default function OrgMyAttendancePage({
                   >
                     <ChevronLeft size={16} aria-hidden />
                   </button>
-                  <span className="ep-page-number">
-                    {historyPage} / {historyPagination.totalPages}
-                  </span>
+                  <button
+                    type="button"
+                    className="ep-page-btn is-active"
+                    aria-current="page"
+                    disabled
+                  >
+                    {historyPage}
+                  </button>
                   <button
                     type="button"
                     className="ep-page-btn"
