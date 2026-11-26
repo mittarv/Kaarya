@@ -228,7 +228,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
       {list?.cycles.length ? (
         <div className="rr-admin-toolbar">
           <div
-            className="people-tabs-row rr-admin-view-toggle"
+            className="people-tabs-row rr-admin-view-toggle karya-tabs"
             role="tablist"
             aria-label="Rewards views"
           >

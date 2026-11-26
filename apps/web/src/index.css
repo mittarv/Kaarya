@@ -41,6 +41,9 @@
   --touch: 2.75rem;
   --radius: clamp(0.9rem, 2vw, 1.4rem);
   --btn-radius: 0.5rem;
+  --scrollbar-size: 4px;
+  --scrollbar-thumb: #5267bf;
+  --scrollbar-track: transparent;
   --max: 76rem;
   --workspace-chrome-height: 2.85rem;
   --danger: #b42318;
@@ -4593,7 +4596,7 @@ input.auth-input-field:disabled {
   -webkit-text-fill-color: #1b2559 !important;
   text-overflow: ellipsis !important;
   overflow: hidden !important;
-  white-space: nowrap !important;
+  white-space: normal !important;
 }
 
 .auth-screen-fields input:not([type="checkbox"]):not(.auth-input-field):not(.otp-box) {
@@ -51755,8 +51758,8 @@ button.lt-cal-cell:focus-visible {
 .lt-balance-card .data-table-wrap {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: 340px;
-  overflow-y: auto;
+  max-height: none;
+  overflow-y: visible;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
@@ -61399,10 +61402,10 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 }
 
 .rr-page:not(.rr-admin) .rr-results-navigation {
-  padding: 4px 12px 4px 4px;
-  border: 1px solid #e7eaf1;
-  border-radius: 8px;
-  background: #fff;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .rr-page:not(.rr-admin) .rr-history-tabs {
@@ -64665,13 +64668,6 @@ html[data-theme="dark"] .oc-drawer-footer {
   flex: 0 0 auto;
 }
 
-.mr-filter-label {
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--muted, #62677b);
-  line-height: 1.2;
-}
-
 .mr-search-wrap {
   display: flex;
   align-items: center;
@@ -64840,11 +64836,27 @@ html[data-theme="dark"] .oc-drawer-footer {
 }
 
 /* Table */
+.mr-requests-table-stage {
+  position: relative;
+}
+
+.mr-requests-table-stage.is-measuring {
+  overflow: hidden;
+}
+
 .mr-table-container {
   background: var(--surface, #ffffff);
   border: 1px solid var(--line, #e5e7eb);
   border-radius: 12px;
   overflow: hidden;
+}
+
+.mr-table-container.is-measuring {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .mr-table {
@@ -65259,6 +65271,20 @@ html[data-theme="dark"] .oc-drawer-footer {
 
 .mr-category-select {
   min-width: 195px;
+}
+
+.mr-filters-bar .mr-category-select .custom-select-trigger {
+  box-sizing: border-box;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 8px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #1e293b);
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1.5;
 }
 
 .oc-inline-select {
@@ -66207,95 +66233,56 @@ html[data-theme="dark"] .mr-cat-tag {
   width: 100%;
 }
 
-.approvals-workspace > .people-tabs-row.approvals-tabs {
-  display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: minmax(2.75rem, auto);
-  align-items: stretch !important;
-  align-self: stretch !important;
-  justify-content: stretch !important;
-  width: 100% !important;
-  max-width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  gap: 0.4rem !important;
-  overflow: visible !important;
-  box-sizing: border-box !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-
-.approvals-tabs [data-approval-pane="leave"] {
-  order: 1;
-}
-
-.approvals-tabs [data-approval-pane="comp-off"] {
-  order: 2;
-}
-
-.approvals-tabs [data-approval-pane="profile-changes"] {
-  order: 3;
-}
-
-.approvals-workspace .people-tabs-row.approvals-tabs .people-tab-pill {
-  flex: none !important;
-  justify-content: flex-start !important;
-  width: 100% !important;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.85rem !important;
-  border: 0 !important;
-  border-radius: 0.5rem !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  text-align: left;
-}
-
-.approvals-workspace .people-tabs-row.approvals-tabs .people-tab-pill.is-active {
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface)) !important;
-  box-shadow: none !important;
-}
-
-.approvals-more-queues {
-  width: 100%;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
-.approvals-more-queues > summary {
-  width: fit-content;
-  padding: 0.15rem 0;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.approvals-more-queues[open] > summary {
-  margin-bottom: 0.35rem;
-}
-
-.approvals-tabs-more {
-  display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: minmax(2.5rem, auto);
-  align-self: stretch !important;
-  justify-self: stretch !important;
-  width: 100% !important;
-  max-width: 100% !important;
-  margin: 0 !important;
-  gap: 0.4rem !important;
-}
-
-.approvals-tabs-more .people-tab-pill {
+.approvals-tab-layout {
+  display: grid;
+  gap: 0.65rem;
   width: 100%;
   min-width: 0;
 }
 
-.approvals-tabs-more .people-tab-pill:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  position: relative;
-  z-index: 1;
+.approvals-tabs-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.approvals-other-queues {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.55rem 0.65rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.approvals-other-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.approvals-tabs-row .people-tab-pill {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.85rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  white-space: normal;
+}
+
+.approvals-tabs-row .people-tab-pill.is-active {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  box-shadow: none;
 }
 
 .approvals-status-grid {
@@ -66416,8 +66403,14 @@ html[data-theme="dark"] .mr-cat-tag {
 }
 
 @media (max-width: 720px) {
-  .approvals-workspace > .people-tabs-row.approvals-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .approvals-tabs-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .approvals-tabs-row .people-tab-pill {
+    padding-inline: 0.45rem;
+    font-size: 0.75rem;
+    line-height: 1.25;
   }
 
   .approvals-status-grid {
@@ -66510,6 +66503,29 @@ html[data-theme="dark"] .mr-cat-tag {
   color: var(--primary);
 }
 
+.sra-clear-filters {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 7.25rem;
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sra-clear-filters:hover {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+  color: var(--primary);
+}
+
 .sra-category-list {
   display: flex;
   flex-direction: row;
@@ -66521,13 +66537,22 @@ html[data-theme="dark"] .mr-cat-tag {
 
 .sra-fields {
   display: grid;
+  gap: 0.85rem;
+}
+
+.sra-primary-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 20rem) minmax(11rem, 13rem) minmax(11rem, 13rem) auto;
+  align-items: end;
+  justify-content: start;
+  gap: 0.8rem;
+}
+
+.sra-secondary-filters {
+  display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.85rem 1rem;
   align-items: end;
-}
-
-.sra-fields .sra-field:first-child {
-  grid-column: span 2;
 }
 
 .sra-field {
@@ -66661,22 +66686,20 @@ html[data-theme="dark"] .mr-cat-tag {
 }
 
 @media (max-width: 900px) {
-  .sra-fields {
+  .sra-primary-filters,
+  .sra-secondary-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .sra-fields .sra-field:first-child {
-    grid-column: 1 / -1;
+  .sra-primary-filters .sra-clear-filters {
+    justify-self: start;
   }
 }
 
 @media (max-width: 640px) {
-  .sra-fields {
+  .sra-primary-filters,
+  .sra-secondary-filters {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sra-fields .sra-field:first-child {
-    grid-column: auto;
   }
 }
 
@@ -67330,7 +67353,7 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   font-size: 0.88rem;
 }
 
-/* Scroll inside the table so the header stays visible on every list. */
+/* Keep table rows in the page flow so pagers stay visible below each table. */
 .data-table-wrap,
 .table-wrap,
 .sensitivity-table-wrap,
@@ -67338,8 +67361,9 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
 .rtc-table-wrap,
 .sra-table-wrap,
 .entity-policy-table-wrap {
-  max-height: min(70vh, 36rem);
-  overflow: auto;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: visible;
 }
 
 .data-table thead th,
@@ -68140,4 +68164,385 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   .rr-winner-table {
     min-width: 42rem;
   }
+}
+
+/* Shared table appearance across the Karya dashboard. */
+body:has(.workspace) table:not(.lt-cal) {
+  border: 1px solid #d5d9e0 !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  background: #ffffff !important;
+  font-size: 14px !important;
+  line-height: 1.45 !important;
+}
+
+body:has(.workspace) table:not(.lt-cal) thead th {
+  position: static !important;
+  padding: 14px 20px !important;
+  border: 0 !important;
+  border-bottom: 1px solid #dfe3e9 !important;
+  background: #f7f9fc !important;
+  color: #53627d !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  letter-spacing: 0 !important;
+  text-align: left !important;
+  text-transform: none !important;
+  white-space: normal !important;
+}
+
+body:has(.workspace) table:not(.lt-cal) tbody tr,
+body:has(.workspace) table:not(.lt-cal) tbody tr:hover {
+  background: #ffffff !important;
+}
+
+body:has(.workspace) table:not(.lt-cal) tbody td,
+body:has(.workspace) table:not(.lt-cal) tbody th {
+  padding: 16px 20px !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e9edf2 !important;
+  background: #ffffff !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  vertical-align: middle !important;
+}
+
+body:has(.workspace) table:not(.lt-cal) tbody tr:last-child td,
+body:has(.workspace) table:not(.lt-cal) tbody tr:last-child th {
+  border-bottom: 0 !important;
+}
+
+/* Put the same rounded outline around table groups, including their footer. */
+body:has(.workspace)
+  :is([class*="table-wrap"], [class*="table-wrapper"], [class*="table-container"]):has(
+    table:not(.lt-cal)
+  ) {
+  border: 1px solid #d5d9e0 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  overflow-x: auto;
+  overflow-y: visible;
+}
+
+body:has(.workspace)
+  :is([class*="table-wrap"], [class*="table-wrapper"], [class*="table-container"]):has(
+    table:not(.lt-cal)
+  )
+  table {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+body:has(.workspace)
+  :is(
+    .la-table-foot,
+    .audit-pagination-bar,
+    .compl-pagination-bar,
+    .reim-pagination-bar,
+    .ep-pagination,
+    .entity-table-footer,
+    .job-titles-pagination,
+    .dept-table-footer,
+    .att-history-pagination,
+    .myr-pager
+  ) {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 16px !important;
+  border-top: 1px solid #e9edf2 !important;
+  background: #ffffff !important;
+  color: #64748b !important;
+  font-size: 13px !important;
+}
+
+body:has(.workspace)
+  :is(
+    .la-pager,
+    .audit-pagination-controls,
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns,
+    .myr-pager-nav
+  ) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px !important;
+  flex: 0 0 auto;
+}
+
+body:has(.workspace)
+  :is(
+    .la-pager,
+    .audit-pagination-controls,
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns,
+    .myr-pager-nav
+  )
+  > :is(button, span) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  width: 34px;
+  height: 34px;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid #d5dce6 !important;
+  border-radius: 6px !important;
+  background: #ffffff !important;
+  color: #53627d !important;
+  font-size: 14px !important;
+  line-height: 1 !important;
+}
+
+body:has(.workspace)
+  :is(
+    .la-pager,
+    .audit-pagination-controls,
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns,
+    .myr-pager-nav
+  )
+  > :is(.is-active, .is-current, [aria-current="page"]) {
+  border-color: #1e3a52 !important;
+  background: #1e3a52 !important;
+  color: #ffffff !important;
+}
+
+body:has(.workspace)
+  :is(
+    .la-pager,
+    .audit-pagination-controls,
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns,
+    .myr-pager-nav
+  )
+  > button:disabled {
+  background: #ffffff !important;
+  color: #a5afbd !important;
+  opacity: 0.65;
+}
+
+/* Compact table footer: item range on the left, current page and arrows on the right. */
+body:has(.workspace) .la-table-foot {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line, #e2e8f0);
+  color: var(--muted, #64748b);
+  font-size: 13px;
+}
+
+body:has(.workspace) .la-table-foot-info {
+  min-width: 0;
+  line-height: 1.4;
+}
+
+body:has(.workspace) .la-table-foot .la-pager {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+body:has(.workspace) .la-pager > button[aria-label^="Page"]:not(.is-active),
+body:has(.workspace) .la-pager-ellipsis {
+  display: none !important;
+}
+
+@media (max-width: 520px) {
+  body:has(.workspace) .la-table-foot {
+    min-height: 56px;
+    padding-inline: 10px;
+    gap: 8px;
+    font-size: 12px;
+  }
+}
+
+/* Keep every Karya table pager in the same compact previous/current/next format. */
+body:has(.workspace)
+  :is(
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns
+  )
+  > button:not(:first-child):not(:last-child):not(.is-active),
+body:has(.workspace)
+  .audit-pagination-controls
+  > .audit-page-btn:not(.audit-page-arrow):not(.is-active) {
+  display: none !important;
+}
+
+body:has(.workspace) .audit-pagination-controls > .audit-page-arrow[aria-label="First page"],
+body:has(.workspace) .audit-pagination-controls > .audit-page-arrow[aria-label="Last page"] {
+  display: none !important;
+}
+
+/* Paginated tables fit the viewport width and wrap cell content instead of scrolling sideways. */
+body:has(.workspace) .has-responsive-pagination {
+  box-sizing: border-box;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+}
+
+body:has(.workspace) .has-responsive-pagination table,
+body:has(.workspace) table.has-responsive-pagination {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+}
+
+body:has(.workspace) .has-responsive-pagination :is(th, td),
+body:has(.workspace) table.has-responsive-pagination :is(th, td) {
+  min-width: 0 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+}
+
+/* Keep category filter choices at regular weight, including the selected option. */
+.mr-category-select-menu .custom-select-option-label {
+  font-weight: 400 !important;
+}
+
+/* Thin, consistent scrollbars; adjust these three root tokens to customize them. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
+}
+
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track) !important;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 9999px !important;
+}
+
+*::-webkit-scrollbar-thumb:vertical {
+  background-color: transparent !important;
+  background-image: linear-gradient(var(--scrollbar-thumb), var(--scrollbar-thumb)) !important;
+  background-size: 100% 24% !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+
+*::-webkit-scrollbar-thumb:horizontal {
+  background-color: transparent !important;
+  background-image: linear-gradient(var(--scrollbar-thumb), var(--scrollbar-thumb)) !important;
+  background-size: 40% 100% !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  filter: none !important;
+}
+
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-button:vertical:decrement,
+::-webkit-scrollbar-button:vertical:increment,
+::-webkit-scrollbar-button:horizontal:decrement,
+::-webkit-scrollbar-button:horizontal:increment,
+*::-webkit-scrollbar-button,
+*::-webkit-scrollbar-button:single-button,
+*::-webkit-scrollbar-button:vertical:decrement,
+*::-webkit-scrollbar-button:vertical:increment,
+*::-webkit-scrollbar-button:horizontal:decrement,
+*::-webkit-scrollbar-button:horizontal:increment,
+*::-webkit-scrollbar-button:vertical:start:decrement,
+*::-webkit-scrollbar-button:vertical:end:increment,
+*::-webkit-scrollbar-button:horizontal:start:decrement,
+*::-webkit-scrollbar-button:horizontal:end:increment {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Shared Karya tab treatment for section and view navigation. */
+html[data-theme] .karya-tabs {
+  align-items: center !important;
+  box-sizing: border-box !important;
+  gap: 0 !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  padding: 3px !important;
+  border: 1px solid #e5e9f5 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .karya-tabs > button {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  flex: 1 1 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 14px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #20243a !important;
+  font-family: var(--sans) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.25 !important;
+  text-align: center !important;
+  white-space: normal !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .karya-tabs > button:is([aria-selected="true"], .is-active) {
+  background: #ebebfa !important;
+  color: #4255c8 !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .karya-tabs > button > * {
+  color: inherit !important;
+}
+
+html[data-theme] .karya-tabs > button:focus-visible {
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 1px !important;
 }
