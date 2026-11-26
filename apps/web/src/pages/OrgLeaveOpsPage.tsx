@@ -598,7 +598,7 @@ export default function OrgLeaveOpsPage({
   attendanceEnabled = true,
   leaveEnabled = true,
   employeesEnabled = true,
-  payrollEnabled = false,
+  reimbursementsEnabled = false,
 }: {
   permissions: string[];
   mode?:
@@ -610,7 +610,7 @@ export default function OrgLeaveOpsPage({
   attendanceEnabled?: boolean;
   leaveEnabled?: boolean;
   employeesEnabled?: boolean;
-  payrollEnabled?: boolean;
+  reimbursementsEnabled?: boolean;
 }) {
   const { orgSlug = "" } = useParams();
   const { showError, showSuccess } = useAppSnackbar();
@@ -629,7 +629,7 @@ export default function OrgLeaveOpsPage({
     permissions.includes("people.edit") ||
     permissions.includes("structure.manage");
   const canReviewReimbursements =
-    payrollEnabled && permissions.includes("reimbursement.claims.review");
+    reimbursementsEnabled && permissions.includes("reimbursement.claims.review");
   const canApprove = canApproveLeave || canApproveAttendance;
   const canOpenApprovalQueue =
     canApprove ||

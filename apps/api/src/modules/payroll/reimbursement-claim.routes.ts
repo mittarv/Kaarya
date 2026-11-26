@@ -13,11 +13,12 @@ import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
 import {
   requireAuth,
+  requireOrgMember,
   requireAnyPermission,
   requirePermission,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { moduleEnabled } from "../../middleware/module-enabled.js";
+import { moduleEnabled, requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
 import {
   appendEvent,
@@ -35,6 +36,7 @@ import { serializeReimbursementClaim } from "./serialize-reimbursement.js";
 import { notifyClaimProgress } from "../notifications/events/reimbursement.js";
 
 const router = Router();
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("reimbursements"));
 
 const claimActor = (req: AuthedRequest) => ({
   membershipId: req.membershipId ?? null,
