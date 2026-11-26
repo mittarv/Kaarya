@@ -557,26 +557,12 @@ export default function UploadAttendanceModal({
                 </div>
               ) : !validationResult ? (
                 /* Step 1 & 2: Select Format, Download Template & Upload */
-                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                  {/* Step 1: Format Selection */}
-                  <div>
-                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.35rem 0" }}>
-                      1. Select Upload Format
-                    </h3>
-                    <p
-                      className="hint"
-                      style={{ margin: "0 0 0.6rem 0", fontSize: "0.85rem", color: "var(--muted)" }}
-                    >
-                      Choose between biometric raw punches or consolidated daily summaries.
-                    </p>
+                <div className="att-upload-steps">
+                  <section className="att-upload-step">
+                    <h3>1. Select upload format</h3>
+                    <p>Choose between biometric raw punches or consolidated daily summaries.</p>
 
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
-                        gap: "0.75rem",
-                      }}
-                    >
+                    <div className="att-upload-formats">
                       <label
                         className={`att-choice-card${format === "raw_punch" ? " is-selected" : ""}`}
                       >
@@ -625,77 +611,61 @@ export default function UploadAttendanceModal({
                         </p>
                       </label>
                     </div>
-                  </div>
+                  </section>
 
-                  {/* Step 2: Download Template */}
-                  <div>
-                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.35rem 0" }}>
-                      2. Download Standard Template
-                    </h3>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        padding: "0.75rem 1rem",
-                        background: "var(--surface)",
-                        border: "1px solid var(--border)",
-                        borderRadius: "var(--radius)",
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>
+                  <section className="att-upload-step">
+                    <h3>2. Download standard template</h3>
+                    <div className="att-template-row">
+                      <div className="att-template-copy">
+                        <strong>
                           {format === "raw_punch"
-                            ? "Raw Punch Log Template"
-                            : "Daily Summary Template"}
-                        </div>
-                        <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                            ? "Raw punch log template"
+                            : "Daily summary template"}
+                        </strong>
+                        <span>
                           Includes active employee IDs, shift schedules, and format instructions.
-                        </div>
+                        </span>
                       </div>
-                      <div style={{ display: "flex", gap: "0.5rem" }}>
+                      <div className="att-template-actions">
                         <Button
                           type="button"
                           variant="ghost"
+                          className="btn-sm"
                           onClick={() => void handleDownloadTemplate("xlsx")}
                           disabled={Boolean(downloading)}
                         >
-                          <FileSpreadsheet size={15} style={{ marginRight: "0.4rem" }} />
-                          Excel (.xlsx)
+                          <FileSpreadsheet size={15} aria-hidden />
+                          {downloading === "template-xlsx" ? "Downloading…" : "Excel (.xlsx)"}
                         </Button>
                         <Button
                           type="button"
                           variant="ghost"
+                          className="btn-sm"
                           onClick={() => void handleDownloadTemplate("csv")}
                           disabled={Boolean(downloading)}
                         >
-                          <FileText size={15} style={{ marginRight: "0.4rem" }} />
-                          CSV (.csv)
+                          <FileText size={15} aria-hidden />
+                          {downloading === "template-csv" ? "Downloading…" : "CSV (.csv)"}
                         </Button>
                       </div>
                     </div>
-                  </div>
+                  </section>
 
-                  {/* Step 3: Upload File */}
-                  <div>
-                    <h3 style={{ fontSize: "1rem", margin: "0 0 0.35rem 0" }}>
-                      3. Upload Completed File
-                    </h3>
+                  <section className="att-upload-step">
+                    <h3>3. Upload completed file</h3>
                     <div
+                      className={`att-dropzone${selectedFile ? " has-file" : ""}`}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={handleDrop}
                       onClick={() => fileInputRef.current?.click()}
-                      style={{
-                        border: "2px dashed var(--border)",
-                        borderRadius: "var(--radius)",
-                        padding: "1.75rem 1.25rem",
-                        textAlign: "center",
-                        cursor: "pointer",
-                        background: selectedFile
-                          ? "var(--primary-subtle, rgba(59, 130, 246, 0.05))"
-                          : "var(--surface)",
-                        transition: "border-color 0.15s ease",
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          fileInputRef.current?.click();
+                        }
                       }}
+                      role="button"
+                      tabIndex={0}
                     >
                       <input
                         ref={fileInputRef}
@@ -704,55 +674,27 @@ export default function UploadAttendanceModal({
                         style={{ display: "none" }}
                         onChange={handleFileChange}
                       />
-                      <div
-                        style={{
-                          width: "2.5rem",
-                          height: "2.5rem",
-                          borderRadius: "50%",
-                          background: "var(--primary-subtle, rgba(59, 130, 246, 0.1))",
-                          color: "var(--primary)",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          marginBottom: "0.5rem",
-                        }}
-                      >
+                      <span className="att-dropzone-icon" aria-hidden>
                         <Upload size={20} />
-                      </div>
+                      </span>
                       {selectedFile ? (
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: "0.95rem" }}>
-                            {selectedFile.name}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: "0.8rem",
-                              color: "var(--muted)",
-                              marginTop: "0.25rem",
-                            }}
-                          >
-                            {(selectedFile.size / 1024).toFixed(1)} KB — Click or drop another file
-                            to replace
-                          </div>
-                        </div>
+                        <>
+                          <strong>{selectedFile.name}</strong>
+                          <span className="att-dropzone-hint">
+                            {(selectedFile.size / 1024).toFixed(1)} KB. Click or drop another file
+                            to replace.
+                          </span>
+                        </>
                       ) : (
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: "0.95rem" }}>
-                            Drag and drop your attendance file here, or browse
-                          </div>
-                          <div
-                            style={{
-                              fontSize: "0.8rem",
-                              color: "var(--muted)",
-                              marginTop: "0.35rem",
-                            }}
-                          >
+                        <>
+                          <strong>Drag and drop your attendance file here, or browse</strong>
+                          <span className="att-dropzone-hint">
                             Supports .xlsx and .csv files up to 10 MB (up to 50,000 punches).
-                          </div>
-                        </div>
+                          </span>
+                        </>
                       )}
                     </div>
-                  </div>
+                  </section>
                 </div>
               ) : (
                 /* Step 4: Preview, Conflict Selection & Import Confirmation */
