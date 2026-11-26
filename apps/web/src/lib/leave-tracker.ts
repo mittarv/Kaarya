@@ -3,7 +3,8 @@ import { formatDmy } from "./dates";
 
 export type DateRange = { from: string; to: string };
 
-export type Period = "today" | "week" | "month" | "next30" | "last30" | "year" | "any" | "custom";
+export type Period =
+  "today" | "last7" | "week" | "month" | "next30" | "last30" | "year" | "any" | "custom";
 
 export const LEAVE_TYPE_COLORS = [
   "#315c9b",
@@ -49,6 +50,8 @@ export const periodRange = (period: Period, today: string, custom: DateRange): D
   switch (period) {
     case "today":
       return { from: today, to: today };
+    case "last7":
+      return { from: addDays(today, -6), to: today };
     case "week": {
       const offset = (fromIso(today).getDay() + 6) % 7;
       const from = addDays(today, -offset);
