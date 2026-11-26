@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireOrgMember } from "../../middleware/auth.js";
+import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import compensationRouter from "./employee-compensation.routes.js";
 import componentRouter from "./salary-component.routes.js";
 import templateRouter from "./salary-template.routes.js";
@@ -19,6 +20,6 @@ router.use("/salary-templates", templateRouter);
 router.use("/compensations", compensationRouter);
 router.use("/reimbursement-categories", reimbursementCategoryRouter);
 router.use("/reimbursement-claims", reimbursementClaimRouter);
-router.use("/form16", form16Router);
+router.use("/form16", requireModuleEnabled("payroll"), form16Router);
 
 export default router;
