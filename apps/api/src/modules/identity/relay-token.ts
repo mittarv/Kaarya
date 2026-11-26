@@ -2,12 +2,14 @@ import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { env } from "../../config/env.js";
 import { consumeJti } from "../../lib/jti-store.js";
 import { splitDisplayName } from "./display-name.js";
+import { googlePictureUrl } from "./google.js";
 
 export type RelayProfile = {
   sub: string;
   email: string;
   emailVerified: boolean;
   name: string | null;
+  picture: string | null;
   hd: string | null;
   jti: string;
   source: "superadmin" | "web";
@@ -88,6 +90,7 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
     email: email.toLowerCase().trim(),
     emailVerified: true,
     name: readString(payload, "name"),
+    picture: googlePictureUrl(readString(payload, "picture")),
     hd: readString(payload, "hd"),
     jti,
     source,
