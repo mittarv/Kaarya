@@ -260,7 +260,10 @@ organizationRouter.post(
     const subdomain = slugify(parsed.data.subdomain || name);
     const modules = resolveEnabledModules(parsed.data.moduleIds);
     const reimbursementSource = parsed.data.reimbursementSource ?? "in_house";
-    if (modules.some((module) => module.id === "payroll") && reimbursementSource === "external") {
+    if (
+      modules.some((module) => module.id === "reimbursements") &&
+      reimbursementSource === "external"
+    ) {
       let validProviderUrl = false;
       try {
         const providerUrl = new URL(parsed.data.reimbursementApiUrl ?? "");
@@ -370,7 +373,7 @@ organizationRouter.post(
         }
 
         await seedOrgRoles(tx, organization.id);
-        if (modules.some((module) => module.id === "payroll")) {
+        if (modules.some((module) => module.id === "reimbursements")) {
           await tx.reimbursementSettings.create({
             data: {
               entityId: organization.id,
@@ -731,6 +734,13 @@ organizationRouter.patch(
               update: {
                 enabled: isTimeLeaveEnabled,
               },
+            });
+          }
+          if (selectedSet.has("reimbursements")) {
+            await tx.reimbursementSettings.upsert({
+              where: { entityId: existing.id },
+              create: { entityId: existing.id },
+              update: {},
             });
           }
         }

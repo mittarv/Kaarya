@@ -35,7 +35,7 @@ import { evaluateClaimLimits, type ClaimStatus } from "./reimbursement-policy.js
 import { serializeReimbursementClaim } from "./serialize-reimbursement.js";
 
 const router = Router();
-router.use(requireAuth, requireOrgMember, requireModuleEnabled("payroll"));
+router.use(requireAuth, requireOrgMember, requireModuleEnabled("reimbursements"));
 router.use(async (req: AuthedRequest, res, next) => {
   if (req.method === "GET") return next();
   const settings = await prisma.reimbursementSettings.findUnique({

@@ -47,7 +47,7 @@ const router = Router();
 router.use(
   requireAuth,
   requireOrgMember,
-  requireAnyModuleEnabled("leave", "attendance", "employees"),
+  requireAnyModuleEnabled("leave", "attendance", "employees", "reimbursements"),
 );
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
@@ -242,15 +242,15 @@ router.get(
   ),
   runAsync(async (req, res) => {
     const granted = new Set(req.permissions ?? []);
-    const [leaveOn, attendanceOn, employeesOn, payrollOn] = await Promise.all([
+    const [leaveOn, attendanceOn, employeesOn, reimbursementsOn] = await Promise.all([
       moduleEnabled(req.organizationId!, "leave"),
       moduleEnabled(req.organizationId!, "attendance"),
       moduleEnabled(req.organizationId!, "employees"),
-      moduleEnabled(req.organizationId!, "payroll"),
+      moduleEnabled(req.organizationId!, "reimbursements"),
     ]);
 
     const reimbursementCountPromise =
-      payrollOn && granted.has("reimbursement.claims.review")
+      reimbursementsOn && granted.has("reimbursement.claims.review")
         ? (async () => {
             const { membershipIds } = await membershipIdsForScope(
               req,
