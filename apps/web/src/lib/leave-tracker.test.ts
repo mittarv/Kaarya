@@ -13,6 +13,13 @@ import {
 const custom = { from: "2026-10-10", to: "2026-10-20" };
 
 describe("periodRange", () => {
+  it("covers today and the six days before it", () => {
+    assert.deepEqual(periodRange("last7", "2026-10-08", custom), {
+      from: "2026-10-02",
+      to: "2026-10-08",
+    });
+  });
+
   it("covers Monday to Sunday for this week", () => {
     assert.deepEqual(periodRange("week", "2026-10-08", custom), {
       from: "2026-10-05",
