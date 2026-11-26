@@ -2262,20 +2262,21 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
             >
               Employee *
             </label>
-            <select
-              className="input"
+            <Select
+              aria-label="Employee"
+              searchable
               value={manualMappingForm.membershipId}
-              onChange={(e) =>
-                setManualMappingForm((f) => ({ ...f, membershipId: e.target.value }))
-              }
-            >
-              <option value="">Select active employee...</option>
-              {employeesList.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.name} {emp.employeeNumber ? `(${emp.employeeNumber})` : ""}
-                </option>
-              ))}
-            </select>
+              placeholder="Select active employee..."
+              onChange={(next) => setManualMappingForm((f) => ({ ...f, membershipId: next }))}
+              options={[
+                { value: "", label: "Select active employee..." },
+                ...employeesList.map((emp) => ({
+                  value: emp.id,
+                  label: emp.name,
+                  description: emp.employeeNumber || undefined,
+                })),
+              ]}
+            />
             {employeesLoadError ? (
               <p
                 style={{
@@ -2331,18 +2332,21 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
             >
               Employee *
             </label>
-            <select
-              className="input"
+            <Select
+              aria-label="Employee"
+              searchable
               value={assignMembershipId}
-              onChange={(e) => setAssignMembershipId(e.target.value)}
-            >
-              <option value="">Select employee...</option>
-              {employeesList.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.name} {emp.employeeNumber ? `(${emp.employeeNumber})` : ""}
-                </option>
-              ))}
-            </select>
+              placeholder="Select employee..."
+              onChange={setAssignMembershipId}
+              options={[
+                { value: "", label: "Select employee..." },
+                ...employeesList.map((emp) => ({
+                  value: emp.id,
+                  label: emp.name,
+                  description: emp.employeeNumber || undefined,
+                })),
+              ]}
+            />
             {employeesLoadError ? (
               <p
                 style={{
@@ -2402,18 +2406,21 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
             >
               Employee *
             </label>
-            <select
-              className="input"
+            <Select
+              aria-label="Employee"
+              searchable
               value={bulkMembershipId}
-              onChange={(e) => setBulkMembershipId(e.target.value)}
-            >
-              <option value="">Select employee...</option>
-              {employeesList.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.name} {emp.employeeNumber ? `(${emp.employeeNumber})` : ""}
-                </option>
-              ))}
-            </select>
+              placeholder="Select employee..."
+              onChange={setBulkMembershipId}
+              options={[
+                { value: "", label: "Select employee..." },
+                ...employeesList.map((emp) => ({
+                  value: emp.id,
+                  label: emp.name,
+                  description: emp.employeeNumber || undefined,
+                })),
+              ]}
+            />
             {employeesLoadError ? (
               <p
                 style={{
