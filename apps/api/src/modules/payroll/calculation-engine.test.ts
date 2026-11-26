@@ -104,6 +104,54 @@ describe("calculation-engine", () => {
     expect(result.code).toBe("template_circular_reference");
   });
 
+  it("does not double-count a Monthly Gross base when parts sum to 100% of it", () => {
+    const result = calculateCompensation(204_000, [
+      {
+        componentId: "gross",
+        componentName: "Monthly Gross",
+        componentType: "earning",
+        calculationMethod: "fixed",
+        amount: 204_000,
+        taxable: true,
+        sortOrder: 1,
+      },
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 50,
+        referenceComponentId: "gross",
+        taxable: true,
+        sortOrder: 2,
+      },
+      {
+        componentId: "hra",
+        componentName: "HRA",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 40,
+        referenceComponentId: "gross",
+        taxable: true,
+        sortOrder: 3,
+      },
+      {
+        componentId: "allow",
+        componentName: "Allowance",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 10,
+        referenceComponentId: "gross",
+        taxable: true,
+        sortOrder: 4,
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.allocationTotal).toBe(204_000);
+    expect(result.earningsTotal).toBe(204_000);
+  });
+
   it("excludes deductions from CTC allocation remaining", () => {
     const result = calculateCompensation(100_000, [
       {
