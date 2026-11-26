@@ -78,6 +78,46 @@ describe("salary-structure helpers", () => {
     assert.equal(breakupTotals([{ componentType: "earning", annualAmount: "••••" }]), null);
   });
 
+  it("skips a Monthly Gross base that is only a breakdown reference", () => {
+    const totals = breakupTotals([
+      {
+        componentId: "gross",
+        componentName: "Monthly Gross",
+        componentType: "earning",
+        calculationMethod: "fixed",
+        annualAmount: 204_000,
+      },
+      {
+        componentId: "basic",
+        componentName: "Basic Pay",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 50,
+        referenceComponentId: "gross",
+        annualAmount: 102_000,
+      },
+      {
+        componentId: "hra",
+        componentName: "HRA",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 40,
+        referenceComponentId: "basic",
+        annualAmount: 40_800,
+      },
+      {
+        componentId: "special",
+        componentName: "Special Allowance",
+        componentType: "earning",
+        calculationMethod: "remaining_of_ctc",
+        annualAmount: 61_200,
+      },
+    ]);
+    assert.equal(totals?.earnings, 204_000);
+    assert.equal(totals?.ctc, 204_000);
+    assert.equal(totals?.monthly.earnings, 17_000);
+  });
+
   it("keeps components paid less often than monthly out of the monthly figures", () => {
     const totals = breakupTotals([
       { componentName: "Basic", componentType: "earning", annualAmount: 600_000 },

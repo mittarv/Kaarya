@@ -67,10 +67,23 @@ const isRemaining = (method: PreviewCalcMethod) => REMAINING.has(method);
 const isGrossContainerName = (name: string | undefined) =>
   /\b((monthly|annual)\s+)?gross\b/i.test(String(name ?? "").trim());
 
-/** Mirror of calculation-engine: Gross containers / full % splits are not double-counted. */
-const isReferenceOnlyBase = (
+/**
+ * Mirror of calculation-engine: Gross containers / full % splits are not
+ * double-counted toward CTC. Exported so summary helpers (breakupTotals) match.
+ */
+export const isReferenceOnlyBase = (
   line: Pick<PreviewLineInput, "componentId" | "componentType" | "componentName">,
-  lines: PreviewLineInput[],
+  lines: Array<
+    Pick<
+      PreviewLineInput,
+      | "componentId"
+      | "componentType"
+      | "componentName"
+      | "calculationMethod"
+      | "referenceComponentId"
+      | "percent"
+    >
+  >,
 ): boolean => {
   if (line.componentType !== "earning") return false;
   const dependents = lines.filter(
@@ -318,6 +331,10 @@ export const previewCompensation = (
         })),
         amounts,
       );
+      if (line.referenceComponentId && amounts.has(line.referenceComponentId)) {
+        vars.ref = amounts.get(line.referenceComponentId)!;
+        vars.REF = vars.ref;
+      }
       const evaluated = evaluateFormula(line.formula!, vars);
       if (!evaluated.ok) {
         return {
@@ -353,9 +370,10 @@ export const previewCompensation = (
       if (line.componentType === "employer_contribution") employerUsed += amount;
       if (line.componentType === "earning") earningsUsed += amount;
     }
+    // Match API: remaining_of_gross rounds the gross pool, then the remainder.
     const remaining =
       remainingLine.calculationMethod === "remaining_of_gross"
-        ? roundMoney(annualCtc - employerUsed - earningsUsed)
+        ? roundMoney(roundMoney(annualCtc - employerUsed) - earningsUsed)
         : roundMoney(annualCtc - allUsed);
     if (remaining < -TOLERANCE) {
       return {
