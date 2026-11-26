@@ -44,6 +44,7 @@ export default function OnboardOrgModal({
 }: Props) {
   const [saving, setSaving] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  const [showReimbursementSetup, setShowReimbursementSetup] = useState(false);
   const [guide, setGuide] = useState<"google" | null>(null);
   const [adminPick, setAdminPick] = useState<AdminPickerValue>(() =>
     initialAdminPick(existingAdmins),
@@ -88,7 +89,7 @@ export default function OnboardOrgModal({
       onError("Enter an email address for the administrator invitation.");
       return;
     }
-    if (form.moduleIds.includes("payroll") && form.reimbursementSource === "external") {
+    if (form.moduleIds.includes("reimbursements") && form.reimbursementSource === "external") {
       try {
         const url = new URL(form.reimbursementApiUrl);
         if (
@@ -280,72 +281,15 @@ export default function OnboardOrgModal({
             <EntityModulesSelector
               modules={modules}
               selectedIds={form.moduleIds}
-              onChange={(moduleIds) => setForm({ ...form, moduleIds })}
+              onChange={(moduleIds) => {
+                const wasEnabled = form.moduleIds.includes("reimbursements");
+                const isEnabled = moduleIds.includes("reimbursements");
+                setForm({ ...form, moduleIds });
+                if (!wasEnabled && isEnabled) setShowReimbursementSetup(true);
+              }}
               disabled={saving}
             />
           </section>
-
-          {form.moduleIds.includes("payroll") ? (
-            <section className="onboard-section onboard-section-wide">
-              <h3 className="onboard-section-title">Reimbursement setup</h3>
-              <label className="admin-field">
-                <span>Reimbursement provider</span>
-                <select
-                  value={form.reimbursementSource}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      reimbursementSource: event.target.value as "in_house" | "external",
-                    })
-                  }
-                  disabled={saving}
-                >
-                  <option value="in_house">In-house (Kaarya)</option>
-                  <option value="external">External provider</option>
-                </select>
-              </label>
-              {form.reimbursementSource === "external" ? (
-                <>
-                  <label className="admin-field">
-                    <span>Provider name</span>
-                    <input
-                      value={form.reimbursementProvider}
-                      onChange={(event) =>
-                        setForm({ ...form, reimbursementProvider: event.target.value })
-                      }
-                      placeholder="e.g. Acme Expenses"
-                    />
-                  </label>
-                  <label className="admin-field">
-                    <span>Claims API URL</span>
-                    <input
-                      type="url"
-                      value={form.reimbursementApiUrl}
-                      onChange={(event) =>
-                        setForm({ ...form, reimbursementApiUrl: event.target.value })
-                      }
-                      placeholder="https://provider.example/api/claims"
-                    />
-                  </label>
-                  <label className="admin-field">
-                    <span>Bearer token (optional)</span>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      value={form.reimbursementApiToken}
-                      onChange={(event) =>
-                        setForm({ ...form, reimbursementApiToken: event.target.value })
-                      }
-                    />
-                  </label>
-                  <p className="hint">
-                    Use the supported JSON contract described in Reimbursements after setup. The
-                    token is encrypted at rest.
-                  </p>
-                </>
-              ) : null}
-            </section>
-          ) : null}
 
           <section className="onboard-section">
             <div
@@ -394,6 +338,83 @@ export default function OnboardOrgModal({
           </div>
         </form>
       </AdminModal>
+      {showReimbursementSetup ? (
+        <AdminModal
+          title="Set up Reimbursements"
+          subtitle="Choose where this entity will manage and receive employee reimbursement claims."
+          onClose={() => setShowReimbursementSetup(false)}
+          size="md"
+          footer={
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              onClick={() => setShowReimbursementSetup(false)}
+            >
+              Done
+            </Button>
+          }
+        >
+          <label className="admin-field">
+            <span>Reimbursement setup</span>
+            <select
+              value={form.reimbursementSource}
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  reimbursementSource: event.target.value as "in_house" | "external",
+                })
+              }
+            >
+              <option value="in_house">In-house (Kaarya)</option>
+              <option value="external">External provider</option>
+            </select>
+          </label>
+          {form.reimbursementSource === "external" ? (
+            <>
+              <label className="admin-field">
+                <span>Provider name</span>
+                <input
+                  value={form.reimbursementProvider}
+                  onChange={(event) =>
+                    setForm({ ...form, reimbursementProvider: event.target.value })
+                  }
+                  placeholder="e.g. Acme Expenses"
+                />
+              </label>
+              <label className="admin-field">
+                <span>Claims API URL</span>
+                <input
+                  type="url"
+                  value={form.reimbursementApiUrl}
+                  onChange={(event) =>
+                    setForm({ ...form, reimbursementApiUrl: event.target.value })
+                  }
+                  placeholder="https://provider.example/api/claims"
+                />
+              </label>
+              <label className="admin-field">
+                <span>Bearer token (optional)</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={form.reimbursementApiToken}
+                  onChange={(event) =>
+                    setForm({ ...form, reimbursementApiToken: event.target.value })
+                  }
+                />
+              </label>
+              <p className="hint">
+                Use the supported JSON contract described in Reimbursements after setup. The token
+                is encrypted at rest.
+              </p>
+            </>
+          ) : (
+            <p className="hint">
+              Employees will submit claims in Kaarya and your team will review them here.
+            </p>
+          )}
+        </AdminModal>
+      ) : null}
       {guide === "google" ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
           <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
