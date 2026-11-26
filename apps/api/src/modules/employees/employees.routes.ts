@@ -2450,6 +2450,22 @@ employeesRouter.patch(
       return;
     }
 
+    // Keep names on already-linked biometric users in sync after profile edits.
+    // The device receives these commands on its next ADMS poll.
+    if (
+      parsed.data.firstName !== undefined ||
+      parsed.data.lastName !== undefined ||
+      parsed.data.preferredName !== undefined
+    ) {
+      try {
+        const { queueMembershipDeviceNameSync } =
+          await import("../attendance/biometric/biometric.service.js");
+        await queueMembershipDeviceNameSync(req.organizationId!, membership.id);
+      } catch {
+        // Employee edits should succeed even if biometric command delivery is unavailable.
+      }
+    }
+
     const refreshed = await prisma.membership.findFirstOrThrow({
       where: { id: membership.id },
       include: memberInclude,
