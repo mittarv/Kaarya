@@ -204,7 +204,6 @@ export default function OrgAttendancePage({
     shiftTypeId: "",
   }));
   const [recordQuery, setRecordQuery] = useState("");
-  const [statFilter, setStatFilter] = useState<AttendanceStatKey | null>(null);
   const attendancePageSize = useResponsivePageSize({
     containerRef: attendanceTableRef,
     measureKey: [
@@ -432,45 +431,48 @@ export default function OrgAttendancePage({
     });
   }, [recordQuery, records]);
 
-  const attendanceStats = useMemo(() => {
+  const pageStatCounts = useMemo(() => {
     const count = (key: AttendanceStatKey) =>
       visibleRecords.filter((row) => matchesStat(row, key)).length;
-    return [
-      {
-        key: "present" as const,
-        label: "Present",
-        value: count("present"),
-        tone: "green",
-        icon: UserCheck,
-      },
-      {
-        key: "half_day" as const,
-        label: "Half Day",
-        value: count("half_day"),
-        tone: "red",
-        icon: UserX,
-      },
-      {
-        key: "on_leave" as const,
-        label: "On Leave",
-        value: count("on_leave"),
-        tone: "blue",
-        icon: CalendarDays,
-      },
-      {
-        key: "not_checked_in" as const,
-        label: "Not Checked In",
-        value: count("not_checked_in"),
-        tone: "violet",
-        icon: LogIn,
-      },
-    ];
+    return {
+      present: count("present"),
+      half_day: count("half_day"),
+      on_leave: count("on_leave"),
+      not_checked_in: count("not_checked_in"),
+    };
   }, [visibleRecords]);
+  const [summaryCounts, setSummaryCounts] = useState(pageStatCounts);
+  useEffect(() => {
+    if (filters.status) return;
+    setSummaryCounts(pageStatCounts);
+  }, [filters.status, pageStatCounts]);
 
-  const displayedRecords = useMemo(() => {
-    if (!statFilter) return visibleRecords;
-    return visibleRecords.filter((row) => matchesStat(row, statFilter));
-  }, [visibleRecords, statFilter]);
+  const attendanceStats = [
+    {
+      key: "present" as const,
+      label: "Present",
+      tone: "green",
+      icon: UserCheck,
+    },
+    {
+      key: "half_day" as const,
+      label: "Half Day",
+      tone: "red",
+      icon: UserX,
+    },
+    {
+      key: "on_leave" as const,
+      label: "On Leave",
+      tone: "blue",
+      icon: CalendarDays,
+    },
+    {
+      key: "not_checked_in" as const,
+      label: "Not Checked In",
+      tone: "violet",
+      icon: LogIn,
+    },
+  ];
 
   const visibleTabs = useMemo(() => {
     const tabs: Array<{ id: Tab; label: string }> = [];
@@ -531,7 +533,27 @@ export default function OrgAttendancePage({
           <div className="la-stat-grid la-stat-grid-4">
             {attendanceStats.map((stat) => {
               const Icon = stat.icon;
-              const selected = statFilter === stat.key;
+              const filtersByStatus = stat.key !== "not_checked_in";
+              const selected = filtersByStatus && filters.status === stat.key;
+              const value = selected ? pagination.total : summaryCounts[stat.key];
+              const body = (
+                <>
+                  <span className="la-stat-icon" aria-hidden>
+                    <Icon size={18} />
+                  </span>
+                  <span>
+                    <strong>{value}</strong>
+                    <span>{stat.label}</span>
+                  </span>
+                </>
+              );
+              if (!filtersByStatus) {
+                return (
+                  <article key={stat.key} className={`la-stat is-${stat.tone}`}>
+                    {body}
+                  </article>
+                );
+              }
               return (
                 <button
                   key={stat.key}
@@ -539,16 +561,13 @@ export default function OrgAttendancePage({
                   className={`la-stat is-${stat.tone}${selected ? " is-selected" : ""}`}
                   aria-pressed={selected}
                   onClick={() =>
-                    setStatFilter((current) => (current === stat.key ? null : stat.key))
+                    setFilters((current) => ({
+                      ...current,
+                      status: current.status === stat.key ? "" : stat.key,
+                    }))
                   }
                 >
-                  <span className="la-stat-icon" aria-hidden>
-                    <Icon size={18} />
-                  </span>
-                  <span>
-                    <strong>{stat.value}</strong>
-                    <span>{stat.label}</span>
-                  </span>
+                  {body}
                 </button>
               );
             })}
@@ -585,7 +604,7 @@ export default function OrgAttendancePage({
                     type="button"
                     variant="ghost"
                     onClick={() => setCsvOpen(true)}
-                    disabled={!displayedRecords.length}
+                    disabled={!visibleRecords.length}
                   >
                     <Download size={15} aria-hidden /> Export CSV
                   </Button>
@@ -698,7 +717,6 @@ export default function OrgAttendancePage({
                       shiftTypeId: "",
                     });
                     setRecordQuery("");
-                    setStatFilter(null);
                   }}
                   title="Reset all filters"
                 >
@@ -706,7 +724,7 @@ export default function OrgAttendancePage({
                 </button>
               ) : null}
             </div>
-            {displayedRecords.length ? (
+            {visibleRecords.length ? (
               <div ref={attendanceTableRef} className="data-table-wrap att-history-table-wrap">
                 <table className="data-table la-table att-history-table">
                   <thead>
@@ -723,7 +741,7 @@ export default function OrgAttendancePage({
                     </tr>
                   </thead>
                   <tbody>
-                    {displayedRecords.map((row) => (
+                    {visibleRecords.map((row) => (
                       <tr key={row.id}>
                         <td className="is-strong">{row.membership?.name ?? "—"}</td>
                         <td>{row.membership?.employeeNumber ?? "—"}</td>
