@@ -49571,6 +49571,7 @@ html[data-theme="dark"] .badge.is-danger,
   gap: 1.25rem;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding-right: 0.25rem;
 }
 
@@ -49585,6 +49586,7 @@ html[data-theme="dark"] .badge.is-danger,
   position: sticky;
   top: 0;
   align-self: start;
+  min-width: 0;
 }
 
 .sal-builder-foot {
@@ -49872,11 +49874,6 @@ label.sal-add-field {
   color: var(--text);
 }
 
-.sal-line-result span {
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
 .salary-line-trash-btn.sal-line-remove {
   margin-top: 0;
 }
@@ -49898,6 +49895,7 @@ label.sal-add-field {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  min-width: 0;
   padding: 1rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
@@ -50153,11 +50151,13 @@ label.sal-check-input {
 
 .sal-summary {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.8rem;
 }
 
 .sal-summary th {
+  width: 28%;
   padding: 0 0 0.35rem;
   font-size: 0.7rem;
   font-weight: 700;
@@ -50167,14 +50167,21 @@ label.sal-check-input {
   text-align: right;
 }
 
+.sal-summary th:first-child {
+  width: 44%;
+}
+
 .sal-summary td {
   padding: 0.35rem 0;
   color: var(--text);
   text-align: right;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: clamp(0.68rem, 1.5vw, 0.8rem);
 }
 
 .sal-summary td:first-child {
+  width: 44%;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -50642,13 +50649,6 @@ label.sal-type-option.is-selected {
 .sal-formula-field .salary-form-input {
   flex: 1 1 10rem;
   min-width: 0;
-}
-
-.sal-formula-preset-select {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 8.5rem;
-  max-width: 12rem;
 }
 
 label.sal-method-option {
