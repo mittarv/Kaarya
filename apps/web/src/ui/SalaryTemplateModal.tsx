@@ -13,7 +13,6 @@ import {
   currencySymbol,
   describeRule,
   formatAmount,
-  FORMULA_PRESETS,
   formatPayout,
   formatPlainNumber,
   linesToPreviewInputs,
@@ -895,22 +894,6 @@ function TemplateLineRow({
               aria-label={`${label} formula`}
               onChange={(e) => onChange({ formula: e.target.value })}
             />
-            <select
-              className="salary-form-select sal-formula-preset-select"
-              value=""
-              aria-label={`Insert formula preset for ${label}`}
-              onChange={(e) => {
-                const preset = FORMULA_PRESETS.find((p) => p.id === e.target.value);
-                if (preset) onChange({ formula: preset.formula });
-              }}
-            >
-              <option value="">Insert preset…</option>
-              {FORMULA_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id} title={preset.hint}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
           </div>
         ) : null}
       </div>
@@ -923,7 +906,6 @@ function TemplateLineRow({
               })
             : "—"}
         </strong>
-        <span>{PAY_FREQUENCY_INFO[frequency].per}</span>
       </div>
 
       <button
