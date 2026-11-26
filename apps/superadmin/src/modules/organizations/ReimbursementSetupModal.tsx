@@ -49,12 +49,17 @@ export default function ReimbursementSetupModal({
     <AdminModal
       title="Set up Reimbursements"
       subtitle="Choose where this entity will manage and receive employee reimbursement claims."
-      onClose={finish}
+      onClose={onClose}
       size="md"
       footer={
-        <Button type="button" className="admin-btn-primary" onClick={finish}>
-          Done
-        </Button>
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="button" className="admin-btn-primary" onClick={finish}>
+            Done
+          </Button>
+        </>
       }
     >
       <div

@@ -36,7 +36,8 @@ export const EXTERNAL_REIMBURSEMENT_FIELD_GUIDE = [
   {
     field: "employeeNumber",
     required: false,
-    detail: "Optional fallback when employeeEmail is omitted. Must match an active Kaarya employee number.",
+    detail:
+      "Optional fallback when employeeEmail is omitted. Must match an active Kaarya employee number.",
   },
   {
     field: "title",

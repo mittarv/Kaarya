@@ -75,6 +75,19 @@ const authFromOrg = (org: OrgRow): AuthMethodValue => ({
   googleClientSecret: "",
 });
 
+const reimbursementSetupFromOrg = (org: OrgRow): ReimbursementSetup => {
+  const settings = org.reimbursementSettings;
+  if (!settings) {
+    return { source: "in_house", provider: "", apiUrl: "", apiToken: "" };
+  }
+  return {
+    source: settings.source === "external" ? "external" : "in_house",
+    provider: settings.externalProvider ?? "",
+    apiUrl: settings.externalApiUrl ?? "",
+    apiToken: "",
+  };
+};
+
 const ENTITY_AVATAR_COLORS = [
   { bg: "#DBEAFE", color: "#1D4ED8" },
   { bg: "#EDE9FE", color: "#6D28D9" },
@@ -157,12 +170,9 @@ export default function EditOrganizationModal({
   const [selectedModuleIds, setSelectedModuleIds] = useState(() => moduleIdsFromOrg(org, modules));
   const [showReimbursementSetup, setShowReimbursementSetup] = useState(false);
   const [reimbursementSetupTouched, setReimbursementSetupTouched] = useState(false);
-  const [reimbursementSetup, setReimbursementSetup] = useState<ReimbursementSetup>({
-    source: "in_house",
-    provider: "",
-    apiUrl: "",
-    apiToken: "",
-  });
+  const [reimbursementSetup, setReimbursementSetup] = useState<ReimbursementSetup>(() =>
+    reimbursementSetupFromOrg(org),
+  );
   const [isEditing, setIsEditing] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
@@ -174,6 +184,12 @@ export default function EditOrganizationModal({
       setSelectedModuleIds((prev) => (prev.length === 0 ? moduleIdsFromOrg(org, modules) : prev));
     }
   }, [modules, org]);
+
+  useEffect(() => {
+    if (!reimbursementSetupTouched) {
+      setReimbursementSetup(reimbursementSetupFromOrg(org));
+    }
+  }, [org, reimbursementSetupTouched]);
 
   const [auth, setAuth] = useState(() => authFromOrg(org));
   const [savedAuth, setSavedAuth] = useState(() => authFromOrg(org));
@@ -885,13 +901,8 @@ export default function EditOrganizationModal({
                     const isEnabled = moduleIds.includes("reimbursements");
                     setSelectedModuleIds(moduleIds);
                     if (!wasEnabled && isEnabled) {
-                      setReimbursementSetup({
-                        source: "in_house",
-                        provider: "",
-                        apiUrl: "",
-                        apiToken: "",
-                      });
-                      setReimbursementSetupTouched(true);
+                      setReimbursementSetup(reimbursementSetupFromOrg(org));
+                      setReimbursementSetupTouched(false);
                       setShowReimbursementSetup(true);
                     }
                   }}
@@ -902,10 +913,7 @@ export default function EditOrganizationModal({
                     type="button"
                     className="entity-modules-btn"
                     style={{ marginTop: "0.75rem" }}
-                    onClick={() => {
-                      setReimbursementSetupTouched(true);
-                      setShowReimbursementSetup(true);
-                    }}
+                    onClick={() => setShowReimbursementSetup(true)}
                     disabled={saving}
                   >
                     Configure Reimbursements (
@@ -922,12 +930,7 @@ export default function EditOrganizationModal({
                   onClick={() => {
                     setSelectedModuleIds(moduleIdsFromOrg(org, modules));
                     setReimbursementSetupTouched(false);
-                    setReimbursementSetup({
-                      source: "in_house",
-                      provider: "",
-                      apiUrl: "",
-                      apiToken: "",
-                    });
+                    setReimbursementSetup(reimbursementSetupFromOrg(org));
                   }}
                 >
                   Discard

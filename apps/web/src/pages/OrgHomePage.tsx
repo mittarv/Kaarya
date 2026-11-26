@@ -621,9 +621,7 @@ export default function OrgHomePage() {
       ) : null}
       {section === "reimbursement-provider-format" ? (
         <Suspense fallback={<LoadingMark label="Loading provider format" />}>
-          <OrgExternalReimbursementFormatPage
-            reimbursementPath={navTo("reimbursement")}
-          />
+          <OrgExternalReimbursementFormatPage reimbursementPath={navTo("reimbursement")} />
         </Suspense>
       ) : null}
       {section === "payroll-runs" ? (
