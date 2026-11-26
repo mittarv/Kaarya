@@ -1,5 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
+import { resolve4, resolve6 } from "node:dns/promises";
+import { isIP } from "node:net";
+import { decryptSecret, encryptSecret } from "../../lib/crypto.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { normalizeNameKey } from "../../lib/names.js";
 import { prisma } from "../../lib/prisma.js";
@@ -46,6 +49,50 @@ const categorySchema = z.object({
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
+const isPublicHost = async (hostname: string) => {
+  if (isIP(hostname.replace(/^\[|\]$/g, ""))) return false;
+  if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local"))
+    return false;
+  const addresses = await Promise.allSettled([resolve4(hostname), resolve6(hostname)]);
+  const ips = addresses.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+  if (!ips.length) return false;
+  return ips.every((ip) => {
+    const parts = ip.split(".").map(Number);
+    if (parts.length === 4) {
+      const [a, b] = parts;
+      return (
+        a !== 0 &&
+        a !== 10 &&
+        a !== 127 &&
+        !(a === 100 && b >= 64 && b <= 127) &&
+        !(a === 169 && b === 254) &&
+        !(a === 172 && b >= 16 && b <= 31) &&
+        !(a === 192 && [0, 168].includes(b)) &&
+        !(a === 198 && [18, 19, 51].includes(b)) &&
+        !(a === 203 && b === 0) &&
+        a < 224
+      );
+    }
+    const lower = ip.toLowerCase();
+    return /^[23]/.test(lower) && !lower.startsWith("2001:db8:");
+  });
+};
+
+const externalClaimSchema = z.object({
+  externalId: z.string().trim().min(1).max(191),
+  employeeNumber: z.string().trim().min(1).max(191),
+  title: z.string().trim().min(1).max(160),
+  category: z.string().trim().min(1).max(120),
+  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  description: z.string().trim().max(1000).default(""),
+  currency: z
+    .string()
+    .trim()
+    .regex(/^[A-Z]{3}$/i)
+    .default("INR"),
+  amountClaimed: z.number().positive().finite(),
+});
+
 router.get("/", ...read, async (req: AuthedRequest, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
   const rows = await prisma.reimbursementCategory.findMany({
@@ -58,7 +105,7 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: rows.map(serializeReimbursementCategory) });
 });
 
-router.get("/settings", ...manage, async (req: AuthedRequest, res) => {
+router.get("/settings", ...read, async (req: AuthedRequest, res) => {
   const row = await prisma.reimbursementSettings.findUnique({
     where: { entityId: req.organizationId! },
   });
@@ -66,13 +113,23 @@ router.get("/settings", ...manage, async (req: AuthedRequest, res) => {
     success: true,
     data: {
       financeThreshold: row ? decimalToNumber(row.financeThreshold) : null,
+      source: row?.source ?? "in_house",
+      externalProvider: row?.externalProvider ?? null,
+      externalApiUrl: row?.externalApiUrl ?? null,
+      externalApiTokenConfigured: Boolean(row?.externalApiTokenCipher),
     },
   });
 });
 
 router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
   const parsed = z
-    .object({ financeThreshold: z.number().positive().nullable() })
+    .object({
+      financeThreshold: z.number().positive().nullable(),
+      source: z.enum(["in_house", "external"]).optional(),
+      externalProvider: z.string().trim().max(120).optional().nullable(),
+      externalApiUrl: z.string().trim().max(2048).optional().nullable(),
+      externalApiToken: z.string().trim().max(4096).optional().nullable(),
+    })
     .safeParse(req.body);
   if (!parsed.success) {
     res
@@ -80,13 +137,50 @@ router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
       .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
     return;
   }
+  const source = parsed.data.source ?? "in_house";
+  const provider = parsed.data.externalProvider?.trim() || null;
+  const apiUrl = parsed.data.externalApiUrl?.trim() || null;
+  if (source === "external") {
+    let validUrl = false;
+    try {
+      const url = new URL(apiUrl || "");
+      validUrl = url.protocol === "https:" && !url.username && !url.password;
+    } catch {
+      /* invalid URL */
+    }
+    if (!provider || !validUrl) {
+      res.status(400).json({
+        success: false,
+        message:
+          "External mode requires a provider name and an HTTPS API URL without embedded credentials.",
+      });
+      return;
+    }
+  }
   const row = await prisma.reimbursementSettings.upsert({
     where: { entityId: req.organizationId! },
     create: {
       entityId: req.organizationId!,
       financeThreshold: parsed.data.financeThreshold,
+      source,
+      externalProvider: source === "external" ? provider : null,
+      externalApiUrl: source === "external" ? apiUrl : null,
+      externalApiTokenCipher:
+        source === "external" && parsed.data.externalApiToken
+          ? encryptSecret(parsed.data.externalApiToken)
+          : null,
     },
-    update: { financeThreshold: parsed.data.financeThreshold },
+    update: {
+      financeThreshold: parsed.data.financeThreshold,
+      source,
+      externalProvider: source === "external" ? provider : null,
+      externalApiUrl: source === "external" ? apiUrl : null,
+      ...(source !== "external"
+        ? { externalApiTokenCipher: null }
+        : parsed.data.externalApiToken
+          ? { externalApiTokenCipher: encryptSecret(parsed.data.externalApiToken) }
+          : {}),
+    },
   });
   await writeAuditLog(prisma, {
     organizationId: req.organizationId!,
@@ -97,12 +191,247 @@ router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
     entityId: row.entityId,
     module: "payroll",
     feature: "reimbursement",
-    description: "Updated reimbursement finance threshold.",
+    description: "Updated reimbursement settings.",
   });
   res.json({
     success: true,
-    data: { financeThreshold: decimalToNumber(row.financeThreshold) },
+    data: {
+      financeThreshold: decimalToNumber(row.financeThreshold),
+      source: row.source,
+      externalProvider: row.externalProvider,
+      externalApiUrl: row.externalApiUrl,
+      externalApiTokenConfigured: Boolean(row.externalApiTokenCipher),
+    },
   });
+});
+
+router.post("/settings/sync", ...manage, async (req: AuthedRequest, res) => {
+  const entityId = req.organizationId!;
+  const settings = await prisma.reimbursementSettings.findUnique({ where: { entityId } });
+  if (settings?.source !== "external" || !settings.externalApiUrl) {
+    res
+      .status(409)
+      .json({ success: false, message: "Configure an external reimbursement provider first." });
+    return;
+  }
+  let endpoint: URL;
+  try {
+    endpoint = new URL(settings.externalApiUrl);
+  } catch {
+    res.status(400).json({ success: false, message: "The provider API URL is invalid." });
+    return;
+  }
+  if (endpoint.protocol !== "https:" || !(await isPublicHost(endpoint.hostname))) {
+    res.status(400).json({
+      success: false,
+      message: "The provider URL must use HTTPS and resolve to a public host.",
+    });
+    return;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "GET",
+      redirect: "error",
+      signal: controller.signal,
+      headers: {
+        Accept: "application/json",
+        ...(settings.externalApiTokenCipher
+          ? { Authorization: `Bearer ${decryptSecret(settings.externalApiTokenCipher)}` }
+          : {}),
+      },
+    });
+  } catch {
+    clearTimeout(timeout);
+    res.status(502).json({
+      success: false,
+      message: "Could not reach the provider. Check the URL and network access.",
+    });
+    return;
+  }
+  if (!response.ok) {
+    clearTimeout(timeout);
+    res.status(502).json({ success: false, message: `Provider returned HTTP ${response.status}.` });
+    return;
+  }
+  const reader = response.body?.getReader();
+  if (!reader) {
+    clearTimeout(timeout);
+    res.status(502).json({ success: false, message: "Provider returned an empty response." });
+    return;
+  }
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > 1_000_000) {
+        await reader.cancel();
+        clearTimeout(timeout);
+        res
+          .status(502)
+          .json({ success: false, message: "Provider response is larger than the 1 MB limit." });
+        return;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    clearTimeout(timeout);
+    res.status(502).json({ success: false, message: "Could not read the provider response." });
+    return;
+  }
+  clearTimeout(timeout);
+  const bodyText = Buffer.concat(chunks).toString("utf8");
+  let payload: unknown;
+  try {
+    payload = JSON.parse(bodyText);
+  } catch {
+    res.status(502).json({ success: false, message: "Provider response must be valid JSON." });
+    return;
+  }
+  const rawClaims = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === "object" && "data" in payload
+      ? (payload as { data: unknown }).data
+      : null;
+  if (!Array.isArray(rawClaims) || rawClaims.length > 5000) {
+    res.status(502).json({
+      success: false,
+      message:
+        "Provider must return an array of up to 5,000 claims, either directly or in a data field.",
+    });
+    return;
+  }
+
+  let imported = 0;
+  let updated = 0;
+  let skipped = 0;
+  for (const rawClaim of rawClaims) {
+    const parsedClaim = externalClaimSchema.safeParse(rawClaim);
+    if (!parsedClaim.success) {
+      skipped += 1;
+      continue;
+    }
+    const item = parsedClaim.data;
+    const expenseDate = new Date(`${item.expenseDate}T00:00:00.000Z`);
+    if (
+      Number.isNaN(expenseDate.getTime()) ||
+      expenseDate.toISOString().slice(0, 10) !== item.expenseDate
+    ) {
+      skipped += 1;
+      continue;
+    }
+    const membership = await prisma.membership.findFirst({
+      where: { organizationId: entityId, employeeNumber: item.employeeNumber, isEmployed: true },
+      select: { id: true },
+    });
+    if (!membership) {
+      skipped += 1;
+      continue;
+    }
+    const nameKey = normalizeNameKey(item.category);
+    const category = await prisma.reimbursementCategory.upsert({
+      where: { entityId_nameKey: { entityId, nameKey } },
+      create: {
+        entityId,
+        name: item.category,
+        nameKey,
+        receiptRequired: false,
+        taxable: true,
+        status: "active",
+        description: `Imported from ${settings.externalProvider ?? "external provider"}.`,
+      },
+      update: {},
+    });
+    const existing = await prisma.externalReimbursementClaimImport.findUnique({
+      where: { entityId_externalId: { entityId, externalId: item.externalId } },
+      include: { claim: true },
+    });
+    if (existing) {
+      if (existing.claim.status === "submitted") {
+        await prisma.$transaction(async (tx) => {
+          await tx.reimbursementClaim.update({
+            where: { id: existing.claimId },
+            data: {
+              membershipId: membership.id,
+              categoryId: category.id,
+              title: item.title,
+              expenseDate,
+              description: item.description,
+              currency: item.currency.toUpperCase(),
+              amountClaimed: item.amountClaimed,
+            },
+          });
+          await tx.reimbursementClaimEvent.create({
+            data: {
+              claimId: existing.claimId,
+              action: "external_sync_update",
+              fromStatus: "submitted",
+              toStatus: "submitted",
+              amountClaimed: item.amountClaimed,
+            },
+          });
+        });
+        updated += 1;
+      } else skipped += 1;
+      continue;
+    }
+    try {
+      await prisma.$transaction(async (tx) => {
+        const claim = await tx.reimbursementClaim.create({
+          data: {
+            entityId,
+            membershipId: membership.id,
+            categoryId: category.id,
+            status: "submitted",
+            title: item.title,
+            expenseDate,
+            description: item.description,
+            currency: item.currency.toUpperCase(),
+            amountClaimed: item.amountClaimed,
+            submittedAt: new Date(),
+          },
+        });
+        await tx.externalReimbursementClaimImport.create({
+          data: { entityId, externalId: item.externalId, claimId: claim.id },
+        });
+        await tx.reimbursementClaimEvent.create({
+          data: {
+            claimId: claim.id,
+            action: "external_sync",
+            toStatus: "submitted",
+            amountClaimed: item.amountClaimed,
+          },
+        });
+      });
+      imported += 1;
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2002")
+        skipped += 1;
+      else throw error;
+    }
+  }
+  await prisma.reimbursementSettings.update({
+    where: { entityId },
+    data: { externalLastSync: new Date() },
+  });
+  await writeAuditLog(prisma, {
+    organizationId: entityId,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "UPDATE",
+    entityType: "reimbursement_settings",
+    entityId,
+    module: "payroll",
+    feature: "reimbursement",
+    description: `Synced external reimbursements: ${imported} imported, ${updated} updated, ${skipped} skipped.`,
+  });
+  res.json({ success: true, data: { imported, updated, skipped } });
 });
 
 router.post("/", ...manage, async (req: AuthedRequest, res) => {

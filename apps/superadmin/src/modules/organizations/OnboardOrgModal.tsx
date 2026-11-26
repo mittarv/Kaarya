@@ -53,6 +53,10 @@ export default function OnboardOrgModal({
     logoDataUrl: null as string | null,
     moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
     holidayCalendarIds: [] as string[],
+    reimbursementSource: "in_house" as "in_house" | "external",
+    reimbursementProvider: "",
+    reimbursementApiUrl: "",
+    reimbursementApiToken: "",
     auth: emptyAuth(),
   });
 
@@ -83,6 +87,21 @@ export default function OnboardOrgModal({
     if (adminPick.mode === "invite" && !adminPick.email.trim()) {
       onError("Enter an email address for the administrator invitation.");
       return;
+    }
+    if (form.moduleIds.includes("payroll") && form.reimbursementSource === "external") {
+      try {
+        const url = new URL(form.reimbursementApiUrl);
+        if (
+          url.protocol !== "https:" ||
+          !form.reimbursementProvider.trim() ||
+          url.username ||
+          url.password
+        )
+          throw new Error();
+      } catch {
+        onError("Enter a provider name and a valid HTTPS API URL for external reimbursements.");
+        return;
+      }
     }
     setSaving(true);
     try {
@@ -121,6 +140,10 @@ export default function OnboardOrgModal({
           sharedAdminUserId,
           moduleIds: form.moduleIds,
           holidayCalendarIds: form.holidayCalendarIds,
+          reimbursementSource: form.reimbursementSource,
+          reimbursementProvider: form.reimbursementProvider.trim() || undefined,
+          reimbursementApiUrl: form.reimbursementApiUrl.trim() || undefined,
+          reimbursementApiToken: form.reimbursementApiToken || undefined,
           googleLoginEnabled: form.auth.googleLoginEnabled,
           googleClientId: form.auth.googleClientId || undefined,
           googleClientSecret: form.auth.googleClientSecret || undefined,
@@ -261,6 +284,68 @@ export default function OnboardOrgModal({
               disabled={saving}
             />
           </section>
+
+          {form.moduleIds.includes("payroll") ? (
+            <section className="onboard-section onboard-section-wide">
+              <h3 className="onboard-section-title">Reimbursement setup</h3>
+              <label className="admin-field">
+                <span>Reimbursement provider</span>
+                <select
+                  value={form.reimbursementSource}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      reimbursementSource: event.target.value as "in_house" | "external",
+                    })
+                  }
+                  disabled={saving}
+                >
+                  <option value="in_house">In-house (Kaarya)</option>
+                  <option value="external">External provider</option>
+                </select>
+              </label>
+              {form.reimbursementSource === "external" ? (
+                <>
+                  <label className="admin-field">
+                    <span>Provider name</span>
+                    <input
+                      value={form.reimbursementProvider}
+                      onChange={(event) =>
+                        setForm({ ...form, reimbursementProvider: event.target.value })
+                      }
+                      placeholder="e.g. Acme Expenses"
+                    />
+                  </label>
+                  <label className="admin-field">
+                    <span>Claims API URL</span>
+                    <input
+                      type="url"
+                      value={form.reimbursementApiUrl}
+                      onChange={(event) =>
+                        setForm({ ...form, reimbursementApiUrl: event.target.value })
+                      }
+                      placeholder="https://provider.example/api/claims"
+                    />
+                  </label>
+                  <label className="admin-field">
+                    <span>Bearer token (optional)</span>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={form.reimbursementApiToken}
+                      onChange={(event) =>
+                        setForm({ ...form, reimbursementApiToken: event.target.value })
+                      }
+                    />
+                  </label>
+                  <p className="hint">
+                    Use the supported JSON contract described in Reimbursements after setup. The
+                    token is encrypted at rest.
+                  </p>
+                </>
+              ) : null}
+            </section>
+          ) : null}
 
           <section className="onboard-section">
             <div
