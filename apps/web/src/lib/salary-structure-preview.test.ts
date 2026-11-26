@@ -121,6 +121,39 @@ describe("salary-structure-preview", () => {
     assert.equal(result.code, "template_circular_reference");
   });
 
+  it("rejects negative custom_formula results like the API", () => {
+    const result = previewCompensation(100_000, [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+        percent: 50,
+        sortOrder: 1,
+      },
+      {
+        componentId: "bad",
+        componentName: "Bad formula",
+        componentType: "earning",
+        calculationMethod: "custom_formula",
+        formula: "BASIC - CTC",
+        code: "BAD",
+        sortOrder: 2,
+      },
+      {
+        componentId: "special",
+        componentName: "Special",
+        componentType: "earning",
+        calculationMethod: "remaining_of_ctc",
+        sortOrder: 3,
+      },
+    ]);
+
+    assert.equal(result.ok, false);
+    if (result.ok) return;
+    assert.equal(result.code, "formula_negative");
+  });
+
   it("rejects negative Remaining CTC", () => {
     const result = previewCompensation(100_000, [
       {
