@@ -16,7 +16,6 @@ import {
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
 import { readStoredOrganizationId } from "../lib/org-routes";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Select from "../ui/Select";
@@ -216,11 +215,7 @@ function PendingVerificationsTable({
   onApprove: (row: PendingDocumentVerification) => void;
   onReject: (row: PendingDocumentVerification) => void;
 }) {
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const pageSize = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    measureKey: `${query}:${rows.length}`,
-  });
+  const pageSize = 10;
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return rows;
@@ -259,7 +254,7 @@ function PendingVerificationsTable({
         </div>
       </div>
       {visible.length ? (
-        <div ref={tableContainerRef} className="data-table-wrap">
+        <div className="data-table-wrap">
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -329,7 +324,7 @@ function PendingVerificationsTable({
           <p className="la-empty-message">No documents match your search.</p>
         </div>
       )}
-      {filtered.length > 0 ? (
+      {pageCount > 1 ? (
         <footer className="la-table-foot">
           <span>
             Showing {start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}
@@ -417,11 +412,7 @@ function PendingProfileChangesTable({
   onApprove: (row: PendingProfileChangeRequest) => void;
   onReject: (row: PendingProfileChangeRequest) => void;
 }) {
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const pageSize = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    measureKey: `${query}:${rows.length}`,
-  });
+  const pageSize = 10;
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return rows;
@@ -462,7 +453,7 @@ function PendingProfileChangesTable({
         </div>
       </div>
       {visible.length ? (
-        <div ref={tableContainerRef} className="data-table-wrap">
+        <div className="data-table-wrap">
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -555,7 +546,7 @@ function PendingProfileChangesTable({
           <p className="la-empty-message">No profile changes match your search.</p>
         </div>
       )}
-      {filtered.length > 0 ? (
+      {pageCount > 1 ? (
         <footer className="la-table-foot">
           <span>
             Showing {start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length}
@@ -707,15 +698,16 @@ export default function OrgLeaveOpsPage({
     if (pane === "profile-changes" && canReviewProfileChanges) return "profile-changes";
     if (pane === "regularization" && canApproveAttendance) return "regularization";
     if (canApproveLeave) return "leave";
-    if (canReviewProfileChanges) return "profile-changes";
-    if (canReviewReimbursements) return "reimbursements";
-    if (canApproveAttendance) return "regularization";
     if (canReviewServiceRequests) return "service-requests";
-    if (canReviewExit) return "exit";
+    if (canApproveAttendance) return "regularization";
     if (canReviewDocuments) return "documents";
+    if (canReviewProfileChanges) return "profile-changes";
+    if (canReviewExit) return "exit";
+    if (canReviewReimbursements) return "reimbursements";
     return "leave";
   });
-  const [pendingCompOffCount, setPendingCompOffCount] = useState(0);
+  const [otherQueuesExpanded, setOtherQueuesExpanded] = useState(false);
+  const isOtherApprovalQueue = !["leave", "comp-off", "profile-changes"].includes(approvalPane);
   const [pendingServiceRequestsCount, setPendingServiceRequestsCount] = useState(0);
   const [pendingReimbursementCount, setPendingReimbursementCount] = useState(0);
   const [pendingDocuments, setPendingDocuments] = useState<PendingDocumentVerification[]>([]);
@@ -878,7 +870,6 @@ export default function OrgLeaveOpsPage({
     setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));
     setPending(pendingCombined.data.leave);
     setPendingRegs(pendingCombined.data.regularizations);
-    setPendingCompOffCount(pendingCombined.data.compOff?.length ?? 0);
     setPendingDocuments(pendingCombined.data.documents ?? []);
     setPendingProfileChanges(pendingCombined.data.profileChanges ?? []);
     setPendingServiceRequestsCount(
@@ -1429,12 +1420,8 @@ export default function OrgLeaveOpsPage({
     getEmployeeDepartment,
   ]);
 
+  const approvalPageSize = 10;
   const activeSource = approvalPane === "leave" ? sortedLeave : sortedRegs;
-  const approvalTableRef = useRef<HTMLDivElement>(null);
-  const approvalPageSize = useResponsivePageSize({
-    containerRef: approvalTableRef,
-    measureKey: `${approvalPane}:${activeSource.length}`,
-  });
   const totalApprovalPages = Math.max(1, Math.ceil(activeSource.length / approvalPageSize));
   const approvalPageSafe = Math.min(approvalPage, totalApprovalPages);
   const activeStart = (approvalPageSafe - 1) * approvalPageSize;
@@ -1490,7 +1477,6 @@ export default function OrgLeaveOpsPage({
                 <Button
                   variant="ghost"
                   className="btn-sm approvals-catalog-btn"
-                  aria-pressed={approvalPane === "request-types"}
                   onClick={() => setApprovalPane("request-types")}
                 >
                   <Settings2 size={16} aria-hidden />
@@ -1501,11 +1487,7 @@ export default function OrgLeaveOpsPage({
           ) : null}
           {!showApprovals && onOpenAttendance ? (
             <div className="la-page-head-actions">
-              <div
-                className="la-segment karya-tabs"
-                role="tablist"
-                aria-label="Attendance or Leave"
-              >
+              <div className="la-segment" role="tablist" aria-label="Attendance or Leave">
                 <button
                   type="button"
                   className="la-segment-btn"
@@ -1661,138 +1643,144 @@ export default function OrgLeaveOpsPage({
 
       {showApprovals && canOpenApprovalQueue ? (
         <section className="approvals-workspace">
-          <div className="approvals-tab-layout" role="tablist" aria-label="Approval type">
-            <div
-              className="approvals-tabs-row approvals-primary-row karya-tabs"
-              role="presentation"
-            >
-              {canApproveLeave ? (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={approvalPane === "leave"}
-                  className={`people-tab-pill${approvalPane === "leave" ? " is-active" : ""}`}
-                  onClick={() => {
-                    setApprovalPane("leave");
-                    setApprovalPage(1);
-                  }}
-                >
-                  Leave Request <span className="approvals-tab-count">({allLeaveList.length})</span>
-                </button>
-              ) : null}
-              {canApproveLeave ? (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={approvalPane === "comp-off"}
-                  className={`people-tab-pill${approvalPane === "comp-off" ? " is-active" : ""}`}
-                  onClick={() => setApprovalPane("comp-off")}
-                >
-                  Comp Off <span className="approvals-tab-count">({pendingCompOffCount})</span>
-                </button>
-              ) : null}
-              {canReviewProfileChanges ? (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={approvalPane === "profile-changes"}
-                  className={`people-tab-pill${approvalPane === "profile-changes" ? " is-active" : ""}`}
-                  onClick={() => {
-                    setApprovalPane("profile-changes");
-                    setApprovalPage(1);
-                  }}
-                >
-                  Profile Changes{" "}
-                  <span className="approvals-tab-count">({pendingProfileChanges.length})</span>
-                </button>
-              ) : null}
-              {canReviewReimbursements ? (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={approvalPane === "reimbursements"}
-                  className={`people-tab-pill${approvalPane === "reimbursements" ? " is-active" : ""}`}
-                  onClick={() => setApprovalPane("reimbursements")}
-                >
-                  Reimbursements{" "}
-                  <span className="approvals-tab-count">({pendingReimbursementCount})</span>
-                </button>
-              ) : null}
-            </div>
-
-            {canApproveAttendance ||
-            canReviewServiceRequests ||
-            canReviewExit ||
-            canReviewDocuments ? (
-              <div className="approvals-other-queues" role="presentation">
-                <span className="approvals-other-label" role="presentation">
-                  Other approval queues
-                </span>
-                <div
-                  className="approvals-tabs-row approvals-secondary-row karya-tabs"
-                  role="presentation"
-                >
-                  {canApproveAttendance ? (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={approvalPane === "regularization"}
-                      className={`people-tab-pill${approvalPane === "regularization" ? " is-active" : ""}`}
-                      onClick={() => {
-                        setApprovalPane("regularization");
-                        setApprovalPage(1);
-                      }}
-                    >
-                      Attendance Regularization{" "}
-                      <span className="approvals-tab-count">({pendingRegs.length})</span>
-                    </button>
-                  ) : null}
-                  {canReviewServiceRequests ? (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={approvalPane === "service-requests"}
-                      className={`people-tab-pill${approvalPane === "service-requests" ? " is-active" : ""}`}
-                      onClick={() => {
-                        setApprovalPane("service-requests");
-                        setApprovalPage(1);
-                      }}
-                    >
-                      Service Requests{" "}
-                      <span className="approvals-tab-count">({pendingServiceRequestsCount})</span>
-                    </button>
-                  ) : null}
-                  {canReviewExit ? (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={approvalPane === "exit"}
-                      className={`people-tab-pill${approvalPane === "exit" ? " is-active" : ""}`}
-                      onClick={() => setApprovalPane("exit")}
-                    >
-                      Voluntary exit{" "}
-                      <span className="approvals-tab-count">({voluntaryExits.length})</span>
-                    </button>
-                  ) : null}
-                  {canReviewDocuments ? (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={approvalPane === "documents"}
-                      className={`people-tab-pill${approvalPane === "documents" ? " is-active" : ""}`}
-                      onClick={() => {
-                        setApprovalPane("documents");
-                        setApprovalPage(1);
-                      }}
-                    >
-                      Document Verifications{" "}
-                      <span className="approvals-tab-count">({pendingDocuments.length})</span>
-                    </button>
-                  ) : null}
-                </div>
-              </div>
+          <div className="people-tabs-row approvals-tabs" role="tablist" aria-label="Approval type">
+            {canApproveLeave ? (
+              <button
+                type="button"
+                role="tab"
+                data-approval-pane="leave"
+                aria-selected={approvalPane === "leave"}
+                className={`people-tab-pill${approvalPane === "leave" ? " is-active" : ""}`}
+                onClick={() => {
+                  setApprovalPane("leave");
+                  setApprovalPage(1);
+                }}
+              >
+                Leave Request
+              </button>
+            ) : null}
+            {canApproveLeave ? (
+              <button
+                type="button"
+                role="tab"
+                data-approval-pane="comp-off"
+                aria-selected={approvalPane === "comp-off"}
+                className={`people-tab-pill${approvalPane === "comp-off" ? " is-active" : ""}`}
+                onClick={() => setApprovalPane("comp-off")}
+              >
+                Comp Off
+              </button>
+            ) : null}
+            {canReviewProfileChanges ? (
+              <button
+                type="button"
+                role="tab"
+                data-approval-pane="profile-changes"
+                aria-selected={approvalPane === "profile-changes"}
+                className={`people-tab-pill${approvalPane === "profile-changes" ? " is-active" : ""}`}
+                onClick={() => {
+                  setApprovalPane("profile-changes");
+                  setApprovalPage(1);
+                }}
+              >
+                Profile Changes
+              </button>
             ) : null}
           </div>
+
+          {canReviewServiceRequests ||
+          canReviewReimbursements ||
+          canApproveAttendance ||
+          canReviewExit ||
+          canReviewDocuments ? (
+            <details
+              className="approvals-more-queues"
+              open={isOtherApprovalQueue || otherQueuesExpanded}
+              onToggle={(event) => setOtherQueuesExpanded(event.currentTarget.open)}
+            >
+              <summary>Other approval queues</summary>
+              <div
+                className="people-tabs-row approvals-tabs approvals-tabs-more"
+                role="tablist"
+                aria-label="Other approval queues"
+              >
+                {canApproveAttendance ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    data-approval-pane="regularization"
+                    aria-selected={approvalPane === "regularization"}
+                    className={`people-tab-pill${approvalPane === "regularization" ? " is-active" : ""}`}
+                    onClick={() => {
+                      setApprovalPane("regularization");
+                      setApprovalPage(1);
+                    }}
+                  >
+                    Attendance Regularization{" "}
+                    <span className="approvals-tab-count">({pendingRegs.length})</span>
+                  </button>
+                ) : null}
+                {canReviewServiceRequests ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    data-approval-pane="service-requests"
+                    aria-selected={approvalPane === "service-requests"}
+                    className={`people-tab-pill${approvalPane === "service-requests" ? " is-active" : ""}`}
+                    onClick={() => {
+                      setApprovalPane("service-requests");
+                      setApprovalPage(1);
+                    }}
+                  >
+                    Service Requests{" "}
+                    <span className="approvals-tab-count">({pendingServiceRequestsCount})</span>
+                  </button>
+                ) : null}
+                {canReviewReimbursements ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    data-approval-pane="reimbursements"
+                    aria-selected={approvalPane === "reimbursements"}
+                    className={`people-tab-pill${approvalPane === "reimbursements" ? " is-active" : ""}`}
+                    onClick={() => setApprovalPane("reimbursements")}
+                  >
+                    Reimbursements{" "}
+                    <span className="approvals-tab-count">({pendingReimbursementCount})</span>
+                  </button>
+                ) : null}
+                {canReviewExit ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    data-approval-pane="exit"
+                    aria-selected={approvalPane === "exit"}
+                    className={`people-tab-pill${approvalPane === "exit" ? " is-active" : ""}`}
+                    onClick={() => setApprovalPane("exit")}
+                  >
+                    Voluntary exit{" "}
+                    <span className="approvals-tab-count">({voluntaryExits.length})</span>
+                  </button>
+                ) : null}
+                {canReviewDocuments ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    data-approval-pane="documents"
+                    aria-selected={approvalPane === "documents"}
+                    className={`people-tab-pill${approvalPane === "documents" ? " is-active" : ""}`}
+                    onClick={() => {
+                      setApprovalPane("documents");
+                      setApprovalPage(1);
+                    }}
+                  >
+                    Document Verifications{" "}
+                    <span className="approvals-tab-count">({pendingDocuments.length})</span>
+                  </button>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
 
           <div
             className={
@@ -2060,7 +2048,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "leave" && canApproveLeave ? (
                   paginatedLeave.length ? (
-                    <div ref={approvalTableRef} className="data-table-wrap">
+                    <div className="data-table-wrap">
                       <table className="data-table la-table">
                         <thead>
                           <tr>
@@ -2207,7 +2195,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "regularization" && canApproveAttendance ? (
                   paginatedRegs.length ? (
-                    <div ref={approvalTableRef} className="data-table-wrap">
+                    <div className="data-table-wrap">
                       <table className="data-table la-table">
                         <thead>
                           <tr>
@@ -2354,7 +2342,7 @@ export default function OrgLeaveOpsPage({
                   )
                 ) : null}
 
-                {activeSource.length > 0 ? (
+                {totalApprovalPages > 1 ? (
                   <footer className="la-table-foot">
                     <span>
                       Showing {activeStart + 1} -{" "}
@@ -3056,7 +3044,7 @@ export default function OrgLeaveOpsPage({
             ) : null}
           </header>
           {canAdjust ? (
-            <div className="la-switch karya-tabs" role="tablist" aria-label="Leave views">
+            <div className="la-switch" role="tablist" aria-label="Leave views">
               <button
                 type="button"
                 role="tab"
@@ -3176,11 +3164,7 @@ export default function OrgLeaveOpsPage({
                       Today
                     </button>
                   </div>
-                  <div
-                    className="la-view-switch karya-tabs"
-                    role="tablist"
-                    aria-label="Calendar view"
-                  >
+                  <div className="la-view-switch" role="tablist" aria-label="Calendar view">
                     {(["month", "week", "list"] as const).map((view) => (
                       <button
                         key={view}

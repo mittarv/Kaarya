@@ -6,31 +6,7 @@ below, and most of them exist because of a specific failure mode.
 Read `docs/design-system.md` before UI work. Buttons, dropdowns, fields, and
 color follow that file. Body text is Plus Jakarta Sans (`--sans`) and headings
 are Poppins (`--heading`). Do not introduce Inter, Roboto, or Lato, and do not
-hardcode a color that already has a token in the app's `src/index.css`.
-
-## UI and CSS changes
-
-- Treat `docs/design-system.md` as the visual reference and this file as the
-  implementation guide. Keep detailed measurements and token values in the
-  design reference rather than duplicating them here.
-- Before changing a screen, inspect its existing component, styles, and app
-  token definitions. Reuse shared components, CSS variables, and established
-  classes; do not add page-specific palettes or competing global overrides.
-- Keep Karya dashboard tables visually consistent with the shared table
-  standard in `docs/design-system.md`. Preserve meaningful per-column content.
-- A paginated Karya table must fit its container without horizontal scrolling;
-  wrap cell content as needed. Keep horizontal overflow only for wide tables
-  that do not use pagination.
-- Paginated Karya tables must size rows from available viewport height with
-  `useResponsivePageSize`, recalculate on resize, and request the new size for
-  server-paginated data. Keep the displayed range, total pages, current page,
-  and previous/next disabled states in sync. Never hardcode a row count for a
-  table page size.
-- Make scrollbar changes through the shared scrollbar tokens and rules. Keep
-  them thin and unobtrusive, and do not hide scrollbars when they are needed to
-  reach content.
-- Keep keyboard focus visible and preserve semantic elements, accessible names,
-  and keyboard operation when styling controls.
+hardcode a color that already has a token in `apps/web/src/index.css`.
 
 ## Things that will look like mistakes but are not
 

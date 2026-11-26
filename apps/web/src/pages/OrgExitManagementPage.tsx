@@ -913,11 +913,7 @@ export default function OrgExitManagementPage({
       )}
 
       {/* Tabs */}
-      <div
-        className="people-tabs-bar exit-subtabs karya-tabs"
-        role="tablist"
-        aria-label="Exit sections"
-      >
+      <div className="people-tabs-bar exit-subtabs" role="tablist" aria-label="Exit sections">
         {(
           [
             { id: "cases", label: "Exit Cases" },

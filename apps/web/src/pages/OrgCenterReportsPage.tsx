@@ -340,7 +340,7 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
           }}
         >
           {canCostReports && canRevReports ? (
-            <div className="people-tabs-bar karya-tabs" style={{ margin: 0 }}>
+            <div className="people-tabs-bar" style={{ margin: 0 }}>
               <button
                 type="button"
                 className={`people-tab-pill ${centerType === "cost" ? "is-active" : ""}`}
