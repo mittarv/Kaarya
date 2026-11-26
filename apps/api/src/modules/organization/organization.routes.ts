@@ -65,6 +65,10 @@ const createOrgSchema = z.object({
   moduleIds: z.array(z.string()).optional(),
   holidayCalendarIds: z.array(z.string().min(1)).optional(),
   handbookPolicyIds: z.array(z.string().min(1)).optional(),
+  reimbursementSource: z.enum(["in_house", "external"]).optional(),
+  reimbursementProvider: z.string().trim().max(120).optional(),
+  reimbursementApiUrl: z.string().trim().max(2048).optional(),
+  reimbursementApiToken: z.string().trim().max(4096).optional(),
   logoUrl: z.string().nullable().optional(),
   ...authFields,
 });
@@ -255,6 +259,24 @@ organizationRouter.post(
     }
     const subdomain = slugify(parsed.data.subdomain || name);
     const modules = resolveEnabledModules(parsed.data.moduleIds);
+    const reimbursementSource = parsed.data.reimbursementSource ?? "in_house";
+    if (modules.some((module) => module.id === "payroll") && reimbursementSource === "external") {
+      let validProviderUrl = false;
+      try {
+        const providerUrl = new URL(parsed.data.reimbursementApiUrl ?? "");
+        validProviderUrl =
+          providerUrl.protocol === "https:" && !providerUrl.username && !providerUrl.password;
+      } catch {
+        /* invalid URL */
+      }
+      if (!parsed.data.reimbursementProvider?.trim() || !validProviderUrl) {
+        res.status(400).json({
+          success: false,
+          message: "External reimbursements require a provider name and an HTTPS API URL.",
+        });
+        return;
+      }
+    }
     const adminEmail = parsed.data.adminEmail.toLowerCase().trim();
     const sharedUserId = parsed.data.sharedAdminUserId;
     const sharedAdmin =
@@ -348,6 +370,24 @@ organizationRouter.post(
         }
 
         await seedOrgRoles(tx, organization.id);
+        if (modules.some((module) => module.id === "payroll")) {
+          await tx.reimbursementSettings.create({
+            data: {
+              entityId: organization.id,
+              source: reimbursementSource,
+              externalProvider:
+                reimbursementSource === "external"
+                  ? parsed.data.reimbursementProvider!.trim()
+                  : null,
+              externalApiUrl:
+                reimbursementSource === "external" ? parsed.data.reimbursementApiUrl!.trim() : null,
+              externalApiTokenCipher:
+                reimbursementSource === "external" && parsed.data.reimbursementApiToken
+                  ? encryptSecret(parsed.data.reimbursementApiToken)
+                  : null,
+            },
+          });
+        }
         await ensureDefaultCompany(tx, {
           organizationId: organization.id,
           name,

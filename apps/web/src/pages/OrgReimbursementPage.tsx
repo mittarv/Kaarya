@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   Check,
+  Copy,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -24,6 +25,7 @@ import {
   Plane,
   Plus,
   Receipt,
+  RefreshCw,
   Search,
   Trash2,
   Utensils,
@@ -181,6 +183,25 @@ const getApprovedDate = (claim: Claim) => {
   return formatDate(claim.updatedAt || claim.createdAt);
 };
 
+const EXTERNAL_REIMBURSEMENT_EXAMPLE = JSON.stringify(
+  {
+    data: [
+      {
+        externalId: "expense-1042",
+        employeeNumber: "EMP-001",
+        title: "Client travel",
+        category: "Travel",
+        expenseDate: "2026-11-25",
+        description: "Taxi to client office",
+        currency: "INR",
+        amountClaimed: 850.5,
+      },
+    ],
+  },
+  null,
+  2,
+);
+
 function DisbursementMenu({
   anchorRef,
   menuRef,
@@ -260,6 +281,14 @@ export default function OrgReimbursementPage({
   const [threshold, setThreshold] = useState<number | null>(null);
   const [thresholdDraft, setThresholdDraft] = useState("");
   const [thresholdEditing, setThresholdEditing] = useState(false);
+  const [reimbursementSource, setReimbursementSource] = useState<"in_house" | "external">(
+    "in_house",
+  );
+  const [externalProvider, setExternalProvider] = useState("");
+  const [externalApiUrl, setExternalApiUrl] = useState("");
+  const [externalApiToken, setExternalApiToken] = useState("");
+  const [externalTokenConfigured, setExternalTokenConfigured] = useState(false);
+  const [syncingExternal, setSyncingExternal] = useState(false);
   const [categoryPendingDelete, setCategoryPendingDelete] = useState<Category | null>(null);
   const [deletingCategory, setDeletingCategory] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -396,10 +425,21 @@ export default function OrgReimbursementPage({
       setClaims(claimRes.data);
       if (canManage) {
         try {
-          const settings = await api<{ success: true; data: { financeThreshold: number | null } }>(
-            "/api/org/payroll/reimbursement-categories/settings",
-          );
+          const settings = await api<{
+            success: true;
+            data: {
+              financeThreshold: number | null;
+              source?: "in_house" | "external";
+              externalProvider?: string | null;
+              externalApiUrl?: string | null;
+              externalApiTokenConfigured?: boolean;
+            };
+          }>("/api/org/payroll/reimbursement-categories/settings");
           setThreshold(settings.data.financeThreshold);
+          setReimbursementSource(settings.data.source ?? "in_house");
+          setExternalProvider(settings.data.externalProvider ?? "");
+          setExternalApiUrl(settings.data.externalApiUrl ?? "");
+          setExternalTokenConfigured(settings.data.externalApiTokenConfigured ?? false);
           setThresholdDraft(
             settings.data.financeThreshold !== null && settings.data.financeThreshold !== undefined
               ? String(settings.data.financeThreshold)
@@ -716,12 +756,12 @@ export default function OrgReimbursementPage({
     }
   };
 
-  const saveThreshold = async () => {
+  const saveThreshold = async (): Promise<boolean> => {
     const raw = thresholdDraft.trim();
     const value = raw ? Number(raw) : null;
     if (raw && (value === null || Number.isNaN(value) || value <= 0)) {
       showError("Threshold must be a positive number.");
-      return;
+      return false;
     }
     try {
       const res = await api<{ success: true; data: { financeThreshold: number | null } }>(
@@ -730,6 +770,10 @@ export default function OrgReimbursementPage({
           method: "PUT",
           body: JSON.stringify({
             financeThreshold: value,
+            source: reimbursementSource,
+            externalProvider: externalProvider || null,
+            externalApiUrl: externalApiUrl || null,
+            externalApiToken: externalApiToken || undefined,
           }),
         },
       );
@@ -740,9 +784,35 @@ export default function OrgReimbursementPage({
           : "",
       );
       setThresholdEditing(false);
-      showSuccess("Finance threshold saved.");
+      setExternalApiToken("");
+      if (externalApiToken) setExternalTokenConfigured(true);
+      showSuccess("Reimbursement settings saved.");
+      return true;
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not save threshold.");
+      return false;
+    }
+  };
+
+  const syncExternalReimbursements = async () => {
+    if (!(await saveThreshold())) return;
+    setSyncingExternal(true);
+    try {
+      const result = await api<{
+        success: true;
+        data: { imported: number; updated: number; skipped: number };
+      }>("/api/org/payroll/reimbursement-categories/settings/sync", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      showSuccess(
+        `Imported ${result.data.imported}; updated ${result.data.updated}; skipped ${result.data.skipped}.`,
+      );
+      await load();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not sync external reimbursements.");
+    } finally {
+      setSyncingExternal(false);
     }
   };
 
@@ -1090,6 +1160,126 @@ export default function OrgReimbursementPage({
                 ) : null}
               </div>
             </div>
+          </div>
+          <div
+            className="reim-external-settings"
+            style={{
+              borderTop: "1px solid var(--line)",
+              padding: "1rem 0",
+              display: "grid",
+              gap: "0.8rem",
+            }}
+          >
+            <h3 className="reim-card-title">Reimbursement source</h3>
+            <label className="field">
+              <span>Processing mode</span>
+              <select
+                value={reimbursementSource}
+                onChange={(event) =>
+                  setReimbursementSource(event.target.value as "in_house" | "external")
+                }
+              >
+                <option value="in_house">In-house (Kaarya)</option>
+                <option value="external">External provider</option>
+              </select>
+            </label>
+            {reimbursementSource === "external" ? (
+              <>
+                <p className="reim-card-subtitle">
+                  Before switching from in-house, employees must submit and withdraw drafts and
+                  withdraw pending claims. Kaarya blocks the switch while any in-house drafts or
+                  pending claims remain, so employees do not lose access to work in progress.
+                </p>
+                <label className="field">
+                  <span>Provider name</span>
+                  <input
+                    value={externalProvider}
+                    onChange={(event) => setExternalProvider(event.target.value)}
+                    placeholder="e.g. Acme Expenses"
+                  />
+                </label>
+                <label className="field">
+                  <span>Claims API URL</span>
+                  <input
+                    type="url"
+                    value={externalApiUrl}
+                    onChange={(event) => setExternalApiUrl(event.target.value)}
+                    placeholder="https://provider.example/api/claims"
+                  />
+                </label>
+                <label className="field">
+                  <span>
+                    Bearer token{" "}
+                    {externalTokenConfigured ? "(configured; leave blank to keep)" : "(optional)"}
+                  </span>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={externalApiToken}
+                    onChange={(event) => setExternalApiToken(event.target.value)}
+                  />
+                </label>
+                <section
+                  aria-labelledby="external-contract-title"
+                  style={{
+                    background: "var(--bg)",
+                    border: "1px solid var(--line)",
+                    borderRadius: "0.9rem",
+                    padding: "1rem",
+                    display: "grid",
+                    gap: "0.6rem",
+                  }}
+                >
+                  <h4 id="external-contract-title" className="reim-card-title">
+                    Supported external API format
+                  </h4>
+                  <p className="reim-card-subtitle">
+                    Kaarya sends a GET request to the URL above, accepts JSON directly or inside a{" "}
+                    <code>data</code> array, and sends an optional token as{" "}
+                    <code>Authorization: Bearer …</code>. Each claim needs an{" "}
+                    <code>externalId</code>, <code>employeeNumber</code> matching an active
+                    employee, title, category, ISO expense date, currency, and amount. Claims are
+                    imported as submitted for employer review. IDs make repeated syncs idempotent;
+                    existing claims that have moved beyond submitted are not overwritten.
+                  </p>
+                  <pre
+                    style={{
+                      margin: 0,
+                      padding: "0.8rem",
+                      overflow: "auto",
+                      borderRadius: "0.6rem",
+                      background: "var(--surface)",
+                      border: "1px solid var(--line)",
+                    }}
+                  >
+                    <code>{EXTERNAL_REIMBURSEMENT_EXAMPLE}</code>
+                  </pre>
+                  <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        void navigator.clipboard.writeText(EXTERNAL_REIMBURSEMENT_EXAMPLE).then(
+                          () => showSuccess("Example copied."),
+                          () => showError("Could not copy example."),
+                        )
+                      }
+                    >
+                      <Copy size={15} /> Copy example
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={syncingExternal || !externalApiUrl}
+                      onClick={() => void syncExternalReimbursements()}
+                    >
+                      <RefreshCw size={15} /> {syncingExternal ? "Syncing…" : "Sync now"}
+                    </Button>
+                    <Button onClick={() => void saveThreshold()}>Save provider settings</Button>
+                  </div>
+                </section>
+              </>
+            ) : (
+              <Button onClick={() => void saveThreshold()}>Save reimbursement settings</Button>
+            )}
           </div>
           <div className="reim-toolbar">
             {/* Search - only displayed if categories exist */}
