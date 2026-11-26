@@ -64,6 +64,7 @@ type Props = {
   /** Whether the Rewards & Recognition module is turned on for this organization. */
   rewardsEnabled?: boolean;
   payrollEnabled?: boolean;
+  reimbursementsEnabled?: boolean;
   /** Active modules enabled for this organization. */
   modules?: ReadonlyArray<ModuleLike>;
   orgBase?: string;
@@ -188,6 +189,7 @@ const buildSidebar = (
   isEmployed = true,
   rewardsEnabled = false,
   payrollEnabled = false,
+  reimbursementsEnabled = false,
   modules?: ReadonlyArray<ModuleLike>,
 ): NavBlock[] => {
   const path = (section = "") => (section ? `${orgBase}/${section}` : orgBase || "/");
@@ -200,6 +202,9 @@ const buildSidebar = (
   const leaveOn = modules ? isModuleEnabled(modules, "leave") : true;
   const rewardsOn = modules ? isModuleEnabled(modules, "rewards") : rewardsEnabled;
   const payrollOn = modules ? isModuleEnabled(modules, "payroll") : payrollEnabled;
+  const reimbursementsOn = modules
+    ? isModuleEnabled(modules, "reimbursements")
+    : reimbursementsEnabled;
   const accessOn = modules ? isModuleEnabled(modules, "access") : true;
   const knowledgeOn = modules ? isModuleEnabled(modules, "knowledge") : true;
   const employeesOn = modules ? isModuleEnabled(modules, "employees") : true;
@@ -265,7 +270,7 @@ const buildSidebar = (
   // Own reimbursement is employed self-service. Claim administration stays under Finance.
   if (
     isEmployed &&
-    payrollOn &&
+    reimbursementsOn &&
     allows(permissions, "reimbursement.self.view", "reimbursement.self.submit")
   ) {
     payChildren.push(link("my_reimbursement", "My Reimbursements", path("my-reimbursement")));
@@ -362,7 +367,7 @@ const buildSidebar = (
   if (payrollOn && hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));
   }
-  if (payrollOn && hasReimbursementOpsAccess(permissions)) {
+  if (reimbursementsOn && hasReimbursementOpsAccess(permissions)) {
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
   }
   if (payrollOn && hasForm16Access(permissions)) {
@@ -445,6 +450,7 @@ export default function OrgShell({
   isEmployed = true,
   rewardsEnabled = false,
   payrollEnabled = false,
+  reimbursementsEnabled = false,
   modules,
   orgBase = "",
   profilePath,
@@ -472,11 +478,28 @@ export default function OrgShell({
   const navBlocks = useMemo(
     () =>
       withBadge(
-        buildSidebar(orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled, modules),
+        buildSidebar(
+          orgBase,
+          permissions,
+          isEmployed,
+          rewardsEnabled,
+          payrollEnabled,
+          reimbursementsEnabled,
+          modules,
+        ),
         "my_requests",
         requestUpdates || undefined,
       ),
-    [orgBase, permissions, isEmployed, rewardsEnabled, payrollEnabled, modules, requestUpdates],
+    [
+      orgBase,
+      permissions,
+      isEmployed,
+      rewardsEnabled,
+      payrollEnabled,
+      reimbursementsEnabled,
+      modules,
+      requestUpdates,
+    ],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [navFocus, setNavFocus] = useState<string | null>(null);

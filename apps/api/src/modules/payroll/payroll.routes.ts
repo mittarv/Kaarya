@@ -11,7 +11,7 @@ import payrollEmployeeRouter from "./payroll-employee.routes.js";
 import form16Router from "./form16.routes.js";
 
 const router = Router();
-router.use(requireAuth, requireOrgMember, requireModuleEnabled("payroll"));
+router.use(requireAuth, requireOrgMember);
 
 router.use("/runs", payrollRunRouter);
 router.use("/employees", payrollEmployeeRouter);
@@ -20,6 +20,6 @@ router.use("/salary-templates", templateRouter);
 router.use("/compensations", compensationRouter);
 router.use("/reimbursement-categories", reimbursementCategoryRouter);
 router.use("/reimbursement-claims", reimbursementClaimRouter);
-router.use("/form16", form16Router);
+router.use("/form16", requireModuleEnabled("payroll"), form16Router);
 
 export default router;
