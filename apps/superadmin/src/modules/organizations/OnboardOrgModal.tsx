@@ -296,6 +296,16 @@ export default function OnboardOrgModal({
                 }}
                 disabled={saving}
               />
+              {form.moduleIds.includes("reimbursements") ? (
+                <button
+                  type="button"
+                  className="entity-modules-btn"
+                  onClick={() => setShowReimbursementSetup(true)}
+                  disabled={saving}
+                >
+                  Configure Reimbursements
+                </button>
+              ) : null}
             </section>
 
             <section className="onboard-section">
