@@ -503,9 +503,7 @@ export const breakupTotals = (
               "fixed") as PreviewLineInput["calculationMethod"],
             referenceComponentId: other.referenceComponentId ?? null,
             percent:
-              other.percent === null || other.percent === undefined
-                ? null
-                : Number(other.percent),
+              other.percent === null || other.percent === undefined ? null : Number(other.percent),
           })),
         ),
       )
