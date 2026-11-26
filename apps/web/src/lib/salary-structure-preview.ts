@@ -64,9 +64,12 @@ const asNumber = (value: number | null | undefined): number | null => {
 
 const isRemaining = (method: PreviewCalcMethod) => REMAINING.has(method);
 
-/** Mirror of calculation-engine: full % splits of a base must not double-count the base. */
+const isGrossContainerName = (name: string | undefined) =>
+  /\b((monthly|annual)\s+)?gross\b/i.test(String(name ?? "").trim());
+
+/** Mirror of calculation-engine: Gross containers / full % splits are not double-counted. */
 const isReferenceOnlyBase = (
-  line: Pick<PreviewLineInput, "componentId" | "componentType">,
+  line: Pick<PreviewLineInput, "componentId" | "componentType" | "componentName">,
   lines: PreviewLineInput[],
 ): boolean => {
   if (line.componentType !== "earning") return false;
@@ -78,6 +81,7 @@ const isReferenceOnlyBase = (
       other.referenceComponentId === line.componentId,
   );
   if (!dependents.length) return false;
+  if (isGrossContainerName(line.componentName)) return true;
   const pctSum = dependents.reduce((sum, d) => sum + (Number(d.percent) || 0), 0);
   return Math.abs(pctSum - 100) <= 0.05;
 };
