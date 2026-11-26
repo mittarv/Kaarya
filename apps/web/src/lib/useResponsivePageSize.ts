@@ -27,6 +27,8 @@ export function useResponsivePageSize({
 }: UseResponsivePageSizeOptions): number {
   const measuredRowHeight = useRef<number | null>(null);
   const measuredViewportWidth = useRef<number | null>(null);
+  const onMeasureRef = useRef(onMeasure);
+  onMeasureRef.current = onMeasure;
   const [pageSize, setPageSize] = useState(() => {
     if (typeof window === "undefined") return 1;
     const estimatedBodyHeight =
@@ -72,7 +74,7 @@ export function useResponsivePageSize({
       const fittedPageSize = Math.max(1, fitted);
 
       setPageSize((prev) => (prev === fittedPageSize ? prev : fittedPageSize));
-      if (firstRow) onMeasure?.(fittedPageSize);
+      if (firstRow) onMeasureRef.current?.(fittedPageSize);
     };
 
     observer = new ResizeObserver(compute);
@@ -119,7 +121,6 @@ export function useResponsivePageSize({
     fallbackHeaderHeight,
     footerHeight,
     bottomMargin,
-    onMeasure,
     lockRowHeightAfterFirstMeasure,
   ]);
 
