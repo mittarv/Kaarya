@@ -3,7 +3,11 @@ import { writeAuditLog } from "../../lib/audit.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
 import { HttpError } from "../../lib/http.js";
 import { logger } from "../../lib/logger.js";
-import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
+import {
+  assertPayrollUnlockedForDates,
+  checkLeaveRequestSubmission,
+  type PayrollWriteContext,
+} from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
   notifyLeaveBalanceAdjusted,
@@ -555,6 +559,8 @@ export const createRequest = withRequestIndex(
     reason: string | null;
     /** HR filing on someone's behalf may backdate; self-service requests may not. */
     allowPastDates?: boolean;
+    /** Keep the request pending during payroll lock unless that period blocks submissions. */
+    allowSubmissionDuringPayrollLock?: boolean;
     /** HR recording leave after the fact is not bound by the employee's advance-notice rule. */
     skipNoticeCheck?: boolean;
     skipAutoApproval?: boolean;
@@ -569,13 +575,24 @@ export const createRequest = withRequestIndex(
     if (context.joinedOn && args.startDate < context.joinedOn) {
       throw new HttpError(400, LEAVE_MESSAGES.beforeJoining);
     }
-    await assertPayrollUnlocked(
-      prisma,
-      args.organizationId,
-      args.startDate,
-      args.endDate,
-      args.payroll,
-    );
+    let overlapsPayrollLock = false;
+    if (args.allowSubmissionDuringPayrollLock) {
+      overlapsPayrollLock = await checkLeaveRequestSubmission(
+        prisma,
+        args.organizationId,
+        args.startDate,
+        args.endDate,
+        args.payroll,
+      );
+    } else {
+      await assertPayrollUnlocked(
+        prisma,
+        args.organizationId,
+        args.startDate,
+        args.endDate,
+        args.payroll,
+      );
+    }
 
     const leaveType = await prisma.leaveType.findFirst({
       where: { id: args.leaveTypeId, organizationId: args.organizationId },
@@ -698,7 +715,7 @@ export const createRequest = withRequestIndex(
     });
     const autoApprove = settings?.autoApproval ?? true;
 
-    if (autoApprove && !args.skipAutoApproval) {
+    if (autoApprove && !args.skipAutoApproval && !overlapsPayrollLock) {
       let approved: Awaited<ReturnType<typeof approveRequest>>;
       try {
         approved = await approveRequest({

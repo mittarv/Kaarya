@@ -206,6 +206,7 @@ router.post(
       dayCount: parsed.values.dayCount,
       reason: parsed.values.reason,
       allowPastDates: targetMembershipId !== req.membershipId,
+      allowSubmissionDuringPayrollLock: true,
       payroll: {
         grantedPermissions: req.permissions,
         payrollOverrideReason: parsed.values.payrollOverrideReason,
