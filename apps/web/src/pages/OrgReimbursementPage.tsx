@@ -724,12 +724,12 @@ export default function OrgReimbursementPage({
     }
   };
 
-  const saveThreshold = async () => {
+  const saveThreshold = async (): Promise<boolean> => {
     const raw = thresholdDraft.trim();
     const value = raw ? Number(raw) : null;
     if (raw && (value === null || Number.isNaN(value) || value <= 0)) {
       showError("Threshold must be a positive number.");
-      return;
+      return false;
     }
     try {
       const res = await api<{ success: true; data: { financeThreshold: number | null } }>(
@@ -755,12 +755,15 @@ export default function OrgReimbursementPage({
       setExternalApiToken("");
       if (externalApiToken) setExternalTokenConfigured(true);
       showSuccess("Reimbursement settings saved.");
+      return true;
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not save threshold.");
+      return false;
     }
   };
 
   const syncExternalReimbursements = async () => {
+    if (!(await saveThreshold())) return;
     setSyncingExternal(true);
     try {
       const result = await api<{
@@ -1150,6 +1153,11 @@ export default function OrgReimbursementPage({
             </label>
             {reimbursementSource === "external" ? (
               <>
+                <p className="reim-card-subtitle">
+                  Before switching from in-house, employees must submit and withdraw drafts and
+                  withdraw pending claims. Kaarya blocks the switch while any in-house drafts or
+                  pending claims remain, so employees do not lose access to work in progress.
+                </p>
                 <label className="field">
                   <span>Provider name</span>
                   <input
