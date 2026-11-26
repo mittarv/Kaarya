@@ -68,6 +68,7 @@ export function SampleCtcCheck({
   fixedCtc = null,
   onFillRemaining,
   showLines = false,
+  showSampleInput = true,
   loading = false,
 }: {
   currency: string;
@@ -77,6 +78,7 @@ export function SampleCtcCheck({
   fixedCtc?: number | null;
   onFillRemaining?: () => void;
   showLines?: boolean;
+  showSampleInput?: boolean;
   loading?: boolean;
 }) {
   const inputId = useId();
@@ -91,25 +93,24 @@ export function SampleCtcCheck({
       <div className="sal-check-head">
         <h3>Preview</h3>
         {loading ? null : fixedCtc !== null ? (
-          <span className="sal-mode is-fixed">Fixed CTC</span>
+          <span className="sal-mode is-fixed">Based on fixed amounts</span>
         ) : preview.ok ? (
-          <span className="sal-mode">Works for any CTC</span>
+          <span className="sal-mode">Updates as you edit</span>
         ) : null}
       </div>
 
       {fixedCtc !== null && !loading ? (
         <div className="sal-fixed-ctc">
-          <span className="sal-label">Yearly CTC</span>
+          <span className="sal-label">Annual total from selected amounts</span>
           <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
           <p>
-            Worked out from the fixed amounts, so everyone on this template gets this CTC. To make
-            it work for any CTC, use “Percentage of CTC” or “Balance of CTC” for a component.
+            This total is calculated from the fixed amounts in the selected components.
           </p>
         </div>
-      ) : (
+      ) : showSampleInput ? (
         <>
           <label className="sal-check-input" htmlFor={inputId}>
-            <span className="sal-label">Try a yearly CTC</span>
+            <span className="sal-label">Annual salary budget to preview</span>
             <span className="sal-money-field">
               <span className="sal-money-prefix">{currencySymbol(currency)}</span>
               <input
@@ -127,7 +128,7 @@ export function SampleCtcCheck({
           </label>
           <p className="sal-field-note">
             {usingExample
-              ? `Showing an example of ${words}. Type any amount — nothing here is saved.`
+              ? `Showing an example based on ${words} a year. This amount is only for preview and is not saved.`
               : `${words} a year`}
           </p>
 
@@ -145,6 +146,11 @@ export function SampleCtcCheck({
             ))}
           </div>
         </>
+      ) : (
+        <p className="sal-field-note sal-example-note">
+          Example breakup using {formatAmount(sample, currency, { whole: true })} as the annual
+          salary budget. It updates from your selected components; this example is not saved.
+        </p>
       )}
 
       {loading ? (
@@ -163,11 +169,12 @@ export function SampleCtcCheck({
               <CheckCircle2 size={16} aria-hidden />
               <span>
                 {fixedCtc !== null ? (
-                  "Your components add up to the full CTC."
+                  "Your selected fixed amounts add up to the full annual total."
                 ) : (
                   <>
-                    If the CTC is <strong>{formatAmount(sample, currency, { whole: true })}</strong>
-                    , your components add up to the full amount.
+                    For an annual salary budget of{" "}
+                    <strong>{formatAmount(sample, currency, { whole: true })}</strong>, your selected
+                    components add up to the full amount.
                   </>
                 )}
               </span>
@@ -176,24 +183,26 @@ export function SampleCtcCheck({
             <div className="sal-status is-warn" role="status">
               <Info size={16} aria-hidden />
               <span>
-                If the CTC is <strong>{formatAmount(sample, currency, { whole: true })}</strong>,
-                your components add up to{" "}
+                For an annual salary budget of{" "}
+                <strong>{formatAmount(sample, currency, { whole: true })}</strong>, your selected
+                components add up to{" "}
                 <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>.{" "}
                 <strong>{formatAmount(preview.gap, currency, { whole: true })}</strong> (
                 {formatPlainNumber(Math.round((100 - preview.allocatedPct) * 10) / 10, currency)}
-                %) is still left to assign.
+                %) is still unassigned.
               </span>
             </div>
           ) : (
             <div className="sal-status is-error" role="status">
               <AlertTriangle size={16} aria-hidden />
               <span>
-                If the CTC is <strong>{formatAmount(sample, currency, { whole: true })}</strong>,
-                your components add up to{" "}
-                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>—
-                that is{" "}
+                For an annual salary budget of{" "}
+                <strong>{formatAmount(sample, currency, { whole: true })}</strong>, your selected
+                components total{" "}
+                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>.
+                That is{" "}
                 <strong>{formatAmount(Math.abs(preview.gap), currency, { whole: true })}</strong>{" "}
-                too much. Lower a percentage or amount.
+                over budget. Reduce one or more component amounts or percentages.
               </span>
             </div>
           )}
@@ -205,7 +214,12 @@ export function SampleCtcCheck({
           ) : null}
 
           {totals ? (
-            <table className="sal-summary">
+            <>
+              <p className="sal-summary-note">
+                Annual total includes employee earnings and employer contributions. Take-home is
+                shown before income tax.
+              </p>
+              <table className="sal-summary">
               <thead>
                 <tr>
                   <th />
@@ -235,7 +249,7 @@ export function SampleCtcCheck({
                   </tr>
                 ) : null}
                 <tr className="is-total">
-                  <td>CTC</td>
+                  <td>Annual total</td>
                   <td>{money(totals.monthly.earnings + totals.monthly.employer)}</td>
                   <td>{formatAmount(totals.ctc, currency, { whole: true })}</td>
                 </tr>
@@ -256,7 +270,8 @@ export function SampleCtcCheck({
                   <td>{formatAmount(totals.takeHome, currency, { whole: true })}</td>
                 </tr>
               </tbody>
-            </table>
+              </table>
+            </>
           ) : null}
 
           {totals?.periodic.length ? (
@@ -519,8 +534,9 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
               {template ? `Edit ${template.name}` : "Create a salary template"}
             </h2>
             <p className="salary-modal-subtitle">
-              A template is a reusable pay breakup. Here you decide how CTC is split; each
-              person&apos;s actual CTC is set later under Employee CTC.
+              Choose the parts of pay and how they are calculated. CTC means the employer&apos;s
+              total yearly cost. Enter each employee&apos;s annual salary when you assign this
+              template.
             </p>
           </div>
           <button type="button" className="salary-modal-close" onClick={onClose} aria-label="Close">
@@ -674,6 +690,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
               preview={preview}
               fixedCtc={fixedCtc}
               onFillRemaining={hasRemaining ? undefined : fillRemaining}
+              showSampleInput={false}
             />
           </aside>
         </div>
