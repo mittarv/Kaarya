@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { resolve4, resolve6 } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { decryptSecret, encryptSecret } from "../../lib/crypto.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
@@ -49,34 +50,80 @@ const categorySchema = z.object({
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
-const isPublicHost = async (hostname: string) => {
-  if (isIP(hostname.replace(/^\[|\]$/g, ""))) return false;
+const isPublicAddress = (ip: string) => {
+  const parts = ip.split(".").map(Number);
+  if (parts.length === 4) {
+    const [a, b, c] = parts;
+    return (
+      a !== 0 &&
+      a !== 10 &&
+      a !== 127 &&
+      !(a === 100 && b >= 64 && b <= 127) &&
+      !(a === 169 && b === 254) &&
+      !(a === 172 && b >= 16 && b <= 31) &&
+      !(a === 192 && [0, 168].includes(b)) &&
+      !(a === 192 && b === 0 && c === 0) &&
+      !(a === 198 && [18, 19, 51].includes(b)) &&
+      !(a === 203 && b === 0) &&
+      a < 224
+    );
+  }
+  const lower = ip.toLowerCase();
+  return /^[23]/.test(lower) && !lower.startsWith("2001:db8:");
+};
+
+const resolvePublicAddress = async (hostname: string) => {
+  if (isIP(hostname.replace(/^\[|\]$/g, ""))) return null;
   if (hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local"))
-    return false;
+    return null;
   const addresses = await Promise.allSettled([resolve4(hostname), resolve6(hostname)]);
   const ips = addresses.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
-  if (!ips.length) return false;
-  return ips.every((ip) => {
-    const parts = ip.split(".").map(Number);
-    if (parts.length === 4) {
-      const [a, b] = parts;
-      return (
-        a !== 0 &&
-        a !== 10 &&
-        a !== 127 &&
-        !(a === 100 && b >= 64 && b <= 127) &&
-        !(a === 169 && b === 254) &&
-        !(a === 172 && b >= 16 && b <= 31) &&
-        !(a === 192 && [0, 168].includes(b)) &&
-        !(a === 198 && [18, 19, 51].includes(b)) &&
-        !(a === 203 && b === 0) &&
-        a < 224
-      );
-    }
-    const lower = ip.toLowerCase();
-    return /^[23]/.test(lower) && !lower.startsWith("2001:db8:");
-  });
+  const address = ips.find(isPublicAddress);
+  return address ? { address, family: isIP(address) } : null;
 };
+
+const requestProviderApi = (
+  endpoint: URL,
+  address: { address: string; family: number },
+  tokenCipher: string | null,
+) =>
+  new Promise<{ statusCode: number; body: Buffer }>((resolve, reject) => {
+    const request = httpsRequest(
+      {
+        hostname: address.address,
+        family: address.family,
+        port: Number(endpoint.port || 443),
+        path: `${endpoint.pathname}${endpoint.search}`,
+        method: "GET",
+        servername: endpoint.hostname,
+        headers: {
+          Host: endpoint.host,
+          Accept: "application/json",
+          ...(tokenCipher ? { Authorization: `Bearer ${decryptSecret(tokenCipher)}` } : {}),
+        },
+        timeout: 15_000,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        response.on("data", (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > 1_000_000) {
+            response.destroy(new Error("Provider response is larger than the 1 MB limit."));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on("end", () =>
+          resolve({ statusCode: response.statusCode ?? 502, body: Buffer.concat(chunks) }),
+        );
+        response.on("error", reject);
+      },
+    );
+    request.on("timeout", () => request.destroy(new Error("Provider request timed out.")));
+    request.on("error", reject);
+    request.end();
+  });
 
 const externalClaimSchema = z.object({
   externalId: z.string().trim().min(1).max(191),
@@ -115,8 +162,12 @@ router.get("/settings", ...read, async (req: AuthedRequest, res) => {
       financeThreshold: row ? decimalToNumber(row.financeThreshold) : null,
       source: row?.source ?? "in_house",
       externalProvider: row?.externalProvider ?? null,
-      externalApiUrl: row?.externalApiUrl ?? null,
-      externalApiTokenConfigured: Boolean(row?.externalApiTokenCipher),
+      ...(req.permissions?.includes("reimbursement.categories.manage")
+        ? { externalApiUrl: row?.externalApiUrl ?? null }
+        : {}),
+      ...(req.permissions?.includes("reimbursement.categories.manage")
+        ? { externalApiTokenConfigured: Boolean(row?.externalApiTokenCipher) }
+        : {}),
     },
   });
 });
@@ -155,6 +206,29 @@ router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
           "External mode requires a provider name and an HTTPS API URL without embedded credentials.",
       });
       return;
+    }
+  }
+  if (source === "external") {
+    const currentSettings = await prisma.reimbursementSettings.findUnique({
+      where: { entityId: req.organizationId! },
+      select: { source: true },
+    });
+    if (currentSettings?.source !== "external") {
+      const openInHouseClaims = await prisma.reimbursementClaim.count({
+        where: {
+          entityId: req.organizationId!,
+          externalImport: { is: null },
+          status: { in: ["draft", "submitted", "under_review"] },
+        },
+      });
+      if (openInHouseClaims > 0) {
+        res.status(409).json({
+          success: false,
+          code: "open_in_house_reimbursements",
+          message: `Close the ${openInHouseClaims} open in-house reimbursement claim${openInHouseClaims === 1 ? "" : "s"} before switching to an external provider. Employees can submit and then withdraw drafts; pending claims must be withdrawn or resolved.`,
+        });
+        return;
+      }
     }
   }
   const row = await prisma.reimbursementSettings.upsert({
@@ -199,8 +273,12 @@ router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
       financeThreshold: decimalToNumber(row.financeThreshold),
       source: row.source,
       externalProvider: row.externalProvider,
-      externalApiUrl: row.externalApiUrl,
-      externalApiTokenConfigured: Boolean(row.externalApiTokenCipher),
+      ...(req.permissions?.includes("reimbursement.categories.manage")
+        ? { externalApiUrl: row.externalApiUrl }
+        : {}),
+      ...(req.permissions?.includes("reimbursement.categories.manage")
+        ? { externalApiTokenConfigured: Boolean(row.externalApiTokenCipher) }
+        : {}),
     },
   });
 });
@@ -221,7 +299,8 @@ router.post("/settings/sync", ...manage, async (req: AuthedRequest, res) => {
     res.status(400).json({ success: false, message: "The provider API URL is invalid." });
     return;
   }
-  if (endpoint.protocol !== "https:" || !(await isPublicHost(endpoint.hostname))) {
+  const publicAddress = await resolvePublicAddress(endpoint.hostname);
+  if (endpoint.protocol !== "https:" || !publicAddress) {
     res.status(400).json({
       success: false,
       message: "The provider URL must use HTTPS and resolve to a public host.",
@@ -229,64 +308,30 @@ router.post("/settings/sync", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
-  let response: Response;
+  let providerResponse: { statusCode: number; body: Buffer };
   try {
-    response = await fetch(endpoint, {
-      method: "GET",
-      redirect: "error",
-      signal: controller.signal,
-      headers: {
-        Accept: "application/json",
-        ...(settings.externalApiTokenCipher
-          ? { Authorization: `Bearer ${decryptSecret(settings.externalApiTokenCipher)}` }
-          : {}),
-      },
-    });
-  } catch {
-    clearTimeout(timeout);
+    providerResponse = await requestProviderApi(
+      endpoint,
+      publicAddress,
+      settings.externalApiTokenCipher,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
     res.status(502).json({
       success: false,
-      message: "Could not reach the provider. Check the URL and network access.",
+      message: message.includes("1 MB limit")
+        ? message
+        : "Could not reach the provider. Check the URL and network access.",
     });
     return;
   }
-  if (!response.ok) {
-    clearTimeout(timeout);
-    res.status(502).json({ success: false, message: `Provider returned HTTP ${response.status}.` });
+  if (providerResponse.statusCode < 200 || providerResponse.statusCode >= 300) {
+    res
+      .status(502)
+      .json({ success: false, message: `Provider returned HTTP ${providerResponse.statusCode}.` });
     return;
   }
-  const reader = response.body?.getReader();
-  if (!reader) {
-    clearTimeout(timeout);
-    res.status(502).json({ success: false, message: "Provider returned an empty response." });
-    return;
-  }
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.byteLength;
-      if (totalBytes > 1_000_000) {
-        await reader.cancel();
-        clearTimeout(timeout);
-        res
-          .status(502)
-          .json({ success: false, message: "Provider response is larger than the 1 MB limit." });
-        return;
-      }
-      chunks.push(value);
-    }
-  } catch {
-    clearTimeout(timeout);
-    res.status(502).json({ success: false, message: "Could not read the provider response." });
-    return;
-  }
-  clearTimeout(timeout);
-  const bodyText = Buffer.concat(chunks).toString("utf8");
+  const bodyText = providerResponse.body.toString("utf8");
   let payload: unknown;
   try {
     payload = JSON.parse(bodyText);

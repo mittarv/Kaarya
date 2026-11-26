@@ -159,6 +159,9 @@ router.get("/:id/receipt", ...view, async (req: AuthedRequest, res) => {
       id: paramId(req.params.id),
       entityId: req.organizationId!,
       membershipId,
+      ...((await isExternalReimbursementSource(req.organizationId!))
+        ? { externalImport: { isNot: null } }
+        : {}),
     },
   });
   if (!row?.receiptStorageKey) {
