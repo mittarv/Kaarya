@@ -322,6 +322,15 @@ export const previewCompensation = (
           message: `${line.componentName}: ${evaluated.message}`,
         };
       }
+      // Match API calculateCompensation: reject negatives instead of clamping to 0,
+      // so the builder preview doesn't look saveable when activation would fail.
+      if (evaluated.value < -TOLERANCE) {
+        return {
+          ok: false,
+          code: "formula_negative",
+          message: `${line.componentName} formula produced a negative amount.`,
+        };
+      }
       amounts.set(line.componentId, roundMoney(Math.max(0, evaluated.value)));
     }
   }
