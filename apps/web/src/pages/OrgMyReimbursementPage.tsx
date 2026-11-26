@@ -251,6 +251,7 @@ export default function OrgMyReimbursementPage() {
   const [loading, setLoading] = useState(true);
   const [claims, setClaims] = useState<Claim[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [externalProvider, setExternalProvider] = useState<string | null>(null);
   const [bucket, setBucket] = useState<Bucket | null>(null);
   const [detail, setDetail] = useState<Claim | null>(null);
   const [pendingWithdrawId, setPendingWithdrawId] = useState<string | null>(null);
@@ -306,14 +307,20 @@ export default function OrgMyReimbursementPage() {
 
   const load = useCallback(async () => {
     try {
-      const [claimRes, catRes] = await Promise.all([
+      const [claimRes, catRes, settingsRes] = await Promise.all([
         api<{ success: true; data: Claim[] }>("/api/org/me/reimbursement-claims"),
         api<{ success: true; data: Category[] }>(
           "/api/org/payroll/reimbursement-categories?status=active",
         ),
+        api<{ success: true; data: { source: string; externalProvider: string | null } }>(
+          "/api/org/payroll/reimbursement-categories/settings",
+        ),
       ]);
       setClaims(claimRes.data);
       setCategories(catRes.data);
+      setExternalProvider(
+        settingsRes.data.source === "external" ? settingsRes.data.externalProvider : null,
+      );
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not load reimbursements.");
     } finally {
@@ -465,11 +472,22 @@ export default function OrgMyReimbursementPage() {
       showError("Receipt must be a JPG, PNG, or PDF file.");
       return;
     }
-    if (savedReceipts.length + receiptFiles.length + files.length > 10) {
+    const identities = new Set(
+      receiptFiles.map((file) => `${file.name}:${file.size}:${file.lastModified}`),
+    );
+    const unique: File[] = [];
+    for (const file of files) {
+      const identity = `${file.name}:${file.size}:${file.lastModified}`;
+      if (identities.has(identity)) continue;
+      identities.add(identity);
+      unique.push(file);
+    }
+    if (unique.length < files.length) showError("That receipt is already attached.");
+    if (savedReceipts.length + receiptFiles.length + unique.length > 10) {
       showError("A claim can have up to 10 receipts.");
       return;
     }
-    setReceiptFiles((current) => [...current, ...files]);
+    setReceiptFiles((current) => [...current, ...unique]);
   };
 
   const submitClaim = async (override?: {
@@ -763,7 +781,7 @@ export default function OrgMyReimbursementPage() {
         <p>Track and manage your expense claims</p>
       </header>
 
-      {categories.length === 0 ? (
+      {categories.length === 0 && !externalProvider ? (
         <section className="myr-card myr-empty">
           <span className="myr-empty-icon" aria-hidden="true">
             <FileText size={28} />
@@ -966,7 +984,17 @@ export default function OrgMyReimbursementPage() {
             </section>
           ) : null}
 
-          {!activeBucket ? (
+          {externalProvider ? (
+            <section className="myr-card myr-form-card">
+              <div className="myr-form-head">
+                <h2>Submit through {externalProvider}</h2>
+                <p>
+                  Your reimbursement provider sends submitted claims to Kaarya. This page is
+                  read-only; contact your administrator if a claim is missing.
+                </p>
+              </div>
+            </section>
+          ) : !activeBucket ? (
             <section className="myr-card myr-form-card">
               <div className="myr-form-head">
                 <h2>Claim a Reimbursement</h2>
@@ -1253,6 +1281,7 @@ export default function OrgMyReimbursementPage() {
         ? createPortal(
             <DetailDialog
               claim={detail}
+              externalReadOnly={Boolean(externalProvider)}
               currency={orgCurrency}
               categories={categories}
               today={today}
@@ -1329,6 +1358,7 @@ export default function OrgMyReimbursementPage() {
 
 function DetailDialog({
   claim,
+  externalReadOnly,
   currency,
   categories,
   today,
@@ -1341,6 +1371,7 @@ function DetailDialog({
   onWithdraw,
 }: {
   claim: Claim;
+  externalReadOnly: boolean;
   currency: string;
   categories: Category[];
   today: string;
@@ -1390,9 +1421,10 @@ function DetailDialog({
   const approved = lastEvent(claim, isApprovedEvent);
   const rejected = lastEvent(claim, isRejectedEvent);
   const rejectionReason = claim.reviewerComment?.trim() || rejected?.comment?.trim() || "";
-  const canEdit = claim.status === "draft" || claim.status === "submitted";
-  const canWithdraw = claim.status === "submitted" || claim.status === "under_review";
-  const canResubmit = claim.status === "rejected";
+  const canEdit = !externalReadOnly && (claim.status === "draft" || claim.status === "submitted");
+  const canWithdraw =
+    !externalReadOnly && (claim.status === "submitted" || claim.status === "under_review");
+  const canResubmit = !externalReadOnly && claim.status === "rejected";
 
   const beginEdit = (asResubmit: boolean) => {
     setResubmit(asResubmit);
