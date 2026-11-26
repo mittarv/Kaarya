@@ -1,4 +1,4 @@
-import type { PreviewLineInput } from "./salary-structure-preview";
+import { isReferenceOnlyBase, type PreviewLineInput } from "./salary-structure-preview";
 import { formatDmy } from "./dates";
 
 export type ComponentType = "earning" | "deduction" | "employer_contribution";
@@ -61,8 +61,12 @@ export type SalaryTemplate = {
 };
 
 export type CompensationLine = {
+  componentId?: string;
   componentName: string;
   componentType: string;
+  calculationMethod?: CalcMethod | string;
+  percent?: string | number | null;
+  referenceComponentId?: string | null;
   annualAmount: string | number;
   taxable: boolean;
   payFrequency?: string;
@@ -466,9 +470,13 @@ export type BreakupTotals = {
 
 export const breakupTotals = (
   lines: Array<{
+    componentId?: string;
     componentType: string;
     annualAmount: string | number;
     componentName?: string;
+    calculationMethod?: string | null;
+    percent?: string | number | null;
+    referenceComponentId?: string | null;
     payFrequency?: string | null;
   }>,
 ): BreakupTotals | null => {
@@ -477,7 +485,32 @@ export const breakupTotals = (
   let deductions = 0;
   const monthly = { earnings: 0, employer: 0, deductions: 0, takeHome: 0 };
   const periodic: PeriodicPayout[] = [];
+  const withIds = lines.filter((line) => Boolean(line.componentId));
+  const skipIds = new Set(
+    withIds
+      .filter((line) =>
+        isReferenceOnlyBase(
+          {
+            componentId: line.componentId!,
+            componentType: line.componentType as PreviewLineInput["componentType"],
+            componentName: line.componentName ?? "",
+          },
+          withIds.map((other) => ({
+            componentId: other.componentId!,
+            componentType: other.componentType as PreviewLineInput["componentType"],
+            componentName: other.componentName ?? "",
+            calculationMethod: (other.calculationMethod ??
+              "fixed") as PreviewLineInput["calculationMethod"],
+            referenceComponentId: other.referenceComponentId ?? null,
+            percent:
+              other.percent === null || other.percent === undefined ? null : Number(other.percent),
+          })),
+        ),
+      )
+      .map((line) => line.componentId!),
+  );
   for (const line of lines) {
+    if (line.componentId && skipIds.has(line.componentId)) continue;
     const amount = toNumber(line.annualAmount);
     if (amount === null) return null;
     const frequency = asPayFrequency(line.payFrequency);

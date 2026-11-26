@@ -152,6 +152,98 @@ describe("calculation-engine", () => {
     expect(result.earningsTotal).toBe(204_000);
   });
 
+  it("does not double-count Monthly Gross even when its % parts are incomplete", () => {
+    // Basic 50% of Gross + HRA 40% of Basic — Gross must not be added again.
+    const result = calculateCompensation(204_000, [
+      {
+        componentId: "gross",
+        componentName: "Monthly Gross",
+        componentType: "earning",
+        calculationMethod: "fixed",
+        amount: 204_000,
+        taxable: true,
+        sortOrder: 1,
+      },
+      {
+        componentId: "basic",
+        componentName: "Basic Pay",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 50,
+        referenceComponentId: "gross",
+        taxable: true,
+        sortOrder: 2,
+      },
+      {
+        componentId: "hra",
+        componentName: "House Rent Allowance",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 40,
+        referenceComponentId: "basic",
+        taxable: true,
+        sortOrder: 3,
+      },
+      {
+        componentId: "special",
+        componentName: "Special Allowance",
+        componentType: "earning",
+        calculationMethod: "remaining_of_ctc",
+        taxable: true,
+        sortOrder: 4,
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.allocationTotal).toBe(204_000);
+    expect(result.earningsTotal).toBe(204_000);
+    const byId = Object.fromEntries(result.lines.map((l) => [l.componentId, l.annualAmount]));
+    expect(byId.gross).toBe(204_000);
+    expect(byId.basic).toBe(102_000);
+    expect(byId.hra).toBe(40_800);
+    // Gross excluded from allocation; Basic+HRA+Special fill CTC.
+    expect(byId.special).toBe(204_000 - 102_000 - 40_800);
+  });
+
+  it("still counts Basic when HRA is only a partial % of Basic", () => {
+    const result = calculateCompensation(100_000, [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+        percent: 50,
+        taxable: true,
+        sortOrder: 1,
+      },
+      {
+        componentId: "hra",
+        componentName: "HRA",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 40,
+        referenceComponentId: "basic",
+        taxable: true,
+        sortOrder: 2,
+      },
+      {
+        componentId: "special",
+        componentName: "Special",
+        componentType: "earning",
+        calculationMethod: "remaining_of_ctc",
+        taxable: true,
+        sortOrder: 3,
+      },
+    ]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = Object.fromEntries(result.lines.map((l) => [l.componentId, l.annualAmount]));
+    expect(byId.basic).toBe(50_000);
+    expect(byId.hra).toBe(20_000);
+    expect(byId.special).toBe(30_000);
+    expect(result.allocationTotal).toBe(100_000);
+  });
+
   it("excludes deductions from CTC allocation remaining", () => {
     const result = calculateCompensation(100_000, [
       {
