@@ -772,7 +772,7 @@ export default function OrgMyAttendancePage({
 
           {/* Today intervals if recorded */}
           {todayRecord && todayRecord.segments && todayRecord.segments.length > 1 ? (
-            <div className="card card-compact" style={{ marginTop: "-0.5rem" }}>
+            <div className="card card-compact att-punch-intervals-card">
               <div className="section-head" style={{ marginBottom: "0.5rem" }}>
                 <div className="section-head-copy">
                   <h4 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
@@ -835,19 +835,25 @@ export default function OrgMyAttendancePage({
                   <span className="att-cal-year">{calMonth.year}</span>
                 </div>
                 <div className="att-cal-nav">
-                  <button
-                    type="button"
-                    className="att-cal-today-btn"
-                    onClick={() => {
-                      const n = new Date();
-                      setCalMonth({ year: n.getFullYear(), month: n.getMonth() });
-                      setSelectedDay(todayKey);
-                      setCalTip(null);
-                    }}
-                  >
-                    <RotateCcw size={14} aria-hidden />
-                    Reset
-                  </button>
+                  {selectedDay !== todayKey ||
+                  calMonth.year !== Number(todayKey.slice(0, 4)) ||
+                  calMonth.month !== Number(todayKey.slice(5, 7)) - 1 ? (
+                    <button
+                      type="button"
+                      className="att-cal-today-btn"
+                      onClick={() => {
+                        setCalMonth({
+                          year: Number(todayKey.slice(0, 4)),
+                          month: Number(todayKey.slice(5, 7)) - 1,
+                        });
+                        setSelectedDay(todayKey);
+                        setCalTip(null);
+                      }}
+                    >
+                      <RotateCcw size={14} aria-hidden />
+                      Reset
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="att-cal-nav-btn"

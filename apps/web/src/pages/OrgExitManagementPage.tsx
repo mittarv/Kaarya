@@ -1831,16 +1831,18 @@ export default function OrgExitManagementPage({
                 <div className="offboard-initiate-fields">
                   <label className="offboard-initiate-field">
                     <FieldLabel required>Select Employee to Offboard</FieldLabel>
-                    <select
+                    <Select
+                      aria-label="Select Employee to Offboard"
+                      searchable
                       value={offboardMembershipId}
-                      onChange={(e) => setOffboardMembershipId(e.target.value)}
-                    >
-                      {people.map((p) => (
-                        <option key={p.membershipId ?? p.id} value={p.membershipId ?? p.id}>
-                          {p.firstName || ""} {p.lastName || ""} ({p.email})
-                        </option>
-                      ))}
-                    </select>
+                      placeholder="Select employee"
+                      onChange={setOffboardMembershipId}
+                      options={people.map((p) => ({
+                        value: p.membershipId ?? p.id,
+                        label: [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email,
+                        description: p.email,
+                      }))}
+                    />
                   </label>
 
                   <label className="offboard-initiate-field">
