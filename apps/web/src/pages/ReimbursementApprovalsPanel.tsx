@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
 
 type ClaimRow = {
   id: string;
@@ -100,7 +101,8 @@ export default function ReimbursementApprovalsPanel({
   }
 
   return (
-    <div className="data-table-wrap">
+    <PagedTable items={rows} resetKey={rows.length} itemLabel="claims" className="data-table-wrap">
+      {(pageRows) => (
       <table className="data-table la-table">
         <thead>
           <tr>
@@ -113,7 +115,7 @@ export default function ReimbursementApprovalsPanel({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {pageRows.map((row) => (
             <tr key={row.id}>
               <td>
                 <strong>{row.membership?.name || "Employee"}</strong>
@@ -142,6 +144,7 @@ export default function ReimbursementApprovalsPanel({
           ))}
         </tbody>
       </table>
-    </div>
+      )}
+    </PagedTable>
   );
 }

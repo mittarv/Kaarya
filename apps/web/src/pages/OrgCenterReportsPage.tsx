@@ -6,6 +6,7 @@ import { getToken } from "../lib/auth";
 import { readStoredOrganizationId } from "../lib/org-routes";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
 import Select from "../ui/Select";
 
 type CenterReportRow = {
@@ -480,7 +481,13 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
             <p>No records found matching the selected filters for {period}.</p>
           </div>
         ) : (
-          <div className="data-table-wrap">
+          <PagedTable
+            items={rows}
+            resetKey={`${centerType}|${period}|${selectedCenterId}|${selectedDepartmentId}`}
+            itemLabel="centers"
+            className="data-table-wrap"
+          >
+            {(pageRows) => (
             <table className="data-table" style={{ width: "100%", margin: 0 }}>
               <thead>
                 <tr>
@@ -495,7 +502,7 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
+                {pageRows.map((row) => {
                   const isUnassigned = row.isUnassigned || row.centerId === "unassigned";
                   return (
                     <tr
@@ -603,7 +610,8 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                 })}
               </tbody>
             </table>
-          </div>
+            )}
+          </PagedTable>
         )}
       </section>
 
@@ -737,14 +745,13 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                     No employees attributed to this center for {drilldown.period}.
                   </p>
                 ) : (
-                  <div
-                    style={{
-                      maxHeight: "360px",
-                      overflowY: "auto",
-                      border: "1px solid var(--border)",
-                      borderRadius: "0.375rem",
-                    }}
+                  <PagedTable
+                    items={drilldown.employees}
+                    resetKey={`${drilldown.center.id}|${drilldown.period}`}
+                    itemLabel="employees"
+                    className="data-table-wrap"
                   >
+                    {(pageRows) => (
                     <table className="data-table" style={{ width: "100%", margin: 0 }}>
                       <thead>
                         <tr>
@@ -758,7 +765,7 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                         </tr>
                       </thead>
                       <tbody>
-                        {drilldown.employees.map((emp) => (
+                        {pageRows.map((emp) => (
                           <tr key={emp.membershipId}>
                             <td>{emp.employeeNumber}</td>
                             <td>
@@ -780,7 +787,8 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                    )}
+                  </PagedTable>
                 )}
 
                 <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "0.5rem" }}>

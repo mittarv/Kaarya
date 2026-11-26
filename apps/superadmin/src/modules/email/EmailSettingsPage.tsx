@@ -18,6 +18,7 @@ export default function EmailSettingsPage() {
   }));
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   // Test email state
@@ -35,6 +36,7 @@ export default function EmailSettingsPage() {
   }, [smtp]);
 
   const canEdit = smtp.isEditable;
+  const fieldsLocked = !canEdit || !editing;
   const dirty = useMemo(() => {
     if (!canEdit) return false;
     return (
@@ -61,7 +63,7 @@ export default function EmailSettingsPage() {
   };
 
   const onSave = submitHandler(async () => {
-    if (!canEdit || !dirty) return;
+    if (!canEdit || !editing || !dirty) return;
     setSaving(true);
     try {
       const body = await api<{ success: true; message: string }>("/api/platform/smtp", {
@@ -79,6 +81,7 @@ export default function EmailSettingsPage() {
       setNotice(body.message || "Email server settings saved successfully.");
       await reloadSmtp();
       setShowPassword(false);
+      setEditing(false);
     } finally {
       setSaving(false);
     }
@@ -177,8 +180,8 @@ export default function EmailSettingsPage() {
                 onChange={(e) => setField({ host: e.target.value })}
                 placeholder="smtp.example.com"
                 required
-                readOnly={!canEdit}
-                disabled={!canEdit}
+                readOnly={fieldsLocked}
+                disabled={fieldsLocked}
               />
             </div>
             <div className="email-form-col">
@@ -194,8 +197,8 @@ export default function EmailSettingsPage() {
                 required
                 min={1}
                 max={65535}
-                readOnly={!canEdit}
-                disabled={!canEdit}
+                readOnly={fieldsLocked}
+                disabled={fieldsLocked}
               />
             </div>
           </div>
@@ -211,7 +214,7 @@ export default function EmailSettingsPage() {
                   className="email-input-field email-select-field"
                   value={draft.encryption}
                   onChange={(e) => setField({ encryption: e.target.value })}
-                  disabled={!canEdit}
+                  disabled={fieldsLocked}
                 >
                   <option value="STARTTLS">STARTTLS</option>
                   <option value="TLS">TLS</option>
@@ -231,8 +234,8 @@ export default function EmailSettingsPage() {
                 onChange={(e) => setField({ username: e.target.value })}
                 placeholder="no-reply@example.com"
                 required
-                readOnly={!canEdit}
-                disabled={!canEdit}
+                readOnly={fieldsLocked}
+                disabled={fieldsLocked}
               />
             </div>
           </div>
@@ -254,8 +257,8 @@ export default function EmailSettingsPage() {
                   }}
                   autoComplete="new-password"
                   placeholder="Enter your password"
-                  readOnly={!canEdit}
-                  disabled={!canEdit}
+                  readOnly={fieldsLocked}
+                  disabled={fieldsLocked}
                   required={!draft.passwordSet && canEdit}
                 />
                 <button
@@ -271,7 +274,7 @@ export default function EmailSettingsPage() {
                   )}
                 </button>
               </div>
-              {canEdit ? (
+              {canEdit && editing ? (
                 <button
                   type="button"
                   className="email-replace-button"
@@ -302,8 +305,8 @@ export default function EmailSettingsPage() {
                 onChange={(e) => setField({ fromName: e.target.value })}
                 placeholder="Kaarya"
                 required
-                readOnly={!canEdit}
-                disabled={!canEdit}
+                readOnly={fieldsLocked}
+                disabled={fieldsLocked}
               />
             </div>
             <div className="email-form-col">
@@ -317,8 +320,8 @@ export default function EmailSettingsPage() {
                 onChange={(e) => setField({ fromEmail: e.target.value })}
                 placeholder="notifications@example.com"
                 required
-                readOnly={!canEdit}
-                disabled={!canEdit}
+                readOnly={fieldsLocked}
+                disabled={fieldsLocked}
               />
             </div>
           </div>
@@ -335,7 +338,7 @@ export default function EmailSettingsPage() {
               <IconSend width={15} height={15} />
               <span>Send test email</span>
             </button>
-            {canEdit && dirty ? (
+            {canEdit && editing && dirty ? (
               <>
                 <span className="email-footer-v-divider" />
                 <span className="email-unsaved-text">You have unsaved changes.</span>
@@ -345,21 +348,36 @@ export default function EmailSettingsPage() {
 
           {canEdit ? (
             <div className="email-footer-right-group">
-              <button
-                type="button"
-                className="email-discard-button"
-                onClick={onDiscard}
-                disabled={!dirty || saving}
-              >
-                Discard
-              </button>
-              <button
-                type="submit"
-                className={`email-save-button ${dirty ? "is-active" : ""}`}
-                disabled={!dirty || saving}
-              >
-                {saving ? "Saving…" : "Save changes"}
-              </button>
+              {editing ? (
+                <>
+                  <button
+                    type="button"
+                    className="email-discard-button"
+                    onClick={() => {
+                      onDiscard();
+                      setEditing(false);
+                    }}
+                    disabled={saving}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className={`email-save-button ${dirty ? "is-active" : ""}`}
+                    disabled={!dirty || saving}
+                  >
+                    {saving ? "Saving…" : "Save changes"}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="email-save-button is-active"
+                  onClick={() => setEditing(true)}
+                >
+                  Edit
+                </button>
+              )}
             </div>
           ) : null}
         </div>

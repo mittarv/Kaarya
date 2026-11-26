@@ -14,6 +14,7 @@ import {
   type Form16Row,
 } from "../lib/form16";
 import Button from "./Button";
+import PagedTable from "./PagedTable";
 import ConfirmDialog from "./ConfirmDialog";
 import Select from "./Select";
 
@@ -399,7 +400,13 @@ export default function Form16BulkUpload({
                 ))}
               </div>
 
-              <div className="payrun-table-wrap">
+              <PagedTable
+                items={visible}
+                resetKey={filter}
+                itemLabel="files"
+                className="payrun-table-wrap"
+              >
+                {(pageRows) => (
                 <table className="payrun-table data-table form16-review-table">
                   <thead>
                     <tr>
@@ -417,7 +424,7 @@ export default function Form16BulkUpload({
                         </td>
                       </tr>
                     ) : (
-                      visible.map((file) => {
+                      pageRows.map((file) => {
                         const pending = busy === `file:${file.id}`;
                         const showPicker =
                           !file.removed &&
@@ -531,7 +538,8 @@ export default function Form16BulkUpload({
                     )}
                   </tbody>
                 </table>
-              </div>
+                )}
+              </PagedTable>
             </div>
           )}
 

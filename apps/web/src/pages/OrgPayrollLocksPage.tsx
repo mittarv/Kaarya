@@ -7,6 +7,7 @@ import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
 
 type PayrollLock = {
   id: string;
@@ -205,7 +206,13 @@ export default function OrgPayrollLocksPage() {
       ) : null}
 
       {!loading && locks.length > 0 ? (
-        <div className="payrun-table-wrap">
+        <PagedTable
+          items={locks}
+          resetKey={locks.length}
+          itemLabel="payroll locks"
+          className="payrun-table-wrap"
+        >
+          {(rows) => (
           <table className="payrun-table data-table">
             <thead>
               <tr>
@@ -217,7 +224,7 @@ export default function OrgPayrollLocksPage() {
               </tr>
             </thead>
             <tbody>
-              {locks.map((row) => (
+              {rows.map((row) => (
                 <tr key={row.id}>
                   <td className="is-strong">{row.periodName}</td>
                   <td>{formatWorkDate(row.startDate)}</td>
@@ -253,7 +260,8 @@ export default function OrgPayrollLocksPage() {
               ))}
             </tbody>
           </table>
-        </div>
+          )}
+        </PagedTable>
       ) : null}
 
       <FormModal

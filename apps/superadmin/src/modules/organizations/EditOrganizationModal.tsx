@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
+import TablePagination from "../../ui/TablePagination";
 import { readLogoFile } from "../../lib/org";
 import type { HrmsModule } from "../../lib/types";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
@@ -14,8 +15,6 @@ import {
   IconArrowLeft,
   IconCalendars,
   IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
   IconEmail,
   IconFolder,
   IconKey,
@@ -174,6 +173,9 @@ export default function EditOrganizationModal({
     reimbursementSetupFromOrg(org),
   );
   const [isEditing, setIsEditing] = useState(false);
+  const [editingFeatures, setEditingFeatures] = useState(false);
+  const [editingCalendars, setEditingCalendars] = useState(false);
+  const [editingSignIn, setEditingSignIn] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -369,6 +371,9 @@ export default function EditOrganizationModal({
     setAuth(authFromOrg(org));
     setSavedAuth(authFromOrg(org));
     setIsEditing(false);
+    setEditingFeatures(false);
+    setEditingCalendars(false);
+    setEditingSignIn(false);
     resetAdminForm();
   };
 
@@ -551,6 +556,9 @@ export default function EditOrganizationModal({
         setShowSuccessModal(true);
         onSaved(finalMsg);
         setIsEditing(false);
+        setEditingFeatures(false);
+        setEditingCalendars(false);
+        setEditingSignIn(false);
         resetAdminForm();
         return;
       }
@@ -560,6 +568,9 @@ export default function EditOrganizationModal({
       setShowSuccessModal(true);
       onSaved(finalMsg);
       setIsEditing(false);
+      setEditingFeatures(false);
+      setEditingCalendars(false);
+      setEditingSignIn(false);
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not save entity settings.");
     } finally {
@@ -669,7 +680,12 @@ export default function EditOrganizationModal({
                 role="tab"
                 aria-selected={isActive}
                 className={`entity-details-tab-btn ${isActive ? "is-active" : ""} ${isDanger ? "is-danger" : ""}`}
-                onClick={() => setSection(id as typeof section)}
+                onClick={() => {
+                  if (isEditing || editingFeatures || editingCalendars || editingSignIn) {
+                    onCloseEdit();
+                  }
+                  setSection(id as typeof section);
+                }}
               >
                 <Icon className="entity-details-tab-icon" width={18} height={18} />
                 <span className={isDanger ? "entity-details-tab-danger-name" : undefined}>
@@ -859,24 +875,26 @@ export default function EditOrganizationModal({
                 </div>
               </div>
 
-              <div className="entity-details-form-actions">
-                <button
-                  type="button"
-                  className="entity-details-btn-discard"
-                  disabled={!isEditing && !detailsDirty}
-                  onClick={onCloseEdit}
-                >
-                  Discard
-                </button>
-                <button
-                  type="button"
-                  className={`entity-details-btn-save ${isEditing || (detailsDirty && !saving) ? "is-active" : "is-disabled"}`}
-                  disabled={(!isEditing && !detailsDirty) || saving}
-                  onClick={() => void onSave()}
-                >
-                  {saving ? "Saving…" : "Save changes"}
-                </button>
-              </div>
+              {isEditing ? (
+                <div className="entity-details-form-actions">
+                  <button
+                    type="button"
+                    className="entity-details-btn-discard"
+                    disabled={saving}
+                    onClick={onCloseEdit}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className={`entity-details-btn-save ${!saving ? "is-active" : "is-disabled"}`}
+                    disabled={saving}
+                    onClick={() => void onSave()}
+                  >
+                    {saving ? "Saving…" : "Save changes"}
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -890,6 +908,15 @@ export default function EditOrganizationModal({
                     Core features cannot be disabled.
                   </p>
                 </div>
+                {editingFeatures ? null : (
+                  <button
+                    type="button"
+                    className="entity-details-edit-btn is-active"
+                    onClick={() => setEditingFeatures(true)}
+                  >
+                    Edit
+                  </button>
+                )}
               </div>
 
               <div className="entity-details-features-scroll">
@@ -897,6 +924,7 @@ export default function EditOrganizationModal({
                   modules={modules}
                   selectedIds={selectedModuleIds}
                   onChange={(moduleIds) => {
+                    if (!editingFeatures) return;
                     const wasEnabled = selectedModuleIds.includes("reimbursements");
                     const isEnabled = moduleIds.includes("reimbursements");
                     setSelectedModuleIds(moduleIds);
@@ -906,7 +934,7 @@ export default function EditOrganizationModal({
                       setShowReimbursementSetup(true);
                     }
                   }}
-                  disabled={saving}
+                  disabled={saving || !editingFeatures}
                 />
                 {selectedModuleIds.includes("reimbursements") ? (
                   <button
@@ -922,28 +950,31 @@ export default function EditOrganizationModal({
                 ) : null}
               </div>
 
-              <div className="entity-details-form-actions">
-                <button
-                  type="button"
-                  className="entity-details-btn-discard"
-                  disabled={!modulesChanged && !reimbursementSetupTouched}
-                  onClick={() => {
-                    setSelectedModuleIds(moduleIdsFromOrg(org, modules));
-                    setReimbursementSetupTouched(false);
-                    setReimbursementSetup(reimbursementSetupFromOrg(org));
-                  }}
-                >
-                  Discard
-                </button>
-                <button
-                  type="button"
-                  className={`entity-details-btn-save ${(modulesChanged || reimbursementSetupTouched) && !saving ? "is-active" : "is-disabled"}`}
-                  disabled={(!modulesChanged && !reimbursementSetupTouched) || saving}
-                  onClick={() => void onSave()}
-                >
-                  {saving ? "Saving…" : "Save changes"}
-                </button>
-              </div>
+              {editingFeatures ? (
+                <div className="entity-details-form-actions">
+                  <button
+                    type="button"
+                    className="entity-details-btn-discard"
+                    disabled={saving}
+                    onClick={() => {
+                      setSelectedModuleIds(moduleIdsFromOrg(org, modules));
+                      setReimbursementSetupTouched(false);
+                      setReimbursementSetup(reimbursementSetupFromOrg(org));
+                      setEditingFeatures(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className={`entity-details-btn-save ${(modulesChanged || reimbursementSetupTouched) && !saving ? "is-active" : "is-disabled"}`}
+                    disabled={(!modulesChanged && !reimbursementSetupTouched) || saving}
+                    onClick={() => void onSave()}
+                  >
+                    {saving ? "Saving…" : "Save changes"}
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -957,33 +988,47 @@ export default function EditOrganizationModal({
                     default for new employees.
                   </p>
                 </div>
+                {editingCalendars ? null : (
+                  <button
+                    type="button"
+                    className="entity-details-edit-btn is-active"
+                    onClick={() => setEditingCalendars(true)}
+                  >
+                    Edit
+                  </button>
+                )}
               </div>
-              <div className="holiday-calendars-select-container">
+              <fieldset
+                disabled={!editingCalendars || saving}
+                className="holiday-calendars-select-container"
+              >
                 <HolidayCalendarMultiSelect
                   hideLabel
                   selectedIds={holidayCalendarIds}
                   onChange={setHolidayCalendarIds}
                   attachedOptions={attachedCalendarOptions}
                 />
-              </div>
-              <div className="entity-details-footer is-calendars">
-                <button
-                  type="button"
-                  className="entity-details-btn-discard"
-                  disabled={!calendarsChanged || saving}
-                  onClick={onCloseEdit}
-                >
-                  Discard
-                </button>
-                <button
-                  type="button"
-                  className={`entity-details-btn-save ${calendarsChanged && !saving ? "is-active" : "is-disabled"}`}
-                  disabled={!calendarsChanged || saving}
-                  onClick={() => void onSave()}
-                >
-                  {saving ? "Saving…" : "Save changes"}
-                </button>
-              </div>
+              </fieldset>
+              {editingCalendars ? (
+                <div className="entity-details-footer is-calendars">
+                  <button
+                    type="button"
+                    className="entity-details-btn-discard"
+                    disabled={saving}
+                    onClick={onCloseEdit}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className={`entity-details-btn-save ${!saving ? "is-active" : "is-disabled"}`}
+                    disabled={saving}
+                    onClick={() => void onSave()}
+                  >
+                    {saving ? "Saving…" : "Save changes"}
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -1050,6 +1095,7 @@ export default function EditOrganizationModal({
                       role="switch"
                       aria-checked={auth.googleLoginEnabled}
                       className={`signin-method-toggle ${auth.googleLoginEnabled ? "is-checked" : ""}`}
+                      disabled={!editingSignIn || saving}
                       onClick={() =>
                         setAuth((prev) => ({
                           ...prev,
@@ -1065,22 +1111,34 @@ export default function EditOrganizationModal({
 
               {/* Settings actions: Fixed 84px height, Border Top 1px solid #E1EAF5, Padding 18px 20px, Gap 12px */}
               <div className="signin-methods-actions">
-                <button
-                  type="button"
-                  className="entity-details-btn-discard"
-                  disabled={!authChanged || saving}
-                  onClick={onCloseEdit}
-                >
-                  Discard
-                </button>
-                <button
-                  type="button"
-                  className={`entity-details-btn-save ${authChanged && !saving ? "is-active" : "is-disabled"}`}
-                  disabled={!authChanged || saving}
-                  onClick={() => void onSave()}
-                >
-                  {saving ? "Saving…" : "Save changes"}
-                </button>
+                {editingSignIn ? (
+                  <>
+                    <button
+                      type="button"
+                      className="entity-details-btn-discard"
+                      disabled={saving}
+                      onClick={onCloseEdit}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className={`entity-details-btn-save ${!saving ? "is-active" : "is-disabled"}`}
+                      disabled={saving}
+                      onClick={() => void onSave()}
+                    >
+                      {saving ? "Saving…" : "Save changes"}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="entity-details-edit-btn is-active"
+                    onClick={() => setEditingSignIn(true)}
+                  >
+                    Edit
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1179,47 +1237,14 @@ export default function EditOrganizationModal({
                       </div>
                     </div>
 
-                    {admins.length > 5 ? (
-                      <div
-                        className="orgs-table-footer"
-                        style={{ marginTop: "12px", borderTop: "none", padding: "8px 0 0 0" }}
-                      >
-                        <div
-                          className="orgs-pagination"
-                          role="navigation"
-                          aria-label="Administrators pagination"
-                        >
-                          <button
-                            type="button"
-                            className="orgs-page-btn"
-                            disabled={safeAdminPage <= 1}
-                            onClick={() => setAdminPage((p) => Math.max(1, p - 1))}
-                            aria-label="Previous page"
-                            title="Previous page"
-                          >
-                            <IconChevronLeft width={16} height={16} />
-                          </button>
-                          <button
-                            type="button"
-                            className="orgs-page-btn is-active"
-                            aria-label={`Page ${safeAdminPage}`}
-                            aria-current="page"
-                          >
-                            {safeAdminPage}
-                          </button>
-                          <button
-                            type="button"
-                            className="orgs-page-btn"
-                            disabled={safeAdminPage >= totalAdminPages}
-                            onClick={() => setAdminPage((p) => Math.min(totalAdminPages, p + 1))}
-                            aria-label="Next page"
-                            title="Next page"
-                          >
-                            <IconChevronRight width={16} height={16} />
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
+                    <TablePagination
+                      page={safeAdminPage}
+                      pageSize={ADMINS_PER_PAGE}
+                      totalItems={admins.length}
+                      totalPages={totalAdminPages}
+                      onPageChange={setAdminPage}
+                      itemLabel="administrators"
+                    />
                   </div>
                 ) : (
                   <div className="org-edit-admin-form" style={{ marginTop: 8 }}>

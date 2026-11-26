@@ -13,6 +13,7 @@ import {
 } from "../lib/comp-off";
 import type { CompOffRequest } from "../lib/types";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import PagedTable from "../ui/PagedTable";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -310,7 +311,13 @@ export default function CompOffTeamPanel({
       {loading ? (
         <LoadingMark label="Loading comp-off requests" />
       ) : visible.length ? (
-        <div className="data-table-wrap comp-off-team-table-wrap">
+        <PagedTable
+          items={visible}
+          resetKey={`${filters.query}|${filters.status}|${filters.state}|${range.from}|${range.to}`}
+          itemLabel="requests"
+          className="data-table-wrap comp-off-team-table-wrap"
+        >
+          {(pageRows) => (
           <table className="data-table la-table comp-off-team-table">
             <thead>
               <tr>
@@ -344,7 +351,7 @@ export default function CompOffTeamPanel({
               </tr>
             </thead>
             <tbody>
-              {visible.map((row) => {
+              {pageRows.map((row) => {
                 const isPending = row.status === "pending";
                 return (
                   <tr key={row.id}>
@@ -436,7 +443,8 @@ export default function CompOffTeamPanel({
               })}
             </tbody>
           </table>
-        </div>
+          )}
+        </PagedTable>
       ) : (
         <div className="la-empty-state">
           <CalendarDays

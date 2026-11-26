@@ -24,6 +24,7 @@ import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
 import Select from "../ui/Select";
+import PagedTable from "../ui/PagedTable";
 import SalaryTemplateModal, { SampleCtcCheck, useCtcPreview } from "../ui/SalaryTemplateModal";
 import {
   asComponentType,
@@ -773,7 +774,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   ) : null}
                 </div>
               ) : (
-                <div className="salary-table-wrap">
+                <PagedTable
+                  items={typeTabItems}
+                  resetKey={`${activeTypeTab}|${componentSearch}|${statusFilter}`}
+                  itemLabel="components"
+                  className="salary-table-wrap"
+                >
+                  {(rows) => (
                   <table className="salary-table">
                     <thead>
                       <tr>
@@ -785,7 +792,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                       </tr>
                     </thead>
                     <tbody>
-                      {typeTabItems.map((row) => (
+                      {rows.map((row) => (
                         <tr key={row.id}>
                           <td className="salary-td-name">
                             <div className="salary-td-template-name">
@@ -834,7 +841,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                       ))}
                     </tbody>
                   </table>
-                </div>
+                  )}
+                </PagedTable>
               )}
             </>
           )}
@@ -898,7 +906,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               <p>No templates match your search.</p>
             </div>
           ) : (
-            <div className="salary-table-wrap">
+            <PagedTable
+              items={filteredTemplates}
+              resetKey={templateSearch}
+              itemLabel="templates"
+              className="salary-table-wrap"
+            >
+              {(rows) => (
               <table className="salary-table">
                 <thead>
                   <tr>
@@ -911,7 +925,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredTemplates.map((row) => (
+                  {rows.map((row) => (
                     <tr key={row.id}>
                       <td className="salary-td-name">
                         <div className="salary-td-template-name">
@@ -973,7 +987,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   ))}
                 </tbody>
               </table>
-            </div>
+              )}
+            </PagedTable>
           )}
         </section>
       ) : null}
@@ -1062,7 +1077,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               <p>No employees match your search.</p>
             </div>
           ) : (
-            <div className="salary-table-wrap">
+            <PagedTable
+              items={filteredCompensations}
+              resetKey={ctcSearch}
+              itemLabel="employees"
+              className="salary-table-wrap"
+            >
+              {(rows) => (
               <table className="salary-table">
                 <thead>
                   <tr>
@@ -1075,7 +1096,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredCompensations.map((row) => {
+                  {rows.map((row) => {
                     const person = employeeById.get(row.membershipId);
                     const name = row.employee?.name || row.employee?.email || "Employee";
                     const [first, ...rest] = name.split(" ");
@@ -1167,7 +1188,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   })}
                 </tbody>
               </table>
-            </div>
+              )}
+            </PagedTable>
           )}
         </section>
       ) : null}
@@ -1536,7 +1558,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             {!history ? (
               <LoadingMark />
             ) : (
-              <div className="salary-table-wrap">
+              <PagedTable
+                items={history}
+                resetKey={historyFor.membershipId}
+                itemLabel="records"
+                className="salary-table-wrap"
+              >
+                {(rows) => (
                 <table className="salary-table">
                   <thead>
                     <tr>
@@ -1548,7 +1576,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     </tr>
                   </thead>
                   <tbody>
-                    {history.map((row) => (
+                    {rows.map((row) => (
                       <tr key={row.id}>
                         <td>
                           {formatDisplayDate(row.effectiveFrom)} –{" "}
@@ -1575,7 +1603,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     ))}
                   </tbody>
                 </table>
-              </div>
+                )}
+              </PagedTable>
             )}
           </div>
         </div>

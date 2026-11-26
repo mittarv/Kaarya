@@ -17,6 +17,7 @@ import {
 import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import Button from "./Button";
+import PagedTable from "./PagedTable";
 
 type RowMessage = {
   type: "error" | "warning";
@@ -416,15 +417,13 @@ export default function BulkOnboardModal({
                   <p>No previous employee bulk imports recorded yet.</p>
                 </div>
               ) : (
-                <div
+                <PagedTable
+                  items={historyList}
+                  resetKey={historyList.length}
+                  itemLabel="imports"
                   className="bulk-history-table-wrap"
-                  style={{
-                    border: "1px solid var(--border)",
-                    borderRadius: "var(--radius)",
-                    maxHeight: "18.5rem",
-                    overflow: "auto",
-                  }}
                 >
+                  {(pageRows) => (
                   <table
                     className="people-table"
                     style={{ width: "100%", fontSize: "0.875rem", borderCollapse: "collapse" }}
@@ -450,7 +449,7 @@ export default function BulkOnboardModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {historyList.map((b) => {
+                      {pageRows.map((b) => {
                         const isCompleted = b.status === "completed";
                         return (
                           <tr
@@ -563,7 +562,8 @@ export default function BulkOnboardModal({
                       })}
                     </tbody>
                   </table>
-                </div>
+                  )}
+                </PagedTable>
               )}
             </div>
           ) : importResult ? (
@@ -812,18 +812,13 @@ export default function BulkOnboardModal({
               </div>
 
               {/* Rows preview table */}
-              <div
+              <PagedTable
+                items={filteredRows ?? []}
+                resetKey={filterStatus}
+                itemLabel="rows"
                 className="bulk-preview-table-wrap"
-                style={{
-                  border: "1px solid var(--border)",
-                  borderRadius: "var(--radius)",
-                  maxHeight: "19rem",
-                  overflow: "auto",
-                  marginBottom: "1.25rem",
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-                  background: "var(--surface)",
-                }}
               >
+                {(pageRows) => (
                 <table
                   style={{
                     width: "100%",
@@ -953,7 +948,7 @@ export default function BulkOnboardModal({
                         </td>
                       </tr>
                     ) : (
-                      filteredRows?.map((row) => (
+                      pageRows.map((row) => (
                         <tr
                           key={row.rowNumber}
                           style={{
@@ -1118,7 +1113,8 @@ export default function BulkOnboardModal({
                     )}
                   </tbody>
                 </table>
-              </div>
+                )}
+              </PagedTable>
 
               {/* Welcome email options & Confirm action */}
               <div

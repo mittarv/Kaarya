@@ -5,6 +5,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { downloadFromApi, formatMoney, STATUS_LABEL, type PayslipStatus } from "../lib/payroll";
 import Button from "./Button";
 import LoadingMark from "./LoadingMark";
+import PagedTable from "./PagedTable";
 
 type Props = {
   membershipId: string;
@@ -194,7 +195,13 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
           </p>
         </div>
       ) : (
-        <div className="payrun-table-wrap">
+        <PagedTable
+          items={payslips}
+          resetKey={payslips.length}
+          itemLabel="payslips"
+          className="payrun-table-wrap"
+        >
+          {(rows) => (
           <table className="payrun-table data-table">
             <thead>
               <tr>
@@ -207,7 +214,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
               </tr>
             </thead>
             <tbody>
-              {payslips.map((slip) => (
+              {rows.map((slip) => (
                 <tr key={slip.id}>
                   <td className="payrun-strong">{slip.period.label}</td>
                   <td>
@@ -232,7 +239,8 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
               ))}
             </tbody>
           </table>
-        </div>
+          )}
+        </PagedTable>
       )}
     </div>
   );

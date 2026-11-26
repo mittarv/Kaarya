@@ -5,6 +5,7 @@ import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { breakupTotals, formatPayout } from "../lib/salary-structure";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
 
 type Compensation = {
   id: string;
@@ -124,6 +125,11 @@ export default function OrgMyCompensationPage() {
 
   const groups = ["earning", "employer_contribution", "deduction"] as const;
   const lines = data.lines ?? [];
+  const breakdownRows = groups.flatMap((type) =>
+    lines
+      .filter((line) => line.componentType === type)
+      .map((line, index) => ({ type, line, index })),
+  );
   const sym = getCurrencySymbol(data.currency);
   const totals = breakupTotals(lines);
   const monthlyGross = totals ? totals.monthly.earnings : null;
@@ -196,7 +202,13 @@ export default function OrgMyCompensationPage() {
           <h3 className="mycomp-breakdown-title">Salary structure breakdown</h3>
         </div>
         {lines.length ? (
-          <div className="mycomp-table-wrap">
+          <PagedTable
+            items={breakdownRows}
+            resetKey={data.id}
+            itemLabel="components"
+            className="mycomp-table-wrap"
+          >
+            {(rows) => (
             <table className="mycomp-table">
               <thead>
                 <tr>
@@ -206,10 +218,7 @@ export default function OrgMyCompensationPage() {
                 </tr>
               </thead>
               <tbody>
-                {groups.flatMap((type) =>
-                  lines
-                    .filter((line) => line.componentType === type)
-                    .map((line, index) => (
+                {rows.map(({ type, line, index }) => (
                       <tr key={`${type}-${index}`}>
                         <td className="mycomp-td-component">{line.componentName}</td>
                         <td className="mycomp-td-amount">
@@ -220,11 +229,11 @@ export default function OrgMyCompensationPage() {
                           {monthlyAmount(line.annualAmount, line.payFrequency)}
                         </td>
                       </tr>
-                    )),
-                )}
+                ))}
               </tbody>
             </table>
-          </div>
+            )}
+          </PagedTable>
         ) : (
           <p className="mycomp-summary-period">No salary components are assigned yet.</p>
         )}
@@ -266,7 +275,13 @@ export default function OrgMyCompensationPage() {
             ) : previousHistory.length === 0 ? (
               <p className="mycomp-modal-empty">No previous compensation records are available.</p>
             ) : (
-              <div className="mycomp-table-wrap mycomp-modal-table-wrap">
+              <PagedTable
+                items={previousHistory}
+                resetKey={previousHistory.length}
+                itemLabel="records"
+                className="mycomp-table-wrap mycomp-modal-table-wrap"
+              >
+                {(rows) => (
                 <table className="mycomp-table">
                   <thead>
                     <tr>
@@ -277,7 +292,7 @@ export default function OrgMyCompensationPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {previousHistory.map((row) => {
+                    {rows.map((row) => {
                       return (
                         <tr key={row.id}>
                           <td>
@@ -330,7 +345,8 @@ export default function OrgMyCompensationPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+                )}
+              </PagedTable>
             )}
           </div>
         </div>

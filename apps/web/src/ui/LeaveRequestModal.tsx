@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Ban, Check, ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
 import { api } from "../lib/api";
+import PagedTable from "./PagedTable";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { attendanceStatusLabel } from "../lib/regularization";
 import {
@@ -485,7 +486,13 @@ export default function LeaveRequestModal({
               {!balances ? (
                 <p className="muted">Loading…</p>
               ) : balances.length ? (
-                <div className="data-table-wrap">
+                <PagedTable
+                  items={balances}
+                  resetKey={balances.length}
+                  itemLabel="leave types"
+                  className="data-table-wrap"
+                >
+                  {(rows) => (
                   <table className="data-table lt-balance-table">
                     <thead>
                       <tr>
@@ -496,7 +503,7 @@ export default function LeaveRequestModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {balances.map((balance) => {
+                      {rows.map((balance) => {
                         const unpaid = balance.paid === false && !balance.compOff;
                         const taken = balanceAmount(balance.used);
                         const left = balanceAmount(balance.balance, balance.available);
@@ -529,7 +536,8 @@ export default function LeaveRequestModal({
                       })}
                     </tbody>
                   </table>
-                </div>
+                  )}
+                </PagedTable>
               ) : (
                 <p className="muted">No leave balances set up for this employee.</p>
               )}

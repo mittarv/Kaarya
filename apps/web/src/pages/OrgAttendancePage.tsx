@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Info,
   LogIn,
@@ -39,6 +37,7 @@ import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 import UploadAttendanceModal from "../ui/UploadAttendanceModal";
 import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
+import TablePagination from "../ui/TablePagination";
 import { biometricModuleEnabled, type ModuleLike } from "../lib/module-access";
 
 type Tab = "team" | "regularizations" | "biometric";
@@ -774,30 +773,15 @@ export default function OrgAttendancePage({
                       : "No attendance records in this range."}
               </p>
             )}
-            {pagination.totalPages > 1 ? (
-              <footer className="la-table-foot">
-                <span>
-                  Page {pagination.page} of {pagination.totalPages}
-                </span>
-                <div className="la-pager">
-                  <button
-                    type="button"
-                    aria-label="Previous page"
-                    disabled={pagination.page <= 1}
-                    onClick={() => void loadTeam(pagination.page - 1)}
-                  >
-                    <ChevronLeft size={16} aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Next page"
-                    disabled={pagination.page >= pagination.totalPages}
-                    onClick={() => void loadTeam(pagination.page + 1)}
-                  >
-                    <ChevronRight size={16} aria-hidden />
-                  </button>
-                </div>
-              </footer>
+            {records.length > 0 ? (
+              <TablePagination
+                page={pagination.page}
+                pageSize={pagination.perPage}
+                totalItems={pagination.total}
+                totalPages={pagination.totalPages}
+                onPageChange={(next) => void loadTeam(next)}
+                itemLabel="records"
+              />
             ) : null}
           </section>
         </>

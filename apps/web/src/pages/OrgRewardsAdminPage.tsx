@@ -35,6 +35,7 @@ import {
   type WinnerSelection,
 } from "../lib/rewards";
 import Button from "../ui/Button";
+import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -1076,7 +1077,13 @@ function NomineeTable({
   return (
     <section className="rr-card">
       <h3 className="rr-section-title">Nominees</h3>
-      <div className="data-table-wrap rr-table-wrap">
+      <PagedTable
+        items={detail.nominees}
+        resetKey={`${detail.cycle.id}|${detail.nominees.length}`}
+        itemLabel="nominees"
+        className="data-table-wrap rr-table-wrap"
+      >
+        {(rows) => (
         <table className="data-table rr-table">
           <thead>
             <tr>
@@ -1096,7 +1103,7 @@ function NomineeTable({
             </tr>
           </thead>
           <tbody>
-            {detail.nominees.map((nominee) => (
+            {rows.map((nominee) => (
               <tr key={nominee.membershipId} className={nominee.onBallot ? "" : "is-off"}>
                 <td>
                   <RewardPersonChip person={nominee.person} />
@@ -1155,7 +1162,8 @@ function NomineeTable({
             ))}
           </tbody>
         </table>
-      </div>
+        )}
+      </PagedTable>
     </section>
   );
 }

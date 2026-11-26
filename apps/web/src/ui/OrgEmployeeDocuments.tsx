@@ -23,6 +23,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { displayDate, displayLabel } from "../lib/profile-display";
 import type { EmployeeDocument, EmployeeDocumentType } from "../lib/types";
 import Button from "../ui/Button";
+import PagedTable from "./PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import EmployeeDocumentModal from "../ui/EmployeeDocumentModal";
 import FormModal from "../ui/FormModal";
@@ -1369,7 +1370,13 @@ export default function OrgEmployeeDocuments({
 
         {/* 4. Documents Table or Rich Empty State */}
         {filteredDocs.length ? (
-          <div className="data-table-wrap employee-docs-table-wrap">
+          <PagedTable
+            items={filteredDocs}
+            resetKey={activeTab}
+            itemLabel="documents"
+            className="data-table-wrap employee-docs-table-wrap"
+          >
+            {(rows) => (
             <table className="data-table employee-docs-table">
               <thead>
                 <tr>
@@ -1382,7 +1389,7 @@ export default function OrgEmployeeDocuments({
                 </tr>
               </thead>
               <tbody>
-                {filteredDocs.map((row) => (
+                {rows.map((row) => (
                   <tr key={row.id}>
                     <td className="doc-cell-name">
                       <div className="doc-table-name-cell">
@@ -1547,7 +1554,8 @@ export default function OrgEmployeeDocuments({
                 ))}
               </tbody>
             </table>
-          </div>
+            )}
+          </PagedTable>
         ) : (
           <div className="employee-docs-empty-state">
             <div className="docs-empty-icon-box" aria-hidden>

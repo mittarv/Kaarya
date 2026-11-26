@@ -3,6 +3,7 @@ import { History, Pencil, TrendingUp, Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "./Button";
+import PagedTable from "./PagedTable";
 import FormModal from "./FormModal";
 import Select from "./Select";
 
@@ -388,14 +389,20 @@ export default function OrgEmployeeCenterCard({
         onClose={() => setHistoryModalOpen(false)}
         onSubmit={() => setHistoryModalOpen(false)}
       >
-        <div style={{ maxHeight: "350px", overflowY: "auto" }}>
-          {allHistory.length === 0 ? (
-            <p
-              style={{ color: "var(--text-muted, #64748b)", textAlign: "center", padding: "1rem" }}
-            >
-              No history recorded.
-            </p>
-          ) : (
+        {allHistory.length === 0 ? (
+          <p
+            style={{ color: "var(--text-muted, #64748b)", textAlign: "center", padding: "1rem" }}
+          >
+            No history recorded.
+          </p>
+        ) : (
+          <PagedTable
+            items={allHistory}
+            resetKey={allHistory.length}
+            itemLabel="assignments"
+            className="data-table-wrap"
+          >
+            {(pageRows) => (
             <table className="data-table" style={{ width: "100%", fontSize: "0.85rem" }}>
               <thead>
                 <tr>
@@ -407,7 +414,7 @@ export default function OrgEmployeeCenterCard({
                 </tr>
               </thead>
               <tbody>
-                {allHistory.map((item) => (
+                {pageRows.map((item) => (
                   <tr key={item.id}>
                     <td>
                       <span
@@ -437,8 +444,9 @@ export default function OrgEmployeeCenterCard({
                 ))}
               </tbody>
             </table>
-          )}
-        </div>
+            )}
+          </PagedTable>
+        )}
       </FormModal>
     </div>
   );

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
+import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
   IconBuilding,
   IconCheck,
-  IconChevronLeft,
-  IconChevronRight,
   IconDotsVertical,
   IconFigmaEdit,
   IconFigmaTrash,
@@ -618,47 +617,17 @@ export default function CostCentersSettingsPage({
           </table>
         )}
 
-        {/* Pagination */}
-        {!loading && sortedRows.length > pageSize ? (
-          <div className="org-structure-pagination">
-            <span className="org-structure-page-info">
-              Showing {(currentPageSafe - 1) * pageSize + 1} to{" "}
-              {Math.min(currentPageSafe * pageSize, sortedRows.length)} of {sortedRows.length} cost
-              centers
-            </span>
-            <div className="org-structure-pagination-controls">
-              <button
-                type="button"
-                className="pagination-nav-btn"
-                disabled={currentPageSafe <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                aria-label="Previous page"
-              >
-                <IconChevronLeft width={14} height={14} />
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                <button
-                  key={pageNum}
-                  type="button"
-                  className={`pagination-page-btn ${pageNum === currentPageSafe ? "is-active" : ""}`}
-                  onClick={() => setCurrentPage(pageNum)}
-                >
-                  {pageNum}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="pagination-nav-btn"
-                disabled={currentPageSafe >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                aria-label="Next page"
-              >
-                <IconChevronRight width={14} height={14} />
-              </button>
-            </div>
-          </div>
-        ) : null}
       </div>
+      {!loading && sortedRows.length > 0 ? (
+        <TablePagination
+          page={currentPageSafe}
+          pageSize={pageSize}
+          totalItems={sortedRows.length}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          itemLabel="cost centers"
+        />
+      ) : null}
 
       {/* Add Cost Center Modal (Figma Node 2553:4221) */}
       {addModalOpen ? (
