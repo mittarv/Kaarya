@@ -893,6 +893,27 @@ export async function queueDeviceUserNameSync(
   return { queued };
 }
 
+/** Queue refreshed employee names for every biometric ID already linked to them. */
+export async function queueMembershipDeviceNameSync(
+  organizationId: string,
+  membershipId: string,
+): Promise<number> {
+  const mappings = await prisma.biometricUserMapping.findMany({
+    where: { organizationId, membershipId },
+    select: { deviceUserId: true },
+  });
+  let queued = 0;
+  for (const mapping of mappings) {
+    const result = await queueDeviceUserNameSync(
+      organizationId,
+      mapping.deviceUserId,
+      membershipId,
+    );
+    queued += result.queued;
+  }
+  return queued;
+}
+
 /**
  * Returns pending / unacked ADMS commands for a device poll (`GET /iclock/getrequest`),
  * marks them sent, and formats the wire response.
