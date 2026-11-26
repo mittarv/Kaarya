@@ -9,6 +9,7 @@ import { adminDisplayName, orgStatusLabel, uniqueEntityAdmins, type OrgRow } fro
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 import EntityModulesSelector from "./EntityModulesSelector";
+import ReimbursementSetupModal, { type ReimbursementSetup } from "./ReimbursementSetupModal";
 import {
   IconArrowLeft,
   IconCalendars,
@@ -154,6 +155,14 @@ export default function EditOrganizationModal({
   const [nameInvalid, setNameInvalid] = useState(false);
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [selectedModuleIds, setSelectedModuleIds] = useState(() => moduleIdsFromOrg(org, modules));
+  const [showReimbursementSetup, setShowReimbursementSetup] = useState(false);
+  const [reimbursementSetupTouched, setReimbursementSetupTouched] = useState(false);
+  const [reimbursementSetup, setReimbursementSetup] = useState<ReimbursementSetup>({
+    source: "in_house",
+    provider: "",
+    apiUrl: "",
+    apiToken: "",
+  });
   const [isEditing, setIsEditing] = useState(false);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
@@ -400,11 +409,53 @@ export default function EditOrganizationModal({
         notice = notice ? `${notice} Entity logo removed.` : "Entity logo removed.";
       }
 
-      if (trimmedName !== org.name || calendarsChanged || modulesChanged) {
+      const enablingReimbursements =
+        modulesChanged &&
+        selectedModuleIds.includes("reimbursements") &&
+        !initialModuleIds.has("reimbursements");
+      const shouldWriteReimbursementSetup =
+        selectedModuleIds.includes("reimbursements") &&
+        (enablingReimbursements || reimbursementSetupTouched);
+      if (shouldWriteReimbursementSetup && reimbursementSetup.source === "external") {
+        try {
+          const url = new URL(reimbursementSetup.apiUrl);
+          if (
+            url.protocol !== "https:" ||
+            !reimbursementSetup.provider.trim() ||
+            url.username ||
+            url.password
+          ) {
+            throw new Error();
+          }
+        } catch {
+          onError("Enter a provider name and a valid HTTPS API URL for external reimbursements.");
+          setShowReimbursementSetup(true);
+          return;
+        }
+      }
+      if (
+        trimmedName !== org.name ||
+        calendarsChanged ||
+        modulesChanged ||
+        shouldWriteReimbursementSetup
+      ) {
         const payload: Record<string, unknown> = {};
         if (trimmedName !== org.name) payload.name = trimmedName;
         if (calendarsChanged) payload.holidayCalendarIds = holidayCalendarIds;
         if (modulesChanged) payload.moduleIds = selectedModuleIds;
+        if (shouldWriteReimbursementSetup) {
+          if (!modulesChanged && selectedModuleIds.includes("reimbursements")) {
+            payload.moduleIds = selectedModuleIds;
+          }
+          payload.reimbursementSource = reimbursementSetup.source;
+          if (reimbursementSetup.source === "external") {
+            payload.reimbursementProvider = reimbursementSetup.provider.trim();
+            payload.reimbursementApiUrl = reimbursementSetup.apiUrl.trim();
+            if (reimbursementSetup.apiToken) {
+              payload.reimbursementApiToken = reimbursementSetup.apiToken;
+            }
+          }
+        }
 
         const body = await api<{ success: true; message: string }>(
           `/api/platform/organizations/${org.id}`,
@@ -414,6 +465,7 @@ export default function EditOrganizationModal({
           },
         );
         notice = body.message;
+        setReimbursementSetupTouched(false);
       }
 
       if (authChanged) {
@@ -828,24 +880,62 @@ export default function EditOrganizationModal({
                 <EntityModulesSelector
                   modules={modules}
                   selectedIds={selectedModuleIds}
-                  onChange={setSelectedModuleIds}
+                  onChange={(moduleIds) => {
+                    const wasEnabled = selectedModuleIds.includes("reimbursements");
+                    const isEnabled = moduleIds.includes("reimbursements");
+                    setSelectedModuleIds(moduleIds);
+                    if (!wasEnabled && isEnabled) {
+                      setReimbursementSetup({
+                        source: "in_house",
+                        provider: "",
+                        apiUrl: "",
+                        apiToken: "",
+                      });
+                      setReimbursementSetupTouched(true);
+                      setShowReimbursementSetup(true);
+                    }
+                  }}
                   disabled={saving}
                 />
+                {selectedModuleIds.includes("reimbursements") ? (
+                  <button
+                    type="button"
+                    className="entity-modules-btn"
+                    style={{ marginTop: "0.75rem" }}
+                    onClick={() => {
+                      setReimbursementSetupTouched(true);
+                      setShowReimbursementSetup(true);
+                    }}
+                    disabled={saving}
+                  >
+                    Configure Reimbursements (
+                    {reimbursementSetup.source === "external" ? "External provider" : "In-house"})
+                  </button>
+                ) : null}
               </div>
 
               <div className="entity-details-form-actions">
                 <button
                   type="button"
                   className="entity-details-btn-discard"
-                  disabled={!modulesChanged}
-                  onClick={() => setSelectedModuleIds(moduleIdsFromOrg(org, modules))}
+                  disabled={!modulesChanged && !reimbursementSetupTouched}
+                  onClick={() => {
+                    setSelectedModuleIds(moduleIdsFromOrg(org, modules));
+                    setReimbursementSetupTouched(false);
+                    setReimbursementSetup({
+                      source: "in_house",
+                      provider: "",
+                      apiUrl: "",
+                      apiToken: "",
+                    });
+                  }}
                 >
                   Discard
                 </button>
                 <button
                   type="button"
-                  className={`entity-details-btn-save ${modulesChanged && !saving ? "is-active" : "is-disabled"}`}
-                  disabled={!modulesChanged || saving}
+                  className={`entity-details-btn-save ${(modulesChanged || reimbursementSetupTouched) && !saving ? "is-active" : "is-disabled"}`}
+                  disabled={(!modulesChanged && !reimbursementSetupTouched) || saving}
                   onClick={() => void onSave()}
                 >
                   {saving ? "Saving…" : "Save changes"}
@@ -1423,6 +1513,17 @@ export default function EditOrganizationModal({
           </div>,
           document.body,
         )}
+      {showReimbursementSetup ? (
+        <ReimbursementSetupModal
+          value={reimbursementSetup}
+          onChange={(setup) => {
+            setReimbursementSetupTouched(true);
+            setReimbursementSetup(setup);
+          }}
+          onClose={() => setShowReimbursementSetup(false)}
+        />
+      ) : null}
+
       {guide === "google" ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
           <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />

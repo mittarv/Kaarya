@@ -162,13 +162,12 @@ export default function OnboardOrgModal({
 
   return (
     <>
-      {!showReimbursementSetup ? (
-        <AdminModal
-          title="Add entity"
-          subtitle="Create a legal entity and its first administrator."
-          size="lg"
-          onClose={() => !saving && onClose()}
-        >
+      <AdminModal
+        title="Add entity"
+        subtitle="Create a legal entity and its first administrator."
+        size="lg"
+        onClose={() => !saving && !showReimbursementSetup && onClose()}
+      >
           <form className="admin-modal-form onboard-entity-form" onSubmit={onSubmit} noValidate>
             <section className="onboard-section">
               <h3 className="onboard-section-title">Entity details</h3>
@@ -354,8 +353,8 @@ export default function OnboardOrgModal({
               </Button>
             </div>
           </form>
-        </AdminModal>
-      ) : (
+      </AdminModal>
+      {showReimbursementSetup ? (
         <ReimbursementSetupModal
           value={{
             source: form.reimbursementSource,
@@ -374,7 +373,7 @@ export default function OnboardOrgModal({
           }
           onClose={() => setShowReimbursementSetup(false)}
         />
-      )}
+      ) : null}
       {guide === "google" ? (
         <GuideModal title="How to set up Google sign-in" onClose={() => setGuide(null)}>
           <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
