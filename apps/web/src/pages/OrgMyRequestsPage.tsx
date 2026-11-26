@@ -90,27 +90,13 @@ export default function OrgMyRequestsPage({
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const tableContainerRef = useRef<HTMLDivElement>(null);
-  const [loadedLimit, setLoadedLimit] = useState<number | null>(null);
-  const [pageSizeSettled, setPageSizeSettled] = useState(false);
-  const handlePageSizeMeasure = useCallback(
-    (measuredPageSize: number) => {
-      if (loadedLimit !== null && measuredPageSize === loadedLimit) {
-        setPageSizeSettled(true);
-      }
-    },
-    [loadedLimit],
-  );
+  const limit = useResponsivePageSize({ containerRef: tableContainerRef, defaultPageSize: 10 });
+
   // Data
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<UnifiedMyRequestItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
-  const limit = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    measureKey: items,
-    onMeasure: handlePageSizeMeasure,
-    lockRowHeightAfterFirstMeasure: true,
-  });
   useEffect(() => {
     if (page > totalPages) setPage(Math.max(1, totalPages));
   }, [page, totalPages]);
@@ -209,7 +195,6 @@ export default function OrgMyRequestsPage({
   // Fetch unified requests list
   const fetchRequests = useCallback(async () => {
     setLoading(true);
-    setPageSizeSettled(false);
     try {
       const q = new URLSearchParams();
       if (statusTab !== "all") q.set("status", statusTab);
@@ -236,19 +221,16 @@ export default function OrgMyRequestsPage({
         };
       }>(`/api/org/my-requests?${q.toString()}`);
 
-      setLoadedLimit(limit);
       setItems(res.data.items);
-      if (res.data.items.length === 0) setPageSizeSettled(true);
       setTotalCount(res.data.total || 0);
       setTotalPages(res.data.totalPages || 1);
       setCounts(res.data.counts);
     } catch (err: unknown) {
-      setPageSizeSettled(true);
       showError(err instanceof Error ? err.message : "Failed to load requests.");
     } finally {
       setLoading(false);
     }
-  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, limit, showError]);
+  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, showError]);
 
   useEffect(() => {
     void fetchRequests();
@@ -811,8 +793,12 @@ export default function OrgMyRequestsPage({
 
         {/* Category Dropdown */}
         <div className="mr-filter-group">
+          <label className="mr-filter-label" htmlFor="mr-category-filter">
+            Categories
+          </label>
           <Select
             id="mr-category-filter"
+            compact
             matchTrigger
             className="mr-category-select"
             aria-label="Filter by category"
@@ -840,6 +826,9 @@ export default function OrgMyRequestsPage({
 
         {/* Date Filters: Separate From Date and To Date */}
         <div className="mr-filter-group">
+          <label className="mr-filter-label" htmlFor="mr-date-from">
+            From Date
+          </label>
           <div className="mr-date-field-wrap">
             <input
               id="mr-date-from"
@@ -857,6 +846,9 @@ export default function OrgMyRequestsPage({
           </div>
         </div>
         <div className="mr-filter-group">
+          <label className="mr-filter-label" htmlFor="mr-date-to">
+            To Date
+          </label>
           <div className="mr-date-field-wrap">
             <input
               id="mr-date-to"
@@ -883,114 +875,103 @@ export default function OrgMyRequestsPage({
       </div>
 
       {/* Main Request Table / Cards */}
-      <div
-        ref={tableContainerRef}
-        className={`mr-requests-table-stage${pageSizeSettled ? "" : " is-measuring"}`}
-      >
-        {loading && (!items.length || pageSizeSettled) ? (
+      <div ref={tableContainerRef}>
+        {loading ? (
           <LoadingMark label="Loading your requests..." />
         ) : items.length ? (
-          <>
-            {!pageSizeSettled ? <LoadingMark label="Loading your requests..." /> : null}
-            <div
-              className={`mr-table-container${pageSizeSettled ? "" : " is-measuring"}`}
-              aria-hidden={!pageSizeSettled}
-            >
-              <div className="data-table-wrap">
-                <table className="data-table mr-table">
-                  <thead>
-                    <tr>
-                      <th>Request</th>
-                      <th>Category</th>
-                      <th>Submitted</th>
-                      <th>Status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((row) => (
-                      <tr key={row.id} className="mr-row">
-                        <td className="mr-cell-type">
+          <div className="mr-table-container">
+            <div className="data-table-wrap">
+              <table className="data-table mr-table">
+                <thead>
+                  <tr>
+                    <th>Request</th>
+                    <th>Category</th>
+                    <th>Submitted</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((row) => (
+                    <tr key={row.id} className="mr-row">
+                      <td className="mr-cell-type">
+                        <button
+                          type="button"
+                          className="mr-request-title-btn"
+                          onClick={() => handleOpenDetail(row)}
+                        >
+                          {row.requestTypeLabel}
+                        </button>
+                      </td>
+                      <td className="mr-cell-category">
+                        <span className="mr-cat-tag">{row.categoryLabel}</span>
+                      </td>
+                      <td className="mr-cell-date">{formatDmy(row.submittedAt)}</td>
+                      <td className="mr-cell-status">
+                        <span className={`mr-status-pill ${getStatusClass(row.commonStatus)}`}>
+                          <span className="mr-status-dot" aria-hidden />
+                          <span>{getSimpleStatusLabel(row.commonStatus)}</span>
+                        </span>
+                      </td>
+                      <td className="mr-cell-actions">
+                        <div className="mr-row-actions">
                           <button
                             type="button"
-                            className="mr-request-title-btn"
+                            className="mr-action-link"
                             onClick={() => handleOpenDetail(row)}
                           >
-                            {row.requestTypeLabel}
+                            View
                           </button>
-                        </td>
-                        <td className="mr-cell-category">
-                          <span className="mr-cat-tag">{row.categoryLabel}</span>
-                        </td>
-                        <td className="mr-cell-date">{formatDmy(row.submittedAt)}</td>
-                        <td className="mr-cell-status">
-                          <span className={`mr-status-pill ${getStatusClass(row.commonStatus)}`}>
-                            <span className="mr-status-dot" aria-hidden />
-                            <span>{getSimpleStatusLabel(row.commonStatus)}</span>
-                          </span>
-                        </td>
-                        <td className="mr-cell-actions">
-                          <div className="mr-row-actions">
-                            <button
-                              type="button"
-                              className="mr-action-link"
-                              onClick={() => handleOpenDetail(row)}
-                            >
-                              View
-                            </button>
-                            {row.canWithdraw ? (
-                              <>
-                                <span className="mr-action-sep" aria-hidden />
-                                <button
-                                  type="button"
-                                  className="mr-action-link is-danger"
-                                  onClick={() => handleWithdraw(row.sourceId, row.sourceType)}
-                                >
-                                  Withdraw
-                                </button>
-                              </>
-                            ) : null}
-                            {row.canReupload ? (
-                              <>
-                                <span className="mr-action-sep" aria-hidden />
-                                <button
-                                  type="button"
-                                  className="mr-action-link"
-                                  onClick={() => {
-                                    setDocumentToReupload({
-                                      id: row.sourceId,
-                                      title: row.requestTypeLabel,
-                                      reason: row.decisionReason,
-                                    });
-                                    setIsReuploadModalOpen(true);
-                                  }}
-                                >
-                                  Re-upload
-                                </button>
-                              </>
-                            ) : null}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Pagination Controls */}
-              <TablePagination
-                page={page}
-                pageSize={limit}
-                totalItems={totalCount}
-                totalPages={totalPages}
-                onPageChange={setPage}
-                className="mr-table-foot"
-                itemLabel="requests"
-              />
+                          {row.canWithdraw ? (
+                            <>
+                              <span className="mr-action-sep" aria-hidden />
+                              <button
+                                type="button"
+                                className="mr-action-link is-danger"
+                                onClick={() => handleWithdraw(row.sourceId, row.sourceType)}
+                              >
+                                Withdraw
+                              </button>
+                            </>
+                          ) : null}
+                          {row.canReupload ? (
+                            <>
+                              <span className="mr-action-sep" aria-hidden />
+                              <button
+                                type="button"
+                                className="mr-action-link"
+                                onClick={() => {
+                                  setDocumentToReupload({
+                                    id: row.sourceId,
+                                    title: row.requestTypeLabel,
+                                    reason: row.decisionReason,
+                                  });
+                                  setIsReuploadModalOpen(true);
+                                }}
+                              >
+                                Re-upload
+                              </button>
+                            </>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </>
-        ) : loading ? (
-          <LoadingMark label="Loading your requests..." />
+
+            {/* Pagination Controls */}
+            <TablePagination
+              page={page}
+              pageSize={limit}
+              totalItems={totalCount}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              className="mr-table-foot"
+              itemLabel="requests"
+            />
+          </div>
         ) : (
           <div className="mr-empty-card">
             <FileText size={44} className="mr-empty-icon" aria-hidden />

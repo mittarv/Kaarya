@@ -852,11 +852,7 @@ export default function OrgPoliciesPage({
 
       {employeeHolidaysOnly ? null : embedded && view === "configuration" ? (
         <div className="la-config-toolbar">
-          <div
-            className="policies-tabs karya-tabs"
-            role="tablist"
-            aria-label="Configuration sections"
-          >
+          <div className="policies-tabs" role="tablist" aria-label="Configuration sections">
             {visibleTabs.map((item) => {
               const Icon = item.icon;
               return (
@@ -887,7 +883,7 @@ export default function OrgPoliciesPage({
           ) : null}
         </div>
       ) : visibleTabs.length <= 1 ? null : (
-        <div className="policies-tabs karya-tabs" role="tablist" aria-label="Policies sections">
+        <div className="policies-tabs" role="tablist" aria-label="Policies sections">
           {visibleTabs.map((item) => {
             const Icon = item.icon;
             return (

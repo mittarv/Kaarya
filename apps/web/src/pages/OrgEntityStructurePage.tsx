@@ -123,6 +123,8 @@ export type SortField =
 export type SortOrder = "asc" | "desc";
 export type StatusFilter = "all" | "active" | "inactive";
 
+const PAGE_SIZE = 10;
+
 const formatCreatedDate = (value?: string | null): string => formatDmy(value);
 
 const formatEmployeeCount = (count?: number | null): string => {
@@ -215,7 +217,7 @@ export default function OrgEntityStructurePage({
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const pageSize = useResponsivePageSize({
     containerRef: tableContainerRef,
-    measureKey: activeTab,
+    defaultPageSize: PAGE_SIZE,
   });
 
   useEffect(() => {
@@ -257,11 +259,6 @@ export default function OrgEntityStructurePage({
   const [deptEmpPage, setDeptEmpPage] = useState(1);
   const [deptEmpTotal, setDeptEmpTotal] = useState(0);
   const [deptEmpTotalPages, setDeptEmpTotalPages] = useState(1);
-  const deptEmpTableRef = useRef<HTMLTableElement>(null);
-  const deptEmpPageSize = useResponsivePageSize({
-    containerRef: deptEmpTableRef,
-    measureKey: [selectedDepartment?.id, deptEmpPage, deptEmployees.length].join(":"),
-  });
   const [deptEmpSortBy, setDeptEmpSortBy] = useState<"name" | "employeeNumber">("name");
   const [deptEmpSortOrder, setDeptEmpSortOrder] = useState<"asc" | "desc">("asc");
 
@@ -297,13 +294,7 @@ export default function OrgEntityStructurePage({
   const [jobTitleSortOrder, setJobTitleSortOrder] = useState<"asc" | "desc">("asc");
   const [jobTitleStatusFilter, setJobTitleStatusFilter] = useState<StatusFilter>("all");
   const [jobTitlePage, setJobTitlePage] = useState(1);
-  const jobTitleTableRef = useRef<HTMLDivElement>(null);
-  const jobTitlePageSize = useResponsivePageSize({
-    containerRef: jobTitleTableRef,
-    measureKey: [activeTab, selectedJobTitleDeptId, jobTitleSearchQuery, jobTitleStatusFilter].join(
-      ":",
-    ),
-  });
+  const jobTitlePageSize = 8;
   const [deptSidebarPage, setDeptSidebarPage] = useState(1);
   const deptSidebarPageSize = 5;
   const [jobTitleModalOpen, setJobTitleModalOpen] = useState(false);
@@ -396,9 +387,7 @@ export default function OrgEntityStructurePage({
               totalPages: number;
             };
           };
-        }>(
-          `/api/org/employees?departmentId=${deptId}&page=${pageNumber}&perPage=${deptEmpPageSize}`,
-        );
+        }>(`/api/org/employees?departmentId=${deptId}&page=${pageNumber}&perPage=10`);
 
         if (res?.data?.members) {
           setDeptEmployees(res.data.members);
@@ -411,7 +400,7 @@ export default function OrgEntityStructurePage({
         setDeptEmployeesLoading(false);
       }
     },
-    [showError, deptEmpPageSize],
+    [showError],
   );
 
   useEffect(() => {
@@ -1305,9 +1294,6 @@ export default function OrgEntityStructurePage({
 
   const totalJobTitles = sortedJobTitles.length;
   const totalJobTitlePages = Math.max(1, Math.ceil(totalJobTitles / jobTitlePageSize));
-  useEffect(() => {
-    setJobTitlePage((currentPage) => Math.min(currentPage, totalJobTitlePages));
-  }, [totalJobTitlePages]);
   const paginatedJobTitles = useMemo(() => {
     const start = (jobTitlePage - 1) * jobTitlePageSize;
     return sortedJobTitles.slice(start, start + jobTitlePageSize);
@@ -1609,7 +1595,7 @@ export default function OrgEntityStructurePage({
           </div>
 
           {/* Job Titles Table */}
-          <div ref={jobTitleTableRef} className="job-titles-table-wrap">
+          <div className="job-titles-table-wrap">
             <table className="job-titles-table">
               <thead>
                 <tr>
@@ -1903,11 +1889,7 @@ export default function OrgEntityStructurePage({
 
           <div className="entity-table-card dept-employees-card">
             <div className="entity-table-wrap">
-              <table
-                ref={deptEmpTableRef}
-                className="entity-table"
-                aria-label="Department employees"
-              >
+              <table className="entity-table" aria-label="Department employees">
                 <thead>
                   <tr>
                     <th
@@ -2007,7 +1989,7 @@ export default function OrgEntityStructurePage({
             <div className="dept-table-footer">
               <div className="dept-table-count">
                 {deptEmpTotal > 0
-                  ? `Showing ${(deptEmpPage - 1) * deptEmpPageSize + 1}-${Math.min(deptEmpPage * deptEmpPageSize, deptEmpTotal)} of ${deptEmpTotal} employees`
+                  ? `Showing ${(deptEmpPage - 1) * 10 + 1}-${Math.min(deptEmpPage * 10, deptEmpTotal)} of ${deptEmpTotal} employees`
                   : "Showing 0 employees"}
               </div>
 
@@ -2068,11 +2050,7 @@ export default function OrgEntityStructurePage({
           </header>
 
           {/* Top Tab Bar: Departments, Job titles, Levels, Employee types, Cost centers, Revenue centers */}
-          <nav
-            className="entity-nav-bar karya-tabs"
-            role="tablist"
-            aria-label="Entity structure sections"
-          >
+          <nav className="entity-nav-bar" role="tablist" aria-label="Entity structure sections">
             {visibleTabs.map((tab) => {
               const isActive = activeTab === tab.key;
               return (
@@ -2641,7 +2619,7 @@ export default function OrgEntityStructurePage({
                 )}
 
                 {/* Bottom Pagination Bar - shown only when total rows exceed page size */}
-                {hasRows ? (
+                {hasRows && totalCount > pageSize ? (
                   <div className="entity-table-footer">
                     <span className="entity-table-footer-info">
                       Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)} of{" "}

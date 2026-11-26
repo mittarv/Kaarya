@@ -933,7 +933,7 @@ function LeaveSection({
         onClose={() => setAdjustOpen(false)}
         onAdjusted={() => setRefreshKey((current) => current + 1)}
       />
-      <div className="la-subnav karya-tabs" role="tablist" aria-label="Leave and attendance">
+      <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
         {visible.map((item) => (
           <button
             key={item.id}
@@ -988,6 +988,7 @@ function LeaveSection({
 
 type PeopleRoster = "onboarded" | "onboarding" | "offboarding" | "offboarded";
 type PeopleModuleTab = "employees" | "exit";
+const PEOPLE_PAGE_SIZE = 10;
 
 const parsePeopleRoster = (value: string | null): PeopleRoster => {
   if (value === "deactivated" || value === "offboarded") return "offboarded";
@@ -1065,6 +1066,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const peoplePageSize = useResponsivePageSize({
     containerRef: tableContainerRef,
+    defaultPageSize: PEOPLE_PAGE_SIZE,
   });
   const [roster, setRoster] = useState<PeopleRoster>(() =>
     employeeDirectory || !canManagePeople
@@ -1578,11 +1580,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       ) : (
         <>
           {!employeeDirectory && (canInvite || canOpenExit) ? (
-            <div
-              className="people-tabs-bar karya-tabs"
-              role="tablist"
-              aria-label="Employee management"
-            >
+            <div className="people-tabs-bar" role="tablist" aria-label="Employee management">
               <button
                 type="button"
                 role="tab"
