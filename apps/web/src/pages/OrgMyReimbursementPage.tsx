@@ -29,7 +29,6 @@ import { readStoredOrganizationId } from "../lib/org-routes";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 
 type Category = {
   id: string;
@@ -76,6 +75,7 @@ type Claim = {
 
 type Bucket = ReimbursementBucket;
 
+const PAGE_SIZE = 10;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf"];
 
@@ -259,11 +259,6 @@ export default function OrgMyReimbursementPage() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [page, setPage] = useState(1);
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const pageSize = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    measureKey: [bucket, claims.length, search, fromDate, toDate].join(":"),
-  });
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [preview, setPreview] = useState<{
     url: string;
@@ -396,15 +391,15 @@ export default function OrgMyReimbursementPage() {
     });
   }, [bucket, grouped, search, fromDate, toDate, datesInvalid]);
 
-  const totalPages = Math.max(1, Math.ceil(visibleClaims.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(visibleClaims.length / PAGE_SIZE));
   useEffect(() => {
     setPage((current) => Math.min(current, totalPages));
   }, [totalPages]);
 
   const pageClaims = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return visibleClaims.slice(start, start + pageSize);
-  }, [visibleClaims, page, pageSize]);
+    const start = (page - 1) * PAGE_SIZE;
+    return visibleClaims.slice(start, start + PAGE_SIZE);
+  }, [visibleClaims, page]);
 
   const selectedCategory = categories.find((category) => category.id === form.categoryId) ?? null;
 
@@ -902,7 +897,7 @@ export default function OrgMyReimbursementPage() {
                 </div>
               ) : (
                 <>
-                  <div ref={tableContainerRef} className="myr-table-wrap">
+                  <div className="myr-table-wrap">
                     <table className="myr-table">
                       <thead>
                         <tr>
@@ -955,12 +950,12 @@ export default function OrgMyReimbursementPage() {
                       </tbody>
                     </table>
                   </div>
-                  {visibleClaims.length > 0 ? (
+                  {visibleClaims.length > PAGE_SIZE ? (
                     <div className="myr-pager">
                       <span>
-                        Showing {(page - 1) * pageSize + 1}
+                        Showing {(page - 1) * PAGE_SIZE + 1}
                         {" – "}
-                        {Math.min(page * pageSize, visibleClaims.length)} of {visibleClaims.length}{" "}
+                        {Math.min(page * PAGE_SIZE, visibleClaims.length)} of {visibleClaims.length}{" "}
                         claims
                       </span>
                       <div className="myr-pager-nav">

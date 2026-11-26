@@ -192,19 +192,7 @@ export default function ServiceRequestsApprovalsPanel({
   const [page, setPage] = useState(1);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const tableContainerRef = useRef<HTMLDivElement>(null);
-  const limit = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    measureKey: [
-      categoryFilter,
-      statusFilter,
-      searchQuery,
-      assignedFilter,
-      typeFilter,
-      departmentFilter,
-      dateFrom,
-      dateTo,
-    ].join(":"),
-  });
+  const limit = useResponsivePageSize({ containerRef: tableContainerRef, defaultPageSize: 10 });
 
   // Data
   const [loading, setLoading] = useState(true);
@@ -506,6 +494,9 @@ export default function ServiceRequestsApprovalsPanel({
       <aside className="sra-rail">
         <div className="sra-rail-head">
           <h2>Filter requests</h2>
+          <button type="button" className="sra-clear" onClick={clearFilters}>
+            Clear all
+          </button>
         </div>
         <div className="sra-category-list" role="group" aria-label="Request category">
           {categories.map((category) => (
@@ -524,136 +515,127 @@ export default function ServiceRequestsApprovalsPanel({
           ))}
         </div>
         <div className="sra-fields">
-          <div className="sra-primary-filters">
-            <label className="sra-field">
-              <span>Search</span>
-              <div className="la-search-wrap sra-search">
-                <Search size={16} className="la-search-icon" aria-hidden />
-                <input
-                  type="search"
-                  placeholder="Search by reference, employee name"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setPage(1);
-                  }}
-                />
-              </div>
-            </label>
-            <label className="sra-field">
-              <span>From date</span>
+          <label className="sra-field">
+            <span>Search</span>
+            <div className="la-search-wrap sra-search">
+              <Search size={16} className="la-search-icon" aria-hidden />
               <input
-                type="date"
-                value={dateFrom}
-                max={dateTo || undefined}
+                type="search"
+                placeholder="Search by reference, employee name"
+                value={searchQuery}
                 onChange={(e) => {
-                  setDateFrom(e.target.value);
+                  setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                className="sra-date"
-                aria-label="Submitted from date"
               />
-            </label>
-            <label className="sra-field">
-              <span>To date</span>
-              <input
-                type="date"
-                value={dateTo}
-                min={dateFrom || undefined}
+            </div>
+          </label>
+          <label className="sra-field">
+            <span>From date</span>
+            <input
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+              className="sra-date"
+              aria-label="Submitted from date"
+            />
+          </label>
+          <label className="sra-field">
+            <span>To date</span>
+            <input
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              className="sra-date"
+              aria-label="Submitted to date"
+            />
+          </label>
+          <label className="sra-field">
+            <span>Request type</span>
+            <div className="la-select-wrap sra-select">
+              <select
+                value={typeFilter}
                 onChange={(e) => {
-                  setDateTo(e.target.value);
+                  setTypeFilter(e.target.value);
                   setPage(1);
                 }}
-                className="sra-date"
-                aria-label="Submitted to date"
-              />
-            </label>
-            <button type="button" className="sra-clear sra-clear-filters" onClick={clearFilters}>
-              <RotateCcw size={14} aria-hidden />
-              Clear filters
-            </button>
-          </div>
-
-          <div className="sra-secondary-filters">
-            <label className="sra-field">
-              <span>Request type</span>
-              <div className="la-select-wrap sra-select">
-                <select
-                  value={typeFilter}
-                  onChange={(e) => {
-                    setTypeFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  aria-label="Filter by request type"
-                >
-                  <option value="">All Request Types</option>
-                  {filterOptions.requestTypes.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </label>
-            <label className="sra-field">
-              <span>Department</span>
-              <div className="la-select-wrap sra-select">
-                <select
-                  value={departmentFilter}
-                  onChange={(e) => {
-                    setDepartmentFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  aria-label="Filter by department"
-                >
-                  <option value="">All Departments</option>
-                  {filterOptions.departments.map((department) => (
-                    <option key={department.id} value={department.id}>
-                      {department.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </label>
-            <label className="sra-field">
-              <span>Status</span>
-              <div className="la-select-wrap sra-select">
-                <select
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  aria-label="Filter by status"
-                >
-                  <option value="open">Open (Pending & Review)</option>
-                  <option value="all">All Statuses</option>
-                  <option value="pending">Pending</option>
-                  <option value="under_review">Under Review</option>
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="withdrawn">Withdrawn</option>
-                </select>
-              </div>
-            </label>
-            <label className="sra-field">
-              <span>Assignee</span>
-              <div className="la-select-wrap sra-select">
-                <select
-                  value={assignedFilter}
-                  onChange={(e) => {
-                    setAssignedFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  aria-label="Filter by assignee"
-                >
-                  <option value="all">All Assignees</option>
-                  <option value="me">Assigned to Me</option>
-                  <option value="unassigned">Unassigned</option>
-                </select>
-              </div>
-            </label>
-          </div>
+                aria-label="Filter by request type"
+              >
+                <option value="">All Request Types</option>
+                {filterOptions.requestTypes.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </label>
+          <label className="sra-field">
+            <span>Department</span>
+            <div className="la-select-wrap sra-select">
+              <select
+                value={departmentFilter}
+                onChange={(e) => {
+                  setDepartmentFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by department"
+              >
+                <option value="">All Departments</option>
+                {filterOptions.departments.map((department) => (
+                  <option key={department.id} value={department.id}>
+                    {department.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </label>
+          <label className="sra-field">
+            <span>Status</span>
+            <div className="la-select-wrap sra-select">
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by status"
+              >
+                <option value="open">Open (Pending & Review)</option>
+                <option value="all">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="under_review">Under Review</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="withdrawn">Withdrawn</option>
+              </select>
+            </div>
+          </label>
+          <label className="sra-field">
+            <span>Assignee</span>
+            <div className="la-select-wrap sra-select">
+              <select
+                value={assignedFilter}
+                onChange={(e) => {
+                  setAssignedFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by assignee"
+              >
+                <option value="all">All Assignees</option>
+                <option value="me">Assigned to Me</option>
+                <option value="unassigned">Unassigned</option>
+              </select>
+            </div>
+          </label>
         </div>
       </aside>
 
