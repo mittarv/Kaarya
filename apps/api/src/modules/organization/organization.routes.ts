@@ -783,6 +783,24 @@ organizationRouter.patch(
                 );
               }
             }
+            const reimbursementUpdate: {
+              source?: string;
+              externalProvider?: string | null;
+              externalApiUrl?: string | null;
+              externalApiTokenCipher?: string | null;
+            } = {};
+            if (parsed.data.reimbursementSource) {
+              reimbursementUpdate.source = source;
+              reimbursementUpdate.externalProvider = source === "external" ? provider : null;
+              reimbursementUpdate.externalApiUrl = source === "external" ? apiUrl : null;
+              if (source !== "external") {
+                reimbursementUpdate.externalApiTokenCipher = null;
+              } else if (parsed.data.reimbursementApiToken) {
+                reimbursementUpdate.externalApiTokenCipher = encryptSecret(
+                  parsed.data.reimbursementApiToken,
+                );
+              }
+            }
             await tx.reimbursementSettings.upsert({
               where: { entityId: existing.id },
               create: {
@@ -795,24 +813,7 @@ organizationRouter.patch(
                     ? encryptSecret(parsed.data.reimbursementApiToken)
                     : null,
               },
-              update: {
-                ...(parsed.data.reimbursementSource
-                  ? {
-                      source,
-                      externalProvider: source === "external" ? provider : null,
-                      externalApiUrl: source === "external" ? apiUrl : null,
-                      ...(source !== "external"
-                        ? { externalApiTokenCipher: null }
-                        : parsed.data.reimbursementApiToken
-                          ? {
-                              externalApiTokenCipher: encryptSecret(
-                                parsed.data.reimbursementApiToken,
-                              ),
-                            }
-                          : {}),
-                    }
-                  : {}),
-              },
+              update: reimbursementUpdate,
             });
           }
         }
