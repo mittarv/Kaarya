@@ -895,19 +895,22 @@ function TemplateLineRow({
               aria-label={`${label} formula`}
               onChange={(e) => onChange({ formula: e.target.value })}
             />
-            <div className="sal-formula-presets">
+            <select
+              className="salary-form-select sal-formula-preset-select"
+              value=""
+              aria-label={`Insert formula preset for ${label}`}
+              onChange={(e) => {
+                const preset = FORMULA_PRESETS.find((p) => p.id === e.target.value);
+                if (preset) onChange({ formula: preset.formula });
+              }}
+            >
+              <option value="">Insert preset…</option>
               {FORMULA_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  className="sal-btn-secondary"
-                  title={preset.hint}
-                  onClick={() => onChange({ formula: preset.formula })}
-                >
+                <option key={preset.id} value={preset.id} title={preset.hint}>
                   {preset.label}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           </div>
         ) : null}
       </div>
@@ -936,15 +939,20 @@ function TemplateLineRow({
       <p className="sal-line-rule">
         <strong>{label}</strong> = {describeRule(line, currency, nameOf)}
         {line.calculationMethod === "remaining_of_gross"
-          ? " (fills gross after other earnings)"
+          ? " · fills gross after other earnings"
           : line.calculationMethod === "remaining_of_ctc"
-            ? " (balances the total)"
+            ? " · balances the total"
             : ""}
-        {annual !== undefined && line.calculationMethod !== "fixed"
-          ? ` · ${formatAmount(annual, currency, { whole: true })} a year`
-          : annual !== undefined && line.amountBasis === "month"
-            ? ` · ${formatAmount(annual, currency, { whole: true })} a year`
-            : ""}
+        {/\b((monthly|annual)\s+)?gross\b/i.test(label) &&
+        lines.some(
+          (other) =>
+            other.componentId &&
+            other.componentId !== line.componentId &&
+            other.calculationMethod === "percent_of_component" &&
+            other.referenceComponentId === line.componentId,
+        )
+          ? " · breakdown base (not added again to CTC)"
+          : ""}
       </p>
     </li>
   );

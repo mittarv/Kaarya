@@ -194,6 +194,86 @@ describe("salary-structure-preview", () => {
     assert.equal(result.code, "invalid_ctc");
   });
 
+  it("does not double-count Monthly Gross when its % parts are incomplete", () => {
+    const result = previewCompensation(204_000, [
+      {
+        componentId: "gross",
+        componentName: "Monthly Gross",
+        componentType: "earning",
+        calculationMethod: "fixed",
+        amount: 204_000,
+        sortOrder: 1,
+      },
+      {
+        componentId: "basic",
+        componentName: "Basic Pay",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 50,
+        referenceComponentId: "gross",
+        sortOrder: 2,
+      },
+      {
+        componentId: "hra",
+        componentName: "House Rent Allowance",
+        componentType: "earning",
+        calculationMethod: "percent_of_component",
+        percent: 40,
+        referenceComponentId: "basic",
+        sortOrder: 3,
+      },
+      {
+        componentId: "special",
+        componentName: "Special Allowance",
+        componentType: "earning",
+        calculationMethod: "remaining_of_ctc",
+        sortOrder: 4,
+      },
+    ]);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.allocationTotal, 204_000);
+    assert.equal(result.earningsTotal, 204_000);
+    const byId = Object.fromEntries(result.lines.map((l) => [l.componentId, l.annualAmount]));
+    assert.equal(byId.gross, 204_000);
+    assert.equal(byId.basic, 102_000);
+    assert.equal(byId.hra, 40_800);
+    assert.equal(byId.special, 204_000 - 102_000 - 40_800);
+  });
+
+  it("exposes REF from referenceComponentId in custom formulas", () => {
+    const result = previewCompensation(100_000, [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning",
+        calculationMethod: "fixed",
+        amount: 60_000,
+        sortOrder: 1,
+      },
+      {
+        componentId: "allow",
+        componentName: "Allowance",
+        componentType: "earning",
+        calculationMethod: "custom_formula",
+        formula: "REF * 0.5",
+        referenceComponentId: "basic",
+        sortOrder: 2,
+      },
+      {
+        componentId: "special",
+        componentName: "Special",
+        componentType: "earning",
+        calculationMethod: "remaining_of_ctc",
+        sortOrder: 3,
+      },
+    ]);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    const allow = result.lines.find((l) => l.componentId === "allow");
+    assert.equal(allow?.annualAmount, 30_000);
+  });
+
   it("works out the CTC of a template made only of fixed amounts", () => {
     const fixedLines = [
       {
