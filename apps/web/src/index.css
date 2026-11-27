@@ -50363,7 +50363,7 @@ label.sal-check-input {
 
 .sal-summary {
   width: 100%;
-  table-layout: fixed;
+  table-layout: auto;
   border-collapse: collapse;
   font-size: 0.8rem;
 }
@@ -50388,8 +50388,9 @@ label.sal-check-input {
   padding: 0.4rem 0.25rem;
   color: var(--text);
   text-align: right;
-  white-space: nowrap;
-  font-size: 0.76rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: clamp(0.68rem, 1.5vw, 0.76rem);
 }
 
 .sal-summary td:first-child {
@@ -50954,8 +50955,16 @@ label.sal-method-option.is-selected {
   }
 
   .sal-builder-side {
-    max-height: min(65dvh, 42rem);
-    overflow-y: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .sal-builder-body {
+    grid-auto-rows: max-content;
+  }
+
+  .sal-builder-main {
+    min-height: auto;
   }
 
   .sal-type-options,
