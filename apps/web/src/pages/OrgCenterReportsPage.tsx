@@ -488,128 +488,128 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
             className="data-table-wrap"
           >
             {(pageRows) => (
-            <table className="data-table" style={{ width: "100%", margin: 0 }}>
-              <thead>
-                <tr>
-                  <th>{isCost ? "Cost Center" : "Revenue Center"}</th>
-                  <th>Code</th>
-                  <th>Owner</th>
-                  <th style={{ textAlign: "right" }}>Headcount</th>
-                  {canViewPayroll ? <th style={{ textAlign: "right" }}>Payroll Cost</th> : null}
-                  {isCost ? <th style={{ textAlign: "right" }}>Budget Amount</th> : null}
-                  <th>Status</th>
-                  <th style={{ textAlign: "center" }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((row) => {
-                  const isUnassigned = row.isUnassigned || row.centerId === "unassigned";
-                  return (
-                    <tr
-                      key={row.centerId}
-                      style={
-                        isUnassigned
-                          ? { backgroundColor: "rgba(241, 245, 249, 0.6)", fontWeight: 500 }
-                          : undefined
-                      }
-                    >
-                      <td>
-                        <span style={{ fontWeight: isUnassigned ? 600 : 500 }}>{row.name}</span>
-                      </td>
-                      <td>
-                        <span style={{ color: "var(--muted)" }}>{row.code}</span>
-                      </td>
-                      <td>
-                        {row.owner ? (
-                          <span>
-                            {row.owner.name}
-                            {row.owner.inactive ? (
-                              <span
-                                style={{
-                                  marginLeft: "0.35rem",
-                                  fontSize: "0.75rem",
-                                  color: "#dc2626",
-                                  backgroundColor: "#fee2e2",
-                                  padding: "0.1rem 0.35rem",
-                                  borderRadius: "0.25rem",
-                                }}
-                              >
-                                Inactive
-                              </span>
-                            ) : null}
-                          </span>
-                        ) : (
-                          <span style={{ color: "var(--muted)" }}>—</span>
-                        )}
-                      </td>
-                      <td style={{ textAlign: "right" }}>
-                        <button
-                          type="button"
-                          onClick={() => void openDrilldown(row.centerId)}
-                          style={{
-                            background: "none",
-                            border: "none",
-                            color: "#2563eb",
-                            fontWeight: 600,
-                            cursor: "pointer",
-                            textDecoration: "underline",
-                            padding: 0,
-                          }}
-                          title="View assigned employees"
-                        >
-                          {row.headcount}
-                        </button>
-                      </td>
-                      {canViewPayroll ? (
-                        <td style={{ textAlign: "right", fontFamily: "monospace" }}>
-                          {row.payrollCost !== null
-                            ? formatAmount(row.payrollCost, report?.currency)
-                            : "—"}
+              <table className="data-table" style={{ width: "100%", margin: 0 }}>
+                <thead>
+                  <tr>
+                    <th>{isCost ? "Cost Center" : "Revenue Center"}</th>
+                    <th>Code</th>
+                    <th>Owner</th>
+                    <th style={{ textAlign: "right" }}>Headcount</th>
+                    {canViewPayroll ? <th style={{ textAlign: "right" }}>Payroll Cost</th> : null}
+                    {isCost ? <th style={{ textAlign: "right" }}>Budget Amount</th> : null}
+                    <th>Status</th>
+                    <th style={{ textAlign: "center" }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((row) => {
+                    const isUnassigned = row.isUnassigned || row.centerId === "unassigned";
+                    return (
+                      <tr
+                        key={row.centerId}
+                        style={
+                          isUnassigned
+                            ? { backgroundColor: "rgba(241, 245, 249, 0.6)", fontWeight: 500 }
+                            : undefined
+                        }
+                      >
+                        <td>
+                          <span style={{ fontWeight: isUnassigned ? 600 : 500 }}>{row.name}</span>
                         </td>
-                      ) : null}
-                      {isCost ? (
-                        <td style={{ textAlign: "right", fontFamily: "monospace" }}>
-                          {row.budgetAmount !== null
-                            ? formatAmount(row.budgetAmount, report?.currency)
-                            : "—"}
+                        <td>
+                          <span style={{ color: "var(--muted)" }}>{row.code}</span>
                         </td>
-                      ) : null}
-                      <td>
-                        {isUnassigned ? (
-                          <span style={{ color: "var(--muted)" }}>—</span>
-                        ) : (
-                          <span
-                            className={`badge ${
-                              row.status === "active" ? "is-active" : "is-inactive"
-                            }`}
+                        <td>
+                          {row.owner ? (
+                            <span>
+                              {row.owner.name}
+                              {row.owner.inactive ? (
+                                <span
+                                  style={{
+                                    marginLeft: "0.35rem",
+                                    fontSize: "0.75rem",
+                                    color: "#dc2626",
+                                    backgroundColor: "#fee2e2",
+                                    padding: "0.1rem 0.35rem",
+                                    borderRadius: "0.25rem",
+                                  }}
+                                >
+                                  Inactive
+                                </span>
+                              ) : null}
+                            </span>
+                          ) : (
+                            <span style={{ color: "var(--muted)" }}>—</span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: "right" }}>
+                          <button
+                            type="button"
+                            onClick={() => void openDrilldown(row.centerId)}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              color: "#2563eb",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              textDecoration: "underline",
+                              padding: 0,
+                            }}
+                            title="View assigned employees"
                           >
-                            {row.status}
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ textAlign: "center" }}>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="btn-sm"
-                          onClick={() => void openDrilldown(row.centerId)}
-                          style={{
-                            padding: "0.3rem 0.65rem",
-                            fontSize: "0.8rem",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.35rem",
-                          }}
-                        >
-                          <Users size={14} />
-                          View Employees
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                            {row.headcount}
+                          </button>
+                        </td>
+                        {canViewPayroll ? (
+                          <td style={{ textAlign: "right", fontFamily: "monospace" }}>
+                            {row.payrollCost !== null
+                              ? formatAmount(row.payrollCost, report?.currency)
+                              : "—"}
+                          </td>
+                        ) : null}
+                        {isCost ? (
+                          <td style={{ textAlign: "right", fontFamily: "monospace" }}>
+                            {row.budgetAmount !== null
+                              ? formatAmount(row.budgetAmount, report?.currency)
+                              : "—"}
+                          </td>
+                        ) : null}
+                        <td>
+                          {isUnassigned ? (
+                            <span style={{ color: "var(--muted)" }}>—</span>
+                          ) : (
+                            <span
+                              className={`badge ${
+                                row.status === "active" ? "is-active" : "is-inactive"
+                              }`}
+                            >
+                              {row.status}
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: "center" }}>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="btn-sm"
+                            onClick={() => void openDrilldown(row.centerId)}
+                            style={{
+                              padding: "0.3rem 0.65rem",
+                              fontSize: "0.8rem",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "0.35rem",
+                            }}
+                          >
+                            <Users size={14} />
+                            View Employees
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </PagedTable>
         )}
@@ -752,41 +752,41 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                     className="data-table-wrap"
                   >
                     {(pageRows) => (
-                    <table className="data-table" style={{ width: "100%", margin: 0 }}>
-                      <thead>
-                        <tr>
-                          <th>Employee ID</th>
-                          <th>Name</th>
-                          <th>Department</th>
-                          <th>Job Title</th>
-                          {canViewPayroll ? (
-                            <th style={{ textAlign: "right" }}>Payroll Cost</th>
-                          ) : null}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {pageRows.map((emp) => (
-                          <tr key={emp.membershipId}>
-                            <td>{emp.employeeNumber}</td>
-                            <td>
-                              <strong>{emp.name}</strong>
-                            </td>
-                            <td>{emp.department}</td>
-                            <td>{emp.designation}</td>
+                      <table className="data-table" style={{ width: "100%", margin: 0 }}>
+                        <thead>
+                          <tr>
+                            <th>Employee ID</th>
+                            <th>Name</th>
+                            <th>Department</th>
+                            <th>Job Title</th>
                             {canViewPayroll ? (
-                              <td style={{ textAlign: "right", fontFamily: "monospace" }}>
-                                {emp.payrollCost !== null
-                                  ? formatAmount(
-                                      emp.payrollCost,
-                                      drilldown.currency || report?.currency,
-                                    )
-                                  : "—"}
-                              </td>
+                              <th style={{ textAlign: "right" }}>Payroll Cost</th>
                             ) : null}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {pageRows.map((emp) => (
+                            <tr key={emp.membershipId}>
+                              <td>{emp.employeeNumber}</td>
+                              <td>
+                                <strong>{emp.name}</strong>
+                              </td>
+                              <td>{emp.department}</td>
+                              <td>{emp.designation}</td>
+                              {canViewPayroll ? (
+                                <td style={{ textAlign: "right", fontFamily: "monospace" }}>
+                                  {emp.payrollCost !== null
+                                    ? formatAmount(
+                                        emp.payrollCost,
+                                        drilldown.currency || report?.currency,
+                                      )
+                                    : "—"}
+                                </td>
+                              ) : null}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     )}
                   </PagedTable>
                 )}

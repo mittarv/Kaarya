@@ -294,46 +294,46 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
             className="settings-custom-table-wrapper"
           >
             {(pageRows) => (
-            <table className="settings-table settings-custom-table">
-              <thead>
-                <tr>
-                  <th>Custom field</th>
-                  <th>Key</th>
-                  <th>Level</th>
-                  <th>Mask pattern</th>
-                  {canManage ? <th className="text-right">Action</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <span className="settings-field-name">{item.label}</span>
-                    </td>
-                    <td>
-                      <code className="settings-key-pill">{item.fieldKey}</code>
-                    </td>
-                    <td>
-                      <span className="settings-level-pill">
-                        {item.sensitivityLevel.replace(/_/g, " ")}
-                      </span>
-                    </td>
-                    <td>{item.maskPattern}</td>
-                    {canManage ? (
-                      <td className="text-right">
-                        <button
-                          type="button"
-                          className="settings-btn-delete"
-                          onClick={() => setPendingDeleteFieldId(item.id)}
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    ) : null}
+              <table className="settings-table settings-custom-table">
+                <thead>
+                  <tr>
+                    <th>Custom field</th>
+                    <th>Key</th>
+                    <th>Level</th>
+                    <th>Mask pattern</th>
+                    {canManage ? <th className="text-right">Action</th> : null}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pageRows.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <span className="settings-field-name">{item.label}</span>
+                      </td>
+                      <td>
+                        <code className="settings-key-pill">{item.fieldKey}</code>
+                      </td>
+                      <td>
+                        <span className="settings-level-pill">
+                          {item.sensitivityLevel.replace(/_/g, " ")}
+                        </span>
+                      </td>
+                      <td>{item.maskPattern}</td>
+                      {canManage ? (
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            className="settings-btn-delete"
+                            onClick={() => setPendingDeleteFieldId(item.id)}
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      ) : null}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </PagedTable>
         ) : null}
@@ -345,104 +345,104 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           className="settings-table-wrapper"
         >
           {(pageRows) => (
-          <table className="settings-table">
-            <thead>
-              <tr>
-                <th className="col-field">Field</th>
-                <th className="col-sensitive text-center">Sensitive</th>
-                <th className="col-level">Level</th>
-                <th className="col-pattern">Mask pattern</th>
-                <th className="col-firstn text-center">First N</th>
-                <th className="col-preview">Preview</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageRows.map((row) => (
-                <tr key={row.key}>
-                  <td className="col-field">
-                    <span className="settings-field-name">
-                      {row.label}
-                      {row.custom ? <span className="settings-custom-tag">Custom</span> : null}
-                    </span>
-                  </td>
-                  <td className="col-sensitive text-center">
-                    <input
-                      type="checkbox"
-                      className="settings-checkbox"
-                      checked={row.sensitive}
-                      disabled={!canManage || !isEditing}
-                      onChange={(event) => setRow(row.key, { sensitive: event.target.checked })}
-                      aria-label={`${row.label} sensitive`}
-                    />
-                  </td>
-                  <td className="col-level">
-                    <select
-                      className="settings-select"
-                      value={row.sensitivityLevel}
-                      disabled={!canManage || !isEditing || !row.sensitive}
-                      onChange={(event) =>
-                        setRow(row.key, { sensitivityLevel: event.target.value })
-                      }
-                      aria-label={`${row.label} sensitivity level`}
-                    >
-                      {LEVEL_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="col-pattern">
-                    <select
-                      className="settings-select"
-                      value={row.maskPattern}
-                      disabled={!canManage || !isEditing || !row.sensitive}
-                      onChange={(event) =>
-                        setRow(row.key, {
-                          maskPattern: event.target.value,
-                          maskFirstN:
-                            event.target.value === "firstN" ? (row.maskFirstN ?? 2) : null,
-                        })
-                      }
-                      aria-label={`${row.label} mask pattern`}
-                    >
-                      {MASK_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="col-firstn text-center">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      className="settings-firstn-input"
-                      value={row.maskPattern === "firstN" ? (row.maskFirstN ?? 2) : ""}
-                      placeholder="-"
-                      disabled={!canManage || !isEditing || !row.sensitive}
-                      onChange={(event) => {
-                        const next = Number.parseInt(event.target.value, 10);
-                        if (!Number.isFinite(next) || next < 1) {
-                          return;
-                        }
-                        setRow(row.key, {
-                          maskPattern: "firstN",
-                          maskFirstN: Math.min(next, 32),
-                        });
-                      }}
-                      aria-label={`${row.label} first N`}
-                    />
-                  </td>
-                  <td className="col-preview">
-                    <span className="settings-preview-pill">
-                      {row.sensitive ? previewMask(row.maskPattern, row.maskFirstN) : "unmasked"}
-                    </span>
-                  </td>
+            <table className="settings-table">
+              <thead>
+                <tr>
+                  <th className="col-field">Field</th>
+                  <th className="col-sensitive text-center">Sensitive</th>
+                  <th className="col-level">Level</th>
+                  <th className="col-pattern">Mask pattern</th>
+                  <th className="col-firstn text-center">First N</th>
+                  <th className="col-preview">Preview</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => (
+                  <tr key={row.key}>
+                    <td className="col-field">
+                      <span className="settings-field-name">
+                        {row.label}
+                        {row.custom ? <span className="settings-custom-tag">Custom</span> : null}
+                      </span>
+                    </td>
+                    <td className="col-sensitive text-center">
+                      <input
+                        type="checkbox"
+                        className="settings-checkbox"
+                        checked={row.sensitive}
+                        disabled={!canManage || !isEditing}
+                        onChange={(event) => setRow(row.key, { sensitive: event.target.checked })}
+                        aria-label={`${row.label} sensitive`}
+                      />
+                    </td>
+                    <td className="col-level">
+                      <select
+                        className="settings-select"
+                        value={row.sensitivityLevel}
+                        disabled={!canManage || !isEditing || !row.sensitive}
+                        onChange={(event) =>
+                          setRow(row.key, { sensitivityLevel: event.target.value })
+                        }
+                        aria-label={`${row.label} sensitivity level`}
+                      >
+                        {LEVEL_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="col-pattern">
+                      <select
+                        className="settings-select"
+                        value={row.maskPattern}
+                        disabled={!canManage || !isEditing || !row.sensitive}
+                        onChange={(event) =>
+                          setRow(row.key, {
+                            maskPattern: event.target.value,
+                            maskFirstN:
+                              event.target.value === "firstN" ? (row.maskFirstN ?? 2) : null,
+                          })
+                        }
+                        aria-label={`${row.label} mask pattern`}
+                      >
+                        {MASK_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="col-firstn text-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        className="settings-firstn-input"
+                        value={row.maskPattern === "firstN" ? (row.maskFirstN ?? 2) : ""}
+                        placeholder="-"
+                        disabled={!canManage || !isEditing || !row.sensitive}
+                        onChange={(event) => {
+                          const next = Number.parseInt(event.target.value, 10);
+                          if (!Number.isFinite(next) || next < 1) {
+                            return;
+                          }
+                          setRow(row.key, {
+                            maskPattern: "firstN",
+                            maskFirstN: Math.min(next, 32),
+                          });
+                        }}
+                        aria-label={`${row.label} first N`}
+                      />
+                    </td>
+                    <td className="col-preview">
+                      <span className="settings-preview-pill">
+                        {row.sensitive ? previewMask(row.maskPattern, row.maskFirstN) : "unmasked"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </PagedTable>
 

@@ -202,43 +202,43 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
           className="payrun-table-wrap"
         >
           {(rows) => (
-          <table className="payrun-table data-table">
-            <thead>
-              <tr>
-                <th>Period</th>
-                <th>Status</th>
-                <th className="num">Gross earnings</th>
-                <th className="num">Deductions</th>
-                <th className="num">Net pay</th>
-                <th aria-label="Action" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((slip) => (
-                <tr key={slip.id}>
-                  <td className="payrun-strong">{slip.period.label}</td>
-                  <td>
-                    <span className={`payrun-status is-${slip.status}`}>
-                      {STATUS_LABEL[slip.status]}
-                    </span>
-                  </td>
-                  <td className="num">{formatMoney(slip.grossEarnings, slip.currency)}</td>
-                  <td className="num">{formatMoney(slip.totalDeductions, slip.currency)}</td>
-                  <td className="num payrun-strong">{formatMoney(slip.netPay, slip.currency)}</td>
-                  <td style={{ textAlign: "right" }}>
-                    <Button
-                      variant="ghost"
-                      onClick={() => void downloadSingle(slip)}
-                      disabled={downloading === slip.id}
-                      title={`Download PDF for ${slip.period.label}`}
-                    >
-                      <Download size={14} aria-hidden /> PDF
-                    </Button>
-                  </td>
+            <table className="payrun-table data-table">
+              <thead>
+                <tr>
+                  <th>Period</th>
+                  <th>Status</th>
+                  <th className="num">Gross earnings</th>
+                  <th className="num">Deductions</th>
+                  <th className="num">Net pay</th>
+                  <th aria-label="Action" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((slip) => (
+                  <tr key={slip.id}>
+                    <td className="payrun-strong">{slip.period.label}</td>
+                    <td>
+                      <span className={`payrun-status is-${slip.status}`}>
+                        {STATUS_LABEL[slip.status]}
+                      </span>
+                    </td>
+                    <td className="num">{formatMoney(slip.grossEarnings, slip.currency)}</td>
+                    <td className="num">{formatMoney(slip.totalDeductions, slip.currency)}</td>
+                    <td className="num payrun-strong">{formatMoney(slip.netPay, slip.currency)}</td>
+                    <td style={{ textAlign: "right" }}>
+                      <Button
+                        variant="ghost"
+                        onClick={() => void downloadSingle(slip)}
+                        disabled={downloading === slip.id}
+                        title={`Download PDF for ${slip.period.label}`}
+                      >
+                        <Download size={14} aria-hidden /> PDF
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </PagedTable>
       )}

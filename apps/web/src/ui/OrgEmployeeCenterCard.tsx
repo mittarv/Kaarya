@@ -390,9 +390,7 @@ export default function OrgEmployeeCenterCard({
         onSubmit={() => setHistoryModalOpen(false)}
       >
         {allHistory.length === 0 ? (
-          <p
-            style={{ color: "var(--text-muted, #64748b)", textAlign: "center", padding: "1rem" }}
-          >
+          <p style={{ color: "var(--text-muted, #64748b)", textAlign: "center", padding: "1rem" }}>
             No history recorded.
           </p>
         ) : (
@@ -403,47 +401,47 @@ export default function OrgEmployeeCenterCard({
             className="data-table-wrap"
           >
             {(pageRows) => (
-            <table className="data-table" style={{ width: "100%", fontSize: "0.85rem" }}>
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Center</th>
-                  <th>Effective From</th>
-                  <th>Effective To</th>
-                  <th>Changed By</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <span
-                        style={{
-                          fontSize: "0.75rem",
-                          fontWeight: 600,
-                          padding: "2px 6px",
-                          borderRadius: "4px",
-                          background: item.type === "Cost Center" ? "#f1f5f9" : "#eff6ff",
-                          color: item.type === "Cost Center" ? "#475569" : "#1d4ed8",
-                        }}
-                      >
-                        {item.type}
-                      </span>
-                    </td>
-                    <td>
-                      <strong>{item.center.name}</strong> ({item.center.code})
-                    </td>
-                    <td>{item.effectiveFrom}</td>
-                    <td>
-                      {item.effectiveTo ?? (
-                        <span style={{ color: "#16a34a", fontWeight: 600 }}>Present</span>
-                      )}
-                    </td>
-                    <td>{item.changedBy ?? "—"}</td>
+              <table className="data-table" style={{ width: "100%", fontSize: "0.85rem" }}>
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Center</th>
+                    <th>Effective From</th>
+                    <th>Effective To</th>
+                    <th>Changed By</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pageRows.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <span
+                          style={{
+                            fontSize: "0.75rem",
+                            fontWeight: 600,
+                            padding: "2px 6px",
+                            borderRadius: "4px",
+                            background: item.type === "Cost Center" ? "#f1f5f9" : "#eff6ff",
+                            color: item.type === "Cost Center" ? "#475569" : "#1d4ed8",
+                          }}
+                        >
+                          {item.type}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>{item.center.name}</strong> ({item.center.code})
+                      </td>
+                      <td>{item.effectiveFrom}</td>
+                      <td>
+                        {item.effectiveTo ?? (
+                          <span style={{ color: "#16a34a", fontWeight: 600 }}>Present</span>
+                        )}
+                      </td>
+                      <td>{item.changedBy ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </PagedTable>
         )}

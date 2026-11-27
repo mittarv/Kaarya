@@ -213,53 +213,53 @@ export default function OrgPayrollLocksPage() {
           className="payrun-table-wrap"
         >
           {(rows) => (
-          <table className="payrun-table data-table">
-            <thead>
-              <tr>
-                <th>Period name</th>
-                <th>Start date</th>
-                <th>End date</th>
-                <th>Leave requests</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td className="is-strong">{row.periodName}</td>
-                  <td>{formatWorkDate(row.startDate)}</td>
-                  <td>{formatWorkDate(row.endDate)}</td>
-                  <td>
-                    {!row.locked ? "Not active" : row.blockLeaveRequests ? "Blocked" : "Allowed"}
-                  </td>
-                  <td>
-                    <span className="att-lock-status">
-                      <span
-                        className={`la-status-pill ${row.locked ? "is-cancelled" : "is-approved"}`}
-                      >
-                        {row.locked ? "Locked" : "Unlocked"}
-                      </span>
-                      {row.locked ? (
-                        <button
-                          type="button"
-                          className="text-btn"
-                          disabled={unlockingId === row.id}
-                          onClick={() => {
-                            setUnlockReason("");
-                            setUnlockTarget(row);
-                          }}
-                        >
-                          {unlockingId === row.id ? "Unlocking…" : "Unlock"}
-                        </button>
-                      ) : row.unlockReason ? (
-                        <span className="muted">{row.unlockReason}</span>
-                      ) : null}
-                    </span>
-                  </td>
+            <table className="payrun-table data-table">
+              <thead>
+                <tr>
+                  <th>Period name</th>
+                  <th>Start date</th>
+                  <th>End date</th>
+                  <th>Leave requests</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="is-strong">{row.periodName}</td>
+                    <td>{formatWorkDate(row.startDate)}</td>
+                    <td>{formatWorkDate(row.endDate)}</td>
+                    <td>
+                      {!row.locked ? "Not active" : row.blockLeaveRequests ? "Blocked" : "Allowed"}
+                    </td>
+                    <td>
+                      <span className="att-lock-status">
+                        <span
+                          className={`la-status-pill ${row.locked ? "is-cancelled" : "is-approved"}`}
+                        >
+                          {row.locked ? "Locked" : "Unlocked"}
+                        </span>
+                        {row.locked ? (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            disabled={unlockingId === row.id}
+                            onClick={() => {
+                              setUnlockReason("");
+                              setUnlockTarget(row);
+                            }}
+                          >
+                            {unlockingId === row.id ? "Unlocking…" : "Unlock"}
+                          </button>
+                        ) : row.unlockReason ? (
+                          <span className="muted">{row.unlockReason}</span>
+                        ) : null}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </PagedTable>
       ) : null}

@@ -493,49 +493,51 @@ export default function LeaveRequestModal({
                   className="data-table-wrap"
                 >
                   {(rows) => (
-                  <table className="data-table lt-balance-table">
-                    <thead>
-                      <tr>
-                        <th>Leave type</th>
-                        <th>Total leaves</th>
-                        <th>Leaves taken</th>
-                        <th>Leaves left</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((balance) => {
-                        const unpaid = balance.paid === false && !balance.compOff;
-                        const taken = balanceAmount(balance.used);
-                        const left = balanceAmount(balance.balance, balance.available);
-                        const pending = balanceAmount(balance.pending);
-                        return (
-                          <tr
-                            key={balance.leaveTypeId}
-                            className={balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""}
-                          >
-                            <td>{balance.leaveTypeName}</td>
-                            <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
-                            <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
-                            <td>
-                              {unpaid || left === null ? (
-                                "—"
-                              ) : (
-                                <span
-                                  title={
-                                    pending && pending > 0
-                                      ? `${formatNumber(left - pending)} available after ${formatNumber(pending)} pending`
-                                      : undefined
-                                  }
-                                >
-                                  {formatNumber(left)}
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                    <table className="data-table lt-balance-table">
+                      <thead>
+                        <tr>
+                          <th>Leave type</th>
+                          <th>Total leaves</th>
+                          <th>Leaves taken</th>
+                          <th>Leaves left</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((balance) => {
+                          const unpaid = balance.paid === false && !balance.compOff;
+                          const taken = balanceAmount(balance.used);
+                          const left = balanceAmount(balance.balance, balance.available);
+                          const pending = balanceAmount(balance.pending);
+                          return (
+                            <tr
+                              key={balance.leaveTypeId}
+                              className={
+                                balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""
+                              }
+                            >
+                              <td>{balance.leaveTypeName}</td>
+                              <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
+                              <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
+                              <td>
+                                {unpaid || left === null ? (
+                                  "—"
+                                ) : (
+                                  <span
+                                    title={
+                                      pending && pending > 0
+                                        ? `${formatNumber(left - pending)} available after ${formatNumber(pending)} pending`
+                                        : undefined
+                                    }
+                                  >
+                                    {formatNumber(left)}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   )}
                 </PagedTable>
               ) : (

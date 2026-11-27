@@ -585,7 +585,6 @@ export default function EmployeeTypesSettingsPage({
             </tbody>
           </table>
         )}
-
       </div>
       {!loading && sortedRows.length > 0 ? (
         <TablePagination

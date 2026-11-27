@@ -1377,183 +1377,183 @@ export default function OrgEmployeeDocuments({
             className="data-table-wrap employee-docs-table-wrap"
           >
             {(rows) => (
-            <table className="data-table employee-docs-table">
-              <thead>
-                <tr>
-                  <th className="th-doc-name">Document Name</th>
-                  <th className="th-doc-category">Category</th>
-                  <th className="th-doc-uploaded">Uploaded</th>
-                  <th className="th-doc-expiry">Expiry</th>
-                  <th className="th-doc-status">Status</th>
-                  <th className="th-doc-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td className="doc-cell-name">
-                      <div className="doc-table-name-cell">
-                        <div
-                          className={`doc-table-icon-badge ${fileBadgeVariant(row.mimeType, row.fileName)}`}
-                          aria-hidden
-                        >
-                          <FileText size={16} />
-                        </div>
-                        <div className="doc-table-title-wrap">
-                          <button
-                            type="button"
-                            className="doc-table-title doc-table-open"
-                            title={`View ${row.title}`}
-                            onClick={() => void onPreview(row)}
+              <table className="data-table employee-docs-table">
+                <thead>
+                  <tr>
+                    <th className="th-doc-name">Document Name</th>
+                    <th className="th-doc-category">Category</th>
+                    <th className="th-doc-uploaded">Uploaded</th>
+                    <th className="th-doc-expiry">Expiry</th>
+                    <th className="th-doc-status">Status</th>
+                    <th className="th-doc-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.id}>
+                      <td className="doc-cell-name">
+                        <div className="doc-table-name-cell">
+                          <div
+                            className={`doc-table-icon-badge ${fileBadgeVariant(row.mimeType, row.fileName)}`}
+                            aria-hidden
                           >
-                            {row.title}
-                          </button>
-                          <div className="doc-table-sub-row">
-                            <span className="doc-table-sub" title={row.fileName}>
-                              {row.fileName}
-                            </span>
-                            {row.fileSize ? (
-                              <span className="doc-table-size-badge">
-                                {formatSize(row.fileSize)}
+                            <FileText size={16} />
+                          </div>
+                          <div className="doc-table-title-wrap">
+                            <button
+                              type="button"
+                              className="doc-table-title doc-table-open"
+                              title={`View ${row.title}`}
+                              onClick={() => void onPreview(row)}
+                            >
+                              {row.title}
+                            </button>
+                            <div className="doc-table-sub-row">
+                              <span className="doc-table-sub" title={row.fileName}>
+                                {row.fileName}
                               </span>
-                            ) : null}
+                              {row.fileSize ? (
+                                <span className="doc-table-size-badge">
+                                  {formatSize(row.fileSize)}
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="doc-cell-category">
-                      <div className="doc-table-category-cell">
-                        <span
-                          className={`doc-category-pill ${categoryTheme(row.category || row.documentTypeLabel)}`}
-                        >
-                          {row.documentTypeLabel || row.category || "General"}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="doc-cell-uploaded">
-                      <span className="doc-date-text">
-                        {displayDate(row.uploadedAt.slice(0, 10))}
-                      </span>
-                    </td>
-                    <td className="doc-cell-expiry">
-                      {row.expiresOn ? (
-                        <span className="doc-expiry-badge">
-                          <Calendar size={12} aria-hidden />
-                          <span>{displayDate(row.expiresOn)}</span>
-                        </span>
-                      ) : (
-                        <span className="doc-no-expiry">No expiry</span>
-                      )}
-                    </td>
-                    <td className="doc-cell-status">
-                      <span
-                        className={`status-pill ${
-                          row.verificationStatus === "verified"
-                            ? "is-success"
-                            : row.verificationStatus === "rejected"
-                              ? "is-danger"
-                              : "is-attention"
-                        }`}
-                        style={{ fontSize: "0.76rem" }}
-                        title={row.rejectionReason ? `Reason: ${row.rejectionReason}` : undefined}
-                      >
-                        {displayLabel(row.verificationStatus || "unverified", {
-                          unverified: "Unverified",
-                          pending: selfProfile ? "Sent for approval" : "Pending",
-                          verified: "Verified",
-                          rejected: "Rejected",
-                        })}
-                      </span>
-                      {row.verificationStatus === "rejected" && row.rejectionReason ? (
-                        <div
-                          className="hint"
-                          style={{
-                            fontSize: "0.72rem",
-                            color: "var(--danger)",
-                            marginTop: "0.2rem",
-                          }}
-                        >
-                          {row.rejectionReason}
+                      </td>
+                      <td className="doc-cell-category">
+                        <div className="doc-table-category-cell">
+                          <span
+                            className={`doc-category-pill ${categoryTheme(row.category || row.documentTypeLabel)}`}
+                          >
+                            {row.documentTypeLabel || row.category || "General"}
+                          </span>
                         </div>
-                      ) : null}
-                    </td>
-                    <td className="doc-table-actions-cell">
-                      <div className="doc-table-actions-group">
-                        <button
-                          type="button"
-                          className="doc-table-btn is-view"
-                          onClick={() => void onPreview(row)}
-                          title="View document"
+                      </td>
+                      <td className="doc-cell-uploaded">
+                        <span className="doc-date-text">
+                          {displayDate(row.uploadedAt.slice(0, 10))}
+                        </span>
+                      </td>
+                      <td className="doc-cell-expiry">
+                        {row.expiresOn ? (
+                          <span className="doc-expiry-badge">
+                            <Calendar size={12} aria-hidden />
+                            <span>{displayDate(row.expiresOn)}</span>
+                          </span>
+                        ) : (
+                          <span className="doc-no-expiry">No expiry</span>
+                        )}
+                      </td>
+                      <td className="doc-cell-status">
+                        <span
+                          className={`status-pill ${
+                            row.verificationStatus === "verified"
+                              ? "is-success"
+                              : row.verificationStatus === "rejected"
+                                ? "is-danger"
+                                : "is-attention"
+                          }`}
+                          style={{ fontSize: "0.76rem" }}
+                          title={row.rejectionReason ? `Reason: ${row.rejectionReason}` : undefined}
                         >
-                          <Eye size={13} aria-hidden />
-                          <span>View</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="doc-table-btn is-download"
-                          onClick={() => void onDownload(row)}
-                          title="Download document"
-                        >
-                          <Download size={13} aria-hidden />
-                          <span>Download</span>
-                        </button>
-                        {allowVerify && row.verificationStatus === "pending" ? (
-                          <>
-                            <button
-                              type="button"
-                              className="doc-table-btn is-approve"
-                              style={{ color: "var(--success)" }}
-                              disabled={deciding}
-                              onClick={() => void decide(row.id, "approved")}
-                              title="Approve document"
-                            >
-                              <CheckCircle2 size={13} aria-hidden />
-                              <span>Approve</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="doc-table-btn is-reject"
-                              style={{ color: "var(--danger)" }}
-                              disabled={deciding}
-                              onClick={() => {
-                                setPendingRejectId(row.id);
-                                setRejectReason("");
-                              }}
-                              title="Reject document"
-                            >
-                              <X size={13} aria-hidden />
-                              <span>Reject</span>
-                            </button>
-                          </>
+                          {displayLabel(row.verificationStatus || "unverified", {
+                            unverified: "Unverified",
+                            pending: selfProfile ? "Sent for approval" : "Pending",
+                            verified: "Verified",
+                            rejected: "Rejected",
+                          })}
+                        </span>
+                        {row.verificationStatus === "rejected" && row.rejectionReason ? (
+                          <div
+                            className="hint"
+                            style={{
+                              fontSize: "0.72rem",
+                              color: "var(--danger)",
+                              marginTop: "0.2rem",
+                            }}
+                          >
+                            {row.rejectionReason}
+                          </div>
                         ) : null}
-                        {allowUpload ? (
+                      </td>
+                      <td className="doc-table-actions-cell">
+                        <div className="doc-table-actions-group">
                           <button
                             type="button"
-                            className="doc-table-btn is-edit"
-                            onClick={() => handleStartEdit(row)}
-                            title="Edit document"
+                            className="doc-table-btn is-view"
+                            onClick={() => void onPreview(row)}
+                            title="View document"
                           >
-                            <Pencil size={13} aria-hidden />
-                            <span>Edit</span>
+                            <Eye size={13} aria-hidden />
+                            <span>View</span>
                           </button>
-                        ) : null}
-                        {allowDelete ? (
                           <button
                             type="button"
-                            className="doc-table-btn is-delete"
-                            onClick={() => setPendingDeleteId(row.id)}
-                            title="Delete document"
+                            className="doc-table-btn is-download"
+                            onClick={() => void onDownload(row)}
+                            title="Download document"
                           >
-                            <Trash2 size={13} aria-hidden />
-                            <span>Delete</span>
+                            <Download size={13} aria-hidden />
+                            <span>Download</span>
                           </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                          {allowVerify && row.verificationStatus === "pending" ? (
+                            <>
+                              <button
+                                type="button"
+                                className="doc-table-btn is-approve"
+                                style={{ color: "var(--success)" }}
+                                disabled={deciding}
+                                onClick={() => void decide(row.id, "approved")}
+                                title="Approve document"
+                              >
+                                <CheckCircle2 size={13} aria-hidden />
+                                <span>Approve</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="doc-table-btn is-reject"
+                                style={{ color: "var(--danger)" }}
+                                disabled={deciding}
+                                onClick={() => {
+                                  setPendingRejectId(row.id);
+                                  setRejectReason("");
+                                }}
+                                title="Reject document"
+                              >
+                                <X size={13} aria-hidden />
+                                <span>Reject</span>
+                              </button>
+                            </>
+                          ) : null}
+                          {allowUpload ? (
+                            <button
+                              type="button"
+                              className="doc-table-btn is-edit"
+                              onClick={() => handleStartEdit(row)}
+                              title="Edit document"
+                            >
+                              <Pencil size={13} aria-hidden />
+                              <span>Edit</span>
+                            </button>
+                          ) : null}
+                          {allowDelete ? (
+                            <button
+                              type="button"
+                              className="doc-table-btn is-delete"
+                              onClick={() => setPendingDeleteId(row.id)}
+                              title="Delete document"
+                            >
+                              <Trash2 size={13} aria-hidden />
+                              <span>Delete</span>
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </PagedTable>
         ) : (

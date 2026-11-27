@@ -654,7 +654,6 @@ export default function LevelsSettingsPage({
             </tbody>
           </table>
         )}
-
       </div>
       {!loading && sortedRows.length > 0 ? (
         <TablePagination
