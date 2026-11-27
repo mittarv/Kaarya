@@ -68827,3 +68827,281 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
     min-width: 42rem;
   }
 }
+.leave-email-page {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.leave-email-card {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.35rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.leave-email-card-heading,
+.leave-email-activity-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.leave-email-card-heading {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.leave-email-icon {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+}
+
+.leave-email-card h2,
+.leave-email-activity-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.leave-email-card-heading p,
+.leave-email-activity-heading p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.leave-email-how-it-works {
+  margin-top: 1.2rem;
+  padding: 1rem 1.1rem;
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+  color: var(--text);
+}
+
+.leave-email-how-it-works h3 {
+  margin: 0 0 0.45rem;
+  font-family: var(--heading);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.leave-email-how-it-works ol {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.leave-email-how-it-works p {
+  margin: 0.65rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.leave-email-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.2rem;
+}
+
+.leave-email-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.leave-email-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch);
+  box-sizing: border-box;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+
+.leave-email-field input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.leave-email-field small {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.leave-email-notice,
+.leave-email-error-note,
+.leave-email-success-note {
+  margin: 0.85rem 0 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.65rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.leave-email-notice {
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--text);
+}
+
+.leave-email-error-note {
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  color: var(--danger);
+}
+
+.leave-email-success-note {
+  background: color-mix(in srgb, var(--success) 9%, var(--surface));
+  color: var(--success);
+}
+
+.leave-email-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.leave-email-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem;
+}
+
+.leave-email-sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.leave-email-sync-status.is-error {
+  color: var(--danger);
+}
+
+.leave-email-activity-heading {
+  align-items: center;
+}
+
+.leave-email-activity-list {
+  display: grid;
+  margin-top: 0.85rem;
+}
+
+.leave-email-activity-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.leave-email-activity-row > div {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.leave-email-activity-row strong {
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.leave-email-activity-row span,
+.leave-email-activity-row p,
+.leave-email-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.leave-email-activity-row .leave-email-result {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 10%, var(--surface));
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.leave-email-result.is-processed {
+  background: color-mix(in srgb, var(--success) 11%, var(--surface));
+  color: var(--success);
+}
+
+.leave-email-result.is-skipped,
+.leave-email-result.is-failed {
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  color: var(--text);
+}
+
+.leave-email-empty {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.leave-email-page-state {
+  padding: 1rem;
+  color: var(--muted);
+}
+
+.leave-email-page-state.is-error {
+  color: var(--danger);
+}
+
+@media (max-width: 700px) {
+  .leave-email-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .leave-email-activity-heading,
+  .leave-email-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .leave-email-actions > div {
+    justify-content: stretch;
+  }
+
+  .leave-email-actions > div > button {
+    flex: 1 1 auto;
+  }
+}
