@@ -535,38 +535,4 @@ revenueCenterRouter.patch("/:id/status", ...manageWrite, async (req: AuthedReque
   res.json({ success: true, message: "Revenue center status updated.", data: saved });
 });
 
-revenueCenterRouter.delete("/:id", ...manageWrite, async (req: AuthedRequest, res) => {
-  const existing = await loadRevenueCenter(req.organizationId!, String(req.params.id));
-  if (!existing) {
-    notFound(res);
-    return;
-  }
-
-  const assigned = await prisma.membershipRevenueCenterAssignment.count({
-    where: { organizationId: req.organizationId!, revenueCenterId: existing.id },
-  });
-  if (assigned > 0) {
-    res.status(409).json({
-      success: false,
-      message: `This revenue center is still used by ${assigned} assignment${assigned === 1 ? "" : "s"}. Reassign them before deleting it.`,
-    });
-    return;
-  }
-
-  await prisma.$transaction(async (tx) => {
-    await tx.revenueCenter.delete({ where: { id: existing.id } });
-    await writeAuditLog(tx, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user),
-      action: "REVENUE_CENTER_DELETED",
-      entityType: "revenue_center",
-      entityId: existing.id,
-      description: `Deleted revenue center ${existing.name}.`,
-    });
-  });
-
-  res.json({ success: true, message: "Revenue center deleted." });
-});
-
 export default revenueCenterRouter;

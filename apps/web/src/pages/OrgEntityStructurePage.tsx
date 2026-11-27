@@ -2403,19 +2403,21 @@ export default function OrgEntityStructurePage({
                                       </button>
                                     )}
 
-                                    {(activeTab !== "departments" ||
-                                      (!row.raw.instanceManaged &&
-                                        !row.raw.instanceDepartmentId)) && (
-                                      <button
-                                        type="button"
-                                        className="entity-view-btn is-danger"
-                                        onClick={() => setDeletingRow(row)}
-                                        title={`Delete ${row.name}`}
-                                      >
-                                        <Trash2 size={14} aria-hidden="true" />
-                                        <span>Delete</span>
-                                      </button>
-                                    )}
+                                    {activeTab !== "costCenters" &&
+                                      activeTab !== "revenueCenters" &&
+                                      (activeTab !== "departments" ||
+                                        (!row.raw.instanceManaged &&
+                                          !row.raw.instanceDepartmentId)) && (
+                                        <button
+                                          type="button"
+                                          className="entity-view-btn is-danger"
+                                          onClick={() => setDeletingRow(row)}
+                                          title={`Delete ${row.name}`}
+                                        >
+                                          <Trash2 size={14} aria-hidden="true" />
+                                          <span>Delete</span>
+                                        </button>
+                                      )}
                                   </>
                                 ) : null}
                               </div>
