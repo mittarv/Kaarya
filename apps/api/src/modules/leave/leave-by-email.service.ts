@@ -119,7 +119,13 @@ export const saveLeaveByEmailSettings = async (
     throw new HttpError(400, "Choose an active leave type that can be requested by employees.");
   }
 
-  const password = input.password || (existing ? decryptSecret(existing.imapPasswordCipher) : "");
+  const canReuseSavedPassword =
+    existing &&
+    input.host === existing.imapHost &&
+    input.port === existing.imapPort &&
+    input.username === existing.imapUsername;
+  const password =
+    input.password || (canReuseSavedPassword ? decryptSecret(existing.imapPasswordCipher) : "");
   if (!password) throw new HttpError(400, "Enter the mailbox password to connect.");
 
   let mailbox: { uidValidity: number; lastUid: number };
@@ -415,8 +421,15 @@ const pollMailbox = async (settings: {
         lastUid = Math.max(0, mailbox.uidNext - 1);
         await prisma.leaveByEmailSettings.updateMany({
           where: { entityId: settings.entityId, syncClaimToken: token },
-          data: { imapUidValidity: uidValidity, imapLastUid: lastUid },
+          data: {
+            imapUidValidity: uidValidity,
+            imapLastUid: lastUid,
+            lastSyncAt: new Date(),
+            lastSyncStatus: "success",
+            lastSyncError: null,
+          },
         });
+        return;
       } else if (mailbox.uidNext <= lastUid + 1) {
         await prisma.leaveByEmailSettings.update({
           where: { entityId: settings.entityId },
@@ -435,6 +448,7 @@ const pollMailbox = async (settings: {
         },
         { uid: true },
       )) {
+        if (message.uid <= lastUid) continue;
         if (processed >= MAX_MESSAGES_PER_SYNC) break;
         if (!message.source) {
           throw new Error("The mailbox did not return an email message.");
