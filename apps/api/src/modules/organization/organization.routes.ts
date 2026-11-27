@@ -1153,32 +1153,6 @@ organizationRouter.patch(
     }
 
     if (assignedUser) {
-      const namePatch = {
-        ...(parsed.data.firstName ? { firstName: parsed.data.firstName } : {}),
-        ...(parsed.data.lastName ? { lastName: parsed.data.lastName } : {}),
-        ...(nextEmail && nextEmail !== assignedUser.email ? { email: nextEmail } : {}),
-      };
-      if (nextEmail && nextEmail !== assignedUser.email) {
-        const taken = await prisma.user.findUnique({
-          where: { email: nextEmail },
-          select: { id: true },
-        });
-        if (taken && taken.id !== assignedUser.id) {
-          res.status(409).json({
-            success: false,
-            message: "That email is already in use by another account.",
-          });
-          return;
-        }
-      }
-      if (Object.keys(namePatch).length) {
-        assignedUser = await prisma.user.update({
-          where: { id: assignedUser.id },
-          data: namePatch,
-          select: adminUserSelect,
-        });
-      }
-
       if (parsed.data.addAdmin) {
         if (applyToAll) {
           res.status(400).json({
@@ -1195,9 +1169,11 @@ organizationRouter.patch(
           },
         });
         if (alreadyAdmin) {
+          const name =
+            `${assignedUser.firstName} ${assignedUser.lastName}`.trim() || assignedUser.email;
           res.status(409).json({
             success: false,
-            message: "That person is already an administrator for this entity.",
+            message: `${name} (${assignedUser.email}) is already an administrator for this entity.`,
           });
           return;
         }
@@ -1303,36 +1279,6 @@ organizationRouter.patch(
         message: transferring
           ? `${assignedUser.firstName} ${assignedUser.lastName} now administers ${scope}.`
           : `Administrator details updated for ${assignedUser.firstName} ${assignedUser.lastName}.`,
-      });
-      return;
-    }
-
-    if (currentAdmin && (parsed.data.firstName || parsed.data.lastName || nextEmail)) {
-      if (nextEmail && nextEmail !== currentAdmin.user.email) {
-        const taken = await prisma.user.findUnique({
-          where: { email: nextEmail },
-          select: { id: true },
-        });
-        if (taken) {
-          res.status(409).json({
-            success: false,
-            message: "That email is already in use by another account.",
-          });
-          return;
-        }
-      }
-      const updated = await prisma.user.update({
-        where: { id: currentAdmin.user.id },
-        data: {
-          ...(parsed.data.firstName ? { firstName: parsed.data.firstName } : {}),
-          ...(parsed.data.lastName ? { lastName: parsed.data.lastName } : {}),
-          ...(nextEmail ? { email: nextEmail } : {}),
-        },
-        select: adminUserSelect,
-      });
-      res.json({
-        success: true,
-        message: `Administrator details updated for ${updated.firstName} ${updated.lastName}.`,
       });
       return;
     }
