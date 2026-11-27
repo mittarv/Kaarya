@@ -9057,7 +9057,13 @@ html[data-theme="dark"] .settings-fold-subtitle {
 
 .entity-profile-page .company-page-head h1 {
   margin: 0;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   font-weight: 700;
   font-size: 24px;
   line-height: 1.2;
@@ -9068,7 +9074,13 @@ html[data-theme="dark"] .settings-fold-subtitle {
 .entity-profile-page .company-page-subtitle {
   display: block;
   margin: 4px 0 0;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
@@ -9090,7 +9102,9 @@ html[data-theme="dark"] .settings-fold-subtitle {
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s ease, transform 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
 }
 
 .entity-profile-page .entity-profile-edit-btn:hover,
@@ -9296,7 +9310,13 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-icon-box {
 
 .entity-profile-page .settings-fold-title strong {
   display: block;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   font-size: 16px !important;
   font-weight: 600 !important;
   line-height: 24px !important;
@@ -9310,7 +9330,13 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-title strong {
 
 .entity-profile-page .settings-fold-subtitle {
   display: block;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   font-size: 14px !important;
   font-weight: 400 !important;
   line-height: 20px !important;
@@ -9405,7 +9431,10 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
 
 .entity-profile-page .settings-fold:has(.company-fold-actions) .company-block,
 .entity-profile-page .settings-fold:has(.company-fold-actions) .company-block-with-logo,
-.entity-profile-page #entity-details-fold .settings-fold:has(.company-fold-actions) .company-block-with-logo {
+.entity-profile-page
+  #entity-details-fold
+  .settings-fold:has(.company-fold-actions)
+  .company-block-with-logo {
   padding: 24px 24px 0 24px !important;
 }
 
@@ -9443,7 +9472,13 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
 }
 
 .entity-profile-page #entity-details-fold .company-fields-col label .field-label {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   letter-spacing: normal !important;
@@ -9466,12 +9501,20 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
   padding-left: 14px !important;
   padding-right: 14px !important;
   box-sizing: border-box !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 14px !important;
   color: #1f2937 !important;
   background: #ffffff !important;
   outline: none !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
 }
 
 .entity-profile-page #entity-details-fold .company-fields-col input:focus {
@@ -9551,7 +9594,10 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
   max-width: 100% !important;
 }
 
-.entity-profile-page #entity-location-fold .settings-fold:has(.company-fold-actions) .company-block {
+.entity-profile-page
+  #entity-location-fold
+  .settings-fold:has(.company-fold-actions)
+  .company-block {
   padding: 24px 24px 0 24px !important;
 }
 
@@ -9575,7 +9621,13 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
 }
 
 .entity-profile-page #entity-location-fold .location-fields-grid label .field-label {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   letter-spacing: normal !important;
@@ -9599,13 +9651,21 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
   border: 1px solid #e5e7eb !important;
   padding: 0 12px 0 14px !important;
   box-sizing: border-box !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 14px !important;
   color: #1f2937 !important;
   background: #ffffff !important;
   outline: none !important;
   margin: 0 !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
 }
 
 .entity-profile-page #entity-location-fold .location-fields-grid input::placeholder,
@@ -9635,7 +9695,13 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
   border: 1px solid #e5e7eb !important;
   padding: 0 12px 0 14px !important;
   box-sizing: border-box !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 14px !important;
   font-weight: 450 !important;
   color: #1f2937 !important;
@@ -9646,7 +9712,9 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
   outline: none !important;
   cursor: pointer !important;
   margin: 0 !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
 }
 
 .entity-profile-page #entity-location-fold .custom-select-trigger:focus {
@@ -9666,7 +9734,12 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
   box-shadow: none !important;
 }
 
-html[data-theme="dark"] .entity-profile-page #entity-location-fold .location-fields-grid label .field-label {
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-location-fold
+  .location-fields-grid
+  label
+  .field-label {
   color: var(--muted) !important;
 }
 
@@ -9677,13 +9750,25 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   color: var(--text) !important;
 }
 
-html[data-theme="dark"] .entity-profile-page #entity-location-fold .location-fields-grid input::placeholder,
-html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-select-trigger .is-placeholder {
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-location-fold
+  .location-fields-grid
+  input::placeholder,
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-location-fold
+  .custom-select-trigger
+  .is-placeholder {
   color: color-mix(in srgb, var(--text) 50%, transparent) !important;
 }
 
 html[data-theme="dark"] .entity-profile-page #entity-location-fold fieldset:disabled input,
-html[data-theme="dark"] .entity-profile-page #entity-location-fold fieldset:disabled .custom-select-trigger,
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-location-fold
+  fieldset:disabled
+  .custom-select-trigger,
 html[data-theme="dark"] .entity-profile-page #entity-location-fold input[readonly],
 html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-select-trigger:disabled {
   background: color-mix(in srgb, var(--surface) 96%, var(--bg)) !important;
@@ -9709,7 +9794,10 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   align-items: stretch !important;
 }
 
-.entity-profile-page #entity-addresses-fold .settings-fold:has(.company-fold-actions) .settings-fold-body {
+.entity-profile-page
+  #entity-addresses-fold
+  .settings-fold:has(.company-fold-actions)
+  .settings-fold-body {
   padding: 24px 24px 0 24px !important;
 }
 
@@ -9741,7 +9829,13 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   align-items: center !important;
   padding: 4px 10px !important;
   border-radius: 6px !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   background: #e6f4f2 !important;
@@ -9764,7 +9858,13 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   white-space: nowrap !important;
   cursor: pointer !important;
   user-select: none !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 13px !important;
   font-weight: 500 !important;
   color: #1e293b !important;
@@ -9781,7 +9881,10 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   box-sizing: border-box !important;
 }
 
-.entity-profile-page #entity-addresses-fold .company-registered-mirror-row .company-registered-all-mirror,
+.entity-profile-page
+  #entity-addresses-fold
+  .company-registered-mirror-row
+  .company-registered-all-mirror,
 .entity-profile-page #entity-addresses-fold label.company-registered-all-mirror {
   margin-left: 0 !important;
   margin-right: auto !important;
@@ -9793,14 +9896,23 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   white-space: nowrap !important;
   cursor: pointer !important;
   user-select: none !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 13px !important;
   font-weight: 500 !important;
   color: #1e293b !important;
 }
 
 .entity-profile-page #entity-addresses-fold .company-address-block + .company-address-block,
-.entity-profile-page #entity-addresses-fold .company-registered-mirror-row + .company-address-block {
+.entity-profile-page
+  #entity-addresses-fold
+  .company-registered-mirror-row
+  + .company-address-block {
   border-top: 1px solid #f1f5f9 !important;
   margin-top: 18px !important;
   padding-top: 18px !important;
@@ -9831,7 +9943,13 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
 }
 
 .entity-profile-page #entity-addresses-fold .company-address-fields label .field-label {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 12px !important;
   font-weight: 600 !important;
   letter-spacing: normal !important;
@@ -9857,13 +9975,21 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   border: 1px solid #e5e7eb !important;
   padding: 0 14px !important;
   box-sizing: border-box !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 14px !important;
   color: #1f2937 !important;
   background: #ffffff !important;
   outline: none !important;
   margin: 0 !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
 }
 
 /* 2-Column Row for Country/State and City/PIN Code */
@@ -9895,13 +10021,21 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   border: 1px solid #e5e7eb !important;
   padding: 0 14px !important;
   box-sizing: border-box !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 14px !important;
   color: #1f2937 !important;
   background: #ffffff !important;
   outline: none !important;
   margin: 0 !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
 }
 
 .entity-profile-page #entity-addresses-fold .custom-select {
@@ -9921,7 +10055,13 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   border: 1px solid #e5e7eb !important;
   padding: 0 12px 0 14px !important;
   box-sizing: border-box !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 14px !important;
   font-weight: 450 !important;
   color: #1f2937 !important;
@@ -9932,7 +10072,9 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   outline: none !important;
   cursor: pointer !important;
   margin: 0 !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
 }
 
 .entity-profile-page #entity-addresses-fold input:focus,
@@ -9964,7 +10106,10 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
 /* Checkboxes */
 .entity-profile-page #entity-addresses-fold label.company-same-as input[type="checkbox"],
 .entity-profile-page #entity-addresses-fold label.company-same-as-header input[type="checkbox"],
-.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror input[type="checkbox"],
+.entity-profile-page
+  #entity-addresses-fold
+  label.company-registered-all-mirror
+  input[type="checkbox"],
 .entity-profile-page #entity-addresses-fold input[type="checkbox"] {
   appearance: none !important;
   -webkit-appearance: none !important;
@@ -9986,16 +10131,31 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
 }
 
 .entity-profile-page #entity-addresses-fold label.company-same-as input[type="checkbox"]:checked,
-.entity-profile-page #entity-addresses-fold label.company-same-as-header input[type="checkbox"]:checked,
-.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror input[type="checkbox"]:checked,
+.entity-profile-page
+  #entity-addresses-fold
+  label.company-same-as-header
+  input[type="checkbox"]:checked,
+.entity-profile-page
+  #entity-addresses-fold
+  label.company-registered-all-mirror
+  input[type="checkbox"]:checked,
 .entity-profile-page #entity-addresses-fold input[type="checkbox"]:checked {
   background-color: #4255cb !important;
   border-color: #4255cb !important;
 }
 
-.entity-profile-page #entity-addresses-fold label.company-same-as input[type="checkbox"]:checked::after,
-.entity-profile-page #entity-addresses-fold label.company-same-as-header input[type="checkbox"]:checked::after,
-.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror input[type="checkbox"]:checked::after,
+.entity-profile-page
+  #entity-addresses-fold
+  label.company-same-as
+  input[type="checkbox"]:checked::after,
+.entity-profile-page
+  #entity-addresses-fold
+  label.company-same-as-header
+  input[type="checkbox"]:checked::after,
+.entity-profile-page
+  #entity-addresses-fold
+  label.company-registered-all-mirror
+  input[type="checkbox"]:checked::after,
 .entity-profile-page #entity-addresses-fold input[type="checkbox"]:checked::after {
   content: "" !important;
   width: 4px !important;
@@ -10008,26 +10168,53 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
 }
 
 .entity-profile-page #entity-addresses-fold label.company-same-as input[type="checkbox"]:disabled,
-.entity-profile-page #entity-addresses-fold label.company-same-as-header input[type="checkbox"]:disabled,
-.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror input[type="checkbox"]:disabled,
+.entity-profile-page
+  #entity-addresses-fold
+  label.company-same-as-header
+  input[type="checkbox"]:disabled,
+.entity-profile-page
+  #entity-addresses-fold
+  label.company-registered-all-mirror
+  input[type="checkbox"]:disabled,
 .entity-profile-page #entity-addresses-fold input[type="checkbox"]:disabled {
   opacity: 1 !important;
   cursor: default !important;
 }
 
 /* Dark mode */
-html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-address-fields label .field-label {
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-addresses-fold
+  .company-address-fields
+  label
+  .field-label {
   color: var(--muted) !important;
 }
 
-html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-address-head .company-same-as-header,
-html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-address-head .company-same-as,
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-addresses-fold
+  .company-address-head
+  .company-same-as-header,
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-addresses-fold
+  .company-address-head
+  .company-same-as,
 html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-registered-all-mirror {
   color: var(--text) !important;
 }
 
-html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-address-block + .company-address-block,
-html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-registered-mirror-row + .company-address-block {
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-addresses-fold
+  .company-address-block
+  + .company-address-block,
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-addresses-fold
+  .company-registered-mirror-row
+  + .company-address-block {
   border-top-color: var(--line) !important;
 }
 
@@ -10039,14 +10226,25 @@ html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-sele
 }
 
 html[data-theme="dark"] .entity-profile-page #entity-addresses-fold input::placeholder,
-html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-select-trigger .is-placeholder {
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-addresses-fold
+  .custom-select-trigger
+  .is-placeholder {
   color: color-mix(in srgb, var(--text) 50%, transparent) !important;
 }
 
 html[data-theme="dark"] .entity-profile-page #entity-addresses-fold fieldset:disabled input,
-html[data-theme="dark"] .entity-profile-page #entity-addresses-fold fieldset:disabled .custom-select-trigger,
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-addresses-fold
+  fieldset:disabled
+  .custom-select-trigger,
 html[data-theme="dark"] .entity-profile-page #entity-addresses-fold input[readonly],
-html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-select-trigger:disabled {
+html[data-theme="dark"]
+  .entity-profile-page
+  #entity-addresses-fold
+  .custom-select-trigger:disabled {
   background: color-mix(in srgb, var(--surface) 96%, var(--bg)) !important;
   border-color: color-mix(in srgb, var(--line) 75%, transparent) !important;
   color: var(--text) !important;
@@ -10102,7 +10300,9 @@ html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-sele
   position: relative;
   overflow: hidden;
   opacity: 1;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .entity-profile-page .entity-logo-dropzone svg,
@@ -10129,7 +10329,13 @@ html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-sele
 }
 
 .entity-profile-page .entity-logo-add-text {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   font-size: 13px;
   font-weight: 600;
   color: #111827;
@@ -10137,7 +10343,13 @@ html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-sele
 }
 
 .entity-profile-page .entity-logo-hint-text {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   font-size: 10px;
   font-weight: 400;
   color: #9ca3af;
@@ -10145,7 +10357,13 @@ html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-sele
 }
 
 .entity-profile-page .entity-logo-caption {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   font-size: 12px;
   font-weight: 500;
   color: #6b7280;
@@ -10986,7 +11204,13 @@ html[data-theme="dark"] .entity-profile-page label.company-registered-all-mirror
   border: 1px solid #e5e7eb !important;
   background: #ffffff !important;
   color: #374151 !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   padding: 10px 20px !important;
@@ -11015,7 +11239,13 @@ html[data-theme="dark"] .entity-profile-page label.company-registered-all-mirror
   box-sizing: border-box !important;
   background: #4255cb !important;
   color: #ffffff !important;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
