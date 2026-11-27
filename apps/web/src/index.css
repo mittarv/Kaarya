@@ -68817,7 +68817,6 @@ body:has(.workspace) table:not(.lt-cal) {
 }
 
 body:has(.workspace) table:not(.lt-cal) thead th {
-  position: static !important;
   padding: 14px 20px !important;
   border: 0 !important;
   border-bottom: 1px solid #dfe3e9 !important;
@@ -69245,6 +69244,8 @@ body:has(.workspace)
   > table {
   border-collapse: separate;
   border-spacing: 0;
+  /* The shared table rule clips with overflow:hidden, which traps sticky headers inside the table. */
+  overflow: visible !important;
 }
 
 body:has(.workspace)
