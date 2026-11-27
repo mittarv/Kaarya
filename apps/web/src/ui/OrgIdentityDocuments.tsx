@@ -18,13 +18,24 @@ type IdentityDocument = {
   file: { id: string; fileName: string; title: string } | null;
 };
 
+export type IdentityProfileValues = {
+  documentType?: string;
+  documentNumber?: string;
+  issuingCountry?: string;
+  expiresOn?: string;
+};
+
 export default function OrgIdentityDocuments({
   endpoint,
   canEdit,
+  editing = false,
+  profileValues,
   onChanged,
 }: {
   endpoint: string;
   canEdit: boolean;
+  editing?: boolean;
+  profileValues?: IdentityProfileValues;
   onChanged?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -54,19 +65,25 @@ export default function OrgIdentityDocuments({
   }, [load]);
 
   const add = async () => {
-    if (!documentType) {
-      showError("Select the identity document type.");
+    const docType = profileValues ? (profileValues.documentType || "") : documentType;
+    const docNumber = profileValues ? (profileValues.documentNumber || "") : documentNumber;
+    const country = profileValues ? (profileValues.issuingCountry || "") : issuingCountry;
+    const expOn = profileValues ? (profileValues.expiresOn || "") : expiresOn;
+    const docExpiry = identityExpiryRule(docType);
+
+    if (!docType) {
+      showError(profileValues ? "Select the document type above." : "Select the identity document type.");
       return;
     }
-    if (documentNumber.trim().length < 3) {
-      showError("Enter the document number.");
+    if (docNumber.trim().length < 3) {
+      showError(profileValues ? "Enter the document number above." : "Enter the document number.");
       return;
     }
-    if (!issuingCountry) {
-      showError("Select the issuing country.");
+    if (!country) {
+      showError(profileValues ? "Select the issuing country above." : "Select the issuing country.");
       return;
     }
-    if (expiry === "required" && !expiresOn) {
+    if (docExpiry === "required" && !expOn) {
       showError("Expiry date is required for this document.");
       return;
     }
@@ -78,21 +95,23 @@ export default function OrgIdentityDocuments({
     try {
       const form = new FormData();
       form.append("document", file);
-      form.append("identityDocumentType", documentType);
-      form.append("documentType", documentType);
-      form.append("documentNumber", documentNumber.trim());
-      form.append("issuingCountry", issuingCountry);
-      if (expiry !== "none" && expiresOn) form.append("expiresOn", expiresOn);
+      form.append("identityDocumentType", docType);
+      form.append("documentType", docType);
+      form.append("documentNumber", docNumber.trim());
+      form.append("issuingCountry", country);
+      if (docExpiry !== "none" && expOn) form.append("expiresOn", expOn);
       form.append(
         "title",
-        IDENTITY_DOCUMENT_OPTIONS.find((option) => option.value === documentType)?.label ||
+        IDENTITY_DOCUMENT_OPTIONS.find((option) => option.value === docType)?.label ||
           "Identity document",
       );
       await api(endpoint, { method: "POST", body: form });
-      setDocumentType("");
-      setDocumentNumber("");
-      setIssuingCountry("");
-      setExpiresOn("");
+      if (!profileValues) {
+        setDocumentType("");
+        setDocumentNumber("");
+        setIssuingCountry("");
+        setExpiresOn("");
+      }
       setFile(null);
       showSuccess("Identity document added.");
       await load();
@@ -116,65 +135,63 @@ export default function OrgIdentityDocuments({
 
   return (
     <div className="identity-documents">
-      <div className="employee-profile-subhead identity-documents-head">
-        <div>
-          <h3>Identity Documents</h3>
-          <p className="hint">
-            Select the document type, enter its details, and upload the file. You can add more than
-            one.
-          </p>
-        </div>
-      </div>
       {loading ? <p className="hint">Loading identity documents…</p> : null}
       {rows.map((row) => (
         <div key={row.id} className="identity-documents-row">
           <div>
             <strong>{row.documentTypeLabel}</strong>
-            <p>Number · {row.documentNumber || "Not provided"}</p>
-            <p>Issuing country · {row.issuingCountry || "Not provided"}</p>
-            <p>Expiry · {row.expiresOn || "Not provided"}</p>
-            <p>File · {row.file?.fileName || "Not uploaded"}</p>
+            <p>Number : {row.documentNumber || "Not provided"}</p>
+            <p>Issuing country : {row.issuingCountry || "Not provided"}</p>
+            <p>Expiry : {row.expiresOn || "Not provided"}</p>
+            <p>File : {row.file?.fileName || "Not uploaded"}</p>
           </div>
           {canEdit ? (
             <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
-              <Trash2 size={14} /> Remove
+              <Trash2 size={14} aria-hidden />
+              <span>Remove</span>
             </Button>
           ) : null}
         </div>
       ))}
-      {!loading && rows.length === 0 ? <p className="hint">No identity documents yet.</p> : null}
-      {canEdit ? (
+      {!loading && rows.length === 0 && !editing ? (
+        <p className="hint">No identity documents uploaded yet.</p>
+      ) : null}
+      {canEdit && editing ? (
         <div className="identity-documents-form">
-          <label>
-            Document type
-            <Select
-              value={documentType}
-              onChange={setDocumentType}
-              placeholder="Select document type"
-              options={IDENTITY_DOCUMENT_OPTIONS}
-            />
-          </label>
-          <label>
-            Document number
-            <input
-              value={documentNumber}
-              onChange={(event) => setDocumentNumber(event.target.value)}
-              maxLength={64}
-            />
-          </label>
-          <label>
-            Issuing country
-            <CountrySelect value={issuingCountry} onChange={setIssuingCountry} />
-          </label>
-          <label>
-            Expiry date
-            <input
-              type="date"
-              value={expiry === "none" ? "" : expiresOn}
-              disabled={expiry === "none"}
-              onChange={(event) => setExpiresOn(event.target.value)}
-            />
-          </label>
+          {!profileValues ? (
+            <>
+              <label>
+                Document type
+                <Select
+                  value={documentType}
+                  onChange={setDocumentType}
+                  placeholder="Select document type"
+                  options={IDENTITY_DOCUMENT_OPTIONS}
+                />
+              </label>
+              <label>
+                Document number
+                <input
+                  value={documentNumber}
+                  onChange={(event) => setDocumentNumber(event.target.value)}
+                  maxLength={64}
+                />
+              </label>
+              <label>
+                Issuing country
+                <CountrySelect value={issuingCountry} onChange={setIssuingCountry} />
+              </label>
+              <label>
+                Expiry date
+                <input
+                  type="date"
+                  value={expiry === "none" ? "" : expiresOn}
+                  disabled={expiry === "none"}
+                  onChange={(event) => setExpiresOn(event.target.value)}
+                />
+              </label>
+            </>
+          ) : null}
           <div className="identity-documents-upload">
             <FilePicker
               accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"

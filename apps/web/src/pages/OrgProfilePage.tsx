@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Eye, FileText, Info, Paperclip, Send, Trash2, UserPlus, X } from "lucide-react";
+import { Check, Eye, FileText, Info, Paperclip, Send, Trash2, X, Pencil } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -32,7 +32,6 @@ import Button from "../ui/Button";
 import Callout from "../ui/Callout";
 import LoadingMark from "../ui/LoadingMark";
 import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
-import OrgNamedDocuments from "../ui/OrgNamedDocuments";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import { fieldIsMasked } from "../ui/SensitiveField";
 
@@ -70,7 +69,6 @@ const COMPLETION_SECTION_IDS: Record<string, ProfileSectionId> = {
   "Personal Details": "personal",
   "Identity Details": "identity",
   "Bank and social security details": "bank",
-  "Other Documents": "documents",
 };
 
 const formatRequestId = (id?: string | null) => {
@@ -610,8 +608,12 @@ export default function OrgProfilePage({
   const canEditIdentity = Boolean(meta.permissions?.canEditIdentity);
   const canEditBank = Boolean(meta.permissions?.canEditBank);
   const canEditStatutory = Boolean(meta.permissions?.canEditStatutory);
-  const canManageDocuments = meta.permissions?.canManageDocuments ?? true;
-  const groups = profileNavGroups({ pending: false });
+  const groups = profileNavGroups({ pending: false })
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.id !== "documents"),
+    }))
+    .filter((group) => group.items.length > 0);
   const activeSection = section;
   const canEditActive =
     activeSection === "personal"
@@ -684,17 +686,6 @@ export default function OrgProfilePage({
 
   return (
     <div className="org-stack employee-view-page profile-page">
-      {meta.profileComplete === false && meta.missingFields?.length ? (
-        <section className="dash-profile-banner" role="region" aria-label="Complete your profile">
-          <div className="dash-profile-banner-body">
-            <h3 className="dash-profile-banner-title">Complete your profile</h3>
-            <p className="dash-profile-banner-text">
-              A few required details are still empty. Open an incomplete section to finish them.
-            </p>
-          </div>
-        </section>
-      ) : null}
-
       {meta.pendingProfileChange ? (
         <Callout tone="info" title="Update pending approval">
           Your {meta.pendingProfileChange.section} update is pending approval. The current profile
@@ -703,127 +694,128 @@ export default function OrgProfilePage({
       ) : null}
 
       <div className="employee-hero-card">
-        <div className="employee-hero-left">
-          <div className="employee-avatar-wrapper">
-            <PersonAvatar
-              firstName={meta.firstName}
-              lastName={meta.lastName}
-              email={meta.email}
-              avatarUrl={meta.avatarUrl}
-              size="lg"
-            />
-            {isActive ? (
-              <span className="employee-avatar-dot" title="Active" aria-label="Active" />
-            ) : null}
-          </div>
-          <div className="employee-hero-identity">
-            <div className="employee-hero-name-row">
-              <h1 className="employee-hero-name" title={displayName}>
-                {displayName}
-              </h1>
-              <span
-                className={`employee-status-badge ${
-                  isActive
-                    ? "is-active"
-                    : isOffboarding
-                      ? "is-progress"
-                      : isOffboarded
-                        ? "is-offboarded"
-                        : "is-neutral"
-                }`}
-              >
-                {isActive
-                  ? "Active"
-                  : isOffboarding
-                    ? "Offboarding"
-                    : isOffboarded
-                      ? "Offboarded"
-                      : meta.employmentStatus || "Active"}
-              </span>
+        <div className="employee-hero-main">
+          <div className="employee-hero-left">
+            <div className="employee-avatar-wrapper">
+              <PersonAvatar
+                firstName={meta.firstName}
+                lastName={meta.lastName}
+                email={meta.email}
+                avatarUrl={meta.avatarUrl}
+                size="lg"
+              />
+              {isActive ? (
+                <span className="employee-avatar-dot" title="Active" aria-label="Active" />
+              ) : null}
             </div>
-            <p className="employee-hero-job-title">{jobTitle}</p>
-            <div className="employee-preview-bar">
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Employee ID</span>
-                <span className="preview-bar-val">{meta.employeeNumber || "Not provided"}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Department</span>
-                <span className="preview-bar-val">{meta.department?.name || "Not provided"}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Work Location</span>
-                <span className="preview-bar-val">
-                  {meta.primaryWorkLocation || meta.workLocation || "Not provided"}
+            <div className="employee-hero-identity">
+              <div className="employee-hero-name-row">
+                <h1 className="employee-hero-name" title={displayName}>
+                  {displayName}
+                </h1>
+                <span
+                  className={`employee-status-badge ${
+                    isActive
+                      ? "is-active"
+                      : isOffboarding
+                        ? "is-progress"
+                        : isOffboarded
+                          ? "is-offboarded"
+                          : "is-neutral"
+                  }`}
+                >
+                  {isActive
+                    ? "Active"
+                    : isOffboarding
+                      ? "Offboarding"
+                      : isOffboarded
+                        ? "Offboarded"
+                        : meta.employmentStatus || "Active"}
                 </span>
               </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Type</span>
-                <span className="preview-bar-val">{employmentType}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Reports to</span>
-                <span className="preview-bar-val">{meta.reportsTo?.name || "Not provided"}</span>
+              <p className="employee-hero-job-title">{jobTitle}</p>
+              <div className="employee-preview-bar">
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Employee ID</span>
+                  <span className="preview-bar-val">{meta.employeeNumber || "Not Provided"}</span>
+                </div>
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Department</span>
+                  <span className="preview-bar-val">{meta.department?.name || "Not Provided"}</span>
+                </div>
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Work Location</span>
+                  <span className="preview-bar-val">
+                    {meta.primaryWorkLocation || meta.workLocation || "Not Provided"}
+                  </span>
+                </div>
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Type</span>
+                  <span className="preview-bar-val">
+                    {employmentType === "Not provided" ? "Not Provided" : employmentType}
+                  </span>
+                </div>
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Reports To</span>
+                  <span className="preview-bar-val">{meta.reportsTo?.name || "Not Provided"}</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div className="employee-hero-right">
-          <div
-            className="employee-progress-ring-box"
-            style={{
-              background: `conic-gradient(var(--primary, #0ea5e9) ${completionPercent * 3.6}deg, color-mix(in srgb, var(--line) 75%, transparent) 0deg)`,
-            }}
-          >
-            <div className="employee-progress-ring-inner">
-              <span className="ring-percent">{completionPercent}%</span>
+          <div className="employee-hero-right">
+            <div
+              className="employee-progress-ring-box"
+              style={{
+                background: `conic-gradient(#1e40af ${completionPercent * 3.6}deg, #e2e8f0 0deg)`,
+              }}
+            >
+              <div className="employee-progress-ring-inner">
+                <span className="ring-percent">{completionPercent}%</span>
+              </div>
             </div>
-          </div>
-          <div className="employee-progress-text-block">
-            <div className="progress-header-line">
-              <strong>Profile completion</strong>
-              {remainingCount > 0 ? (
-                <span className="progress-left-pill">• {remainingCount} left</span>
-              ) : (
-                <span className="progress-done-pill">• Complete</span>
-              )}
+            <div className="employee-progress-text-block">
+              <div className="progress-header-line">
+                <strong>Profile completion</strong>
+                {remainingCount > 0 ? (
+                  <span className="progress-left-pill">• {remainingCount} left</span>
+                ) : (
+                  <span className="progress-done-pill">Complete</span>
+                )}
+              </div>
+              <div className="progress-count-sub">
+                <strong>{completedSectionCount}</strong> of {completionSections.length} sections
+                complete
+              </div>
+              <div className="progress-stepper" aria-hidden>
+                {completionSections.map((sec) => (
+                  <span
+                    key={sec.label}
+                    className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
+                    title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
+                  />
+                ))}
+              </div>
+              <p className="progress-footnote">
+                {completionPercent < 100
+                  ? "Complete your profile to finish onboarding."
+                  : "All profile sections complete"}
+              </p>
             </div>
-            <div className="progress-count-sub">
-              <strong>{completedSectionCount}</strong> of {completionSections.length} sections
-              completed
-            </div>
-            <div className="progress-stepper" aria-hidden>
-              {completionSections.map((sec) => (
-                <span
-                  key={sec.label}
-                  className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
-                  title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
-                />
-              ))}
-            </div>
-            <p className="progress-footnote">
-              {completionPercent < 100
-                ? "Complete your profile to finish onboarding."
-                : "All profile sections complete."}
-            </p>
-          </div>
-          <div className="employee-hero-actions">
-            {remainingCount > 0 ? (
-              <Button type="button" onClick={goToIncomplete}>
-                Complete profile
-              </Button>
-            ) : null}
           </div>
         </div>
       </div>
 
-      <div className="employee-profile-layout">
-        <EmployeeProfileNav groups={groups} activeId={activeSection} onSelect={requestSection} />
+      <div className="profile-tabs-card">
+        <EmployeeProfileNav
+          groups={groups}
+          activeId={activeSection}
+          onSelect={requestSection}
+          variant="horizontal"
+        />
+      </div>
+
+      <div className="employee-profile-layout is-horizontal">
         <section className="employee-profile-panel" aria-label={sectionTitle}>
           <form
             className={editing ? "is-editing" : undefined}
@@ -835,18 +827,65 @@ export default function OrgProfilePage({
               void onSave(event);
             }}
           >
-            <div className="employee-profile-panel-head">
-              <h2>{sectionTitle}</h2>
-              <div className="employee-profile-panel-actions">
-                {canEditActive && !editing ? (
-                  <Button type="button" variant="ghost" className="btn-sm" onClick={startEdit}>
-                    Edit
-                  </Button>
-                ) : null}
+            {activeSection === "identity" || activeSection === "bank" || canEditActive ? (
+              <div className="employee-profile-panel-head">
+                {activeSection === "identity" ? (
+                  <h2>Identity Details</h2>
+                ) : activeSection === "bank" ? (
+                  <h2>Bank &amp; Statutory</h2>
+                ) : (
+                  <div />
+                )}
+                <div className="employee-profile-panel-actions">
+                  {canEditActive && !editing ? (
+                    <button
+                      type="button"
+                      className="profile-panel-btn-edit"
+                      onClick={startEdit}
+                    >
+                      <Pencil size={15} aria-hidden />
+                      <span>Edit</span>
+                    </button>
+                  ) : null}
+                  {canEditActive && editing ? (
+                    <>
+                      <button
+                        type="button"
+                        className="profile-panel-btn-edit"
+                        onClick={onCancel}
+                        disabled={saving}
+                      >
+                        <Pencil size={15} aria-hidden />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="submit"
+                        className="profile-panel-btn-save"
+                        disabled={saving}
+                      >
+                        {saving ? "Saving…" : "Save Changes"}
+                      </button>
+                    </>
+                  ) : null}
+                </div>
               </div>
-            </div>
+            ) : null}
             <div className="employee-profile-scroll">
               <EmployeeProfileFields section={activeSection} editor={editor} />
+              {activeSection === "identity" ? (
+                <OrgIdentityDocuments
+                  endpoint="/api/org/me/profile/identity-documents"
+                  canEdit={canEditIdentity}
+                  editing={editing}
+                  profileValues={{
+                    documentType: form.identityDocumentType,
+                    documentNumber: form.governmentId,
+                    issuingCountry: form.identityIssuingCountry,
+                    expiresOn: form.identityExpiresOn,
+                  }}
+                  onChanged={() => void refreshIdentitySection()}
+                />
+              ) : null}
             </div>
             {editing ? (
               <div className="form-save-actions employee-form-actions">
@@ -865,37 +904,9 @@ export default function OrgProfilePage({
               </div>
             ) : null}
           </form>
-          {activeSection === "identity" ? (
-            <OrgIdentityDocuments
-              endpoint="/api/org/me/profile/identity-documents"
-              canEdit={canEditIdentity}
-              onChanged={() => void refreshIdentitySection()}
-            />
-          ) : null}
-          {activeSection === "bank" ? (
-            <div className="employee-profile-documents">
-              <OrgNamedDocuments
-                endpoint="/api/org/me/profile/documents"
-                canEdit={canEditBank || canEditStatutory}
-                documentType="bank_statutory"
-                includeTypes={["bank_statutory", "tax_form"]}
-                title="Related Documents"
-                hint="Add bank or social security documents with a name and a file."
-              />
-            </div>
-          ) : null}
-          {activeSection === "documents" ? (
-            <OrgNamedDocuments
-              endpoint="/api/org/me/profile/documents"
-              canEdit={canManageDocuments}
-              title="Related Documents"
-              hint="Add other documents with a name and a file. Identity, bank, and social security files stay in their own groups."
-            />
-          ) : null}
         </section>
-      </div>
 
-      {isEmployed ? (
+      {isEmployed && activeSection === "job" ? (
         <>
           {activeExitCase ? (
             <div className="profile-exit-card">
@@ -1230,24 +1241,8 @@ export default function OrgProfilePage({
             </div>
           )}
         </>
-      ) : canManageOnboarding ? (
-        <div className="profile-exit-card profile-exit-initial-card">
-          <div>
-            <h3 className="profile-exit-title">Onboarding</h3>
-            <p className="profile-exit-subtitle">
-              Invite people into the entity and track onboarding that is still in progress.
-            </p>
-          </div>
-          <Link
-            to={`${orgPath(slug, "people")}?roster=onboarding`}
-            className="profile-exit-action-btn"
-            style={{ textDecoration: "none" }}
-          >
-            <UserPlus size={15} />
-            Onboarding
-          </Link>
-        </div>
       ) : null}
+      </div>
 
       {confirmTarget ? (
         <div className="guide-overlay" role="presentation">
