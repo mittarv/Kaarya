@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { Home, SquarePen, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MapPin, SquarePen, X } from "lucide-react";
+import { EntityIcon, AddressesIcon } from "../ui/EntityIcons";
+import { EntityLogoUpload } from "../ui/EntityLogoUpload";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
@@ -8,6 +10,14 @@ import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org
 import { uploadCompanyLogo, uploadOrgLogo } from "../lib/upload-logo";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { countryCatalogFallback } from "../lib/country-catalog-fallback";
+import {
+  COUNTRY_DIAL_CODES,
+  dialCodeForCountry,
+  findCountryOption,
+  isIndiaCountry,
+  withCountryDialCode,
+  type CountryOption as CountryCatalogOption,
+} from "../lib/country-options";
 import {
   applyRegisteredOfficeMirrors,
   copyAddress,
@@ -23,8 +33,8 @@ import type {
   OrgSetupProgress,
 } from "../lib/types";
 import Button from "../ui/Button";
-import CompanyFields from "../ui/CompanyFields";
 import LoadingMark from "../ui/LoadingMark";
+import LogoControl from "../ui/LogoControl";
 import Select from "../ui/Select";
 import SettingsFold from "../ui/SettingsFold";
 
@@ -208,6 +218,71 @@ export default function OrgCompanyPage({
   const [editingSection, setEditingSection] = useState<"details" | "location" | "addresses" | null>(
     null,
   );
+  const [selectedSection, setSelectedSection] = useState<"details" | "location" | "addresses">("details");
+
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!orgForm.logoFile) {
+      setLocalPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(orgForm.logoFile);
+    setLocalPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [orgForm.logoFile]);
+
+  const logoPreview = localPreviewUrl || orgForm.logoUrl;
+
+  const catalogCountries = countries as unknown as CountryCatalogOption[];
+
+  const selectedCountry = useMemo(
+    () => findCountryOption(catalogCountries, orgForm.country),
+    [catalogCountries, orgForm.country],
+  );
+
+  const timezoneOptions = useMemo(() => {
+    const zones = new Set<string>();
+    if (selectedCountry?.timezones?.length) {
+      for (const zone of selectedCountry.timezones) zones.add(zone);
+    }
+    if (orgForm.timezone) zones.add(orgForm.timezone);
+    if (zones.size === 0 && selectedCountry?.defaultTimezone) {
+      zones.add(selectedCountry.defaultTimezone);
+    }
+    return Array.from(zones);
+  }, [selectedCountry, orgForm.timezone]);
+
+  const onCountryChange = (countryCodeOrName: string) => {
+    if (!countryCodeOrName) {
+      setOrgForm((prev) => ({ ...prev, country: "", timezone: "" }));
+      return;
+    }
+    const match = findCountryOption(catalogCountries, countryCodeOrName);
+    if (!match) {
+      setOrgForm((prev) => ({ ...prev, country: countryCodeOrName }));
+      return;
+    }
+    const previousDial = dialCodeForCountry(catalogCountries, orgForm.country);
+    const nextDial = match.dialCode || COUNTRY_DIAL_CODES[match.code.toUpperCase()] || null;
+    setOrgForm((prev) => ({
+      ...prev,
+      country: match.name,
+      timezone: match.defaultTimezone,
+      phone: withCountryDialCode(prev.phone, previousDial, nextDial),
+    }));
+  };
+
+  const countrySelectValue =
+    selectedCountry?.code ?? (orgForm.country.trim() ? orgForm.country : "");
+  const orphanCountry =
+    orgForm.country.trim() && !selectedCountry ? orgForm.country.trim() : null;
+
+  const isEditingDetails = !readOnly && editingSection === "details";
+  const isEditingLocation = !readOnly && editingSection === "location";
+
+  const detailsReadOnly = readOnly || !isEditingDetails;
+  const locationReadOnly = readOnly || !isEditingLocation;
 
   const confirmRef = useRef<HTMLDivElement>(null);
   const addressesRef = useRef<HTMLDivElement>(null);
@@ -382,6 +457,7 @@ export default function OrgCompanyPage({
     if (!canEdit) {
       return;
     }
+    setSelectedSection(section);
     setEditingSection(section);
     setReadOnly(false);
   };
@@ -664,11 +740,23 @@ export default function OrgCompanyPage({
     <section className="company-page entity-profile-page">
       <div className="company-page-head">
         <div>
-          <h1>Entity</h1>
+          <h1>Entity Profile</h1>
           <p className="company-page-subtitle">
             Manage your organization&apos;s basic information, locations and addresses.
           </p>
         </div>
+        {canEdit ? (
+          <button
+            type="button"
+            className="company-edit-btn entity-profile-edit-btn"
+            onClick={() => {
+              startSectionEdit(selectedSection);
+            }}
+          >
+            <SquarePen size={16} aria-hidden />
+            Edit
+          </button>
+        ) : null}
       </div>
       {canEdit && entitySetupGap && !dismissSetupGap ? (
         <div
@@ -750,52 +838,277 @@ export default function OrgCompanyPage({
                 />
               </label>
             ) : null}
-            <CompanyFields
-              value={orgForm}
-              readOnly={!canEdit}
-              editingSection={editingSection}
-              onStartEdit={canEdit ? startSectionEdit : undefined}
-              onCancelEdit={cancelEdit}
-              onSave={() => void onSave()}
-              saving={saving}
-              onChange={setOrgForm}
-              onError={showError}
-              required={["legalName"]}
-              highlightMissing={highlightMissing}
-              showContact={false}
-              parentCompanyName={form.parentCompanyName}
-              onParentCompanyChange={(val) => {
-                if (editingSection !== "details" && canEdit) {
-                  startSectionEdit("details");
-                }
-                setForm({ ...form, parentCompanyName: val });
-              }}
-            />
+            <div
+              className={`company-fields ${editingSection !== "details" ? "is-readonly" : ""} ${selectedSection === "details" ? "is-selected" : ""}`}
+              id="entity-details-fold"
+              onClick={() => setSelectedSection("details")}
+              onClickCapture={() => setSelectedSection("details")}
+              onPointerDownCapture={() => setSelectedSection("details")}
+              onFocusCapture={() => setSelectedSection("details")}
+            >
+              <SettingsFold
+                title="Company details"
+                subtitle="Basic information about your organization."
+                icon={<EntityIcon size={20} color="#4255CB" />}
+                defaultOpen={false}
+                openWhen={isEditingDetails}
+                nested
+              >
+                <fieldset className="company-block company-block-with-logo" disabled={detailsReadOnly}>
+                  <legend className="sr-only">Company details</legend>
+                  <div className="company-fields-col w-full min-w-0">
+                    <div className="grid-2 company-details-grid grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 w-full">
+                      <label className="min-w-0 w-full">
+                        <span className="field-label">
+                          Entity Name
+                          <span className="req" aria-hidden="true">
+                            *
+                          </span>
+                        </span>
+                        <input
+                          value={orgForm.legalName}
+                          onChange={(e) => setOrgForm({ ...orgForm, legalName: e.target.value })}
+                          placeholder="Enter entity name"
+                          required
+                          aria-required
+                          aria-invalid={highlightMissing && !orgForm.legalName.trim()}
+                          className={
+                            highlightMissing && !orgForm.legalName.trim() ? "is-invalid" : undefined
+                          }
+                        />
+                      </label>
+                      <label className="min-w-0 w-full">
+                        <span className="field-label">CIN</span>
+                        <input
+                          value={orgForm.cin}
+                          onChange={(e) => setOrgForm({ ...orgForm, cin: e.target.value.toUpperCase() })}
+                          placeholder={
+                            isIndiaCountry(orgForm.country)
+                              ? "e.g. U12345MH2020PTC123456"
+                              : "e.g. Corporate / Registration ID"
+                          }
+                        />
+                      </label>
+                    </div>
+                    <div className="company-details-row grid-2 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 w-full">
+                      <label className="min-w-0 w-full">
+                        <span className="field-label">Industry</span>
+                        <input
+                          value={orgForm.industry}
+                          onChange={(e) => setOrgForm({ ...orgForm, industry: e.target.value })}
+                          placeholder="e.g. Technology, Retail, Healthcare"
+                        />
+                      </label>
+                      <label className="min-w-0 w-full">
+                        <span className="field-label">Parent Company</span>
+                        <input
+                          value={form.parentCompanyName}
+                          onChange={(e) => {
+                            if (editingSection !== "details" && canEdit) {
+                              startSectionEdit("details");
+                            }
+                            setForm({ ...form, parentCompanyName: e.target.value });
+                          }}
+                          placeholder="e.g. Parent entity or holding company"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <aside className="company-logo-col">
+                    <EntityLogoUpload
+                      previewUrl={logoPreview}
+                      readOnly={detailsReadOnly}
+                      onPicked={(file) => {
+                        setOrgForm({ ...orgForm, logoFile: file, logoUrl: null });
+                      }}
+                      onRemove={() => setOrgForm({ ...orgForm, logoFile: null, logoUrl: null })}
+                      onError={(message) => (message ? showError(message) : undefined)}
+                    />
+                  </aside>
+                </fieldset>
+                {!readOnly && isEditingDetails ? (
+                  <div className="company-fold-actions">
+                    <button
+                      type="button"
+                      className="company-cancel-btn"
+                      onClick={cancelEdit}
+                      disabled={saving}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="company-save-btn"
+                      onClick={() => void onSave()}
+                      disabled={saving}
+                    >
+                      {saving ? "Saving…" : "Save"}
+                    </button>
+                  </div>
+                ) : null}
+              </SettingsFold>
+            </div>
+
+            <div
+              className={`company-fields ${editingSection !== "location" ? "is-readonly" : ""} ${selectedSection === "location" ? "is-selected" : ""}`}
+              id="entity-location-fold"
+              onClick={() => setSelectedSection("location")}
+              onClickCapture={() => setSelectedSection("location")}
+              onPointerDownCapture={() => setSelectedSection("location")}
+              onFocusCapture={() => setSelectedSection("location")}
+            >
+              <SettingsFold
+                title="Location"
+                subtitle="Primary office locations of your organization."
+                icon={<MapPin size={20} color="#4255CB" />}
+                defaultOpen={false}
+                openWhen={isEditingLocation}
+                nested
+              >
+                <fieldset className="company-block" disabled={locationReadOnly}>
+                  <legend className="sr-only">Location</legend>
+                  <div className="location-fields-grid">
+                    <label>
+                      <span className="field-label">
+                        Country of Incorporation
+                        {!locationReadOnly ? (
+                          <span className="req" aria-hidden="true">
+                            *
+                          </span>
+                        ) : null}
+                      </span>
+                      <Select
+                        value={countrySelectValue}
+                        onChange={onCountryChange}
+                        disabled={locationReadOnly}
+                        placeholder="Select country"
+                        options={[
+                          { value: "", label: "Select country" },
+                          ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
+                          ...countries.map((country) => ({ value: country.code, label: country.name })),
+                        ]}
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">Country of Operation</span>
+                      <Select
+                        value={orgForm.operatingCountry}
+                        onChange={(next) => {
+                          setOrgForm({ ...orgForm, operatingCountry: next });
+                        }}
+                        disabled={locationReadOnly}
+                        placeholder="Select country"
+                        options={[
+                          { value: "", label: "Select country" },
+                          ...countries.map((country) => ({ value: country.code, label: country.name })),
+                        ]}
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">
+                        Timezone
+                        {!locationReadOnly && Boolean(orgForm.country) ? (
+                          <span className="req" aria-hidden="true">
+                            *
+                          </span>
+                        ) : null}
+                      </span>
+                      <Select
+                        value={orgForm.timezone}
+                        onChange={(next) => {
+                          setOrgForm({ ...orgForm, timezone: next });
+                        }}
+                        disabled={locationReadOnly}
+                        placeholder="Select timezone"
+                        options={[
+                          { value: "", label: "Select timezone" },
+                          ...timezoneOptions.map((zone) => ({ value: zone, label: zone })),
+                        ]}
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">City</span>
+                      <input
+                        value={orgForm.city}
+                        onChange={(e) => {
+                          setOrgForm({ ...orgForm, city: e.target.value });
+                        }}
+                        placeholder="e.g. Mumbai"
+                        readOnly={locationReadOnly}
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">PIN code</span>
+                      <input
+                        value={orgForm.postalCode}
+                        onChange={(e) => {
+                          setOrgForm({ ...orgForm, postalCode: e.target.value });
+                        }}
+                        placeholder="6 digits"
+                        readOnly={locationReadOnly}
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">Address</span>
+                      <input
+                        value={orgForm.addressLine1}
+                        onChange={(e) => {
+                          setOrgForm({ ...orgForm, addressLine1: e.target.value });
+                        }}
+                        placeholder="Street address, building, suite"
+                        readOnly={locationReadOnly}
+                      />
+                    </label>
+                    <label>
+                      <span className="field-label">Address line 2</span>
+                      <input
+                        value={orgForm.addressLine2}
+                        onChange={(e) => {
+                          setOrgForm({ ...orgForm, addressLine2: e.target.value });
+                        }}
+                        placeholder="Optional"
+                        readOnly={locationReadOnly}
+                      />
+                    </label>
+                  </div>
+                </fieldset>
+                {!readOnly && isEditingLocation ? (
+                  <div className="company-fold-actions">
+                    <button
+                      type="button"
+                      className="company-cancel-btn"
+                      onClick={cancelEdit}
+                      disabled={saving}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="company-save-btn"
+                      onClick={() => void onSave()}
+                      disabled={saving}
+                    >
+                      {saving ? "Saving…" : "Save"}
+                    </button>
+                  </div>
+                ) : null}
+              </SettingsFold>
+            </div>
+
             <div
               ref={addressesRef}
-              className={`company-fields ${editingSection !== "addresses" ? "is-readonly" : ""}`}
+              className={`company-fields ${editingSection !== "addresses" ? "is-readonly" : ""} ${selectedSection === "addresses" ? "is-selected" : ""}`}
               id="entity-addresses-fold"
+              onClick={() => setSelectedSection("addresses")}
+              onClickCapture={() => setSelectedSection("addresses")}
+              onPointerDownCapture={() => setSelectedSection("addresses")}
+              onFocusCapture={() => setSelectedSection("addresses")}
             >
               <SettingsFold
                 title="Addresses"
-                subtitle="Managed office, headquarters, and corporate address for this company."
-                icon={<Home size={20} />}
-                defaultOpen
-                actions={
-                  canEdit && editingSection !== "addresses" ? (
-                    <button
-                      type="button"
-                      className="company-section-edit-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        startSectionEdit("addresses");
-                      }}
-                    >
-                      <SquarePen size={14} aria-hidden />
-                      Edit
-                    </button>
-                  ) : null
-                }
+                subtitle="Registered and operational addresses."
+                icon={<AddressesIcon size={20} color="#4255CB" />}
+                defaultOpen={false}
                 openWhen={editingSection === "addresses"}
                 nested
               >
@@ -1006,6 +1319,7 @@ function AddressSection({
             ) : null}
           </span>
           <input
+            className="complete-address-input"
             value={value.addressLine}
             onChange={(event) => {
               onChange({ ...value, addressLine: event.target.value });
@@ -1046,14 +1360,7 @@ function AddressSection({
             {error("country") ? <span className="field-error">{error("country")}</span> : null}
           </label>
           <label>
-            <span className="field-label">
-              State
-              {prefix === "registeredOffice" && stateRequired ? (
-                <span className="req" aria-hidden="true">
-                  *
-                </span>
-              ) : null}
-            </span>
+            <span className="field-label">State</span>
             {stateRequired ? (
               <Select
                 value={value.state}
@@ -1062,7 +1369,7 @@ function AddressSection({
                 }}
                 disabled={fieldsLocked}
                 required={prefix === "registeredOffice" && !fieldsLocked}
-                placeholder="Select state"
+                placeholder="Optional"
                 className={
                   highlightMissing && prefix === "registeredOffice" && !value.state.trim()
                     ? "field-attention"
@@ -1085,9 +1392,6 @@ function AddressSection({
               />
             )}
             {error("state") ? <span className="field-error">{error("state")}</span> : null}
-            {stateRequired && !value.country.trim() ? (
-              <span className="hint">Select a country first to choose a state.</span>
-            ) : null}
           </label>
         </div>
         <div className="grid-2">
@@ -1119,7 +1423,7 @@ function AddressSection({
               onChange={(event) => {
                 onChange({ ...value, postalCode: event.target.value });
               }}
-              placeholder="e.g. 400001"
+              placeholder="6 digits"
               readOnly={fieldsLocked}
               aria-invalid={Boolean(error("postalCode"))}
             />

@@ -31,6 +31,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { EntityIcon } from "./EntityIcons";
 import { shortDisplayName } from "../lib/display-name";
 import {
   hasForm16Access,
@@ -135,7 +136,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   payroll_runs: HandCoins,
   payroll_locks: Lock,
   form16: FileText,
-  entity: Building2,
+  entity: EntityIcon as unknown as LucideIcon,
   access: Shield,
   audit: Fingerprint,
   settings: Settings,
