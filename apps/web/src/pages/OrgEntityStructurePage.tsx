@@ -1662,19 +1662,6 @@ export default function OrgEntityStructurePage({
                               >
                                 Edit
                               </button>
-                              <button
-                                type="button"
-                                className="entity-view-btn is-danger"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setDeletingRow(title);
-                                }}
-                                title={`Delete ${title.name}`}
-                              >
-                                <Trash2 size={14} aria-hidden="true" />
-                                <span>Delete</span>
-                              </button>
                               <Link
                                 to={orgPath(orgSlug, `access?jobRole=${title.id}`)}
                                 className="job-titles-edit-link"
