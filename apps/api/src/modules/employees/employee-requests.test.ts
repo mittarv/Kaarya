@@ -513,11 +513,23 @@ describe("employee-requests.service", () => {
       expect(
         leaveRequestCanWithdraw({ status: "pending", endDate: later }, true, "2026-11-23"),
       ).toBe(false);
+      expect(
+        leaveRequestCanWithdraw({ status: "approved", endDate: later }, true, "2026-11-23"),
+      ).toBe(false);
     });
 
-    it("hides withdraw after the leave is no longer pending", () => {
+    it("allows approved leave through its last day when auto-approval is off", () => {
       expect(
         leaveRequestCanWithdraw({ status: "approved", endDate: later }, false, "2026-11-23"),
+      ).toBe(true);
+    });
+
+    it("hides withdraw after the leave is rejected or cancelled", () => {
+      expect(
+        leaveRequestCanWithdraw({ status: "rejected", endDate: later }, false, "2026-11-23"),
+      ).toBe(false);
+      expect(
+        leaveRequestCanWithdraw({ status: "cancelled", endDate: later }, false, "2026-11-23"),
       ).toBe(false);
     });
   });
