@@ -16,6 +16,7 @@ export const logger = pino({
     "*.otp",
     "*.codeHash",
     "*.passwordCipher",
+    "*.imapPasswordCipher",
     "*.clientSecret",
     "*.clientSecretCipher",
     "*.refreshToken",

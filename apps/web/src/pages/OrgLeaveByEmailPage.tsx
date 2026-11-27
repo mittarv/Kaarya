@@ -186,14 +186,13 @@ export default function OrgLeaveByEmailPage() {
             <li>Employees email the alias and include the dates in the subject or message.</li>
             <li>The sender must match an active employee&apos;s email address.</li>
             <li>
-              Kaaraya creates a request using the leave type below. Existing leave dates are
-              skipped.
+              Kaarya creates a request using the leave type below. Existing leave dates are skipped.
             </li>
             <li>Leave auto-approval decides whether the request is approved or sent for review.</li>
           </ol>
           <p>
-            If no date is included, the email date is used. Kaaraya reads new messages after you
-            save these settings; older inbox messages are not imported.
+            If no date is included, the email date is used. Kaarya reads new messages after you save
+            these settings; older inbox messages are not imported.
           </p>
         </div>
 

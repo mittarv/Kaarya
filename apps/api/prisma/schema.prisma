@@ -2238,8 +2238,8 @@ model LeaveByEmailSettings {
   imapUsername       String    @db.VarChar(191)
   imapPasswordCipher String    @db.Text
   defaultLeaveTypeId String    @db.VarChar(191)
-  imapUidValidity    Int?
-  imapLastUid        Int       @default(0)
+  imapUidValidity    Int?      @db.UnsignedInt
+  imapLastUid        Int       @default(0) @db.UnsignedInt
   syncClaimToken     String?   @db.Char(36)
   syncLockedUntil    DateTime?
   lastSyncAt         DateTime?
