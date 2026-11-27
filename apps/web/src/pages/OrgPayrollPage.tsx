@@ -1197,25 +1197,24 @@ export default function OrgPayrollPage({ permissions }: Props) {
         ? createPortal(
             <div className="payrun-drawer-overlay" onClick={closeSlip}>
               <aside
-                className="payrun-drawer"
+                className="payrun-drawer is-payslip-sheet"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Payslip for ${slip.employee.name}`}
                 onClick={(event) => event.stopPropagation()}
               >
                 <header className="payrun-drawer-head">
-                  <div>
-                    <strong>{slip.employee.name}</strong>
-                    <span>{slip.period.label}</span>
-                  </div>
+                  <strong>Payslip</strong>
                   <div className="payrun-drawer-actions">
-                    <Button
-                      variant="ghost"
+                    <button
+                      type="button"
+                      className="payrun-download-btn"
                       onClick={() => void downloadSlip(slip.id)}
                       disabled={downloading === slip.id}
                     >
-                      <Download size={15} aria-hidden /> PDF
-                    </Button>
+                      <Download size={15} aria-hidden />
+                      {downloading === slip.id ? "Downloading" : "download"}
+                    </button>
                     <button
                       type="button"
                       className="payrun-icon-btn"
@@ -1334,6 +1333,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   <PayslipView
                     slip={slip}
                     reviewer
+                    variant="sheet"
+                    onClose={closeSlip}
                     rowAction={
                       slipEditable
                         ? (item) =>

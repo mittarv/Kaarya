@@ -55,6 +55,7 @@ const leaveTypeSchema = z.object({
   halfDayAllowed: z.boolean().optional(),
   compOff: z.boolean().optional(),
   compOffValidityDays: z.number().int().min(1).max(366).optional(),
+  accrualFrequency: z.enum(["yearly", "quarterly", "monthly"]).optional().nullable(),
   status: statusSchema.optional(),
 });
 
@@ -85,6 +86,7 @@ const serializeLeaveType = (row: {
   halfDayAllowed: boolean;
   compOff: boolean;
   compOffValidityDays: number;
+  accrualFrequency?: string | null;
   status: string;
   createdAt?: Date;
   updatedAt?: Date;
@@ -102,6 +104,7 @@ const serializeLeaveType = (row: {
   halfDayAllowed: row.halfDayAllowed,
   compOff: row.compOff,
   compOffValidityDays: row.compOffValidityDays,
+  accrualFrequency: row.accrualFrequency ?? "yearly",
   status: row.status,
   createdAt: row.createdAt?.toISOString(),
   updatedAt: row.updatedAt?.toISOString(),
@@ -220,6 +223,7 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
       halfDayAllowed: parsed.data.halfDayAllowed ?? true,
       compOff,
       compOffValidityDays: parsed.data.compOffValidityDays ?? 90,
+      accrualFrequency: compOff ? null : (parsed.data.accrualFrequency ?? "yearly"),
       status: parsed.data.status ?? "active",
       ...(compOff ? compOffAllowance : {}),
     },
@@ -337,6 +341,11 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
   }
   if (parsed.data.halfDayAllowed !== undefined) data.halfDayAllowed = parsed.data.halfDayAllowed;
   if (parsed.data.status) data.status = parsed.data.status;
+  if (parsed.data.accrualFrequency !== undefined) {
+    data.accrualFrequency = nextCompOff ? null : parsed.data.accrualFrequency;
+  } else if (nextCompOff) {
+    data.accrualFrequency = null;
+  }
   if (parsed.data.compOff !== undefined) data.compOff = parsed.data.compOff;
   if (parsed.data.compOffValidityDays !== undefined) {
     data.compOffValidityDays = parsed.data.compOffValidityDays;

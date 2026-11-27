@@ -15,6 +15,9 @@ type Props = {
   reviewer?: boolean;
   /** Rendered after an earning or deduction row, e.g. a remove button for adjustments. */
   rowAction?: (item: PayslipItem) => ReactNode;
+  /** Document layout used when a name is opened from a payroll run. */
+  variant?: "default" | "sheet";
+  onClose?: () => void;
 };
 
 const FREQUENCY_TAG: Record<string, string> = {
@@ -95,10 +98,210 @@ function Lines({
   );
 }
 
-export default function PayslipView({ slip, reviewer = false, rowAction }: Props) {
+const periodRange = (start: string, end: string) => {
+  const from = formatShortDate(start);
+  const to = formatShortDate(end);
+  const fromYear = from.slice(-4);
+  const toYear = to.slice(-4);
+  if (fromYear === toYear && from.endsWith(fromYear)) {
+    return `${from.slice(0, -5)} – ${to}`;
+  }
+  return `${from} – ${to}`;
+};
+
+const maskAccount = (value: string | null) => {
+  if (!value) return null;
+  const compact = value.replace(/\s+/g, "");
+  if (compact.length <= 4) return compact;
+  return `XXXX${compact.slice(-4)}`;
+};
+
+function SheetLines({
+  title,
+  items,
+  currency,
+  totalLabel,
+  total,
+  emphasizeTotal,
+  rowAction,
+}: {
+  title: string;
+  items: PayslipItem[];
+  currency: string;
+  totalLabel: string;
+  total: number;
+  emphasizeTotal?: boolean;
+  rowAction?: (item: PayslipItem) => ReactNode;
+}) {
+  if (items.length === 0 && total === 0) return null;
+  return (
+    <section className="payslip-sheet-block">
+      <h3>{title}</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Description</th>
+            <th className="num">Amount ({currency || "INR"})</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.length === 0 ? (
+            <tr>
+              <td colSpan={2} className="payslip-lines-empty">
+                None
+              </td>
+            </tr>
+          ) : (
+            items.map((item) => (
+              <tr key={item.id}>
+                <td>
+                  <span className="payslip-line-label">{item.label}</span>
+                  {item.source === "adjustment" ? (
+                    <span className="payslip-tag">One-off</span>
+                  ) : null}
+                  {rowAction ? rowAction(item) : null}
+                </td>
+                <td className="num">{formatMoney(item.amount, currency)}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+        <tfoot>
+          <tr className={emphasizeTotal ? "is-emphasis" : undefined}>
+            <td>{totalLabel}</td>
+            <td className="num">{formatMoney(total, currency)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </section>
+  );
+}
+
+export default function PayslipView({
+  slip,
+  reviewer = false,
+  rowAction,
+  variant = "default",
+  onClose,
+}: Props) {
   const section = (name: PayslipItem["section"]) =>
     slip.items.filter((item) => item.section === name);
   const lopDays = slip.unpaidLeaveDays + slip.manualLopDays;
+  if (variant === "sheet") {
+    const bank = [slip.identity.bankName, maskAccount(slip.identity.bankAccount)]
+      .filter(Boolean)
+      .join(" · ");
+    const facts: Array<[string, string]> = [
+      ["Employee Name", slip.employee.name],
+      ["Employee Code", slip.employee.employeeNumber || "—"],
+      ["Department", slip.employee.department || "—"],
+      ["Designation", slip.employee.designation || "—"],
+      ["Date of Joining", formatShortDate(slip.employee.joinedOn)],
+      ["Payroll Period", periodRange(slip.period.start, slip.period.end)],
+    ];
+    return (
+      <article className="payslip-view is-sheet">
+        <header className="payslip-sheet-brand">
+          <h2>{slip.company.name}</h2>
+          <div>
+            <strong>{slip.period.label}</strong>
+            <span>Payroll Slip</span>
+            {reviewer ? (
+              <span className={`payrun-status is-${slip.status}`}>{STATUS_LABEL[slip.status]}</span>
+            ) : null}
+          </div>
+        </header>
+
+        <dl className="payslip-sheet-facts">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <span aria-hidden="true">:</span>
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <SheetLines
+          title="Earnings"
+          items={section("earning")}
+          currency={slip.currency}
+          totalLabel="Total Earnings"
+          total={slip.grossEarnings}
+          emphasizeTotal
+          rowAction={rowAction}
+        />
+        <SheetLines
+          title="Deductions"
+          items={section("deduction")}
+          currency={slip.currency}
+          totalLabel="Total Deductions"
+          total={slip.totalDeductions}
+          rowAction={rowAction}
+        />
+        {section("reimbursement").length ? (
+          <SheetLines
+            title="Reimbursements"
+            items={section("reimbursement")}
+            currency={slip.currency}
+            totalLabel="Total Reimbursements"
+            total={slip.reimbursementTotal}
+          />
+        ) : null}
+
+        <section className="payslip-sheet-net">
+          <span>Net Pay</span>
+          <strong>{formatMoney(slip.netPay, slip.currency)}</strong>
+        </section>
+
+        <dl className="payslip-sheet-facts is-after">
+          <div>
+            <dt>Bank Account</dt>
+            <dd>
+              <span aria-hidden="true">:</span>
+              {bank || "—"}
+            </dd>
+          </div>
+          <div>
+            <dt>PAN Number</dt>
+            <dd>
+              <span aria-hidden="true">:</span>
+              {slip.identity.taxIdentifier || "—"}
+            </dd>
+          </div>
+        </dl>
+
+        {lopDays > 0 && slip.lopAmount > 0 ? (
+          <p className="payslip-footnote">
+            Loss of pay for {formatDays(lopDays)} day(s) reduced earnings by{" "}
+            {formatMoney(slip.lopAmount, slip.currency)}.
+          </p>
+        ) : null}
+
+        {reviewer && slip.notes.length ? (
+          <ul className="payslip-notes">
+            {slip.notes.map((note) => (
+              <li key={note.code} className={note.code === "negative_net_pay" ? "is-danger" : ""}>
+                <Info size={14} aria-hidden />
+                {note.message}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {onClose ? (
+          <div className="payslip-sheet-close">
+            <button type="button" onClick={onClose}>
+              Close
+            </button>
+          </div>
+        ) : null}
+      </article>
+    );
+  }
+
   const details: Array<[string, string]> = [
     ["Employee", slip.employee.name],
     ["Employee code", slip.employee.employeeNumber || "—"],

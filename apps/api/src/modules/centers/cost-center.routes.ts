@@ -539,4 +539,38 @@ costCenterRouter.patch("/:id/status", ...manageWrite, async (req: AuthedRequest,
   res.json({ success: true, message: "Cost center status updated.", data: saved });
 });
 
+costCenterRouter.delete("/:id", ...manageWrite, async (req: AuthedRequest, res) => {
+  const existing = await loadCostCenter(req.organizationId!, String(req.params.id));
+  if (!existing) {
+    notFound(res);
+    return;
+  }
+
+  const assigned = await prisma.membershipCostCenterAssignment.count({
+    where: { organizationId: req.organizationId!, costCenterId: existing.id },
+  });
+  if (assigned > 0) {
+    res.status(409).json({
+      success: false,
+      message: `This cost center is still used by ${assigned} assignment${assigned === 1 ? "" : "s"}. Reassign them before deleting it.`,
+    });
+    return;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.costCenter.delete({ where: { id: existing.id } });
+    await writeAuditLog(tx, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user),
+      action: "COST_CENTER_DELETED",
+      entityType: "cost_center",
+      entityId: existing.id,
+      description: `Deleted cost center ${existing.name}.`,
+    });
+  });
+
+  res.json({ success: true, message: "Cost center deleted." });
+});
+
 export default costCenterRouter;
