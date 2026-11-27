@@ -58,7 +58,6 @@ import CompOffTeamPanel from "./CompOffTeamPanel";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
-import OrgLeaveByEmailPage from "./OrgLeaveByEmailPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
@@ -69,6 +68,7 @@ import TablePagination from "../ui/TablePagination";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
+import OrgLeaveByEmailPage from "./OrgLeaveByEmailPage";
 
 // const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
