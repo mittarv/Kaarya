@@ -10,6 +10,7 @@ describe("parseLeaveEmailDates", () => {
     ).toEqual({
       startDate: "2026-11-27",
       endDate: "2026-11-28",
+      ranges: [{ startDate: "2026-11-27", endDate: "2026-11-28" }],
       usedTodayFallback: false,
     });
   });
@@ -18,11 +19,13 @@ describe("parseLeaveEmailDates", () => {
     expect(parseLeaveEmailDates("Leave from 2026-12-02 to 2026-12-04", receivedAt, "UTC")).toEqual({
       startDate: "2026-12-02",
       endDate: "2026-12-04",
+      ranges: [{ startDate: "2026-12-02", endDate: "2026-12-04" }],
       usedTodayFallback: false,
     });
     expect(parseLeaveEmailDates("Leave 03/12/2026 to 05/12/2026", receivedAt, "UTC")).toEqual({
       startDate: "2026-12-03",
       endDate: "2026-12-05",
+      ranges: [{ startDate: "2026-12-03", endDate: "2026-12-05" }],
       usedTodayFallback: false,
     });
   });
@@ -33,11 +36,13 @@ describe("parseLeaveEmailDates", () => {
     ).toEqual({
       startDate: "2026-12-05",
       endDate: "2026-12-07",
+      ranges: [{ startDate: "2026-12-05", endDate: "2026-12-07" }],
       usedTodayFallback: false,
     });
     expect(parseLeaveEmailDates("On 31 February 2026", receivedAt, "UTC")).toEqual({
       startDate: "2026-11-26",
       endDate: "2026-11-26",
+      ranges: [{ startDate: "2026-11-26", endDate: "2026-11-26" }],
       usedTodayFallback: true,
     });
   });
@@ -46,7 +51,20 @@ describe("parseLeaveEmailDates", () => {
     expect(parseLeaveEmailDates("I am away", receivedAt, "UTC")).toEqual({
       startDate: "2026-11-26",
       endDate: "2026-11-26",
+      ranges: [{ startDate: "2026-11-26", endDate: "2026-11-26" }],
       usedTodayFallback: true,
+    });
+  });
+
+  it("keeps non-contiguous dates as separate requests", () => {
+    expect(parseLeaveEmailDates("I am away 5 Dec 2026 and 7 Dec 2026", receivedAt, "UTC")).toEqual({
+      startDate: "2026-12-05",
+      endDate: "2026-12-07",
+      ranges: [
+        { startDate: "2026-12-05", endDate: "2026-12-05" },
+        { startDate: "2026-12-07", endDate: "2026-12-07" },
+      ],
+      usedTodayFallback: false,
     });
   });
 });
