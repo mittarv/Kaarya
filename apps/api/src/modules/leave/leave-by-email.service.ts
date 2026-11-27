@@ -254,118 +254,149 @@ const processMessage = async (args: {
   });
   if (!activity) return;
 
-  const finish = async (result: "processed" | "skipped", detail: string, ids: string[] = []) => {
+  const finish = async (
+    result: "processed" | "skipped" | "failed",
+    detail: string,
+    ids: string[] = [],
+  ) => {
     await prisma.leaveByEmailMessage.update({
       where: { id: activity.id },
       data: { result, detail: detail || null, leaveRequestIds: ids },
     });
   };
 
-  if (!parsed.from?.value[0]?.address) {
-    await finish("skipped", "The sender address is missing.");
-    return;
-  }
-  if (messageRangeDays(dates.startDate, dates.endDate) > MAX_RANGE_DAYS) {
-    await finish("skipped", `The date range is longer than ${MAX_RANGE_DAYS} days.`);
-    return;
-  }
-
-  const matchingMembers = await prisma.membership.findMany({
-    where: {
-      organizationId: args.organizationId,
-      isEmployed: true,
-      employmentStatus: { in: ["active", "on_leave"] },
-    },
-    select: {
-      id: true,
-      userId: true,
-      user: { select: { email: true, firstName: true, lastName: true } },
-    },
-  });
-  const matches = matchingMembers.filter(
-    (member) => normalizeEmail(member.user.email) === senderEmail,
-  );
-  if (matches.length !== 1) {
-    await finish(
-      "skipped",
-      matches.length > 1
-        ? "More than one active employee matches this sender address."
-        : "No active employee matches this sender address.",
-    );
-    return;
-  }
-  const member = matches[0];
-  const today = parseLeaveEmailDates("today", new Date(), args.timezone || "UTC").startDate;
-  if (dates.startDate < today) {
-    await finish(
-      "skipped",
-      "The message dates are in the past and were not recorded as new leave.",
-    );
-    return;
-  }
-
-  const existing = await prisma.leaveRequest.findMany({
-    where: {
-      organizationId: args.organizationId,
-      membershipId: member.id,
-      status: { in: ["pending", "approved"] },
-      startDate: { lte: dateFromKey(dates.endDate) },
-      endDate: { gte: dateFromKey(dates.startDate) },
-    },
-    select: { startDate: true, endDate: true },
-  });
-  const { coveredDays, ranges } = rangesWithoutExistingLeave(
-    dates.startDate,
-    dates.endDate,
-    existing,
-  );
-  if (!ranges.length) {
-    const detail = dates.usedTodayFallback
-      ? `This message did not include a date, so today (${dates.startDate}) was used. The date is already covered by leave.`
-      : "All dates in this message are already covered by a pending or approved leave request.";
-    await finish("skipped", detail);
-    return;
-  }
-
-  const employeeName = `${member.user.firstName} ${member.user.lastName}`.trim();
-  const createdIds: string[] = [];
-  const failures: string[] = [];
-  for (const range of ranges) {
-    try {
-      const request = await createRequest({
-        organizationId: args.organizationId,
-        actorMembershipId: member.id,
-        actorUserId: member.userId,
-        actorName: employeeName || senderEmail,
-        membershipId: member.id,
-        leaveTypeId: args.defaultLeaveTypeId,
-        startDate: range.startDate,
-        endDate: range.endDate,
-        startHalfDay: null,
-        endHalfDay: null,
-        dayCount: "0.00",
-        reason: `Requested by email sent to ${args.aliasAddress}.`,
-        allowPastDates: true,
-      });
-      createdIds.push(request.id);
-    } catch (error) {
-      if (!(error instanceof HttpError)) throw error;
-      failures.push(error.message);
+  try {
+    if (!parsed.from?.value[0]?.address) {
+      await finish("skipped", "The sender address is missing.");
+      return;
     }
-  }
+    if (messageRangeDays(dates.startDate, dates.endDate) > MAX_RANGE_DAYS) {
+      await finish("skipped", `The date range is longer than ${MAX_RANGE_DAYS} days.`);
+      return;
+    }
 
-  const notes: string[] = [];
-  if (dates.usedTodayFallback) {
-    notes.push(`No date was found; used today (${dates.startDate}).`);
+    const matchingMembers = await prisma.membership.findMany({
+      where: {
+        organizationId: args.organizationId,
+        isEmployed: true,
+        employmentStatus: { in: ["active", "on_leave"] },
+      },
+      select: {
+        id: true,
+        userId: true,
+        user: { select: { email: true, firstName: true, lastName: true } },
+      },
+    });
+    const matches = matchingMembers.filter(
+      (member) => normalizeEmail(member.user.email) === senderEmail,
+    );
+    if (matches.length !== 1) {
+      await finish(
+        "skipped",
+        matches.length > 1
+          ? "More than one active employee matches this sender address."
+          : "No active employee matches this sender address.",
+      );
+      return;
+    }
+    const member = matches[0];
+    const receivedDay = parseLeaveEmailDates(
+      "today",
+      args.receivedAt,
+      args.timezone || "UTC",
+    ).startDate;
+    if (dates.ranges.some((range) => range.startDate < receivedDay)) {
+      await finish(
+        "skipped",
+        "The message dates are in the past and were not recorded as new leave.",
+      );
+      return;
+    }
+
+    const existingByRange = await Promise.all(
+      dates.ranges.map((requested) =>
+        prisma.leaveRequest.findMany({
+          where: {
+            organizationId: args.organizationId,
+            membershipId: member.id,
+            status: { in: ["pending", "approved"] },
+            startDate: { lte: dateFromKey(requested.endDate) },
+            endDate: { gte: dateFromKey(requested.startDate) },
+          },
+          select: { startDate: true, endDate: true },
+        }),
+      ),
+    );
+    let coveredDays = 0;
+    const uncoveredRanges: Array<{ startDate: string; endDate: string }> = [];
+    dates.ranges.forEach((requested, index) => {
+      const existing = existingByRange[index];
+      const result = rangesWithoutExistingLeave(requested.startDate, requested.endDate, existing);
+      coveredDays += result.coveredDays;
+      uncoveredRanges.push(...result.ranges);
+    });
+    if (!uncoveredRanges.length) {
+      const detail = dates.usedTodayFallback
+        ? `This message did not include a date, so today (${dates.startDate}) was used. The date is already covered by leave.`
+        : "All dates in this message are already covered by a pending or approved leave request.";
+      await finish("skipped", detail);
+      return;
+    }
+
+    const employeeName = `${member.user.firstName} ${member.user.lastName}`.trim();
+    const createdIds: string[] = [];
+    const failures: string[] = [];
+    for (const range of uncoveredRanges) {
+      try {
+        // Keep range requests sequential so overlap checks see earlier requests from this email.
+        // eslint-disable-next-line no-await-in-loop
+        const request = await createRequest({
+          organizationId: args.organizationId,
+          actorMembershipId: member.id,
+          actorUserId: member.userId,
+          actorName: employeeName || senderEmail,
+          membershipId: member.id,
+          leaveTypeId: args.defaultLeaveTypeId,
+          startDate: range.startDate,
+          endDate: range.endDate,
+          startHalfDay: null,
+          endHalfDay: null,
+          dayCount: "0.00",
+          reason: `Requested by email sent to ${args.aliasAddress}.`,
+          allowPastDates: true,
+          allowSubmissionDuringPayrollLock: true,
+          skipNoticeCheck: true,
+        });
+        createdIds.push(request.id);
+      } catch (error) {
+        if (!(error instanceof HttpError)) throw error;
+        failures.push(error.message);
+      }
+    }
+
+    const notes: string[] = [];
+    if (dates.usedTodayFallback) {
+      notes.push(`No date was found; used today (${dates.startDate}).`);
+    }
+    if (coveredDays > 0) notes.push(`${coveredDays} date(s) were already covered by leave.`);
+    if (failures.length) notes.push(...failures);
+    await finish(
+      createdIds.length ? "processed" : "skipped",
+      notes.join(" ") ||
+        (createdIds.length ? "Leave request created from email." : "No leave was created."),
+      createdIds,
+    );
+  } catch (error) {
+    logger.warn(
+      { organizationId: args.organizationId, activityId: activity.id },
+      "Leave by email message processing failed",
+    );
+    const detail =
+      error instanceof HttpError
+        ? error.message
+        : "The message could not be processed. Check the leave activity and retry after resolving the issue.";
+    await finish("failed", detail);
   }
-  if (coveredDays > 0) notes.push(`${coveredDays} date(s) were already covered by leave.`);
-  if (failures.length) notes.push(...failures);
-  await finish(
-    createdIds.length ? "processed" : "skipped",
-    notes.join(" ") ||
-      (createdIds.length ? "Leave request created from email." : "No leave was created."),
-    createdIds,
-  );
 };
 
 const claimSync = async (entityId: string) => {

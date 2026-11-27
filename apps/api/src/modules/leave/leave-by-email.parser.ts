@@ -97,7 +97,12 @@ export const parseLeaveEmailDates = (
   text: string,
   receivedAt: Date,
   timeZone: string,
-): { startDate: string; endDate: string; usedTodayFallback: boolean } => {
+): {
+  startDate: string;
+  endDate: string;
+  ranges: Array<{ startDate: string; endDate: string }>;
+  usedTodayFallback: boolean;
+} => {
   const tokens = explicitDates(text);
   const today = dateInZone(receivedAt, timeZone);
   const relative: DateToken[] = [];
@@ -115,13 +120,41 @@ export const parseLeaveEmailDates = (
     .filter((value, index, values) => index === 0 || value !== values[index - 1]);
 
   if (!dates.length) {
-    return { startDate: today, endDate: today, usedTodayFallback: true };
+    return {
+      startDate: today,
+      endDate: today,
+      ranges: [{ startDate: today, endDate: today }],
+      usedTodayFallback: true,
+    };
   }
 
-  const sortedDates = dates.toSorted();
+  const seenDates = new Set<string>();
+  const ordered = [...tokens, ...relative]
+    .toSorted((a, b) => a.index - b.index)
+    .filter((token) => {
+      if (seenDates.has(token.value)) return false;
+      seenDates.add(token.value);
+      return true;
+    });
+  const ranges: Array<{ startDate: string; endDate: string }> = [];
+  let previousToken: DateToken | undefined;
+  for (const token of ordered) {
+    const current = ranges.at(-1);
+    const connector = previousToken ? text.slice(previousToken.index, token.index) : "";
+    const isNextDay = current && token.value === addDays(current.endDate, 1);
+    const explicitRange = /\b(?:to|through|thru|until|till)\b/i.test(connector);
+    if (current && (isNextDay || explicitRange)) current.endDate = token.value;
+    else ranges.push({ startDate: token.value, endDate: token.value });
+    previousToken = token;
+  }
+  const sortedDates = ranges.flatMap((range) => [range.startDate, range.endDate]).toSorted();
   return {
     startDate: sortedDates[0],
-    endDate: sortedDates.at(-1)!,
+    endDate: ranges
+      .map((range) => range.endDate)
+      .toSorted()
+      .at(-1)!,
+    ranges,
     usedTodayFallback: false,
   };
 };
