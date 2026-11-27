@@ -826,6 +826,7 @@ export default function OrgProfilePage({
         <EmployeeProfileNav groups={groups} activeId={activeSection} onSelect={requestSection} />
         <section className="employee-profile-panel" aria-label={sectionTitle}>
           <form
+            className={editing ? "is-editing" : undefined}
             onSubmit={(event) => {
               if (!editing) {
                 event.preventDefault();
@@ -842,25 +843,27 @@ export default function OrgProfilePage({
                     Edit
                   </Button>
                 ) : null}
-                {editing ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="btn-sm"
-                      onClick={onCancel}
-                      disabled={saving}
-                    >
-                      Cancel
-                    </Button>
-                    <Button type="submit" className="btn-sm" disabled={saving}>
-                      {saving ? "Saving…" : "Save Changes"}
-                    </Button>
-                  </>
-                ) : null}
               </div>
             </div>
-            <EmployeeProfileFields section={activeSection} editor={editor} />
+            <div className="employee-profile-scroll">
+              <EmployeeProfileFields section={activeSection} editor={editor} />
+            </div>
+            {editing ? (
+              <div className="form-save-actions employee-form-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="btn-sm"
+                  onClick={onCancel}
+                  disabled={saving}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" className="btn-sm" disabled={saving}>
+                  {saving ? "Saving…" : "Save Changes"}
+                </Button>
+              </div>
+            ) : null}
           </form>
           {activeSection === "identity" ? (
             <OrgIdentityDocuments

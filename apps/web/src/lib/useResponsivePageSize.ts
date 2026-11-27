@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
+import { capTablePageSize } from "./table-page";
 
 type UseResponsivePageSizeOptions = {
   containerRef: RefObject<HTMLElement | null>;
@@ -18,14 +19,14 @@ type UseResponsivePageSizeOptions = {
 export function useResponsivePageSize({
   containerRef,
   defaultPageSize = 10,
-  minRows = 10,
+  minRows = 1,
   maxRows = 50,
   fallbackRowHeight = 56,
   fallbackHeaderHeight = 48,
   footerHeight = 52,
   bottomMargin = 28,
 }: UseResponsivePageSizeOptions): number {
-  const [pageSize, setPageSize] = useState(defaultPageSize);
+  const [pageSize, setPageSize] = useState(() => capTablePageSize(defaultPageSize));
 
   useEffect(() => {
     const el = containerRef.current;
@@ -52,7 +53,7 @@ export function useResponsivePageSize({
 
       const bodyHeight = Math.max(rowHeight, availableHeight - headerHeight - footerHeight);
       const fitted = Math.floor(bodyHeight / Math.max(32, rowHeight));
-      const clamped = Math.max(minRows, Math.min(maxRows, fitted));
+      const clamped = capTablePageSize(Math.max(minRows, Math.min(maxRows, fitted)));
 
       setPageSize((prev) => (prev === clamped ? prev : clamped));
     };

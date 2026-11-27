@@ -213,12 +213,75 @@ Menus stay above dialogs: `--z-overlay` is 1000, `--z-popover` is 10100.
 
 Use `.data-table` inside `.table-wrap`.
 
-- Font Plus Jakarta Sans, `0.92rem`
-- Cell padding `0.55rem 0.45rem`, left aligned, middle aligned
-- Row divider: bottom border
-- Header weight 700, `--text`, sticky
-- Empty cell: centered, `--muted`
-- The table min-width is `44rem`. The wrap scrolls sideways. Do not squash columns until names truncate with no way to read them.
+| Part                       | Standard                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Outer outline              | `1px solid #d5d9e0`, `12px` radius, white surface                                                         |
+| Header background and text | `#f7f9fc` background; `#53627d` text                                                                      |
+| Header type and spacing    | 13px, weight 500, line-height 1.4, padding `14px 20px`                                                    |
+| Body background            | White for every cell and row; no alternating gray rows or gray hover fill                                 |
+| Body type and spacing      | 14px, line-height 1.45, normal weight 400, padding `16px 20px`                                            |
+| Row divider                | `1px solid #e9edf2`                                                                                       |
+| Pagination footer          | White surface, light top divider, row range on the left, controls on the right                            |
+| Page controls              | Previous, current page, next; 34px square controls with 6px corners; active fill `#1e3a52` and white text |
+
+The shared implementation is at the end of `apps/web/src/index.css`. Keep the
+specific header colors above even when other page-level color tokens differ.
+Do not add per-table zebra striping, bold body defaults, or different cell
+padding. Column headers stay visible in a bounded table viewport: the header
+and body are one table, the header background is opaque (`#f7f9fc`), and
+pagination sits outside the scrolling rows. Preserve semantic emphasis on
+individual values only when the data calls for it. Keep empty-state text
+centered and muted.
+
+`.data-table` currently has a `44rem` minimum width for tables without
+pagination. A table using `useResponsivePageSize` must fit its container without
+horizontal scrolling: the shared responsive-pagination class removes the
+minimum width and wraps cell content to fit. Keep paginated rows in normal page
+flow so the footer remains below them. Wide, non-paginated tables may retain
+horizontal overflow when needed to keep their columns readable.
+
+### Responsive table pagination
+
+- Use `useResponsivePageSize` from `apps/web/src/lib/useResponsivePageSize.ts`
+  for each paginated Karya table. Determine the page size from the table's
+  available viewport height and measured header/row heights, then cap it at 10.
+  The hook may return fewer than 10 rows. It must never return more.
+- A table page shows at most 10 data rows. More than 10 matching rows are
+  paginated. When 10 or fewer matching rows all fit, omit the pager and keep
+  the table layout the same.
+- Paginated tables wrap cell content when the columns fit. Allow horizontal
+  scrolling only for a genuinely wide table, in the same container as the
+  sticky header so columns stay aligned.
+- Recalculate on viewport and observed layout resize. Include changing filters,
+  tabs, and table data in the measurement key when they change which table is
+  visible or its row height.
+- Pass the calculated size to server pagination and refetch when it changes.
+  For client-side data, recalculate the visible slice. Keep range text, totals,
+  current page, and previous/next states in sync; clamp the page when a new size
+  or filter reduces the number of pages.
+- Keep the compact pager at the row-range footer. Show only previous, current,
+  and next controls, including the current page with disabled arrows when there
+  is just one page.
+
+## Scrollbars
+
+Use the shared Karya scrollbar variables in `apps/web/src/index.css`:
+
+| Token               | Value         | Use                                                |
+| ------------------- | ------------- | -------------------------------------------------- |
+| `--scrollbar-size`  | `4px`         | Extra-thin vertical and horizontal scrollbar width |
+| `--scrollbar-thumb` | `#5267BF`     | Thumb color                                        |
+| `--scrollbar-track` | `transparent` | Track color                                        |
+
+Thumbs are rounded and use the same color on hover. Keep scrollbars subtle and
+visible only where content overflows. Do not hide a scrollbar when it is needed
+to reach content. Prefer pagination for long data tables and reserve horizontal
+scrolling for narrow screens or genuinely wide tables.
+
+In the Karya web app, only a centered 40% segment of the WebKit thumb is colored;
+the native thumb hit area and scroll ratio remain unchanged. Hide WebKit
+scrollbar arrow buttons. These visual changes do not alter content height or
+scrolling behavior.
 
 ## What to keep doing
 

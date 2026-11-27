@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
+import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
   IconCheck,
-  IconChevronLeft,
-  IconChevronRight,
   IconDepartments,
   IconDotsVertical,
   IconFigmaEdit,
@@ -587,44 +586,19 @@ export default function DepartmentsSettingsPage({
                 })}
               </tbody>
             </table>
-
-            {/* Pagination Controls (Node 2429:8570) */}
-            {totalPages > 1 ? (
-              <div className="org-structure-pagination">
-                <button
-                  type="button"
-                  className="pagination-nav-btn"
-                  disabled={currentPageSafe <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  aria-label="Previous page"
-                >
-                  <IconChevronLeft width={14} height={14} />
-                </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    className={`pagination-page-btn ${page === currentPageSafe ? "is-active" : ""}`}
-                    onClick={() => setCurrentPage(page)}
-                    aria-current={page === currentPageSafe ? "page" : undefined}
-                  >
-                    {page}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="pagination-nav-btn"
-                  disabled={currentPageSafe >= totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  aria-label="Next page"
-                >
-                  <IconChevronRight width={14} height={14} />
-                </button>
-              </div>
-            ) : null}
           </>
         )}
       </div>
+      {!loading && sortedRows.length > 0 ? (
+        <TablePagination
+          page={currentPageSafe}
+          pageSize={pageSize}
+          totalItems={sortedRows.length}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          itemLabel="departments"
+        />
+      ) : null}
 
       {/* Add Department Modal (Node 2429:10084, 8.png) */}
       {addModalOpen ? (

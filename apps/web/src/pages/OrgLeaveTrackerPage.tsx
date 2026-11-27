@@ -3,8 +3,6 @@ import {
   CalendarClock,
   CalendarDays,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Eye,
   Hourglass,
@@ -46,9 +44,10 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveRequestModal from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import TablePagination from "../ui/TablePagination";
 
 const LIST_LIMIT = 1000;
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 10;
 
 type StatusFilter = "all" | "approved" | "pending" | "rejected" | "cancelled";
 type Tile = "today" | "soon" | "pending" | "month";
@@ -857,37 +856,20 @@ export default function OrgLeaveTrackerPage({
                 </tbody>
               </table>
             </div>
-            {pageCount > 1 ? (
-              <footer className="la-table-foot">
-                <span>
-                  Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-                  {Math.min(currentPage * PAGE_SIZE, filtered.length)} of {filtered.length}
-                  {rows && rows.length >= LIST_LIMIT
-                    ? ` · only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
-                    : ""}
-                </span>
-                <div className="la-pager">
-                  <button
-                    type="button"
-                    aria-label="Previous page"
-                    disabled={currentPage <= 1}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    <ChevronLeft size={16} aria-hidden />
-                  </button>
-                  <span className="lt-page-label">
-                    {currentPage} / {pageCount}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Next page"
-                    disabled={currentPage >= pageCount}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    <ChevronRight size={16} aria-hidden />
-                  </button>
-                </div>
-              </footer>
+            {filtered.length > 0 ? (
+              <TablePagination
+                page={currentPage}
+                pageSize={PAGE_SIZE}
+                totalItems={filtered.length}
+                totalPages={pageCount}
+                onPageChange={setPage}
+                itemLabel="requests"
+                detail={
+                  rows && rows.length >= LIST_LIMIT
+                    ? `only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
+                    : undefined
+                }
+              />
             ) : null}
           </>
         ) : (
