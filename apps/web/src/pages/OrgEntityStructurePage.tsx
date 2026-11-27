@@ -29,7 +29,6 @@ import {
 import LoadingMark from "../ui/LoadingMark";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import { orgPath } from "../lib/paths";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
@@ -215,11 +214,7 @@ export default function OrgEntityStructurePage({
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const pageSize = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    defaultPageSize: PAGE_SIZE,
-  });
+  const pageSize = PAGE_SIZE;
 
   useEffect(() => {
     if (page > totalPages) setPage(Math.max(1, totalPages));
@@ -295,7 +290,7 @@ export default function OrgEntityStructurePage({
   const [jobTitleSortOrder, setJobTitleSortOrder] = useState<"asc" | "desc">("asc");
   const [jobTitleStatusFilter, setJobTitleStatusFilter] = useState<StatusFilter>("all");
   const [jobTitlePage, setJobTitlePage] = useState(1);
-  const jobTitlePageSize = 8;
+  const jobTitlePageSize = PAGE_SIZE;
   const [deptSidebarPage, setDeptSidebarPage] = useState(1);
   const deptSidebarPageSize = 5;
   const [jobTitleModalOpen, setJobTitleModalOpen] = useState(false);
@@ -2084,7 +2079,7 @@ export default function OrgEntityStructurePage({
               ) : null}
 
               {/* Main Table Card (100% width, no horizontal/vertical scrollbars) */}
-              <div ref={tableContainerRef} className="entity-table-card">
+              <div className="entity-table-card">
                 {error ? (
                   <div className="entity-error-state" role="alert">
                     <Ban size={24} className="entity-error-icon" aria-hidden="true" />

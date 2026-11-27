@@ -166,6 +166,7 @@ export default function OrgMyLeavePage({
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [requests, setRequests] = useState<LeaveRequestWithTimestamps[]>([]);
+  const [autoApproval, setAutoApproval] = useState(true);
   const [teamRequests, setTeamRequests] = useState<LeaveRequest[]>([]);
   const [totalUnfilteredCount, setTotalUnfilteredCount] = useState(0);
   const [profile, setProfile] = useState<SelfProfileLite | null>(null);
@@ -180,7 +181,7 @@ export default function OrgMyLeavePage({
   >("");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
-  const perPage = 5;
+  const perPage = 10;
 
   const [calMonth] = useState(() => {
     const now = new Date();
@@ -216,7 +217,7 @@ export default function OrgMyLeavePage({
     if (filters.status) historyParams.set("status", filters.status);
     if (filters.leaveTypeId) historyParams.set("leaveTypeId", filters.leaveTypeId);
 
-    const [balBody, typesBody, reqBody, profBody, allReqBody] = await Promise.all([
+    const [balBody, typesBody, reqBody, profBody, allReqBody, settingsBody] = await Promise.all([
       api<{ success: true; data: LeaveBalance[] }>("/api/org/leave/balances").catch(() => ({
         success: true as const,
         data: [] as LeaveBalance[],
@@ -238,6 +239,9 @@ export default function OrgMyLeavePage({
           data: [],
         }),
       ),
+      api<{ success: true; data: { autoApproval: boolean } }>("/api/org/leave/settings").catch(
+        () => ({ success: true as const, data: { autoApproval: true } }),
+      ),
     ]);
 
     const isFemale = (profBody?.data?.profile?.gender ?? "").trim().toLowerCase() === "female";
@@ -248,6 +252,7 @@ export default function OrgMyLeavePage({
       ),
     );
     setRequests(reqBody.data);
+    setAutoApproval(Boolean(settingsBody.data.autoApproval));
     setTotalUnfilteredCount(allReqBody.data.length);
     if (profBody?.data) {
       setProfile(profBody.data);
@@ -719,7 +724,7 @@ export default function OrgMyLeavePage({
                   </thead>
                   <tbody>
                     {paginatedRequests.map((row) => {
-                      const canWithdraw = canWithdrawOwnLeave(row);
+                      const canWithdraw = canWithdrawOwnLeave(row, undefined, autoApproval);
                       const daysVal = Number.parseFloat(row.dayCount || "0");
                       const isApproved = row.status === "approved";
                       const isPending = row.status === "pending";
@@ -1295,7 +1300,7 @@ export default function OrgMyLeavePage({
               >
                 Close
               </button>
-              {canWithdrawOwnLeave(viewingRequest) && (
+              {canWithdrawOwnLeave(viewingRequest, undefined, autoApproval) && (
                 <button
                   type="button"
                   className="la-btn-withdraw-outline"

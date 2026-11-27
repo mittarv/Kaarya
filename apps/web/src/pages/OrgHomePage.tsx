@@ -65,7 +65,6 @@ import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
@@ -1063,11 +1062,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [page, setPage] = useState(() =>
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const peoplePageSize = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    defaultPageSize: PEOPLE_PAGE_SIZE,
-  });
   const [roster, setRoster] = useState<PeopleRoster>(() =>
     employeeDirectory || !canManagePeople
       ? "onboarded"
@@ -1296,7 +1290,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     params.set("sortOrder", sortOrder);
     params.set("roster", roster);
     params.set("page", String(page));
-    params.set("perPage", String(peoplePageSize));
+    params.set("perPage", String(PEOPLE_PAGE_SIZE));
     if (highlightId) params.set("membershipId", highlightId);
     const query = params.toString();
 
@@ -1391,7 +1385,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     sortBy,
     sortOrder,
     page,
-    peoplePageSize,
     roster,
     highlightId,
   ]);
@@ -1974,7 +1967,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div ref={tableContainerRef} className="data-table-wrap">
+                        <div className="data-table-wrap">
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2141,7 +2134,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
                     <TablePagination
                       page={page}
-                      pageSize={peoplePageSize}
+                      pageSize={PEOPLE_PAGE_SIZE}
                       totalItems={resultTotal}
                       totalPages={totalPages}
                       onPageChange={setPage}

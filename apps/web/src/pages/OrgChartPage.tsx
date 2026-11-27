@@ -368,20 +368,19 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
   }, []);
 
   const setActiveCollapsed = viewMode === "compact" ? setCompactCollapsedIds : setCollapsedIds;
+  const activeCollapsed = viewMode === "compact" ? compactCollapsedIds : collapsedIds;
+  const expandableIds = (data?.nodes ?? [])
+    .filter((node) => node.directReportsCount > 0)
+    .map((node) => node.membershipId);
+  const chartCollapsed =
+    expandableIds.length > 0 && expandableIds.every((id) => activeCollapsed.has(id));
 
   const handleExpandAll = () => {
     setActiveCollapsed(new Set());
   };
 
   const handleCollapseAll = () => {
-    if (!data?.nodes) return;
-    const allParentIds = new Set<string>();
-    for (const node of data.nodes) {
-      if (node.directReportsCount > 0) {
-        allParentIds.add(node.membershipId);
-      }
-    }
-    setActiveCollapsed(allParentIds);
+    setActiveCollapsed(new Set(expandableIds));
   };
 
   // Canvas zoom & pan
@@ -657,26 +656,16 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
       {/* Main Content Area */}
       <div style={{ flex: "1 1 auto", position: "relative", overflow: "hidden", display: "flex" }}>
-        {viewMode !== "department" ? (
+        {viewMode !== "department" && expandableIds.length > 0 ? (
           <div className="oc-chart-expand-bar">
             <button
               type="button"
-              onClick={handleExpandAll}
-              title="Expand all levels"
+              onClick={chartCollapsed ? handleExpandAll : handleCollapseAll}
+              title={chartCollapsed ? "Expand all levels" : "Collapse all levels"}
               className="oc-expand-btn"
+              aria-pressed={chartCollapsed}
             >
-              Expand
-            </button>
-            <span className="oc-expand-slash" aria-hidden>
-              /
-            </span>
-            <button
-              type="button"
-              onClick={handleCollapseAll}
-              title="Collapse all levels"
-              className="oc-expand-btn"
-            >
-              Collapse
+              {chartCollapsed ? "Expand" : "Collapse"}
             </button>
           </div>
         ) : null}

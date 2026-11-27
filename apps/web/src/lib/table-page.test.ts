@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { capTablePageSize, clampTablePage, sliceTablePage } from "./table-page";
+import { capTablePageSize, clampTablePage, sliceTablePage, tablePageCount } from "./table-page";
 
 describe("table page size cap", () => {
   it("never allows a page larger than 10 rows", () => {
@@ -24,5 +24,15 @@ describe("table page size cap", () => {
     assert.deepEqual(sliceTablePage(items, 1, 10), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     assert.deepEqual(sliceTablePage(items, 2, 10), [11]);
     assert.deepEqual(sliceTablePage(items, 5, 50), [11]);
+  });
+
+  it("shows a short list on one page and splits 22 rows into pages of 10", () => {
+    assert.equal(tablePageCount(5, 10), 1);
+    assert.deepEqual(sliceTablePage([1, 2, 3, 4, 5], 1, 10), [1, 2, 3, 4, 5]);
+    const items = Array.from({ length: 22 }, (_, index) => index + 1);
+    assert.equal(tablePageCount(22, 10), 3);
+    assert.equal(sliceTablePage(items, 1, 10).length, 10);
+    assert.equal(sliceTablePage(items, 2, 10).length, 10);
+    assert.deepEqual(sliceTablePage(items, 3, 10), [21, 22]);
   });
 });
