@@ -58,6 +58,7 @@ import CompOffTeamPanel from "./CompOffTeamPanel";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
+import OrgLeaveByEmailPage from "./OrgLeaveByEmailPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
@@ -849,13 +850,23 @@ function LeaveSection({
     effectivePermissions.includes("policies.configure") ||
     effectivePermissions.includes("knowledge.configure") ||
     (attendanceEnabled && effectivePermissions.includes("attendance.configure"));
+  const canConfigureLeaveByEmail =
+    (effectivePermissions.includes("policies.configure") ||
+      effectivePermissions.includes("leave.edit")) &&
+    isModuleEnabled(modules, "leave_by_email");
   const canPersonal = Boolean(isEmployed);
   const canRecordLeave =
     effectivePermissions.includes("leave.edit") || effectivePermissions.includes("leave.approve");
   const [recordOpen, setRecordOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  type OpsTab = "leave-tracker" | "attendance-tracker" | "biometric" | "comp-off" | "configuration";
+  type OpsTab =
+    | "leave-tracker"
+    | "attendance-tracker"
+    | "biometric"
+    | "comp-off"
+    | "configuration"
+    | "leave-by-email";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     {
@@ -866,6 +877,7 @@ function LeaveSection({
     { id: "biometric", label: "Biometric (eSSL)", show: canBiometric },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
     { id: "configuration", label: "Configuration", show: canConfigure },
+    { id: "leave-by-email", label: "Leave by email", show: canConfigureLeaveByEmail },
   ];
   const visible = tabs.filter((item) => item.show);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -981,6 +993,7 @@ function LeaveSection({
       {tab === "configuration" && canConfigure ? (
         <OrgPoliciesPage permissions={effectivePermissions} view="configuration" embedded />
       ) : null}
+      {tab === "leave-by-email" && canConfigureLeaveByEmail ? <OrgLeaveByEmailPage /> : null}
     </div>
   );
 }
