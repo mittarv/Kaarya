@@ -1,7 +1,4 @@
 import { Router, type NextFunction, type Response } from "express";
-import { z } from "zod";
-import { decryptSecret } from "../../lib/crypto.js";
-import { HttpError } from "../../lib/http.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAnyPermission,
@@ -10,28 +7,10 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
-import { testLeaveMailboxConnection } from "./leave-by-email.imap.js";
-import { saveLeaveByEmailSettings, safeLeaveByEmailSettings } from "./leave-by-email.service.js";
+import { safeLeaveByEmailSettings } from "./leave-by-email.service.js";
 
 const router = Router();
 router.use(requireAuth, requireOrgMember, requireModuleEnabled("leave_by_email"));
-
-const credentialsSchema = z.object({
-  aliasAddress: z.string().trim().email().max(191),
-  host: z
-    .string()
-    .trim()
-    .min(1)
-    .max(253)
-    .regex(/^[a-zA-Z0-9.-]+$/, "Enter the IMAP server hostname."),
-  port: z
-    .number()
-    .int()
-    .refine((value) => value === 993, "Use secure IMAP on port 993."),
-  username: z.string().trim().min(1).max(191),
-  password: z.string().max(4096).optional().default(""),
-  defaultLeaveTypeId: z.string().trim().min(1).max(191),
-});
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 const runAsync =
@@ -83,69 +62,6 @@ router.get(
         leaveTypes: leaveTypes.map((leaveType) => ({ id: leaveType.id, name: leaveType.name })),
       },
     });
-  }),
-);
-
-router.post(
-  "/test-connection",
-  requireConfigurationAccess,
-  runAsync(async (req, res) => {
-    const parsed = credentialsSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new HttpError(400, parsed.error.issues[0]?.message ?? "Check the mailbox settings.");
-    }
-    let password = parsed.data.password;
-    if (!password) {
-      const current = await prisma.leaveByEmailSettings.findUnique({
-        where: { entityId: req.organizationId! },
-        select: {
-          imapPasswordCipher: true,
-          imapHost: true,
-          imapUsername: true,
-          imapPort: true,
-        },
-      });
-      if (
-        current &&
-        current.imapHost.toLowerCase() === parsed.data.host.toLowerCase() &&
-        current.imapUsername.toLowerCase() === parsed.data.username.toLowerCase() &&
-        current.imapPort === parsed.data.port
-      ) {
-        password = decryptSecret(current.imapPasswordCipher);
-      }
-    }
-    if (!password) throw new HttpError(400, "Enter the mailbox password to test the connection.");
-
-    try {
-      const result = await testLeaveMailboxConnection({
-        host: parsed.data.host,
-        port: parsed.data.port,
-        username: parsed.data.username,
-        password,
-      });
-      res.json({
-        success: true,
-        data: { mailboxName: result.mailboxName, message: "Mailbox connection successful." },
-      });
-    } catch {
-      throw new HttpError(
-        400,
-        "Could not connect to the mailbox. Check the server, username, password and IMAP access.",
-      );
-    }
-  }),
-);
-
-router.put(
-  "/settings",
-  requireConfigurationAccess,
-  runAsync(async (req, res) => {
-    const parsed = credentialsSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw new HttpError(400, parsed.error.issues[0]?.message ?? "Check the mailbox settings.");
-    }
-    const saved = await saveLeaveByEmailSettings(req.organizationId!, parsed.data);
-    res.json({ success: true, data: safeLeaveByEmailSettings(saved) });
   }),
 );
 
