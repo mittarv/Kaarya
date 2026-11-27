@@ -187,7 +187,7 @@ export default function EntityModulesSelector({
       {pendingSelection ? (
         <AdminModal
           title="Before enabling Leave by email"
-          subtitle="Make sure this entity has a leave alias and mailbox access ready."
+          subtitle="Enabling the feature makes it available for this entity. A Superadmin must connect its mailbox before it can process requests."
           onClose={() => setPendingSelection(null)}
           size="md"
           footer={
@@ -210,16 +210,22 @@ export default function EntityModulesSelector({
         >
           <div className="entity-modules-subtitle">
             <p>
-              Kaarya will read new messages sent to the alias and match each sender to an active
-              employee. It will create a leave request using the entity&apos;s selected leave type.
+              Kaarya reads new messages sent to the alias, matches each sender to an active
+              employee, and creates a leave request using the selected leave type.
             </p>
             <ul>
-              <li>The entity provides the alias and its IMAP mailbox credentials.</li>
+              <li>
+                After the entity exists, configure the alias and mailbox in Superadmin under
+                Entities → Edit → Features.
+              </li>
+              <li>Provide the alias address, secure IMAP host, mailbox username and password.</li>
+              <li>Choose an active leave type for email requests.</li>
               <li>
                 Leave auto-approval decides whether email-created requests are approved or pending.
               </li>
               <li>
-                Messages without a matching employee are recorded as skipped for the administrator.
+                Emails are matched by sender address. Unmatched senders appear in the activity as
+                skipped; they are not assigned to employees automatically.
               </li>
             </ul>
           </div>

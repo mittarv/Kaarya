@@ -11,6 +11,7 @@ import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 import EntityModulesSelector from "./EntityModulesSelector";
 import ReimbursementSetupModal, { type ReimbursementSetup } from "./ReimbursementSetupModal";
+import LeaveByEmailSetupModal from "./LeaveByEmailSetupModal";
 import {
   IconArrowLeft,
   IconCalendars,
@@ -168,6 +169,10 @@ export default function EditOrganizationModal({
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [selectedModuleIds, setSelectedModuleIds] = useState(() => moduleIdsFromOrg(org, modules));
   const [showReimbursementSetup, setShowReimbursementSetup] = useState(false);
+  const [showLeaveByEmailSetup, setShowLeaveByEmailSetup] = useState(false);
+  const [pendingLeaveByEmailModuleIds, setPendingLeaveByEmailModuleIds] = useState<string[] | null>(
+    null,
+  );
   const [reimbursementSetupTouched, setReimbursementSetupTouched] = useState(false);
   const [reimbursementSetup, setReimbursementSetup] = useState<ReimbursementSetup>(() =>
     reimbursementSetupFromOrg(org),
@@ -940,6 +945,13 @@ export default function EditOrganizationModal({
                     if (!editingFeatures) return;
                     const wasEnabled = selectedModuleIds.includes("reimbursements");
                     const isEnabled = moduleIds.includes("reimbursements");
+                    const wasLeaveEmailEnabled = selectedModuleIds.includes("leave_by_email");
+                    const isLeaveEmailEnabled = moduleIds.includes("leave_by_email");
+                    if (!wasLeaveEmailEnabled && isLeaveEmailEnabled) {
+                      setPendingLeaveByEmailModuleIds(moduleIds);
+                      setShowLeaveByEmailSetup(true);
+                      return;
+                    }
                     setSelectedModuleIds(moduleIds);
                     if (!wasEnabled && isEnabled) {
                       setReimbursementSetup(reimbursementSetupFromOrg(org));
@@ -961,6 +973,17 @@ export default function EditOrganizationModal({
                     {reimbursementSetup.source === "external" ? "External provider" : "In-house"})
                   </button>
                 ) : null}
+                {selectedModuleIds.includes("leave_by_email") ? (
+                  <button
+                    type="button"
+                    className="entity-modules-btn"
+                    style={{ marginTop: "0.75rem" }}
+                    onClick={() => setShowLeaveByEmailSetup(true)}
+                    disabled={saving}
+                  >
+                    Configure Leave by email
+                  </button>
+                ) : null}
               </div>
 
               {editingFeatures ? (
@@ -971,6 +994,7 @@ export default function EditOrganizationModal({
                     disabled={saving}
                     onClick={() => {
                       setSelectedModuleIds(moduleIdsFromOrg(org, modules));
+                      setPendingLeaveByEmailModuleIds(null);
                       setReimbursementSetupTouched(false);
                       setReimbursementSetup(reimbursementSetupFromOrg(org));
                       setEditingFeatures(false);
@@ -1562,6 +1586,37 @@ export default function EditOrganizationModal({
             setReimbursementSetup(setup);
           }}
           onClose={() => setShowReimbursementSetup(false)}
+        />
+      ) : null}
+      {showLeaveByEmailSetup ? (
+        <LeaveByEmailSetupModal
+          organizationId={org.id}
+          organizationName={org.name}
+          onClose={() => {
+            setShowLeaveByEmailSetup(false);
+            setPendingLeaveByEmailModuleIds(null);
+          }}
+          onSaved={() => {
+            if (pendingLeaveByEmailModuleIds) {
+              const shouldOpenReimbursementSetup =
+                !selectedModuleIds.includes("reimbursements") &&
+                pendingLeaveByEmailModuleIds.includes("reimbursements");
+              setSelectedModuleIds(pendingLeaveByEmailModuleIds);
+              setPendingLeaveByEmailModuleIds(null);
+              if (shouldOpenReimbursementSetup) {
+                setReimbursementSetup(reimbursementSetupFromOrg(org));
+                setReimbursementSetupTouched(false);
+                setShowReimbursementSetup(true);
+              } else {
+                setSuccessMessage("The Leave by email mailbox is connected and configured.");
+                setShowSuccessModal(true);
+              }
+            } else {
+              setSuccessMessage("The Leave by email mailbox is connected and configured.");
+              setShowSuccessModal(true);
+            }
+            setShowLeaveByEmailSetup(false);
+          }}
         />
       ) : null}
 
