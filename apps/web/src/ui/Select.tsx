@@ -564,6 +564,6 @@ export const GENDER_OPTIONS: SelectOption[] = [
   { value: "", label: "Select" },
   { value: "female", label: "Female" },
   { value: "male", label: "Male" },
-  { value: "non_binary", label: "Non-binary" },
+  { value: "non_binary", label: "Non Binary" },
   { value: "unspecified", label: "Prefer not to say" },
 ];
