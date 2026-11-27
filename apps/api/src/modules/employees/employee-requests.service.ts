@@ -770,12 +770,15 @@ export const withCommonStatus = (common: CommonRequestStatus, display: string) =
 
 const isoDay = (value: Date) => value.toISOString().slice(0, 10);
 
-/** Employees can withdraw a pending leave through its last day, and only when auto-approval is off. */
+/** Employees can withdraw pending or approved leave through its last day, and only when auto-approval is off. */
 export const leaveRequestCanWithdraw = (
   leave: { status: string; endDate: Date },
   autoApproval: boolean,
   today: string = isoDay(new Date()),
-) => !autoApproval && leave.status === "pending" && isoDay(leave.endDate) >= today;
+) =>
+  !autoApproval &&
+  (leave.status === "pending" || leave.status === "approved") &&
+  isoDay(leave.endDate) >= today;
 
 type UnifiedSourceType = UnifiedRequestItem["sourceType"];
 
