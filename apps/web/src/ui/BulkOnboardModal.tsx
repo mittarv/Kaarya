@@ -424,144 +424,151 @@ export default function BulkOnboardModal({
                   className="bulk-history-table-wrap"
                 >
                   {(pageRows) => (
-                  <table
-                    className="people-table"
-                    style={{ width: "100%", fontSize: "0.875rem", borderCollapse: "collapse" }}
-                  >
-                    <thead
-                      style={{
-                        position: "sticky",
-                        top: 0,
-                        background: "var(--surface)",
-                        zIndex: 2,
-                        boxShadow: "0 1px 0 var(--border)",
-                      }}
+                    <table
+                      className="people-table"
+                      style={{ width: "100%", fontSize: "0.875rem", borderCollapse: "collapse" }}
                     >
-                      <tr>
-                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Date</th>
-                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>File Name</th>
-                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Uploaded By</th>
-                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Status</th>
-                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>
-                          Imported / Total
-                        </th>
-                        <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageRows.map((b) => {
-                        const isCompleted = b.status === "completed";
-                        return (
-                          <tr
-                            key={b.id}
-                            style={{
-                              borderBottom: "1px solid var(--border)",
-                              background: "transparent",
-                              transition: "background 0.15s ease",
-                            }}
-                          >
-                            <td
+                      <thead
+                        style={{
+                          position: "sticky",
+                          top: 0,
+                          background: "var(--surface)",
+                          zIndex: 2,
+                          boxShadow: "0 1px 0 var(--border)",
+                        }}
+                      >
+                        <tr>
+                          <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Date</th>
+                          <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>File Name</th>
+                          <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>
+                            Uploaded By
+                          </th>
+                          <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Status</th>
+                          <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>
+                            Imported / Total
+                          </th>
+                          <th style={{ padding: "0.75rem 1rem", textAlign: "left" }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRows.map((b) => {
+                          const isCompleted = b.status === "completed";
+                          return (
+                            <tr
+                              key={b.id}
                               style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                                fontWeight: 400,
+                                borderBottom: "1px solid var(--border)",
+                                background: "transparent",
+                                transition: "background 0.15s ease",
                               }}
                             >
-                              {new Date(b.createdAt).toLocaleString()}
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                                fontWeight: 500,
-                              }}
-                            >
-                              {b.fileName}
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                              }}
-                            >
-                              {b.uploadedByUser
-                                ? `${b.uploadedByUser.firstName} ${b.uploadedByUser.lastName || ""}`
-                                : "—"}
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                              }}
-                            >
-                              <span
+                              <td
                                 style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "0.3rem",
-                                  padding: "0.2rem 0.55rem",
-                                  borderRadius: "999px",
-                                  fontSize: "0.75rem",
-                                  fontWeight: 600,
-                                  textTransform: "capitalize",
-                                  background: isCompleted
-                                    ? "rgba(16, 185, 129, 0.15)"
-                                    : b.status === "failed"
-                                      ? "rgba(239, 68, 68, 0.12)"
-                                      : "rgba(245, 158, 11, 0.12)",
-                                  color: isCompleted
-                                    ? "rgb(16, 185, 129)"
-                                    : b.status === "failed"
-                                      ? "rgb(239, 68, 68)"
-                                      : "rgb(217, 119, 6)",
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                  fontWeight: 400,
                                 }}
                               >
-                                {isCompleted ? <CheckCircle2 size={12} strokeWidth={2.5} /> : null}
-                                {b.status}
-                              </span>
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                              }}
-                            >
-                              <strong>{b.importedRows}</strong> / {b.totalRows}
-                              {b.errorRows > 0 ? (
+                                {new Date(b.createdAt).toLocaleString()}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                  fontWeight: 500,
+                                }}
+                              >
+                                {b.fileName}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                }}
+                              >
+                                {b.uploadedByUser
+                                  ? `${b.uploadedByUser.firstName} ${b.uploadedByUser.lastName || ""}`
+                                  : "—"}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                }}
+                              >
                                 <span
-                                  style={{ color: "var(--danger, #ef4444)", marginLeft: "0.4rem" }}
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "0.3rem",
+                                    padding: "0.2rem 0.55rem",
+                                    borderRadius: "999px",
+                                    fontSize: "0.75rem",
+                                    fontWeight: 600,
+                                    textTransform: "capitalize",
+                                    background: isCompleted
+                                      ? "rgba(16, 185, 129, 0.15)"
+                                      : b.status === "failed"
+                                        ? "rgba(239, 68, 68, 0.12)"
+                                        : "rgba(245, 158, 11, 0.12)",
+                                    color: isCompleted
+                                      ? "rgb(16, 185, 129)"
+                                      : b.status === "failed"
+                                        ? "rgb(239, 68, 68)"
+                                        : "rgb(217, 119, 6)",
+                                  }}
                                 >
-                                  ({b.errorRows} errors)
+                                  {isCompleted ? (
+                                    <CheckCircle2 size={12} strokeWidth={2.5} />
+                                  ) : null}
+                                  {b.status}
                                 </span>
-                              ) : null}
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                              }}
-                            >
-                              {b.errorRows > 0 || b.warningRows > 0 ? (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  disabled={downloading === `errors-${b.id}`}
-                                  onClick={() => handleDownloadErrors(b.id, "csv")}
-                                >
-                                  <Download size={14} style={{ marginRight: "0.3rem" }} />
-                                  Error Report
-                                </Button>
-                              ) : (
-                                <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
-                                  —
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                }}
+                              >
+                                <strong>{b.importedRows}</strong> / {b.totalRows}
+                                {b.errorRows > 0 ? (
+                                  <span
+                                    style={{
+                                      color: "var(--danger, #ef4444)",
+                                      marginLeft: "0.4rem",
+                                    }}
+                                  >
+                                    ({b.errorRows} errors)
+                                  </span>
+                                ) : null}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                }}
+                              >
+                                {b.errorRows > 0 || b.warningRows > 0 ? (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={downloading === `errors-${b.id}`}
+                                    onClick={() => handleDownloadErrors(b.id, "csv")}
+                                  >
+                                    <Download size={14} style={{ marginRight: "0.3rem" }} />
+                                    Error Report
+                                  </Button>
+                                ) : (
+                                  <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+                                    —
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   )}
                 </PagedTable>
               )}
@@ -819,300 +826,300 @@ export default function BulkOnboardModal({
                 className="bulk-preview-table-wrap"
               >
                 {(pageRows) => (
-                <table
-                  style={{
-                    width: "100%",
-                    minWidth: "64rem",
-                    fontSize: "0.85rem",
-                    borderCollapse: "collapse",
-                    textAlign: "left",
-                  }}
-                >
-                  <thead
+                  <table
                     style={{
-                      position: "sticky",
-                      top: 0,
-                      background: "var(--surface)",
-                      zIndex: 2,
-                      boxShadow: "0 1px 0 var(--border)",
+                      width: "100%",
+                      minWidth: "64rem",
+                      fontSize: "0.85rem",
+                      borderCollapse: "collapse",
+                      textAlign: "left",
                     }}
                   >
-                    <tr
+                    <thead
                       style={{
-                        background: "var(--surface-subtle, rgba(0,0,0,0.02))",
-                        borderBottom: "1px solid var(--border)",
+                        position: "sticky",
+                        top: 0,
+                        background: "var(--surface)",
+                        zIndex: 2,
+                        boxShadow: "0 1px 0 var(--border)",
                       }}
                     >
-                      <th
+                      <tr
                         style={{
-                          padding: "0.8rem 1rem",
-                          width: "3.5rem",
-                          whiteSpace: "nowrap",
-                          color: "var(--muted)",
-                          fontWeight: 600,
+                          background: "var(--surface-subtle, rgba(0,0,0,0.02))",
                           borderBottom: "1px solid var(--border)",
                         }}
                       >
-                        #
-                      </th>
-                      <th
-                        style={{
-                          padding: "0.8rem 1rem",
-                          width: "7.5rem",
-                          whiteSpace: "nowrap",
-                          fontWeight: 600,
-                          borderBottom: "1px solid var(--border)",
-                        }}
-                      >
-                        Status
-                      </th>
-                      <th
-                        style={{
-                          padding: "0.8rem 1rem",
-                          width: "8.5rem",
-                          whiteSpace: "nowrap",
-                          fontWeight: 600,
-                          borderBottom: "1px solid var(--border)",
-                        }}
-                      >
-                        Employee ID
-                      </th>
-                      <th
-                        style={{
-                          padding: "0.8rem 1rem",
-                          width: "11rem",
-                          whiteSpace: "nowrap",
-                          fontWeight: 600,
-                          borderBottom: "1px solid var(--border)",
-                        }}
-                      >
-                        Name
-                      </th>
-                      <th
-                        style={{
-                          padding: "0.8rem 1rem",
-                          width: "14rem",
-                          whiteSpace: "nowrap",
-                          fontWeight: 600,
-                          borderBottom: "1px solid var(--border)",
-                        }}
-                      >
-                        Work Email
-                      </th>
-                      <th
-                        style={{
-                          padding: "0.8rem 1rem",
-                          width: "10rem",
-                          whiteSpace: "nowrap",
-                          fontWeight: 600,
-                          borderBottom: "1px solid var(--border)",
-                        }}
-                      >
-                        Department
-                      </th>
-                      <th
-                        style={{
-                          padding: "0.8rem 1rem",
-                          width: "11rem",
-                          whiteSpace: "nowrap",
-                          fontWeight: 600,
-                          borderBottom: "1px solid var(--border)",
-                        }}
-                      >
-                        Job Title
-                      </th>
-                      <th
-                        style={{
-                          padding: "0.8rem 1rem",
-                          minWidth: "16rem",
-                          fontWeight: 600,
-                          borderBottom: "1px solid var(--border)",
-                        }}
-                      >
-                        Messages / Details
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredRows?.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={8}
+                        <th
                           style={{
-                            textAlign: "center",
-                            padding: "2.5rem 1rem",
+                            padding: "0.8rem 1rem",
+                            width: "3.5rem",
+                            whiteSpace: "nowrap",
                             color: "var(--muted)",
-                          }}
-                        >
-                          No rows match this filter.
-                        </td>
-                      </tr>
-                    ) : (
-                      pageRows.map((row) => (
-                        <tr
-                          key={row.rowNumber}
-                          style={{
+                            fontWeight: 600,
                             borderBottom: "1px solid var(--border)",
-                            background:
-                              row.status === "error"
-                                ? "rgba(239, 68, 68, 0.04)"
-                                : row.status === "warning"
-                                  ? "rgba(245, 158, 11, 0.04)"
-                                  : undefined,
-                            transition: "background 0.12s ease",
                           }}
                         >
+                          #
+                        </th>
+                        <th
+                          style={{
+                            padding: "0.8rem 1rem",
+                            width: "7.5rem",
+                            whiteSpace: "nowrap",
+                            fontWeight: 600,
+                            borderBottom: "1px solid var(--border)",
+                          }}
+                        >
+                          Status
+                        </th>
+                        <th
+                          style={{
+                            padding: "0.8rem 1rem",
+                            width: "8.5rem",
+                            whiteSpace: "nowrap",
+                            fontWeight: 600,
+                            borderBottom: "1px solid var(--border)",
+                          }}
+                        >
+                          Employee ID
+                        </th>
+                        <th
+                          style={{
+                            padding: "0.8rem 1rem",
+                            width: "11rem",
+                            whiteSpace: "nowrap",
+                            fontWeight: 600,
+                            borderBottom: "1px solid var(--border)",
+                          }}
+                        >
+                          Name
+                        </th>
+                        <th
+                          style={{
+                            padding: "0.8rem 1rem",
+                            width: "14rem",
+                            whiteSpace: "nowrap",
+                            fontWeight: 600,
+                            borderBottom: "1px solid var(--border)",
+                          }}
+                        >
+                          Work Email
+                        </th>
+                        <th
+                          style={{
+                            padding: "0.8rem 1rem",
+                            width: "10rem",
+                            whiteSpace: "nowrap",
+                            fontWeight: 600,
+                            borderBottom: "1px solid var(--border)",
+                          }}
+                        >
+                          Department
+                        </th>
+                        <th
+                          style={{
+                            padding: "0.8rem 1rem",
+                            width: "11rem",
+                            whiteSpace: "nowrap",
+                            fontWeight: 600,
+                            borderBottom: "1px solid var(--border)",
+                          }}
+                        >
+                          Job Title
+                        </th>
+                        <th
+                          style={{
+                            padding: "0.8rem 1rem",
+                            minWidth: "16rem",
+                            fontWeight: 600,
+                            borderBottom: "1px solid var(--border)",
+                          }}
+                        >
+                          Messages / Details
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRows?.length === 0 ? (
+                        <tr>
                           <td
+                            colSpan={8}
                             style={{
-                              padding: "0.8rem 1rem",
+                              textAlign: "center",
+                              padding: "2.5rem 1rem",
                               color: "var(--muted)",
-                              whiteSpace: "nowrap",
-                              verticalAlign: "middle",
                             }}
                           >
-                            #{row.rowNumber}
-                          </td>
-                          <td
-                            style={{
-                              padding: "0.8rem 1rem",
-                              whiteSpace: "nowrap",
-                              verticalAlign: "middle",
-                            }}
-                          >
-                            <span
-                              style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "0.3rem",
-                                padding: "0.2rem 0.5rem",
-                                borderRadius: "4px",
-                                fontSize: "0.72rem",
-                                fontWeight: 650,
-                                textTransform: "uppercase",
-                                letterSpacing: "0.02em",
-                                background:
-                                  row.status === "valid"
-                                    ? "rgba(16, 185, 129, 0.12)"
-                                    : row.status === "warning"
-                                      ? "rgba(245, 158, 11, 0.12)"
-                                      : "rgba(239, 68, 68, 0.12)",
-                                color:
-                                  row.status === "valid"
-                                    ? "rgb(16, 185, 129)"
-                                    : row.status === "warning"
-                                      ? "rgb(245, 158, 11)"
-                                      : "rgb(239, 68, 68)",
-                              }}
-                            >
-                              {row.status === "valid" ? (
-                                <CheckCircle2 size={12} />
-                              ) : row.status === "warning" ? (
-                                <AlertTriangle size={12} />
-                              ) : (
-                                <AlertCircle size={12} />
-                              )}
-                              {row.status}
-                            </span>
-                          </td>
-                          <td
-                            style={{
-                              padding: "0.8rem 1rem",
-                              fontWeight: 600,
-                              whiteSpace: "nowrap",
-                              verticalAlign: "middle",
-                            }}
-                          >
-                            {row.employeeNumber || "—"}
-                          </td>
-                          <td
-                            style={{
-                              padding: "0.8rem 1rem",
-                              fontWeight: 500,
-                              whiteSpace: "nowrap",
-                              verticalAlign: "middle",
-                            }}
-                          >
-                            {row.firstName ? `${row.firstName} ${row.lastName || ""}` : "—"}
-                          </td>
-                          <td
-                            style={{
-                              padding: "0.8rem 1rem",
-                              whiteSpace: "nowrap",
-                              verticalAlign: "middle",
-                              color: "var(--muted)",
-                            }}
-                          >
-                            {row.workEmail || "—"}
-                          </td>
-                          <td
-                            style={{
-                              padding: "0.8rem 1rem",
-                              whiteSpace: "nowrap",
-                              verticalAlign: "middle",
-                            }}
-                          >
-                            {row.raw?.Department || "—"}
-                          </td>
-                          <td
-                            style={{
-                              padding: "0.8rem 1rem",
-                              whiteSpace: "nowrap",
-                              verticalAlign: "middle",
-                            }}
-                          >
-                            {row.raw?.["Job Title"] || "—"}
-                          </td>
-                          <td
-                            style={{
-                              padding: "0.8rem 1rem",
-                              verticalAlign: "middle",
-                              minWidth: "16rem",
-                            }}
-                          >
-                            {row.messages.length === 0 ? (
-                              <span
-                                style={{
-                                  color: "rgb(16, 185, 129)",
-                                  fontWeight: 500,
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "0.35rem",
-                                }}
-                              >
-                                <CheckCircle2 size={13} />
-                                Ready to import
-                              </span>
-                            ) : (
-                              <ul
-                                style={{
-                                  margin: 0,
-                                  paddingLeft: "1.1rem",
-                                  fontSize: "0.775rem",
-                                  lineHeight: 1.45,
-                                }}
-                              >
-                                {row.messages.map((m, idx) => (
-                                  <li
-                                    key={idx}
-                                    style={{
-                                      color:
-                                        m.type === "error"
-                                          ? "var(--danger, #ef4444)"
-                                          : "rgb(245, 158, 11)",
-                                    }}
-                                  >
-                                    <strong>{m.field ? `${m.field}: ` : ""}</strong>
-                                    {m.message}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
+                            No rows match this filter.
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                      ) : (
+                        pageRows.map((row) => (
+                          <tr
+                            key={row.rowNumber}
+                            style={{
+                              borderBottom: "1px solid var(--border)",
+                              background:
+                                row.status === "error"
+                                  ? "rgba(239, 68, 68, 0.04)"
+                                  : row.status === "warning"
+                                    ? "rgba(245, 158, 11, 0.04)"
+                                    : undefined,
+                              transition: "background 0.12s ease",
+                            }}
+                          >
+                            <td
+                              style={{
+                                padding: "0.8rem 1rem",
+                                color: "var(--muted)",
+                                whiteSpace: "nowrap",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              #{row.rowNumber}
+                            </td>
+                            <td
+                              style={{
+                                padding: "0.8rem 1rem",
+                                whiteSpace: "nowrap",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "0.3rem",
+                                  padding: "0.2rem 0.5rem",
+                                  borderRadius: "4px",
+                                  fontSize: "0.72rem",
+                                  fontWeight: 650,
+                                  textTransform: "uppercase",
+                                  letterSpacing: "0.02em",
+                                  background:
+                                    row.status === "valid"
+                                      ? "rgba(16, 185, 129, 0.12)"
+                                      : row.status === "warning"
+                                        ? "rgba(245, 158, 11, 0.12)"
+                                        : "rgba(239, 68, 68, 0.12)",
+                                  color:
+                                    row.status === "valid"
+                                      ? "rgb(16, 185, 129)"
+                                      : row.status === "warning"
+                                        ? "rgb(245, 158, 11)"
+                                        : "rgb(239, 68, 68)",
+                                }}
+                              >
+                                {row.status === "valid" ? (
+                                  <CheckCircle2 size={12} />
+                                ) : row.status === "warning" ? (
+                                  <AlertTriangle size={12} />
+                                ) : (
+                                  <AlertCircle size={12} />
+                                )}
+                                {row.status}
+                              </span>
+                            </td>
+                            <td
+                              style={{
+                                padding: "0.8rem 1rem",
+                                fontWeight: 600,
+                                whiteSpace: "nowrap",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              {row.employeeNumber || "—"}
+                            </td>
+                            <td
+                              style={{
+                                padding: "0.8rem 1rem",
+                                fontWeight: 500,
+                                whiteSpace: "nowrap",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              {row.firstName ? `${row.firstName} ${row.lastName || ""}` : "—"}
+                            </td>
+                            <td
+                              style={{
+                                padding: "0.8rem 1rem",
+                                whiteSpace: "nowrap",
+                                verticalAlign: "middle",
+                                color: "var(--muted)",
+                              }}
+                            >
+                              {row.workEmail || "—"}
+                            </td>
+                            <td
+                              style={{
+                                padding: "0.8rem 1rem",
+                                whiteSpace: "nowrap",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              {row.raw?.Department || "—"}
+                            </td>
+                            <td
+                              style={{
+                                padding: "0.8rem 1rem",
+                                whiteSpace: "nowrap",
+                                verticalAlign: "middle",
+                              }}
+                            >
+                              {row.raw?.["Job Title"] || "—"}
+                            </td>
+                            <td
+                              style={{
+                                padding: "0.8rem 1rem",
+                                verticalAlign: "middle",
+                                minWidth: "16rem",
+                              }}
+                            >
+                              {row.messages.length === 0 ? (
+                                <span
+                                  style={{
+                                    color: "rgb(16, 185, 129)",
+                                    fontWeight: 500,
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "0.35rem",
+                                  }}
+                                >
+                                  <CheckCircle2 size={13} />
+                                  Ready to import
+                                </span>
+                              ) : (
+                                <ul
+                                  style={{
+                                    margin: 0,
+                                    paddingLeft: "1.1rem",
+                                    fontSize: "0.775rem",
+                                    lineHeight: 1.45,
+                                  }}
+                                >
+                                  {row.messages.map((m, idx) => (
+                                    <li
+                                      key={idx}
+                                      style={{
+                                        color:
+                                          m.type === "error"
+                                            ? "var(--danger, #ef4444)"
+                                            : "rgb(245, 158, 11)",
+                                      }}
+                                    >
+                                      <strong>{m.field ? `${m.field}: ` : ""}</strong>
+                                      {m.message}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
                 )}
               </PagedTable>
 

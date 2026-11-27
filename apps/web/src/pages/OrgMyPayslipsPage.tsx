@@ -287,57 +287,57 @@ export default function OrgMyPayslipsPage() {
           className="payrun-table-wrap"
         >
           {(rows) => (
-          <table className="payrun-table data-table">
-            <thead>
-              <tr>
-                <th>Month</th>
-                <th className="num">Paid days</th>
-                <th className="num">Gross earnings</th>
-                <th className="num">Deductions</th>
-                <th className="num">Net pay</th>
-                <th className="payrun-col-published">Published</th>
-                <th className="payrun-col-actions" aria-label="Actions" />
-                <th className="payrun-col-chevron" aria-label="Open payslip" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} className="is-clickable" onClick={() => setOpen(row.id)}>
-                  <td className="payrun-strong">{row.period.label}</td>
-                  <td className="num">
-                    {formatDays(row.paidDays)}
-                    <span className="payrun-of"> / {row.daysInPeriod}</span>
-                  </td>
-                  <td className="num">{formatMoney(row.grossEarnings, row.currency)}</td>
-                  <td className="num">{formatMoney(row.totalDeductions, row.currency)}</td>
-                  <td className="num payrun-strong">{formatMoney(row.netPay, row.currency)}</td>
-                  <td className="payrun-col-published">{formatShortDate(row.publishedAt)}</td>
-                  <td
-                    className="payrun-col-actions payrun-row-actions"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      className="payrun-icon-btn"
-                      onClick={() => void download(row.id)}
-                      disabled={downloading === row.id}
-                      aria-label={`Download ${row.period.label} payslip`}
-                      title="Download PDF"
-                    >
-                      <Download size={16} />
-                    </button>
-                  </td>
-                  <td className="payrun-col-chevron payrun-chevron">
-                    {openingId === row.id ? (
-                      <span className="payrun-spinner" aria-label="Opening" />
-                    ) : (
-                      <ChevronRight size={16} aria-hidden />
-                    )}
-                  </td>
+            <table className="payrun-table data-table">
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th className="num">Paid days</th>
+                  <th className="num">Gross earnings</th>
+                  <th className="num">Deductions</th>
+                  <th className="num">Net pay</th>
+                  <th className="payrun-col-published">Published</th>
+                  <th className="payrun-col-actions" aria-label="Actions" />
+                  <th className="payrun-col-chevron" aria-label="Open payslip" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id} className="is-clickable" onClick={() => setOpen(row.id)}>
+                    <td className="payrun-strong">{row.period.label}</td>
+                    <td className="num">
+                      {formatDays(row.paidDays)}
+                      <span className="payrun-of"> / {row.daysInPeriod}</span>
+                    </td>
+                    <td className="num">{formatMoney(row.grossEarnings, row.currency)}</td>
+                    <td className="num">{formatMoney(row.totalDeductions, row.currency)}</td>
+                    <td className="num payrun-strong">{formatMoney(row.netPay, row.currency)}</td>
+                    <td className="payrun-col-published">{formatShortDate(row.publishedAt)}</td>
+                    <td
+                      className="payrun-col-actions payrun-row-actions"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="payrun-icon-btn"
+                        onClick={() => void download(row.id)}
+                        disabled={downloading === row.id}
+                        aria-label={`Download ${row.period.label} payslip`}
+                        title="Download PDF"
+                      >
+                        <Download size={16} />
+                      </button>
+                    </td>
+                    <td className="payrun-col-chevron payrun-chevron">
+                      {openingId === row.id ? (
+                        <span className="payrun-spinner" aria-label="Opening" />
+                      ) : (
+                        <ChevronRight size={16} aria-hidden />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </PagedTable>
       )}

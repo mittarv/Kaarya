@@ -209,29 +209,29 @@ export default function OrgMyCompensationPage() {
             className="mycomp-table-wrap"
           >
             {(rows) => (
-            <table className="mycomp-table">
-              <thead>
-                <tr>
-                  <th className="mycomp-th-component">Component</th>
-                  <th className="mycomp-th-annual">Annual amount</th>
-                  <th className="mycomp-th-monthly">Monthly amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ type, line, index }) => (
-                      <tr key={`${type}-${index}`}>
-                        <td className="mycomp-td-component">{line.componentName}</td>
-                        <td className="mycomp-td-amount">
-                          {sym}
-                          {money(line.annualAmount, data.currency)}
-                        </td>
-                        <td className="mycomp-td-monthly">
-                          {monthlyAmount(line.annualAmount, line.payFrequency)}
-                        </td>
-                      </tr>
-                ))}
-              </tbody>
-            </table>
+              <table className="mycomp-table">
+                <thead>
+                  <tr>
+                    <th className="mycomp-th-component">Component</th>
+                    <th className="mycomp-th-annual">Annual amount</th>
+                    <th className="mycomp-th-monthly">Monthly amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(({ type, line, index }) => (
+                    <tr key={`${type}-${index}`}>
+                      <td className="mycomp-td-component">{line.componentName}</td>
+                      <td className="mycomp-td-amount">
+                        {sym}
+                        {money(line.annualAmount, data.currency)}
+                      </td>
+                      <td className="mycomp-td-monthly">
+                        {monthlyAmount(line.annualAmount, line.payFrequency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </PagedTable>
         ) : (
@@ -282,69 +282,73 @@ export default function OrgMyCompensationPage() {
                 className="mycomp-table-wrap mycomp-modal-table-wrap"
               >
                 {(rows) => (
-                <table className="mycomp-table">
-                  <thead>
-                    <tr>
-                      <th className="mycomp-th-status">Status</th>
-                      <th className="mycomp-th-ctc">CTC</th>
-                      <th className="mycomp-th-effective">From</th>
-                      <th className="mycomp-th-tmpl">Template</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => {
-                      return (
-                        <tr key={row.id}>
-                          <td>
-                            <span
-                              className={`salary-status-badge ${
-                                row.status.toLowerCase() === "current" ? "is-active" : "is-inactive"
-                              }`}
-                            >
-                              <span className="salary-status-dot" />
-                              {capitalize(row.status)}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="mycomp-ctc-display">
-                              <span className="mycomp-ctc-main">
-                                {row.currency} {money(row.annualCtc)}
-                                <span className="mycomp-ctc-freq"> / yr</span>
+                  <table className="mycomp-table">
+                    <thead>
+                      <tr>
+                        <th className="mycomp-th-status">Status</th>
+                        <th className="mycomp-th-ctc">CTC</th>
+                        <th className="mycomp-th-effective">From</th>
+                        <th className="mycomp-th-tmpl">Template</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => {
+                        return (
+                          <tr key={row.id}>
+                            <td>
+                              <span
+                                className={`salary-status-badge ${
+                                  row.status.toLowerCase() === "current"
+                                    ? "is-active"
+                                    : "is-inactive"
+                                }`}
+                              >
+                                <span className="salary-status-dot" />
+                                {capitalize(row.status)}
                               </span>
-                            </div>
-                          </td>
-                          <td className="mycomp-td-date">{formatDisplayDate(row.effectiveFrom)}</td>
-                          <td>
-                            <span className="mycomp-template-badge">
-                              <Layers size={13} aria-hidden />
-                              {row.templateName}
-                            </span>
-                            {row.lines?.length ? (
-                              <details className="mycomp-history-breakdown">
-                                <summary>View breakdown</summary>
-                                <ul>
-                                  {row.lines.map((line, index) => (
-                                    <li key={`${row.id}-${line.componentName}-${index}`}>
-                                      <span>
-                                        <strong>{line.componentName}</strong>
-                                        <small>
-                                          {capitalize(line.componentType.replace(/_/g, " "))}
-                                        </small>
-                                      </span>
-                                      <strong>
-                                        {row.currency} {money(line.annualAmount)} / yr
-                                      </strong>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </details>
-                            ) : null}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            </td>
+                            <td>
+                              <div className="mycomp-ctc-display">
+                                <span className="mycomp-ctc-main">
+                                  {row.currency} {money(row.annualCtc)}
+                                  <span className="mycomp-ctc-freq"> / yr</span>
+                                </span>
+                              </div>
+                            </td>
+                            <td className="mycomp-td-date">
+                              {formatDisplayDate(row.effectiveFrom)}
+                            </td>
+                            <td>
+                              <span className="mycomp-template-badge">
+                                <Layers size={13} aria-hidden />
+                                {row.templateName}
+                              </span>
+                              {row.lines?.length ? (
+                                <details className="mycomp-history-breakdown">
+                                  <summary>View breakdown</summary>
+                                  <ul>
+                                    {row.lines.map((line, index) => (
+                                      <li key={`${row.id}-${line.componentName}-${index}`}>
+                                        <span>
+                                          <strong>{line.componentName}</strong>
+                                          <small>
+                                            {capitalize(line.componentType.replace(/_/g, " "))}
+                                          </small>
+                                        </span>
+                                        <strong>
+                                          {row.currency} {money(line.annualAmount)} / yr
+                                        </strong>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </details>
+                              ) : null}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 )}
               </PagedTable>
             )}

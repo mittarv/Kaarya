@@ -616,7 +616,6 @@ export default function CostCentersSettingsPage({
             </tbody>
           </table>
         )}
-
       </div>
       {!loading && sortedRows.length > 0 ? (
         <TablePagination

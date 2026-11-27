@@ -103,47 +103,47 @@ export default function ReimbursementApprovalsPanel({
   return (
     <PagedTable items={rows} resetKey={rows.length} itemLabel="claims" className="data-table-wrap">
       {(pageRows) => (
-      <table className="data-table la-table">
-        <thead>
-          <tr>
-            <th>Employee</th>
-            <th>Claim</th>
-            <th>Amount</th>
-            <th>Submitted</th>
-            <th>Status</th>
-            <th aria-label="Actions" />
-          </tr>
-        </thead>
-        <tbody>
-          {pageRows.map((row) => (
-            <tr key={row.id}>
-              <td>
-                <strong>{row.membership?.name || "Employee"}</strong>
-                <div className="muted">
-                  {[row.membership?.employeeNumber, row.membership?.department]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </div>
-              </td>
-              <td>
-                {row.title || row.category?.name || "Reimbursement"}
-                {row.title && row.category?.name ? (
-                  <div className="muted">{row.category.name}</div>
-                ) : null}
-              </td>
-              <td>{formatAmount(row.amountClaimed, row.currency)}</td>
-              <td>{formatDmy(row.submittedAt ?? row.createdAt)}</td>
-              <td>{STATUS_LABEL[row.status] ?? row.status}</td>
-              <td>
-                <Link className="btn-secondary la-inline-link" to={reimbursementPath}>
-                  <ExternalLink size={14} aria-hidden />
-                  <span>Open in Reimbursement</span>
-                </Link>
-              </td>
+        <table className="data-table la-table">
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Claim</th>
+              <th>Amount</th>
+              <th>Submitted</th>
+              <th>Status</th>
+              <th aria-label="Actions" />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {pageRows.map((row) => (
+              <tr key={row.id}>
+                <td>
+                  <strong>{row.membership?.name || "Employee"}</strong>
+                  <div className="muted">
+                    {[row.membership?.employeeNumber, row.membership?.department]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                </td>
+                <td>
+                  {row.title || row.category?.name || "Reimbursement"}
+                  {row.title && row.category?.name ? (
+                    <div className="muted">{row.category.name}</div>
+                  ) : null}
+                </td>
+                <td>{formatAmount(row.amountClaimed, row.currency)}</td>
+                <td>{formatDmy(row.submittedAt ?? row.createdAt)}</td>
+                <td>{STATUS_LABEL[row.status] ?? row.status}</td>
+                <td>
+                  <Link className="btn-secondary la-inline-link" to={reimbursementPath}>
+                    <ExternalLink size={14} aria-hidden />
+                    <span>Open in Reimbursement</span>
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </PagedTable>
   );
