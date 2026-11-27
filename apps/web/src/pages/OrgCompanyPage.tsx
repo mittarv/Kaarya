@@ -34,7 +34,6 @@ import type {
 } from "../lib/types";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
-import LogoControl from "../ui/LogoControl";
 import Select from "../ui/Select";
 import SettingsFold from "../ui/SettingsFold";
 
@@ -218,7 +217,9 @@ export default function OrgCompanyPage({
   const [editingSection, setEditingSection] = useState<"details" | "location" | "addresses" | null>(
     null,
   );
-  const [selectedSection, setSelectedSection] = useState<"details" | "location" | "addresses">("details");
+  const [selectedSection, setSelectedSection] = useState<"details" | "location" | "addresses">(
+    "details",
+  );
 
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
 
@@ -275,8 +276,7 @@ export default function OrgCompanyPage({
 
   const countrySelectValue =
     selectedCountry?.code ?? (orgForm.country.trim() ? orgForm.country : "");
-  const orphanCountry =
-    orgForm.country.trim() && !selectedCountry ? orgForm.country.trim() : null;
+  const orphanCountry = orgForm.country.trim() && !selectedCountry ? orgForm.country.trim() : null;
 
   const isEditingDetails = !readOnly && editingSection === "details";
   const isEditingLocation = !readOnly && editingSection === "location";
@@ -854,7 +854,10 @@ export default function OrgCompanyPage({
                 openWhen={isEditingDetails}
                 nested
               >
-                <fieldset className="company-block company-block-with-logo" disabled={detailsReadOnly}>
+                <fieldset
+                  className="company-block company-block-with-logo"
+                  disabled={detailsReadOnly}
+                >
                   <legend className="sr-only">Company details</legend>
                   <div className="company-fields-col w-full min-w-0">
                     <div className="grid-2 company-details-grid grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 w-full">
@@ -881,7 +884,9 @@ export default function OrgCompanyPage({
                         <span className="field-label">CIN</span>
                         <input
                           value={orgForm.cin}
-                          onChange={(e) => setOrgForm({ ...orgForm, cin: e.target.value.toUpperCase() })}
+                          onChange={(e) =>
+                            setOrgForm({ ...orgForm, cin: e.target.value.toUpperCase() })
+                          }
                           placeholder={
                             isIndiaCountry(orgForm.country)
                               ? "e.g. U12345MH2020PTC123456"
@@ -984,8 +989,13 @@ export default function OrgCompanyPage({
                         placeholder="Select country"
                         options={[
                           { value: "", label: "Select country" },
-                          ...(orphanCountry ? [{ value: orphanCountry, label: orphanCountry }] : []),
-                          ...countries.map((country) => ({ value: country.code, label: country.name })),
+                          ...(orphanCountry
+                            ? [{ value: orphanCountry, label: orphanCountry }]
+                            : []),
+                          ...countries.map((country) => ({
+                            value: country.code,
+                            label: country.name,
+                          })),
                         ]}
                       />
                     </label>
@@ -1000,7 +1010,10 @@ export default function OrgCompanyPage({
                         placeholder="Select country"
                         options={[
                           { value: "", label: "Select country" },
-                          ...countries.map((country) => ({ value: country.code, label: country.name })),
+                          ...countries.map((country) => ({
+                            value: country.code,
+                            label: country.name,
+                          })),
                         ]}
                       />
                     </label>

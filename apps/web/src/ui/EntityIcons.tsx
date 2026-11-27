@@ -6,7 +6,11 @@ export function EntityIcon({
   color = "currentColor",
   className,
   ...props
-}: SVGProps<SVGSVGElement> & { size?: number | string; strokeWidth?: number | string; color?: string }) {
+}: SVGProps<SVGSVGElement> & {
+  size?: number | string;
+  strokeWidth?: number | string;
+  color?: string;
+}) {
   return (
     <svg
       width={size}
@@ -36,7 +40,11 @@ export function AddressesIcon({
   color = "currentColor",
   className,
   ...props
-}: SVGProps<SVGSVGElement> & { size?: number | string; strokeWidth?: number | string; color?: string }) {
+}: SVGProps<SVGSVGElement> & {
+  size?: number | string;
+  strokeWidth?: number | string;
+  color?: string;
+}) {
   return (
     <svg
       width={size}
@@ -66,7 +74,11 @@ export function UploadCloudIcon({
   color = "#4B5563",
   className,
   ...props
-}: SVGProps<SVGSVGElement> & { size?: number | string; strokeWidth?: number | string; color?: string }) {
+}: SVGProps<SVGSVGElement> & {
+  size?: number | string;
+  strokeWidth?: number | string;
+  color?: string;
+}) {
   return (
     <svg
       width={size}
