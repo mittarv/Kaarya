@@ -31,6 +31,7 @@ import holidayCalendarRouter from "./modules/instance/holiday-calendar/holiday-c
 import handbookPolicyRouter from "./modules/instance/handbook-policy/handbook-policy.routes.js";
 import employeeTypeRouter from "./modules/organization/employee-type.routes.js";
 import leaveRouter from "./modules/leave/leave.routes.js";
+import leaveByEmailRouter from "./modules/leave/leave-by-email.routes.js";
 import compOffRouter from "./modules/leave/comp-off.routes.js";
 import attendanceRouter from "./modules/attendance/attendance.routes.js";
 import approvalsRouter from "./modules/approvals/approvals.routes.js";
@@ -159,6 +160,7 @@ export function createApp(): Express {
   app.use("/api/org/org-chart", orgChartRouter);
   app.use("/api/org/leave/comp-off", compOffRouter);
   app.use("/api/org/leave", leaveRouter);
+  app.use("/api/org/leave-by-email", leaveByEmailRouter);
   app.use("/api/org/attendance", attendanceRouter);
   app.use("/api/org/approvals", approvalsRouter);
   app.use("/api/org/notifications", notificationsRouter);
