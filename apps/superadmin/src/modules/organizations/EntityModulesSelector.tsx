@@ -210,7 +210,7 @@ export default function EntityModulesSelector({
         >
           <div className="entity-modules-subtitle">
             <p>
-              Kaaraya will read new messages sent to the alias and match each sender to an active
+              Kaarya will read new messages sent to the alias and match each sender to an active
               employee. It will create a leave request using the entity&apos;s selected leave type.
             </p>
             <ul>

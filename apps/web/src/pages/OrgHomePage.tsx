@@ -851,7 +851,10 @@ function LeaveSection({
     effectivePermissions.includes("policies.configure") ||
     effectivePermissions.includes("knowledge.configure") ||
     (attendanceEnabled && effectivePermissions.includes("attendance.configure"));
-  const canConfigureLeaveByEmail = canConfigure && isModuleEnabled(modules, "leave_by_email");
+  const canConfigureLeaveByEmail =
+    (effectivePermissions.includes("policies.configure") ||
+      effectivePermissions.includes("leave.edit")) &&
+    isModuleEnabled(modules, "leave_by_email");
   const canPersonal = Boolean(isEmployed);
   const canRecordLeave =
     effectivePermissions.includes("leave.edit") || effectivePermissions.includes("leave.approve");
