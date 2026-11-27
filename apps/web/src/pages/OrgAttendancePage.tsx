@@ -14,7 +14,6 @@ import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import { localTodayIso } from "../lib/leave";
 import Select from "../ui/Select";
 import type {
@@ -193,11 +192,6 @@ export default function OrgAttendancePage({
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
-  const teamTableRef = useRef<HTMLElement>(null);
-  const fittedPageSize = useResponsivePageSize({ containerRef: teamTableRef });
-  const pageSizeRef = useRef(fittedPageSize);
-  pageSizeRef.current = fittedPageSize;
-  const requestedPageSizeRef = useRef(fittedPageSize);
   const teamRequestSeq = useRef(0);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
@@ -250,10 +244,11 @@ export default function OrgAttendancePage({
 
   const loadTeam = useCallback(async (page = 1) => {
     const current = filtersRef.current;
-    const perPage = pageSizeRef.current;
-    requestedPageSizeRef.current = perPage;
     const seq = ++teamRequestSeq.current;
-    const params = new URLSearchParams({ page: String(page), perPage: String(perPage) });
+    const params = new URLSearchParams({
+      page: String(page),
+      perPage: String(MAX_TABLE_PAGE_SIZE),
+    });
     if (current.from) params.set("from", current.from);
     if (current.to) params.set("to", current.to);
     if (current.status) params.set("status", current.status);
@@ -320,20 +315,6 @@ export default function OrgAttendancePage({
       cancelled = true;
     };
   }, [filterKey, canView, loadTeam, showError]);
-
-  useEffect(() => {
-    if (!canView) return;
-    if (requestedPageSizeRef.current === fittedPageSize) return;
-    let cancelled = false;
-    void loadTeam(1).catch((err) => {
-      if (!cancelled) {
-        showError(err instanceof Error ? err.message : "Could not load attendance.");
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [fittedPageSize, canView, loadTeam, showError]);
 
   const openDecision = (reg: AttendanceRegularization, action: "approve" | "reject") => {
     setDecisionNote("");
@@ -578,7 +559,7 @@ export default function OrgAttendancePage({
               );
             })}
           </div>
-          <section className="la-panel" ref={teamTableRef}>
+          <section className="la-panel">
             <div className="la-panel-toolbar">
               <h2>Attendance History</h2>
               <div className="lt-toolbar-actions att-history-actions">

@@ -57966,11 +57966,11 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   gap: 0.65rem;
 }
 
-/* Keep Leave Tracker filters together without squeezing the select labels. */
+/* Keep Leave Tracker filters on one aligned row. */
 .lt-page .la-filterbar {
   display: grid;
   grid-template-columns: minmax(14rem, 0.8fr) minmax(0, 2fr);
-  align-items: start;
+  align-items: center;
   gap: 0.75rem;
 }
 
@@ -57987,21 +57987,47 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 .lt-page .la-filterbar > .la-search {
   width: 100%;
   max-width: none;
+  height: 2.5rem;
+  min-height: 2.5rem;
 }
 
 .lt-filter-controls {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
-  overflow-x: auto;
+}
+
+.lt-page .lt-filter-controls > .la-select {
+  height: auto;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.lt-page .lt-filter-controls .custom-select {
+  width: 100%;
+}
+
+.lt-page .lt-filter-controls .custom-select.is-compact .custom-select-trigger {
+  min-height: 2.5rem;
+}
+
+.lt-filter-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  flex: 0 0 auto;
+  min-height: 2.5rem;
 }
 
 .lt-filter-controls .la-select {
   width: 100%;
-  min-width: 0;
-  flex: 1 1 0;
+  min-width: 11rem;
+  flex: 1 1 11rem;
 }
 
 .lt-period-filter {
@@ -60734,7 +60760,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 
 /* Figma Holiday Calendar page matching Figma specifications */
 .policies-page.hol-employee-page {
-  max-width: 1075px;
+  max-width: none;
   width: 100%;
   margin: 0;
   padding: 12px 0 32px;
@@ -60746,7 +60772,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   flex-direction: column;
   gap: 18px;
   width: 100%;
-  max-width: 1075px;
+  max-width: none;
   min-width: 0;
 }
 
@@ -60776,7 +60802,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 /* Card container: dynamic height that hugs content whether 1 row or 50 rows */
 .hol-table-card {
   width: 100%;
-  max-width: 1075px;
+  max-width: none;
   height: auto;
   min-height: 0;
   background: #ffffff;
@@ -65698,11 +65724,6 @@ html[data-theme="dark"] .oc-drawer-footer {
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-}
-
-.oc-expand-slash {
-  color: var(--line, #cbd5e1);
-  font-size: 0.75rem;
 }
 
 .employee-directory-table th.people-check-col,

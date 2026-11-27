@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -33,7 +33,6 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import { markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import type {
   EmployeeRequestDetail,
   EmployeeRequestTypeCatalogItem,
@@ -89,8 +88,7 @@ export default function OrgMyRequestsPage({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const limit = useResponsivePageSize({ containerRef: tableContainerRef, defaultPageSize: 10 });
+  const limit = 10;
 
   // Data
   const [loading, setLoading] = useState(true);
@@ -875,7 +873,7 @@ export default function OrgMyRequestsPage({
       </div>
 
       {/* Main Request Table / Cards */}
-      <div ref={tableContainerRef}>
+      <div>
         {loading ? (
           <LoadingMark label="Loading your requests..." />
         ) : items.length ? (

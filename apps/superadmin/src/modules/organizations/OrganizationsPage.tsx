@@ -94,7 +94,7 @@ export default function OrganizationsPage() {
   }, [orgs, searchTerm, calendarFilter, statusFilter]);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 5;
+  const PAGE_SIZE = 10;
 
   useEffect(() => {
     setCurrentPage(1);
