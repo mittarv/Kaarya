@@ -505,7 +505,7 @@ export default function CalendarSettingsPage() {
   const [calendarAttempted, setCalendarAttempted] = useState(false);
 
   const [calendarPage, setCalendarPage] = useState(1);
-  const CALENDARS_PER_PAGE = 6;
+  const CALENDARS_PER_PAGE = 10;
   const totalCalendarPages = Math.max(1, Math.ceil(calendars.length / CALENDARS_PER_PAGE));
   const safeCalendarPage = Math.min(Math.max(1, calendarPage), totalCalendarPages);
   const pagedCalendars = calendars.slice(
@@ -514,7 +514,7 @@ export default function CalendarSettingsPage() {
   );
 
   const [holidayPage, setHolidayPage] = useState(1);
-  const HOLIDAYS_PER_PAGE = 6;
+  const HOLIDAYS_PER_PAGE = 10;
   const holidaysList = detail?.holidays ?? [];
   const totalHolidayPages = Math.max(1, Math.ceil(holidaysList.length / HOLIDAYS_PER_PAGE));
   const safeHolidayPage = Math.min(Math.max(1, holidayPage), totalHolidayPages);

@@ -407,7 +407,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     to: "",
     deviceId: "",
     q: "",
-    limit: 50,
+    limit: 10,
     page: 1,
   });
 

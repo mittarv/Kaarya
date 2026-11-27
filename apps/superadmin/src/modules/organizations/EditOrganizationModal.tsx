@@ -200,7 +200,7 @@ export default function EditOrganizationModal({
   const [saving, setSaving] = useState(false);
   const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
   const [adminPage, setAdminPage] = useState(1);
-  const ADMINS_PER_PAGE = 5;
+  const ADMINS_PER_PAGE = 10;
   const totalAdminPages = Math.max(1, Math.ceil(admins.length / ADMINS_PER_PAGE));
   const safeAdminPage = Math.min(Math.max(1, adminPage), totalAdminPages);
   const pagedAdmins = admins.slice(

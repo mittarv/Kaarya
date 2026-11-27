@@ -150,7 +150,7 @@ export default function HolidayCalendarMultiSelect({
   });
 
   const [page, setPage] = useState(1);
-  const CAL_PAGE_SIZE = 5;
+  const CAL_PAGE_SIZE = 10;
   const totalPages = Math.max(1, Math.ceil(mergedOptions.length / CAL_PAGE_SIZE));
   const safePage = Math.min(Math.max(1, page), totalPages);
   const pagedOptions = mergedOptions.slice(

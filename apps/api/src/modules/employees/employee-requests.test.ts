@@ -262,6 +262,7 @@ import {
   markMyRequestSeen,
   releaseStaleServiceRequestAssignments,
   withCommonStatus,
+  leaveRequestCanWithdraw,
 } from "./employee-requests.service.js";
 import { notifyEmployeeRequestComment } from "../notifications/events/employee-requests.js";
 import type { ServiceRequestReviewer } from "./request-review-access.js";
@@ -480,6 +481,44 @@ describe("employee-requests.service", () => {
       expect(withCommonStatus("approved", "Approved")).toBe("Approved");
       expect(withCommonStatus("under_review", "Under_review")).toBe("Under_review");
       expect(withCommonStatus("approved", "Approved · Fulfilled")).toBe("Approved · Fulfilled");
+    });
+  });
+
+  describe("leaveRequestCanWithdraw", () => {
+    const end = new Date("2026-11-26T00:00:00.000Z");
+    const later = new Date("2026-12-01T00:00:00.000Z");
+
+    it("allows a pending leave through its last day when auto-approval is off", () => {
+      expect(
+        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-23"),
+      ).toBe(true);
+      expect(
+        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-24"),
+      ).toBe(true);
+      expect(
+        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-25"),
+      ).toBe(true);
+      expect(
+        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-26"),
+      ).toBe(true);
+    });
+
+    it("hides withdraw once the leave has ended", () => {
+      expect(
+        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-27"),
+      ).toBe(false);
+    });
+
+    it("hides withdraw while leave auto-approval is on", () => {
+      expect(
+        leaveRequestCanWithdraw({ status: "pending", endDate: later }, true, "2026-11-23"),
+      ).toBe(false);
+    });
+
+    it("hides withdraw after the leave is no longer pending", () => {
+      expect(
+        leaveRequestCanWithdraw({ status: "approved", endDate: later }, false, "2026-11-23"),
+      ).toBe(false);
     });
   });
 
