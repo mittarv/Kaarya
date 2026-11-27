@@ -9035,50 +9035,67 @@ html[data-theme="dark"] .settings-fold-subtitle {
   border: 0;
   box-shadow: none;
   padding: 0;
-  max-width: 1400px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
-.company-page-head {
+.entity-profile-page .company-page-head {
+  width: 100%;
+  max-width: 100%;
+  min-height: 56px;
+  box-sizing: border-box;
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  align-items: center;
+  gap: 1.5rem;
+  border-bottom: none;
+  padding: 0;
+  margin-bottom: 24px;
+  opacity: 1;
 }
 
-.company-page-head h1 {
+.entity-profile-page .company-page-head h1 {
   margin: 0;
-  font-size: 1.75rem;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  color: #0f172a;
-  font-family: var(--sans);
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: #101828;
 }
 
-.company-page-subtitle {
-  margin: 0.25rem 0 0;
-  font-size: 0.875rem;
-  color: #64748b;
+.entity-profile-page .company-page-subtitle {
+  display: block;
+  margin: 4px 0 0;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
   font-weight: 400;
+  line-height: 1.4;
+  color: #64748b;
 }
 
+.entity-profile-page .entity-profile-edit-btn,
 .company-edit-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 1rem;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0 1.125rem;
+  height: 2.375rem;
   border: 0;
   border-radius: 0.5rem;
-  background: #112a45;
+  background: #4255cb;
   color: #ffffff;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
+.entity-profile-page .entity-profile-edit-btn:hover,
 .company-edit-btn:hover {
-  background: #1e3a5f;
+  background: #3648b8;
   transform: translateY(-1px);
 }
 
@@ -9088,13 +9105,15 @@ html[data-theme="dark"] .company-page-head h1 {
 html[data-theme="dark"] .company-page-subtitle {
   color: var(--muted);
 }
-html[data-theme="dark"] .company-edit-btn {
-  background: var(--navy);
-  color: var(--on-primary, #ffffff);
+html[data-theme="dark"] .company-edit-btn,
+html[data-theme="dark"] .entity-profile-page .entity-profile-edit-btn {
+  background: #4255cb;
+  color: #ffffff;
   border: 1px solid var(--line);
 }
-html[data-theme="dark"] .company-edit-btn:hover {
-  background: color-mix(in srgb, var(--navy) 80%, var(--surface));
+html[data-theme="dark"] .company-edit-btn:hover,
+html[data-theme="dark"] .entity-profile-page .entity-profile-edit-btn:hover {
+  background: #3648b8;
 }
 
 .company-section-edit-btn {
@@ -9130,18 +9149,45 @@ html[data-theme="dark"] .company-section-edit-btn:hover {
 }
 
 /* In the entity-profile page, each fold is a modern standalone card */
+.entity-profile-page .company-setup-gap {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 16px 0 !important;
+  box-sizing: border-box;
+  border-radius: 12px;
+}
+
+.entity-profile-page .company-fields {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+}
+
 .entity-profile-page .settings-fold,
 .entity-profile-page .settings-fold-nested {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.75rem;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.02);
-  margin-bottom: 1rem;
-  overflow: visible;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px 0 rgba(16, 24, 40, 0.05);
+  margin-bottom: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
   position: relative;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
+}
+
+.entity-profile-page .settings-fold:not(.is-open) {
+  height: 80px;
+  min-height: 80px;
+}
+
+.entity-profile-page .settings-fold.is-open {
+  height: auto;
 }
 
 .entity-profile-page .settings-fold:has(.logo-menu) {
@@ -9153,7 +9199,8 @@ html[data-theme="dark"] .company-section-edit-btn:hover {
 }
 
 .entity-profile-page .settings-fold:hover,
-.entity-profile-page .settings-fold-nested:hover {
+.entity-profile-page .settings-fold-nested:hover,
+.entity-profile-page .company-fields.is-selected .settings-fold {
   border-color: #cbd5e1;
 }
 
@@ -9165,42 +9212,65 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-nested {
 }
 
 html[data-theme="dark"] .entity-profile-page .settings-fold:hover,
-html[data-theme="dark"] .entity-profile-page .settings-fold-nested:hover {
+html[data-theme="dark"] .entity-profile-page .settings-fold-nested:hover,
+html[data-theme="dark"] .entity-profile-page .company-fields.is-selected .settings-fold {
   border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
 }
 
 .entity-profile-page .settings-fold-head {
-  padding: 1.125rem 1.5rem;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 16px;
   background: transparent;
   border: 0;
+  margin: 0;
+}
+
+.entity-profile-page .settings-fold:not(.is-open) .settings-fold-head {
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+}
+
+.entity-profile-page .settings-fold.is-open .settings-fold-head {
+  height: auto;
+  min-height: 48px;
 }
 
 .entity-profile-page .settings-fold-trigger {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 16px;
   flex: 1;
+  min-width: 0;
   text-align: left;
   background: transparent;
   border: 0;
   padding: 0;
+  margin: 0;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
 .entity-profile-page .settings-fold-icon-box {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  min-width: 2.5rem;
-  border-radius: 0.625rem;
-  background: #eff6ff;
-  color: #1e3a8a;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  background: #eef2ff;
+  color: #4255cb;
   flex-shrink: 0;
+  box-sizing: border-box;
+  margin: 0;
+  transition: background-color 0.15s ease;
 }
 
 html[data-theme="dark"] .entity-profile-page .settings-fold-icon-box {
@@ -9211,47 +9281,81 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-icon-box {
 .entity-profile-page .settings-fold-copy {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  box-sizing: border-box;
+}
+
+.entity-profile-page .settings-fold-title {
+  display: block;
+  margin: 0;
+  padding: 0;
 }
 
 .entity-profile-page .settings-fold-title strong {
-  font-size: 0.9375rem;
-  font-weight: 650;
-  color: #0f172a;
+  display: block;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  line-height: 24px !important;
+  color: #101828 !important;
+  letter-spacing: -0.01em !important;
 }
 
 html[data-theme="dark"] .entity-profile-page .settings-fold-title strong {
-  color: var(--text);
+  color: var(--text) !important;
 }
 
 .entity-profile-page .settings-fold-subtitle {
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: #64748b;
+  display: block;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 20px !important;
+  color: #64748b !important;
+  letter-spacing: 0% !important;
+  margin: 0 !important;
 }
 
 html[data-theme="dark"] .entity-profile-page .settings-fold-subtitle {
-  color: var(--muted);
+  color: var(--muted) !important;
 }
 
 .entity-profile-page .settings-fold-toggle {
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   display: grid;
   place-items: center;
-  color: #334155;
+  color: #64748b;
   border: 0;
   background: transparent;
   cursor: pointer;
   border-radius: 0.375rem;
-  transition:
-    transform 0.2s ease,
-    color 0.15s ease;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+.entity-profile-page .settings-fold-toggle:hover {
+  color: #1e293b;
+}
+
+.entity-profile-page .settings-fold-toggle svg {
+  width: 20px;
+  height: 20px;
+  transition: transform 0.22s ease;
 }
 
 .entity-profile-page .settings-fold.is-open .settings-fold-toggle {
+  color: #475467;
+  transform: none;
+}
+
+.entity-profile-page .settings-fold.is-open .settings-fold-toggle svg {
   transform: rotate(180deg);
-  color: #0f172a;
 }
 
 html[data-theme="dark"] .entity-profile-page .settings-fold.is-open .settings-fold-toggle {
@@ -9259,7 +9363,7 @@ html[data-theme="dark"] .entity-profile-page .settings-fold.is-open .settings-fo
 }
 
 .entity-profile-page .settings-fold-body {
-  padding: 0 1.5rem 1.75rem;
+  padding: 0;
   border-top: 1px solid #f1f5f9;
   background: transparent;
 }
@@ -9268,44 +9372,824 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
   border-top-color: var(--line);
 }
 
-/* Company block layout with logo on the right */
-.entity-profile-page .company-block {
+.entity-profile-page #entity-location-fold .settings-fold-body,
+.entity-profile-page #entity-addresses-fold .settings-fold-body {
+  padding: 0;
+}
+
+.entity-profile-page .company-block,
+.entity-profile-page #entity-details-fold .company-block-with-logo {
   display: grid;
   gap: 1.25rem;
   border: 0;
-  padding: 1.25rem 0 0;
+  padding: 24px !important;
   margin: 0;
+  box-sizing: border-box;
 }
 
-.entity-profile-page .company-block-with-logo {
-  display: flex;
-  align-items: flex-start;
-  gap: 1.75rem;
-  border: 0;
-  padding: 1.25rem 0 1.25rem;
-  margin: 0;
+.entity-profile-page #entity-details-fold .company-block-with-logo {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: auto !important;
+  box-sizing: border-box !important;
+  padding: 24px !important;
+  gap: 32px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  border: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
 }
 
-.entity-profile-page .company-fields-col {
-  flex: 1;
-  min-width: 0;
+.entity-profile-page .settings-fold:has(.company-fold-actions) .company-block,
+.entity-profile-page .settings-fold:has(.company-fold-actions) .company-block-with-logo,
+.entity-profile-page #entity-details-fold .settings-fold:has(.company-fold-actions) .company-block-with-logo {
+  padding: 24px 24px 0 24px !important;
+}
+
+.entity-profile-page #entity-details-fold .company-fields-col {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-details-fold .company-fields-col .grid-2,
+.entity-profile-page #entity-details-fold .company-fields-col .company-details-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 20px !important;
+  margin: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-details-fold .company-fields-col label {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-details-fold .company-fields-col label .field-label {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  color: #374151 !important;
+  line-height: 1.2 !important;
+}
+
+.entity-profile-page #entity-details-fold .company-fields-col label .field-label .req {
+  color: #ef4444 !important;
+  margin-left: 2px !important;
+}
+
+.entity-profile-page #entity-details-fold .company-fields-col input {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 44px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e5e7eb !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  box-sizing: border-box !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  color: #1f2937 !important;
+  background: #ffffff !important;
+  outline: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.entity-profile-page #entity-details-fold .company-fields-col input:focus {
+  border-color: #4255cb !important;
+  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.12) !important;
+}
+
+.entity-profile-page #entity-details-fold .company-fields-col input.is-invalid {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 1px #dc2626 !important;
+}
+
+/* Company Details Responsive: Below 1024px (lg breakpoint) stack form and logo vertically */
+@media (max-width: 1023px) {
+  .entity-profile-page #entity-details-fold .company-block-with-logo {
+    flex-direction: column !important;
+    gap: 24px !important;
+    align-items: stretch !important;
+  }
+
+  .entity-profile-page #entity-details-fold .company-fields-col {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex: none !important;
+  }
+
+  .entity-profile-page #entity-details-fold .company-fields-col .grid-2,
+  .entity-profile-page #entity-details-fold .company-fields-col .company-details-row {
+    width: 100% !important;
+    max-width: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 16px 20px !important;
+  }
+
+  .entity-profile-page #entity-details-fold .company-fields-col label {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .entity-profile-page #entity-details-fold .company-logo-col,
+  .entity-profile-page .company-logo-col {
+    width: 100% !important;
+    max-width: 100% !important;
+    float: none !important;
+    margin: 0 !important;
+    display: flex !important;
+    justify-content: flex-start !important;
+    align-items: flex-start !important;
+  }
+}
+
+/* Company Details Mobile: Below 640px stack inputs into single column */
+@media (max-width: 640px) {
+  .entity-profile-page #entity-details-fold .company-fields-col .grid-2,
+  .entity-profile-page #entity-details-fold .company-fields-col .company-details-row {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+
+  .entity-profile-page #entity-details-fold .company-logo-col,
+  .entity-profile-page .company-logo-col {
+    justify-content: flex-start !important;
+  }
+}
+
+/* Location Fold Styles */
+.entity-profile-page #entity-location-fold .company-block {
+  display: block !important;
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 24px !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.entity-profile-page #entity-location-fold .settings-fold:has(.company-fold-actions) .company-block {
+  padding: 24px 24px 0 24px !important;
+}
+
+.entity-profile-page #entity-location-fold .location-fields-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 20px 22.5px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-location-fold .location-fields-grid label {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-location-fold .location-fields-grid label .field-label {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  color: #374151 !important;
+  line-height: 1.2 !important;
+}
+
+.entity-profile-page #entity-location-fold .location-fields-grid label .field-label .req {
+  color: #ef4444 !important;
+  margin-left: 2px !important;
+}
+
+.entity-profile-page #entity-location-fold .location-fields-grid input {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e5e7eb !important;
+  padding: 0 12px 0 14px !important;
+  box-sizing: border-box !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  color: #1f2937 !important;
+  background: #ffffff !important;
+  outline: none !important;
+  margin: 0 !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.entity-profile-page #entity-location-fold .location-fields-grid input::placeholder,
+.entity-profile-page #entity-location-fold .custom-select-trigger .is-placeholder {
+  color: #9ca3af !important;
+  font-weight: 400 !important;
+  font-size: 14px !important;
+}
+
+.entity-profile-page #entity-location-fold .location-fields-grid input:focus {
+  border-color: #4255cb !important;
+  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.12) !important;
+}
+
+.entity-profile-page #entity-location-fold .custom-select {
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+.entity-profile-page #entity-location-fold .custom-select-trigger {
+  width: 100% !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e5e7eb !important;
+  padding: 0 12px 0 14px !important;
+  box-sizing: border-box !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 450 !important;
+  color: #1f2937 !important;
+  background: #ffffff !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  outline: none !important;
+  cursor: pointer !important;
+  margin: 0 !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.entity-profile-page #entity-location-fold .custom-select-trigger:focus {
+  border-color: #4255cb !important;
+  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.12) !important;
+}
+
+.entity-profile-page #entity-location-fold fieldset:disabled input,
+.entity-profile-page #entity-location-fold fieldset:disabled .custom-select-trigger,
+.entity-profile-page #entity-location-fold input[readonly],
+.entity-profile-page #entity-location-fold .custom-select-trigger:disabled {
+  background: #f9fafb !important;
+  color: #1f2937 !important;
+  -webkit-text-fill-color: #1f2937 !important;
+  border-color: #e5e7eb !important;
+  cursor: default !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-location-fold .location-fields-grid label .field-label {
+  color: var(--muted) !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-location-fold .location-fields-grid input,
+html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-select-trigger {
+  background: color-mix(in srgb, var(--surface) 92%, var(--bg)) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-location-fold .location-fields-grid input::placeholder,
+html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-select-trigger .is-placeholder {
+  color: color-mix(in srgb, var(--text) 50%, transparent) !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-location-fold fieldset:disabled input,
+html[data-theme="dark"] .entity-profile-page #entity-location-fold fieldset:disabled .custom-select-trigger,
+html[data-theme="dark"] .entity-profile-page #entity-location-fold input[readonly],
+html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-select-trigger:disabled {
+  background: color-mix(in srgb, var(--surface) 96%, var(--bg)) !important;
+  border-color: color-mix(in srgb, var(--line) 75%, transparent) !important;
+  color: var(--text) !important;
+  -webkit-text-fill-color: var(--text) !important;
+}
+
+@media (max-width: 768px) {
+  .entity-profile-page #entity-location-fold .location-fields-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Addresses Fold Styles */
+.entity-profile-page #entity-addresses-fold .settings-fold-body {
+  padding: 24px !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+}
+
+.entity-profile-page #entity-addresses-fold .settings-fold:has(.company-fold-actions) .settings-fold-body {
+  padding: 24px 24px 0 24px !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-block {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  border: 0 !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-head .address-pill-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 4px 10px !important;
+  border-radius: 6px !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  background: #e6f4f2 !important;
+  color: #0f766e !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  margin: 0 !important;
+  flex-shrink: 0 !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-head .company-same-as-header,
+.entity-profile-page #entity-addresses-fold .company-address-head .company-same-as {
+  margin-left: auto !important;
+  margin-right: 0 !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: #1e293b !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-registered-mirror-row {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-registered-mirror-row .company-registered-all-mirror,
+.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror {
+  margin-left: 0 !important;
+  margin-right: auto !important;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: #1e293b !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-block + .company-address-block,
+.entity-profile-page #entity-addresses-fold .company-registered-mirror-row + .company-address-block {
+  border-top: 1px solid #f1f5f9 !important;
+  margin-top: 18px !important;
+  padding-top: 18px !important;
+}
+
+.entity-profile-page #entity-addresses-fold fieldset.company-address-fields,
+.entity-profile-page #entity-addresses-fold .company-address-fields {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-fields label {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-fields label .field-label {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  color: #374151 !important;
+  line-height: 1.2 !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-fields label .field-label .req {
+  color: #ef4444 !important;
+  margin-left: 2px !important;
+}
+
+/* Complete Address: wide single-line input */
+.entity-profile-page #entity-addresses-fold .complete-address-input,
+.entity-profile-page #entity-addresses-fold .company-address-fields > label:first-of-type input {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e5e7eb !important;
+  padding: 0 14px !important;
+  box-sizing: border-box !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  color: #1f2937 !important;
+  background: #ffffff !important;
+  outline: none !important;
+  margin: 0 !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+/* 2-Column Row for Country/State and City/PIN Code */
+.entity-profile-page #entity-addresses-fold .company-address-fields .grid-2 {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 14px 20px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.entity-profile-page #entity-addresses-fold .company-address-fields .grid-2 label {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* Other inputs & custom-select-trigger: 44px single-line inputs */
+.entity-profile-page #entity-addresses-fold .company-address-fields .grid-2 input {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e5e7eb !important;
+  padding: 0 14px !important;
+  box-sizing: border-box !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  color: #1f2937 !important;
+  background: #ffffff !important;
+  outline: none !important;
+  margin: 0 !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.entity-profile-page #entity-addresses-fold .custom-select {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+.entity-profile-page #entity-addresses-fold .custom-select-trigger {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  max-height: 44px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e5e7eb !important;
+  padding: 0 12px 0 14px !important;
+  box-sizing: border-box !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 450 !important;
+  color: #1f2937 !important;
+  background: #ffffff !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  outline: none !important;
+  cursor: pointer !important;
+  margin: 0 !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.entity-profile-page #entity-addresses-fold input:focus,
+.entity-profile-page #entity-addresses-fold .custom-select-trigger:focus {
+  border-color: #4255cb !important;
+  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.12) !important;
+}
+
+.entity-profile-page #entity-addresses-fold input::placeholder,
+.entity-profile-page #entity-addresses-fold .custom-select-trigger .is-placeholder {
+  color: #9ca3af !important;
+  font-weight: 400 !important;
+  font-size: 14px !important;
+}
+
+/* Disabled & readOnly inputs */
+.entity-profile-page #entity-addresses-fold fieldset:disabled input,
+.entity-profile-page #entity-addresses-fold fieldset:disabled .custom-select-trigger,
+.entity-profile-page #entity-addresses-fold input[readonly],
+.entity-profile-page #entity-addresses-fold .custom-select-trigger:disabled {
+  background: #f9fafb !important;
+  color: #1f2937 !important;
+  -webkit-text-fill-color: #1f2937 !important;
+  border-color: #e5e7eb !important;
+  cursor: default !important;
+  box-shadow: none !important;
+}
+
+/* Checkboxes */
+.entity-profile-page #entity-addresses-fold label.company-same-as input[type="checkbox"],
+.entity-profile-page #entity-addresses-fold label.company-same-as-header input[type="checkbox"],
+.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror input[type="checkbox"],
+.entity-profile-page #entity-addresses-fold input[type="checkbox"] {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  width: 16px !important;
+  min-width: 16px !important;
+  height: 16px !important;
+  min-height: 16px !important;
+  margin: 0 !important;
+  flex-shrink: 0 !important;
+  border: 1.5px solid #4255cb !important;
+  border-radius: 4px !important;
+  background-color: transparent !important;
+  display: inline-grid !important;
+  place-content: center !important;
+  cursor: pointer !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+  transition: all 0.15s ease !important;
+}
+
+.entity-profile-page #entity-addresses-fold label.company-same-as input[type="checkbox"]:checked,
+.entity-profile-page #entity-addresses-fold label.company-same-as-header input[type="checkbox"]:checked,
+.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror input[type="checkbox"]:checked,
+.entity-profile-page #entity-addresses-fold input[type="checkbox"]:checked {
+  background-color: #4255cb !important;
+  border-color: #4255cb !important;
+}
+
+.entity-profile-page #entity-addresses-fold label.company-same-as input[type="checkbox"]:checked::after,
+.entity-profile-page #entity-addresses-fold label.company-same-as-header input[type="checkbox"]:checked::after,
+.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror input[type="checkbox"]:checked::after,
+.entity-profile-page #entity-addresses-fold input[type="checkbox"]:checked::after {
+  content: "" !important;
+  width: 4px !important;
+  height: 8px !important;
+  border: solid #ffffff !important;
+  border-width: 0 2px 2px 0 !important;
+  transform: rotate(45deg) !important;
+  margin-top: -2px !important;
+  display: block !important;
+}
+
+.entity-profile-page #entity-addresses-fold label.company-same-as input[type="checkbox"]:disabled,
+.entity-profile-page #entity-addresses-fold label.company-same-as-header input[type="checkbox"]:disabled,
+.entity-profile-page #entity-addresses-fold label.company-registered-all-mirror input[type="checkbox"]:disabled,
+.entity-profile-page #entity-addresses-fold input[type="checkbox"]:disabled {
+  opacity: 1 !important;
+  cursor: default !important;
+}
+
+/* Dark mode */
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-address-fields label .field-label {
+  color: var(--muted) !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-address-head .company-same-as-header,
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-address-head .company-same-as,
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-registered-all-mirror {
+  color: var(--text) !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-address-block + .company-address-block,
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .company-registered-mirror-row + .company-address-block {
+  border-top-color: var(--line) !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold input,
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-select-trigger {
+  background: color-mix(in srgb, var(--surface) 92%, var(--bg)) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold input::placeholder,
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-select-trigger .is-placeholder {
+  color: color-mix(in srgb, var(--text) 50%, transparent) !important;
+}
+
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold fieldset:disabled input,
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold fieldset:disabled .custom-select-trigger,
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold input[readonly],
+html[data-theme="dark"] .entity-profile-page #entity-addresses-fold .custom-select-trigger:disabled {
+  background: color-mix(in srgb, var(--surface) 96%, var(--bg)) !important;
+  border-color: color-mix(in srgb, var(--line) 75%, transparent) !important;
+  color: var(--text) !important;
+  -webkit-text-fill-color: var(--text) !important;
+}
+
+@media (max-width: 768px) {
+  .entity-profile-page #entity-addresses-fold .company-address-fields .grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.entity-profile-page .company-logo-col,
+.entity-profile-page #entity-details-fold .company-logo-col {
+  flex-shrink: 0 !important;
+  display: flex !important;
+  justify-content: center !important;
+  float: none !important;
+  width: auto !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+}
+
+/* LogoUploadArea and Dropzone */
+.entity-profile-page .entity-logo-upload-area {
+  width: 180px;
+  height: 133px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 1.35rem;
-}
-
-.entity-profile-page .company-fields-col .grid-2,
-.entity-profile-page .company-fields-col .company-details-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-  margin: 0;
-}
-
-.entity-profile-page .company-logo-col {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
   flex-shrink: 0;
+  opacity: 1;
+}
+
+.entity-profile-page .entity-logo-dropzone {
+  width: 140px;
+  height: 110px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border-width: 1px;
+  border-style: dashed;
+  border-color: #d1d5db;
+  background: #ffffff;
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  opacity: 1;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.entity-profile-page .entity-logo-dropzone svg,
+.entity-profile-page .entity-logo-dropzone svg path {
+  stroke-dasharray: none !important;
+}
+
+.entity-profile-page .entity-logo-dropzone:hover:not(.is-readonly) {
+  border-color: #4255cb;
+  background: #f8fafc;
+}
+
+.entity-profile-page .entity-logo-dropzone.is-readonly {
+  cursor: default;
+}
+
+.entity-profile-page .entity-logo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.entity-profile-page .entity-logo-add-text {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.2;
+}
+
+.entity-profile-page .entity-logo-hint-text {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  color: #9ca3af;
+  line-height: 1.2;
+}
+
+.entity-profile-page .entity-logo-caption {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.entity-profile-page .entity-logo-preview-wrap {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.entity-profile-page .entity-logo-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.entity-profile-page .entity-logo-remove-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  border: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.15s ease;
+}
+
+.entity-profile-page .entity-logo-remove-btn:hover {
+  background: rgba(220, 38, 38, 0.9);
 }
 
 .entity-profile-page .grid-3 {
@@ -9316,11 +10200,11 @@ html[data-theme="dark"] .entity-profile-page .settings-fold-body {
 
 /* Modern dashed logo picker */
 .entity-profile-page .logo-picker {
-  width: 9.5rem;
-  height: 8.5rem;
-  min-height: 8.5rem;
-  border: 1.5px dashed #cbd5e1;
-  border-radius: 0.75rem;
+  width: 8.75rem;
+  height: 7rem;
+  min-height: 7rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 0.5rem;
   background: #ffffff;
   display: flex;
   flex-direction: column;
@@ -9385,18 +10269,37 @@ html[data-theme="dark"] .entity-profile-page .logo-caption {
   color: var(--muted);
 }
 
-/* Labels inside company details are uppercase per screenshot 1 */
+html[data-theme="dark"] .entity-profile-page .entity-logo-dropzone {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .entity-profile-page .entity-logo-dropzone:hover:not(.is-readonly) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+
+html[data-theme="dark"] .entity-profile-page .entity-logo-add-text {
+  color: var(--text);
+}
+
+html[data-theme="dark"] .entity-profile-page .entity-logo-hint-text,
+html[data-theme="dark"] .entity-profile-page .entity-logo-caption {
+  color: var(--muted);
+}
+
+/* Labels inside company details are normal case */
 .entity-profile-page .company-block-with-logo label,
 .entity-profile-page .company-details-row label,
 .entity-profile-page .company-field-view {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: none !important;
+  letter-spacing: normal;
+  color: #4b5563;
 }
 
 html[data-theme="dark"] .entity-profile-page .company-block-with-logo label,
@@ -9552,18 +10455,19 @@ html[data-theme="dark"] .entity-profile-page .company-address-block .company-fie
 .entity-profile-page .custom-select-trigger {
   height: 2.625rem;
   min-height: 2.625rem;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
   border-radius: 0.5rem;
   padding: 0 0.875rem;
   font-size: 0.875rem;
-  color: #0f172a;
+  color: #1f2937;
   width: 100%;
   box-sizing: border-box;
   font-family: inherit;
   font-weight: 450;
   transition:
     border-color 0.15s ease,
+    background-color 0.15s ease,
     box-shadow 0.15s ease;
 }
 
@@ -9577,8 +10481,9 @@ html[data-theme="dark"] .entity-profile-page .company-address-block .company-fie
 .entity-profile-page textarea:focus,
 .entity-profile-page .custom-select-trigger:focus {
   outline: none;
-  border-color: #94a3b8;
-  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.04);
+  background: #ffffff;
+  border-color: #4255cb;
+  box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.12);
 }
 
 .entity-profile-page input:disabled,
@@ -9587,11 +10492,11 @@ html[data-theme="dark"] .entity-profile-page .company-address-block .company-fie
 .entity-profile-page fieldset:disabled textarea,
 .entity-profile-page fieldset:disabled .custom-select-trigger,
 .entity-profile-page .custom-select-trigger:disabled {
-  background: #ffffff;
-  color: #0f172a;
-  -webkit-text-fill-color: #0f172a;
+  background: #f9fafb;
+  color: #1f2937;
+  -webkit-text-fill-color: #1f2937;
   opacity: 1;
-  border-color: #e2e8f0;
+  border-color: #e5e7eb;
   cursor: default;
 }
 
@@ -10060,58 +10965,69 @@ html[data-theme="dark"] .entity-profile-page label.company-registered-all-mirror
   display: flex !important;
   align-items: center !important;
   justify-content: flex-end !important;
-  gap: 0.75rem !important;
-  margin-top: 1.5rem !important;
-  padding-top: 0 !important;
+  gap: 12px !important;
+  margin-top: 16px !important;
+  margin-bottom: 17px !important;
+  padding: 0 20px 0 0 !important;
   border-top: 0 !important;
   width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  box-sizing: border-box !important;
 }
 
 .entity-profile-page .company-cancel-btn {
+  width: 134px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  border-radius: 8px !important;
+  border: 1px solid #e5e7eb !important;
+  background: #ffffff !important;
+  color: #374151 !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  padding: 10px 20px !important;
+  box-sizing: border-box !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  height: 2.375rem !important;
-  min-height: 2.375rem !important;
-  padding: 0 1.25rem !important;
-  background: #ffffff !important;
-  border: 1px solid #cbd5e1 !important;
-  border-radius: 0.5rem !important;
-  color: #334155 !important;
-  font-size: 0.8125rem !important;
-  font-weight: 600 !important;
   cursor: pointer !important;
-  font-family: inherit !important;
   transition: all 0.15s ease !important;
 }
 
 .entity-profile-page .company-cancel-btn:hover {
-  background: #f8fafc !important;
-  border-color: #94a3b8 !important;
-  color: #0f172a !important;
+  background: #f9fafb !important;
+  border-color: #d1d5db !important;
+  color: #111827 !important;
 }
 
 .entity-profile-page .company-save-btn {
+  width: 151px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  max-height: 38px !important;
+  border-radius: 8px !important;
+  border: 0 !important;
+  padding: 10px 24px !important;
+  box-sizing: border-box !important;
+  background: #4255cb !important;
+  color: #ffffff !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  height: 2.375rem !important;
-  min-height: 2.375rem !important;
-  padding: 0 1.5rem !important;
-  background: #112a45 !important;
-  border: 1px solid #112a45 !important;
-  border-radius: 0.5rem !important;
-  color: #ffffff !important;
-  font-size: 0.8125rem !important;
-  font-weight: 600 !important;
-  cursor: pointer !important;
-  font-family: inherit !important;
-  transition: all 0.15s ease !important;
+  transition: background-color 0.15s ease !important;
 }
 
 .entity-profile-page .company-save-btn:hover {
-  background: #1e3a5f !important;
-  border-color: #1e3a5f !important;
+  background: #3648b8 !important;
+  border-color: #3648b8 !important;
 }
 
 .entity-profile-page .company-save-btn:disabled,
@@ -10142,17 +11058,48 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   border-color: color-mix(in srgb, var(--primary) 85%, #ffffff) !important;
 }
 
+.entity-profile-page .company-page-form,
+.entity-profile-page.company-page-form {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  gap: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.entity-profile-page .company-edit-scroll {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  gap: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+.entity-profile-page .company-fields {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: block !important;
+}
+
 .company-page-form {
   display: grid;
   margin-top: 0;
   flex: none;
   min-height: auto;
   overflow: visible;
-  gap: 0.85rem;
+  gap: 1.5rem;
 }
 
 .company-page-form .company-fields {
-  gap: 0.85rem;
+  display: grid;
+  gap: 1.5rem;
 }
 
 /* Let the grid control every gap between entity-profile folds. */
@@ -10166,7 +11113,8 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   max-height: none;
   flex: none;
   min-height: auto;
-  gap: 0.85rem;
+  display: grid;
+  gap: 1.5rem;
 }
 
 .company-page-form .company-edit-actions {
