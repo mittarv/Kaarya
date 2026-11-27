@@ -27,6 +27,7 @@ import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
+import TablePagination from "../ui/TablePagination";
 
 type RequestForm = {
   leaveTypeId: string;
@@ -789,41 +790,15 @@ export default function OrgMyLeavePage({
             )}
 
             {/* Pagination */}
-            {totalPages > 1 ? (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  paddingTop: "0.75rem",
-                  borderTop: "1px solid #f1f5f9",
-                  fontSize: "0.8rem",
-                  color: "#64748b",
-                }}
-              >
-                <span>
-                  Showing {(page - 1) * perPage + 1}–{Math.min(page * perPage, totalRequestsCount)}{" "}
-                  of {totalRequestsCount}
-                </span>
-                <div style={{ display: "flex", gap: "0.35rem" }}>
-                  <button
-                    type="button"
-                    className="att-cal-nav-btn"
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
-                    className="att-cal-nav-btn"
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  >
-                    ›
-                  </button>
-                </div>
-              </div>
+            {totalRequestsCount > 0 ? (
+              <TablePagination
+                page={page}
+                pageSize={perPage}
+                totalItems={totalRequestsCount}
+                totalPages={totalPages}
+                onPageChange={setPage}
+                itemLabel="requests"
+              />
             ) : null}
           </div>
         </section>
@@ -893,33 +868,14 @@ export default function OrgMyLeavePage({
             )}
 
             {teamTotalPages > 1 ? (
-              <div className="la-team-pager">
-                <span>
-                  Showing {(teamPageSafe - 1) * TEAM_PAGE_SIZE + 1}–
-                  {Math.min(teamPageSafe * TEAM_PAGE_SIZE, filteredTeam.length)} of{" "}
-                  {filteredTeam.length}
-                </span>
-                <div className="la-team-pager-btns">
-                  <button
-                    type="button"
-                    className="att-cal-nav-btn"
-                    aria-label="Previous team leave page"
-                    disabled={teamPageSafe <= 1}
-                    onClick={() => setTeamPage(Math.max(1, teamPageSafe - 1))}
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
-                    className="att-cal-nav-btn"
-                    aria-label="Next team leave page"
-                    disabled={teamPageSafe >= teamTotalPages}
-                    onClick={() => setTeamPage(Math.min(teamTotalPages, teamPageSafe + 1))}
-                  >
-                    ›
-                  </button>
-                </div>
-              </div>
+              <TablePagination
+                page={teamPageSafe}
+                pageSize={TEAM_PAGE_SIZE}
+                totalItems={filteredTeam.length}
+                totalPages={teamTotalPages}
+                onPageChange={setTeamPage}
+                itemLabel="people"
+              />
             ) : null}
           </div>
 

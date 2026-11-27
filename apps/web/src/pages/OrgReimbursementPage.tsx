@@ -15,8 +15,6 @@ import {
   ArrowLeft,
   Check,
   Copy,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Eye,
   FileText,
@@ -43,6 +41,7 @@ import { orgPath } from "../lib/paths";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import TablePagination from "../ui/TablePagination";
 
 type Category = {
   id: string;
@@ -1365,44 +1364,14 @@ export default function OrgReimbursementPage({
             </div>
           )}
 
-          {/* Pagination Footer */}
-          {totalCategoryPages > 1 ? (
-            <div className="reim-pagination-bar">
-              <span>
-                Showing {(categoryPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(categoryPage * PAGE_SIZE, filteredCategories.length)} of{" "}
-                {filteredCategories.length} categories
-              </span>
-              <div className="reim-pagination-nav">
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={categoryPage <= 1}
-                  onClick={() => setCategoryPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                {Array.from({ length: totalCategoryPages }, (_, i) => i + 1).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`reim-page-btn${categoryPage === p ? " is-active" : ""}`}
-                    onClick={() => setCategoryPage(p)}
-                  >
-                    {p}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={categoryPage >= totalCategoryPages}
-                  onClick={() => setCategoryPage((p) => Math.min(totalCategoryPages, p + 1))}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <TablePagination
+            page={categoryPage}
+            pageSize={PAGE_SIZE}
+            totalItems={filteredCategories.length}
+            totalPages={totalCategoryPages}
+            onPageChange={setCategoryPage}
+            itemLabel="categories"
+          />
         </section>
       ) : null}
 
@@ -1592,44 +1561,14 @@ export default function OrgReimbursementPage({
             </div>
           )}
 
-          {/* Pagination Footer */}
-          {totalReviewPages > 1 ? (
-            <div className="reim-pagination-bar">
-              <span>
-                Showing {(reviewPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(reviewPage * PAGE_SIZE, filteredReviewClaims.length)} of{" "}
-                {filteredReviewClaims.length} reimbursements
-              </span>
-              <div className="reim-pagination-nav">
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={reviewPage <= 1}
-                  onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                {Array.from({ length: totalReviewPages }, (_, i) => i + 1).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`reim-page-btn${reviewPage === p ? " is-active" : ""}`}
-                    onClick={() => setReviewPage(p)}
-                  >
-                    {p}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={reviewPage >= totalReviewPages}
-                  onClick={() => setReviewPage((p) => Math.min(totalReviewPages, p + 1))}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <TablePagination
+            page={reviewPage}
+            pageSize={PAGE_SIZE}
+            totalItems={filteredReviewClaims.length}
+            totalPages={totalReviewPages}
+            onPageChange={setReviewPage}
+            itemLabel="reimbursements"
+          />
 
           {/* Finance Queue Section */}
           {canFinance && financeQueue.length > 0 ? (
@@ -1898,44 +1837,14 @@ export default function OrgReimbursementPage({
             </DisbursementMenu>
           ) : null}
 
-          {/* Pagination Footer */}
-          {totalDisbursePages > 1 ? (
-            <div className="reim-pagination-bar">
-              <span>
-                Showing {(disbursePage - 1) * PAGE_SIZE + 1}–
-                {Math.min(disbursePage * PAGE_SIZE, filteredDisbursementClaims.length)} of{" "}
-                {filteredDisbursementClaims.length} claims
-              </span>
-              <div className="reim-pagination-nav">
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={disbursePage <= 1}
-                  onClick={() => setDisbursePage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                {Array.from({ length: totalDisbursePages }, (_, i) => i + 1).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`reim-page-btn${disbursePage === p ? " is-active" : ""}`}
-                    onClick={() => setDisbursePage(p)}
-                  >
-                    {p}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={disbursePage >= totalDisbursePages}
-                  onClick={() => setDisbursePage((p) => Math.min(totalDisbursePages, p + 1))}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <TablePagination
+            page={disbursePage}
+            pageSize={PAGE_SIZE}
+            totalItems={filteredDisbursementClaims.length}
+            totalPages={totalDisbursePages}
+            onPageChange={setDisbursePage}
+            itemLabel="claims"
+          />
         </section>
       ) : null}
 

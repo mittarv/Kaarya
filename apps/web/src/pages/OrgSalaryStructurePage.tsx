@@ -24,6 +24,7 @@ import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
 import Select from "../ui/Select";
+import PagedTable from "../ui/PagedTable";
 import SalaryTemplateModal, { SampleCtcCheck, useCtcPreview } from "../ui/SalaryTemplateModal";
 import {
   asComponentType,
@@ -773,68 +774,75 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   ) : null}
                 </div>
               ) : (
-                <div className="salary-table-wrap">
-                  <table className="salary-table">
-                    <thead>
-                      <tr>
-                        <th>Name</th>
-                        <th>How it&apos;s calculated</th>
-                        <th>Paid</th>
-                        <th>Status</th>
-                        {canComponents ? <th>Actions</th> : null}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {typeTabItems.map((row) => (
-                        <tr key={row.id}>
-                          <td className="salary-td-name">
-                            <div className="salary-td-template-name">
-                              <span className="salary-template-title">{row.name}</span>
-                              {row.code ? (
-                                <span className="salary-template-desc">{row.code}</span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td>
-                            <span className="salary-formula-chip">
-                              {describeComponentRule(row, orgCurrency)}
-                            </span>
-                          </td>
-                          <td>{PAY_FREQUENCY_INFO[row.payFrequency ?? "monthly"].label}</td>
-                          <td>
-                            <span
-                              className={`salary-status-badge ${row.status === "active" ? "is-active" : "is-inactive"}`}
-                            >
-                              <span className="salary-status-dot" />
-                              {row.status.toUpperCase()}
-                            </span>
-                          </td>
-                          {canComponents ? (
-                            <td className="salary-td-actions">
-                              <div className="salary-actions-wrap">
-                                <button
-                                  type="button"
-                                  className="salary-action-edit"
-                                  onClick={() => openEditComponent(row)}
-                                >
-                                  <Pencil size={14} /> Edit
-                                </button>
-                                <span className="salary-action-divider">|</span>
-                                <button
-                                  type="button"
-                                  className="salary-action-deactivate is-deactivate"
-                                  onClick={() => setDeleteComponentFor(row)}
-                                >
-                                  <Trash2 size={14} /> Delete
-                                </button>
+                <PagedTable
+                  items={typeTabItems}
+                  resetKey={`${activeTypeTab}|${componentSearch}|${statusFilter}`}
+                  itemLabel="components"
+                  className="salary-table-wrap"
+                >
+                  {(rows) => (
+                    <table className="salary-table">
+                      <thead>
+                        <tr>
+                          <th>Name</th>
+                          <th>How it&apos;s calculated</th>
+                          <th>Paid</th>
+                          <th>Status</th>
+                          {canComponents ? <th>Actions</th> : null}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr key={row.id}>
+                            <td className="salary-td-name">
+                              <div className="salary-td-template-name">
+                                <span className="salary-template-title">{row.name}</span>
+                                {row.code ? (
+                                  <span className="salary-template-desc">{row.code}</span>
+                                ) : null}
                               </div>
                             </td>
-                          ) : null}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                            <td>
+                              <span className="salary-formula-chip">
+                                {describeComponentRule(row, orgCurrency)}
+                              </span>
+                            </td>
+                            <td>{PAY_FREQUENCY_INFO[row.payFrequency ?? "monthly"].label}</td>
+                            <td>
+                              <span
+                                className={`salary-status-badge ${row.status === "active" ? "is-active" : "is-inactive"}`}
+                              >
+                                <span className="salary-status-dot" />
+                                {row.status.toUpperCase()}
+                              </span>
+                            </td>
+                            {canComponents ? (
+                              <td className="salary-td-actions">
+                                <div className="salary-actions-wrap">
+                                  <button
+                                    type="button"
+                                    className="salary-action-edit"
+                                    onClick={() => openEditComponent(row)}
+                                  >
+                                    <Pencil size={14} /> Edit
+                                  </button>
+                                  <span className="salary-action-divider">|</span>
+                                  <button
+                                    type="button"
+                                    className="salary-action-deactivate is-deactivate"
+                                    onClick={() => setDeleteComponentFor(row)}
+                                  >
+                                    <Trash2 size={14} /> Delete
+                                  </button>
+                                </div>
+                              </td>
+                            ) : null}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </PagedTable>
               )}
             </>
           )}
@@ -898,82 +906,89 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               <p>No templates match your search.</p>
             </div>
           ) : (
-            <div className="salary-table-wrap">
-              <table className="salary-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: "24%" }}>Name</th>
-                    <th style={{ width: "16%" }}>Status</th>
-                    <th style={{ width: "16%" }}>Currency</th>
-                    <th style={{ width: "14%" }}>Components</th>
-                    <th style={{ width: "12%" }}>Version</th>
-                    <th style={{ width: "18%" }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredTemplates.map((row) => (
-                    <tr key={row.id}>
-                      <td className="salary-td-name">
-                        <div className="salary-td-template-name">
-                          <span className="salary-template-title">{row.name}</span>
-                          <span className="salary-template-desc">
-                            {row.description || "No description"}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className={`salary-status-badge ${
-                            row.status === "active"
-                              ? "is-active"
-                              : row.status === "draft"
-                                ? "is-draft"
-                                : "is-inactive"
-                          }`}
-                        >
-                          <span className="salary-status-dot" />
-                          {row.status.toUpperCase()}
-                        </span>
-                      </td>
-                      <td>{row.currency}</td>
-                      <td>{row.lineCount}</td>
-                      <td>{row.version}</td>
-                      <td className="salary-td-actions">
-                        {canTemplates ? (
-                          <div className="salary-actions-wrap">
-                            <button
-                              type="button"
-                              className="salary-action-edit"
-                              onClick={() => void openEditTemplate(row)}
-                            >
-                              <Pencil size={14} /> Edit
-                            </button>
-                            <span className="salary-action-divider">|</span>
-                            {row.status !== "active" ? (
-                              <button
-                                type="button"
-                                className="salary-action-deactivate is-activate"
-                                onClick={() => void openActivate(row)}
-                              >
-                                <Check size={14} /> Activate
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="salary-action-deactivate"
-                                onClick={() => void deactivateTemplate(row)}
-                              >
-                                <Ban size={14} /> Deactivate
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-                      </td>
+            <PagedTable
+              items={filteredTemplates}
+              resetKey={templateSearch}
+              itemLabel="templates"
+              className="salary-table-wrap"
+            >
+              {(rows) => (
+                <table className="salary-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: "24%" }}>Name</th>
+                      <th style={{ width: "16%" }}>Status</th>
+                      <th style={{ width: "16%" }}>Currency</th>
+                      <th style={{ width: "14%" }}>Components</th>
+                      <th style={{ width: "12%" }}>Version</th>
+                      <th style={{ width: "18%" }}>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="salary-td-name">
+                          <div className="salary-td-template-name">
+                            <span className="salary-template-title">{row.name}</span>
+                            <span className="salary-template-desc">
+                              {row.description || "No description"}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <span
+                            className={`salary-status-badge ${
+                              row.status === "active"
+                                ? "is-active"
+                                : row.status === "draft"
+                                  ? "is-draft"
+                                  : "is-inactive"
+                            }`}
+                          >
+                            <span className="salary-status-dot" />
+                            {row.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td>{row.currency}</td>
+                        <td>{row.lineCount}</td>
+                        <td>{row.version}</td>
+                        <td className="salary-td-actions">
+                          {canTemplates ? (
+                            <div className="salary-actions-wrap">
+                              <button
+                                type="button"
+                                className="salary-action-edit"
+                                onClick={() => void openEditTemplate(row)}
+                              >
+                                <Pencil size={14} /> Edit
+                              </button>
+                              <span className="salary-action-divider">|</span>
+                              {row.status !== "active" ? (
+                                <button
+                                  type="button"
+                                  className="salary-action-deactivate is-activate"
+                                  onClick={() => void openActivate(row)}
+                                >
+                                  <Check size={14} /> Activate
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="salary-action-deactivate"
+                                  onClick={() => void deactivateTemplate(row)}
+                                >
+                                  <Ban size={14} /> Deactivate
+                                </button>
+                              )}
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </PagedTable>
           )}
         </section>
       ) : null}
@@ -1062,112 +1077,119 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               <p>No employees match your search.</p>
             </div>
           ) : (
-            <div className="salary-table-wrap">
-              <table className="salary-table">
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Template</th>
-                    <th>CTC</th>
-                    <th>Effective from</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredCompensations.map((row) => {
-                    const person = employeeById.get(row.membershipId);
-                    const name = row.employee?.name || row.employee?.email || "Employee";
-                    const [first, ...rest] = name.split(" ");
-                    const detail = [
-                      person?.designation,
-                      row.employee?.employeeNumber ? `#${row.employee.employeeNumber}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ");
-                    const upcoming = upcomingByMember.get(row.membershipId);
-                    return (
-                      <tr key={row.id}>
-                        <td>
-                          <div className="sal-person">
-                            <PersonAvatar
-                              firstName={person?.firstName ?? first}
-                              lastName={person?.lastName ?? rest.join(" ")}
-                              email={row.employee?.email ?? undefined}
-                              avatarUrl={person?.avatarUrl}
-                              size="sm"
-                            />
-                            <div>
-                              <span className="salary-template-title">{name}</span>
-                              <span className="salary-template-desc">
-                                {detail || row.employee?.email || ""}
-                              </span>
+            <PagedTable
+              items={filteredCompensations}
+              resetKey={ctcSearch}
+              itemLabel="employees"
+              className="salary-table-wrap"
+            >
+              {(rows) => (
+                <table className="salary-table">
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Template</th>
+                      <th>CTC</th>
+                      <th>Effective from</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => {
+                      const person = employeeById.get(row.membershipId);
+                      const name = row.employee?.name || row.employee?.email || "Employee";
+                      const [first, ...rest] = name.split(" ");
+                      const detail = [
+                        person?.designation,
+                        row.employee?.employeeNumber ? `#${row.employee.employeeNumber}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+                      const upcoming = upcomingByMember.get(row.membershipId);
+                      return (
+                        <tr key={row.id}>
+                          <td>
+                            <div className="sal-person">
+                              <PersonAvatar
+                                firstName={person?.firstName ?? first}
+                                lastName={person?.lastName ?? rest.join(" ")}
+                                email={row.employee?.email ?? undefined}
+                                avatarUrl={person?.avatarUrl}
+                                size="sm"
+                              />
+                              <div>
+                                <span className="salary-template-title">{name}</span>
+                                <span className="salary-template-desc">
+                                  {detail || row.employee?.email || ""}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                        </td>
-                        <td>
-                          <div className="salary-td-template-name">
-                            <span className="salary-template-title">{row.templateName}</span>
-                            {templateChanged(row) ? (
-                              <span
-                                className="sal-template-changed"
-                                title="The template was edited after this CTC was assigned. Revise the CTC to use the latest version."
-                              >
-                                Template updated since
+                          </td>
+                          <td>
+                            <div className="salary-td-template-name">
+                              <span className="salary-template-title">{row.templateName}</span>
+                              {templateChanged(row) ? (
+                                <span
+                                  className="sal-template-changed"
+                                  title="The template was edited after this CTC was assigned. Revise the CTC to use the latest version."
+                                >
+                                  Template updated since
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td>
+                            <span className="salary-template-title">
+                              {formatAmount(row.annualCtc, row.currency)}
+                              <span className="sal-per"> / year</span>
+                            </span>
+                            {upcoming ? (
+                              <span className="sal-upcoming-ctc">
+                                Changes to {formatAmount(upcoming.annualCtc, upcoming.currency)} on{" "}
+                                {formatDisplayDate(upcoming.effectiveFrom)}
                               </span>
                             ) : null}
-                          </div>
-                        </td>
-                        <td>
-                          <span className="salary-template-title">
-                            {formatAmount(row.annualCtc, row.currency)}
-                            <span className="sal-per"> / year</span>
-                          </span>
-                          {upcoming ? (
-                            <span className="sal-upcoming-ctc">
-                              Changes to {formatAmount(upcoming.annualCtc, upcoming.currency)} on{" "}
-                              {formatDisplayDate(upcoming.effectiveFrom)}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td>{formatDisplayDate(row.effectiveFrom)}</td>
-                        <td>
-                          <span
-                            className={`salary-status-badge ${row.status === "current" ? "is-active" : "is-inactive"}`}
-                          >
-                            <span className="salary-status-dot" />
-                            {row.status.toUpperCase()}
-                          </span>
-                        </td>
-                        <td className="salary-td-actions">
-                          <div className="salary-actions-wrap">
-                            {canAssign && activeTemplates.length > 0 ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="salary-action-edit"
-                                  onClick={() => openAssign(row.membershipId)}
-                                >
-                                  <Pencil size={14} /> Revise
-                                </button>
-                                <span className="salary-action-divider">|</span>
-                              </>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="salary-action-edit"
-                              onClick={() => void openHistory(row)}
+                          </td>
+                          <td>{formatDisplayDate(row.effectiveFrom)}</td>
+                          <td>
+                            <span
+                              className={`salary-status-badge ${row.status === "current" ? "is-active" : "is-inactive"}`}
                             >
-                              <History size={14} /> History
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              <span className="salary-status-dot" />
+                              {row.status.toUpperCase()}
+                            </span>
+                          </td>
+                          <td className="salary-td-actions">
+                            <div className="salary-actions-wrap">
+                              {canAssign && activeTemplates.length > 0 ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="salary-action-edit"
+                                    onClick={() => openAssign(row.membershipId)}
+                                  >
+                                    <Pencil size={14} /> Revise
+                                  </button>
+                                  <span className="salary-action-divider">|</span>
+                                </>
+                              ) : null}
+                              <button
+                                type="button"
+                                className="salary-action-edit"
+                                onClick={() => void openHistory(row)}
+                              >
+                                <History size={14} /> History
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </PagedTable>
           )}
         </section>
       ) : null}
@@ -1536,46 +1558,53 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             {!history ? (
               <LoadingMark />
             ) : (
-              <div className="salary-table-wrap">
-                <table className="salary-table">
-                  <thead>
-                    <tr>
-                      <th>Period</th>
-                      <th>CTC</th>
-                      <th>Template</th>
-                      <th>Reason</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.map((row) => (
-                      <tr key={row.id}>
-                        <td>
-                          {formatDisplayDate(row.effectiveFrom)} –{" "}
-                          {row.effectiveTo ? formatDisplayDate(row.effectiveTo) : "now"}
-                        </td>
-                        <td>
-                          <div className="salary-td-template-name">
-                            <span className="salary-template-title">
-                              {formatAmount(row.annualCtc, row.currency)}
-                            </span>
-                          </div>
-                        </td>
-                        <td>{row.templateName}</td>
-                        <td className="muted">{row.changeReason || "—"}</td>
-                        <td>
-                          <span
-                            className={`salary-status-badge ${row.status === "current" ? "is-active" : row.status === "scheduled" ? "is-draft" : "is-inactive"}`}
-                          >
-                            <span className="salary-status-dot" />
-                            {row.status.toUpperCase()}
-                          </span>
-                        </td>
+              <PagedTable
+                items={history}
+                resetKey={historyFor.membershipId}
+                itemLabel="records"
+                className="salary-table-wrap"
+              >
+                {(rows) => (
+                  <table className="salary-table">
+                    <thead>
+                      <tr>
+                        <th>Period</th>
+                        <th>CTC</th>
+                        <th>Template</th>
+                        <th>Reason</th>
+                        <th>Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr key={row.id}>
+                          <td>
+                            {formatDisplayDate(row.effectiveFrom)} –{" "}
+                            {row.effectiveTo ? formatDisplayDate(row.effectiveTo) : "now"}
+                          </td>
+                          <td>
+                            <div className="salary-td-template-name">
+                              <span className="salary-template-title">
+                                {formatAmount(row.annualCtc, row.currency)}
+                              </span>
+                            </div>
+                          </td>
+                          <td>{row.templateName}</td>
+                          <td className="muted">{row.changeReason || "—"}</td>
+                          <td>
+                            <span
+                              className={`salary-status-badge ${row.status === "current" ? "is-active" : row.status === "scheduled" ? "is-draft" : "is-inactive"}`}
+                            >
+                              <span className="salary-status-dot" />
+                              {row.status.toUpperCase()}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </PagedTable>
             )}
           </div>
         </div>

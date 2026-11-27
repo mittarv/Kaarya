@@ -14,6 +14,7 @@ import {
   type Form16Row,
 } from "../lib/form16";
 import Button from "./Button";
+import PagedTable from "./PagedTable";
 import ConfirmDialog from "./ConfirmDialog";
 import Select from "./Select";
 
@@ -399,139 +400,146 @@ export default function Form16BulkUpload({
                 ))}
               </div>
 
-              <div className="payrun-table-wrap">
-                <table className="payrun-table data-table form16-review-table">
-                  <thead>
-                    <tr>
-                      <th>File</th>
-                      <th>Result</th>
-                      <th>Employee</th>
-                      <th aria-label="Actions" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visible.length === 0 ? (
+              <PagedTable
+                items={visible}
+                resetKey={filter}
+                itemLabel="files"
+                className="payrun-table-wrap"
+              >
+                {(pageRows) => (
+                  <table className="payrun-table data-table form16-review-table">
+                    <thead>
                       <tr>
-                        <td colSpan={4} className="payrun-none">
-                          Nothing here.
-                        </td>
+                        <th>File</th>
+                        <th>Result</th>
+                        <th>Employee</th>
+                        <th aria-label="Actions" />
                       </tr>
-                    ) : (
-                      visible.map((file) => {
-                        const pending = busy === `file:${file.id}`;
-                        const showPicker =
-                          !file.removed &&
-                          file.result !== "invalid" &&
-                          (needsAttention(file) || editing.has(file.id));
-                        return (
-                          <tr key={file.id} className={file.removed ? "is-removed" : undefined}>
-                            <td>
-                              <div className="payrun-person">
-                                <strong className="form16-file-name" title={file.fileName}>
-                                  {file.fileName}
-                                </strong>
-                                <span>{formatFileSize(file.fileSize)}</span>
-                              </div>
-                            </td>
-                            <td>
-                              <span
-                                className={`form16-result is-${file.removed ? "removed" : file.result}`}
-                              >
-                                {file.removed ? "Removed" : FILE_RESULT_LABEL[file.result]}
-                              </span>
-                              {file.message && !file.removed ? (
-                                <p className="form16-file-message">{file.message}</p>
-                              ) : null}
-                            </td>
-                            <td className="form16-employee-cell">
-                              {showPicker ? (
-                                <Select
-                                  value={file.employee?.membershipId ?? ""}
-                                  onChange={(value) =>
-                                    void patchFile(file.id, { membershipId: value || null })
-                                  }
-                                  options={employeeOptions}
-                                  placeholder={
-                                    file.candidates.length > 1
-                                      ? `Choose (${file.candidates.map((row) => row.name).join(" or ")})`
-                                      : "Choose employee"
-                                  }
-                                  searchable
-                                  compact
-                                  disabled={pending}
-                                  aria-label={`Employee for ${file.fileName}`}
-                                />
-                              ) : file.employee ? (
+                    </thead>
+                    <tbody>
+                      {visible.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="payrun-none">
+                            Nothing here.
+                          </td>
+                        </tr>
+                      ) : (
+                        pageRows.map((file) => {
+                          const pending = busy === `file:${file.id}`;
+                          const showPicker =
+                            !file.removed &&
+                            file.result !== "invalid" &&
+                            (needsAttention(file) || editing.has(file.id));
+                          return (
+                            <tr key={file.id} className={file.removed ? "is-removed" : undefined}>
+                              <td>
                                 <div className="payrun-person">
-                                  <strong>{file.employee.name}</strong>
-                                  <span>
-                                    {[
-                                      file.employee.employeeNumber,
-                                      file.matchedBy ? MATCHED_BY[file.matchedBy] : null,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </span>
+                                  <strong className="form16-file-name" title={file.fileName}>
+                                    {file.fileName}
+                                  </strong>
+                                  <span>{formatFileSize(file.fileSize)}</span>
                                 </div>
-                              ) : (
-                                <span className="payrun-muted">—</span>
-                              )}
-                            </td>
-                            <td className="form16-file-actions">
-                              {file.result === "exists" && !file.removed ? (
-                                <label className="checkbox-row">
-                                  <input
-                                    type="checkbox"
-                                    checked={file.replaceExisting}
-                                    disabled={pending || /other layout/.test(file.message ?? "")}
-                                    onChange={(event) =>
-                                      void patchFile(file.id, {
-                                        replaceExisting: event.target.checked,
-                                      })
+                              </td>
+                              <td>
+                                <span
+                                  className={`form16-result is-${file.removed ? "removed" : file.result}`}
+                                >
+                                  {file.removed ? "Removed" : FILE_RESULT_LABEL[file.result]}
+                                </span>
+                                {file.message && !file.removed ? (
+                                  <p className="form16-file-message">{file.message}</p>
+                                ) : null}
+                              </td>
+                              <td className="form16-employee-cell">
+                                {showPicker ? (
+                                  <Select
+                                    value={file.employee?.membershipId ?? ""}
+                                    onChange={(value) =>
+                                      void patchFile(file.id, { membershipId: value || null })
                                     }
+                                    options={employeeOptions}
+                                    placeholder={
+                                      file.candidates.length > 1
+                                        ? `Choose (${file.candidates.map((row) => row.name).join(" or ")})`
+                                        : "Choose employee"
+                                    }
+                                    searchable
+                                    compact
+                                    disabled={pending}
+                                    aria-label={`Employee for ${file.fileName}`}
                                   />
-                                  Replace
-                                </label>
-                              ) : null}
-                              {file.employee && !file.removed && !showPicker ? (
-                                <button
-                                  type="button"
-                                  className="payrun-icon-btn"
-                                  title="Change employee"
-                                  aria-label={`Change employee for ${file.fileName}`}
-                                  onClick={() =>
-                                    setEditing((current) => new Set(current).add(file.id))
-                                  }
-                                >
-                                  <Pencil size={15} />
-                                </button>
-                              ) : null}
-                              {file.result !== "invalid" ? (
-                                <button
-                                  type="button"
-                                  className="payrun-icon-btn"
-                                  title={file.removed ? "Restore" : "Remove from upload"}
-                                  aria-label={
-                                    file.removed
-                                      ? `Restore ${file.fileName}`
-                                      : `Remove ${file.fileName}`
-                                  }
-                                  disabled={pending}
-                                  onClick={() =>
-                                    void patchFile(file.id, { removed: !file.removed })
-                                  }
-                                >
-                                  {file.removed ? <Undo2 size={15} /> : <X size={15} />}
-                                </button>
-                              ) : null}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                                ) : file.employee ? (
+                                  <div className="payrun-person">
+                                    <strong>{file.employee.name}</strong>
+                                    <span>
+                                      {[
+                                        file.employee.employeeNumber,
+                                        file.matchedBy ? MATCHED_BY[file.matchedBy] : null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="payrun-muted">—</span>
+                                )}
+                              </td>
+                              <td className="form16-file-actions">
+                                {file.result === "exists" && !file.removed ? (
+                                  <label className="checkbox-row">
+                                    <input
+                                      type="checkbox"
+                                      checked={file.replaceExisting}
+                                      disabled={pending || /other layout/.test(file.message ?? "")}
+                                      onChange={(event) =>
+                                        void patchFile(file.id, {
+                                          replaceExisting: event.target.checked,
+                                        })
+                                      }
+                                    />
+                                    Replace
+                                  </label>
+                                ) : null}
+                                {file.employee && !file.removed && !showPicker ? (
+                                  <button
+                                    type="button"
+                                    className="payrun-icon-btn"
+                                    title="Change employee"
+                                    aria-label={`Change employee for ${file.fileName}`}
+                                    onClick={() =>
+                                      setEditing((current) => new Set(current).add(file.id))
+                                    }
+                                  >
+                                    <Pencil size={15} />
+                                  </button>
+                                ) : null}
+                                {file.result !== "invalid" ? (
+                                  <button
+                                    type="button"
+                                    className="payrun-icon-btn"
+                                    title={file.removed ? "Restore" : "Remove from upload"}
+                                    aria-label={
+                                      file.removed
+                                        ? `Restore ${file.fileName}`
+                                        : `Remove ${file.fileName}`
+                                    }
+                                    disabled={pending}
+                                    onClick={() =>
+                                      void patchFile(file.id, { removed: !file.removed })
+                                    }
+                                  >
+                                    {file.removed ? <Undo2 size={15} /> : <X size={15} />}
+                                  </button>
+                                ) : null}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </PagedTable>
             </div>
           )}
 

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Select from "../ui/Select";
@@ -39,6 +40,8 @@ import type {
   PersonSummary,
 } from "../lib/types";
 import Button from "../ui/Button";
+import PagedTable from "../ui/PagedTable";
+import TablePagination from "../ui/TablePagination";
 import FieldLabel from "../ui/FieldLabel";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -159,6 +162,8 @@ export default function OrgExitManagementPage({
   const [rosterPeopleFor, setRosterPeopleFor] = useState<PeopleExitRoster | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterSearch, setRosterSearch] = useState("");
+  const [rosterPage, setRosterPage] = useState(1);
+  const [appliedRosterQuery, setAppliedRosterQuery] = useState("offboarding:");
   const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
   const [offboardingTotal, setOffboardingTotal] = useState(0);
   const [offboardedTotal, setOffboardedTotal] = useState(0);
@@ -372,13 +377,13 @@ export default function OrgExitManagementPage({
   }, [rosterSearch]);
 
   const loadRosterPeople = useCallback(
-    async (roster: PeopleExitRoster) => {
+    async (roster: PeopleExitRoster, page = 1) => {
       setRosterLoading(true);
       try {
         const params = new URLSearchParams({
           roster,
-          perPage: "50",
-          page: "1",
+          perPage: String(MAX_TABLE_PAGE_SIZE),
+          page: String(page),
           sortBy: "name",
           sortOrder: "asc",
         });
@@ -407,14 +412,20 @@ export default function OrgExitManagementPage({
     [debouncedRosterSearch, showError],
   );
 
+  const rosterQueryKey = `${tab}:${debouncedRosterSearch}`;
+  if (appliedRosterQuery !== rosterQueryKey) {
+    setAppliedRosterQuery(rosterQueryKey);
+    setRosterPage(1);
+  }
+
   useEffect(() => {
     if (tab === "offboarding" || tab === "offboarded") {
-      void loadRosterPeople(tab);
+      void loadRosterPeople(tab, rosterPage);
       onPeopleRosterChange?.(tab);
     } else if (tab === "cases") {
       onPeopleRosterChange?.(null);
     }
-  }, [tab, loadRosterPeople, onPeopleRosterChange]);
+  }, [tab, rosterPage, loadRosterPeople, onPeopleRosterChange]);
 
   const selectExitTab = (next: Tab) => {
     setTab(next);
@@ -1009,69 +1020,77 @@ export default function OrgExitManagementPage({
                 <h2>Exit Cases</h2>
                 <span className="people-group-count">{filteredCases.length}</span>
               </div>
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Employee</th>
-                      <th>ID</th>
-                      <th>Exit type</th>
-                      <th>Last working day</th>
-                      <th>Current stage</th>
-                      <th>Owner</th>
-                      <th>View</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredCases.map((c) => {
-                      const empName = exitEmployeeName(c);
-                      return (
-                        <tr key={c.id}>
-                          <td>
-                            <span className="people-table-name">{empName}</span>
-                          </td>
-                          <td
-                            className={exitEmployeeNumber(c) === "—" ? "is-empty-cell" : undefined}
-                          >
-                            {exitEmployeeNumber(c)}
-                          </td>
-                          <td>
-                            {c.exitType === "voluntary" ? "Voluntary resignation" : "Offboarding"}
-                          </td>
-                          <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
-                            {c.lastWorkingDay ? formatDmy(c.lastWorkingDay) : "—"}
-                          </td>
-                          <td>
-                            <span
-                              className={`exit-stage-chip${
-                                c.status === "notice"
-                                  ? " is-notice"
-                                  : c.status === "closed"
-                                    ? " is-closed"
-                                    : ""
-                              }`}
+              <PagedTable
+                items={filteredCases}
+                resetKey={`${statusFilter}:${typeFilter}:${searchQuery}`}
+                itemLabel="exit cases"
+              >
+                {(rows) => (
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Employee</th>
+                        <th>ID</th>
+                        <th>Exit type</th>
+                        <th>Last working day</th>
+                        <th>Current stage</th>
+                        <th>Owner</th>
+                        <th>View</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((c) => {
+                        const empName = exitEmployeeName(c);
+                        return (
+                          <tr key={c.id}>
+                            <td>
+                              <span className="people-table-name">{empName}</span>
+                            </td>
+                            <td
+                              className={
+                                exitEmployeeNumber(c) === "—" ? "is-empty-cell" : undefined
+                              }
                             >
-                              {stageLabel(c.status)}
-                            </span>
-                          </td>
-                          <td className={exitOwnerName(c) === "—" ? "is-empty-cell" : undefined}>
-                            {exitOwnerName(c)}
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="text-btn view-action"
-                              onClick={() => void loadCaseDetail(c.id)}
-                            >
-                              View
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              {exitEmployeeNumber(c)}
+                            </td>
+                            <td>
+                              {c.exitType === "voluntary" ? "Voluntary resignation" : "Offboarding"}
+                            </td>
+                            <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
+                              {c.lastWorkingDay ? formatDmy(c.lastWorkingDay) : "—"}
+                            </td>
+                            <td>
+                              <span
+                                className={`exit-stage-chip${
+                                  c.status === "notice"
+                                    ? " is-notice"
+                                    : c.status === "closed"
+                                      ? " is-closed"
+                                      : ""
+                                }`}
+                              >
+                                {stageLabel(c.status)}
+                              </span>
+                            </td>
+                            <td className={exitOwnerName(c) === "—" ? "is-empty-cell" : undefined}>
+                              {exitOwnerName(c)}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="text-btn view-action"
+                                onClick={() => void loadCaseDetail(c.id)}
+                              >
+                                View
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </PagedTable>
             </div>
           )}
 
@@ -1990,7 +2009,9 @@ export default function OrgExitManagementPage({
             <div className="people-group">
               <div className="people-group-head">
                 <h2>{tab === "offboarding" ? "Offboarding in progress" : "Offboarded"}</h2>
-                <span className="people-group-count">{rosterPeople?.members.length ?? 0}</span>
+                <span className="people-group-count">
+                  {rosterPeople?.pagination?.total ?? rosterPeople?.members.length ?? 0}
+                </span>
               </div>
               <div className="data-table-wrap">
                 <table className="data-table people-directory-table exit-cases-table">
@@ -2067,6 +2088,14 @@ export default function OrgExitManagementPage({
                   </tbody>
                 </table>
               </div>
+              <TablePagination
+                page={rosterPeople?.pagination?.page ?? rosterPage}
+                pageSize={rosterPeople?.pagination?.perPage ?? MAX_TABLE_PAGE_SIZE}
+                totalItems={rosterPeople?.pagination?.total ?? rosterPeople?.members.length ?? 0}
+                totalPages={rosterPeople?.pagination?.totalPages}
+                onPageChange={setRosterPage}
+                itemLabel="employees"
+              />
             </div>
           )}
         </>

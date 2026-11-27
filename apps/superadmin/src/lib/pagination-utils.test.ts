@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { getPaginationBounds, slicePage } from "./pagination-utils";
+import { getPaginationBounds, MAX_TABLE_PAGE_SIZE, slicePage } from "./pagination-utils";
 
 describe("pagination calculation and boundary safety", () => {
   it("handles empty items gracefully with safe defaults", () => {
@@ -97,5 +97,14 @@ describe("pagination calculation and boundary safety", () => {
     assert.equal(slice.bounds.safePage, 1);
     assert.equal(slice.items.length, 5);
     assert.equal(slice.bounds.showPagination, false);
+  });
+
+  it("caps every page at 10 rows", () => {
+    const items = Array.from({ length: 25 }, (_, index) => index + 1);
+    const bounds = getPaginationBounds(items.length, 1, 50);
+    assert.equal(bounds.pageSize, MAX_TABLE_PAGE_SIZE);
+    assert.equal(bounds.totalPages, 3);
+    const slice = slicePage(items, 3, 50);
+    assert.deepEqual(slice.items, [21, 22, 23, 24, 25]);
   });
 });

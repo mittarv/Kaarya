@@ -8,8 +8,6 @@ import {
   Calendar,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   ExternalLink,
   Eye,
@@ -40,6 +38,7 @@ import {
 } from "../ui/PolicyAckViews";
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "../ui/PolicyDocumentModal";
 import Select from "../ui/Select";
+import TablePagination from "../ui/TablePagination";
 import { useBodyScrollLock } from "../lib/useBodyScrollLock";
 
 type TabId = "policies" | "announcements" | "acknowledgements";
@@ -296,14 +295,6 @@ const formatPolicyDate = (val?: string | null) => {
   } catch {
     return String(val).slice(0, 10);
   }
-};
-
-const getVisiblePages = (currentPage: number, totalPages: number) => {
-  if (totalPages <= 5) {
-    return Array.from({ length: totalPages }, (_, i) => i + 1);
-  }
-  const start = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
-  return Array.from({ length: 5 }, (_, i) => start + i);
 };
 
 type AckFlow =
@@ -1993,54 +1984,14 @@ export default function OrgKnowledgePage({
                     </div>
 
                     {backendPagination.total > 0 ? (
-                      <div className="ep-pagination">
-                        <span className="ep-pagination-text">
-                          Showing {(backendPagination.page - 1) * backendPagination.pageSize + 1}–
-                          {Math.min(
-                            backendPagination.page * backendPagination.pageSize,
-                            backendPagination.total,
-                          )}{" "}
-                          of {backendPagination.total} policies
-                        </span>
-                        <div className="ep-pagination-controls">
-                          <button
-                            type="button"
-                            className="ep-page-btn"
-                            disabled={page <= 1}
-                            onClick={() => setPage((p) => Math.max(1, p - 1))}
-                            aria-label="Previous page"
-                          >
-                            <ChevronLeft size={16} />
-                          </button>
-                          {getVisiblePages(
-                            backendPagination.page,
-                            backendPagination.totalPages,
-                          ).map((pNum) => (
-                            <button
-                              key={pNum}
-                              type="button"
-                              className={`ep-page-btn ${pNum === backendPagination.page ? "is-active" : ""}`}
-                              onClick={() => setPage(pNum)}
-                              aria-label={`Page ${pNum}`}
-                            >
-                              {pNum}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            className="ep-page-btn"
-                            disabled={
-                              page >= backendPagination.totalPages || backendPagination.total === 0
-                            }
-                            onClick={() =>
-                              setPage((p) => Math.min(backendPagination.totalPages, p + 1))
-                            }
-                            aria-label="Next page"
-                          >
-                            <ChevronRight size={16} />
-                          </button>
-                        </div>
-                      </div>
+                      <TablePagination
+                        page={page}
+                        pageSize={10}
+                        totalItems={backendPagination.total}
+                        totalPages={backendPagination.totalPages}
+                        onPageChange={setPage}
+                        itemLabel="policies"
+                      />
                     ) : null}
                   </>
                 )}
@@ -3094,79 +3045,27 @@ export default function OrgKnowledgePage({
                       )}
                     </div>
 
-                    <div className="ep-pagination ep-compliance-pagination">
-                      <span className="ep-pagination-text">
-                        {loadingCompliance
-                          ? "Loading employees…"
-                          : compliance?.pagination && compliance.pagination.total > 0
-                            ? `Showing ${(compliance.pagination.page - 1) * compliance.pagination.pageSize + 1}-${Math.min(
-                                compliance.pagination.page * compliance.pagination.pageSize,
-                                compliance.pagination.total,
-                              )} of ${compliance.pagination.total} employees`
-                            : "0 employees"}
-                      </span>
-                      <div className="ep-pagination-controls">
-                        <button
-                          type="button"
-                          className="ep-page-btn"
-                          disabled={
-                            loadingCompliance ||
-                            !compliance?.pagination ||
-                            compliance.pagination.page <= 1
-                          }
-                          onClick={() => {
-                            setLoadingCompliance(true);
-                            setCompliancePage((p) => Math.max(1, p - 1));
-                          }}
-                          aria-label="Previous page"
-                        >
-                          <ChevronLeft size={16} />
-                        </button>
-                        {compliance?.pagination && compliance.pagination.totalPages > 1 ? (
-                          getVisiblePages(
-                            compliance.pagination.page,
-                            compliance.pagination.totalPages,
-                          ).map((pNum) => (
-                            <button
-                              key={pNum}
-                              type="button"
-                              disabled={loadingCompliance}
-                              className={`ep-page-btn ${
-                                pNum === compliance?.pagination?.page ? "is-active" : ""
-                              }`}
-                              onClick={() => {
-                                setLoadingCompliance(true);
-                                setCompliancePage(pNum);
-                              }}
-                            >
-                              {pNum}
-                            </button>
-                          ))
-                        ) : (
-                          <button type="button" className="ep-page-btn is-active" disabled>
-                            1
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="ep-page-btn"
-                          disabled={
-                            loadingCompliance ||
-                            !compliance?.pagination ||
-                            compliance.pagination.page >= compliance.pagination.totalPages
-                          }
-                          onClick={() => {
-                            setLoadingCompliance(true);
-                            setCompliancePage((p) =>
-                              Math.min(compliance!.pagination!.totalPages, p + 1),
-                            );
-                          }}
-                          aria-label="Next page"
-                        >
-                          <ChevronRight size={16} />
-                        </button>
-                      </div>
-                    </div>
+                    {loadingCompliance ||
+                    !compliance?.pagination ||
+                    compliance.pagination.total === 0 ? (
+                      <footer className="la-table-foot">
+                        <span className="la-table-foot-info">
+                          {loadingCompliance ? "Loading employees…" : "0 employees"}
+                        </span>
+                      </footer>
+                    ) : (
+                      <TablePagination
+                        page={compliancePage}
+                        pageSize={10}
+                        totalItems={compliance.pagination.total}
+                        totalPages={compliance.pagination.totalPages}
+                        onPageChange={(next) => {
+                          setLoadingCompliance(true);
+                          setCompliancePage(next);
+                        }}
+                        itemLabel="employees"
+                      />
+                    )}
 
                     <div className="ep-modal-actions ep-compliance-modal-actions">
                       <div className="ep-compliance-modal-left-actions">

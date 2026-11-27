@@ -68804,3 +68804,596 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
     min-width: 42rem;
   }
 }
+/* Shared table appearance across the Karya dashboard. */
+body:has(.workspace) table:not(.lt-cal) {
+  border: 1px solid #d5d9e0 !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  background: #ffffff !important;
+  font-size: 14px !important;
+  line-height: 1.45 !important;
+}
+
+body:has(.workspace) table:not(.lt-cal) thead th {
+  padding: 14px 20px !important;
+  border: 0 !important;
+  border-bottom: 1px solid #dfe3e9 !important;
+  background: #f7f9fc !important;
+  color: #53627d !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  letter-spacing: 0 !important;
+  text-align: left !important;
+  text-transform: none !important;
+  white-space: normal !important;
+}
+
+body:has(.workspace) table:not(.lt-cal) tbody tr,
+body:has(.workspace) table:not(.lt-cal) tbody tr:hover {
+  background: #ffffff !important;
+}
+
+body:has(.workspace) table:not(.lt-cal) tbody td,
+body:has(.workspace) table:not(.lt-cal) tbody th {
+  padding: 16px 20px !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e9edf2 !important;
+  background: #ffffff !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  vertical-align: middle !important;
+}
+
+body:has(.workspace) table:not(.lt-cal) tbody tr:last-child td,
+body:has(.workspace) table:not(.lt-cal) tbody tr:last-child th {
+  border-bottom: 0 !important;
+}
+
+/* Put the same rounded outline around table groups, including their footer. */
+body:has(.workspace)
+  :is([class*="table-wrap"], [class*="table-wrapper"], [class*="table-container"]):has(
+    table:not(.lt-cal)
+  ) {
+  border: 1px solid #d5d9e0 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  overflow-x: auto;
+  overflow-y: visible;
+}
+
+body:has(.workspace)
+  :is([class*="table-wrap"], [class*="table-wrapper"], [class*="table-container"]):has(
+    table:not(.lt-cal)
+  )
+  table {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+body:has(.workspace)
+  :is(
+    .la-table-foot,
+    .audit-pagination-bar,
+    .compl-pagination-bar,
+    .reim-pagination-bar,
+    .ep-pagination,
+    .entity-table-footer,
+    .job-titles-pagination,
+    .dept-table-footer,
+    .att-history-pagination,
+    .myr-pager
+  ) {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 16px !important;
+  border-top: 1px solid #e9edf2 !important;
+  background: #ffffff !important;
+  color: #64748b !important;
+  font-size: 13px !important;
+}
+
+body:has(.workspace)
+  :is(
+    .la-pager,
+    .audit-pagination-controls,
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns,
+    .myr-pager-nav
+  ) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px !important;
+  flex: 0 0 auto;
+}
+
+body:has(.workspace)
+  :is(
+    .la-pager,
+    .audit-pagination-controls,
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns,
+    .myr-pager-nav
+  )
+  > :is(button, span) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  width: 34px;
+  height: 34px;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid #d5dce6 !important;
+  border-radius: 6px !important;
+  background: #ffffff !important;
+  color: #53627d !important;
+  font-size: 14px !important;
+  line-height: 1 !important;
+}
+
+body:has(.workspace)
+  :is(
+    .la-pager,
+    .audit-pagination-controls,
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns,
+    .myr-pager-nav
+  )
+  > :is(.is-active, .is-current, [aria-current="page"]) {
+  border-color: #1e3a52 !important;
+  background: #1e3a52 !important;
+  color: #ffffff !important;
+}
+
+body:has(.workspace)
+  :is(
+    .la-pager,
+    .audit-pagination-controls,
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns,
+    .myr-pager-nav
+  )
+  > button:disabled {
+  background: #ffffff !important;
+  color: #a5afbd !important;
+  opacity: 0.65;
+}
+
+/* Compact table footer: item range on the left, current page and arrows on the right. */
+body:has(.workspace) .la-table-foot {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line, #e2e8f0);
+  color: var(--muted, #64748b);
+  font-size: 13px;
+}
+
+body:has(.workspace) .la-table-foot-info {
+  min-width: 0;
+  line-height: 1.4;
+}
+
+body:has(.workspace) .la-table-foot .la-pager {
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+body:has(.workspace) .la-pager > button[aria-label^="Page"]:not(.is-active),
+body:has(.workspace) .la-pager-ellipsis {
+  display: none !important;
+}
+
+@media (max-width: 520px) {
+  body:has(.workspace) .la-table-foot {
+    min-height: 56px;
+    padding-inline: 10px;
+    gap: 8px;
+    font-size: 12px;
+  }
+}
+
+/* Keep every Karya table pager in the same compact previous/current/next format. */
+body:has(.workspace)
+  :is(
+    .compl-pagination-nav,
+    .reim-pagination-nav,
+    .ep-pagination-controls,
+    .entity-pagination-bar,
+    .job-titles-pagination-btns
+  )
+  > button:not(:first-child):not(:last-child):not(.is-active),
+body:has(.workspace)
+  .audit-pagination-controls
+  > .audit-page-btn:not(.audit-page-arrow):not(.is-active) {
+  display: none !important;
+}
+
+body:has(.workspace) .audit-pagination-controls > .audit-page-arrow[aria-label="First page"],
+body:has(.workspace) .audit-pagination-controls > .audit-page-arrow[aria-label="Last page"] {
+  display: none !important;
+}
+
+/* Paginated tables fit the viewport width and wrap cell content instead of scrolling sideways. */
+body:has(.workspace) .has-responsive-pagination {
+  box-sizing: border-box;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+}
+
+body:has(.workspace) .has-responsive-pagination table,
+body:has(.workspace) table.has-responsive-pagination {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+}
+
+body:has(.workspace) .has-responsive-pagination :is(th, td),
+body:has(.workspace) table.has-responsive-pagination :is(th, td) {
+  min-width: 0 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+}
+
+/* Keep category filter choices at regular weight, including the selected option. */
+.mr-category-select-menu .custom-select-option-label {
+  font-weight: 400 !important;
+}
+
+/* Thin, consistent scrollbars; adjust these three root tokens to customize them. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
+}
+
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track) !important;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 9999px !important;
+}
+
+*::-webkit-scrollbar-thumb:vertical {
+  background-color: transparent !important;
+  background-image: linear-gradient(var(--scrollbar-thumb), var(--scrollbar-thumb)) !important;
+  background-size: 100% 24% !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+
+*::-webkit-scrollbar-thumb:horizontal {
+  background-color: transparent !important;
+  background-image: linear-gradient(var(--scrollbar-thumb), var(--scrollbar-thumb)) !important;
+  background-size: 40% 100% !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  filter: none !important;
+}
+
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-button:vertical:decrement,
+::-webkit-scrollbar-button:vertical:increment,
+::-webkit-scrollbar-button:horizontal:decrement,
+::-webkit-scrollbar-button:horizontal:increment,
+*::-webkit-scrollbar-button,
+*::-webkit-scrollbar-button:single-button,
+*::-webkit-scrollbar-button:vertical:decrement,
+*::-webkit-scrollbar-button:vertical:increment,
+*::-webkit-scrollbar-button:horizontal:decrement,
+*::-webkit-scrollbar-button:horizontal:increment,
+*::-webkit-scrollbar-button:vertical:start:decrement,
+*::-webkit-scrollbar-button:vertical:end:increment,
+*::-webkit-scrollbar-button:horizontal:start:decrement,
+*::-webkit-scrollbar-button:horizontal:end:increment {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Shared Karya tab treatment for section and view navigation. */
+html[data-theme] .karya-tabs {
+  align-items: center !important;
+  box-sizing: border-box !important;
+  gap: 0 !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  padding: 3px !important;
+  border: 1px solid #e5e9f5 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .karya-tabs > button {
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  flex: 1 1 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 14px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #20243a !important;
+  font-family: var(--sans) !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.25 !important;
+  text-align: center !important;
+  white-space: normal !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .karya-tabs > button:is([aria-selected="true"], .is-active) {
+  background: #ebebfa !important;
+  color: #4255c8 !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme] .karya-tabs > button > * {
+  color: inherit !important;
+}
+
+html[data-theme] .karya-tabs > button:focus-visible {
+  outline: 2px solid var(--focus) !important;
+  outline-offset: 1px !important;
+}
+
+/* Bounded table viewport: the header stays put while rows scroll, and pagination sits outside. */
+body:has(.workspace)
+  :is(
+    .data-table-wrap,
+    .table-wrap,
+    .sensitivity-table-wrap,
+    .struct-table-wrap,
+    .audit-table-wrap,
+    .comp-off-team-table-wrap,
+    .hol-table-wrap,
+    .entity-table-wrap,
+    .job-titles-table-wrap,
+    .payrun-table-wrap,
+    .salary-table-wrap,
+    .mycomp-table-wrap,
+    .myreim-table-wrap,
+    .reim-table-wrap,
+    .reim-review-table-wrap,
+    .reim-payout-table-wrap,
+    .rr-table-wrap,
+    .employee-docs-table-wrap,
+    .exit-fields-table-wrap,
+    .settings-table-wrap,
+    .hol-table-container,
+    .rr-winner-table-wrap
+  ) {
+  box-sizing: border-box;
+  max-height: min(36rem, calc(100svh - 15.5rem));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+body:has(.workspace)
+  :is(
+    .data-table-wrap,
+    .table-wrap,
+    .sensitivity-table-wrap,
+    .struct-table-wrap,
+    .audit-table-wrap,
+    .comp-off-team-table-wrap,
+    .hol-table-wrap,
+    .entity-table-wrap,
+    .job-titles-table-wrap,
+    .payrun-table-wrap,
+    .salary-table-wrap,
+    .mycomp-table-wrap,
+    .myreim-table-wrap,
+    .reim-table-wrap,
+    .reim-review-table-wrap,
+    .reim-payout-table-wrap,
+    .rr-table-wrap,
+    .employee-docs-table-wrap,
+    .exit-fields-table-wrap,
+    .settings-table-wrap,
+    .hol-table-container,
+    .rr-winner-table-wrap
+  )
+  > table {
+  border-collapse: separate;
+  border-spacing: 0;
+  /* The shared table rule clips with overflow:hidden, which traps sticky headers inside the table. */
+  overflow: visible !important;
+}
+
+body:has(.workspace)
+  :is(
+    .data-table-wrap,
+    .table-wrap,
+    .sensitivity-table-wrap,
+    .struct-table-wrap,
+    .audit-table-wrap,
+    .comp-off-team-table-wrap,
+    .hol-table-wrap,
+    .entity-table-wrap,
+    .job-titles-table-wrap,
+    .payrun-table-wrap,
+    .salary-table-wrap,
+    .mycomp-table-wrap,
+    .myreim-table-wrap,
+    .reim-table-wrap,
+    .reim-review-table-wrap,
+    .reim-payout-table-wrap,
+    .rr-table-wrap,
+    .employee-docs-table-wrap,
+    .exit-fields-table-wrap,
+    .settings-table-wrap,
+    .hol-table-container,
+    .rr-winner-table-wrap,
+    .has-responsive-pagination
+  )
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: #f7f9fc;
+  background-clip: padding-box;
+}
+
+html[data-theme="dark"]
+  body:has(.workspace)
+  :is(.data-table-wrap, .table-wrap, .has-responsive-pagination)
+  thead
+  th {
+  background-color: var(--surface);
+}
+
+body:has(.workspace) .employee-directory-table thead th:nth-child(1),
+body:has(.workspace) .employee-directory-table thead th:nth-child(2) {
+  z-index: 5;
+  background-color: #f7f9fc;
+}
+
+body:has(.workspace) .has-responsive-pagination {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  max-height: min(36rem, calc(100svh - 15.5rem));
+}
+
+.la-page-btn:focus-visible,
+.la-pager > button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  body:has(.workspace) .la-table-foot {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+}
+
+/* Long edit dialogs keep Save and Cancel on screen while the fields scroll. */
+.guide-modal.policy-form-modal:not(.is-pinned),
+.guide-modal.is-drawer {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.guide-modal.policy-form-modal:not(.is-pinned) .guide-modal-head,
+.guide-modal.is-drawer .guide-modal-head {
+  flex-shrink: 0;
+}
+
+.guide-modal.policy-form-modal:not(.is-pinned) .policy-form-fields,
+.guide-modal.is-drawer .policy-form-fields {
+  overflow: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  padding-bottom: 0.25rem;
+}
+
+.guide-modal.policy-form-modal:not(.is-pinned) .form-save-actions,
+.guide-modal.is-drawer .form-save-actions {
+  flex-shrink: 0;
+  position: static;
+  margin-top: 0;
+  padding: 0.85rem 0 calc(0.85rem + env(safe-area-inset-bottom, 0px));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+/* Full-page profile editing: fields scroll, and Save/Cancel stay in the panel. */
+.employee-profile-panel form.is-editing {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100svh - 8.5rem);
+  overflow: hidden;
+}
+
+.employee-profile-panel form.is-editing .employee-profile-panel-head {
+  flex-shrink: 0;
+}
+
+.employee-profile-panel form.is-editing .employee-profile-scroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.employee-profile-panel form.is-editing .form-save-actions.employee-form-actions {
+  position: static;
+  flex-shrink: 0;
+  margin-top: 0;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.settings-main-card:has(.settings-card-footer) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100svh - 8.5rem);
+}
+
+.settings-main-card:has(.settings-card-footer) .settings-table-wrap,
+.settings-main-card:has(.settings-card-footer) .sensitivity-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.settings-main-card .settings-card-footer {
+  position: static;
+  flex-shrink: 0;
+  background: var(--surface);
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  z-index: 2;
+}

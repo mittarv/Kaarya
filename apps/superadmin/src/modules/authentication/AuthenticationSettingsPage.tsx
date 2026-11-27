@@ -38,6 +38,7 @@ export default function AuthenticationSettingsPage() {
   const [isEditingSecret, setIsEditingSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -47,6 +48,7 @@ export default function AuthenticationSettingsPage() {
   }, [google]);
 
   const canEdit = google.isEditable !== false;
+  const fieldsLocked = !canEdit || !editing;
   const usingOwn = google.googleOAuthMode === "own" && google.secretSet;
 
   const dirty = useMemo(() => {
@@ -95,7 +97,7 @@ export default function AuthenticationSettingsPage() {
   };
 
   const onSave = submitHandler(async () => {
-    if (!canEdit || !dirty) return;
+    if (!canEdit || !editing || !dirty) return;
     if (draft.clientId.trim() && !draft.clientSecret.trim() && !google.secretSet) {
       setError("Client secret is required when setting up custom Google OAuth.");
       return;
@@ -125,6 +127,7 @@ export default function AuthenticationSettingsPage() {
       }));
       setShowSecret(false);
       setIsEditingSecret(false);
+      setEditing(false);
       await reloadGoogle();
     } finally {
       setSaving(false);
@@ -230,8 +233,8 @@ export default function AuthenticationSettingsPage() {
               className="google-auth-input"
               value={draft.clientId}
               onChange={(e) => setField({ clientId: e.target.value })}
-              readOnly={!canEdit}
-              disabled={!canEdit}
+              readOnly={fieldsLocked}
+              disabled={fieldsLocked}
               placeholder="xxxxx.apps.googleusercontent.com"
             />
           </div>
@@ -247,6 +250,7 @@ export default function AuthenticationSettingsPage() {
                 className="google-auth-input google-auth-secret-input"
                 value={secretDisplayValue}
                 onFocus={() => {
+                  if (!editing) return;
                   if (google.secretSet && !isEditingSecret) {
                     setIsEditingSecret(true);
                     setField({ clientSecret: "" });
@@ -258,6 +262,7 @@ export default function AuthenticationSettingsPage() {
                   }
                 }}
                 onChange={(e) => {
+                  if (!editing) return;
                   if (!isEditingSecret) {
                     setIsEditingSecret(true);
                   }
@@ -265,9 +270,9 @@ export default function AuthenticationSettingsPage() {
                 }}
                 autoComplete="new-password"
                 placeholder={google.secretSet ? "" : "Enter Google client secret"}
-                readOnly={!canEdit}
-                disabled={!canEdit}
-                required={requiresSecret}
+                readOnly={fieldsLocked}
+                disabled={fieldsLocked}
+                required={editing && requiresSecret}
               />
               <button
                 type="button"
@@ -374,21 +379,36 @@ export default function AuthenticationSettingsPage() {
               ) : null}
             </div>
             <div className="google-auth-footer-actions">
-              <button
-                type="button"
-                className="google-auth-discard-btn"
-                onClick={onDiscard}
-                disabled={!dirty || saving || clearing}
-              >
-                Discard
-              </button>
-              <button
-                type="submit"
-                className={`google-auth-save-btn ${dirty ? "is-active" : ""}`}
-                disabled={!dirty || saving || clearing}
-              >
-                {saving ? "Saving…" : "Save changes"}
-              </button>
+              {editing ? (
+                <>
+                  <button
+                    type="button"
+                    className="google-auth-discard-btn"
+                    onClick={() => {
+                      onDiscard();
+                      setEditing(false);
+                    }}
+                    disabled={saving || clearing}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className={`google-auth-save-btn ${dirty ? "is-active" : ""}`}
+                    disabled={!dirty || saving || clearing}
+                  >
+                    {saving ? "Saving…" : "Save changes"}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="google-auth-save-btn is-active"
+                  onClick={() => setEditing(true)}
+                >
+                  Edit
+                </button>
+              )}
             </div>
           </div>
         ) : null}

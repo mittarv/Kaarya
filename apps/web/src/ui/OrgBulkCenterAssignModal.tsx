@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "./Button";
+import PagedTable from "./PagedTable";
 import Select from "./Select";
 
 type CenterOption = {
@@ -240,35 +241,33 @@ export default function OrgBulkCenterAssignModal({
                     {result.skippedCount} employee{result.skippedCount === 1 ? "" : "s"} skipped:
                   </span>
                 </div>
-                <div
-                  style={{
-                    maxHeight: "180px",
-                    overflowY: "auto",
-                    border: "1px solid var(--border)",
-                    borderRadius: "0.375rem",
-                    fontSize: "0.85rem",
-                  }}
+                <PagedTable
+                  items={result.skipped}
+                  itemLabel="employees"
+                  className="data-table-wrap"
                 >
-                  <table className="data-table" style={{ width: "100%", margin: 0 }}>
-                    <thead>
-                      <tr>
-                        <th>Employee</th>
-                        <th>Reason</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {result.skipped.map((s) => (
-                        <tr key={s.membershipId}>
-                          <td>
-                            <strong>{s.name}</strong>
-                            {s.employeeNumber ? ` (${s.employeeNumber})` : ""}
-                          </td>
-                          <td style={{ color: "var(--muted)" }}>{s.reason}</td>
+                  {(rows) => (
+                    <table className="data-table" style={{ width: "100%", margin: 0 }}>
+                      <thead>
+                        <tr>
+                          <th>Employee</th>
+                          <th>Reason</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {rows.map((s) => (
+                          <tr key={s.membershipId}>
+                            <td>
+                              <strong>{s.name}</strong>
+                              {s.employeeNumber ? ` (${s.employeeNumber})` : ""}
+                            </td>
+                            <td style={{ color: "var(--muted)" }}>{s.reason}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </PagedTable>
               </div>
             ) : null}
 

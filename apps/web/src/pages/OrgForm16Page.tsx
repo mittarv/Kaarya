@@ -29,6 +29,7 @@ import Form16BulkUpload from "../ui/Form16BulkUpload";
 import Form16EmployeeDrawer from "../ui/Form16EmployeeDrawer";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
 import Select from "../ui/Select";
 
 const BASE = "/api/org/payroll/form16";
@@ -429,89 +430,97 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
           <p>Employees appear here for each financial year they worked in.</p>
         </div>
       ) : (
-        <div className="payrun-table-wrap">
-          <table className={`payrun-table data-table${loading ? " is-loading" : ""}`}>
-            <thead>
-              <tr>
-                {canManage ? (
-                  <th className="payrun-check">
-                    <input
-                      type="checkbox"
-                      checked={allVisibleSelected}
-                      onChange={toggleAll}
-                      disabled={selectableRows.length === 0}
-                      aria-label="Select all with drafts"
-                    />
-                  </th>
-                ) : null}
-                <th>Employee</th>
-                {FORM16_TYPES.map((type) => (
-                  <th key={type}>{FORM16_SHORT_LABEL[type]}</th>
-                ))}
-                <th>Published on</th>
-                <th aria-label="Open" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 ? (
+        <PagedTable
+          items={rows}
+          resetKey={`${status}|${departmentId}|${search}`}
+          itemLabel="employees"
+          className="payrun-table-wrap"
+        >
+          {(pageRows) => (
+            <table className={`payrun-table data-table${loading ? " is-loading" : ""}`}>
+              <thead>
                 <tr>
-                  <td colSpan={canManage ? 7 : 6} className="payrun-none">
-                    No employees match these filters.
-                  </td>
+                  {canManage ? (
+                    <th className="payrun-check">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleAll}
+                        disabled={selectableRows.length === 0}
+                        aria-label="Select all with drafts"
+                      />
+                    </th>
+                  ) : null}
+                  <th>Employee</th>
+                  {FORM16_TYPES.map((type) => (
+                    <th key={type}>{FORM16_SHORT_LABEL[type]}</th>
+                  ))}
+                  <th>Published on</th>
+                  <th aria-label="Open" />
                 </tr>
-              ) : (
-                rows.map((row) => (
-                  <tr
-                    key={row.membershipId}
-                    className={`is-clickable${selected.has(row.membershipId) ? " is-selected" : ""}`}
-                    onClick={() => setOpenMember(row.membershipId)}
-                  >
-                    {canManage ? (
-                      <td className="payrun-check" onClick={(event) => event.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={selected.has(row.membershipId)}
-                          onChange={() => toggleOne(row.membershipId)}
-                          disabled={draftIdsOf(row).length === 0}
-                          aria-label={`Select ${row.name}`}
-                        />
-                      </td>
-                    ) : null}
-                    <td>
-                      <div className="payrun-person">
-                        <strong>
-                          {row.name}
-                          {row.exited ? <span className="form16-tag">Former</span> : null}
-                          {row.request ? (
-                            <span
-                              className="form16-tag is-request"
-                              title={row.request.note ?? undefined}
-                            >
-                              Requested {formatShortDate(row.request.requestedAt)}
-                            </span>
-                          ) : null}
-                        </strong>
-                        <span>
-                          {[row.employeeNumber, row.department].filter(Boolean).join(" · ") || "—"}
-                          {row.hasPan ? "" : " · No PAN"}
-                        </span>
-                      </div>
-                    </td>
-                    {FORM16_TYPES.map((type) => (
-                      <td key={type}>
-                        <SlotCell slot={row.parts[type]} />
-                      </td>
-                    ))}
-                    <td>{row.publishedAt ? formatShortDate(row.publishedAt) : "—"}</td>
-                    <td className="payrun-chevron">
-                      <ChevronRight size={16} aria-hidden />
+              </thead>
+              <tbody>
+                {pageRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={canManage ? 7 : 6} className="payrun-none">
+                      No employees match these filters.
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  pageRows.map((row) => (
+                    <tr
+                      key={row.membershipId}
+                      className={`is-clickable${selected.has(row.membershipId) ? " is-selected" : ""}`}
+                      onClick={() => setOpenMember(row.membershipId)}
+                    >
+                      {canManage ? (
+                        <td className="payrun-check" onClick={(event) => event.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={selected.has(row.membershipId)}
+                            onChange={() => toggleOne(row.membershipId)}
+                            disabled={draftIdsOf(row).length === 0}
+                            aria-label={`Select ${row.name}`}
+                          />
+                        </td>
+                      ) : null}
+                      <td>
+                        <div className="payrun-person">
+                          <strong>
+                            {row.name}
+                            {row.exited ? <span className="form16-tag">Former</span> : null}
+                            {row.request ? (
+                              <span
+                                className="form16-tag is-request"
+                                title={row.request.note ?? undefined}
+                              >
+                                Requested {formatShortDate(row.request.requestedAt)}
+                              </span>
+                            ) : null}
+                          </strong>
+                          <span>
+                            {[row.employeeNumber, row.department].filter(Boolean).join(" · ") ||
+                              "—"}
+                            {row.hasPan ? "" : " · No PAN"}
+                          </span>
+                        </div>
+                      </td>
+                      {FORM16_TYPES.map((type) => (
+                        <td key={type}>
+                          <SlotCell slot={row.parts[type]} />
+                        </td>
+                      ))}
+                      <td>{row.publishedAt ? formatShortDate(row.publishedAt) : "—"}</td>
+                      <td className="payrun-chevron">
+                        <ChevronRight size={16} aria-hidden />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          )}
+        </PagedTable>
       )}
 
       {openMember ? (

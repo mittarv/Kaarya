@@ -43,6 +43,7 @@ import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
 import PayslipView from "../ui/PayslipView";
 import Select from "../ui/Select";
 
@@ -760,65 +761,72 @@ export default function OrgPayrollPage({ permissions }: Props) {
             </ol>
           </div>
         ) : (
-          <div className="payrun-table-wrap">
-            <table className="payrun-table payrun-table--runs data-table">
-              <colgroup>
-                <col className="payrun-run-month-col" />
-                <col className="payrun-run-status-col" />
-                <col className="payrun-run-employees-col" />
-                <col className="payrun-run-gross-col" />
-                <col className="payrun-run-net-col" />
-                <col className="payrun-run-progress-col" />
-                <col className="payrun-run-chevron-col" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>Month</th>
-                  <th>Status</th>
-                  <th className="num">Employees</th>
-                  <th className="num">Gross earnings</th>
-                  <th className="num">Net pay</th>
-                  <th>Progress</th>
-                  <th aria-label="Open" />
-                </tr>
-              </thead>
-              <tbody>
-                {runs.map((run) => (
-                  <tr key={run.id} className="is-clickable" onClick={() => openRun(run.id)}>
-                    <td className="payrun-strong">{run.label}</td>
-                    <td>
-                      <span className={`payrun-stage is-${run.stage}`}>
-                        {STAGE_LABEL[run.stage]}
-                      </span>
-                    </td>
-                    <td className="num">{run.totals.employees}</td>
-                    <td className="num">
-                      <MoneyLines
-                        lines={totalsByCurrency(run.totals, "grossEarnings", run.currency)}
-                      />
-                    </td>
-                    <td className="num payrun-strong">
-                      <MoneyLines lines={totalsByCurrency(run.totals, "netPay", run.currency)} />
-                    </td>
-                    <td className="payrun-progress-cell">
-                      <div className="payrun-progress">
-                        {(["draft", "finalized", "published", "skipped"] as const)
-                          .filter((status) => run.counts[status] > 0)
-                          .map((status) => (
-                            <span key={status} className={`payrun-count is-${status}`}>
-                              {run.counts[status]} {STATUS_LABEL[status].toLowerCase()}
-                            </span>
-                          ))}
-                      </div>
-                    </td>
-                    <td className="payrun-chevron">
-                      <ChevronRight size={16} aria-hidden />
-                    </td>
+          <PagedTable
+            items={runs}
+            resetKey={runs.length}
+            itemLabel="payroll runs"
+            className="payrun-table-wrap"
+          >
+            {(rows) => (
+              <table className="payrun-table payrun-table--runs data-table">
+                <colgroup>
+                  <col className="payrun-run-month-col" />
+                  <col className="payrun-run-status-col" />
+                  <col className="payrun-run-employees-col" />
+                  <col className="payrun-run-gross-col" />
+                  <col className="payrun-run-net-col" />
+                  <col className="payrun-run-progress-col" />
+                  <col className="payrun-run-chevron-col" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>Month</th>
+                    <th>Status</th>
+                    <th className="num">Employees</th>
+                    <th className="num">Gross earnings</th>
+                    <th className="num">Net pay</th>
+                    <th>Progress</th>
+                    <th aria-label="Open" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {rows.map((run) => (
+                    <tr key={run.id} className="is-clickable" onClick={() => openRun(run.id)}>
+                      <td className="payrun-strong">{run.label}</td>
+                      <td>
+                        <span className={`payrun-stage is-${run.stage}`}>
+                          {STAGE_LABEL[run.stage]}
+                        </span>
+                      </td>
+                      <td className="num">{run.totals.employees}</td>
+                      <td className="num">
+                        <MoneyLines
+                          lines={totalsByCurrency(run.totals, "grossEarnings", run.currency)}
+                        />
+                      </td>
+                      <td className="num payrun-strong">
+                        <MoneyLines lines={totalsByCurrency(run.totals, "netPay", run.currency)} />
+                      </td>
+                      <td className="payrun-progress-cell">
+                        <div className="payrun-progress">
+                          {(["draft", "finalized", "published", "skipped"] as const)
+                            .filter((status) => run.counts[status] > 0)
+                            .map((status) => (
+                              <span key={status} className={`payrun-count is-${status}`}>
+                                {run.counts[status]} {STATUS_LABEL[status].toLowerCase()}
+                              </span>
+                            ))}
+                        </div>
+                      </td>
+                      <td className="payrun-chevron">
+                        <ChevronRight size={16} aria-hidden />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </PagedTable>
         )}
         {newRunModal}
         {customRangeModal}
@@ -1070,113 +1078,120 @@ export default function OrgPayrollPage({ permissions }: Props) {
         </div>
       ) : null}
 
-      <div className="payrun-table-wrap">
-        <table className="payrun-table data-table">
-          <thead>
-            <tr>
-              {canSelect ? (
-                <th className="payrun-check">
-                  <input
-                    type="checkbox"
-                    checked={allVisibleSelected}
-                    onChange={toggleAll}
-                    disabled={selectableRows.length === 0}
-                    aria-label="Select all"
-                  />
-                </th>
-              ) : null}
-              <th>Employee</th>
-              <th className="num">Paid days</th>
-              <th className="num">Gross</th>
-              <th className="num">Deductions</th>
-              <th className="num">Reimb.</th>
-              <th className="num">Net pay</th>
-              <th>Status</th>
-              <th aria-label="Open" />
-            </tr>
-          </thead>
-          <tbody>
-            {visibleRows.length === 0 ? (
+      <PagedTable
+        items={visibleRows}
+        resetKey={`${statusFilter}|${search}`}
+        itemLabel="payslips"
+        className="payrun-table-wrap"
+      >
+        {(pageRows) => (
+          <table className="payrun-table data-table">
+            <thead>
               <tr>
-                <td colSpan={canSelect ? 9 : 8} className="payrun-none">
-                  {detail.payslips.length === 0
-                    ? "Nobody has a payslip in this payroll yet."
-                    : "No payslips match these filters."}
-                </td>
+                {canSelect ? (
+                  <th className="payrun-check">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleAll}
+                      disabled={selectableRows.length === 0}
+                      aria-label="Select all"
+                    />
+                  </th>
+                ) : null}
+                <th>Employee</th>
+                <th className="num">Paid days</th>
+                <th className="num">Gross</th>
+                <th className="num">Deductions</th>
+                <th className="num">Reimb.</th>
+                <th className="num">Net pay</th>
+                <th>Status</th>
+                <th aria-label="Open" />
               </tr>
-            ) : (
-              visibleRows.map((row) => {
-                const lop = row.unpaidLeaveDays + row.manualLopDays;
-                const warn = row.notes.some((note) => note.code === "negative_net_pay");
-                return (
-                  <tr
-                    key={row.id}
-                    className={`is-clickable${selected.has(row.id) ? " is-selected" : ""}`}
-                    onClick={() => void openSlip(row.id)}
-                  >
-                    {canSelect ? (
-                      <td className="payrun-check" onClick={(event) => event.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={selected.has(row.id)}
-                          onChange={() => toggleOne(row.id)}
-                          disabled={!canExport && row.status === "published"}
-                          aria-label={`Select ${row.employee.name}`}
-                        />
-                      </td>
-                    ) : null}
-                    <td>
-                      <div className="payrun-person">
-                        <strong>{row.employee.name}</strong>
-                        <span>
-                          {[row.employee.employeeNumber, row.employee.department]
-                            .filter(Boolean)
-                            .join(" · ") || "—"}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="num">
-                      {formatDays(row.paidDays)}
-                      <span className="payrun-of"> / {row.daysInPeriod}</span>
-                      {lop > 0 ? <span className="payrun-lop">{formatDays(lop)} LOP</span> : null}
-                    </td>
-                    <td className="num">{formatMoney(row.grossEarnings, row.currency)}</td>
-                    <td className="num">{formatMoney(row.totalDeductions, row.currency)}</td>
-                    <td className="num">
-                      {row.reimbursementTotal
-                        ? formatMoney(row.reimbursementTotal, row.currency)
-                        : "—"}
-                    </td>
-                    <td className={`num payrun-strong${warn ? " payrun-negative" : ""}`}>
-                      {formatMoney(row.netPay, row.currency)}
-                    </td>
-                    <td>
-                      <span className={`payrun-status is-${row.status}`}>
-                        {STATUS_LABEL[row.status]}
-                      </span>
-                      {row.notes.length ? (
-                        <span
-                          className={`payrun-note-dot${warn ? " is-danger" : ""}`}
-                          title={row.notes.map((note) => note.message).join("\n")}
-                        >
-                          <Info size={13} aria-hidden />
-                        </span>
+            </thead>
+            <tbody>
+              {visibleRows.length === 0 ? (
+                <tr>
+                  <td colSpan={canSelect ? 9 : 8} className="payrun-none">
+                    {detail.payslips.length === 0
+                      ? "Nobody has a payslip in this payroll yet."
+                      : "No payslips match these filters."}
+                  </td>
+                </tr>
+              ) : (
+                pageRows.map((row) => {
+                  const lop = row.unpaidLeaveDays + row.manualLopDays;
+                  const warn = row.notes.some((note) => note.code === "negative_net_pay");
+                  return (
+                    <tr
+                      key={row.id}
+                      className={`is-clickable${selected.has(row.id) ? " is-selected" : ""}`}
+                      onClick={() => void openSlip(row.id)}
+                    >
+                      {canSelect ? (
+                        <td className="payrun-check" onClick={(event) => event.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={selected.has(row.id)}
+                            onChange={() => toggleOne(row.id)}
+                            disabled={!canExport && row.status === "published"}
+                            aria-label={`Select ${row.employee.name}`}
+                          />
+                        </td>
                       ) : null}
-                    </td>
-                    <td className="payrun-chevron">
-                      {slipLoadingId === row.id ? (
-                        <span className="payrun-spinner" aria-label="Opening" />
-                      ) : (
-                        <ChevronRight size={16} aria-hidden />
-                      )}
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                      <td>
+                        <div className="payrun-person">
+                          <strong>{row.employee.name}</strong>
+                          <span>
+                            {[row.employee.employeeNumber, row.employee.department]
+                              .filter(Boolean)
+                              .join(" · ") || "—"}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="num">
+                        {formatDays(row.paidDays)}
+                        <span className="payrun-of"> / {row.daysInPeriod}</span>
+                        {lop > 0 ? <span className="payrun-lop">{formatDays(lop)} LOP</span> : null}
+                      </td>
+                      <td className="num">{formatMoney(row.grossEarnings, row.currency)}</td>
+                      <td className="num">{formatMoney(row.totalDeductions, row.currency)}</td>
+                      <td className="num">
+                        {row.reimbursementTotal
+                          ? formatMoney(row.reimbursementTotal, row.currency)
+                          : "—"}
+                      </td>
+                      <td className={`num payrun-strong${warn ? " payrun-negative" : ""}`}>
+                        {formatMoney(row.netPay, row.currency)}
+                      </td>
+                      <td>
+                        <span className={`payrun-status is-${row.status}`}>
+                          {STATUS_LABEL[row.status]}
+                        </span>
+                        {row.notes.length ? (
+                          <span
+                            className={`payrun-note-dot${warn ? " is-danger" : ""}`}
+                            title={row.notes.map((note) => note.message).join("\n")}
+                          >
+                            <Info size={13} aria-hidden />
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="payrun-chevron">
+                        {slipLoadingId === row.id ? (
+                          <span className="payrun-spinner" aria-label="Opening" />
+                        ) : (
+                          <ChevronRight size={16} aria-hidden />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        )}
+      </PagedTable>
 
       {slip
         ? createPortal(

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
+import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
   IconCheck,
-  IconChevronLeft,
-  IconChevronRight,
   IconDotsVertical,
   IconFigmaEdit,
   IconFigmaTrash,
@@ -655,50 +654,17 @@ export default function LevelsSettingsPage({
             </tbody>
           </table>
         )}
-
-        {/* Pagination */}
-        {!loading && sortedRows.length > pageSize ? (
-          <div className="org-structure-pagination">
-            <span className="org-structure-page-info">
-              Showing {(currentPageSafe - 1) * pageSize + 1} to{" "}
-              {Math.min(currentPageSafe * pageSize, sortedRows.length)} of {sortedRows.length}{" "}
-              levels
-            </span>
-            <div className="org-structure-pagination-controls">
-              <button
-                type="button"
-                className="org-structure-pagination-btn"
-                disabled={currentPageSafe <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                aria-label="Previous page"
-              >
-                <IconChevronLeft width={16} height={16} />
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  className={`org-structure-pagination-btn ${
-                    page === currentPageSafe ? "is-active" : ""
-                  }`}
-                  onClick={() => setCurrentPage(page)}
-                >
-                  {page}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="org-structure-pagination-btn"
-                disabled={currentPageSafe >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                aria-label="Next page"
-              >
-                <IconChevronRight width={16} height={16} />
-              </button>
-            </div>
-          </div>
-        ) : null}
       </div>
+      {!loading && sortedRows.length > 0 ? (
+        <TablePagination
+          page={currentPageSafe}
+          pageSize={pageSize}
+          totalItems={sortedRows.length}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          itemLabel="levels"
+        />
+      ) : null}
 
       {/* ===================================================================
           Add Levels Modal (Node 2429:11502 styling with complete form fields)

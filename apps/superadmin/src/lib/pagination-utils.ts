@@ -1,7 +1,10 @@
 /**
  * Pagination calculation utilities for Superadmin views.
  * Ensures consistent page clamping, boundary checks, and visibility threshold handling.
+ * A page never contains more than 10 rows.
  */
+
+export const MAX_TABLE_PAGE_SIZE = 10;
 
 export type PaginationBounds = {
   totalCount: number;
@@ -22,7 +25,8 @@ export function getPaginationBounds(
   visibilityThreshold?: number,
 ): PaginationBounds {
   const safeTotal = Math.max(0, Number.isFinite(totalCount) ? totalCount : 0);
-  const safePageSize = Math.max(1, Number.isFinite(pageSize) ? pageSize : 1);
+  const requested = Number.isFinite(pageSize) ? pageSize : 1;
+  const safePageSize = Math.min(MAX_TABLE_PAGE_SIZE, Math.max(1, requested));
   const totalPages = Math.max(1, Math.ceil(safeTotal / safePageSize));
   const rawPage = Number.isFinite(currentPage) ? currentPage : 1;
   const safePage = Math.min(Math.max(1, rawPage), totalPages);
