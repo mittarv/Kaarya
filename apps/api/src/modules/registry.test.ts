@@ -17,6 +17,7 @@ describe("HRMS module registry", () => {
     expect(nonCoreModules).toContain("payroll");
     expect(nonCoreModules).toContain("knowledge");
     expect(nonCoreModules).toContain("rewards");
+    expect(nonCoreModules).toContain("leave_by_email");
   });
 
   it("resolves default enabled modules when no selection is provided", () => {
@@ -51,5 +52,12 @@ describe("HRMS module registry", () => {
     ]);
     expect(ids).not.toContain("payroll");
     expect(ids).not.toContain("knowledge");
+  });
+
+  it("keeps Leave by email off by default and enables it when selected", () => {
+    expect(resolveEnabledModules().map((module) => module.id)).not.toContain("leave_by_email");
+    expect(resolveEnabledModules(["leave_by_email"]).map((module) => module.id)).toContain(
+      "leave_by_email",
+    );
   });
 });

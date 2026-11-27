@@ -89,6 +89,14 @@ export const HRMS_MODULES: HrmsModule[] = [
     defaultEnabled: false,
     employeeDefault: false,
   },
+  {
+    id: "leave_by_email",
+    name: "Leave by email",
+    description: "Create leave requests from messages sent to the entity's leave alias",
+    core: false,
+    defaultEnabled: false,
+    employeeDefault: false,
+  },
 ];
 
 export const EMPLOYEE_LOCKED_MODULE_IDS = new Set(["identity", "organization", "access"]);
