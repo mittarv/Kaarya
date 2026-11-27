@@ -604,6 +604,7 @@ export default function OrgLeaveOpsPage({
   const canExport = permissions.includes("leave.export") && mode === "leave";
   const [loading, setLoading] = useState(true);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
+  const [autoApproval, setAutoApproval] = useState(true);
   const [pending, setPending] = useState<LeaveRequest[]>([]);
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
@@ -765,8 +766,8 @@ export default function OrgLeaveOpsPage({
     const monthEndDate = new Date(Date.UTC(year!, month!, 0));
     const monthEnd = monthEndDate.toISOString().slice(0, 10);
 
-    const [reqBody, balBody, typesBody, pendingCombined, optionsBody, teamBody] = await Promise.all(
-      [
+    const [reqBody, balBody, typesBody, pendingCombined, optionsBody, teamBody, settingsBody] =
+      await Promise.all([
         needsOwnLeave
           ? api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${historyParams}`)
           : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
@@ -824,9 +825,14 @@ export default function OrgLeaveOpsPage({
                 data: [] as LeaveRequest[],
               }))
             : Promise.resolve({ success: true as const, data: [] as LeaveRequest[] }),
-      ],
-    );
+        needsOwnLeave
+          ? api<{ success: true; data: { autoApproval: boolean } }>(
+              "/api/org/leave/settings",
+            ).catch(() => ({ success: true as const, data: { autoApproval: true } }))
+          : Promise.resolve({ success: true as const, data: { autoApproval: true } }),
+      ]);
     setRequests(reqBody.data);
+    setAutoApproval(Boolean(settingsBody.data.autoApproval));
     setBalances(balBody.data);
     setLeaveTypes(typesBody.data.filter((row) => row.status === "active"));
     setPending(pendingCombined.data.leave);
@@ -2924,7 +2930,7 @@ export default function OrgLeaveOpsPage({
                 </thead>
                 <tbody>
                   {requests.map((row) => {
-                    const canCancel = canWithdrawOwnLeave(row);
+                    const canCancel = canWithdrawOwnLeave(row, undefined, autoApproval);
                     return (
                       <tr key={row.id}>
                         <td>{row.leaveType?.name ?? row.leaveTypeId}</td>

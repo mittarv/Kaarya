@@ -768,6 +768,18 @@ export const withCommonStatus = (common: CommonRequestStatus, display: string) =
   return `${label} · ${display}`;
 };
 
+const isoDay = (value: Date) => value.toISOString().slice(0, 10);
+
+/** Employees can withdraw pending or approved leave through its last day, and only when auto-approval is off. */
+export const leaveRequestCanWithdraw = (
+  leave: { status: string; endDate: Date },
+  autoApproval: boolean,
+  today: string = isoDay(new Date()),
+) =>
+  !autoApproval &&
+  (leave.status === "pending" || leave.status === "approved") &&
+  isoDay(leave.endDate) >= today;
+
 type UnifiedSourceType = UnifiedRequestItem["sourceType"];
 
 export type CollectRequestsFilter = {
@@ -833,6 +845,19 @@ export const collectUnifiedRequests = async (
         },
         orderBy: { createdAt: "desc" },
       });
+
+  let leaveAutoApproval = true;
+  if (leaves.length > 0) {
+    try {
+      const settings = await db.leaveSettings.findUnique({
+        where: { entityId: organizationId },
+        select: { autoApproval: true },
+      });
+      leaveAutoApproval = settings ? settings.autoApproval : true;
+    } catch {
+      leaveAutoApproval = true;
+    }
+  }
 
   // 3. Comp-off requests
   const compOffs = skip("comp_off")
@@ -966,7 +991,7 @@ export const collectUnifiedRequests = async (
         : null,
       details: lv.reason,
       decisionReason: lv.decisionNote,
-      canWithdraw: lv.status === "pending",
+      canWithdraw: leaveRequestCanWithdraw(lv, leaveAutoApproval),
       hasResponseDocument: false,
       link: "time-leave?pane=requests",
     });

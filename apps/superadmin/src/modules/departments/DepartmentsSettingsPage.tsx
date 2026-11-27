@@ -70,7 +70,7 @@ export default function DepartmentsSettingsPage({
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 8;
+  const pageSize = 10;
 
   // Active popover action menu row id
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
