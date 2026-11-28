@@ -179,7 +179,7 @@ export default function Select({
       const availableSpace = shouldOpenAbove ? spaceAbove : spaceBelow;
       const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
       const renderedHeight = Math.min(desiredHeight, maxHeight);
-      const requestedWidth = matchTrigger
+      const requestedWidth = matchTrigger || (className && className.includes("profile-select"))
         ? Math.max(trigger.width, 140)
         : Math.max(trigger.width, 220);
       const width = Math.min(requestedWidth, Math.max(0, window.innerWidth - 16));
@@ -564,6 +564,5 @@ export const GENDER_OPTIONS: SelectOption[] = [
   { value: "", label: "Select" },
   { value: "female", label: "Female" },
   { value: "male", label: "Male" },
-  { value: "non_binary", label: "Non Binary" },
-  { value: "unspecified", label: "Prefer not to say" },
+  { value: "other", label: "Other" },
 ];

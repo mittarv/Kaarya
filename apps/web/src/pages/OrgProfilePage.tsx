@@ -120,6 +120,7 @@ export default function OrgProfilePage({
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
@@ -380,19 +381,19 @@ export default function OrgProfilePage({
     }
   };
 
-  const onSave = submitHandler(async () => {
-    if (!editingSection || editingSection === "job" || editingSection === "documents") return;
+  const validateCurrentSection = (): boolean => {
+    if (!editingSection || editingSection === "job" || editingSection === "documents") return false;
     if (editingSection === "personal") {
       const phoneError = validateMobileNumber(form.phone, countries, form.country);
       if (phoneError) {
         showError(phoneError);
-        return;
+        return false;
       }
       if (form.alternatePhone) {
         const alternateError = validateMobileNumber(form.alternatePhone, countries, form.country);
         if (alternateError) {
           showError(`Alternate phone: ${alternateError}`);
-          return;
+          return false;
         }
       }
       const emergencyPhoneError = validateMobileNumber(
@@ -402,14 +403,28 @@ export default function OrgProfilePage({
       );
       if (emergencyPhoneError) {
         showError(`Emergency contact mobile: ${emergencyPhoneError}`);
-        return;
+        return false;
       }
       const postalError = validatePostalCode(form.postalCode, countries, form.country);
       if (postalError) {
         showError(postalError);
-        return;
+        return false;
       }
     }
+    return true;
+  };
+
+  const handleSaveSubmit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!editingSection || editingSection === "job" || editingSection === "documents" || saving) return;
+    if (!validateCurrentSection()) return;
+    setShowSaveConfirmModal(true);
+  };
+
+  const onSave = handleSaveSubmit;
+
+  const executeSave = async () => {
+    if (!editingSection || editingSection === "job" || editingSection === "documents") return;
     const fieldValue = (formKey: string, maskedKey: string) => {
       if (fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
         return undefined;
@@ -505,11 +520,14 @@ export default function OrgProfilePage({
       }
       const refreshed = await api<{ success: true; data: SelfProfile }>("/api/org/me/profile");
       applyProfile(refreshed.data);
+      setShowSaveConfirmModal(false);
       showSuccess(body.message || "Profile saved.");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Failed to save profile.");
     } finally {
       setSaving(false);
     }
-  }, showError);
+  };
 
   const editingKeys = editingSection ? sectionFormKeys(editingSection, { form }) : [];
   const dirty = Boolean(editingSection) && sectionIsDirty(editingKeys, form, snapshot);
@@ -538,6 +556,7 @@ export default function OrgProfilePage({
     revealedOriginals.current = {};
     setRevealEpoch((current) => current + 1);
     setConfirmTarget(null);
+    setShowSaveConfirmModal(false);
   };
 
   const requestSection = (id: string) => {
@@ -557,11 +576,13 @@ export default function OrgProfilePage({
     setRevealedFields(new Set());
     revealedOriginals.current = {};
     setRevealEpoch((current) => current + 1);
+    setShowSaveConfirmModal(false);
   };
 
   const discardAndLeave = () => {
     restoreSnapshot();
     setEditingSection(null);
+    setShowSaveConfirmModal(false);
     const target = confirmTarget;
     setConfirmTarget(null);
     if (target) setSection(target);
@@ -1263,6 +1284,60 @@ export default function OrgProfilePage({
               <Button variant="ghost" type="button" onClick={discardAndLeave}>
                 Discard Changes
               </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {showSaveConfirmModal ? (
+        <div
+          className="profile-save-modal-overlay"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving) setShowSaveConfirmModal(false);
+          }}
+        >
+          <div
+            className="profile-save-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-save-confirm-title"
+          >
+            <button
+              type="button"
+              className="profile-save-modal-close"
+              aria-label="Close"
+              onClick={() => setShowSaveConfirmModal(false)}
+              disabled={saving}
+            >
+              <X size={18} />
+            </button>
+
+            <div className="profile-save-modal-badge" aria-hidden>
+              <Info size={22} />
+            </div>
+
+            <h3 id="profile-save-confirm-title" className="profile-save-modal-title">
+              Are you sure you want to save changes
+            </h3>
+
+            <div className="profile-save-modal-actions">
+              <button
+                type="button"
+                className="profile-save-modal-btn-cancel"
+                onClick={() => setShowSaveConfirmModal(false)}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="profile-save-modal-btn-confirm"
+                onClick={() => void executeSave()}
+                disabled={saving}
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </button>
             </div>
           </div>
         </div>

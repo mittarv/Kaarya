@@ -70132,7 +70132,7 @@ body:has(.workspace) .has-responsive-pagination {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: 538px;
+  min-height: auto;
   height: auto;
   box-sizing: border-box;
   padding: 20px 16px;
@@ -70342,6 +70342,358 @@ body:has(.workspace) .has-responsive-pagination {
 .profile-page .employee-profile-panel .employee-profile-input[readonly] {
   background: var(--surface, #ffffff);
   cursor: default;
+}
+
+/* Figma-matching Profile Dropdown Selects across all Profile sections */
+.profile-page .employee-profile-panel .custom-select {
+  width: 100%;
+  position: relative;
+}
+
+.profile-page .employee-profile-panel .custom-select-trigger,
+.profile-select .custom-select-trigger {
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 36px 0 14px;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 8px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font-family: 'Inter', var(--sans), sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 100%;
+  letter-spacing: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  position: relative;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.profile-page .employee-profile-panel .custom-select-trigger span:first-child,
+.profile-select .custom-select-trigger span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-page .employee-profile-panel .custom-select-chevron,
+.profile-select .custom-select-chevron {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  color: var(--muted, #64748b);
+  pointer-events: none;
+  transition: transform 0.15s ease;
+}
+
+.profile-page .employee-profile-panel .custom-select.is-open .custom-select-chevron,
+.profile-select.is-open .custom-select-chevron {
+  transform: translateY(-50%) rotate(180deg);
+}
+
+.profile-page .employee-profile-panel .custom-select.is-open .custom-select-trigger,
+.profile-select.is-open .custom-select-trigger,
+.profile-page .employee-profile-panel .custom-select-trigger:focus-visible,
+.profile-select .custom-select-trigger:focus-visible,
+.profile-page .employee-profile-panel .custom-select-trigger:focus,
+.profile-select .custom-select-trigger:focus {
+  outline: none;
+  border-color: #2b3990;
+  box-shadow: 0 0 0 3px rgba(43, 57, 144, 0.12);
+}
+
+/* Portaled Profile Select Dropdown Menu */
+.profile-select-menu,
+.custom-select-menu.is-portaled.profile-select-menu {
+  background: var(--surface, #ffffff) !important;
+  border: 1px solid var(--line, #e2e8f0) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  z-index: 1050 !important;
+  box-sizing: border-box !important;
+}
+
+.profile-select-menu .custom-select-list,
+.custom-select-menu.is-portaled.profile-select-menu .custom-select-list {
+  padding: 0 !important;
+  margin: 0 !important;
+  list-style: none !important;
+}
+
+.profile-select-menu li,
+.custom-select-menu.is-portaled.profile-select-menu li {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.profile-select-menu button,
+.custom-select-menu.is-portaled.profile-select-menu button,
+.custom-select-menu button {
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  text-align: left !important;
+  padding: 10px 14px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--text, #1e293b) !important;
+  font-family: 'Inter', var(--sans), sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  line-height: 100% !important;
+  letter-spacing: 0 !important;
+  cursor: pointer !important;
+  transition: background-color 0.12s ease !important;
+  box-sizing: border-box !important;
+}
+
+.profile-select-menu button:hover,
+.profile-select-menu button.is-highlighted,
+.custom-select-menu.is-portaled.profile-select-menu button:hover,
+.custom-select-menu.is-portaled.profile-select-menu button.is-highlighted,
+.custom-select-menu button:hover,
+.custom-select-menu button.is-highlighted {
+  background: rgba(43, 57, 144, 0.10) !important;
+  background: color-mix(in srgb, var(--primary, #2b3990) 10%, var(--surface, #ffffff)) !important;
+  color: var(--text, #0f172a) !important;
+  border: none !important;
+}
+
+.profile-select-menu button.is-on,
+.custom-select-menu.is-portaled.profile-select-menu button.is-on,
+.custom-select-menu button.is-on {
+  background: rgba(43, 57, 144, 0.20) !important;
+  background: color-mix(in srgb, var(--primary, #2b3990) 20%, var(--surface, #ffffff)) !important;
+  color: var(--text, #1e293b) !important;
+  font-family: 'Inter', var(--sans), sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  line-height: 100% !important;
+  letter-spacing: 0 !important;
+  border: none !important;
+}
+
+.profile-select-menu button:focus-visible,
+.custom-select-menu.is-portaled.profile-select-menu button:focus-visible,
+.custom-select-menu button:focus-visible {
+  outline: none !important;
+}
+
+/* Dark mode for profile select dropdown */
+html[data-theme="dark"] .profile-select-menu,
+html[data-theme="dark"] .custom-select-menu.is-portaled.profile-select-menu {
+  background: var(--surface, #1e293b) !important;
+  border-color: var(--line, #334155) !important;
+  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.65) !important;
+}
+
+html[data-theme="dark"] .profile-select-menu button,
+html[data-theme="dark"] .custom-select-menu.is-portaled.profile-select-menu button,
+html[data-theme="dark"] .custom-select-menu button {
+  color: var(--text, #f8fafc) !important;
+}
+
+html[data-theme="dark"] .profile-select-menu button:hover,
+html[data-theme="dark"] .profile-select-menu button.is-highlighted,
+html[data-theme="dark"] .custom-select-menu.is-portaled.profile-select-menu button:hover,
+html[data-theme="dark"] .custom-select-menu.is-portaled.profile-select-menu button.is-highlighted,
+html[data-theme="dark"] .custom-select-menu button:hover,
+html[data-theme="dark"] .custom-select-menu button.is-highlighted {
+  background: color-mix(in srgb, var(--surface) 80%, var(--primary) 20%) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .profile-select-menu button.is-on,
+html[data-theme="dark"] .custom-select-menu.is-portaled.profile-select-menu button.is-on,
+html[data-theme="dark"] .custom-select-menu button.is-on {
+  background: color-mix(in srgb, var(--primary) 20%, var(--surface)) !important;
+  color: #ffffff !important;
+}
+
+/* Figma-matching Profile Save Confirmation Modal */
+.profile-save-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: profileSaveModalFadeIn 0.15s ease-out;
+}
+
+@keyframes profileSaveModalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.profile-save-modal-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--surface, #ffffff);
+  border-radius: 16px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  padding: 28px 24px 24px;
+  position: relative;
+  text-align: center;
+  animation: profileSaveModalScaleUp 0.15s ease-out;
+  box-sizing: border-box;
+}
+
+@keyframes profileSaveModalScaleUp {
+  from { transform: scale(0.95); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.profile-save-modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted, #64748b);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.profile-save-modal-close:hover {
+  background: var(--surface-hover, #f1f5f9);
+  color: var(--text, #0f172a);
+}
+
+.profile-save-modal-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #eef2fe;
+  color: #2b3990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 16px;
+}
+
+.profile-save-modal-title {
+  font-family: 'Inter', var(--sans), sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text, #1e293b);
+  margin: 0 0 24px 0;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.profile-save-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.profile-save-modal-btn-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 24px;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 8px;
+  background: var(--surface, #ffffff);
+  color: var(--muted, #64748b);
+  font-family: 'Inter', var(--sans), sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.profile-save-modal-btn-cancel:hover {
+  background: var(--surface-hover, #f8fafc);
+  border-color: #cbd5e1;
+  color: var(--text, #1e293b);
+}
+
+.profile-save-modal-btn-confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 24px;
+  border: none;
+  border-radius: 8px;
+  background: #2b3990;
+  color: #ffffff;
+  font-family: 'Inter', var(--sans), sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.profile-save-modal-btn-confirm:hover {
+  opacity: 0.92;
+}
+
+.profile-save-modal-btn-cancel:disabled,
+.profile-save-modal-btn-confirm:disabled,
+.profile-save-modal-close:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Dark theme for save modal */
+html[data-theme="dark"] .profile-save-modal-card {
+  background: var(--surface, #1e293b);
+  border: 1px solid var(--line, #334155);
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme="dark"] .profile-save-modal-badge {
+  background: color-mix(in srgb, var(--primary, #38bdf8) 20%, var(--surface, #1e293b));
+  color: var(--primary, #38bdf8);
+}
+
+html[data-theme="dark"] .profile-save-modal-title {
+  color: var(--text, #f8fafc);
+}
+
+html[data-theme="dark"] .profile-save-modal-btn-cancel {
+  background: var(--surface, #1e293b);
+  border-color: var(--line, #334155);
+  color: var(--muted, #94a3b8);
+}
+
+html[data-theme="dark"] .profile-save-modal-btn-cancel:hover {
+  background: var(--surface-hover, #334155);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .profile-save-modal-btn-confirm {
+  background: var(--primary, #38bdf8);
+  color: #0f172a;
 }
 
 .profile-page .profile-exit-card {

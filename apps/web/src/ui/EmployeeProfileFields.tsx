@@ -209,6 +209,9 @@ function ProfileChoice({
         placeholder={placeholder}
         required={required}
         aria-label={label}
+        matchTrigger
+        className="profile-select"
+        menuClassName="profile-select-menu"
       />
     </EmployeeProfileField>
   );
@@ -269,7 +272,7 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
       {editor.pending ? (
         <>
           <ProfileText editor={editor} label="First name" formKey="firstName" required />
-          <ProfileText editor={editor} label="Last name" formKey="lastName" />
+          <ProfileText editor={editor} label="Last name" formKey="lastName" required />
         </>
       ) : null}
       <ProfileText editor={editor} label="Employee ID" formKey="employeeNumber" required />
@@ -335,6 +338,9 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
                     onChange={(next) => editor.set("salaryGradeId", next)}
                     placeholder="Unassigned"
                     aria-label="Level/Grade"
+                    matchTrigger
+                    className="profile-select"
+                    menuClassName="profile-select-menu"
                     options={[
                       { value: "", label: "Unassigned" },
                       ...(editor.options?.salaryGrades ?? []).map((row) => ({
@@ -517,7 +523,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
     <>
       <div className="employee-profile-grid">
         <ProfileText editor={editor} label="First Name" formKey="firstName" required />
-        <ProfileText editor={editor} label="Last Name" formKey="lastName" />
+        <ProfileText editor={editor} label="Last Name" formKey="lastName" required />
         <EmployeeProfileField label="Phone" required={editor.editing}>
           <SensitiveField
             key={`phone-${editor.revealEpoch}`}
