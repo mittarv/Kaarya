@@ -741,12 +741,7 @@ function IdentityFields({ editor }: { editor: ProfileEditor }) {
           <input className={PROFILE_INPUT_CLASS} readOnly value="—" aria-label="Expiry date" />
         </EmployeeProfileField>
       ) : (
-        <ProfileText
-          editor={editor}
-          label="Expiry date"
-          formKey="identityExpiresOn"
-          kind="date"
-        />
+        <ProfileText editor={editor} label="Expiry date" formKey="identityExpiresOn" kind="date" />
       )}
       <ProfileChoice
         editor={editor}
