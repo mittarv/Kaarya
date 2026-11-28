@@ -46,7 +46,6 @@ export const identityExpiryRule = (
 };
 
 export const BANK_ACCOUNT_TYPE_OPTIONS = [
-  { value: "", label: "Select" },
   { value: "savings", label: "Savings" },
   { value: "current", label: "Current" },
   { value: "salary", label: "Salary" },

@@ -786,13 +786,19 @@ function BankFields({ editor }: { editor: ProfileEditor }) {
   return (
     <>
       <div className="employee-profile-grid">
-        <ProfileText editor={editor} label="Account Holder Name" formKey="bankAccountHolderName" />
+        <ProfileText
+          editor={editor}
+          label="Account Holder Name"
+          formKey="bankAccountHolderName"
+          required
+        />
         <ProfileText editor={editor} label="Bank Name" formKey="bankName" />
         <ProfileText
           editor={editor}
           label="Account Number"
           formKey="bankAccountNumber"
           maskedKey="profile.bankAccountNumber"
+          required
         />
         <ProfileText
           editor={editor}
