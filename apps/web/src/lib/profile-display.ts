@@ -11,7 +11,8 @@ export const EMPLOYMENT_STATUS_LABELS: Record<string, string> = {
 export const GENDER_LABELS: Record<string, string> = {
   female: "Female",
   male: "Male",
-  non_binary: "Non-binary",
+  other: "Other",
+  non_binary: "Other",
   unspecified: "Prefer not to say",
 };
 
