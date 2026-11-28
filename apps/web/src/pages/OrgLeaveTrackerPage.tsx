@@ -627,21 +627,22 @@ export default function OrgLeaveTrackerPage({
             </label>
             <label className="la-select">
               <span className="sr-only">Status</span>
-              <select
+              <Select
+                compact
+                aria-label="Status"
                 value={status}
-                onChange={(e) => {
+                onChange={(value) => {
                   setTile(null);
-                  setStatus(e.target.value as StatusFilter);
+                  setStatus(value as StatusFilter);
                 }}
-              >
-                {STATUS_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.value === "all" || (status !== "all" && option.value !== status)
+                options={STATUS_OPTIONS.map((option) => ({
+                  value: option.value,
+                  label:
+                    option.value === "all" || (status !== "all" && option.value !== status)
                       ? option.label
-                      : `${option.label} (${statusCounts[option.value] ?? 0})`}
-                  </option>
-                ))}
-              </select>
+                      : `${option.label} (${statusCounts[option.value] ?? 0})`,
+                }))}
+              />
             </label>
             <label className="la-select">
               <span className="sr-only">Leave type</span>
@@ -671,25 +672,20 @@ export default function OrgLeaveTrackerPage({
                 ]}
               />
             </label>
+            {hasFilters ? (
+              <div className="lt-filter-note">
+                {tile ? (
+                  <span className="muted">
+                    Showing <strong>{TILE_LABELS[tile].toLowerCase()}</strong>
+                  </span>
+                ) : null}
+                <button type="button" className="lt-clear" onClick={clearFilters}>
+                  <X size={13} aria-hidden /> Clear filters
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
-
-        {hasFilters ? (
-          <div className="lt-active-filters">
-            <span className="muted">
-              {tile ? (
-                <>
-                  Showing <strong>{TILE_LABELS[tile].toLowerCase()}</strong>
-                </>
-              ) : (
-                "Filters applied"
-              )}
-            </span>
-            <button type="button" className="lt-clear" onClick={clearFilters}>
-              <X size={13} aria-hidden /> Clear filters
-            </button>
-          </div>
-        ) : null}
 
         {!rangeValid ? (
           <p className="muted la-empty">Choose a start date on or before the end date.</p>

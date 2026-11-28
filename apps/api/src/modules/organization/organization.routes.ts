@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Response } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
@@ -47,8 +47,18 @@ import {
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveOrgLogoFromDataUrl } from "../../lib/uploads.js";
 import { logger } from "../../lib/logger.js";
+import {
+  saveLeaveByEmailSettings,
+  safeLeaveByEmailSettings,
+} from "../leave/leave-by-email.service.js";
 
 const organizationRouter = Router();
+
+type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
+const runAsync =
+  (handler: AsyncRoute) => (req: AuthedRequest, res: Response, next: NextFunction) => {
+    void Promise.resolve(handler(req, res, next)).catch(next);
+  };
 
 const authFields = {
   googleLoginEnabled: z.boolean().optional(),
@@ -112,6 +122,23 @@ const updateAdminSchema = z.object({
 });
 
 const updateAuthSchema = z.object(authFields);
+
+const leaveByEmailSettingsSchema = z.object({
+  aliasAddress: z.string().trim().email().max(191),
+  host: z
+    .string()
+    .trim()
+    .min(1)
+    .max(253)
+    .regex(/^[a-zA-Z0-9.-]+$/),
+  port: z
+    .number()
+    .int()
+    .refine((value) => value === 993),
+  username: z.string().trim().min(1).max(191),
+  password: z.string().max(4096).optional().default(""),
+  defaultLeaveTypeId: z.string().trim().min(1).max(191),
+});
 
 const orgAttachmentInclude = {
   ...holidayCalendarAttachmentInclude,
@@ -541,6 +568,70 @@ organizationRouter.post(
       },
     });
   },
+);
+
+organizationRouter.get(
+  "/:id/leave-by-email/setup",
+  requireAuth,
+  requireSuperadmin,
+  requireInstancePanel("organizations"),
+  runAsync(async (req, res) => {
+    const organizationId = String(req.params.id);
+    const organization = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { id: true },
+    });
+    if (!organization) {
+      res.status(404).json({ success: false, message: "Entity not found." });
+      return;
+    }
+
+    const [settings, leaveTypes] = await Promise.all([
+      prisma.leaveByEmailSettings.findUnique({ where: { entityId: organizationId } }),
+      prisma.leaveType.findMany({
+        where: { organizationId, status: "active", compOff: false },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true },
+      }),
+    ]);
+    res.json({
+      success: true,
+      data: {
+        ...(settings
+          ? safeLeaveByEmailSettings(settings)
+          : { configured: false, isPasswordConfigured: false }),
+        leaveTypes,
+      },
+    });
+  }),
+);
+
+organizationRouter.put(
+  "/:id/leave-by-email/setup",
+  requireAuth,
+  requireSuperadmin,
+  requireInstancePanel("organizations"),
+  runAsync(async (req, res) => {
+    const organizationId = String(req.params.id);
+    const organization = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { id: true },
+    });
+    if (!organization) {
+      res.status(404).json({ success: false, message: "Entity not found." });
+      return;
+    }
+    const parsed = leaveByEmailSettingsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Check the leave email mailbox settings.",
+      });
+      return;
+    }
+    const saved = await saveLeaveByEmailSettings(organizationId, parsed.data);
+    res.json({ success: true, data: safeLeaveByEmailSettings(saved) });
+  }),
 );
 
 organizationRouter.patch(
@@ -1062,32 +1153,6 @@ organizationRouter.patch(
     }
 
     if (assignedUser) {
-      const namePatch = {
-        ...(parsed.data.firstName ? { firstName: parsed.data.firstName } : {}),
-        ...(parsed.data.lastName ? { lastName: parsed.data.lastName } : {}),
-        ...(nextEmail && nextEmail !== assignedUser.email ? { email: nextEmail } : {}),
-      };
-      if (nextEmail && nextEmail !== assignedUser.email) {
-        const taken = await prisma.user.findUnique({
-          where: { email: nextEmail },
-          select: { id: true },
-        });
-        if (taken && taken.id !== assignedUser.id) {
-          res.status(409).json({
-            success: false,
-            message: "That email is already in use by another account.",
-          });
-          return;
-        }
-      }
-      if (Object.keys(namePatch).length) {
-        assignedUser = await prisma.user.update({
-          where: { id: assignedUser.id },
-          data: namePatch,
-          select: adminUserSelect,
-        });
-      }
-
       if (parsed.data.addAdmin) {
         if (applyToAll) {
           res.status(400).json({
@@ -1104,9 +1169,11 @@ organizationRouter.patch(
           },
         });
         if (alreadyAdmin) {
+          const name =
+            `${assignedUser.firstName} ${assignedUser.lastName}`.trim() || assignedUser.email;
           res.status(409).json({
             success: false,
-            message: "That person is already an administrator for this entity.",
+            message: `${name} (${assignedUser.email}) is already an administrator for this entity.`,
           });
           return;
         }
@@ -1212,36 +1279,6 @@ organizationRouter.patch(
         message: transferring
           ? `${assignedUser.firstName} ${assignedUser.lastName} now administers ${scope}.`
           : `Administrator details updated for ${assignedUser.firstName} ${assignedUser.lastName}.`,
-      });
-      return;
-    }
-
-    if (currentAdmin && (parsed.data.firstName || parsed.data.lastName || nextEmail)) {
-      if (nextEmail && nextEmail !== currentAdmin.user.email) {
-        const taken = await prisma.user.findUnique({
-          where: { email: nextEmail },
-          select: { id: true },
-        });
-        if (taken) {
-          res.status(409).json({
-            success: false,
-            message: "That email is already in use by another account.",
-          });
-          return;
-        }
-      }
-      const updated = await prisma.user.update({
-        where: { id: currentAdmin.user.id },
-        data: {
-          ...(parsed.data.firstName ? { firstName: parsed.data.firstName } : {}),
-          ...(parsed.data.lastName ? { lastName: parsed.data.lastName } : {}),
-          ...(nextEmail ? { email: nextEmail } : {}),
-        },
-        select: adminUserSelect,
-      });
-      res.json({
-        success: true,
-        message: `Administrator details updated for ${updated.firstName} ${updated.lastName}.`,
       });
       return;
     }

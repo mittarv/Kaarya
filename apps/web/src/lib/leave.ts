@@ -4,11 +4,15 @@ import { formatDmy } from "./dates";
 /** Today as YYYY-MM-DD in the viewer's timezone, matching what `<input type="date">` shows. */
 export const localTodayIso = (now: Date = new Date()) => now.toLocaleDateString("en-CA");
 
-/** Employees may only withdraw their own leave before its first day. */
+/** Employees may withdraw their own leave on or before its last day, unless auto-approval is on. */
 export const canWithdrawOwnLeave = (
-  row: Pick<LeaveRequest, "status" | "startDate">,
+  row: Pick<LeaveRequest, "status" | "endDate">,
   today: string = localTodayIso(),
-) => (row.status === "pending" || row.status === "approved") && row.startDate > today;
+  autoApproval = false,
+) =>
+  !autoApproval &&
+  (row.status === "pending" || row.status === "approved") &&
+  row.endDate.slice(0, 10) >= today;
 
 const formatAmount = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, "");

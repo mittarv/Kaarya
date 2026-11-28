@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -23,7 +23,6 @@ import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import { downloadFromApi } from "../lib/payroll";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import TablePagination from "../ui/TablePagination";
@@ -191,8 +190,7 @@ export default function ServiceRequestsApprovalsPanel({
   }>({ requestTypes: [], departments: [] });
   const [page, setPage] = useState(1);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const limit = useResponsivePageSize({ containerRef: tableContainerRef, defaultPageSize: 10 });
+  const limit = 10;
 
   // Data
   const [loading, setLoading] = useState(true);
@@ -649,7 +647,7 @@ export default function ServiceRequestsApprovalsPanel({
         {loading ? (
           <LoadingMark label="Loading service requests..." />
         ) : items.length ? (
-          <div ref={tableContainerRef} className="data-table-wrap sra-table-wrap">
+          <div className="data-table-wrap sra-table-wrap">
             <table className="data-table la-table sra-table">
               <thead>
                 <tr>

@@ -65,10 +65,10 @@ import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
+import OrgLeaveByEmailPage from "./OrgLeaveByEmailPage";
 
 // const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
@@ -850,13 +850,23 @@ function LeaveSection({
     effectivePermissions.includes("policies.configure") ||
     effectivePermissions.includes("knowledge.configure") ||
     (attendanceEnabled && effectivePermissions.includes("attendance.configure"));
+  const canConfigureLeaveByEmail =
+    (effectivePermissions.includes("policies.configure") ||
+      effectivePermissions.includes("leave.edit")) &&
+    isModuleEnabled(modules, "leave_by_email");
   const canPersonal = Boolean(isEmployed);
   const canRecordLeave =
     effectivePermissions.includes("leave.edit") || effectivePermissions.includes("leave.approve");
   const [recordOpen, setRecordOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  type OpsTab = "leave-tracker" | "attendance-tracker" | "biometric" | "comp-off" | "configuration";
+  type OpsTab =
+    | "leave-tracker"
+    | "attendance-tracker"
+    | "biometric"
+    | "comp-off"
+    | "configuration"
+    | "leave-by-email";
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     {
@@ -867,6 +877,7 @@ function LeaveSection({
     { id: "biometric", label: "Biometric (eSSL)", show: canBiometric },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
     { id: "configuration", label: "Configuration", show: canConfigure },
+    { id: "leave-by-email", label: "Leave by email", show: canConfigureLeaveByEmail },
   ];
   const visible = tabs.filter((item) => item.show);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -982,6 +993,7 @@ function LeaveSection({
       {tab === "configuration" && canConfigure ? (
         <OrgPoliciesPage permissions={effectivePermissions} view="configuration" embedded />
       ) : null}
+      {tab === "leave-by-email" && canConfigureLeaveByEmail ? <OrgLeaveByEmailPage /> : null}
     </div>
   );
 }
@@ -1063,11 +1075,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [page, setPage] = useState(() =>
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const peoplePageSize = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    defaultPageSize: PEOPLE_PAGE_SIZE,
-  });
   const [roster, setRoster] = useState<PeopleRoster>(() =>
     employeeDirectory || !canManagePeople
       ? "onboarded"
@@ -1296,7 +1303,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     params.set("sortOrder", sortOrder);
     params.set("roster", roster);
     params.set("page", String(page));
-    params.set("perPage", String(peoplePageSize));
+    params.set("perPage", String(PEOPLE_PAGE_SIZE));
     if (highlightId) params.set("membershipId", highlightId);
     const query = params.toString();
 
@@ -1391,7 +1398,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     sortBy,
     sortOrder,
     page,
-    peoplePageSize,
     roster,
     highlightId,
   ]);
@@ -1974,7 +1980,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div ref={tableContainerRef} className="data-table-wrap">
+                        <div className="data-table-wrap">
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2141,7 +2147,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
                     <TablePagination
                       page={page}
-                      pageSize={peoplePageSize}
+                      pageSize={PEOPLE_PAGE_SIZE}
                       totalItems={resultTotal}
                       totalPages={totalPages}
                       onPageChange={setPage}

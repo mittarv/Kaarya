@@ -234,31 +234,21 @@ individual values only when the data calls for it. Keep empty-state text
 centered and muted.
 
 `.data-table` currently has a `44rem` minimum width for tables without
-pagination. A table using `useResponsivePageSize` must fit its container without
-horizontal scrolling: the shared responsive-pagination class removes the
-minimum width and wraps cell content to fit. Keep paginated rows in normal page
-flow so the footer remains below them. Wide, non-paginated tables may retain
-horizontal overflow when needed to keep their columns readable.
+pagination. Paginated tables keep the footer below the rows. Wide tables may
+retain horizontal overflow when that is needed to keep their columns readable.
 
-### Responsive table pagination
+### Table pagination
 
-- Use `useResponsivePageSize` from `apps/web/src/lib/useResponsivePageSize.ts`
-  for each paginated Karya table. Determine the page size from the table's
-  available viewport height and measured header/row heights, then cap it at 10.
-  The hook may return fewer than 10 rows. It must never return more.
-- A table page shows at most 10 data rows. More than 10 matching rows are
-  paginated. When 10 or fewer matching rows all fit, omit the pager and keep
-  the table layout the same.
+- Every Karya and superadmin data table shows 10 rows per page. Do not shrink
+  the page to the number of rows that fit in the viewport.
+- More than 10 matching rows are paginated. When 10 or fewer rows match, omit
+  the pager and keep the table layout the same.
 - Paginated tables wrap cell content when the columns fit. Allow horizontal
   scrolling only for a genuinely wide table, in the same container as the
   sticky header so columns stay aligned.
-- Recalculate on viewport and observed layout resize. Include changing filters,
-  tabs, and table data in the measurement key when they change which table is
-  visible or its row height.
-- Pass the calculated size to server pagination and refetch when it changes.
-  For client-side data, recalculate the visible slice. Keep range text, totals,
-  current page, and previous/next states in sync; clamp the page when a new size
-  or filter reduces the number of pages.
+- Apply filters and sorting before the visible page. Reset or clamp the current
+  page when filters, sorting, or the result set change. Keep range text, totals,
+  current page, and previous/next states in sync.
 - Keep the compact pager at the row-range footer. Show only previous, current,
   and next controls, including the current page with disabled arrows when there
   is just one page.

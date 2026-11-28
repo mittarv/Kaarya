@@ -1063,7 +1063,7 @@ export const cancelRequest = withRequestIndex(
     actorUserId: string;
     actorName: string | null;
     cancelReason?: string | null;
-    /** HR/admin may cancel someone else's started leave; nobody may withdraw their own. */
+    /** HR/admin may cancel someone else's leave after it has ended. */
     allowCancelStarted?: boolean;
     payroll?: PayrollWriteContext;
   }) => {
@@ -1079,9 +1079,17 @@ export const cancelRequest = withRequestIndex(
           throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
         }
 
-        const start = dateKey(existing.startDate);
-        if (start <= todayKey() && !args.allowCancelStarted) {
-          throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
+        if (!args.allowCancelStarted) {
+          const settings = await tx.leaveSettings.findUnique({
+            where: { entityId: args.organizationId },
+            select: { autoApproval: true },
+          });
+          if (settings ? settings.autoApproval : true) {
+            throw new HttpError(409, LEAVE_MESSAGES.notCancellableAutoApproval);
+          }
+          if (dateKey(existing.endDate) < todayKey()) {
+            throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
+          }
         }
 
         await assertPayrollUnlocked(

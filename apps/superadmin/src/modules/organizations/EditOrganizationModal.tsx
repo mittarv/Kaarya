@@ -11,6 +11,7 @@ import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 import EntityModulesSelector from "./EntityModulesSelector";
 import ReimbursementSetupModal, { type ReimbursementSetup } from "./ReimbursementSetupModal";
+import LeaveByEmailSetupModal from "./LeaveByEmailSetupModal";
 import {
   IconArrowLeft,
   IconCalendars,
@@ -168,6 +169,10 @@ export default function EditOrganizationModal({
   const [holidayCalendarIds, setHolidayCalendarIds] = useState(() => calendarIdsFromOrg(org));
   const [selectedModuleIds, setSelectedModuleIds] = useState(() => moduleIdsFromOrg(org, modules));
   const [showReimbursementSetup, setShowReimbursementSetup] = useState(false);
+  const [showLeaveByEmailSetup, setShowLeaveByEmailSetup] = useState(false);
+  const [pendingLeaveByEmailModuleIds, setPendingLeaveByEmailModuleIds] = useState<string[] | null>(
+    null,
+  );
   const [reimbursementSetupTouched, setReimbursementSetupTouched] = useState(false);
   const [reimbursementSetup, setReimbursementSetup] = useState<ReimbursementSetup>(() =>
     reimbursementSetupFromOrg(org),
@@ -199,15 +204,28 @@ export default function EditOrganizationModal({
   const [editingAdmin, setEditingAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
   const admins = (org.memberships ?? []).map((row) => row.user).filter(Boolean);
+  const pendingInvites = (org.invites ?? []).filter((invite) => {
+    const email = invite.email.toLowerCase();
+    return !admins.some((admin) => admin.email.toLowerCase() === email);
+  });
+  const listedAdmins = [
+    ...admins.map((item) => ({ ...item, pending: false })),
+    ...pendingInvites.map((invite) => ({
+      id: undefined,
+      email: invite.email,
+      firstName: "",
+      lastName: "",
+      pending: true as const,
+    })),
+  ];
   const [adminPage, setAdminPage] = useState(1);
-  const ADMINS_PER_PAGE = 5;
-  const totalAdminPages = Math.max(1, Math.ceil(admins.length / ADMINS_PER_PAGE));
+  const ADMINS_PER_PAGE = 10;
+  const totalAdminPages = Math.max(1, Math.ceil(listedAdmins.length / ADMINS_PER_PAGE));
   const safeAdminPage = Math.min(Math.max(1, adminPage), totalAdminPages);
-  const pagedAdmins = admins.slice(
+  const pagedAdmins = listedAdmins.slice(
     (safeAdminPage - 1) * ADMINS_PER_PAGE,
     safeAdminPage * ADMINS_PER_PAGE,
   );
-  const _pendingInvites = org.invites ?? [];
   const admin = admins[0];
   const allAdmins = useMemo(() => uniqueEntityAdmins(orgs), [orgs]);
   const currentAdminIds = useMemo(
@@ -927,6 +945,13 @@ export default function EditOrganizationModal({
                     if (!editingFeatures) return;
                     const wasEnabled = selectedModuleIds.includes("reimbursements");
                     const isEnabled = moduleIds.includes("reimbursements");
+                    const wasLeaveEmailEnabled = selectedModuleIds.includes("leave_by_email");
+                    const isLeaveEmailEnabled = moduleIds.includes("leave_by_email");
+                    if (!wasLeaveEmailEnabled && isLeaveEmailEnabled) {
+                      setPendingLeaveByEmailModuleIds(moduleIds);
+                      setShowLeaveByEmailSetup(true);
+                      return;
+                    }
                     setSelectedModuleIds(moduleIds);
                     if (!wasEnabled && isEnabled) {
                       setReimbursementSetup(reimbursementSetupFromOrg(org));
@@ -948,6 +973,17 @@ export default function EditOrganizationModal({
                     {reimbursementSetup.source === "external" ? "External provider" : "In-house"})
                   </button>
                 ) : null}
+                {selectedModuleIds.includes("leave_by_email") ? (
+                  <button
+                    type="button"
+                    className="entity-modules-btn"
+                    style={{ marginTop: "0.75rem" }}
+                    onClick={() => setShowLeaveByEmailSetup(true)}
+                    disabled={saving}
+                  >
+                    Configure Leave by email
+                  </button>
+                ) : null}
               </div>
 
               {editingFeatures ? (
@@ -958,6 +994,7 @@ export default function EditOrganizationModal({
                     disabled={saving}
                     onClick={() => {
                       setSelectedModuleIds(moduleIdsFromOrg(org, modules));
+                      setPendingLeaveByEmailModuleIds(null);
                       setReimbursementSetupTouched(false);
                       setReimbursementSetup(reimbursementSetupFromOrg(org));
                       setEditingFeatures(false);
@@ -1178,8 +1215,8 @@ export default function EditOrganizationModal({
                   <div className="admin-settings-list">
                     {/* List of current administrators */}
                     {pagedAdmins.map((item) => {
-                      const dName = adminDisplayName(item);
-                      const inits = getInitials(dName || item.email);
+                      const dName = item.pending ? "Invitation pending" : adminDisplayName(item);
+                      const inits = getInitials(item.pending ? item.email : dName || item.email);
                       return (
                         <div key={item.id || item.email} className="admin-card-row">
                           <div className="admin-card-avatar">{inits}</div>
@@ -1240,7 +1277,7 @@ export default function EditOrganizationModal({
                     <TablePagination
                       page={safeAdminPage}
                       pageSize={ADMINS_PER_PAGE}
-                      totalItems={admins.length}
+                      totalItems={listedAdmins.length}
                       totalPages={totalAdminPages}
                       onPageChange={setAdminPage}
                       itemLabel="administrators"
@@ -1549,6 +1586,37 @@ export default function EditOrganizationModal({
             setReimbursementSetup(setup);
           }}
           onClose={() => setShowReimbursementSetup(false)}
+        />
+      ) : null}
+      {showLeaveByEmailSetup ? (
+        <LeaveByEmailSetupModal
+          organizationId={org.id}
+          organizationName={org.name}
+          onClose={() => {
+            setShowLeaveByEmailSetup(false);
+            setPendingLeaveByEmailModuleIds(null);
+          }}
+          onSaved={() => {
+            if (pendingLeaveByEmailModuleIds) {
+              const shouldOpenReimbursementSetup =
+                !selectedModuleIds.includes("reimbursements") &&
+                pendingLeaveByEmailModuleIds.includes("reimbursements");
+              setSelectedModuleIds(pendingLeaveByEmailModuleIds);
+              setPendingLeaveByEmailModuleIds(null);
+              if (shouldOpenReimbursementSetup) {
+                setReimbursementSetup(reimbursementSetupFromOrg(org));
+                setReimbursementSetupTouched(false);
+                setShowReimbursementSetup(true);
+              } else {
+                setSuccessMessage("The Leave by email mailbox is connected and configured.");
+                setShowSuccessModal(true);
+              }
+            } else {
+              setSuccessMessage("The Leave by email mailbox is connected and configured.");
+              setShowSuccessModal(true);
+            }
+            setShowLeaveByEmailSetup(false);
+          }}
         />
       ) : null}
 
