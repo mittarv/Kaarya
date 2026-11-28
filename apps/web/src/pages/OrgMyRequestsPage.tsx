@@ -296,6 +296,44 @@ export default function OrgMyRequestsPage({
     setSearchParams(next, { replace: true });
   };
 
+  // Open withdraw confirmation modal
+  const handleWithdraw = (id: string, sourceType?: string) => {
+    setWithdrawTarget({ id, sourceType });
+  };
+
+  // Execute withdraw after confirmation
+  const confirmWithdraw = async () => {
+    if (!withdrawTarget) return;
+    const { id, sourceType } = withdrawTarget;
+    setWithdrawing(true);
+    try {
+      if (sourceType === "leave") {
+        await api(`/api/org/leave/requests/${id}/cancel`, {
+          method: "POST",
+          body: JSON.stringify({ cancelReason: "Withdrawn by employee" }),
+        });
+      } else if (sourceType === "comp_off") {
+        await api(`/api/org/leave/comp-off/requests/${id}/cancel`, { method: "POST" });
+      } else if (sourceType === "reimbursement") {
+        await api(`/api/org/me/reimbursement-claims/${id}/withdraw`, {
+          method: "POST",
+          body: JSON.stringify({}),
+        });
+      } else {
+        await api(`/api/org/my-requests/${id}/withdraw`, { method: "POST" });
+      }
+      showSuccess("Request has been withdrawn.");
+      setWithdrawTarget(null);
+      void fetchRequests();
+      if (requestDetail?.id === id) {
+        setRequestDetail((prev) => (prev ? { ...prev, status: "withdrawn" } : null));
+      }
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : "Failed to withdraw request.");
+    } finally {
+      setWithdrawing(false);
+    }
+  };
   // Submit comment inside drawer
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
