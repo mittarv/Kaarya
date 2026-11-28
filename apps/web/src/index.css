@@ -56559,19 +56559,31 @@ input[type="week"] {
   width: 100%;
   table-layout: fixed;
 }
+.att-pending-card .att-custom-table thead th {
+  white-space: nowrap;
+}
 .att-pending-card .att-custom-table th:nth-child(1),
 .att-pending-card .att-custom-table td:nth-child(1) {
-  width: 35%;
+  width: 34%;
+  min-width: 4.5rem;
+  text-align: left;
+  overflow-wrap: break-word;
 }
 .att-pending-card .att-custom-table th:nth-child(2),
 .att-pending-card .att-custom-table td:nth-child(2) {
-  width: 49%;
-  white-space: nowrap;
+  width: 42%;
+  min-width: 5.5rem;
+  text-align: left;
+  overflow-wrap: break-word;
   font-variant-numeric: tabular-nums;
 }
 .att-pending-card .att-custom-table th:nth-child(3),
 .att-pending-card .att-custom-table td:nth-child(3) {
-  width: 16%;
+  width: 24%;
+  min-width: 3.5rem;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .overview-onboarding-panel,
@@ -57024,7 +57036,7 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   box-sizing: border-box;
 }
 .att-pending-card .att-table-container {
-  overflow-x: hidden;
+  overflow-x: auto;
 }
 .att-pending-card .att-custom-table {
   min-width: 0;
