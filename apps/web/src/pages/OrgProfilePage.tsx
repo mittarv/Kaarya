@@ -5,7 +5,6 @@ import { Check, Eye, FileText, Info, Paperclip, Send, Trash2, X, Pencil } from "
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
 import { orgPath } from "../lib/paths";
 import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
@@ -65,12 +64,6 @@ const addNoticeDays = (iso: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
-const COMPLETION_SECTION_IDS: Record<string, ProfileSectionId> = {
-  "Personal Details": "personal",
-  "Identity Details": "identity",
-  "Bank and social security details": "bank",
-};
-
 const formatRequestId = (id?: string | null) => {
   if (!id) return "EX-000123";
   if (id.startsWith("EX-")) return id;
@@ -107,7 +100,7 @@ export default function OrgProfilePage({
   onUserNameChange,
   onDirtyChange,
   isEmployed = true,
-  canManageOnboarding = false,
+  canManageOnboarding: _canManageOnboarding = false,
 }: {
   roleName?: string;
   permissions?: string[];
@@ -416,7 +409,8 @@ export default function OrgProfilePage({
 
   const handleSaveSubmit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (!editingSection || editingSection === "job" || editingSection === "documents" || saving) return;
+    if (!editingSection || editingSection === "job" || editingSection === "documents" || saving)
+      return;
     if (!validateCurrentSection()) return;
     setShowSaveConfirmModal(true);
   };
@@ -658,25 +652,6 @@ export default function OrgProfilePage({
   const completionPercent = completionSections.length
     ? Math.round((completedSectionCount / completionSections.length) * 100)
     : 0;
-  const goToIncomplete = () => {
-    const first = completionSections.find((row) => !row.complete);
-    const nextId = first ? (COMPLETION_SECTION_IDS[first.label] ?? "personal") : "personal";
-    if (nextId !== section) {
-      requestSection(nextId);
-      if (dirty) return;
-    }
-    if (nextId !== "documents" && nextId !== "job") {
-      const canEditNext =
-        nextId === "personal"
-          ? canEditPersonal
-          : nextId === "identity"
-            ? canEditIdentity
-            : nextId === "bank"
-              ? canEditBank || canEditStatutory
-              : false;
-      if (canEditNext) setEditingSection(nextId);
-    }
-  };
   const editor: ProfileEditor = {
     editing,
     pending: false,
@@ -859,11 +834,7 @@ export default function OrgProfilePage({
                 )}
                 <div className="employee-profile-panel-actions">
                   {canEditActive && !editing ? (
-                    <button
-                      type="button"
-                      className="profile-panel-btn-edit"
-                      onClick={startEdit}
-                    >
+                    <button type="button" className="profile-panel-btn-edit" onClick={startEdit}>
                       <Pencil size={15} aria-hidden />
                       <span>Edit</span>
                     </button>
@@ -879,11 +850,7 @@ export default function OrgProfilePage({
                         <Pencil size={15} aria-hidden />
                         <span>Edit</span>
                       </button>
-                      <button
-                        type="submit"
-                        className="profile-panel-btn-save"
-                        disabled={saving}
-                      >
+                      <button type="submit" className="profile-panel-btn-save" disabled={saving}>
                         {saving ? "Saving…" : "Save Changes"}
                       </button>
                     </>
@@ -927,342 +894,347 @@ export default function OrgProfilePage({
           </form>
         </section>
 
-      {isEmployed && activeSection === "job" ? (
-        <>
-          {activeExitCase ? (
-            <div className="profile-exit-card">
-              <div className="profile-exit-card-header">
-                <h3 className="profile-exit-title">Notice Period request</h3>
-                <p className="profile-exit-subtitle">
-                  Track the status of your exit request and complete pending handover activities.
-                </p>
-              </div>
-              <div className="profile-exit-status-box">
-                <div className="profile-exit-status-left">
-                  <div className="profile-exit-doc-icon" aria-hidden>
-                    <FileText size={22} />
-                  </div>
-                  <div className="profile-exit-status-content">
-                    <h4 className="profile-exit-request-title">Notice Period request</h4>
-                    <p className="profile-exit-request-desc">
-                      Your exit request has been submitted and is awaiting approval.
-                    </p>
-                    <div className="profile-exit-meta-grid">
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Request ID</span>
-                        <span className="profile-exit-meta-value">
-                          {formatRequestId(activeExitCase.id)}
-                        </span>
-                      </div>
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Requested Last Working Date</span>
-                        <span className="profile-exit-meta-value">
-                          {formatExitDate(activeExitCase.lastWorkingDay)}
-                        </span>
-                      </div>
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Submitted on</span>
-                        <span className="profile-exit-meta-value">
-                          {formatExitDate(activeExitCase.createdAt)}
-                        </span>
+        {isEmployed && activeSection === "job" ? (
+          <>
+            {activeExitCase ? (
+              <div className="profile-exit-card">
+                <div className="profile-exit-card-header">
+                  <h3 className="profile-exit-title">Notice Period request</h3>
+                  <p className="profile-exit-subtitle">
+                    Track the status of your exit request and complete pending handover activities.
+                  </p>
+                </div>
+                <div className="profile-exit-status-box">
+                  <div className="profile-exit-status-left">
+                    <div className="profile-exit-doc-icon" aria-hidden>
+                      <FileText size={22} />
+                    </div>
+                    <div className="profile-exit-status-content">
+                      <h4 className="profile-exit-request-title">Notice Period request</h4>
+                      <p className="profile-exit-request-desc">
+                        Your exit request has been submitted and is awaiting approval.
+                      </p>
+                      <div className="profile-exit-meta-grid">
+                        <div className="profile-exit-meta-cell">
+                          <span className="profile-exit-meta-label">Request ID</span>
+                          <span className="profile-exit-meta-value">
+                            {formatRequestId(activeExitCase.id)}
+                          </span>
+                        </div>
+                        <div className="profile-exit-meta-cell">
+                          <span className="profile-exit-meta-label">
+                            Requested Last Working Date
+                          </span>
+                          <span className="profile-exit-meta-value">
+                            {formatExitDate(activeExitCase.lastWorkingDay)}
+                          </span>
+                        </div>
+                        <div className="profile-exit-meta-cell">
+                          <span className="profile-exit-meta-label">Submitted on</span>
+                          <span className="profile-exit-meta-value">
+                            {formatExitDate(activeExitCase.createdAt)}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-                <div className="profile-exit-status-right">
-                  <span className="profile-exit-badge-pending">
-                    {formatExitStatusLabel(activeExitCase.status)}
-                  </span>
-                  <Link to={orgPath(slug, "exit")} className="profile-exit-details-btn">
-                    View Details &rarr;
-                  </Link>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="profile-exit-card profile-exit-initial-card">
-              <div>
-                <h3 className="profile-exit-title">Notice Period request</h3>
-                <p className="profile-exit-subtitle">
-                  Propose the date you want to start serving your notice period, and track the
-                  request here.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void openExitModal()}
-                className="profile-exit-action-btn is-notice"
-              >
-                <Send size={15} />
-                Notice Period request
-              </button>
-            </div>
-          )}
-
-          {showExitModal && (
-            <div
-              className="profile-exit-modal-overlay"
-              role="presentation"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setShowExitModal(false);
-              }}
-            >
-              <div
-                className="profile-exit-modal-card"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="profile-exit-modal-title"
-              >
-                <div className="profile-exit-modal-head">
-                  <div className="profile-exit-modal-title-row">
-                    <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
-                      Notice period request
-                    </h2>
-                    <button
-                      type="button"
-                      className="profile-exit-modal-close"
-                      aria-label="Close"
-                      onClick={() => setShowExitModal(false)}
-                    >
-                      <X size={20} />
-                    </button>
+                  <div className="profile-exit-status-right">
+                    <span className="profile-exit-badge-pending">
+                      {formatExitStatusLabel(activeExitCase.status)}
+                    </span>
+                    <Link to={orgPath(slug, "exit")} className="profile-exit-details-btn">
+                      View Details &rarr;
+                    </Link>
                   </div>
-                  <p className="profile-exit-modal-subtitle">
-                    Please provide proposed dates and handover information.
+                </div>
+              </div>
+            ) : (
+              <div className="profile-exit-card profile-exit-initial-card">
+                <div>
+                  <h3 className="profile-exit-title">Notice Period request</h3>
+                  <p className="profile-exit-subtitle">
+                    Propose the date you want to start serving your notice period, and track the
+                    request here.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void openExitModal()}
+                  className="profile-exit-action-btn is-notice"
+                >
+                  <Send size={15} />
+                  Notice Period request
+                </button>
+              </div>
+            )}
 
-                <form onSubmit={handleExitSubmit} className="profile-exit-modal-form">
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-lwd" className="profile-exit-label">
-                      Notice start date <span className="profile-exit-req">*</span>
-                    </label>
-                    <input
-                      id="exit-lwd"
-                      type="date"
-                      required
-                      value={proposedLwd}
-                      onChange={(e) => setProposedLwd(e.target.value)}
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      Choose the date you want to start serving notice.
-                      {proposedLwd && noticeDays
-                        ? ` Your last working day will be ${formatDmy(addNoticeDays(proposedLwd, noticeDays))}.`
-                        : ""}
-                    </span>
+            {showExitModal && (
+              <div
+                className="profile-exit-modal-overlay"
+                role="presentation"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setShowExitModal(false);
+                }}
+              >
+                <div
+                  className="profile-exit-modal-card"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="profile-exit-modal-title"
+                >
+                  <div className="profile-exit-modal-head">
+                    <div className="profile-exit-modal-title-row">
+                      <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
+                        Notice period request
+                      </h2>
+                      <button
+                        type="button"
+                        className="profile-exit-modal-close"
+                        aria-label="Close"
+                        onClick={() => setShowExitModal(false)}
+                      >
+                        <X size={20} />
+                      </button>
+                    </div>
+                    <p className="profile-exit-modal-subtitle">
+                      Please provide proposed dates and handover information.
+                    </p>
                   </div>
 
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-reason" className="profile-exit-label">
-                      Reason for Leaving <span className="profile-exit-req">*</span>
-                    </label>
-                    <select
-                      id="exit-reason"
-                      required
-                      value={exitReason}
-                      onChange={(e) => setExitReason(e.target.value)}
-                      className="profile-exit-select"
-                    >
-                      <option value="">Select option...</option>
-                      <option value="Better Opportunity">Better Opportunity</option>
-                      <option value="Career Change">Career Change</option>
-                      <option value="Relocation">Relocation</option>
-                      <option value="Personal / Family Reasons">Personal / Family Reasons</option>
-                      <option value="Higher Education">Higher Education</option>
-                      <option value="Health Reasons">Health Reasons</option>
-                      <option value="Other">Other</option>
-                    </select>
-                    <span className="profile-exit-help">
-                      Please select the primary reason for leaving.
-                    </span>
-                  </div>
+                  <form onSubmit={handleExitSubmit} className="profile-exit-modal-form">
+                    <div className="profile-exit-form-group">
+                      <label htmlFor="exit-lwd" className="profile-exit-label">
+                        Notice start date <span className="profile-exit-req">*</span>
+                      </label>
+                      <input
+                        id="exit-lwd"
+                        type="date"
+                        required
+                        value={proposedLwd}
+                        onChange={(e) => setProposedLwd(e.target.value)}
+                        className="profile-exit-input"
+                      />
+                      <span className="profile-exit-help">
+                        Choose the date you want to start serving notice.
+                        {proposedLwd && noticeDays
+                          ? ` Your last working day will be ${formatDmy(addNoticeDays(proposedLwd, noticeDays))}.`
+                          : ""}
+                      </span>
+                    </div>
 
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-personal-email" className="profile-exit-label">
-                      Personal Email Address
-                    </label>
-                    <input
-                      id="exit-personal-email"
-                      type="email"
-                      value={personalEmail}
-                      onChange={(e) => setPersonalEmail(e.target.value)}
-                      placeholder="Enter personal email address..."
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      We will use this email for further communication after your exit.
-                    </span>
-                  </div>
+                    <div className="profile-exit-form-group">
+                      <label htmlFor="exit-reason" className="profile-exit-label">
+                        Reason for Leaving <span className="profile-exit-req">*</span>
+                      </label>
+                      <select
+                        id="exit-reason"
+                        required
+                        value={exitReason}
+                        onChange={(e) => setExitReason(e.target.value)}
+                        className="profile-exit-select"
+                      >
+                        <option value="">Select option...</option>
+                        <option value="Better Opportunity">Better Opportunity</option>
+                        <option value="Career Change">Career Change</option>
+                        <option value="Relocation">Relocation</option>
+                        <option value="Personal / Family Reasons">Personal / Family Reasons</option>
+                        <option value="Higher Education">Higher Education</option>
+                        <option value="Health Reasons">Health Reasons</option>
+                        <option value="Other">Other</option>
+                      </select>
+                      <span className="profile-exit-help">
+                        Please select the primary reason for leaving.
+                      </span>
+                    </div>
 
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-contact-number" className="profile-exit-label">
-                      Personal Contact Number
-                    </label>
-                    <input
-                      id="exit-contact-number"
-                      type="tel"
-                      value={contactNumber}
-                      onChange={(e) => setContactNumber(e.target.value)}
-                      placeholder="Enter personal contact number..."
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      Please provide an alternate contact number.
-                    </span>
-                  </div>
+                    <div className="profile-exit-form-group">
+                      <label htmlFor="exit-personal-email" className="profile-exit-label">
+                        Personal Email Address
+                      </label>
+                      <input
+                        id="exit-personal-email"
+                        type="email"
+                        value={personalEmail}
+                        onChange={(e) => setPersonalEmail(e.target.value)}
+                        placeholder="Enter personal email address..."
+                        className="profile-exit-input"
+                      />
+                      <span className="profile-exit-help">
+                        We will use this email for further communication after your exit.
+                      </span>
+                    </div>
 
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-resignation-letter" className="profile-exit-label">
-                      Resignation Letter / Supporting Document
-                    </label>
-                    <div className="myreim-upload-box">
-                      {resignationFile ? (
-                        <div className="myreim-file-chosen">
-                          <Paperclip size={15} aria-hidden />
-                          <span className="myreim-filename" title={resignationFile.name}>
-                            {resignationFile.name}
-                          </span>
-                          <button
-                            type="button"
-                            className="myreim-link-btn"
-                            onClick={() => {
-                              const url = URL.createObjectURL(resignationFile);
-                              window.open(url, "_blank", "noopener");
-                              window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-                            }}
-                          >
-                            <Eye size={14} aria-hidden /> Preview
-                          </button>
-                          <button
-                            type="button"
-                            className="myreim-link-btn is-danger"
-                            onClick={() => setResignationFile(null)}
-                          >
-                            <Trash2 size={14} aria-hidden /> Delete
-                          </button>
-                        </div>
-                      ) : (
-                        <label className="myreim-choose-btn" htmlFor="exit-resignation-letter">
-                          <Paperclip size={15} aria-hidden />
-                          Choose file
-                          <input
-                            id="exit-resignation-letter"
-                            type="file"
-                            hidden
-                            accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0] ?? null;
-                              if (file && file.size > 10 * 1024 * 1024) {
-                                showError("File must be 10 MB or smaller.");
+                    <div className="profile-exit-form-group">
+                      <label htmlFor="exit-contact-number" className="profile-exit-label">
+                        Personal Contact Number
+                      </label>
+                      <input
+                        id="exit-contact-number"
+                        type="tel"
+                        value={contactNumber}
+                        onChange={(e) => setContactNumber(e.target.value)}
+                        placeholder="Enter personal contact number..."
+                        className="profile-exit-input"
+                      />
+                      <span className="profile-exit-help">
+                        Please provide an alternate contact number.
+                      </span>
+                    </div>
+
+                    <div className="profile-exit-form-group">
+                      <label htmlFor="exit-resignation-letter" className="profile-exit-label">
+                        Resignation Letter / Supporting Document
+                      </label>
+                      <div className="myreim-upload-box">
+                        {resignationFile ? (
+                          <div className="myreim-file-chosen">
+                            <Paperclip size={15} aria-hidden />
+                            <span className="myreim-filename" title={resignationFile.name}>
+                              {resignationFile.name}
+                            </span>
+                            <button
+                              type="button"
+                              className="myreim-link-btn"
+                              onClick={() => {
+                                const url = URL.createObjectURL(resignationFile);
+                                window.open(url, "_blank", "noopener");
+                                window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                              }}
+                            >
+                              <Eye size={14} aria-hidden /> Preview
+                            </button>
+                            <button
+                              type="button"
+                              className="myreim-link-btn is-danger"
+                              onClick={() => setResignationFile(null)}
+                            >
+                              <Trash2 size={14} aria-hidden /> Delete
+                            </button>
+                          </div>
+                        ) : (
+                          <label className="myreim-choose-btn" htmlFor="exit-resignation-letter">
+                            <Paperclip size={15} aria-hidden />
+                            Choose file
+                            <input
+                              id="exit-resignation-letter"
+                              type="file"
+                              hidden
+                              accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0] ?? null;
+                                if (file && file.size > 10 * 1024 * 1024) {
+                                  showError("File must be 10 MB or smaller.");
+                                  e.target.value = "";
+                                  return;
+                                }
+                                setResignationFile(file);
                                 e.target.value = "";
-                                return;
-                              }
-                              setResignationFile(file);
-                              e.target.value = "";
-                            }}
-                          />
-                        </label>
-                      )}
-                      <span className="myreim-upload-right">
-                        <Info size={14} aria-hidden />
-                        Optional · PDF, DOCX, JPG, PNG · Max 10 MB
+                              }}
+                            />
+                          </label>
+                        )}
+                        <span className="myreim-upload-right">
+                          <Info size={14} aria-hidden />
+                          Optional · PDF, DOCX, JPG, PNG · Max 10 MB
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="profile-exit-modal-actions">
+                      <button
+                        type="button"
+                        className="profile-exit-btn-cancel"
+                        onClick={() => setShowExitModal(false)}
+                        disabled={exitSubmitting}
+                      >
+                        Back to profile
+                      </button>
+                      <button
+                        type="submit"
+                        className="profile-exit-btn-submit"
+                        disabled={exitSubmitting}
+                      >
+                        {exitSubmitting ? "Submitting..." : "Submit"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {showSuccessModal && (
+              <div
+                className="profile-exit-modal-overlay"
+                role="presentation"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setShowSuccessModal(false);
+                }}
+              >
+                <div
+                  className="profile-exit-modal-card profile-exit-success-modal-card"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="profile-exit-success-title"
+                >
+                  <button
+                    type="button"
+                    className="profile-exit-modal-close profile-exit-success-close"
+                    aria-label="Close"
+                    onClick={() => setShowSuccessModal(false)}
+                  >
+                    <X size={20} />
+                  </button>
+
+                  <div className="profile-exit-success-badge" aria-hidden>
+                    <Check size={32} strokeWidth={2.8} />
+                  </div>
+
+                  <h2 id="profile-exit-success-title" className="profile-exit-success-title">
+                    Notice Period request submitted
+                  </h2>
+                  <p className="profile-exit-success-desc">
+                    Your voluntary exit request has been submitted successfully. Your request will
+                    be reviewed by your manager/HR. You can track the status from Notice Period
+                    request.
+                  </p>
+
+                  <div className="profile-exit-success-box">
+                    <div className="profile-exit-success-row">
+                      <span className="profile-exit-success-label">Request ID</span>
+                      <span className="profile-exit-success-val">
+                        {formatRequestId(submittedExitCase?.id)}
+                      </span>
+                    </div>
+                    <div className="profile-exit-success-row">
+                      <span className="profile-exit-success-label">Exit Type</span>
+                      <span className="profile-exit-success-val">Voluntary Exit</span>
+                    </div>
+                    <div className="profile-exit-success-row">
+                      <span className="profile-exit-success-label">
+                        Requested Last Working Date
+                      </span>
+                      <span className="profile-exit-success-val">
+                        {formatExitDate(submittedExitCase?.lastWorkingDay)}
+                      </span>
+                    </div>
+                    <div className="profile-exit-success-row">
+                      <span className="profile-exit-success-label">Submitted on</span>
+                      <span className="profile-exit-success-val">
+                        {formatExitDate(submittedExitCase?.createdAt)}
+                      </span>
+                    </div>
+                    <div className="profile-exit-success-row">
+                      <span className="profile-exit-success-label">Status</span>
+                      <span className="profile-exit-badge-pending">
+                        {formatExitStatusLabel(submittedExitCase?.status)}
                       </span>
                     </div>
                   </div>
-
-                  <div className="profile-exit-modal-actions">
-                    <button
-                      type="button"
-                      className="profile-exit-btn-cancel"
-                      onClick={() => setShowExitModal(false)}
-                      disabled={exitSubmitting}
-                    >
-                      Back to profile
-                    </button>
-                    <button
-                      type="submit"
-                      className="profile-exit-btn-submit"
-                      disabled={exitSubmitting}
-                    >
-                      {exitSubmitting ? "Submitting..." : "Submit"}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-
-          {showSuccessModal && (
-            <div
-              className="profile-exit-modal-overlay"
-              role="presentation"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setShowSuccessModal(false);
-              }}
-            >
-              <div
-                className="profile-exit-modal-card profile-exit-success-modal-card"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="profile-exit-success-title"
-              >
-                <button
-                  type="button"
-                  className="profile-exit-modal-close profile-exit-success-close"
-                  aria-label="Close"
-                  onClick={() => setShowSuccessModal(false)}
-                >
-                  <X size={20} />
-                </button>
-
-                <div className="profile-exit-success-badge" aria-hidden>
-                  <Check size={32} strokeWidth={2.8} />
-                </div>
-
-                <h2 id="profile-exit-success-title" className="profile-exit-success-title">
-                  Notice Period request submitted
-                </h2>
-                <p className="profile-exit-success-desc">
-                  Your voluntary exit request has been submitted successfully. Your request will be
-                  reviewed by your manager/HR. You can track the status from Notice Period request.
-                </p>
-
-                <div className="profile-exit-success-box">
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Request ID</span>
-                    <span className="profile-exit-success-val">
-                      {formatRequestId(submittedExitCase?.id)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Exit Type</span>
-                    <span className="profile-exit-success-val">Voluntary Exit</span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Requested Last Working Date</span>
-                    <span className="profile-exit-success-val">
-                      {formatExitDate(submittedExitCase?.lastWorkingDay)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Submitted on</span>
-                    <span className="profile-exit-success-val">
-                      {formatExitDate(submittedExitCase?.createdAt)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Status</span>
-                    <span className="profile-exit-badge-pending">
-                      {formatExitStatusLabel(submittedExitCase?.status)}
-                    </span>
-                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </>
-      ) : null}
+            )}
+          </>
+        ) : null}
       </div>
 
       {confirmTarget ? (

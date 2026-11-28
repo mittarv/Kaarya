@@ -179,9 +179,10 @@ export default function Select({
       const availableSpace = shouldOpenAbove ? spaceAbove : spaceBelow;
       const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
       const renderedHeight = Math.min(desiredHeight, maxHeight);
-      const requestedWidth = matchTrigger || (className && className.includes("profile-select"))
-        ? Math.max(trigger.width, 140)
-        : Math.max(trigger.width, 220);
+      const requestedWidth =
+        matchTrigger || (className && className.includes("profile-select"))
+          ? Math.max(trigger.width, 140)
+          : Math.max(trigger.width, 220);
       const width = Math.min(requestedWidth, Math.max(0, window.innerWidth - 16));
       const left = Math.min(Math.max(8, trigger.left), Math.max(8, window.innerWidth - width - 8));
       const top = shouldOpenAbove

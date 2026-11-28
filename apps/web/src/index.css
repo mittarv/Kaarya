@@ -49135,7 +49135,9 @@ html[data-theme="dark"] .employee-profile-panel .identity-documents-row {
   color: var(--text);
   font-size: 0.875rem;
   font-weight: 500;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .employee-profile-panel .phone-dial-field {
@@ -61601,7 +61603,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 
 .custom-select-option-label {
   color: var(--text);
-  font-family: 'Inter', var(--sans), sans-serif;
+  font-family: "Inter", var(--sans), sans-serif;
   font-size: 14px;
   font-weight: 400;
   font-style: normal;
@@ -70340,7 +70342,9 @@ body:has(.workspace) .has-responsive-pagination {
   color: var(--text, #0f172a);
   font-size: 0.875rem;
   font-weight: 500;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .profile-page .employee-profile-panel .employee-profile-input[readonly] {
@@ -70358,7 +70362,7 @@ body:has(.workspace) .has-responsive-pagination {
 .profile-select .custom-select-trigger,
 .profile-page .employee-profile-panel .custom-select-trigger *,
 .profile-select .custom-select-trigger * {
-  font-family: 'Inter', var(--sans), sans-serif !important;
+  font-family: "Inter", var(--sans), sans-serif !important;
   font-size: 14px !important;
   font-weight: 400 !important;
   font-style: normal !important;
@@ -70383,7 +70387,9 @@ body:has(.workspace) .has-responsive-pagination {
   justify-content: space-between;
   text-align: left;
   position: relative;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .profile-page .employee-profile-panel .custom-select-trigger span:first-child,
@@ -70428,7 +70434,9 @@ body:has(.workspace) .has-responsive-pagination {
   background: var(--surface, #ffffff) !important;
   border: 1px solid var(--line, #e2e8f0) !important;
   border-radius: 8px !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
+  box-shadow:
+    0 10px 25px -5px rgba(0, 0, 0, 0.08),
+    0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
   padding: 0 !important;
   overflow: hidden !important;
   z-index: 1050 !important;
@@ -70456,7 +70464,7 @@ body:has(.workspace) .has-responsive-pagination {
 .custom-select-menu button *,
 .custom-select-option-label,
 .custom-select-option-content {
-  font-family: 'Inter', var(--sans), sans-serif !important;
+  font-family: "Inter", var(--sans), sans-serif !important;
   font-size: 14px !important;
   font-weight: 400 !important;
   font-style: normal !important;
@@ -70495,7 +70503,9 @@ body:has(.workspace) .has-responsive-pagination {
   background: var(--surface, #ffffff) !important;
   box-shadow: none !important;
   box-sizing: border-box !important;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease !important;
 }
 
 .custom-select-menu .custom-select-search-wrap:focus-within,
@@ -70533,7 +70543,7 @@ input[type="search"].custom-select-search {
   border-radius: 0 !important;
   background: transparent !important;
   color: var(--text, #0f172a) !important;
-  font-family: 'Inter', var(--sans), sans-serif !important;
+  font-family: "Inter", var(--sans), sans-serif !important;
   font-size: 14px !important;
   font-weight: 400 !important;
   font-style: normal !important;
@@ -70555,7 +70565,7 @@ input.custom-select-search:focus-visible {
 .custom-select-menu .custom-select-search-wrap input::placeholder,
 .profile-select-menu .custom-select-search-wrap input::placeholder {
   color: var(--muted, #94a3b8) !important;
-  font-family: 'Inter', var(--sans), sans-serif !important;
+  font-family: "Inter", var(--sans), sans-serif !important;
   font-size: 14px !important;
   font-weight: 400 !important;
   font-style: normal !important;
@@ -70576,7 +70586,7 @@ input.custom-select-search:focus-visible {
 .custom-select-menu.is-portaled.profile-select-menu button.is-highlighted,
 .custom-select-menu button:hover,
 .custom-select-menu button.is-highlighted {
-  background: rgba(43, 57, 144, 0.10) !important;
+  background: rgba(43, 57, 144, 0.1) !important;
   background: color-mix(in srgb, var(--primary, #2b3990) 10%, var(--surface, #ffffff)) !important;
   color: var(--text, #0f172a) !important;
   border: none !important;
@@ -70585,10 +70595,10 @@ input.custom-select-search:focus-visible {
 .profile-select-menu button.is-on,
 .custom-select-menu.is-portaled.profile-select-menu button.is-on,
 .custom-select-menu button.is-on {
-  background: rgba(43, 57, 144, 0.20) !important;
+  background: rgba(43, 57, 144, 0.2) !important;
   background: color-mix(in srgb, var(--primary, #2b3990) 20%, var(--surface, #ffffff)) !important;
   color: var(--text, #1e293b) !important;
-  font-family: 'Inter', var(--sans), sans-serif !important;
+  font-family: "Inter", var(--sans), sans-serif !important;
   font-size: 14px !important;
   font-weight: 400 !important;
   font-style: normal !important;
@@ -70660,8 +70670,12 @@ html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap input {
 }
 
 @keyframes profileSaveModalFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .profile-save-modal-card {
@@ -70669,7 +70683,9 @@ html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap input {
   max-width: 380px;
   background: var(--surface, #ffffff);
   border-radius: 16px;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.1),
+    0 10px 10px -5px rgba(0, 0, 0, 0.04);
   padding: 28px 24px 24px;
   position: relative;
   text-align: center;
@@ -70678,8 +70694,14 @@ html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap input {
 }
 
 @keyframes profileSaveModalScaleUp {
-  from { transform: scale(0.95); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  from {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 .profile-save-modal-close {
@@ -70696,7 +70718,9 @@ html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap input {
   color: var(--muted, #64748b);
   border-radius: 6px;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .profile-save-modal-close:hover {
@@ -70717,7 +70741,7 @@ html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap input {
 }
 
 .profile-save-modal-title {
-  font-family: 'Inter', var(--sans), sans-serif;
+  font-family: "Inter", var(--sans), sans-serif;
   font-size: 16px;
   font-weight: 600;
   color: var(--text, #1e293b);
@@ -70742,12 +70766,15 @@ html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap input {
   border-radius: 8px;
   background: var(--surface, #ffffff);
   color: var(--muted, #64748b);
-  font-family: 'Inter', var(--sans), sans-serif;
+  font-family: "Inter", var(--sans), sans-serif;
   font-size: 14px;
   font-weight: 500;
   line-height: 1.2;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .profile-save-modal-btn-cancel:hover {
@@ -70765,7 +70792,7 @@ html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap input {
   border-radius: 8px;
   background: #2b3990;
   color: #ffffff;
-  font-family: 'Inter', var(--sans), sans-serif;
+  font-family: "Inter", var(--sans), sans-serif;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.2;

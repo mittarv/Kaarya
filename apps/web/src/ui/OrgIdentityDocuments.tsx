@@ -65,14 +65,16 @@ export default function OrgIdentityDocuments({
   }, [load]);
 
   const add = async () => {
-    const docType = profileValues ? (profileValues.documentType || "") : documentType;
-    const docNumber = profileValues ? (profileValues.documentNumber || "") : documentNumber;
-    const country = profileValues ? (profileValues.issuingCountry || "") : issuingCountry;
-    const expOn = profileValues ? (profileValues.expiresOn || "") : expiresOn;
+    const docType = profileValues ? profileValues.documentType || "" : documentType;
+    const docNumber = profileValues ? profileValues.documentNumber || "" : documentNumber;
+    const country = profileValues ? profileValues.issuingCountry || "" : issuingCountry;
+    const expOn = profileValues ? profileValues.expiresOn || "" : expiresOn;
     const docExpiry = identityExpiryRule(docType);
 
     if (!docType) {
-      showError(profileValues ? "Select the document type above." : "Select the identity document type.");
+      showError(
+        profileValues ? "Select the document type above." : "Select the identity document type.",
+      );
       return;
     }
     if (docNumber.trim().length < 3) {
@@ -80,7 +82,9 @@ export default function OrgIdentityDocuments({
       return;
     }
     if (!country) {
-      showError(profileValues ? "Select the issuing country above." : "Select the issuing country.");
+      showError(
+        profileValues ? "Select the issuing country above." : "Select the issuing country.",
+      );
       return;
     }
     if (docExpiry === "required" && !expOn) {
