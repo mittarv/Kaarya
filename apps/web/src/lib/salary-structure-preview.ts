@@ -440,3 +440,25 @@ export const fixedTemplateCtc = (lines: PreviewLineInput[]): number | null => {
   if (Math.abs(low.allocationTotal - high.allocationTotal) > TOLERANCE) return null;
   return low.allocationTotal > 0 ? low.allocationTotal : null;
 };
+
+/**
+ * A CTC large enough that variable templates still preview. Fixed amounts can
+ * exceed a small sample, which would otherwise report a negative remainder.
+ */
+export const representativeVariableCtc = (lines: PreviewLineInput[]): number | null => {
+  if (!lines.length) return null;
+  let floor = 0;
+  for (const line of lines) {
+    if (line.calculationMethod !== "fixed") continue;
+    const amount = line.amount ?? 0;
+    if (amount > 0) floor += amount;
+  }
+  let ctc = Math.max(roundMoney(floor), 1);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const preview = previewCompensation(ctc, lines);
+    if (preview.ok) return ctc;
+    if (preview.code !== "template_remaining_negative") return null;
+    ctc = roundMoney(Math.max(ctc * 2, ctc + 1));
+  }
+  return null;
+};
