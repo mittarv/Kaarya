@@ -576,7 +576,6 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                       label: `${option.label} (${option.value})`,
                     }))}
                     searchable
-                    matchTrigger
                     aria-label="Currency"
                   />
                 </label>

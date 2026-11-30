@@ -1260,7 +1260,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.componentType}
                     aria-label="Type"
-                    matchTrigger
                     options={COMPONENT_TAB_ORDER.map((type) => ({
                       value: type,
                       label: COMPONENT_TYPE_INFO[type].label,
@@ -1286,7 +1285,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.payFrequency}
                     aria-label="Paid"
-                    matchTrigger
                     options={PAY_FREQUENCY_ORDER.map((frequency) => ({
                       value: frequency,
                       label: PAY_FREQUENCY_INFO[frequency].label,
@@ -1417,7 +1415,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.appliesIn}
                     aria-label="Applies in"
-                    matchTrigger
                     options={[
                       { value: "structure", label: "Salary structure — appears on template CTC" },
                       {

@@ -721,7 +721,7 @@ export default function OrgHomePage() {
         />
       ) : null}
       {section === "people" && !personId && !inviteId ? (
-        <PeopleTab orgSlug={slug} permissions={permissions} />
+        <PeopleTab key={slug} orgSlug={slug} permissions={permissions} />
       ) : null}
       {section === "people" && (personId || inviteId) ? (
         can(permissions, "people.read") || inviteId ? (
@@ -1053,6 +1053,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [joinedOn, setJoinedOn] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
+  const [directoryOptions, setDirectoryOptions] = useState<Pick<
+    PeopleOptions,
+    "departments" | "designations"
+  > | null>(null);
+  const [directoryError, setDirectoryError] = useState("");
+  const [filtersError, setFiltersError] = useState(false);
+  const [directoryRetry, setDirectoryRetry] = useState(0);
+  const [filtersRetry, setFiltersRetry] = useState(0);
   const [people, setPeople] = useState<PeopleDirectory | null>(null);
   const [loading, setLoading] = useState(true);
   const [directoryBusy, setDirectoryBusy] = useState(false);
@@ -1104,7 +1112,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [inviteActionId, setInviteActionId] = useState<string | null>(null);
   const [directoryScope, setDirectoryScope] = useState<string | null>(null);
   const loadAbort = useRef<AbortController | null>(null);
-  const optionsLoaded = useRef(false);
   const directoryReady = useRef(false);
   const directoryRequest = useRef(0);
 
@@ -1308,49 +1315,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     const query = params.toString();
 
     try {
-      const requests: [
-        Promise<{ success: true; data: PeopleDirectory }>,
-        Promise<{ success: true; data: PeopleOptions } | null>,
-        Promise<{ success: true; data: OrgSetupProgress }> | null,
-      ] = [
-        api<{ success: true; data: PeopleDirectory }>(
-          `/api/org/employees${query ? `?${query}` : ""}`,
-          { signal },
-        ),
-        optionsLoaded.current
-          ? Promise.resolve(null)
-          : api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
-        canInvite && !optionsLoaded.current
-          ? api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress", { signal })
-          : null,
-      ];
-      const [peopleBody, optionsBody, setupBody] = await Promise.all([
-        requests[0],
-        requests[1],
-        requests[2] ?? Promise.resolve(null),
-      ]);
-      if (signal.aborted) {
-        return;
-      }
+      const peopleBody = await api<{ success: true; data: PeopleDirectory }>(
+        "/api/org/employees?" + query,
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) },
+      );
+      if (signal.aborted) return;
       setPeople(peopleBody.data);
       setDirectoryScope(peopleBody.data.directoryScope ?? null);
-      if (optionsBody) {
-        optionsLoaded.current = true;
-        setOptions(optionsBody.data);
-        if (setupBody) setInviteReady(true);
-        if (!departmentId && optionsBody.data.departments[0]) {
-          setDepartmentId(optionsBody.data.departments[0].id);
-        }
-        if (optionsBody.data.employeeTypes?.length) {
-          const def = optionsBody.data.employeeTypes.find((t) => t.isDefault);
-          if (def) {
-            setEmploymentType((curr) => {
-              const lower = curr?.trim().toLowerCase();
-              return !curr || lower === "user" || lower === "employee" ? def.name : curr;
-            });
-          }
-        }
-      }
+      directoryReady.current = true;
     } catch (err) {
       if (signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
         return;
@@ -1359,12 +1331,14 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     }
   };
 
-  const refreshPeopleOptions = async () => {
+  const refreshPeopleOptions = useCallback(async (signal?: AbortSignal) => {
     const optionsBody = await api<{ success: true; data: PeopleOptions }>(
       "/api/org/employees/options",
+      { signal },
     );
-    optionsLoaded.current = true;
+    if (signal?.aborted) return;
     setOptions(optionsBody.data);
+    setDepartmentId((current) => current || optionsBody.data.departments[0]?.id || "");
     const def = optionsBody.data.employeeTypes?.find((type) => type.isDefault);
     if (def) {
       setEmploymentType((curr) => {
@@ -1372,26 +1346,60 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         return !curr || lower === "user" || lower === "employee" ? def.name : curr;
       });
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFiltersError(false);
+    void api<{ success: true; data: Pick<PeopleOptions, "departments" | "designations"> }>(
+      "/api/org/employees/filter-options",
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) },
+    )
+      .then((body) => {
+        if (!signal.aborted) setDirectoryOptions(body.data);
+      })
+      .catch(() => {
+        if (!signal.aborted) setFiltersError(true);
+      });
+    return () => controller.abort();
+  }, [orgSlug, filtersRetry]);
+
+  useEffect(() => {
+    if (!canInvite || employeeDirectory) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void refreshPeopleOptions(signal).catch(() => undefined);
+    void api<{ success: true; data: OrgSetupProgress }>("/api/org/setup-progress", { signal })
+      .then(() => {
+        if (!signal.aborted) setInviteReady(true);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [canInvite, employeeDirectory, orgSlug, refreshPeopleOptions]);
 
   useEffect(() => {
     const requestId = ++directoryRequest.current;
+    setDirectoryError("");
     if (directoryReady.current) setDirectoryBusy(true);
     else setLoading(true);
     void load()
       .catch((err) => {
         if (directoryRequest.current !== requestId) return;
-        showError(err instanceof Error ? err.message : "Could not load people.");
+        const message = err instanceof Error ? err.message : "Could not load people.";
+        setDirectoryError(message);
+        if (directoryReady.current) showError(message);
       })
       .finally(() => {
         if (directoryRequest.current !== requestId) return;
-        directoryReady.current = true;
         setLoading(false);
         setDirectoryBusy(false);
       });
     return () => loadAbort.current?.abort();
   }, [
     showError,
+    orgSlug,
+    directoryRetry,
     debouncedSearch,
     filterDepartmentId,
     filterDesignationId,
@@ -1452,7 +1460,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     }
   }, showError);
 
-  const hasDepartments = Boolean(options?.departments.length);
+  const filterOptions = directoryOptions ?? options;
+  const hasDepartments = Boolean(filterOptions?.departments.length);
   const configuredEmployeeTypes = (options?.employeeTypes ?? []).filter((type) => {
     const lower = type.name.trim().toLowerCase();
     return lower !== "user" && lower !== "employee";
@@ -1460,8 +1469,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const rolesForDepartment = (options?.designations || []).filter(
     (row) => row.departmentId === departmentId,
   );
-  const hasJobRoles = Boolean(options?.designations.length);
-  const canOpenInvite = hasDepartments && hasJobRoles && inviteReady !== false;
+  const hasJobRoles = Boolean(filterOptions?.designations.length);
+  const canOpenInvite = options !== null && hasDepartments && hasJobRoles && inviteReady !== false;
   const inviteFromQuery = useRef(false);
   useEffect(() => {
     if (inviteFromQuery.current) return;
@@ -1469,7 +1478,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     inviteFromQuery.current = true;
     setInviteOpen(true);
   }, [searchParams, canInvite, canOpenInvite]);
-  const optionsReady = options !== null;
+  const optionsReady = filterOptions !== null;
   const setupIncomplete = Boolean(
     !employeeDirectory && canInvite && optionsReady && (!hasDepartments || !hasJobRoles),
   );
@@ -1482,7 +1491,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     if (page > totalPages) setPage(Math.max(1, totalPages));
   }, [page, totalPages]);
   const isEmpty = roster === "onboarding" ? resultTotal === 0 : membersOnPage === 0;
-  const isDataLoading = loading || people === null;
+  const isDataLoading = loading;
 
   const openExitTab = (caseId?: string, initiateOffboard = false) => {
     if (!canOpenExit) return;
@@ -1560,6 +1569,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       {isDataLoading ? (
         <LoadingMark label={employeeDirectory ? "Loading People directory" : "Loading Employees"} />
+      ) : !people && directoryError ? (
+        <div className="callout" role="alert">
+          <p>{directoryError}</p>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setDirectoryRetry((count) => count + 1)}
+          >
+            Try again
+          </Button>
+        </div>
       ) : setupIncomplete ? (
         <section className="people-setup-gate" aria-label="People setup required">
           <div className="struct-empty-panel is-setup-gate">
@@ -1674,10 +1694,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         }}
                       />
                     </label>
-                    {options && roster !== "onboarding" ? (
+                    {filterOptions && roster !== "onboarding" ? (
                       <>
                         <Select
                           compact
+                          searchable
                           className="people-directory-filter"
                           aria-label="Filter by department"
                           value={filterDepartmentId}
@@ -1686,7 +1707,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             setFilterDepartmentId(value);
                             if (
                               filterDesignationId &&
-                              !options.designations.some(
+                              !filterOptions.designations.some(
                                 (row) =>
                                   row.id === filterDesignationId &&
                                   (!value || !row.departmentId || row.departmentId === value),
@@ -1697,7 +1718,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           }}
                           options={[
                             { value: "", label: "All departments" },
-                            ...options.departments.map((row) => ({
+                            ...filterOptions.departments.map((row) => ({
                               value: row.id,
                               label: row.name,
                             })),
@@ -1705,6 +1726,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                         />
                         <Select
                           compact
+                          searchable
                           className="people-directory-filter"
                           aria-label="Filter by job title"
                           value={filterDesignationId}
@@ -1714,7 +1736,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           }}
                           options={[
                             { value: "", label: "All job titles" },
-                            ...options.designations
+                            ...filterOptions.designations
                               .filter(
                                 (row) =>
                                   !filterDepartmentId ||
@@ -1725,6 +1747,15 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                           ]}
                         />
                       </>
+                    ) : null}
+                    {filtersError && !options ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setFiltersRetry((count) => count + 1)}
+                      >
+                        Retry filters
+                      </Button>
                     ) : null}
                     {!employeeDirectory &&
                     (canInvite || canBulkOnboard) &&

@@ -648,7 +648,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
             options={monthOptions}
             placeholder="Choose a month"
             aria-label="Payroll month"
-            matchTrigger
           />
         </label>
       )}
@@ -702,7 +701,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
             ]}
             placeholder="All departments"
             aria-label="Department filter"
-            matchTrigger
           />
         </label>
       ) : null}
@@ -1268,7 +1266,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               { value: "deduction", label: "Deduction" },
                             ]}
                             aria-label="Adjustment type"
-                            matchTrigger
                           />
                         </label>
                         <label className="payrun-field payrun-field-grow">
