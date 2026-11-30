@@ -96,17 +96,50 @@ export default function OrgLeaveByEmailPage() {
           </div>
         ) : (
           <p className="leave-email-notice" role="status">
-            The mailbox is not configured yet. Contact your Kaarya Superadmin to complete setup.
+            The mailbox is not configured yet. Ask a Kaarya Superadmin to connect the alias under
+            Entities → Edit → Configure Leave by email.
           </p>
         )}
         {data?.lastSyncError ? (
           <p className="leave-email-error-note">{data.lastSyncError}</p>
         ) : null}
-        <p className="leave-email-notice">
-          Only a Superadmin can configure the alias, mailbox connection, and default leave type.
-          Employees must email from the address on their Kaarya profile. Leave auto-approval
-          determines whether new requests are approved or sent for review.
-        </p>
+        <div className="leave-email-guide" aria-labelledby="leave-email-org-guide-title">
+          <h3 id="leave-email-org-guide-title">How employees use Leave by email</h3>
+          <ol className="leave-email-guide-steps">
+            <li>
+              <strong>Write to the alias</strong>
+              <span>
+                Send or CC mail to{" "}
+                {data?.aliasAddress ? <code>{data.aliasAddress}</code> : "the configured alias"}{" "}
+                from the work email on your Kaarya profile.
+              </span>
+            </li>
+            <li>
+              <strong>Mention the dates</strong>
+              <span>
+                Put the leave dates in the subject or body (today, tomorrow, or an explicit range).
+                If no date is found, Kaarya uses today.
+              </span>
+            </li>
+            <li>
+              <strong>Mention a leave type, if you want a specific one</strong>
+              <span>
+                Use a subject such as “Leave request”. In the body, write “Leave type: Casual Leave”
+                and “Dates: 01/12/2026 to 10/12/2026”. Today and tomorrow also work. If no type is
+                named, Kaarya uses Sick Leave. Nonworking days follow your assigned shift. If a
+                balance runs out, remaining working days become unpaid leave and admins are alerted.
+              </span>
+            </li>
+            <li>
+              <strong>Approvals follow Leave settings</strong>
+              <span>
+                When auto-approval is on, email leave is approved and days show as on leave. When
+                off, requests wait for the normal approver.
+              </span>
+            </li>
+          </ol>
+          <p className="leave-email-notice">Only a Superadmin can change the mailbox connection.</p>
+        </div>
       </section>
 
       <section className="leave-email-card leave-email-activity">
