@@ -297,7 +297,6 @@ export default function OrgEntityStructurePage({
   const [jobTitleFormDeptId, setJobTitleFormDeptId] = useState("");
   const [jobTitleFormLevel, setJobTitleFormLevel] = useState("L-1");
   const [jobTitleFormWorkArrangement, setJobTitleFormWorkArrangement] = useState("On-site");
-  const [jobTitleFormStatus, setJobTitleFormStatus] = useState<"active" | "inactive">("active");
   const [levelOptions, setLevelOptions] = useState<Array<{ id: string; name: string }>>([]);
 
   // Modal error feedback states
@@ -1317,7 +1316,6 @@ export default function OrgEntityStructurePage({
     );
     setJobTitleFormLevel("L-1");
     setJobTitleFormWorkArrangement("On-site");
-    setJobTitleFormStatus(title.status === "inactive" ? "inactive" : "active");
     setJobTitleModalOpen(true);
   };
 
@@ -1364,7 +1362,6 @@ export default function OrgEntityStructurePage({
           body: JSON.stringify({
             name: trimmedName,
             departmentId: jobTitleFormDeptId,
-            isActive: jobTitleFormStatus === "active",
           }),
         });
         showSuccess("Job title updated successfully.");
@@ -2496,18 +2493,13 @@ export default function OrgEntityStructurePage({
                     </p>
                   )}
                 </div>
-                <div className="field-group">
-                  <FieldLabel>Status</FieldLabel>
-                  <Select
-                    id="form-edit-dept-status"
-                    value={formStatus}
-                    onChange={(val) => setFormStatus(val as "active" | "inactive")}
-                    options={[
-                      { value: "active", label: "Active" },
-                      { value: "inactive", label: "Inactive" },
-                    ]}
-                  />
-                </div>
+                <p className="field-help-text">
+                  Active or inactive applies to every entity. Change it in{" "}
+                  <a href="/superadmin/platform/departments?tab=departments">
+                    Organization structure
+                  </a>
+                  .
+                </p>
               </div>
 
               <footer className="entity-modal-footer is-split">
@@ -2780,21 +2772,11 @@ export default function OrgEntityStructurePage({
                 </div>
 
                 {jobTitleModalMode === "edit" ? (
-                  <div className="field-group">
-                    <FieldLabel>Status</FieldLabel>
-                    <Select
-                      id="form-job-title-status"
-                      value={jobTitleFormStatus}
-                      onChange={(val) => setJobTitleFormStatus(val as "active" | "inactive")}
-                      options={[
-                        { value: "active", label: "Active" },
-                        { value: "inactive", label: "Inactive" },
-                      ]}
-                    />
-                    <p className="field-help-text">
-                      Inactive titles stay on record and can be turned back on from here.
-                    </p>
-                  </div>
+                  <p className="field-help-text">
+                    Active or inactive applies to every entity. Change it in{" "}
+                    <a href="/superadmin/platform/departments?tab=titles">Organization structure</a>
+                    .
+                  </p>
                 ) : null}
 
                 <div className="field-group">
