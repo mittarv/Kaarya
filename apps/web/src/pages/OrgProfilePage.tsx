@@ -31,6 +31,7 @@ import Button from "../ui/Button";
 import Callout from "../ui/Callout";
 import LoadingMark from "../ui/LoadingMark";
 import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
+import OrgNamedDocuments from "../ui/OrgNamedDocuments";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import { fieldIsMasked } from "../ui/SensitiveField";
 
@@ -873,6 +874,18 @@ export default function OrgProfilePage({
                   }}
                   onChanged={() => void refreshIdentitySection()}
                 />
+              ) : null}
+              {activeSection === "bank" ? (
+                <div className="employee-profile-documents">
+                  <OrgNamedDocuments
+                    endpoint="/api/org/me/profile/documents"
+                    canEdit={canEditBank || canEditStatutory}
+                    documentType="bank_statutory"
+                    includeTypes={["bank_statutory", "tax_form"]}
+                    title="Related Documents"
+                    hint="Add bank or social security documents with a name and a file."
+                  />
+                </div>
               ) : null}
             </div>
             {editing ? (
