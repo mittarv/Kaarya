@@ -326,4 +326,44 @@ describe("salary-structure-preview", () => {
     );
     assert.equal(fixedTemplateCtc([]), null);
   });
+
+  it("keeps a formula that does not use CTC in the fixed total", () => {
+    assert.equal(
+      fixedTemplateCtc([
+        {
+          componentId: "basic",
+          componentName: "Basic",
+          componentType: "earning",
+          calculationMethod: "fixed",
+          amount: 100_000,
+          sortOrder: 1,
+        },
+        {
+          componentId: "gratuity",
+          componentName: "Gratuity",
+          componentType: "employer_contribution",
+          calculationMethod: "custom_formula",
+          formula: "basic * 0.0481",
+          sortOrder: 2,
+        },
+      ]),
+      104_810,
+    );
+  });
+
+  it("does not invent a total when a formula uses CTC", () => {
+    assert.equal(
+      fixedTemplateCtc([
+        {
+          componentId: "basic",
+          componentName: "Basic",
+          componentType: "earning",
+          calculationMethod: "custom_formula",
+          formula: "ctc * 0.5",
+          sortOrder: 1,
+        },
+      ]),
+      null,
+    );
+  });
 });
