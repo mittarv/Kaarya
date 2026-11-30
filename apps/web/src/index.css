@@ -53895,6 +53895,16 @@ span.payrun-row-actions {
   color: var(--text, #0f172a);
 }
 
+.payslip-view.is-sheet .payslip-days {
+  border-radius: 0.45rem;
+}
+
+.payslip-sheet-block.is-muted h3,
+.payslip-sheet-block.is-muted td,
+.payslip-sheet-block.is-muted th {
+  color: var(--muted, #64748b);
+}
+
 .payslip-sheet-block h3 {
   margin: 0 0 0.45rem;
   font-size: 0.95rem;
@@ -53927,6 +53937,11 @@ span.payrun-row-actions {
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.payslip-sheet-block td.muted {
+  color: var(--muted, #64748b);
+  font-weight: 500;
 }
 
 .payslip-sheet-block tfoot td {

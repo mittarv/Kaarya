@@ -123,31 +123,37 @@ function SheetLines({
   totalLabel,
   total,
   emphasizeTotal,
+  withRate,
+  muted,
   rowAction,
 }: {
   title: string;
   items: PayslipItem[];
   currency: string;
-  totalLabel: string;
-  total: number;
+  totalLabel?: string;
+  total?: number;
   emphasizeTotal?: boolean;
+  withRate?: boolean;
+  muted?: boolean;
   rowAction?: (item: PayslipItem) => ReactNode;
 }) {
-  if (items.length === 0 && total === 0) return null;
+  if (items.length === 0 && !total) return null;
+  const columns = withRate ? 3 : 2;
   return (
-    <section className="payslip-sheet-block">
+    <section className={`payslip-sheet-block${muted ? " is-muted" : ""}`}>
       <h3>{title}</h3>
       <table>
         <thead>
           <tr>
             <th>Description</th>
+            {withRate ? <th className="num">Full month</th> : null}
             <th className="num">Amount ({currency || "INR"})</th>
           </tr>
         </thead>
         <tbody>
           {items.length === 0 ? (
             <tr>
-              <td colSpan={2} className="payslip-lines-empty">
+              <td colSpan={columns} className="payslip-lines-empty">
                 None
               </td>
             </tr>
@@ -159,19 +165,30 @@ function SheetLines({
                   {item.source === "adjustment" ? (
                     <span className="payslip-tag">One-off</span>
                   ) : null}
+                  {item.payFrequency && FREQUENCY_TAG[item.payFrequency] ? (
+                    <span className="payslip-tag">{FREQUENCY_TAG[item.payFrequency]}</span>
+                  ) : null}
                   {rowAction ? rowAction(item) : null}
                 </td>
+                {withRate ? (
+                  <td className="num muted">
+                    {item.monthlyRate === null ? "—" : formatMoney(item.monthlyRate, currency)}
+                  </td>
+                ) : null}
                 <td className="num">{formatMoney(item.amount, currency)}</td>
               </tr>
             ))
           )}
         </tbody>
-        <tfoot>
-          <tr className={emphasizeTotal ? "is-emphasis" : undefined}>
-            <td>{totalLabel}</td>
-            <td className="num">{formatMoney(total, currency)}</td>
-          </tr>
-        </tfoot>
+        {totalLabel !== undefined && total !== undefined ? (
+          <tfoot>
+            <tr className={emphasizeTotal ? "is-emphasis" : undefined}>
+              <td>{totalLabel}</td>
+              {withRate ? <td /> : null}
+              <td className="num">{formatMoney(total, currency)}</td>
+            </tr>
+          </tfoot>
+        ) : null}
       </table>
     </section>
   );
@@ -224,6 +241,33 @@ export default function PayslipView({
           ))}
         </dl>
 
+        <div className="payslip-days" aria-label="Pay period days">
+          <div>
+            <span>Days in month</span>
+            <strong>{slip.daysInPeriod}</strong>
+          </div>
+          <div>
+            <span>Days employed</span>
+            <strong>{formatDays(slip.employedDays)}</strong>
+          </div>
+          <div>
+            <span>Loss-of-pay days</span>
+            <strong>{formatDays(lopDays)}</strong>
+          </div>
+          <div>
+            <span>Paid days</span>
+            <strong>{formatDays(slip.paidDays)}</strong>
+          </div>
+        </div>
+        <p className="payslip-footnote">
+          Unpaid leave {formatDays(slip.unpaidLeaveDays)} day(s) · Extra loss of pay{" "}
+          {formatDays(slip.manualLopDays)} day(s)
+          {slip.lopAmount > 0
+            ? ` · ${formatMoney(slip.lopAmount, slip.currency)} deducted from earnings`
+            : ""}
+          .
+        </p>
+
         <SheetLines
           title="Earnings"
           items={section("earning")}
@@ -231,6 +275,7 @@ export default function PayslipView({
           totalLabel="Total Earnings"
           total={slip.grossEarnings}
           emphasizeTotal
+          withRate
           rowAction={rowAction}
         />
         <SheetLines
@@ -256,6 +301,13 @@ export default function PayslipView({
           <strong>{formatMoney(slip.netPay, slip.currency)}</strong>
         </section>
 
+        <SheetLines
+          title="Employer contributions (part of CTC, not paid out)"
+          items={section("employer_contribution")}
+          currency={slip.currency}
+          muted
+        />
+
         <dl className="payslip-sheet-facts is-after">
           <div>
             <dt>Bank Account</dt>
@@ -272,13 +324,6 @@ export default function PayslipView({
             </dd>
           </div>
         </dl>
-
-        {lopDays > 0 && slip.lopAmount > 0 ? (
-          <p className="payslip-footnote">
-            Loss of pay for {formatDays(lopDays)} day(s) reduced earnings by{" "}
-            {formatMoney(slip.lopAmount, slip.currency)}.
-          </p>
-        ) : null}
 
         {reviewer && slip.notes.length ? (
           <ul className="payslip-notes">
