@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Eye, FileText, Info, Paperclip, Send, Trash2, X, Pencil } from "lucide-react";
+import { Eye, FileText, Info, Paperclip, Send, Trash2, X, Pencil } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -135,8 +135,6 @@ export default function OrgProfilePage({
   // Exit Case & Handover States
   const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
   const [showExitModal, setShowExitModal] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [submittedExitCase, setSubmittedExitCase] = useState<ExitCase | null>(null);
   const [exitSubmitting, setExitSubmitting] = useState(false);
 
   // Voluntary Exit Form State
@@ -237,13 +235,14 @@ export default function OrgProfilePage({
       }
       setResignationFile(null);
       setActiveExitCase(created);
-      setSubmittedExitCase(created);
       setShowExitModal(false);
-      setShowSuccessModal(true);
       if (documentError) {
         showError(documentError);
       } else {
-        showSuccess("Your voluntary exit request has been submitted.");
+        showSuccess(
+          "Exit request submitted",
+          `Request ${formatRequestId(created.id)}. You can track its status in your profile.`,
+        );
       }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to submit resignation request.");
@@ -1171,78 +1170,6 @@ export default function OrgProfilePage({
                       </button>
                     </div>
                   </form>
-                </div>
-              </div>
-            )}
-
-            {showSuccessModal && (
-              <div
-                className="profile-exit-modal-overlay"
-                role="presentation"
-                onClick={(e) => {
-                  if (e.target === e.currentTarget) setShowSuccessModal(false);
-                }}
-              >
-                <div
-                  className="profile-exit-modal-card profile-exit-success-modal-card"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="profile-exit-success-title"
-                >
-                  <button
-                    type="button"
-                    className="profile-exit-modal-close profile-exit-success-close"
-                    aria-label="Close"
-                    onClick={() => setShowSuccessModal(false)}
-                  >
-                    <X size={20} />
-                  </button>
-
-                  <div className="profile-exit-success-badge" aria-hidden>
-                    <Check size={32} strokeWidth={2.8} />
-                  </div>
-
-                  <h2 id="profile-exit-success-title" className="profile-exit-success-title">
-                    Notice Period request submitted
-                  </h2>
-                  <p className="profile-exit-success-desc">
-                    Your voluntary exit request has been submitted successfully. Your request will
-                    be reviewed by your manager/HR. You can track the status from Notice Period
-                    request.
-                  </p>
-
-                  <div className="profile-exit-success-box">
-                    <div className="profile-exit-success-row">
-                      <span className="profile-exit-success-label">Request ID</span>
-                      <span className="profile-exit-success-val">
-                        {formatRequestId(submittedExitCase?.id)}
-                      </span>
-                    </div>
-                    <div className="profile-exit-success-row">
-                      <span className="profile-exit-success-label">Exit Type</span>
-                      <span className="profile-exit-success-val">Voluntary Exit</span>
-                    </div>
-                    <div className="profile-exit-success-row">
-                      <span className="profile-exit-success-label">
-                        Requested Last Working Date
-                      </span>
-                      <span className="profile-exit-success-val">
-                        {formatExitDate(submittedExitCase?.lastWorkingDay)}
-                      </span>
-                    </div>
-                    <div className="profile-exit-success-row">
-                      <span className="profile-exit-success-label">Submitted on</span>
-                      <span className="profile-exit-success-val">
-                        {formatExitDate(submittedExitCase?.createdAt)}
-                      </span>
-                    </div>
-                    <div className="profile-exit-success-row">
-                      <span className="profile-exit-success-label">Status</span>
-                      <span className="profile-exit-badge-pending">
-                        {formatExitStatusLabel(submittedExitCase?.status)}
-                      </span>
-                    </div>
-                  </div>
                 </div>
               </div>
             )}

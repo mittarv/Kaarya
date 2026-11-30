@@ -34,7 +34,6 @@ export default function CountrySelect({
       required={required}
       disabled={disabled || readOnly}
       placeholder={placeholder}
-      matchTrigger
       className="profile-select"
       menuClassName="profile-select-menu"
       options={[

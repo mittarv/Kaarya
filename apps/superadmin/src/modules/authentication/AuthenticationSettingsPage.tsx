@@ -164,10 +164,22 @@ export default function AuthenticationSettingsPage() {
     <div className="google-auth-page-container">
       {/* Header */}
       <div className="google-auth-header">
-        <h1 className="google-auth-title">Google sign-in</h1>
-        <p className="google-auth-subtitle">
-          Control how people sign in to Organization admin and every entity workspace.
-        </p>
+        <div>
+          <h1 className="google-auth-title">Google sign-in</h1>
+          <p className="google-auth-subtitle">
+            Control how people sign in to Organization admin and every entity workspace.
+          </p>
+        </div>
+        {canEdit ? (
+          <button
+            type="button"
+            className={`google-auth-save-btn${editing ? "" : " is-active"}`}
+            disabled={editing}
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </button>
+        ) : null}
       </div>
 
       {/* Main Card */}
@@ -400,15 +412,7 @@ export default function AuthenticationSettingsPage() {
                     {saving ? "Saving…" : "Save changes"}
                   </button>
                 </>
-              ) : (
-                <button
-                  type="button"
-                  className="google-auth-save-btn is-active"
-                  onClick={() => setEditing(true)}
-                >
-                  Edit
-                </button>
-              )}
+              ) : null}
             </div>
           </div>
         ) : null}

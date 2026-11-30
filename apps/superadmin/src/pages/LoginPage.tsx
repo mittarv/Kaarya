@@ -3,10 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { startInstanceGoogleLogin } from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
 import type { ColorScheme } from "../lib/colors";
-import { useSnackbar } from "../lib/useSnackbar";
+import { useAppSnackbar } from "@hrms/snackbar";
 import { GoogleButton } from "../ui/AuthMethodFields";
 import AuthScreen from "../ui/AuthScreen";
-import Snackbar from "../ui/Snackbar";
 
 type SetupStatus = {
   completed?: boolean;
@@ -17,7 +16,7 @@ type SetupStatus = {
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { snackbar, showError, clear } = useSnackbar();
+  const { showError, clear } = useAppSnackbar();
   const [organizationName, setOrganizationName] = useState("Organization Admin");
   const [busy, setBusy] = useState(false);
   const [googleReady, setGoogleReady] = useState(true);
@@ -59,7 +58,6 @@ export default function LoginPage() {
 
   return (
     <>
-      <Snackbar message={snackbar} />
       <AuthScreen
         title="Manage your Kaarya platform"
         subtitle="Sign in with Google as an organization administrator."

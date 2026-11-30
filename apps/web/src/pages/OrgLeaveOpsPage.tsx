@@ -720,7 +720,7 @@ export default function OrgLeaveOpsPage({
   }, [showApprovals, canReviewExit]);
   const [approvalQuery, setApprovalQuery] = useState("");
   const [approvalTypeId, setApprovalTypeId] = useState("");
-  const [approvalStatus, setApprovalStatus] = useState("all");
+  const [approvalStatus, setApprovalStatus] = useState("pending");
   const [approvalFromDate, setApprovalFromDate] = useState("");
   const [approvalToDate, setApprovalToDate] = useState("");
   const [sortColumn, setSortColumn] = useState<
@@ -1859,7 +1859,6 @@ export default function OrgLeaveOpsPage({
                     aria-label="Filter leave requests by status"
                   >
                     {[
-                      { label: "All Requests", value: "all", count: allLeaveList.length },
                       {
                         label: "Pending & Review",
                         value: "pending",
@@ -1916,21 +1915,21 @@ export default function OrgLeaveOpsPage({
                   </div>
                   {approvalPane === "leave" ? (
                     <div className="la-select-wrap">
-                      <select
+                      <Select
+                        className="approvals-filter-select"
+                        compact
+                        searchable
                         value={approvalTypeId}
                         aria-label="Filter by leave type"
-                        onChange={(event) => {
-                          setApprovalTypeId(event.target.value);
+                        onChange={(value) => {
+                          setApprovalTypeId(value);
                           setApprovalPage(1);
                         }}
-                      >
-                        <option value="">All leave types</option>
-                        {leaveTypes.map((row) => (
-                          <option key={row.id} value={row.id}>
-                            {row.name}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: "All leave types" },
+                          ...leaveTypes.map((row) => ({ value: row.id, label: row.name })),
+                        ]}
+                      />
                     </div>
                   ) : null}
                   {approvalPane === "leave" ? (
@@ -1976,24 +1975,27 @@ export default function OrgLeaveOpsPage({
                     </>
                   ) : (
                     <div className="la-select-wrap">
-                      <select
+                      <Select
+                        className="approvals-filter-select"
+                        compact
                         value={approvalStatus}
                         aria-label="Filter by status"
-                        onChange={(event) => {
-                          setApprovalStatus(event.target.value);
+                        onChange={(value) => {
+                          setApprovalStatus(value);
                           setApprovalPage(1);
                         }}
-                      >
-                        <option value="all">All statuses</option>
-                        <option value="pending">Pending</option>
-                        <option value="approved">Approved</option>
-                        <option value="rejected">Rejected</option>
-                      </select>
+                        options={[
+                          { value: "all", label: "All statuses" },
+                          { value: "pending", label: "Pending" },
+                          { value: "approved", label: "Approved" },
+                          { value: "rejected", label: "Rejected" },
+                        ]}
+                      />
                     </div>
                   )}
                   {approvalQuery ||
                   approvalTypeId ||
-                  approvalStatus !== "all" ||
+                  approvalStatus !== (approvalPane === "leave" ? "pending" : "all") ||
                   approvalFromDate ||
                   approvalToDate ? (
                     <button
@@ -2002,7 +2004,7 @@ export default function OrgLeaveOpsPage({
                       onClick={() => {
                         setApprovalQuery("");
                         setApprovalTypeId("");
-                        setApprovalStatus("all");
+                        setApprovalStatus(approvalPane === "leave" ? "pending" : "all");
                         setApprovalFromDate("");
                         setApprovalToDate("");
                         setApprovalPage(1);

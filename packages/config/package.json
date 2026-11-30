@@ -26,6 +26,11 @@
       "style": "./tailwind/typography.css",
       "import": "./tailwind/typography.css",
       "default": "./tailwind/typography.css"
+    },
+    "./tailwind/dropdowns.css": {
+      "style": "./tailwind/dropdowns.css",
+      "import": "./tailwind/dropdowns.css",
+      "default": "./tailwind/dropdowns.css"
     }
   }
 }

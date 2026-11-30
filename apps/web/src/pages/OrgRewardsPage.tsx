@@ -460,7 +460,6 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
               <span>Year</span>
               <Select
                 compact
-                matchTrigger
                 value={String(data.year)}
                 onChange={(value) => setQuery({ year: value })}
                 options={data.years.map((value) => ({

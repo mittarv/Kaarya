@@ -53,6 +53,7 @@ type LeaveForm = {
   halfDayAllowed: boolean;
   compOff: boolean;
   compOffValidityDays: string;
+  accrualFrequency: "yearly" | "quarterly" | "monthly";
 };
 
 type ShiftForm = {
@@ -77,6 +78,7 @@ const emptyLeave = (): LeaveForm => ({
   halfDayAllowed: true,
   compOff: false,
   compOffValidityDays: "90",
+  accrualFrequency: "yearly",
 });
 
 const emptyShift = (): ShiftForm => ({
@@ -366,7 +368,13 @@ const allowanceLabel = (row: LeaveType) =>
   row.compOff
     ? `Comp off (valid ${row.compOffValidityDays ?? 90} days)`
     : row.annualAllowance > 0
-      ? `${row.annualAllowance} days`
+      ? `${row.annualAllowance} days · ${
+          row.accrualFrequency === "monthly"
+            ? "Monthly"
+            : row.accrualFrequency === "quarterly"
+              ? "Quarterly"
+              : "Yearly"
+        }`
       : !row.paid
         ? "0 days"
         : "—";
@@ -627,6 +635,7 @@ export default function OrgPoliciesPage({
         compOffValidityDays: Number.parseInt(leaveForm.compOffValidityDays, 10) || 90,
         negativeBalanceAllowed: leaveForm.negativeBalanceAllowed,
         halfDayAllowed: leaveForm.halfDayAllowed,
+        accrualFrequency: leaveForm.compOff ? null : leaveForm.accrualFrequency,
       };
       const body = await api<{ success: true; data: LeaveType }>(
         editingLeaveId
@@ -669,6 +678,10 @@ export default function OrgPoliciesPage({
       halfDayAllowed: row.halfDayAllowed ?? true,
       compOff: row.compOff ?? false,
       compOffValidityDays: String(row.compOffValidityDays ?? 90),
+      accrualFrequency:
+        row.accrualFrequency === "monthly" || row.accrualFrequency === "quarterly"
+          ? row.accrualFrequency
+          : "yearly",
     });
     setLeaveModal(true);
   };
@@ -1111,7 +1124,6 @@ export default function OrgPoliciesPage({
                           ]
                     }
                     aria-label="Filter by country"
-                    matchTrigger
                   />
                 </div>
 
@@ -1129,7 +1141,6 @@ export default function OrgPoliciesPage({
                     }))}
                     leadingIcon={<CalendarDays size={14} className="hol-cal-icon" />}
                     aria-label="Filter by year"
-                    matchTrigger
                   />
                 </div>
 
@@ -1494,6 +1505,31 @@ export default function OrgPoliciesPage({
                 required={!leaveForm.compOff}
               />
             </label>
+            <label>
+              Accrual period
+              <Select
+                id="leave-accrual-frequency"
+                value={leaveForm.compOff ? "yearly" : leaveForm.accrualFrequency}
+                disabled={leaveForm.compOff}
+                onChange={(value) =>
+                  setLeaveForm((current) => ({
+                    ...current,
+                    accrualFrequency: value as LeaveForm["accrualFrequency"],
+                  }))
+                }
+                options={[
+                  { value: "yearly", label: "Yearly" },
+                  { value: "quarterly", label: "Quarterly" },
+                  { value: "monthly", label: "Monthly" },
+                ]}
+              />
+              <span className="field-help-text">
+                How often this allowance is meant to renew. Opening balances are still granted once
+                each leave year.
+              </span>
+            </label>
+          </div>
+          <div className="grid-2">
             <label>
               Minimum notice (days in advance)
               <input

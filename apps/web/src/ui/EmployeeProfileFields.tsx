@@ -209,7 +209,6 @@ function ProfileChoice({
         placeholder={placeholder}
         required={required}
         aria-label={label}
-        matchTrigger
         className="profile-select"
         menuClassName="profile-select-menu"
       />
@@ -338,7 +337,6 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
                     onChange={(next) => editor.set("salaryGradeId", next)}
                     placeholder="Unassigned"
                     aria-label="Level/Grade"
-                    matchTrigger
                     className="profile-select"
                     menuClassName="profile-select-menu"
                     options={[

@@ -14,6 +14,7 @@ import { ChevronDown, Search } from "lucide-react";
 
 const SELECT_OPEN_EVENT = "hrms-select-open";
 const MENU_MAX_HEIGHT = 320;
+const OPTION_HEIGHT = 41;
 const SEARCH_THRESHOLD = 8;
 
 export type SelectOption = { value: string; label: string; description?: string };
@@ -27,8 +28,6 @@ type Props = {
   required?: boolean;
   searchable?: boolean;
   compact?: boolean;
-  /** Keep the menu the same width and left edge as the trigger. */
-  matchTrigger?: boolean;
   leadingIcon?: ReactNode;
   menuClassName?: string;
   id?: string;
@@ -46,7 +45,6 @@ export default function Select({
   required = false,
   searchable = false,
   compact = false,
-  matchTrigger = false,
   leadingIcon,
   menuClassName,
   id,
@@ -156,16 +154,15 @@ export default function Select({
   }, [fieldId]);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    const triggerElement = triggerRef.current;
+    if (!open || !triggerElement) return;
     const place = () => {
-      const root = rootRef.current;
       const menu = menuRef.current;
-      if (!root) return;
-      const trigger = root.getBoundingClientRect();
+      const trigger = triggerElement.getBoundingClientRect();
       const gap = 6;
       const searchChrome = showSearch ? 52 : 0;
       const estimatedHeight = Math.min(
-        Math.max(visible.length, 1) * 40 + searchChrome + 16,
+        Math.max(visible.length, 1) * OPTION_HEIGHT + searchChrome + 16,
         MENU_MAX_HEIGHT,
       );
       const measured = menu ? menu.scrollHeight : 0;
@@ -178,21 +175,17 @@ export default function Select({
       const shouldOpenAbove = spaceBelow < Math.min(desiredHeight, 200) && spaceAbove > spaceBelow;
       const availableSpace = shouldOpenAbove ? spaceAbove : spaceBelow;
       const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
-      const renderedHeight = Math.min(desiredHeight, maxHeight);
-      const requestedWidth =
-        matchTrigger || (className && className.includes("profile-select"))
-          ? Math.max(trigger.width, 140)
-          : Math.max(trigger.width, 220);
-      const width = Math.min(requestedWidth, Math.max(0, window.innerWidth - 16));
-      const left = Math.min(Math.max(8, trigger.left), Math.max(8, window.innerWidth - width - 8));
-      const top = shouldOpenAbove
-        ? Math.max(12, trigger.top - renderedHeight - gap)
-        : trigger.bottom + gap;
+      const viewportWidth = document.documentElement.clientWidth;
+      const width = Math.min(trigger.width, viewportWidth);
+      const left = Math.min(Math.max(0, trigger.left), viewportWidth - width);
+      const top = shouldOpenAbove ? "auto" : trigger.bottom + gap;
+      const bottom = shouldOpenAbove ? window.innerHeight - trigger.top + gap : "auto";
 
       setOpenAbove(shouldOpenAbove);
       setMenuStyle((prev) => {
         if (
           prev.top === top &&
+          prev.bottom === bottom &&
           prev.left === left &&
           prev.width === width &&
           prev.maxHeight === maxHeight &&
@@ -203,6 +196,7 @@ export default function Select({
         return {
           position: "fixed",
           top,
+          bottom,
           left,
           width,
           maxHeight,
@@ -217,13 +211,16 @@ export default function Select({
       place();
     };
     place();
+    const resizeObserver = new ResizeObserver(place);
+    resizeObserver.observe(triggerElement);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", onScroll, true);
     return () => {
+      resizeObserver.disconnect();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, visible.length, query, matchTrigger, showSearch]);
+  }, [open, visible.length, query, showSearch]);
 
   useLayoutEffect(() => {
     if (!open) return;

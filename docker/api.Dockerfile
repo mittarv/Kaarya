@@ -26,6 +26,7 @@ COPY apps/web/package.json ./apps/web/
 COPY apps/superadmin/package.json ./apps/superadmin/
 COPY packages/types/package.json ./packages/types/
 COPY packages/services/package.json ./packages/services/
+COPY packages/snackbar/package.json ./packages/snackbar/
 COPY packages/config ./packages/config
 RUN pnpm install --frozen-lockfile
 
