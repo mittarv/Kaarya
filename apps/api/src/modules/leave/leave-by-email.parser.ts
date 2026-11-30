@@ -1,5 +1,90 @@
 type DateToken = { value: string; index: number };
 
+export type EmailLeaveType = {
+  id: string;
+  name: string;
+  status: string;
+  compOff: boolean;
+  code?: string;
+};
+
+const normalizeWords = (value: string) =>
+  value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+
+const mentionsPhrase = (text: string, phrase: string) => {
+  const normalizedPhrase = normalizeWords(phrase);
+  return Boolean(normalizedPhrase && ` ${normalizeWords(text)} `.includes(` ${normalizedPhrase} `));
+};
+
+export type EmailLeaveTypeResolution =
+  | { status: "selected"; leaveType: EmailLeaveType; usedFallback: boolean }
+  | { status: "ambiguous" }
+  | { status: "inactive"; leaveTypeName: string }
+  | { status: "missing-fallback" };
+
+/** Match a named active type; use Sick Leave only when no type is named. */
+export const resolveEmailLeaveType = (
+  text: string,
+  leaveTypes: EmailLeaveType[],
+): EmailLeaveTypeResolution => {
+  const availableTypes = leaveTypes
+    .filter((leaveType) => leaveType.status === "active" && !leaveType.compOff)
+    .sort((a, b) => a.name.localeCompare(b.name, "en") || a.id.localeCompare(b.id));
+  const aliases: Record<string, string> = {
+    casual: "casual leave",
+    optional: "optional leave",
+    sick: "sick leave",
+  };
+  const named = Object.entries(aliases)
+    .filter(([alias]) => mentionsPhrase(text, alias))
+    .map(([, name]) => name);
+  if (new Set(named).size > 1) return { status: "ambiguous" };
+  const matches = availableTypes.filter(
+    (leaveType) =>
+      mentionsPhrase(text, leaveType.name) ||
+      named.some((name) => mentionsPhrase(leaveType.name, name.split(" ")[0])),
+  );
+  if (matches.length) {
+    const longest = Math.max(...matches.map((leaveType) => normalizeWords(leaveType.name).length));
+    const mostSpecificNames = new Set(
+      matches
+        .map((leaveType) => normalizeWords(leaveType.name))
+        .filter((name) => name.length === longest),
+    );
+    if (mostSpecificNames.size !== 1) return { status: "ambiguous" };
+    const matchedName = [...mostSpecificNames][0];
+    const matchingTypes = matches.filter(
+      (leaveType) => normalizeWords(leaveType.name) === matchedName,
+    );
+    const firstMatch = matchingTypes[0];
+    if (!firstMatch) return { status: "ambiguous" };
+    const requestableTypes = matchingTypes.filter(
+      (leaveType) => leaveType.status === "active" && !leaveType.compOff,
+    );
+    if (requestableTypes.length > 1) return { status: "ambiguous" };
+    const requestableType = requestableTypes[0];
+    if (requestableType) {
+      return { status: "selected", leaveType: requestableType, usedFallback: false };
+    }
+    return { status: "inactive", leaveTypeName: firstMatch.name };
+  }
+
+  if (named.length) return { status: "inactive", leaveTypeName: named[0] };
+  const fallback = availableTypes.find(
+    (leaveType) =>
+      normalizeWords(leaveType.name) === "sick leave" ||
+      normalizeWords(leaveType.code ?? "") === "sick",
+  );
+  return fallback
+    ? { status: "selected", leaveType: fallback, usedFallback: true }
+    : { status: "missing-fallback" };
+};
+
 const MONTHS = new Map([
   ["jan", 1],
   ["january", 1],
@@ -105,6 +190,25 @@ export const parseLeaveEmailDates = (
 } => {
   const tokens = explicitDates(text);
   const today = dateInZone(receivedAt, timeZone);
+  // A concise “from 1st to 10th” means the next occurrence of day 1 in the
+  // entity's local calendar, including a month or year rollover.
+  for (const match of text.matchAll(
+    /\bfrom\s+(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|through|until)\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi,
+  )) {
+    if (match.index === undefined) continue;
+    const startDay = Number(match[1]);
+    const endDay = Number(match[2]);
+    const current = new Date(`${today}T00:00:00.000Z`);
+    if (startDay < current.getUTCDate()) current.setUTCMonth(current.getUTCMonth() + 1, 1);
+    const start = dateKey(current.getUTCFullYear(), current.getUTCMonth() + 1, startDay);
+    const endBase = new Date(current);
+    if (endDay < startDay) endBase.setUTCMonth(endBase.getUTCMonth() + 1, 1);
+    const end = dateKey(endBase.getUTCFullYear(), endBase.getUTCMonth() + 1, endDay);
+    if (start && end) {
+      tokens.push({ value: start, index: match.index + match[0].indexOf(match[1]) });
+      tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
+    }
+  }
   const relative: DateToken[] = [];
   for (const match of text.matchAll(/\b(today|tomorrow)\b/gi)) {
     if (match.index === undefined) continue;
