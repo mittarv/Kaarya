@@ -35,6 +35,7 @@ import {
   DEFAULT_SAMPLE_CTC,
   fixedTemplateCtc,
   previewCompensation,
+  representativeVariableCtc,
   type PreviewLineInput,
   type PreviewResult,
 } from "../lib/salary-structure-preview";
@@ -92,13 +93,21 @@ export const useCtcPreview = (
         preview: previewCompensation(EXAMPLE_CTC, inputs),
       };
     }
-    const preview = inputs.length
-      ? previewCompensation(100_000, inputs)
-      : { ok: false as const, code: "empty", message: "Add at least one component." };
-    const balanced = preview.ok && preview.status === "balanced";
+    const ctc = representativeVariableCtc(inputs);
+    const preview = !inputs.length
+      ? { ok: false as const, code: "empty", message: "Add at least one component." }
+      : ctc === null
+        ? previewCompensation(
+            Math.max(
+              1,
+              inputs.reduce((sum, line) => sum + (line.amount ?? 0), 0),
+            ),
+            inputs,
+          )
+        : previewCompensation(ctc, inputs);
     return {
       fixedCtc: null,
-      ctc: balanced ? 100_000 : 0,
+      ctc: preview.ok ? (ctc ?? 0) : 0,
       scalesWithEmployee: true,
       preview,
     };
@@ -438,7 +447,6 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
   const blockers: string[] = [];
   if (!name.trim()) blockers.push("Give the template a name.");
   if (lines.length === 0) blockers.push("Add at least one component.");
-  else if (!preview.ok) blockers.push(preview.message);
   const canSave = blockers.length === 0;
 
   const updateLine = (index: number, patch: Partial<FormTemplateLine>) =>
