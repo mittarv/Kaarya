@@ -1,0 +1,184 @@
+:root {
+  --kaarya-dropdown-text: var(--text, #111827);
+  --kaarya-dropdown-trigger: #fff;
+  --kaarya-dropdown-menu: rgb(255 255 255 / 90%);
+  --kaarya-dropdown-highlight: color-mix(in srgb, var(--primary, #4255cb) 12%, #fff);
+  --kaarya-dropdown-shadow: 0 4px 16px rgb(0 0 0 / 16%);
+}
+
+:root[data-theme="dark"] {
+  --kaarya-dropdown-trigger: var(--surface, #1f2937);
+  --kaarya-dropdown-menu: var(--surface, #1f2937);
+  --kaarya-dropdown-highlight: color-mix(
+    in srgb,
+    var(--primary, #8294dd) 24%,
+    var(--kaarya-dropdown-trigger)
+  );
+}
+
+/* Shared visuals and menu constraints. Pages set the trigger sizes. */
+body
+  :is(
+    .custom-select-trigger,
+    .searchable-select-combobox .searchable-select-control,
+    .calendar-custom-trigger,
+    .admin-combobox-control,
+    select:not([multiple], [size]:not([size="1"]))
+  ) {
+  border-radius: 8px !important;
+  background-color: var(--kaarya-dropdown-trigger) !important;
+  color: var(--kaarya-dropdown-text);
+  font-size: 14px !important;
+}
+
+body button.custom-select-trigger > span:not(.custom-select-chevron, .custom-select-leading) {
+  font-size: inherit;
+}
+
+body
+  :is(
+    .custom-select-menu,
+    .searchable-select-panel.is-portaled,
+    .calendar-dropdown-popover,
+    .admin-combobox-panel
+  ) {
+  box-sizing: border-box;
+  min-width: 0;
+  border-radius: 2px !important;
+  background: var(--kaarya-dropdown-menu) !important;
+  box-shadow: var(--kaarya-dropdown-shadow) !important;
+  backdrop-filter: blur(8px);
+}
+
+body
+  :is(.custom-select-menu .custom-select-list, .calendar-dropdown-popover .calendar-dropdown-list) {
+  padding: 0;
+}
+
+body
+  :is(
+    .custom-select-menu [role="option"],
+    .searchable-select-panel [role="option"],
+    .calendar-dropdown-popover .calendar-dropdown-item,
+    .admin-combobox-option
+  ) {
+  min-height: 41px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  color: var(--kaarya-dropdown-text);
+  font-size: 14px;
+  font-weight: 500 !important;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+body
+  :is(
+    .custom-select-menu .custom-select-option-label,
+    .searchable-select-panel [role="option"] > span
+  ) {
+  font: inherit;
+}
+
+body
+  :is(
+    .custom-select-menu [role="option"],
+    .searchable-select-panel [role="option"],
+    .calendar-dropdown-popover .calendar-dropdown-item,
+    .admin-combobox-option
+  ):is([aria-selected="true"], .is-selected, .is-on, .is-highlighted, :hover, :focus-visible) {
+  background-color: var(--kaarya-dropdown-highlight) !important;
+}
+
+:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap) {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  box-sizing: border-box;
+  margin: 0.45rem 0.45rem 0.25rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--kaarya-dropdown-trigger);
+  color: var(--muted);
+}
+
+:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap):focus-within {
+  border-color: var(--focus);
+}
+
+:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap) > svg {
+  flex: 0 0 auto;
+}
+
+input:is(.custom-select-search, .calendar-dropdown-search-input) {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--kaarya-dropdown-text);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  outline: none;
+}
+
+input:is(.custom-select-search, .calendar-dropdown-search-input)::placeholder {
+  color: var(--muted);
+}
+
+/* Keep browser form semantics, including required fields and unmodified change events. */
+@supports (appearance: base-select) {
+  body select:not([multiple], [size]:not([size="1"])),
+  body select:not([multiple], [size]:not([size="1"]))::picker(select) {
+    appearance: base-select !important;
+  }
+
+  body select:not([multiple], [size]:not([size="1"])) {
+    background-image: none !important;
+  }
+
+  body select:not([multiple], [size]:not([size="1"]))::picker(select) {
+    max-block-size: min(20rem, 60dvh);
+    box-sizing: border-box;
+    width: anchor-size(width);
+    min-width: 0;
+    max-inline-size: 100vw;
+    margin-block: 6px;
+    overflow: auto;
+    border: 1px solid var(--line, #d9dfea);
+    border-radius: 2px;
+    background: var(--kaarya-dropdown-menu);
+    color: var(--kaarya-dropdown-text);
+    box-shadow: var(--kaarya-dropdown-shadow);
+    backdrop-filter: blur(8px);
+  }
+
+  body select:not([multiple], [size]:not([size="1"])) option {
+    min-block-size: 41px;
+    padding: 8px 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: var(--kaarya-dropdown-text);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  body select:not([multiple], [size]:not([size="1"])) option:is(:checked, :hover, :focus-visible) {
+    background-color: var(--kaarya-dropdown-highlight);
+  }
+
+  body select:not([multiple], [size]:not([size="1"])) option::checkmark {
+    display: none;
+  }
+}

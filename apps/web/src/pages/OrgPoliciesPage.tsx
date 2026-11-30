@@ -1124,7 +1124,6 @@ export default function OrgPoliciesPage({
                           ]
                     }
                     aria-label="Filter by country"
-                    matchTrigger
                   />
                 </div>
 
@@ -1142,7 +1141,6 @@ export default function OrgPoliciesPage({
                     }))}
                     leadingIcon={<CalendarDays size={14} className="hol-cal-icon" />}
                     aria-label="Filter by year"
-                    matchTrigger
                   />
                 </div>
 
