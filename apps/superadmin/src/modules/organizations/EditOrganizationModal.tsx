@@ -1,3 +1,4 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
@@ -181,8 +182,7 @@ export default function EditOrganizationModal({
   const [editingFeatures, setEditingFeatures] = useState(false);
   const [editingCalendars, setEditingCalendars] = useState(false);
   const [editingSignIn, setEditingSignIn] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [successMessage, setSuccessMessage] = useState("");
+  const { showSuccess } = useAppSnackbar();
 
   const nameInputRef = useRef<HTMLInputElement>(null);
 
@@ -570,8 +570,6 @@ export default function EditOrganizationModal({
           { method: "PATCH", body: JSON.stringify(payload) },
         );
         const finalMsg = notice ? `${notice} ${body.message}` : body.message;
-        setSuccessMessage(finalMsg);
-        setShowSuccessModal(true);
         onSaved(finalMsg);
         setIsEditing(false);
         setEditingFeatures(false);
@@ -582,8 +580,6 @@ export default function EditOrganizationModal({
       }
 
       const finalMsg = notice || "Entity details updated successfully.";
-      setSuccessMessage(finalMsg);
-      setShowSuccessModal(true);
       onSaved(finalMsg);
       setIsEditing(false);
       setEditingFeatures(false);
@@ -1608,12 +1604,16 @@ export default function EditOrganizationModal({
                 setReimbursementSetupTouched(false);
                 setShowReimbursementSetup(true);
               } else {
-                setSuccessMessage("The Leave by email mailbox is connected and configured.");
-                setShowSuccessModal(true);
+                showSuccess(
+                  "Leave by email connected",
+                  "The mailbox is configured and ready to use.",
+                );
               }
             } else {
-              setSuccessMessage("The Leave by email mailbox is connected and configured.");
-              setShowSuccessModal(true);
+              showSuccess(
+                "Leave by email connected",
+                "The mailbox is configured and ready to use.",
+              );
             }
             setShowLeaveByEmailSetup(false);
           }}
@@ -1625,115 +1625,6 @@ export default function EditOrganizationModal({
           <GoogleGuide redirectUris={[instanceRedirectUri, redirectUri]} />
         </GuideModal>
       ) : null}
-
-      {showSuccessModal &&
-        createPortal(
-          <div
-            className="guide-overlay admin-modal-overlay"
-            role="presentation"
-            onClick={() => setShowSuccessModal(false)}
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(15, 23, 42, 0.45)",
-              backdropFilter: "blur(2px)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 99999,
-            }}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                background: "#ffffff",
-                borderRadius: "14px",
-                padding: "32px 28px",
-                width: "420px",
-                maxWidth: "92vw",
-                boxShadow:
-                  "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
-                textAlign: "center",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                animation: "modalFadeIn 0.2s ease-out",
-                boxSizing: "border-box",
-              }}
-            >
-              <div
-                style={{
-                  width: "56px",
-                  height: "56px",
-                  borderRadius: "50%",
-                  background: "#eaf8f0",
-                  color: "#16a34a",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginBottom: "16px",
-                }}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="28"
-                  height="28"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </div>
-
-              <h3
-                style={{
-                  margin: "0 0 8px 0",
-                  fontSize: "19px",
-                  fontWeight: "700",
-                  color: "#080d2d",
-                }}
-              >
-                Changes saved successfully!
-              </h3>
-
-              <p
-                style={{
-                  margin: "0 0 24px 0",
-                  fontSize: "14px",
-                  color: "#526080",
-                  lineHeight: "1.5",
-                }}
-              >
-                {successMessage || `The details for ${name} have been updated.`}
-              </p>
-
-              <button
-                type="button"
-                onClick={() => setShowSuccessModal(false)}
-                style={{
-                  background: "var(--primary-70, #4255cb)",
-                  color: "#ffffff",
-                  border: "none",
-                  borderRadius: "8px",
-                  height: "40px",
-                  padding: "0 32px",
-                  fontSize: "14px",
-                  fontWeight: "600",
-                  cursor: "pointer",
-                  width: "100%",
-                }}
-              >
-                Okay
-              </button>
-            </div>
-          </div>,
-          document.body,
-        )}
     </div>
   );
 }
