@@ -13,9 +13,10 @@ import { orgAdminAuthCompleteUrl, webAuthCompleteUrl } from "./relay-token.js";
 
 export { placeholderNameFromEmail } from "./display-name.js";
 
+const loopbackHost = (hostname: string) => hostname === "localhost" || hostname === "127.0.0.1";
+
 const localRelayHost = (hostname: string) =>
-  hostname === "localhost" ||
-  hostname === "127.0.0.1" ||
+  loopbackHost(hostname) ||
   hostname.endsWith(".ngrok-free.dev") ||
   hostname.endsWith(".ngrok-free.app") ||
   hostname.endsWith(".ngrok.app") ||
@@ -28,16 +29,11 @@ const localRelayHost = (hostname: string) =>
  */
 const relayTenantId = (
   instanceId: string,
-  tenantCallback: string,
+  callbackHost: string,
   source: InstanceGoogleStartInput["source"],
 ) => {
-  try {
-    const hostname = new URL(tenantCallback).hostname;
-    const base = source === "web" ? `${instanceId}:web` : instanceId;
-    return localRelayHost(hostname) ? `${base}:local` : base;
-  } catch {
-    return null;
-  }
+  const base = source === "web" ? `${instanceId}:web` : instanceId;
+  return localRelayHost(callbackHost) ? `${base}:local` : base;
 };
 
 export type InstanceGoogleStartInput = {
@@ -79,16 +75,33 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
   if (!env.googleAuthRelay.url) {
     return { ok: false as const, status: 400 as const, message: null as string | null };
   }
-  const instance = await ensureInstance();
   const tenantCallback = input.source === "web" ? webAuthCompleteUrl() : orgAdminAuthCompleteUrl();
-  const tenantId = relayTenantId(instance.id, tenantCallback, input.source);
-  if (!tenantId) {
+  const callback = URL.parse(tenantCallback);
+  if (!callback) {
     return {
       ok: false as const,
       status: 400 as const,
       message: "Organization admin callback URL is not a valid URL.",
     };
   }
+
+  // Only a locally hosted development relay accepts an HTTP loopback callback.
+  const relay = new URL(env.googleAuthRelay.url);
+  const isLocalDevelopment =
+    env.nodeEnv !== "production" &&
+    loopbackHost(relay.hostname) &&
+    loopbackHost(callback.hostname) &&
+    callback.protocol === "http:";
+  if (callback.protocol !== "https:" && !isLocalDevelopment) {
+    const message =
+      input.source === "web"
+        ? "Google sign-in requires an HTTPS address. Sign in here with an email verification code."
+        : "Google sign-in requires an HTTPS address for the Superadmin callback.";
+    return { ok: false as const, status: 400 as const, message };
+  }
+
+  const instance = await ensureInstance();
+  const tenantId = relayTenantId(instance.id, callback.hostname, input.source);
   const params = new URLSearchParams({
     tenant_id: tenantId,
     tenant_callback: tenantCallback,

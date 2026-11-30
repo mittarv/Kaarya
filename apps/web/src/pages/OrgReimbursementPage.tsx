@@ -1437,7 +1437,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Category</label>
                   <Select
-                    matchTrigger
                     value={reviewCategoryFilter}
                     onChange={(val) => {
                       setReviewCategoryFilter(val);
@@ -1453,7 +1452,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Status</label>
                   <Select
-                    matchTrigger
                     value={reviewStatusFilter}
                     onChange={(val) => {
                       setReviewStatusFilter(val);
@@ -1470,7 +1468,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Date range</label>
                   <Select
-                    matchTrigger
                     value={reviewDateFilter}
                     onChange={(val) => {
                       setReviewDateFilter(val);
@@ -1723,7 +1720,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Category</label>
                   <Select
-                    matchTrigger
                     value={disburseCategoryFilter}
                     onChange={(val) => {
                       setDisburseCategoryFilter(val);
@@ -1739,7 +1735,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Payment Status</label>
                   <Select
-                    matchTrigger
                     value={disburseStatusFilter}
                     onChange={(val) => {
                       setDisburseStatusFilter(val);
@@ -1758,7 +1753,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Payroll Cycle</label>
                   <Select
-                    matchTrigger
                     value={disburseCycleFilter}
                     onChange={(val) => {
                       setDisburseCycleFilter(val);
@@ -2000,7 +1994,6 @@ export default function OrgReimbursementPage({
               <div className="reim-form-group">
                 <label className="reim-form-label">Limit Type</label>
                 <Select
-                  matchTrigger
                   value={categoryForm.limitType}
                   onChange={(val) => setCategoryForm((c) => ({ ...c, limitType: val }))}
                   options={[
@@ -2013,7 +2006,6 @@ export default function OrgReimbursementPage({
               <div className="reim-form-group">
                 <label className="reim-form-label">Excess Policy</label>
                 <Select
-                  matchTrigger
                   value={categoryForm.excessPolicy}
                   onChange={(val) => setCategoryForm((c) => ({ ...c, excessPolicy: val }))}
                   options={[
