@@ -28,7 +28,7 @@ export type IdentityProfileValues = {
 export default function OrgIdentityDocuments({
   endpoint,
   canEdit,
-  editing = false,
+  editing = true,
   profileValues,
   onChanged,
 }: {
