@@ -448,10 +448,17 @@ const revealFieldSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+const PEOPLE_DIRECTORY_PERMISSIONS = [
+  "people.read",
+  "people.invite",
+  "people.edit",
+  "people.reveal_sensitive",
+] as const;
+
 employeesRouter.get(
   "/",
   requireAuth,
-  requireAnyPermission("people.read", "people.invite", "people.edit", "people.reveal_sensitive"),
+  requireAnyPermission(...PEOPLE_DIRECTORY_PERMISSIONS),
   async (req: AuthedRequest, res) => {
     const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
     const departmentId =
@@ -834,7 +841,7 @@ const employeeJobTitles = (organizationId: string) =>
 employeesRouter.get(
   "/filter-options",
   requireAuth,
-  requireAnyPermission("people.read", "people.invite", "people.edit"),
+  requireAnyPermission(...PEOPLE_DIRECTORY_PERMISSIONS),
   async (req: AuthedRequest, res) => {
     const organizationId = req.organizationId!;
     const [departments, designations] = await Promise.all([
