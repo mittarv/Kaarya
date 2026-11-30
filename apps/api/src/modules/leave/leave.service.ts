@@ -165,6 +165,7 @@ export const holidayDatesInRange = async (
 export const requestDayBreakdown = async (
   organizationId: string,
   request: {
+    membershipId: string;
     startDate: Date;
     endDate: Date;
     startHalfDay: string | null;
@@ -187,7 +188,7 @@ export const requestDayBreakdown = async (
         },
       },
     }),
-    workingDaysForOrg(prisma, organizationId),
+    workingDaysForMember(prisma, organizationId, request.membershipId),
   ]);
   const holidays = new Map<string, string>();
   for (const row of calendars) {
@@ -223,6 +224,27 @@ export const workingDaysForOrg = async (db: Db, organizationId: string): Promise
     return days.length ? days : [...DEFAULT_WORKING_DAYS];
   }
   return [...DEFAULT_WORKING_DAYS];
+};
+
+/** Use the employee's assigned shift for leave day counts, falling back to the entity schedule. */
+export const workingDaysForMember = async (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+): Promise<number[]> => {
+  const member = await db.membership.findFirst({
+    where: { organizationId, id: membershipId },
+    select: { shiftType: { select: { workingDays: true, status: true } } },
+  });
+  const configured = member?.shiftType?.status === "active" ? member.shiftType.workingDays : null;
+  if (Array.isArray(configured)) {
+    const days = configured.filter(
+      (day): day is number =>
+        typeof day === "number" && Number.isInteger(day) && day >= 0 && day <= 6,
+    );
+    if (days.length) return days;
+  }
+  return workingDaysForOrg(db, organizationId);
 };
 
 export type BalanceLeaveType = {
@@ -633,7 +655,7 @@ export const createRequest = withRequestIndex(
 
     const [excludeDates, workingDays] = await Promise.all([
       holidayDatesInRange(prisma, args.organizationId, args.startDate, args.endDate),
-      workingDaysForOrg(prisma, args.organizationId),
+      workingDaysForMember(prisma, args.organizationId, args.membershipId),
     ]);
     const dayCount = computeDayCount(
       {
@@ -1383,7 +1405,7 @@ export const previewRequest = async (args: {
 
   const [excludeDates, workingDays] = await Promise.all([
     holidayDatesInRange(prisma, args.organizationId, args.startDate, args.endDate),
-    workingDaysForOrg(prisma, args.organizationId),
+    workingDaysForMember(prisma, args.organizationId, args.membershipId),
   ]);
   const dayCount = computeDayCount(
     {
