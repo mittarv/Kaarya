@@ -94,9 +94,9 @@ export default function SearchableSelect({
       setPanelStyle(null);
       return;
     }
+    const control = rootRef.current?.querySelector(".searchable-select-control");
+    if (!control) return;
     const place = () => {
-      const control = rootRef.current?.querySelector(".searchable-select-control");
-      if (!(control instanceof HTMLElement)) return;
       const rect = control.getBoundingClientRect();
       const gap = 6;
       const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - gap - 12);
@@ -104,12 +104,13 @@ export default function SearchableSelect({
       const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
       const availableSpace = openAbove ? spaceAbove : spaceBelow;
       const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
-      const width = Math.min(Math.max(rect.width, 220), Math.max(0, window.innerWidth - 16));
-      const left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - width - 8));
-      const top = openAbove ? Math.max(12, rect.top - maxHeight - gap) : rect.bottom + gap;
+      const viewportWidth = document.documentElement.clientWidth;
+      const width = Math.min(rect.width, viewportWidth);
+      const left = Math.min(Math.max(0, rect.left), viewportWidth - width);
       setPanelStyle({
         position: "fixed",
-        top,
+        top: openAbove ? "auto" : rect.bottom + gap,
+        bottom: openAbove ? window.innerHeight - rect.top + gap : "auto",
         left,
         width,
         maxHeight,
@@ -123,9 +124,12 @@ export default function SearchableSelect({
       place();
     };
     place();
+    const resizeObserver = new ResizeObserver(place);
+    resizeObserver.observe(control);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", onScroll, true);
     return () => {
+      resizeObserver.disconnect();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", onScroll, true);
     };

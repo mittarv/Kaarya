@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { AppSnackbarProvider } from "@hrms/snackbar";
 import App from "./app/App";
 import "./index.css";
+import "@hrms/config/tailwind/dropdowns.css";
 
 document.documentElement.dataset.theme = "light";
 document.documentElement.dataset.themePref = "light";

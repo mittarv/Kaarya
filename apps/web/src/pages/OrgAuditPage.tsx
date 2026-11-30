@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Download, Search, X } from "lucide-react";
+import { Download, Search, X } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { readUser } from "../lib/auth";
@@ -76,62 +76,16 @@ function AuditDropdownFilter({
   allLabel: string;
   options: Array<{ value: string; label: string }>;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("mousedown", onClick);
-    return () => window.removeEventListener("mousedown", onClick);
-  }, [open]);
-
-  const selectedItem = options.find((o) => o.value === value);
-  const displayText = selectedItem ? selectedItem.label : "All";
-
   return (
-    <div className="audit-dropdown-field" ref={ref}>
+    <div className="audit-dropdown-field">
       <span className="audit-dropdown-label">{label}</span>
-      <button
-        type="button"
-        className="audit-dropdown-btn"
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <span>{displayText}</span>
-        <ChevronDown size={14} aria-hidden />
-      </button>
-      {open ? (
-        <div className="audit-dropdown-menu">
-          <button
-            type="button"
-            className={`audit-dropdown-item${value === "" ? " is-selected" : ""}`}
-            onClick={() => {
-              onChange("");
-              setOpen(false);
-            }}
-          >
-            {allLabel}
-          </button>
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              className={`audit-dropdown-item${value === opt.value ? " is-selected" : ""}`}
-              onClick={() => {
-                onChange(opt.value);
-                setOpen(false);
-              }}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <Select
+        compact
+        aria-label={label}
+        value={value}
+        onChange={onChange}
+        options={[{ value: "", label: allLabel }, ...options]}
+      />
     </div>
   );
 }
