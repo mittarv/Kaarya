@@ -12564,6 +12564,72 @@ body.is-instance-admin .instance-admin-main.figma-main,
   }
 }
 
+.instance-admin-sidebar.figma-sidebar {
+  position: sticky;
+  overflow: visible !important;
+}
+
+.figma-sidebar-collapse-btn {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 999px;
+  background: var(--surface, #ffffff);
+  color: var(--muted, #64748b);
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--navy, #0f172a) 14%, transparent);
+  transform: translate(50%, -50%);
+  cursor: pointer;
+  line-height: 0;
+}
+
+.figma-sidebar-collapse-btn:hover,
+.figma-sidebar-collapse-btn:focus-visible {
+  color: var(--text, #0f172a);
+  outline: 2px solid var(--admin-primary, var(--primary, #5267bf));
+  outline-offset: 2px;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .instance-admin-sidebar.figma-sidebar {
+  width: 76px !important;
+  min-width: 76px !important;
+  max-width: 76px !important;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-meta,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-title,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-chevron,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-item span,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-signout-btn span {
+  display: none !important;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-block,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-trigger,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-item,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-signout-btn {
+  justify-content: center;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-block,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-nav,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-sidebar-foot {
+  padding-inline: 8px;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-card-container {
+  margin-inline: 0;
+  padding: 4px;
+}
+
 /* ==========================================================================
    FIGMA ENTITIES PAGE (Frames 427319500 & 427319943)
    ========================================================================== */
@@ -12929,6 +12995,14 @@ body.is-instance-admin .instance-admin-main.figma-main,
   letter-spacing: 0.02em !important;
 }
 
+.orgs-entity-name-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
 .orgs-entity-title {
   font-size: 14.5px !important;
   font-weight: 600 !important;
@@ -12938,7 +13012,35 @@ body.is-instance-admin .instance-admin-main.figma-main,
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   min-width: 0 !important;
-  flex: 1 1 auto !important;
+  flex: 0 1 auto !important;
+}
+
+.orgs-entity-open {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 1.5rem !important;
+  height: 1.5rem !important;
+  padding: 0 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  color: #475569 !important;
+  flex-shrink: 0 !important;
+  cursor: pointer !important;
+  line-height: 0 !important;
+}
+
+.orgs-entity-open:hover:not(:disabled),
+.orgs-entity-open:focus-visible {
+  color: var(--admin-primary, #5267bf) !important;
+  border-color: var(--admin-primary, #5267bf) !important;
+  outline: none !important;
+}
+
+.orgs-entity-open:disabled {
+  opacity: 0.55 !important;
+  cursor: progress !important;
 }
 
 .orgs-admin-wrapper {
@@ -14719,8 +14821,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-branding-header {
   display: flex !important;
-  flex-direction: column !important;
-  gap: 6px !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
 }
 
 .figma-branding-title {
@@ -15319,6 +15423,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .email-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 20px;
 }
 
@@ -15805,6 +15913,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .google-auth-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
 }
 

@@ -32802,19 +32802,21 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 .entity-table th.th-col-actions,
 .entity-table td.entity-actions-cell,
 .entity-table td.th-col-actions {
-  text-align: center;
+  text-align: right;
   vertical-align: middle;
   overflow: visible !important;
   text-overflow: clip !important;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .entity-actions-wrap {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  white-space: nowrap;
+  justify-content: flex-end;
+  gap: 0.15rem 0.35rem;
+  max-width: 9.5rem;
+  white-space: normal;
   vertical-align: middle;
 }
 
@@ -33981,6 +33983,11 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   flex-direction: column;
   gap: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  position: sticky;
+  top: 12px;
+  align-self: flex-start;
+  max-height: calc(100vh - 96px);
+  overflow: hidden;
 }
 
 .job-titles-sidebar-header h3 {
@@ -34031,7 +34038,9 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  overflow: visible;
+  overflow: auto;
+  min-height: 0;
+  flex: 1 1 auto;
 }
 
 .dept-sidebar-pagination {
@@ -34300,9 +34309,11 @@ html[data-theme="dark"] .app-snackbar.is-error .app-snackbar-icon {
 
 .job-titles-actions-wrap {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px 8px;
+  max-width: 11rem;
   position: relative;
 }
 
@@ -53642,6 +53653,48 @@ span.payrun-row-actions {
   box-shadow: -12px 0 32px rgba(15, 23, 42, 0.16);
 }
 
+.payrun-drawer.is-payslip-sheet {
+  width: min(520px, 100vw);
+  background: var(--surface, #ffffff);
+  border-left: 3px solid var(--primary, #2a3878);
+}
+
+.payrun-drawer.is-payslip-sheet .payrun-drawer-head strong {
+  font-family: var(--heading, Poppins, sans-serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.payrun-drawer.is-payslip-sheet .payrun-drawer-body {
+  background: var(--surface, #ffffff);
+  padding: 0.35rem 1.5rem 1.35rem;
+}
+
+.payrun-download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.55rem;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.payrun-download-btn:hover:not(:disabled) {
+  border-color: var(--primary, #2a3878);
+  color: var(--primary, #2a3878);
+}
+
+.payrun-download-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .payrun-drawer-head,
 .payrun-drawer-foot {
   display: flex;
@@ -53764,6 +53817,187 @@ span.payrun-row-actions {
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 0.85rem;
   background: var(--surface, #ffffff);
+}
+
+.payslip-view.is-sheet {
+  gap: 1.15rem;
+  padding: 0.4rem 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.payslip-sheet-brand {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.payslip-sheet-brand h2 {
+  margin: 0;
+  font-family: var(--heading, Poppins, sans-serif);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--primary, #2a3878);
+}
+
+.payslip-sheet-brand > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+  text-align: right;
+}
+
+.payslip-sheet-brand strong {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+}
+
+.payslip-sheet-brand span {
+  font-size: 0.78rem;
+  color: var(--muted, #64748b);
+}
+
+.payslip-sheet-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.payslip-sheet-facts div {
+  display: grid;
+  grid-template-columns: 9.25rem auto minmax(0, 1fr);
+  column-gap: 0.7rem;
+  align-items: baseline;
+  font-size: 0.9rem;
+}
+
+.payslip-sheet-facts dt,
+.payslip-sheet-facts dd {
+  margin: 0;
+}
+
+.payslip-sheet-facts dt {
+  color: var(--text, #0f172a);
+  font-weight: 500;
+}
+
+.payslip-sheet-facts dd {
+  display: contents;
+  color: var(--text, #0f172a);
+}
+
+.payslip-sheet-facts dd span {
+  color: var(--text, #0f172a);
+}
+
+.payslip-view.is-sheet .payslip-days {
+  border-radius: 0.45rem;
+}
+
+.payslip-sheet-block.is-muted h3,
+.payslip-sheet-block.is-muted td,
+.payslip-sheet-block.is-muted th {
+  color: var(--muted, #64748b);
+}
+
+.payslip-sheet-block h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+}
+
+.payslip-sheet-block table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.payslip-sheet-block th {
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text, #334155);
+  background: var(--surface-subtle, #f1f5f9);
+}
+
+.payslip-sheet-block td {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--line, #e2e8f0);
+  color: var(--text, #0f172a);
+}
+
+.payslip-sheet-block .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.payslip-sheet-block td.muted {
+  color: var(--muted, #64748b);
+  font-weight: 500;
+}
+
+.payslip-sheet-block tfoot td {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.payslip-sheet-block tfoot tr.is-emphasis td {
+  color: var(--primary, #2a3878);
+}
+
+.payslip-sheet-net {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.15rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--primary, #2a3878) 8%, var(--surface, #ffffff));
+}
+
+.payslip-sheet-net span {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text, #0f172a);
+}
+
+.payslip-sheet-net strong {
+  font-family: var(--heading, Poppins, sans-serif);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--primary, #2a3878);
+}
+
+.payslip-sheet-close {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.35rem;
+}
+
+.payslip-sheet-close button {
+  height: 2.15rem;
+  padding: 0 1.05rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 0.55rem;
+  background: var(--surface, #ffffff);
+  color: var(--text, #0f172a);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.payslip-sheet-close button:hover {
+  border-color: var(--primary, #2a3878);
+  color: var(--primary, #2a3878);
 }
 
 .payslip-head {

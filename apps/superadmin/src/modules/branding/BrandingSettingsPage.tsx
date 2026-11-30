@@ -274,10 +274,20 @@ export default function BrandingSettingsPage() {
     <div className="figma-branding-dashboard">
       {/* Page Header matching Figma Frame 427320081 */}
       <div className="figma-branding-header">
-        <h1 className="figma-branding-title">Brand & appearance</h1>
-        <p className="figma-branding-subtitle">
-          Name and colors shown in Organization admin and every entity workspace.
-        </p>
+        <div>
+          <h1 className="figma-branding-title">Brand & appearance</h1>
+          <p className="figma-branding-subtitle">
+            Name and colors shown in Organization admin and every entity workspace.
+          </p>
+        </div>
+        <button
+          type="button"
+          className={`figma-branding-btn-save${editing ? "" : " is-active"}`}
+          disabled={editing}
+          onClick={() => setEditing(true)}
+        >
+          Edit
+        </button>
       </div>
 
       {catalogError ? <p className="admin-inline-warn">{catalogError}</p> : null}
@@ -490,15 +500,7 @@ export default function BrandingSettingsPage() {
                 {saving ? "Saving…" : "Save changes"}
               </button>
             </>
-          ) : (
-            <button
-              type="button"
-              className="figma-branding-btn-save is-active"
-              onClick={() => setEditing(true)}
-            >
-              Edit
-            </button>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

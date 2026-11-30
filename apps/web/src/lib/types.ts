@@ -483,6 +483,8 @@ export type LeaveType = {
   compOff?: boolean;
   /** Days an approved comp off stays usable, counted from the day worked. */
   compOffValidityDays?: number;
+  /** How the allowance is granted: yearly, quarterly, or monthly. */
+  accrualFrequency?: "yearly" | "quarterly" | "monthly" | null;
   status: string;
 };
 
