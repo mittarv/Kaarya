@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fixedTemplateCtc, previewCompensation, roundMoney } from "./salary-structure-preview";
+import {
+  fixedTemplateCtc,
+  previewCompensation,
+  representativeVariableCtc,
+  roundMoney,
+} from "./salary-structure-preview";
 
 describe("salary-structure-preview", () => {
   it("rounds half-up to 2dp", () => {
@@ -325,5 +330,72 @@ describe("salary-structure-preview", () => {
       null,
     );
     assert.equal(fixedTemplateCtc([]), null);
+  });
+
+  it("keeps a formula that does not use CTC in the fixed total", () => {
+    assert.equal(
+      fixedTemplateCtc([
+        {
+          componentId: "basic",
+          componentName: "Basic",
+          componentType: "earning",
+          calculationMethod: "fixed",
+          amount: 100_000,
+          sortOrder: 1,
+        },
+        {
+          componentId: "gratuity",
+          componentName: "Gratuity",
+          componentType: "employer_contribution",
+          calculationMethod: "custom_formula",
+          formula: "basic * 0.0481",
+          sortOrder: 2,
+        },
+      ]),
+      104_810,
+    );
+  });
+
+  it("previews Remaining CTC when fixed earnings exceed 1 lakh", () => {
+    const lines = [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        componentType: "earning" as const,
+        calculationMethod: "fixed" as const,
+        amount: 200_000,
+        sortOrder: 1,
+      },
+      {
+        componentId: "special",
+        componentName: "Special allowance",
+        componentType: "earning" as const,
+        calculationMethod: "remaining_of_ctc" as const,
+        sortOrder: 2,
+      },
+    ];
+    const ctc = representativeVariableCtc(lines);
+    assert.ok(ctc !== null && ctc >= 200_000);
+    const preview = previewCompensation(ctc!, lines);
+    assert.equal(preview.ok, true);
+    if (!preview.ok) return;
+    assert.equal(preview.status, "balanced");
+    assert.equal(previewCompensation(100_000, lines).ok, false);
+  });
+
+  it("does not invent a total when a formula uses CTC", () => {
+    assert.equal(
+      fixedTemplateCtc([
+        {
+          componentId: "basic",
+          componentName: "Basic",
+          componentType: "earning",
+          calculationMethod: "custom_formula",
+          formula: "ctc * 0.5",
+          sortOrder: 1,
+        },
+      ]),
+      null,
+    );
   });
 });
