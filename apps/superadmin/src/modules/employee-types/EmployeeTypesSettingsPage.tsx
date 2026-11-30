@@ -1,9 +1,9 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
-  IconCheck,
   IconDotsVertical,
   IconFigmaEdit,
   IconFigmaTrash,
@@ -29,12 +29,6 @@ export type InstanceEmployeeType = {
 
 type SortField = "name" | "status" | "createdAt";
 type SortDirection = "asc" | "desc";
-
-type ToastState = {
-  type: "success" | "error";
-  title: string;
-  subtitle?: string;
-};
 
 function formatCreatedDate(isoString?: string): string {
   if (!isoString) return "—";
@@ -102,14 +96,7 @@ export default function EmployeeTypesSettingsPage({
   );
 
   // Toast Notification state
-  const [toast, setToast] = useState<ToastState | null>(null);
-
-  // Auto-dismiss floating toast after 5s
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  const { showSuccess, showError } = useAppSnackbar();
 
   // Outside click listener for action kebab popover
   useEffect(() => {
@@ -237,13 +224,12 @@ export default function EmployeeTypesSettingsPage({
 
       setAddModalOpen(false);
       await reload();
-      setToast({
-        type: "success",
-        title: "Employee type added successfully",
-        subtitle: `The ${trimmedName} employee type has been created on every entity.`,
-      });
+      showSuccess(
+        "Employee type added successfully",
+        `The ${trimmedName} employee type has been created on every entity.`,
+      );
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : "Failed to add employee type.");
+      showError("Failed to add employee type", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingAdd(false);
     }
@@ -286,13 +272,12 @@ export default function EmployeeTypesSettingsPage({
 
       setEditRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: "Employee type updated successfully",
-        subtitle: `The employee type has been updated to "${trimmedName}".`,
-      });
+      showSuccess(
+        "Employee type updated successfully",
+        `The employee type has been updated to "${trimmedName}".`,
+      );
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Failed to update employee type.");
+      showError("Failed to update employee type", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingEdit(false);
     }
@@ -315,11 +300,10 @@ export default function EmployeeTypesSettingsPage({
 
       setRows((prev) => prev.filter((item) => item.id !== typeId));
       setDeleteRow(null);
-      setToast({
-        type: "success",
-        title: "Employee type deleted successfully",
-        subtitle: `The ${typeName} employee type has been permanently removed.`,
-      });
+      showSuccess(
+        "Employee type deleted successfully",
+        `The ${typeName} employee type has been permanently removed.`,
+      );
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setBlockedDelete({
@@ -330,11 +314,10 @@ export default function EmployeeTypesSettingsPage({
         });
         setDeleteRow(null);
       } else {
-        setToast({
-          type: "error",
-          title: "Failed to delete employee type",
-          subtitle: err instanceof Error ? err.message : "Could not delete employee type.",
-        });
+        showError(
+          "Failed to delete employee type",
+          err instanceof Error ? err.message : "Could not delete employee type.",
+        );
       }
     } finally {
       setDeleting(false);
@@ -344,58 +327,6 @@ export default function EmployeeTypesSettingsPage({
   return (
     <div className="org-structure-departments-root">
       {/* Toast Notification Banner (Node 2429:10862 / 2429:9739) */}
-      {toast ? (
-        <div
-          className={`figma-toast-banner ${toast.type === "error" ? "is-error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="figma-toast-icon-wrap" aria-hidden="true">
-            {toast.type === "success" ? (
-              <IconCheck width={16} height={16} />
-            ) : (
-              <IconX width={16} height={16} />
-            )}
-          </div>
-          <div className="figma-toast-copy">
-            <div
-              className="figma-toast-title"
-              style={{
-                fontFamily: "var(--sans)",
-                fontWeight: 600,
-                fontSize: "14px",
-                lineHeight: "100%",
-                letterSpacing: "0%",
-              }}
-            >
-              {toast.title}
-            </div>
-            {toast.subtitle ? (
-              <div
-                className="figma-toast-subtext"
-                style={{
-                  fontFamily: "var(--sans)",
-                  fontWeight: 500,
-                  fontSize: "14px",
-                  lineHeight: "24px",
-                  letterSpacing: "0.5%",
-                }}
-              >
-                {toast.subtitle}
-              </div>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="figma-toast-close"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-          >
-            <IconX width={16} height={16} />
-          </button>
-        </div>
-      ) : null}
-
       {/* Toolbar: Search & Add Action (Node 2429:11723) */}
       <div className="org-structure-toolbar">
         <div className="org-structure-search">

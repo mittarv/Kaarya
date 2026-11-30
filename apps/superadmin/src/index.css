@@ -1307,81 +1307,6 @@ input[type="color"] {
   line-height: 1.45;
 }
 
-.app-snackbar {
-  position: fixed;
-  top: auto;
-  left: auto;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  z-index: 400;
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  max-width: min(24rem, calc(100vw - 2rem));
-  padding: 0.85rem 1rem;
-  border-radius: 0.85rem;
-  border: 1px solid #e4e4e7;
-  background: #ffffff;
-  color: #111111;
-  box-shadow: 0 12px 32px rgba(17, 17, 17, 0.16);
-  animation: snackbar-in 180ms ease-out;
-}
-
-.app-snackbar::before {
-  content: "";
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 999px;
-  flex-shrink: 0;
-  background: var(--muted);
-}
-
-.app-snackbar p {
-  margin: 0;
-  flex: 1;
-  font-size: 0.92rem;
-  line-height: 1.4;
-}
-
-.app-snackbar p,
-.app-snackbar::before {
-  color: #111111;
-}
-
-.app-snackbar.is-success,
-.app-snackbar.is-error {
-  background: #ffffff;
-  border-color: #e4e4e7;
-}
-
-.app-snackbar.is-success::before {
-  background: #111111;
-}
-
-.app-snackbar.is-success p {
-  color: #111111;
-}
-
-.app-snackbar.is-error,
-.app-snackbar.is-error p {
-  color: #dc2626;
-}
-
-.app-snackbar.is-error::before {
-  background: #dc2626;
-}
-
-@keyframes snackbar-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.6rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .text-btn {
   background: none;
   border: 0;
@@ -6577,39 +6502,6 @@ body.is-instance-admin {
   border-radius: 0.5rem;
 }
 
-body > .app-snackbar,
-body > .app-snackbar.is-success,
-body > .app-snackbar.is-error {
-  z-index: 400;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  left: auto;
-  transform: none;
-  background: #ffffff;
-  color: #111111;
-  border: 1px solid #e4e4e7;
-  box-shadow: 0 16px 40px rgba(17, 17, 17, 0.16);
-}
-
-body > .app-snackbar p,
-body > .app-snackbar.is-success p {
-  color: #111111;
-}
-
-body > .app-snackbar.is-success::before {
-  background: #111111;
-}
-
-body > .app-snackbar.is-error,
-body > .app-snackbar.is-error p {
-  color: #dc2626;
-  background: #ffffff;
-}
-
-body > .app-snackbar.is-error::before {
-  background: #dc2626;
-}
-
 @media (max-width: 959px) {
   .instance-admin {
     grid-template-columns: 1fr;
@@ -8909,28 +8801,6 @@ body > .app-snackbar.is-error::before {
   background: #9d3138;
 }
 
-/* ==========================================================================
-   FIGMA UAM ADMIN REMOVED SUCCESS NOTIFICATION (Node 2429-17144)
-   ========================================================================== */
-.uam-toast {
-  position: absolute;
-  top: 0;
-  left: 410px;
-  width: 463px;
-  height: 58px;
-  box-sizing: border-box;
-  background: rgba(230, 252, 243, 1);
-  border: 1px solid rgba(166, 244, 210, 1);
-  border-radius: 8px;
-  padding: 8px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  z-index: 50;
-  box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.04);
-  animation: uamToastFadeIn 0.2s ease-out;
-}
-
 @keyframes uamToastFadeIn {
   from {
     opacity: 0;
@@ -8940,95 +8810,6 @@ body > .app-snackbar.is-error::before {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.uam-toast-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: rgba(10, 149, 82, 1);
-  border: 1.5px solid rgba(10, 147, 80, 1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
-.uam-toast-check {
-  display: block;
-}
-
-.uam-toast-body {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  flex: 1;
-  min-width: 0;
-}
-
-.uam-toast-title {
-  width: 316px;
-  max-width: 100%;
-  height: 17px;
-  font-family: var(--sans);
-  font-weight: 600;
-  font-size: 14px;
-  line-height: 100%;
-  letter-spacing: 0%;
-  color: var(--success-80, rgba(2, 151, 89, 1));
-  margin: 0;
-  display: flex;
-  align-items: center;
-}
-
-.uam-toast-desc {
-  max-width: 419px;
-  height: 24px;
-  font-family: var(--sans);
-  font-weight: 500;
-  font-size: 14px;
-  line-height: 24px;
-  letter-spacing: 0.5%;
-  color: var(--neutral-60, rgba(93, 102, 121, 1));
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: flex;
-  align-items: center;
-}
-
-.uam-toast-close {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  background: transparent;
-  border: none;
-  padding: 4px;
-  margin: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(93, 102, 121, 1);
-  border-radius: 4px;
-  transition:
-    color 0.15s ease,
-    background 0.15s ease;
-  line-height: 1;
-}
-
-.uam-toast-close:hover {
-  color: rgba(8, 34, 73, 1);
-  background: rgba(0, 0, 0, 0.05);
-}
-
-.uam-toast-close svg {
-  width: 14px;
-  height: 14px;
-  stroke: currentColor;
-  stroke-width: 1.5px;
 }
 
 /* ==========================================================================
@@ -9074,17 +8855,6 @@ body > .app-snackbar.is-error::before {
   .uam-header {
     flex-wrap: wrap;
     gap: 14px;
-  }
-
-  .uam-toast {
-    position: relative !important;
-    left: auto !important;
-    top: auto !important;
-    order: 3;
-    width: 100% !important;
-    max-width: 520px !important;
-    height: auto !important;
-    min-height: 58px !important;
   }
 }
 
@@ -9137,28 +8907,6 @@ body > .app-snackbar.is-error::before {
   .uam-add-admin-btn {
     width: 100%;
     max-width: 100%;
-  }
-
-  .uam-toast {
-    width: 100% !important;
-    max-width: 100% !important;
-    padding: 10px 36px 10px 12px !important;
-    box-sizing: border-box !important;
-  }
-
-  .uam-toast-title {
-    width: 100% !important;
-    height: auto !important;
-    font-size: 13.5px !important;
-  }
-
-  .uam-toast-desc {
-    max-width: 100% !important;
-    height: auto !important;
-    white-space: normal !important;
-    word-break: break-word !important;
-    font-size: 13px !important;
-    line-height: 18px !important;
   }
 
   .uam-left-card {
@@ -16942,33 +16690,6 @@ body.is-instance-admin .google-auth-card {
   font-weight: 600;
 }
 
-/* Toast Notifications (Node 2429:10862 / 2429:9739) */
-.figma-toast-banner {
-  position: fixed;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 463px;
-  max-width: calc(100vw - 32px);
-  background: rgba(230, 252, 243, 1);
-  border: 1px solid rgba(166, 244, 210, 1);
-  border-radius: 8px;
-  padding: 12px 16px;
-  box-shadow:
-    0 10px 15px -3px rgba(0, 0, 0, 0.08),
-    0 4px 6px -4px rgba(0, 0, 0, 0.03);
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  animation: figmaToastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.figma-toast-banner.is-error {
-  background: #fee2e2;
-  border-color: #fca5a5;
-}
-
 @keyframes figmaToastIn {
   from {
     opacity: 0;
@@ -16978,75 +16699,6 @@ body.is-instance-admin .google-auth-card {
     opacity: 1;
     transform: translate(-50%, 0);
   }
-}
-
-.figma-toast-icon-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #16a34a;
-  color: #ffffff;
-  flex-shrink: 0;
-}
-
-.figma-toast-banner.is-error .figma-toast-icon-wrap {
-  background: #dc2626;
-  color: #ffffff;
-}
-
-.figma-toast-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.figma-toast-title {
-  margin: 0 0 2px 0;
-  font-family: var(--sans) !important;
-  font-size: 14px !important;
-  font-weight: 600 !important;
-  line-height: 100% !important;
-  letter-spacing: 0% !important;
-  color: #166534;
-}
-
-.figma-toast-banner.is-error .figma-toast-title {
-  color: #991b1b;
-}
-
-.figma-toast-subtext {
-  margin: 0;
-  font-family: var(--sans) !important;
-  font-size: 14px !important;
-  font-weight: 500 !important;
-  line-height: 24px !important;
-  letter-spacing: 0.5% !important;
-  color: #166534;
-}
-
-.figma-toast-banner.is-error .figma-toast-subtext {
-  color: #b91c1c;
-}
-
-.figma-toast-close {
-  background: transparent;
-  border: none;
-  color: #166534;
-  cursor: pointer;
-  padding: 2px;
-  display: flex;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.figma-toast-banner.is-error .figma-toast-close {
-  color: #991b1b;
-}
-
-.figma-toast-close:hover {
-  background: rgba(22, 101, 52, 0.1);
 }
 
 /* Figma Modals (Node 2429:10084, 9250, 10662, 9530) */
