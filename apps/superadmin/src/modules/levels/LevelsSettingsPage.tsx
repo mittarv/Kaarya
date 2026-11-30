@@ -1,9 +1,9 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
-  IconCheck,
   IconDotsVertical,
   IconFigmaEdit,
   IconFigmaTrash,
@@ -28,12 +28,6 @@ export type InstanceLevel = {
 
 type SortField = "name" | "status" | "code" | "sortOrder";
 type SortDirection = "asc" | "desc";
-
-type ToastState = {
-  type: "success" | "error";
-  title: string;
-  subtitle?: string;
-};
 
 export default function LevelsSettingsPage({
   _embedded = false,
@@ -85,14 +79,7 @@ export default function LevelsSettingsPage({
   );
 
   // Toast Notification state
-  const [toast, setToast] = useState<ToastState | null>(null);
-
-  // Auto-dismiss toast after 4 seconds
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  const { showSuccess, showError } = useAppSnackbar();
 
   // Outside click listener for action kebab popover
   useEffect(() => {
@@ -223,13 +210,12 @@ export default function LevelsSettingsPage({
 
       setAddModalOpen(false);
       await reload();
-      setToast({
-        type: "success",
-        title: "Level added successfully",
-        subtitle: `The ${trimmedName} level has been created on every entity.`,
-      });
+      showSuccess(
+        "Level added successfully",
+        `The ${trimmedName} level has been created on every entity.`,
+      );
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : "Failed to add level.");
+      showError("Failed to add level", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingAdd(false);
     }
@@ -281,13 +267,9 @@ export default function LevelsSettingsPage({
 
       setEditRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: "Level updated successfully",
-        subtitle: `The level has been updated to "${trimmedName}".`,
-      });
+      showSuccess("Level updated successfully", `The level has been updated to "${trimmedName}".`);
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Failed to update level.");
+      showError("Failed to update level", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingEdit(false);
     }
@@ -322,24 +304,18 @@ export default function LevelsSettingsPage({
       setDeactivateRow(null);
 
       if (nextStatus === "inactive") {
-        setToast({
-          type: "success",
-          title: "Level Deactivated successfully",
-          subtitle: `The ${levelName} level has been deactivated.`,
-        });
+        showSuccess(
+          "Level Deactivated successfully",
+          `The ${levelName} level has been deactivated.`,
+        );
       } else {
-        setToast({
-          type: "success",
-          title: "Level Activated successfully",
-          subtitle: `The ${levelName} level is now active.`,
-        });
+        showSuccess("Level Activated successfully", `The ${levelName} level is now active.`);
       }
     } catch (err) {
-      setToast({
-        type: "error",
-        title: "Status update failed",
-        subtitle: err instanceof Error ? err.message : "Could not update level status.",
-      });
+      showError(
+        "Status update failed",
+        err instanceof Error ? err.message : "Could not update level status.",
+      );
     } finally {
       setStatusUpdating(false);
     }
@@ -359,11 +335,10 @@ export default function LevelsSettingsPage({
 
       setRows((prev) => prev.filter((item) => item.id !== levelId));
       setDeleteRow(null);
-      setToast({
-        type: "success",
-        title: "Level deleted successfully",
-        subtitle: `The ${levelName} level has been permanently removed.`,
-      });
+      showSuccess(
+        "Level deleted successfully",
+        `The ${levelName} level has been permanently removed.`,
+      );
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setBlockedDelete({
@@ -373,11 +348,10 @@ export default function LevelsSettingsPage({
         });
         setDeleteRow(null);
       } else {
-        setToast({
-          type: "error",
-          title: "Failed to delete level",
-          subtitle: err instanceof Error ? err.message : "Could not delete level.",
-        });
+        showError(
+          "Failed to delete level",
+          err instanceof Error ? err.message : "Could not delete level.",
+        );
       }
     } finally {
       setDeleting(false);
@@ -387,58 +361,6 @@ export default function LevelsSettingsPage({
   return (
     <div className="org-structure-departments-root">
       {/* Toast Notification Banner (Node 2429:10862 / 2429:9739) */}
-      {toast ? (
-        <div
-          className={`figma-toast-banner ${toast.type === "error" ? "is-error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="figma-toast-icon-wrap" aria-hidden="true">
-            {toast.type === "success" ? (
-              <IconCheck width={16} height={16} />
-            ) : (
-              <IconX width={16} height={16} />
-            )}
-          </div>
-          <div className="figma-toast-copy">
-            <div
-              className="figma-toast-title"
-              style={{
-                fontFamily: "var(--sans)",
-                fontWeight: 600,
-                fontSize: "14px",
-                lineHeight: "100%",
-                letterSpacing: "0%",
-              }}
-            >
-              {toast.title}
-            </div>
-            {toast.subtitle ? (
-              <div
-                className="figma-toast-subtext"
-                style={{
-                  fontFamily: "var(--sans)",
-                  fontWeight: 500,
-                  fontSize: "14px",
-                  lineHeight: "24px",
-                  letterSpacing: "0.5%",
-                }}
-              >
-                {toast.subtitle}
-              </div>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="figma-toast-close"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-          >
-            <IconX width={16} height={16} />
-          </button>
-        </div>
-      ) : null}
-
       {/* Toolbar: Search, Status Filter & Add Action (Node 2429:11332) */}
       <div className="org-structure-toolbar">
         <div className="org-structure-search">

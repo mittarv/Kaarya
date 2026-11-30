@@ -7,7 +7,6 @@ import {
   ArrowUpDown,
   Ban,
   Briefcase,
-  Check,
   ChevronLeft,
   ChevronRight,
   Layers,
@@ -262,11 +261,6 @@ export default function OrgEntityStructurePage({
   const [deactivatingRow, setDeactivatingRow] = useState<EntityRow | null>(null);
 
   // Creation Success Modal State (Matches Screenshot)
-  const [createdSuccessInfo, setCreatedSuccessInfo] = useState<{
-    name: string;
-    typeSingular: string;
-    typePlural: string;
-  } | null>(null);
 
   // Form State for Create / Edit
   const [formName, setFormName] = useState("");
@@ -799,11 +793,6 @@ export default function OrgEntityStructurePage({
         });
 
         showSuccess(`${currentTabConfig.singular} created successfully.`);
-        setCreatedSuccessInfo({
-          name: formName.trim(),
-          typeSingular: currentTabConfig.singular,
-          typePlural: currentTabConfig.label,
-        });
       } else if (editingRow) {
         let payload: Record<string, unknown> = {
           name: formName.trim(),
@@ -1356,11 +1345,6 @@ export default function OrgEntityStructurePage({
           }),
         });
         showSuccess("Job title created successfully.");
-        setCreatedSuccessInfo({
-          name: trimmedName,
-          typeSingular: "Job Title",
-          typePlural: "Job Titles",
-        });
       } else if (editingJobTitle) {
         await api(`/api/org/job-roles/${editingJobTitle.id}`, {
           method: "PUT",
@@ -2682,41 +2666,6 @@ export default function OrgEntityStructurePage({
               >
                 {actionBusy ? "Deactivating…" : "Deactivate"}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Creation Success Confirmation Modal (Matches Screenshot) */}
-      {createdSuccessInfo && (
-        <div className="entity-modal-overlay" role="dialog" aria-modal="true">
-          <div className="entity-modal-card is-success-dialog">
-            <button
-              type="button"
-              className="entity-modal-close-btn deact-close-btn"
-              aria-label="Close modal"
-              onClick={() => setCreatedSuccessInfo(null)}
-            >
-              <X size={18} />
-            </button>
-
-            <div className="success-dialog-body">
-              <div className="success-icon-badge">
-                <Check size={32} strokeWidth={2.5} aria-hidden="true" />
-              </div>
-              <h3>{createdSuccessInfo.typeSingular} Created</h3>
-              <p className="success-text">
-                The {createdSuccessInfo.typeSingular} has been created successfully.
-              </p>
-              <div className="success-footer-action">
-                <button
-                  type="button"
-                  className="btn-success-primary"
-                  onClick={() => setCreatedSuccessInfo(null)}
-                >
-                  View {createdSuccessInfo.typePlural}
-                </button>
-              </div>
             </div>
           </div>
         </div>

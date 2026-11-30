@@ -1,3 +1,4 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import {
   createContext,
   useCallback,
@@ -25,8 +26,6 @@ type PlatformContextValue = {
   setGoogle: React.Dispatch<React.SetStateAction<GoogleForm>>;
   pendingInvites: number;
   loading: boolean;
-  error: string;
-  notice: string;
   setError: (message: string) => void;
   setNotice: (message: string) => void;
   reloadOrgs: () => Promise<void>;
@@ -48,16 +47,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [smtpStatusConfigured, setSmtpStatusConfigured] = useState(false);
   const [google, setGoogle] = useState<GoogleForm>(emptyGoogle());
   const [loading, setLoading] = useState(true);
-  const [error, setErrorState] = useState("");
-  const [notice, setNoticeState] = useState("");
-
-  const setError = useCallback((message: string) => {
-    setErrorState(message);
-  }, []);
-
-  const setNotice = useCallback((message: string) => {
-    setNoticeState(message);
-  }, []);
+  const { showError: setError, showSuccess: setNotice } = useAppSnackbar();
 
   const reloadOrgs = useCallback(async () => {
     const body = await api<{
@@ -129,7 +119,6 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      setErrorState("");
       const tasks: Array<Promise<void>> = [
         api<{ success: true; data: HrmsModule[] }>("/api/catalog/modules")
           .then((body) => setModules(body.data))
@@ -168,8 +157,6 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       setGoogle,
       pendingInvites,
       loading,
-      error,
-      notice,
       setError,
       setNotice,
       reloadOrgs,
@@ -187,8 +174,6 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       google,
       pendingInvites,
       loading,
-      error,
-      notice,
       reloadOrgs,
       reloadGoogle,
       reloadSmtp,

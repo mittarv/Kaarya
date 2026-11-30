@@ -1,3 +1,4 @@
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -122,6 +123,7 @@ export default function UploadAttendanceModal({
   onClose,
   onSuccess,
 }: Props) {
+  const { showError } = useAppSnackbar();
   const [activeTab, setActiveTab] = useState<"upload" | "history">("upload");
   const [format, setFormat] = useState<"raw_punch" | "daily_summary">("raw_punch");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -189,7 +191,7 @@ export default function UploadAttendanceModal({
         `attendance_${format}_template.${fileType}`,
       );
     } catch {
-      setError("Failed to download template. Please try again.");
+      showError("Failed to download template", "Please try again.");
     } finally {
       setDownloading(null);
     }
@@ -284,7 +286,7 @@ export default function UploadAttendanceModal({
       setImportResult(res.data);
       onSuccess();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Import execution failed.");
+      showError("Attendance import failed", err instanceof Error ? err.message : undefined);
     } finally {
       setImporting(false);
     }
@@ -298,7 +300,7 @@ export default function UploadAttendanceModal({
         `attendance_errors_${batchId}.${fileType}`,
       );
     } catch {
-      setError("Failed to download error report.");
+      showError("Failed to download error report");
     } finally {
       setDownloading(null);
     }

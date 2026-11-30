@@ -494,12 +494,12 @@ export default function OrgMyLeavePage({
           reason: form.reason.trim() || null,
         }),
       });
-      showSuccess("Leave request submitted.");
+      showSuccess("Leave request submitted", "You can track its status under My Leave.");
       closeApply();
       await refresh();
       await onChanged?.();
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not submit leave.");
+      showError("Leave request failed", err instanceof Error ? err.message : undefined);
     } finally {
       setSaving(false);
     }

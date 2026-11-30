@@ -1,3 +1,4 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
@@ -106,7 +107,7 @@ export default function UamPage() {
   const [panels, setPanels] = useState<string[]>(["overview"]);
   const [editPanels, setEditPanels] = useState<string[]>([]);
   const [confirmRemove, setConfirmRemove] = useState<StaffRow | null>(null);
-  const [removedSuccessName, setRemovedSuccessName] = useState<string | null>(null);
+  const { showSuccess } = useAppSnackbar();
   const [saving, setSaving] = useState(false);
   const [editingAccess, setEditingAccess] = useState(false);
 
@@ -256,7 +257,7 @@ export default function UamPage() {
     const removedId = confirmRemove.id;
     try {
       await api(`/api/platform/staff/${confirmRemove.id}`, { method: "DELETE" });
-      setRemovedSuccessName(targetName);
+      showSuccess("Admin removed", `${targetName}'s admin access has been removed.`);
       setConfirmRemove(null);
       const data = await reload();
       setSelectedId((currentId) => (currentId === removedId ? firstMemberId(data) : currentId));
@@ -290,42 +291,6 @@ export default function UamPage() {
           <h1>Access &amp; permissions</h1>
           <p>Choose what each organization admin can see and change.</p>
         </div>
-
-        {removedSuccessName ? (
-          <div className="uam-toast" role="status" aria-live="polite">
-            <div className="uam-toast-icon" aria-hidden="true">
-              <svg
-                width="10"
-                height="8"
-                viewBox="0 0 10 8"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path
-                  d="M1.25 4L3.75 6.5L8.75 1.5"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            <div className="uam-toast-body">
-              <div className="uam-toast-title">Admin removed successfully</div>
-              <div className="uam-toast-desc">
-                {removedSuccessName}&apos;s admin access has been removed.
-              </div>
-            </div>
-            <button
-              type="button"
-              className="uam-toast-close"
-              onClick={() => setRemovedSuccessName(null)}
-              aria-label="Close notification"
-            >
-              <IconX width={14} height={14} />
-            </button>
-          </div>
-        ) : null}
 
         {canManage ? (
           <button type="button" className="uam-add-admin-btn" onClick={() => setAdding(true)}>
