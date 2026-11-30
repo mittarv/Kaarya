@@ -1635,7 +1635,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </label>
                 <Select
                   compact
-                  matchTrigger
                   className="bio-machine-select"
                   aria-label="Machine"
                   value={punchFilters.deviceId || "all"}

@@ -448,10 +448,17 @@ const revealFieldSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+const PEOPLE_DIRECTORY_PERMISSIONS = [
+  "people.read",
+  "people.invite",
+  "people.edit",
+  "people.reveal_sensitive",
+] as const;
+
 employeesRouter.get(
   "/",
   requireAuth,
-  requireAnyPermission("people.read", "people.invite", "people.edit", "people.reveal_sensitive"),
+  requireAnyPermission(...PEOPLE_DIRECTORY_PERMISSIONS),
   async (req: AuthedRequest, res) => {
     const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
     const departmentId =
@@ -806,6 +813,62 @@ employeesRouter.get(
   },
 );
 
+const employeeDepartments = (organizationId: string) =>
+  prisma.department.findMany({
+    where: { organizationId, status: "active" },
+    select: {
+      id: true,
+      name: true,
+      code: true,
+      description: true,
+    },
+    orderBy: { name: "asc" },
+  });
+
+const employeeJobTitles = (organizationId: string) =>
+  prisma.designation.findMany({
+    where: { organizationId, deletedAt: null, isActive: true },
+    select: {
+      id: true,
+      name: true,
+      departmentId: true,
+      description: true,
+      department: { select: { id: true, name: true } },
+    },
+    orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
+  });
+
+employeesRouter.get(
+  "/filter-options",
+  requireAuth,
+  requireAnyPermission(...PEOPLE_DIRECTORY_PERMISSIONS),
+  async (req: AuthedRequest, res) => {
+    const organizationId = req.organizationId!;
+    const [departments, designations] = await Promise.all([
+      employeeDepartments(organizationId),
+      employeeJobTitles(organizationId),
+    ]);
+    res.json({
+      success: true,
+      data: {
+        departments: departments.map(({ id, name, code, description }) => ({
+          id,
+          name,
+          code,
+          description,
+        })),
+        designations: designations.map(({ id, name, departmentId, description, department }) => ({
+          id,
+          name,
+          departmentId,
+          description,
+          department: department ? { id: department.id, name: department.name } : null,
+        })),
+      },
+    });
+  },
+);
+
 employeesRouter.get(
   "/options",
   requireAuth,
@@ -824,27 +887,8 @@ employeesRouter.get(
       shiftTypes,
       eligibleManagerIds,
     ] = await Promise.all([
-      prisma.department.findMany({
-        where: { organizationId: req.organizationId, status: "active" },
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          description: true,
-        },
-        orderBy: { name: "asc" },
-      }),
-      prisma.designation.findMany({
-        where: { organizationId: req.organizationId, deletedAt: null, isActive: true },
-        select: {
-          id: true,
-          name: true,
-          departmentId: true,
-          description: true,
-          department: { select: { id: true, name: true } },
-        },
-        orderBy: [{ department: { name: "asc" } }, { name: "asc" }],
-      }),
+      employeeDepartments(req.organizationId!),
+      employeeJobTitles(req.organizationId!),
       prisma.salaryGrade.findMany({
         where: { organizationId: req.organizationId, status: "active" },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],

@@ -581,7 +581,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             {/* Inline Filter Dropdowns (single row, with chevron arrows) */}
             <Select
               compact
-              matchTrigger
               className="oc-inline-select"
               aria-label="Filter by department"
               value={selectedDeptFilter}
@@ -598,7 +597,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             {filterOptions.locations.length > 0 ? (
               <Select
                 compact
-                matchTrigger
                 className="oc-inline-select"
                 aria-label="Filter by location"
                 value={selectedLocationFilter}
@@ -613,7 +611,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             {filterOptions.types.length > 0 ? (
               <Select
                 compact
-                matchTrigger
                 className="oc-inline-select"
                 aria-label="Filter by employment type"
                 value={selectedTypeFilter}

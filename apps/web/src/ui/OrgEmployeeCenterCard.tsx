@@ -319,7 +319,6 @@ export default function OrgEmployeeCenterCard({
               onChange={setCostCenterId}
               options={costOptions}
               placeholder="Select Cost Center"
-              matchTrigger
             />
           </label>
 
@@ -338,7 +337,6 @@ export default function OrgEmployeeCenterCard({
               onChange={setRevenueCenterId}
               options={revOptions}
               placeholder="Select Revenue Center"
-              matchTrigger
             />
           </label>
 

@@ -1036,7 +1036,6 @@ export default function OrgMyReimbursementPage() {
                     </label>
                     <Select
                       id="myr-type"
-                      matchTrigger
                       value={form.categoryId}
                       onChange={(value) =>
                         setForm((current) => ({ ...current, categoryId: value }))
@@ -1577,7 +1576,6 @@ function DetailDialog({
                 </label>
                 <Select
                   id="myr-edit-type"
-                  matchTrigger
                   value={categoryId}
                   onChange={setCategoryId}
                   placeholder="Select type"

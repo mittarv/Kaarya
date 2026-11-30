@@ -799,7 +799,6 @@ export default function OrgMyRequestsPage({
           <Select
             id="mr-category-filter"
             compact
-            matchTrigger
             className="mr-category-select"
             aria-label="Filter by category"
             value={categoryFilter}
