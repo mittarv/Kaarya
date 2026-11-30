@@ -399,6 +399,17 @@ export default function UamPage() {
                   </div>
                 </div>
 
+                {!selectedLocked ? (
+                  <button
+                    type="button"
+                    className={`uam-btn-save${editingAccess ? "" : " is-dirty"}`}
+                    disabled={editingAccess}
+                    onClick={() => setEditingAccess(true)}
+                  >
+                    Edit
+                  </button>
+                ) : null}
+
                 <div className="uam-role-box">
                   <label htmlFor="uam-role-select">Role</label>
                   <div className="uam-role-select-wrap">
@@ -517,16 +528,7 @@ export default function UamPage() {
                         {saving ? "Saving…" : "Save changes"}
                       </button>
                     </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="uam-btn-save"
-                      disabled={selectedLocked}
-                      onClick={() => setEditingAccess(true)}
-                    >
-                      Edit
-                    </button>
-                  )}
+                  ) : null}
                 </div>
               </div>
             </>

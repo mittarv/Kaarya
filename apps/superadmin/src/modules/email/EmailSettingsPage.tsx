@@ -128,10 +128,22 @@ export default function EmailSettingsPage() {
     <div className="email-page-container">
       {/* Page Header */}
       <div className="email-page-header">
-        <h1 className="email-page-title">Email</h1>
-        <p className="email-page-subtitle">
-          Set up the email server and configure outgoing message delivery.
-        </p>
+        <div>
+          <h1 className="email-page-title">Email</h1>
+          <p className="email-page-subtitle">
+            Set up the email server and configure outgoing message delivery.
+          </p>
+        </div>
+        {canEdit ? (
+          <button
+            type="button"
+            className={`email-save-button${editing ? "" : " is-active"}`}
+            disabled={editing}
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </button>
+        ) : null}
       </div>
 
       {/* Email Server (SMTP) Form Card */}
@@ -346,38 +358,26 @@ export default function EmailSettingsPage() {
             ) : null}
           </div>
 
-          {canEdit ? (
+          {canEdit && editing ? (
             <div className="email-footer-right-group">
-              {editing ? (
-                <>
-                  <button
-                    type="button"
-                    className="email-discard-button"
-                    onClick={() => {
-                      onDiscard();
-                      setEditing(false);
-                    }}
-                    disabled={saving}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className={`email-save-button ${dirty ? "is-active" : ""}`}
-                    disabled={!dirty || saving}
-                  >
-                    {saving ? "Saving…" : "Save changes"}
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="email-save-button is-active"
-                  onClick={() => setEditing(true)}
-                >
-                  Edit
-                </button>
-              )}
+              <button
+                type="button"
+                className="email-discard-button"
+                onClick={() => {
+                  onDiscard();
+                  setEditing(false);
+                }}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={`email-save-button ${dirty ? "is-active" : ""}`}
+                disabled={!dirty || saving}
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </button>
             </div>
           ) : null}
         </div>
