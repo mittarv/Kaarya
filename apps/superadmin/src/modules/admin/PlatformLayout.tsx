@@ -3,17 +3,16 @@ import { Outlet } from "react-router-dom";
 import { api } from "../../lib/api";
 import { readUser, refreshSession } from "../../lib/auth";
 import { isPlaceholderOrganizationName, needsOrganizationName } from "../../lib/organization-name";
-import { useSnackbar } from "../../lib/useSnackbar";
+import { useAppSnackbar } from "@hrms/snackbar";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
-import Snackbar from "../../ui/Snackbar";
 import TypingLoader from "../../ui/TypingLoader";
 import InstanceAdminShell from "./InstanceAdminShell";
 import { PlatformProvider, usePlatform } from "./PlatformContext";
 
 function PlatformOutlet() {
-  const { notice, error, setNotice, setError, loading } = usePlatform();
-  const { snackbar, showSuccess, showError } = useSnackbar();
+  const { loading } = usePlatform();
+  const { showSuccess, showError } = useAppSnackbar();
 
   const [orgNameModalOpen, setOrgNameModalOpen] = useState(() => needsOrganizationName(readUser()));
   const [newOrgName, setNewOrgName] = useState("");
@@ -44,23 +43,11 @@ function PlatformOutlet() {
       setOrgNameModalOpen(false);
       showSuccess("Organization name updated.");
     } catch (err) {
-      setOrgNameError(err instanceof Error ? err.message : "Could not save organization name.");
+      showError("Could not save organization name", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingOrgName(false);
     }
   };
-
-  useEffect(() => {
-    if (!notice) return;
-    showSuccess(notice);
-    setNotice("");
-  }, [notice, showSuccess, setNotice]);
-
-  useEffect(() => {
-    if (!error) return;
-    showError(error);
-    setError("");
-  }, [error, showError, setError]);
 
   if (loading) {
     return (
@@ -138,7 +125,6 @@ function PlatformOutlet() {
           </form>
         </AdminModal>
       ) : null}
-      <Snackbar message={snackbar} />
     </InstanceAdminShell>
   );
 }

@@ -1,3 +1,4 @@
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -117,6 +118,7 @@ export default function BulkOnboardModal({
   onClose,
   onSuccess,
 }: Props) {
+  const { showError } = useAppSnackbar();
   const [activeTab, setActiveTab] = useState<"upload" | "history">("upload");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [validating, setValidating] = useState(false);
@@ -176,7 +178,7 @@ export default function BulkOnboardModal({
         `employee_bulk_onboard_template.${format}`,
       );
     } catch {
-      setError("Failed to download template. Please try again.");
+      showError("Failed to download template", "Please try again.");
     } finally {
       setDownloading(null);
     }
@@ -252,7 +254,7 @@ export default function BulkOnboardModal({
       setImportResult(res.data);
       onSuccess(); // Refresh people roster in background
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Import execution failed.");
+      showError("Employee import failed", err instanceof Error ? err.message : undefined);
     } finally {
       setImporting(false);
     }
@@ -266,7 +268,7 @@ export default function BulkOnboardModal({
         `bulk_onboard_errors_${batchId}.${format}`,
       );
     } catch {
-      setError("Failed to download error report.");
+      showError("Failed to download error report");
     } finally {
       setDownloading(null);
     }

@@ -7,19 +7,14 @@ import {
   ArrowUpDown,
   Ban,
   Briefcase,
-  Check,
   ChevronLeft,
   ChevronRight,
   Layers,
-  Lightbulb,
-  MoreVertical,
   Network,
   Pencil,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
-  Shield,
   Trash2,
   TrendingUp,
   Users,
@@ -28,12 +23,38 @@ import {
 } from "lucide-react";
 import LoadingMark from "../ui/LoadingMark";
 import { api } from "../lib/api";
+import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+
+const canOpenOrganizationStructure = () => {
+  const user = readUser();
+  return Boolean(
+    user?.isPlatformSuperadmin &&
+    (user.isInstanceOwner || user.instancePanels?.includes("departments")),
+  );
+};
+
+function CatalogStatusNote({ tab }: { tab: "titles" | "departments" }) {
+  if (!canOpenOrganizationStructure()) {
+    return (
+      <p className="field-help-text">
+        Active or inactive is changed by an organization superadmin. It applies to every entity.
+      </p>
+    );
+  }
+  const label = tab === "titles" ? "job titles" : "departments";
+  return (
+    <p className="field-help-text">
+      Active or inactive applies to every entity. Change {label} in{" "}
+      <a href={`/superadmin/platform/departments?tab=${tab}`}>Organization structure</a>.
+    </p>
+  );
+}
 
 export type EntityTabKey =
   "departments" | "titles" | "levels" | "employeeTypes" | "costCenters" | "revenueCenters";
@@ -262,11 +283,6 @@ export default function OrgEntityStructurePage({
   const [deactivatingRow, setDeactivatingRow] = useState<EntityRow | null>(null);
 
   // Creation Success Modal State (Matches Screenshot)
-  const [createdSuccessInfo, setCreatedSuccessInfo] = useState<{
-    name: string;
-    typeSingular: string;
-    typePlural: string;
-  } | null>(null);
 
   // Form State for Create / Edit
   const [formName, setFormName] = useState("");
@@ -297,7 +313,6 @@ export default function OrgEntityStructurePage({
   const [jobTitleModalMode, setJobTitleModalMode] = useState<"create" | "edit">("create");
   const [editingJobTitle, setEditingJobTitle] = useState<EntityRow | null>(null);
   const [deactivatingJobTitle, setDeactivatingJobTitle] = useState<EntityRow | null>(null);
-  const [activeJobTitleMenuId, setActiveJobTitleMenuId] = useState<string | null>(null);
   const [jobTitleFormName, setJobTitleFormName] = useState("");
   const [jobTitleFormDeptId, setJobTitleFormDeptId] = useState("");
   const [jobTitleFormLevel, setJobTitleFormLevel] = useState("L-1");
@@ -328,7 +343,6 @@ export default function OrgEntityStructurePage({
         return;
       }
       setActiveMenuId(null);
-      setActiveJobTitleMenuId(null);
     };
     document.addEventListener("click", handleOutsideClick);
     return () => document.removeEventListener("click", handleOutsideClick);
@@ -799,11 +813,6 @@ export default function OrgEntityStructurePage({
         });
 
         showSuccess(`${currentTabConfig.singular} created successfully.`);
-        setCreatedSuccessInfo({
-          name: formName.trim(),
-          typeSingular: currentTabConfig.singular,
-          typePlural: currentTabConfig.label,
-        });
       } else if (editingRow) {
         let payload: Record<string, unknown> = {
           name: formName.trim(),
@@ -1356,11 +1365,6 @@ export default function OrgEntityStructurePage({
           }),
         });
         showSuccess("Job title created successfully.");
-        setCreatedSuccessInfo({
-          name: trimmedName,
-          typeSingular: "Job Title",
-          typePlural: "Job Titles",
-        });
       } else if (editingJobTitle) {
         await api(`/api/org/job-roles/${editingJobTitle.id}`, {
           method: "PUT",
@@ -1631,14 +1635,10 @@ export default function OrgEntityStructurePage({
                 ) : (
                   paginatedJobTitles.map((title, index) => {
                     const rowNumber = (jobTitlePage - 1) * jobTitlePageSize + index + 1;
-                    const isMenuOpen = activeJobTitleMenuId === title.id;
                     return (
                       <tr
                         key={title.id}
-                        className={`${title.status === "inactive" ? "is-inactive-row " : ""}${
-                          isMenuOpen ? "has-active-menu" : ""
-                        }`}
-                        style={isMenuOpen ? { position: "relative", zIndex: 60 } : undefined}
+                        className={title.status === "inactive" ? "is-inactive-row" : undefined}
                       >
                         <td className="td-num">{rowNumber}</td>
                         <td className="td-name">{title.name}</td>
@@ -1669,90 +1669,12 @@ export default function OrgEntityStructurePage({
                               >
                                 Edit
                               </button>
-
-                              <div className={`entity-menu-wrap ${isMenuOpen ? "is-open" : ""}`}>
-                                <button
-                                  type="button"
-                                  className="entity-menu-btn"
-                                  aria-label={`More options for ${title.name}`}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setActiveJobTitleMenuId((prev) =>
-                                      prev === title.id ? null : title.id,
-                                    );
-                                  }}
-                                >
-                                  <MoreVertical size={16} />
-                                </button>
-
-                                {isMenuOpen && (
-                                  <div
-                                    className="entity-action-popover"
-                                    role="menu"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <button
-                                      type="button"
-                                      className="entity-action-item"
-                                      role="menuitem"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setActiveJobTitleMenuId(null);
-                                        openEditJobTitleModal(title);
-                                      }}
-                                    >
-                                      <Pencil size={14} aria-hidden="true" />
-                                      <span>Edit</span>
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      className={`entity-action-item ${
-                                        title.status === "active"
-                                          ? "is-deactivate"
-                                          : "is-reactivate"
-                                      }`}
-                                      role="menuitem"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setActiveJobTitleMenuId(null);
-                                        if (title.status === "active") {
-                                          setDeactivatingJobTitle(title);
-                                        } else {
-                                          void handleToggleJobTitleStatus(title);
-                                        }
-                                      }}
-                                      disabled={actionBusy}
-                                    >
-                                      {title.status === "active" ? (
-                                        <>
-                                          <Trash2 size={14} aria-hidden="true" />
-                                          <span>Deactivate</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Lightbulb size={14} aria-hidden="true" />
-                                          <span>Reactivate</span>
-                                        </>
-                                      )}
-                                    </button>
-
-                                    {/* Access link (dev branch feature) */}
-                                    <Link
-                                      to={orgPath(orgSlug, `access?jobRole=${title.id}`)}
-                                      className="entity-action-item"
-                                      role="menuitem"
-                                      onClick={() => setActiveJobTitleMenuId(null)}
-                                    >
-                                      <Shield size={14} aria-hidden="true" />
-                                      <span>Access</span>
-                                    </Link>
-                                  </div>
-                                )}
-                              </div>
+                              <Link
+                                to={orgPath(orgSlug, `access?jobRole=${title.id}`)}
+                                className="job-titles-edit-link"
+                              >
+                                Access
+                              </Link>
                             </div>
                           </td>
                         )}
@@ -2475,35 +2397,6 @@ export default function OrgEntityStructurePage({
                                       </button>
                                     )}
 
-                                    {activeTab !== "employeeTypes" && (
-                                      <button
-                                        type="button"
-                                        className={`entity-view-btn ${
-                                          row.status === "active" ? "is-danger" : "is-reactivate"
-                                        }`}
-                                        onClick={() => {
-                                          if (row.status === "active") {
-                                            setDeactivatingRow(row);
-                                          } else {
-                                            void handleToggleStatus(row);
-                                          }
-                                        }}
-                                        disabled={actionBusy}
-                                      >
-                                        {row.status === "active" ? (
-                                          <>
-                                            <Ban size={14} aria-hidden="true" />
-                                            <span>Deactivate</span>
-                                          </>
-                                        ) : (
-                                          <>
-                                            <RotateCcw size={14} aria-hidden="true" />
-                                            <span>Reactivate</span>
-                                          </>
-                                        )}
-                                      </button>
-                                    )}
-
                                     {activeTab !== "costCenters" &&
                                       activeTab !== "revenueCenters" &&
                                       (activeTab !== "departments" ||
@@ -2610,6 +2503,7 @@ export default function OrgEntityStructurePage({
                     </p>
                   )}
                 </div>
+                <CatalogStatusNote tab="departments" />
               </div>
 
               <footer className="entity-modal-footer is-split">
@@ -2682,41 +2576,6 @@ export default function OrgEntityStructurePage({
               >
                 {actionBusy ? "Deactivating…" : "Deactivate"}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Creation Success Confirmation Modal (Matches Screenshot) */}
-      {createdSuccessInfo && (
-        <div className="entity-modal-overlay" role="dialog" aria-modal="true">
-          <div className="entity-modal-card is-success-dialog">
-            <button
-              type="button"
-              className="entity-modal-close-btn deact-close-btn"
-              aria-label="Close modal"
-              onClick={() => setCreatedSuccessInfo(null)}
-            >
-              <X size={18} />
-            </button>
-
-            <div className="success-dialog-body">
-              <div className="success-icon-badge">
-                <Check size={32} strokeWidth={2.5} aria-hidden="true" />
-              </div>
-              <h3>{createdSuccessInfo.typeSingular} Created</h3>
-              <p className="success-text">
-                The {createdSuccessInfo.typeSingular} has been created successfully.
-              </p>
-              <div className="success-footer-action">
-                <button
-                  type="button"
-                  className="btn-success-primary"
-                  onClick={() => setCreatedSuccessInfo(null)}
-                >
-                  View {createdSuccessInfo.typePlural}
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -2880,6 +2739,8 @@ export default function OrgEntityStructurePage({
                     }
                   />
                 </div>
+
+                {jobTitleModalMode === "edit" ? <CatalogStatusNote tab="titles" /> : null}
 
                 <div className="field-group">
                   <FieldLabel required>Work arrangement</FieldLabel>

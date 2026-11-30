@@ -190,13 +190,18 @@ Use `Callout` (`apps/web/src/ui/Callout.tsx`) and `.app-callout`.
 
 ## Snackbar
 
-Use `Snackbar` and `.app-snackbar`.
+Use `useAppSnackbar` for success and error feedback in Web and Superadmin. Both apps
+render the provider from `@hrms/snackbar` once at the app root.
 
-- Fixed to the bottom center, max-width `32rem`
-- Padding `0.85rem 1.15rem`, gap `0.85rem`, radius `0.85rem`
-- Message `0.92rem`, weight 500, line-height 1.4
-- Success: `--success-surface` background, `--success-line` border, `--success-text` copy, `--success` icon
-- Error: `--danger-surface`, `--danger-line`, `--danger-text`, `--danger` icon
+- Call `showSuccess(title, description?)` or `showError(title, description?)`.
+- Use a short title and add a description when the user needs details or a next step.
+- The snackbar sits at the bottom center with an 8px radius. Its width fits the content
+  up to 32rem, with room for wrapping and safe-area spacing on narrow screens.
+- Success uses a green surface and check icon. Error uses a red surface and alert icon.
+  Both variants include a labeled close button and dismiss after five seconds. The timer
+  restarts after the pointer or keyboard focus leaves the snackbar.
+- Display field validation near the affected inputs and keep unavailable screens or data
+  failures visible where users can retry.
 
 ## Dialog
 

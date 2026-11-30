@@ -720,7 +720,7 @@ export default function OrgLeaveOpsPage({
   }, [showApprovals, canReviewExit]);
   const [approvalQuery, setApprovalQuery] = useState("");
   const [approvalTypeId, setApprovalTypeId] = useState("");
-  const [approvalStatus, setApprovalStatus] = useState("all");
+  const [approvalStatus, setApprovalStatus] = useState("pending");
   const [approvalFromDate, setApprovalFromDate] = useState("");
   const [approvalToDate, setApprovalToDate] = useState("");
   const [sortColumn, setSortColumn] = useState<
@@ -1859,7 +1859,6 @@ export default function OrgLeaveOpsPage({
                     aria-label="Filter leave requests by status"
                   >
                     {[
-                      { label: "All Requests", value: "all", count: allLeaveList.length },
                       {
                         label: "Pending & Review",
                         value: "pending",
@@ -1996,7 +1995,7 @@ export default function OrgLeaveOpsPage({
                   )}
                   {approvalQuery ||
                   approvalTypeId ||
-                  approvalStatus !== "all" ||
+                  approvalStatus !== (approvalPane === "leave" ? "pending" : "all") ||
                   approvalFromDate ||
                   approvalToDate ? (
                     <button
@@ -2005,7 +2004,7 @@ export default function OrgLeaveOpsPage({
                       onClick={() => {
                         setApprovalQuery("");
                         setApprovalTypeId("");
-                        setApprovalStatus("all");
+                        setApprovalStatus(approvalPane === "leave" ? "pending" : "all");
                         setApprovalFromDate("");
                         setApprovalToDate("");
                         setApprovalPage(1);

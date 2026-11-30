@@ -1,9 +1,9 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
-  IconCheck,
   IconDepartments,
   IconDotsVertical,
   IconFigmaEdit,
@@ -33,12 +33,6 @@ type DepartmentOption = {
 
 type SortField = "name" | "departmentName" | "status" | "createdAt";
 type SortDirection = "asc" | "desc";
-
-type ToastState = {
-  type: "success" | "error";
-  title: string;
-  subtitle?: string;
-};
 
 function formatCreatedDate(isoString?: string): string {
   if (!isoString) return "—";
@@ -113,7 +107,7 @@ export default function JobTitlesSettingsPage({
   );
 
   // Toast Notification state
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const { showSuccess, showError } = useAppSnackbar();
 
   // Fetch Job Titles and Departments from authentic backend APIs
   const reload = useCallback(async () => {
@@ -134,13 +128,6 @@ export default function JobTitlesSettingsPage({
   useEffect(() => {
     void reload();
   }, [reload]);
-
-  // Auto-dismiss floating toast after 5s
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   // Click outside to close action menu popover
   useEffect(() => {
@@ -243,13 +230,9 @@ export default function JobTitlesSettingsPage({
 
       setAddModalOpen(false);
       await reload();
-      setToast({
-        type: "success",
-        title: "Job title added successfully",
-        subtitle: `The ${trimmed} job title has been created.`,
-      });
+      showSuccess("Job title added successfully", `The ${trimmed} job title has been created.`);
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : "Failed to add job title.");
+      showError("Failed to add job title", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingAdd(false);
     }
@@ -298,13 +281,12 @@ export default function JobTitlesSettingsPage({
 
       setEditRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: "Job title updated successfully",
-        subtitle: `The job title has been updated to "${trimmed}".`,
-      });
+      showSuccess(
+        "Job title updated successfully",
+        `The job title has been updated to "${trimmed}".`,
+      );
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Failed to update job title.");
+      showError("Failed to update job title", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingEdit(false);
     }
@@ -338,25 +320,22 @@ export default function JobTitlesSettingsPage({
       setDeactivateRow(null);
 
       if (nextStatus === "inactive") {
-        setToast({
-          type: "success",
-          title: "Job title Deactivated successfully",
-          subtitle: `The ${titleName} job title has been deactivated .`,
-        });
+        showSuccess(
+          "Job title Deactivated successfully",
+          `The ${titleName} job title has been deactivated .`,
+        );
       } else {
-        setToast({
-          type: "success",
-          title: "Job title Activated successfully",
-          subtitle: `The ${titleName} job title has been activated .`,
-        });
+        showSuccess(
+          "Job title Activated successfully",
+          `The ${titleName} job title has been activated .`,
+        );
       }
       await reload();
     } catch (err) {
-      setToast({
-        type: "error",
-        title: "Action failed",
-        subtitle: err instanceof Error ? err.message : "Could not update job title status.",
-      });
+      showError(
+        "Action failed",
+        err instanceof Error ? err.message : "Could not update job title status.",
+      );
       setDeactivateRow(null);
     } finally {
       setStatusUpdating(false);
@@ -380,11 +359,10 @@ export default function JobTitlesSettingsPage({
 
       setRows((prev) => prev.filter((item) => item.id !== titleId));
       setDeleteRow(null);
-      setToast({
-        type: "success",
-        title: "Job title deleted successfully",
-        subtitle: `The ${titleName} job title has been permanently removed .`,
-      });
+      showSuccess(
+        "Job title deleted successfully",
+        `The ${titleName} job title has been permanently removed .`,
+      );
       await reload();
     } catch (err) {
       setDeleteRow(null);
@@ -402,11 +380,10 @@ export default function JobTitlesSettingsPage({
             "Employees still use this job title. Reassign them before deleting it.",
         });
       } else {
-        setToast({
-          type: "error",
-          title: "Deletion failed",
-          subtitle: err instanceof Error ? err.message : "Could not delete job title.",
-        });
+        showError(
+          "Deletion failed",
+          err instanceof Error ? err.message : "Could not delete job title.",
+        );
       }
     } finally {
       setDeleting(false);
@@ -416,58 +393,6 @@ export default function JobTitlesSettingsPage({
   return (
     <div className="org-structure-departments-root">
       {/* Toast Notification Banner (Node 2429:10862 / 2429:9739) */}
-      {toast ? (
-        <div
-          className={`figma-toast-banner ${toast.type === "error" ? "is-error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="figma-toast-icon-wrap" aria-hidden="true">
-            {toast.type === "success" ? (
-              <IconCheck width={16} height={16} />
-            ) : (
-              <IconX width={16} height={16} />
-            )}
-          </div>
-          <div className="figma-toast-copy">
-            <div
-              className="figma-toast-title"
-              style={{
-                fontFamily: "var(--sans)",
-                fontWeight: 600,
-                fontSize: "14px",
-                lineHeight: "100%",
-                letterSpacing: "0%",
-              }}
-            >
-              {toast.title}
-            </div>
-            {toast.subtitle ? (
-              <div
-                className="figma-toast-subtext"
-                style={{
-                  fontFamily: "var(--sans)",
-                  fontWeight: 500,
-                  fontSize: "14px",
-                  lineHeight: "24px",
-                  letterSpacing: "0.5%",
-                }}
-              >
-                {toast.subtitle}
-              </div>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="figma-toast-close"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-          >
-            <IconX width={16} height={16} />
-          </button>
-        </div>
-      ) : null}
-
       {/* Toolbar: Search & Add Action */}
       <div className="org-structure-toolbar">
         <div className="org-structure-search">

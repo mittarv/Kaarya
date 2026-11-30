@@ -25,7 +25,7 @@ import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
 import Select from "../ui/Select";
 import PagedTable from "../ui/PagedTable";
-import SalaryTemplateModal, { SampleCtcCheck, useCtcPreview } from "../ui/SalaryTemplateModal";
+import SalaryTemplateModal from "../ui/SalaryTemplateModal";
 import {
   asComponentType,
   COMPONENT_TYPE_INFO,
@@ -33,8 +33,6 @@ import {
   formatAmount,
   formatDisplayDate,
   formatPlainNumber,
-  linesToPreviewInputs,
-  mapTemplateLinesToForm,
   FORMULA_PRESETS,
   METHOD_INFO,
   METHOD_ORDER,
@@ -46,7 +44,6 @@ import {
   type Compensation,
   type ComponentType,
   type EmployeeOption,
-  type FormTemplateLine,
   type SalaryComponent,
   type SalaryTemplate,
 } from "../lib/salary-structure";
@@ -130,13 +127,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [historyFor, setHistoryFor] = useState<Compensation | null>(null);
   const [history, setHistory] = useState<Compensation[] | null>(null);
   const [showGuide, setShowGuide] = useState(false);
-
-  const activateRequestId = useRef(0);
-  const [activateFor, setActivateFor] = useState<SalaryTemplate | null>(null);
-  const [activateSampleCtc, setActivateSampleCtc] = useState("");
-  const [activateLines, setActivateLines] = useState<FormTemplateLine[]>([]);
-  const [activateLoading, setActivateLoading] = useState(false);
-  const [activateBusy, setActivateBusy] = useState(false);
 
   const [componentSearch, setComponentSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
@@ -247,16 +237,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     const withCtc = new Set(compensations.map((c) => c.membershipId));
     return employees.filter((e) => !withCtc.has(e.membershipId));
   }, [employees, compensations]);
-
-  const activateInputs = useMemo(
-    () => linesToPreviewInputs(activateLines, components ?? []),
-    [activateLines, components],
-  );
-  const {
-    fixedCtc: activateFixedCtc,
-    ctc: activateCtc,
-    preview: activatePreview,
-  } = useCtcPreview(activateSampleCtc, activateInputs);
 
   const loadComponents = async () => {
     const res = await api<{ success: true; data: SalaryComponent[] }>(
@@ -477,59 +457,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       setTemplateEditor({ template: res.data });
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not load template.");
-    }
-  };
-
-  const closeActivate = () => {
-    activateRequestId.current += 1;
-    setActivateFor(null);
-    setActivateLines([]);
-    setActivateLoading(false);
-    setActivateBusy(false);
-  };
-
-  const openActivate = async (row: SalaryTemplate) => {
-    const requestId = ++activateRequestId.current;
-    setActivateFor(row);
-    setActivateSampleCtc("");
-    setActivateLines([]);
-    setActivateLoading(true);
-    try {
-      const res = await api<{ success: true; data: SalaryTemplate }>(
-        `/api/org/payroll/salary-templates/${row.id}`,
-      );
-      if (requestId !== activateRequestId.current) return;
-      setActivateFor(res.data);
-      setActivateLines(mapTemplateLinesToForm(res.data.lines));
-    } catch (err) {
-      if (requestId !== activateRequestId.current) return;
-      showError(err instanceof Error ? err.message : "Could not load template.");
-      setActivateFor(null);
-      setActivateLines([]);
-    } finally {
-      if (requestId === activateRequestId.current) {
-        setActivateLoading(false);
-      }
-    }
-  };
-
-  const confirmActivate = async () => {
-    if (!activateFor) return;
-    const sampleCtc = activateCtc;
-    if (!activatePreview.ok || activatePreview.status !== "balanced") return;
-    setActivateBusy(true);
-    try {
-      await api(`/api/org/payroll/salary-templates/${activateFor.id}/activate`, {
-        method: "POST",
-        body: JSON.stringify({ sampleCtc }),
-      });
-      showSuccess("Template activated. You can now assign it to employees.");
-      closeActivate();
-      await loadTemplates();
-    } catch (err) {
-      showError(err instanceof ApiError ? err.message : "Could not activate template.");
-    } finally {
-      setActivateBusy(false);
     }
   };
 
@@ -888,7 +815,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <p>
                   {activeComponents.length === 0
                     ? "Add and activate at least one component first, then combine them into a reusable structure."
-                    : "Combine active components into a reusable structure, then activate it before assigning CTC."}
+                    : "Combine active components into a reusable structure. Open Edit and use Save & activate before assigning CTC."}
                 </p>
               </div>
               {canTemplates && activeComponents.length > 0 ? (
@@ -962,24 +889,20 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                               >
                                 <Pencil size={14} /> Edit
                               </button>
-                              <span className="salary-action-divider">|</span>
-                              {row.status !== "active" ? (
-                                <button
-                                  type="button"
-                                  className="salary-action-deactivate is-activate"
-                                  onClick={() => void openActivate(row)}
-                                >
-                                  <Check size={14} /> Activate
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="salary-action-deactivate"
-                                  onClick={() => void deactivateTemplate(row)}
-                                >
-                                  <Ban size={14} /> Deactivate
-                                </button>
-                              )}
+                              {row.status === "active" ? (
+                                <>
+                                  <span className="salary-action-divider">|</span>
+                                  <span className="salary-action-activated">Activated</span>
+                                  <span className="salary-action-divider">|</span>
+                                  <button
+                                    type="button"
+                                    className="salary-action-deactivate"
+                                    onClick={() => void deactivateTemplate(row)}
+                                  >
+                                    <Ban size={14} /> Deactivate
+                                  </button>
+                                </>
+                              ) : null}
                             </div>
                           ) : null}
                         </td>
@@ -1607,65 +1530,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         </div>
       ) : null}
 
-      {activateFor ? (
-        <div className="salary-modal-overlay" role="presentation">
-          <div
-            className="salary-modal-dialog sal-activate-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="activate-template-title"
-          >
-            <div className="salary-modal-header">
-              <div>
-                <h2 id="activate-template-title" className="salary-modal-title">
-                  Activate {activateFor.name}
-                </h2>
-                <p className="salary-modal-subtitle">
-                  Once active, it can be assigned to employees.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="salary-modal-close"
-                onClick={closeActivate}
-                aria-label="Close"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <SampleCtcCheck
-              currency={activateFor.currency}
-              sampleCtc={activateSampleCtc}
-              onSampleCtcChange={setActivateSampleCtc}
-              preview={activatePreview}
-              fixedCtc={activateFixedCtc}
-              loading={activateLoading}
-              showLines
-            />
-
-            <div className="salary-modal-actions">
-              <button type="button" className="salary-modal-cancel-btn" onClick={closeActivate}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="salary-modal-save-btn"
-                disabled={
-                  activateBusy ||
-                  activateLoading ||
-                  !activatePreview.ok ||
-                  activatePreview.status !== "balanced"
-                }
-                onClick={() => void confirmActivate()}
-              >
-                {activateBusy ? "Activating…" : "Activate"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {showGuide ? (
         <div
           className="salary-modal-overlay"
@@ -1720,7 +1584,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <h3 className="salary-stepper-title">Make a package (Templates)</h3>
                   <p className="salary-stepper-desc">
                     Group those pieces into a reusable package - for example &quot;IC
-                    Standard&quot;. Activate the template when it is ready to use.
+                    Standard&quot;. Open Edit and use Save &amp; activate when it is ready to
+                    assign.
                   </p>
                 </div>
               </div>
