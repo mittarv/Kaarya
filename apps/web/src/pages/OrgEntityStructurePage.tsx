@@ -24,12 +24,38 @@ import {
 } from "lucide-react";
 import LoadingMark from "../ui/LoadingMark";
 import { api } from "../lib/api";
+import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+
+const canOpenOrganizationStructure = () => {
+  const user = readUser();
+  return Boolean(
+    user?.isPlatformSuperadmin &&
+    (user.isInstanceOwner || user.instancePanels?.includes("departments")),
+  );
+};
+
+function CatalogStatusNote({ tab }: { tab: "titles" | "departments" }) {
+  if (!canOpenOrganizationStructure()) {
+    return (
+      <p className="field-help-text">
+        Active or inactive is changed by an organization superadmin. It applies to every entity.
+      </p>
+    );
+  }
+  const label = tab === "titles" ? "job titles" : "departments";
+  return (
+    <p className="field-help-text">
+      Active or inactive applies to every entity. Change {label} in{" "}
+      <a href={`/superadmin/platform/departments?tab=${tab}`}>Organization structure</a>.
+    </p>
+  );
+}
 
 export type EntityTabKey =
   "departments" | "titles" | "levels" | "employeeTypes" | "costCenters" | "revenueCenters";
@@ -2493,13 +2519,7 @@ export default function OrgEntityStructurePage({
                     </p>
                   )}
                 </div>
-                <p className="field-help-text">
-                  Active or inactive applies to every entity. Change it in{" "}
-                  <a href="/superadmin/platform/departments?tab=departments">
-                    Organization structure
-                  </a>
-                  .
-                </p>
+                <CatalogStatusNote tab="departments" />
               </div>
 
               <footer className="entity-modal-footer is-split">
@@ -2771,13 +2791,7 @@ export default function OrgEntityStructurePage({
                   />
                 </div>
 
-                {jobTitleModalMode === "edit" ? (
-                  <p className="field-help-text">
-                    Active or inactive applies to every entity. Change it in{" "}
-                    <a href="/superadmin/platform/departments?tab=titles">Organization structure</a>
-                    .
-                  </p>
-                ) : null}
+                {jobTitleModalMode === "edit" ? <CatalogStatusNote tab="titles" /> : null}
 
                 <div className="field-group">
                   <FieldLabel required>Work arrangement</FieldLabel>
