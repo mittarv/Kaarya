@@ -5154,6 +5154,69 @@ body.is-instance-admin {
   margin-top: 1rem;
 }
 
+.leave-email-guide {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--admin-line, var(--line, #d9deee));
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--admin-primary, var(--primary, #3f52ac)) 5%, #fff);
+}
+
+.leave-email-guide h3 {
+  margin: 0;
+  font-family: var(--heading, "Poppins", sans-serif);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--admin-text, var(--text, #000f2d));
+}
+
+.leave-email-guide-steps {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.65rem;
+  color: var(--admin-muted, var(--muted, #5c6b7a));
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.leave-email-guide-steps li {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.leave-email-guide-steps strong {
+  color: var(--admin-text, var(--text, #000f2d));
+  font-weight: 650;
+}
+
+.leave-email-guide-steps code,
+.leave-email-guide-aside code {
+  font-size: 0.78rem;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--admin-text, #000f2d) 6%, #fff);
+}
+
+.leave-email-guide-aside {
+  display: grid;
+  gap: 0.45rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--admin-line, var(--line, #d9deee));
+}
+
+.leave-email-guide-aside p {
+  margin: 0;
+  color: var(--admin-muted, var(--muted, #5c6b7a));
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.leave-email-setup .leave-email-guide {
+  margin-bottom: 0.25rem;
+}
+
 .reimbursement-setup-help {
   margin: 0.85rem 0 0;
 }
