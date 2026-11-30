@@ -171,7 +171,6 @@ export default function OrgIdentityDocuments({
                   onChange={setDocumentType}
                   placeholder="Select document type"
                   options={IDENTITY_DOCUMENT_OPTIONS}
-                  matchTrigger
                   className="profile-select"
                   menuClassName="profile-select-menu"
                 />

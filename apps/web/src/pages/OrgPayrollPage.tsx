@@ -648,7 +648,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
             options={monthOptions}
             placeholder="Choose a month"
             aria-label="Payroll month"
-            matchTrigger
           />
         </label>
       )}
@@ -702,7 +701,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
             ]}
             placeholder="All departments"
             aria-label="Department filter"
-            matchTrigger
           />
         </label>
       ) : null}
@@ -1197,25 +1195,24 @@ export default function OrgPayrollPage({ permissions }: Props) {
         ? createPortal(
             <div className="payrun-drawer-overlay" onClick={closeSlip}>
               <aside
-                className="payrun-drawer"
+                className="payrun-drawer is-payslip-sheet"
                 role="dialog"
                 aria-modal="true"
                 aria-label={`Payslip for ${slip.employee.name}`}
                 onClick={(event) => event.stopPropagation()}
               >
                 <header className="payrun-drawer-head">
-                  <div>
-                    <strong>{slip.employee.name}</strong>
-                    <span>{slip.period.label}</span>
-                  </div>
+                  <strong>Payslip</strong>
                   <div className="payrun-drawer-actions">
-                    <Button
-                      variant="ghost"
+                    <button
+                      type="button"
+                      className="payrun-download-btn"
                       onClick={() => void downloadSlip(slip.id)}
                       disabled={downloading === slip.id}
                     >
-                      <Download size={15} aria-hidden /> PDF
-                    </Button>
+                      <Download size={15} aria-hidden />
+                      {downloading === slip.id ? "Downloading" : "download"}
+                    </button>
                     <button
                       type="button"
                       className="payrun-icon-btn"
@@ -1268,7 +1265,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               { value: "deduction", label: "Deduction" },
                             ]}
                             aria-label="Adjustment type"
-                            matchTrigger
                           />
                         </label>
                         <label className="payrun-field payrun-field-grow">
@@ -1334,6 +1330,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   <PayslipView
                     slip={slip}
                     reviewer
+                    variant="sheet"
+                    onClose={closeSlip}
                     rowAction={
                       slipEditable
                         ? (item) =>

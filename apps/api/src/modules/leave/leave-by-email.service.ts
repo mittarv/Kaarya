@@ -4,8 +4,15 @@ import { Prisma, prisma } from "../../lib/prisma.js";
 import { encryptSecret, decryptSecret } from "../../lib/crypto.js";
 import { logger } from "../../lib/logger.js";
 import { HttpError } from "../../lib/http.js";
-import { createRequest } from "./leave.service.js";
-import { parseLeaveEmailDates } from "./leave-by-email.parser.js";
+import { createRequest, holidayDatesInRange, workingDaysForMember } from "./leave.service.js";
+import { LEAVE_MESSAGES } from "./leave.constants.js";
+import { resolveSubjectAudience } from "../../lib/notification-recipients.js";
+import { notifySafely } from "../notifications/notification.service.js";
+import {
+  parseLeaveEmailDates,
+  resolveEmailLeaveType,
+  type EmailLeaveType,
+} from "./leave-by-email.parser.js";
 import { createLeaveImapClient, type LeaveMailboxConfig } from "./leave-by-email.imap.js";
 
 const POLL_INTERVAL_MS = 60_000;
@@ -13,9 +20,75 @@ const SYNC_LOCK_MS = 120_000;
 const MAX_MESSAGES_PER_SYNC = 25;
 const MAX_RANGE_DAYS = 366;
 
+const unpaidLeaveType = async (organizationId: string) => {
+  const configured = await prisma.leaveType.findFirst({
+    where: {
+      organizationId,
+      status: "active",
+      paid: false,
+      compOff: false,
+      negativeBalanceAllowed: true,
+    },
+    orderBy: { name: "asc" },
+  });
+  if (configured) return configured;
+  return prisma.leaveType.upsert({
+    where: { organizationId_code: { organizationId, code: "EMAIL_LOP" } },
+    update: { status: "active", paid: false, negativeBalanceAllowed: true },
+    create: {
+      organizationId,
+      name: "Unpaid leave (email)",
+      nameKey: "unpaid leave email",
+      code: "EMAIL_LOP",
+      paid: false,
+      annualAllowance: 0,
+      negativeBalanceAllowed: true,
+    },
+  });
+};
+
+const alertLeaveExhausted = async (args: {
+  organizationId: string;
+  membershipId: string;
+  messageIdHash: string;
+  employeeName: string;
+  requestedType: string;
+  startDate: string;
+  endDate: string;
+}) => {
+  const recipients = await resolveSubjectAudience(prisma, {
+    organizationId: args.organizationId,
+    subjectMembershipId: args.membershipId,
+    permissions: [
+      "leave.view",
+      "leave.approve",
+      "leave.edit",
+      "attendance.view",
+      "attendance.approve",
+      "attendance.edit",
+    ],
+    includeManager: false,
+    includeDepartmentHead: false,
+  });
+  await notifySafely({
+    organizationId: args.organizationId,
+    type: "leave.email_balance_exhausted",
+    eventKey: `leave.email_balance_exhausted:${args.messageIdHash}:${args.startDate}`,
+    actorMembershipId: args.membershipId,
+    entityType: "leave_request",
+    linkPath: "leave?tab=team-leave",
+    recipients,
+    email: () => true,
+    content: () => ({
+      title: `Action needed: ${args.employeeName} has exhausted ${args.requestedType}`,
+      body: `${args.employeeName} reported leave from ${args.startDate} to ${args.endDate}. Their ${args.requestedType} balance is insufficient, so the uncovered period was recorded as unpaid leave. Please review the leave record and take any required payroll or attendance action.`,
+      ctaLabel: "Review leave",
+    }),
+  });
+};
+
 export type LeaveByEmailCredentials = LeaveMailboxConfig & {
   aliasAddress: string;
-  defaultLeaveTypeId: string;
 };
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
@@ -82,7 +155,6 @@ export const safeLeaveByEmailSettings = (row: {
   imapHost: string;
   imapPort: number;
   imapUsername: string;
-  defaultLeaveTypeId: string;
   lastSyncAt: Date | null;
   lastSyncStatus: string;
   lastSyncError: string | null;
@@ -92,7 +164,6 @@ export const safeLeaveByEmailSettings = (row: {
   imapHost: row.imapHost,
   imapPort: row.imapPort,
   imapUsername: row.imapUsername,
-  defaultLeaveTypeId: row.defaultLeaveTypeId,
   isPasswordConfigured: true,
   lastSyncAt: row.lastSyncAt,
   lastSyncStatus: row.lastSyncStatus,
@@ -106,19 +177,6 @@ export const saveLeaveByEmailSettings = async (
   const existing = await prisma.leaveByEmailSettings.findUnique({
     where: { entityId: organizationId },
   });
-  const defaultLeaveType = await prisma.leaveType.findFirst({
-    where: {
-      id: input.defaultLeaveTypeId,
-      organizationId,
-      status: "active",
-      compOff: false,
-    },
-    select: { id: true },
-  });
-  if (!defaultLeaveType) {
-    throw new HttpError(400, "Choose an active leave type that can be requested by employees.");
-  }
-
   const canReuseSavedPassword =
     existing &&
     input.host === existing.imapHost &&
@@ -164,7 +222,6 @@ export const saveLeaveByEmailSettings = async (
       imapPort: input.port,
       imapUsername: input.username.trim(),
       imapPasswordCipher: encryptSecret(password),
-      defaultLeaveTypeId: input.defaultLeaveTypeId,
       imapUidValidity: uidValidity,
       imapLastUid: lastUid,
       lastSyncStatus: "success",
@@ -177,7 +234,6 @@ export const saveLeaveByEmailSettings = async (
       imapPort: input.port,
       imapUsername: input.username.trim(),
       imapPasswordCipher: encryptSecret(password),
-      defaultLeaveTypeId: input.defaultLeaveTypeId,
       imapUidValidity: uidValidity,
       imapLastUid: lastUid,
       lastSyncStatus: "success",
@@ -231,7 +287,7 @@ const processMessage = async (args: {
   organizationId: string;
   timezone: string;
   aliasAddress: string;
-  defaultLeaveTypeId: string;
+  leaveTypes: EmailLeaveType[];
   uidValidity: number;
   uid: number;
   source: Buffer;
@@ -313,6 +369,19 @@ const processMessage = async (args: {
       return;
     }
 
+    const leaveTypeResolution = resolveEmailLeaveType(content, args.leaveTypes);
+    if (leaveTypeResolution.status !== "selected") {
+      const detail =
+        leaveTypeResolution.status === "ambiguous"
+          ? "The email mentions more than one leave type. Mention only one leave type and resend it."
+          : leaveTypeResolution.status === "inactive"
+            ? `The mentioned leave type (${leaveTypeResolution.leaveTypeName}) is inactive or cannot be requested by email.`
+            : "No active Sick Leave type exists for this entity. Configure Sick Leave under Leave & Attendance.";
+      await finish("skipped", detail);
+      return;
+    }
+    const leaveType = leaveTypeResolution.leaveType;
+
     const existingByRange = await Promise.all(
       dates.ranges.map((requested) =>
         prisma.leaveRequest.findMany({
@@ -346,17 +415,18 @@ const processMessage = async (args: {
     const employeeName = `${member.user.firstName} ${member.user.lastName}`.trim();
     const createdIds: string[] = [];
     const failures: string[] = [];
+    let totalUnpaidDays = 0;
     for (const range of uncoveredRanges) {
       try {
         // Keep range requests sequential so overlap checks see earlier requests from this email.
         // eslint-disable-next-line no-await-in-loop
-        const request = await createRequest({
+        const requestArgs = {
           organizationId: args.organizationId,
           actorMembershipId: member.id,
           actorUserId: member.userId,
           actorName: employeeName || senderEmail,
           membershipId: member.id,
-          leaveTypeId: args.defaultLeaveTypeId,
+          leaveTypeId: leaveType.id,
           startDate: range.startDate,
           endDate: range.endDate,
           startHalfDay: null,
@@ -366,8 +436,58 @@ const processMessage = async (args: {
           allowPastDates: true,
           allowSubmissionDuringPayrollLock: true,
           skipNoticeCheck: true,
-        });
-        createdIds.push(request.id);
+        };
+        try {
+          const request = await createRequest(requestArgs);
+          createdIds.push(request.id);
+        } catch (error) {
+          if (
+            !(error instanceof HttpError) ||
+            error.message !== LEAVE_MESSAGES.insufficientBalance
+          ) {
+            throw error;
+          }
+          const [workingDays, holidays] = await Promise.all([
+            workingDaysForMember(prisma, args.organizationId, member.id),
+            holidayDatesInRange(prisma, args.organizationId, range.startDate, range.endDate),
+          ]);
+          let unpaidDays = 0;
+          for (let day = range.startDate; day <= range.endDate; day = plusDay(day)) {
+            const weekday = dateFromKey(day).getUTCDay();
+            if (!workingDays.includes(weekday) || holidays.has(day)) continue;
+            const singleDay = { ...requestArgs, startDate: day, endDate: day };
+            try {
+              // A remaining paid balance is spent before switching to unpaid leave.
+              // eslint-disable-next-line no-await-in-loop
+              const paid = await createRequest(singleDay);
+              createdIds.push(paid.id);
+            } catch (dayError) {
+              if (
+                !(dayError instanceof HttpError) ||
+                dayError.message !== LEAVE_MESSAGES.insufficientBalance
+              ) {
+                throw dayError;
+              }
+              // eslint-disable-next-line no-await-in-loop
+              const unpaidType = await unpaidLeaveType(args.organizationId);
+              // eslint-disable-next-line no-await-in-loop
+              const unpaid = await createRequest({ ...singleDay, leaveTypeId: unpaidType.id });
+              createdIds.push(unpaid.id);
+              unpaidDays += 1;
+              totalUnpaidDays += 1;
+            }
+          }
+          if (unpaidDays)
+            await alertLeaveExhausted({
+              organizationId: args.organizationId,
+              membershipId: member.id,
+              messageIdHash,
+              employeeName: employeeName || senderEmail,
+              requestedType: leaveType.name,
+              startDate: range.startDate,
+              endDate: range.endDate,
+            });
+        }
       } catch (error) {
         if (!(error instanceof HttpError)) throw error;
         failures.push(error.message);
@@ -379,6 +499,15 @@ const processMessage = async (args: {
       notes.push(`No date was found; used today (${dates.startDate}).`);
     }
     if (coveredDays > 0) notes.push(`${coveredDays} date(s) were already covered by leave.`);
+    notes.push(
+      leaveTypeResolution.usedFallback
+        ? `No leave type was named; used ${leaveType.name}.`
+        : `Used ${leaveType.name}.`,
+    );
+    if (totalUnpaidDays)
+      notes.push(
+        `${totalUnpaidDays} working day(s) recorded as unpaid leave; administrators alerted.`,
+      );
     if (failures.length) notes.push(...failures);
     await finish(
       createdIds.length ? "processed" : "skipped",
@@ -424,7 +553,6 @@ const pollMailbox = async (settings: {
   imapPort: number;
   imapUsername: string;
   imapPasswordCipher: string;
-  defaultLeaveTypeId: string;
   imapUidValidity: number | null;
   imapLastUid: number;
   entity: { timezone: string | null; modules: Array<{ enabled: boolean }> };
@@ -470,6 +598,10 @@ const pollMailbox = async (settings: {
       }
 
       let processed = 0;
+      const leaveTypes = await prisma.leaveType.findMany({
+        where: { organizationId: settings.entityId },
+        select: { id: true, name: true, status: true, compOff: true, code: true },
+      });
       for await (const message of client.fetch(
         `${lastUid + 1}:*`,
         {
@@ -488,7 +620,7 @@ const pollMailbox = async (settings: {
           organizationId: settings.entityId,
           timezone: settings.entity.timezone || "UTC",
           aliasAddress: settings.aliasAddress,
-          defaultLeaveTypeId: settings.defaultLeaveTypeId,
+          leaveTypes,
           uidValidity,
           uid: message.uid,
           source: message.source,

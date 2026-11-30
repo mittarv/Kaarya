@@ -259,18 +259,6 @@ export function PolicyAckCompleteView({
         <span className="is-current">{policy.title}</span>
       </nav>
 
-      <div className="policy-ack-success" role="status">
-        <CircleCheck size={20} aria-hidden />
-        <div>
-          <strong>Policy acknowledged successfully</strong>
-          {recorded ? (
-            <span>Your acknowledgement was recorded on {recorded}.</span>
-          ) : (
-            <span>Your acknowledgement was recorded.</span>
-          )}
-        </div>
-      </div>
-
       <header className="policy-ack-hero">
         <h1>Acknowledgement complete</h1>
         <p className="policy-ack-lede">
