@@ -636,7 +636,9 @@ label em {
   color: var(--muted);
 }
 
-input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+input:not([type="color"]):not([type="checkbox"]):not([type="file"]):not(
+    .calendar-dropdown-search-input
+  ),
 select {
   width: 100%;
   min-height: var(--touch);
@@ -659,7 +661,7 @@ select {
   background-size: 1rem;
 }
 
-input:focus-visible,
+input:focus-visible:not(.calendar-dropdown-search-input),
 select:focus-visible,
 .btn:focus-visible,
 .setup-nav-item:focus-visible,
@@ -5488,8 +5490,8 @@ body.is-instance-admin {
 
 .admin-combobox.is-open .admin-combobox-control,
 .admin-combobox-control:focus-within {
-  border-color: #93c5fd;
-  box-shadow: 0 0 0 2px rgb(147 197 253 / 0.45);
+  border-color: var(--focus);
+  box-shadow: none;
 }
 
 .admin-combobox-icon {
@@ -7524,31 +7526,6 @@ body.is-instance-admin {
   box-sizing: border-box;
 }
 
-.calendar-dropdown-search-wrap {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.375rem;
-  padding: 0.45rem 0.625rem;
-  margin-bottom: 0.375rem;
-  background: #ffffff;
-}
-
-.calendar-dropdown-search-input {
-  border: none;
-  outline: none;
-  font-size: 0.875rem;
-  width: 100%;
-  color: #0f172a;
-  background: transparent;
-  padding: 0;
-}
-
-.calendar-dropdown-search-input::placeholder {
-  color: #94a3b8;
-}
-
 .calendar-dropdown-list {
   max-height: 14rem;
   overflow-y: auto;
@@ -7819,8 +7796,8 @@ body.is-instance-admin {
 
 .searchable-select-combobox.is-open .searchable-select-control,
 .searchable-select-combobox .searchable-select-control:focus-within {
-  border-color: #93c5fd;
-  box-shadow: 0 0 0 2px rgb(147 197 253 / 0.45);
+  border-color: var(--focus);
+  box-shadow: none;
 }
 
 .searchable-select-combobox.is-disabled .searchable-select-control {
