@@ -13,9 +13,9 @@ jobs:
   check:
     # Keep GitHub's Ubuntu runner as the default. Set the repository variable
     # HRMS_CI_USE_SELF_HOSTED=true only while GitHub-hosted jobs are unavailable.
-    # The existing MittArv runner needs the custom hrms-ci label and access to
-    # this repository. Never run forked PR code on that shared machine.
-    runs-on: ${{ vars.HRMS_CI_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'hrms-ci' || 'ubuntu-latest' }}
+    # MittArv's existing Windows runners already have the self-hosted label.
+    # Never run forked PR code on those shared machines.
+    runs-on: ${{ vars.HRMS_CI_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'self-hosted' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
         if: runner.environment == 'github-hosted'
