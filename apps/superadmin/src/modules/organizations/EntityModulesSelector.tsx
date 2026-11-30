@@ -208,26 +208,37 @@ export default function EntityModulesSelector({
             </>
           }
         >
-          <div className="entity-modules-subtitle">
+          <div className="entity-modules-subtitle leave-email-guide">
             <p>
-              Kaarya reads new messages sent to the alias, matches each sender to an active
-              employee, and creates a leave request using the selected leave type.
+              Staff email a leave address. Kaarya reads that inbox, finds the employee from the
+              sender’s email, and creates a leave request.
             </p>
-            <ul>
+            <ol className="leave-email-guide-steps">
               <li>
-                After the entity exists, configure the alias and mailbox in Superadmin under
-                Entities → Edit → Features.
-              </li>
-              <li>Provide the alias address, secure IMAP host, mailbox username and password.</li>
-              <li>Choose an active leave type for email requests.</li>
-              <li>
-                Leave auto-approval decides whether email-created requests are approved or pending.
+                <strong>Ask IT for a leave inbox</strong>
+                <span>
+                  They set up an address like leave@yourcompany.com and turn on inbox reading (IMAP
+                  — the normal way apps check email).
+                </span>
               </li>
               <li>
-                Emails are matched by sender address. Unmatched senders appear in the activity as
-                skipped; they are not assigned to employees automatically.
+                <strong>Then open Configure Leave by email</strong>
+                <span>
+                  On this entity, enter the leave address, mail server name, inbox login, and
+                  password IT gives you.
+                </span>
               </li>
-            </ul>
+              <li>
+                <strong>Leave type comes from the email</strong>
+                <span>
+                  Show employees this format: subject “Leave request”; body “Leave type: Casual
+                  Leave” and “Dates: 01/12/2026 to 10/12/2026”. “Dates: today” and “Dates: tomorrow”
+                  also work. The sender must match an employee’s work email. If no type is named,
+                  Kaarya uses an active Sick Leave type. Weekly offs follow each employee’s assigned
+                  shift.
+                </span>
+              </li>
+            </ol>
           </div>
         </AdminModal>
       ) : null}

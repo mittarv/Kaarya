@@ -137,7 +137,6 @@ const leaveByEmailSettingsSchema = z.object({
     .refine((value) => value === 993),
   username: z.string().trim().min(1).max(191),
   password: z.string().max(4096).optional().default(""),
-  defaultLeaveTypeId: z.string().trim().min(1).max(191),
 });
 
 const orgAttachmentInclude = {
@@ -586,21 +585,15 @@ organizationRouter.get(
       return;
     }
 
-    const [settings, leaveTypes] = await Promise.all([
-      prisma.leaveByEmailSettings.findUnique({ where: { entityId: organizationId } }),
-      prisma.leaveType.findMany({
-        where: { organizationId, status: "active", compOff: false },
-        orderBy: { name: "asc" },
-        select: { id: true, name: true },
-      }),
-    ]);
+    const settings = await prisma.leaveByEmailSettings.findUnique({
+      where: { entityId: organizationId },
+    });
     res.json({
       success: true,
       data: {
         ...(settings
           ? safeLeaveByEmailSettings(settings)
           : { configured: false, isPasswordConfigured: false }),
-        leaveTypes,
       },
     });
   }),
@@ -816,44 +809,31 @@ organizationRouter.patch(
         if (parsed.data.moduleIds !== undefined) {
           const selectedSet = new Set(parsed.data.moduleIds);
           const isTimeLeaveEnabled = selectedSet.has("time_leave");
-          for (const module of HRMS_MODULES) {
-            const isEnabled = module.core || selectedSet.has(module.id);
-            await tx.organizationModule.upsert({
-              where: {
-                organizationId_moduleId: {
-                  organizationId: existing.id,
-                  moduleId: module.id,
-                },
-              },
-              create: {
-                organizationId: existing.id,
-                moduleId: module.id,
-                enabled: isEnabled,
-                employeeAccess: module.employeeDefault,
-              },
-              update: {
-                enabled: isEnabled,
-              },
-            });
-          }
-          for (const legacyId of ["attendance", "leave"]) {
-            await tx.organizationModule.upsert({
-              where: {
-                organizationId_moduleId: {
-                  organizationId: existing.id,
-                  moduleId: legacyId,
-                },
-              },
-              create: {
-                organizationId: existing.id,
-                moduleId: legacyId,
-                enabled: isTimeLeaveEnabled,
-                employeeAccess: true,
-              },
-              update: {
-                enabled: isTimeLeaveEnabled,
-              },
-            });
+          const modules = [
+            ...HRMS_MODULES.map((module) => ({
+              organizationId: existing.id,
+              moduleId: module.id,
+              enabled: module.core || selectedSet.has(module.id),
+              employeeAccess: module.employeeDefault,
+            })),
+            ...["attendance", "leave"].map((moduleId) => ({
+              organizationId: existing.id,
+              moduleId,
+              enabled: isTimeLeaveEnabled,
+              employeeAccess: true,
+            })),
+          ];
+          await tx.organizationModule.createMany({ data: modules, skipDuplicates: true });
+          for (const enabled of [true, false]) {
+            const ids = modules
+              .filter((module) => module.enabled === enabled)
+              .map((module) => module.moduleId);
+            if (ids.length) {
+              await tx.organizationModule.updateMany({
+                where: { organizationId: existing.id, moduleId: { in: ids }, enabled: !enabled },
+                data: { enabled },
+              });
+            }
           }
           if (selectedSet.has("reimbursements")) {
             const source = parsed.data.reimbursementSource ?? "in_house";
