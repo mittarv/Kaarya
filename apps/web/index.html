@@ -1,34 +1,36 @@
 <!doctype html>
 <html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      (function () {
+        var stored = localStorage.getItem("hrms_theme");
+        if (stored === "system") {
+          localStorage.setItem("hrms_theme", "light");
+          stored = "light";
+        }
+        var theme = stored === "dark" ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.themePref = theme;
+      })();
+    </script>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Kaarya — an open-source, self-hosted human resource management system."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <title>Kaarya</title>
+  </head>
 
-<head>
-  <meta charset="UTF-8" />
-  <script>
-    (function () {
-      var stored = localStorage.getItem("hrms_theme");
-      if (stored === "system") {
-        localStorage.setItem("hrms_theme", "light");
-        stored = "light";
-      }
-      var theme = stored === "dark" ? "dark" : "light";
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.dataset.themePref = theme;
-    })();
-  </script>
-  <link rel="icon" type="image/png" href="/favicon.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Kaarya — an open-source, self-hosted human resource management system." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap"
-    rel="stylesheet" />
-  <title>Kaarya</title>
-</head>
-
-<body>
-  <div id="root"></div>
-  <script type="module" src="/src/main.tsx"></script>
-</body>
-
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

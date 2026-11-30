@@ -35,6 +35,31 @@ import OrgNamedDocuments from "../ui/OrgNamedDocuments";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import { fieldIsMasked } from "../ui/SensitiveField";
 
+const PROFILE_MODAL_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const keepProfileModalFocusInside = (event: KeyboardEvent, container: HTMLElement | null) => {
+  if (!container) return;
+  const items = [...container.querySelectorAll<HTMLElement>(PROFILE_MODAL_FOCUSABLE)].filter(
+    (el) => el.getClientRects().length > 0,
+  );
+  if (items.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  const outside = !container.contains(active);
+  if (event.shiftKey && (active === first || outside)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || outside)) {
+    event.preventDefault();
+    first.focus();
+  }
+};
+
 type ProfilePermissions = {
   canEditJob: boolean;
   canEditPersonal: boolean;
@@ -115,6 +140,39 @@ export default function OrgProfilePage({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
+  const saveModalRef = useRef<HTMLDivElement>(null);
+  const saveModalOpenerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!showSaveConfirmModal) return;
+    saveModalOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = saveModalRef.current;
+    const focusTarget =
+      dialog?.querySelector<HTMLElement>(
+        "button:not([disabled]).profile-save-modal-btn-confirm, button:not([disabled])",
+      ) ?? dialog;
+    focusTarget?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) {
+        event.preventDefault();
+        setShowSaveConfirmModal(false);
+        return;
+      }
+      if (event.key === "Tab") {
+        keepProfileModalFocusInside(event, saveModalRef.current);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (saveModalOpenerRef.current?.isConnected) {
+        saveModalOpenerRef.current.focus();
+      }
+    };
+  }, [showSaveConfirmModal, saving]);
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
@@ -1210,10 +1268,12 @@ export default function OrgProfilePage({
           }}
         >
           <div
+            ref={saveModalRef}
             className="profile-save-modal-card"
             role="dialog"
             aria-modal="true"
             aria-labelledby="profile-save-confirm-title"
+            tabIndex={-1}
           >
             <button
               type="button"
