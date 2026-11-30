@@ -55,7 +55,11 @@ type Tile = "today" | "soon" | "pending" | "month";
 type LeaveSortColumn =
   "employee" | "department" | "leaveType" | "dates" | "days" | "status" | "applied";
 
-const LEAVE_PERIODS: Array<{ id: Extract<Period, "today" | "last7" | "month">; label: string }> = [
+const LEAVE_PERIODS: Array<{
+  id: Extract<Period, "any" | "today" | "last7" | "month">;
+  label: string;
+}> = [
+  { id: "any", label: "All" },
   { id: "today", label: "Today" },
   { id: "last7", label: "Last 7 days" },
   { id: "month", label: "This month" },
@@ -150,7 +154,7 @@ export default function OrgLeaveTrackerPage({
   const thisMonth = today.slice(0, 7);
   const defaultCustom = useMemo(() => ({ from: today, to: addDays(today, 30) }), [today]);
 
-  const [period, setPeriod] = useState<Period>("month");
+  const [period, setPeriod] = useState<Period>("any");
   const [custom, setCustom] = useState<DateRange>(defaultCustom);
   const [status, setStatus] = useState<StatusFilter>("all");
   const [leaveTypeId, setLeaveTypeId] = useState("");
@@ -385,12 +389,12 @@ export default function OrgLeaveTrackerPage({
   const currentPage = Math.min(page, pageCount);
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const hasFilters = Boolean(
-    tile || period !== "month" || status !== "all" || leaveTypeId || departmentId || query.trim(),
+    tile || period !== "any" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
 
   const clearFilters = () => {
     setTile(null);
-    setPeriod("month");
+    setPeriod("any");
     setCustom(defaultCustom);
     setStatus("all");
     setLeaveTypeId("");
