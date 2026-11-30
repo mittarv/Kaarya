@@ -428,22 +428,15 @@ export const previewCompensation = (
 export const DEFAULT_SAMPLE_CTC = "800000";
 
 /**
- * The yearly CTC a template always adds up to when no line depends on CTC
- * (only fixed amounts, or percentages of those). Null when it scales with CTC.
+ * The yearly CTC a template always adds up to when the same components produce
+ * the same total at two different budgets. Null when a line scales with CTC
+ * (a percent or remainder of CTC, or a formula that uses CTC or GROSS).
  */
 export const fixedTemplateCtc = (lines: PreviewLineInput[]): number | null => {
   if (!lines.length) return null;
-  if (
-    lines.some(
-      (l) =>
-        l.calculationMethod === "percent_of_ctc" ||
-        l.calculationMethod === "remaining_of_ctc" ||
-        l.calculationMethod === "remaining_of_gross" ||
-        l.calculationMethod === "custom_formula",
-    )
-  ) {
-    return null;
-  }
-  const result = previewCompensation(1, lines);
-  return result.ok && result.allocationTotal > 0 ? result.allocationTotal : null;
+  const low = previewCompensation(100_000, lines);
+  const high = previewCompensation(200_000, lines);
+  if (!low.ok || !high.ok) return null;
+  if (Math.abs(low.allocationTotal - high.allocationTotal) > TOLERANCE) return null;
+  return low.allocationTotal > 0 ? low.allocationTotal : null;
 };
