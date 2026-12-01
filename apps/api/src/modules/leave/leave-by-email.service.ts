@@ -1,6 +1,8 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { simpleParser } from "mailparser";
+import { env } from "../../config/env.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import { decryptSecret, encryptSecret } from "../../lib/crypto.js";
 import { logger } from "../../lib/logger.js";
 import { HttpError } from "../../lib/http.js";
 import { createRequest, holidayDatesInRange, workingDaysForMember } from "./leave.service.js";
@@ -12,8 +14,14 @@ import {
   resolveEmailLeaveType,
   type EmailLeaveType,
 } from "./leave-by-email.parser.js";
+import { createLeaveImapClient, type LeaveMailboxConfig } from "./leave-by-email.imap.js";
 
+const POLL_INTERVAL_MS = 60_000;
+const SYNC_LOCK_MS = 120_000;
+const MAX_MESSAGES_PER_SYNC = 25;
 const MAX_RANGE_DAYS = 366;
+const safeMailboxError = () =>
+  "Could not connect to the mailbox. Check the IMAP server, username, app password, and access.";
 
 const unpaidLeaveType = async (organizationId: string) => {
   const configured = await prisma.leaveType.findFirst({
@@ -82,7 +90,9 @@ const alertLeaveExhausted = async (args: {
   });
 };
 
-export type LeaveByEmailCredentials = { sourceMode: "smtp"; aliasAddress: string };
+export type LeaveByEmailCredentials =
+  | (LeaveMailboxConfig & { sourceMode: "mailbox"; aliasAddress: string })
+  | { sourceMode: "group"; aliasAddress: string };
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 const dateToKey = (value: Date) => value.toISOString().slice(0, 10);
@@ -143,13 +153,24 @@ const cleanHtml = (value: string) =>
 export const safeLeaveByEmailSettings = (row: {
   sourceMode: string;
   aliasAddress: string;
+  inboundAddress: string | null;
+  imapHost: string;
+  imapPort: number;
+  imapUsername: string;
+  imapPasswordCipher: string;
   lastSyncAt: Date | null;
   lastSyncStatus: string;
   lastSyncError: string | null;
 }) => ({
-  configured: row.sourceMode === "smtp",
+  configured:
+    row.sourceMode === "mailbox" || (row.sourceMode === "group" && Boolean(row.inboundAddress)),
   sourceMode: row.sourceMode,
   aliasAddress: row.aliasAddress,
+  inboundAddress: row.sourceMode === "group" ? row.inboundAddress : null,
+  imapHost: row.sourceMode === "mailbox" ? row.imapHost : "",
+  imapPort: row.sourceMode === "mailbox" ? row.imapPort : 993,
+  imapUsername: row.sourceMode === "mailbox" ? row.imapUsername : "",
+  isPasswordConfigured: row.sourceMode === "mailbox" && Boolean(row.imapPasswordCipher),
   lastSyncAt: row.lastSyncAt,
   lastSyncStatus: row.lastSyncStatus,
   lastSyncError: row.lastSyncError,
@@ -160,32 +181,118 @@ export const saveLeaveByEmailSettings = async (
   input: LeaveByEmailCredentials,
 ) => {
   const aliasAddress = normalizeEmail(input.aliasAddress);
-  const other = await prisma.leaveByEmailSettings.findFirst({
-    where: { sourceMode: "smtp", aliasAddress, entityId: { not: organizationId } },
-    select: { entityId: true },
+  const existing = await prisma.leaveByEmailSettings.findUnique({
+    where: { entityId: organizationId },
   });
-  if (other) throw new HttpError(409, "This receiving address is already used by another entity.");
+  if (input.sourceMode === "group") {
+    const domain = env.LEAVE_EMAIL_INBOUND_DOMAIN?.trim().toLowerCase();
+    if (!domain || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
+      throw new HttpError(
+        503,
+        "The Kaarya mail receiver domain is not configured yet. Ask the instance operator to set LEAVE_EMAIL_INBOUND_DOMAIN.",
+      );
+    }
+    const other = await prisma.leaveByEmailSettings.findFirst({
+      where: { sourceMode: "group", aliasAddress, entityId: { not: organizationId } },
+      select: { entityId: true },
+    });
+    if (other)
+      throw new HttpError(409, "This group address is already connected to another entity.");
+    const inboundAddress =
+      existing?.sourceMode === "group" && existing.inboundAddress?.endsWith(`@${domain}`)
+        ? existing.inboundAddress
+        : `${randomBytes(18).toString("hex")}@${domain}`;
+    return prisma.leaveByEmailSettings.upsert({
+      where: { entityId: organizationId },
+      create: {
+        entityId: organizationId,
+        sourceMode: "group",
+        aliasAddress,
+        inboundAddress,
+        imapHost: "",
+        imapUsername: "",
+        imapPasswordCipher: "",
+        inboundTokenHash: null,
+        lastSyncStatus: "never",
+      },
+      update: {
+        sourceMode: "group",
+        aliasAddress,
+        inboundAddress,
+        imapHost: "",
+        imapUsername: "",
+        imapPasswordCipher: "",
+        inboundTokenHash: null,
+        imapUidValidity: null,
+        imapLastUid: 0,
+        lastSyncStatus: "never",
+        lastSyncAt: null,
+        lastSyncError: null,
+      },
+    });
+  }
+  const canReuseSavedPassword =
+    existing?.sourceMode === "mailbox" &&
+    input.host === existing.imapHost &&
+    input.port === existing.imapPort &&
+    input.username === existing.imapUsername;
+  const password =
+    input.password || (canReuseSavedPassword ? decryptSecret(existing.imapPasswordCipher) : "");
+  if (!password) throw new HttpError(400, "Enter the mailbox app password to connect.");
+  let mailbox: { uidValidity: number; lastUid: number };
+  try {
+    const client = await createLeaveImapClient({ ...input, password });
+    try {
+      await client.connect();
+      const info = await client.mailboxOpen("INBOX");
+      mailbox = { uidValidity: Number(info.uidValidity), lastUid: Math.max(0, info.uidNext - 1) };
+    } finally {
+      if (client.usable) await client.logout().catch(() => undefined);
+    }
+  } catch {
+    throw new HttpError(
+      400,
+      "Could not connect to the mailbox. Check IMAP access, server, username, and app password.",
+    );
+  }
+  const sameMailbox = Boolean(
+    existing &&
+    existing.imapHost.toLowerCase() === input.host.trim().toLowerCase() &&
+    existing.imapPort === input.port &&
+    existing.imapUsername.toLowerCase() === input.username.trim().toLowerCase() &&
+    existing.imapUidValidity === mailbox.uidValidity,
+  );
   return prisma.leaveByEmailSettings.upsert({
     where: { entityId: organizationId },
     create: {
       entityId: organizationId,
-      sourceMode: "smtp",
+      sourceMode: "mailbox",
       aliasAddress,
-      imapHost: "",
-      imapUsername: "",
-      imapPasswordCipher: "",
+      inboundAddress: null,
+      imapHost: input.host.trim(),
+      imapPort: input.port,
+      imapUsername: input.username.trim(),
+      imapPasswordCipher: encryptSecret(password),
       inboundTokenHash: null,
-      lastSyncStatus: "never",
+      imapUidValidity: mailbox.uidValidity,
+      imapLastUid: mailbox.lastUid,
+      lastSyncStatus: "success",
+      lastSyncAt: new Date(),
+      lastSyncError: null,
     },
     update: {
-      sourceMode: "smtp",
+      sourceMode: "mailbox",
       aliasAddress,
-      imapHost: "",
-      imapUsername: "",
-      imapPasswordCipher: "",
+      inboundAddress: null,
+      imapHost: input.host.trim(),
+      imapPort: input.port,
+      imapUsername: input.username.trim(),
+      imapPasswordCipher: encryptSecret(password),
       inboundTokenHash: null,
-      lastSyncStatus: "never",
-      lastSyncAt: null,
+      imapUidValidity: sameMailbox ? existing!.imapUidValidity : mailbox.uidValidity,
+      imapLastUid: sameMailbox ? existing!.imapLastUid : mailbox.lastUid,
+      lastSyncStatus: "success",
+      lastSyncAt: new Date(),
       lastSyncError: null,
     },
   });
@@ -518,8 +625,20 @@ export const receiveDirectLeaveEmail = async (args: {
       },
     },
   });
-  if (settings?.sourceMode !== "smtp" || !settings.entity.modules.some((module) => module.enabled))
+  if (
+    !settings ||
+    !["group", "smtp"].includes(settings.sourceMode) ||
+    !settings.entity.modules.some((module) => module.enabled)
+  )
     return false;
+  if (settings.sourceMode === "group") {
+    const parsed = await simpleParser(args.source);
+    const subjectSignalsLeave = /\b(ooo|out of office|leave|time off|absence)\b/i.test(
+      parsed.subject ?? "",
+    );
+    const bodyHasLeaveFields = /^(leave type|dates)\s*:/im.test(parsed.text ?? "");
+    if (!subjectSignalsLeave && !bodyHasLeaveFields) return true;
+  }
   const leaveTypes = await prisma.leaveType.findMany({
     where: { organizationId: args.organizationId },
     select: { id: true, name: true, status: true, compOff: true, code: true },
@@ -551,4 +670,175 @@ export const receiveDirectLeaveEmail = async (args: {
     throw error;
   }
   return true;
+};
+const claimSync = async (entityId: string) => {
+  const token = randomUUID();
+  const count = await prisma.$executeRaw`
+    UPDATE hrms_ce_leave_by_email_settings
+    SET sync_claim_token = ${token},
+        sync_locked_until = DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 2 MINUTE)
+    WHERE entity_id = ${entityId}
+      AND (sync_locked_until IS NULL OR sync_locked_until < UTC_TIMESTAMP(3))`;
+  return count === 1 ? token : null;
+};
+
+const releaseSync = async (entityId: string, token: string) => {
+  await prisma.leaveByEmailSettings.updateMany({
+    where: { entityId, syncClaimToken: token },
+    data: { syncClaimToken: null, syncLockedUntil: null },
+  });
+};
+
+const pollMailbox = async (settings: {
+  entityId: string;
+  aliasAddress: string;
+  imapHost: string;
+  imapPort: number;
+  imapUsername: string;
+  imapPasswordCipher: string;
+  imapUidValidity: number | null;
+  imapLastUid: number;
+  entity: { timezone: string | null; modules: Array<{ enabled: boolean }> };
+}) => {
+  if (!settings.entity.modules.some((module) => module.enabled)) return;
+  const token = await claimSync(settings.entityId);
+  if (!token) return;
+
+  let client: Awaited<ReturnType<typeof createLeaveImapClient>> | null = null;
+  try {
+    client = await createLeaveImapClient({
+      host: settings.imapHost,
+      port: settings.imapPort,
+      username: settings.imapUsername,
+      password: decryptSecret(settings.imapPasswordCipher),
+    });
+    await client.connect();
+    const lock = await client.getMailboxLock("INBOX");
+    try {
+      const mailbox = client.mailbox;
+      if (!mailbox) throw new Error("The inbox could not be opened.");
+      const uidValidity = Number(mailbox.uidValidity);
+      let lastUid = settings.imapLastUid;
+      if (settings.imapUidValidity !== uidValidity) {
+        lastUid = Math.max(0, mailbox.uidNext - 1);
+        await prisma.leaveByEmailSettings.updateMany({
+          where: { entityId: settings.entityId, syncClaimToken: token },
+          data: {
+            imapUidValidity: uidValidity,
+            imapLastUid: lastUid,
+            lastSyncAt: new Date(),
+            lastSyncStatus: "success",
+            lastSyncError: null,
+          },
+        });
+        return;
+      } else if (mailbox.uidNext <= lastUid + 1) {
+        await prisma.leaveByEmailSettings.update({
+          where: { entityId: settings.entityId },
+          data: { lastSyncAt: new Date(), lastSyncStatus: "success", lastSyncError: null },
+        });
+        return;
+      }
+
+      let processed = 0;
+      const leaveTypes = await prisma.leaveType.findMany({
+        where: { organizationId: settings.entityId },
+        select: { id: true, name: true, status: true, compOff: true, code: true },
+      });
+      for await (const message of client.fetch(
+        `${lastUid + 1}:*`,
+        {
+          uid: true,
+          source: true,
+          internalDate: true,
+        },
+        { uid: true },
+      )) {
+        if (message.uid <= lastUid) continue;
+        if (processed >= MAX_MESSAGES_PER_SYNC) break;
+        if (!message.source) {
+          throw new Error("The mailbox did not return an email message.");
+        }
+        await processMessage({
+          organizationId: settings.entityId,
+          timezone: settings.entity.timezone || "UTC",
+          aliasAddress: settings.aliasAddress,
+          leaveTypes,
+          uidValidity,
+          uid: message.uid,
+          source: message.source,
+          receivedAt: message.internalDate ? new Date(message.internalDate) : new Date(),
+        });
+        lastUid = message.uid;
+        processed += 1;
+        await prisma.leaveByEmailSettings.updateMany({
+          where: { entityId: settings.entityId, syncClaimToken: token },
+          data: {
+            imapUidValidity: uidValidity,
+            imapLastUid: lastUid,
+            syncLockedUntil: new Date(Date.now() + SYNC_LOCK_MS),
+          },
+        });
+      }
+      await prisma.leaveByEmailSettings.updateMany({
+        where: { entityId: settings.entityId, syncClaimToken: token },
+        data: { lastSyncAt: new Date(), lastSyncStatus: "success", lastSyncError: null },
+      });
+    } finally {
+      lock.release();
+    }
+  } catch {
+    await prisma.leaveByEmailSettings.updateMany({
+      where: { entityId: settings.entityId, syncClaimToken: token },
+      data: { lastSyncAt: new Date(), lastSyncStatus: "error", lastSyncError: safeMailboxError() },
+    });
+    logger.warn({ organizationId: settings.entityId }, "Leave by email inbox sync failed");
+  } finally {
+    if (client?.usable) await client.logout().catch(() => undefined);
+    await releaseSync(settings.entityId, token);
+  }
+};
+
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let pollRunning = false;
+
+export const pollLeaveByEmailInboxes = async () => {
+  if (pollRunning) return;
+  pollRunning = true;
+  try {
+    const settings = await prisma.leaveByEmailSettings.findMany({
+      where: {
+        sourceMode: "mailbox",
+        entity: { modules: { some: { moduleId: "leave_by_email", enabled: true } } },
+      },
+      include: {
+        entity: {
+          select: {
+            timezone: true,
+            modules: { where: { moduleId: "leave_by_email" }, select: { enabled: true } },
+          },
+        },
+      },
+      take: 100,
+      orderBy: { updatedAt: "asc" },
+    });
+    for (const setting of settings) await pollMailbox(setting);
+  } catch {
+    logger.warn("Leave by email poller could not load mailbox settings");
+  } finally {
+    pollRunning = false;
+  }
+};
+
+export const startLeaveByEmailPoller = () => {
+  if (pollTimer) return;
+  pollTimer = setInterval(() => void pollLeaveByEmailInboxes(), POLL_INTERVAL_MS);
+  pollTimer.unref?.();
+  void pollLeaveByEmailInboxes();
+};
+
+export const stopLeaveByEmailPoller = () => {
+  if (!pollTimer) return;
+  clearInterval(pollTimer);
+  pollTimer = null;
 };

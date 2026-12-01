@@ -17,7 +17,7 @@ type ActivityItem = {
 type SettingsResponse = {
   configured: boolean;
   aliasAddress?: string;
-  sourceMode?: "smtp";
+  sourceMode?: "group" | "mailbox" | "smtp";
   lastSyncAt?: string | null;
   lastSyncStatus?: "never" | "success" | "error";
   lastSyncError?: string | null;
@@ -76,7 +76,10 @@ export default function OrgLeaveByEmailPage() {
           </div>
           <div>
             <h2>Leave by email</h2>
-            <p>Messages sent to your leave address can create employee leave requests.</p>
+            <p>
+              Employees email your group or mailbox; Kaarya turns matching messages into leave
+              requests.
+            </p>
           </div>
         </div>
         {data?.configured ? (

@@ -46,8 +46,10 @@ const authenticatedSender = async (source: Buffer, session: SMTPServerSession) =
 const configuredEntity = async (address: string) => {
   const matches = await prisma.leaveByEmailSettings.findMany({
     where: {
-      sourceMode: "smtp",
-      aliasAddress: address.toLowerCase(),
+      OR: [
+        { sourceMode: "group", inboundAddress: address.toLowerCase() },
+        { sourceMode: "smtp", aliasAddress: address.toLowerCase() },
+      ],
       entity: { modules: { some: { moduleId: "leave_by_email", enabled: true } } },
     },
     select: { entityId: true },

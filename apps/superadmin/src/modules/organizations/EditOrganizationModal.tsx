@@ -1571,13 +1571,13 @@ export default function EditOrganizationModal({
                 setShowReimbursementSetup(true);
               } else {
                 setSuccessMessage(
-                  "The leave address is saved. Add the DNS record and send a test email.",
+                  "The leave email setup is saved. Follow the connection steps, then send a test email.",
                 );
                 setShowSuccessModal(true);
               }
             } else {
               setSuccessMessage(
-                "The leave address is saved. Add the DNS record and send a test email.",
+                "The leave email setup is saved. Follow the connection steps, then send a test email.",
               );
               setShowSuccessModal(true);
             }
