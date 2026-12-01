@@ -58643,6 +58643,32 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   min-width: 0;
 }
 
+.rr-winners-award-filter {
+  display: grid;
+  gap: 0.25rem;
+  justify-self: start;
+  width: min(100%, 18rem);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.78rem;
+}
+
+.rr-winners-award-filter select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.rr-winners-award-filter select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .rr-months {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
