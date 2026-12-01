@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { describe, it } from "node:test";
 import {
   PROFILE_INPUT_CLASS,
@@ -9,7 +10,12 @@ import {
   SENSITIVE_INSET_CLASS,
   SENSITIVE_INSET_WRAP_CLASS,
 } from "../lib/employee-profile-sections.ts";
-import { EmployeeProfileField, EmployeeProfileNav } from "./EmployeeProfileChrome.tsx";
+import {
+  EmployeeProfileField,
+  EmployeeProfileNav,
+  NonEmployeeOnboardingCard,
+  showNonEmployeeOnboarding,
+} from "./EmployeeProfileChrome.tsx";
 import Select from "./Select.tsx";
 import { GENDER_LABELS, genderOptionsFor, maritalOptionsFor } from "../lib/profile-display.ts";
 
@@ -171,5 +177,30 @@ describe("marital status option compatibility", () => {
       }),
     );
     assert.match(html, />Other</);
+  });
+});
+
+describe("non-employee admin onboarding action", () => {
+  it("shows onboarding card only when isEmployed is false and canManageOnboarding is true", () => {
+    assert.equal(showNonEmployeeOnboarding({ isEmployed: false, canManageOnboarding: true }), true);
+    assert.equal(
+      showNonEmployeeOnboarding({ isEmployed: false, canManageOnboarding: false }),
+      false,
+    );
+    assert.equal(showNonEmployeeOnboarding({ isEmployed: true, canManageOnboarding: true }), false);
+    assert.equal(showNonEmployeeOnboarding({}), false);
+
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(NonEmployeeOnboardingCard, {
+          to: "/org/acme/people?roster=onboarding",
+        }),
+      ),
+    );
+    assert.match(html, /Onboarding/);
+    assert.match(html, /href="\/org\/acme\/people\?roster=onboarding"/);
+    assert.match(html, /Invite people into the entity/);
   });
 });
