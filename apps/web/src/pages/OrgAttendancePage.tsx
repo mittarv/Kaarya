@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  CalendarDays,
-  Download,
-  Info,
-  LogIn,
-  Search,
-  Upload,
-  UserCheck,
-  UserX,
-  X,
-} from "lucide-react";
+import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX, X } from "lucide-react";
 import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -40,6 +30,7 @@ import UploadAttendanceModal from "../ui/UploadAttendanceModal";
 import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
 import TablePagination from "../ui/TablePagination";
 import { biometricModuleEnabled, type ModuleLike } from "../lib/module-access";
+import SearchField from "../ui/SearchField";
 
 type Tab = "team" | "regularizations" | "biometric";
 
@@ -62,6 +53,7 @@ const ATTENDANCE_STATUSES = [
 ] as const;
 
 const ATTENDANCE_PERIODS = [
+  { id: "all", label: "All", days: null },
   { id: "today", label: "Today", days: 0 },
   { id: "7", label: "Last 7 days", days: 6 },
   { id: "30", label: "Last 30 days", days: 29 },
@@ -81,6 +73,7 @@ function shiftLocalIso(iso: string, days: number) {
 }
 
 function rangeForPeriod(period: AttendancePeriod, today = localTodayIso()) {
+  if (period === "all") return { from: "", to: "" };
   const days = ATTENDANCE_PERIODS.find((item) => item.id === period)?.days ?? 0;
   return { from: shiftLocalIso(today, -days), to: today };
 }
@@ -150,6 +143,7 @@ function dayClockSourceLabel(
 }
 
 function periodForRange(from: string, to: string): AttendancePeriod | null {
+  if (!from && !to) return "all";
   if (!from || !to) return null;
   const match = ATTENDANCE_PERIODS.find((item) => {
     const range = rangeForPeriod(item.id);
@@ -598,16 +592,16 @@ export default function OrgAttendancePage({
                 ) : null}
               </div>
             </div>
-            <div className="la-filterbar la-filterbar-fields att-history-filters">
-              <label className="la-search">
-                <Search size={14} aria-hidden />
-                <span className="sr-only">Search employees</span>
-                <input
-                  value={recordQuery}
-                  placeholder="Search employees..."
-                  onChange={(event) => setRecordQuery(event.target.value)}
-                />
-              </label>
+            <div className="la-filterbar la-filterbar-fields tracker-filter-toolbar att-history-filters">
+              <SearchField
+                containerClassName="la-search"
+
+                value={recordQuery}
+                placeholder="Search employees..."
+                onChange={(event) => setRecordQuery(event.target.value)}
+
+                aria-label="Search employees"
+              />
               <label className="la-field att-range-field">
                 <span>From</span>
                 <input
@@ -640,23 +634,19 @@ export default function OrgAttendancePage({
                   }}
                 />
               </label>
-              <label className="la-field">
-                <span className="sr-only">Status</span>
-                <select
+              <div className="tracker-select-field">
+                <Select
+                  compact
                   aria-label="Status"
                   value={filters.status}
-                  onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
-                >
-                  <option value="">All statuses</option>
-                  {ATTENDANCE_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {statusLabel(s)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="la-field">
-                <span className="sr-only">Department</span>
+                  onChange={(next) => setFilters((c) => ({ ...c, status: next }))}
+                  options={[
+                    { value: "", label: "All statuses" },
+                    ...ATTENDANCE_STATUSES.map((value) => ({ value, label: statusLabel(value) })),
+                  ]}
+                />
+              </div>
+              <div className="tracker-select-field">
                 <Select
                   compact
                   aria-label="Department"
@@ -668,9 +658,8 @@ export default function OrgAttendancePage({
                     ...departments.map((d) => ({ value: d.id, label: d.name })),
                   ]}
                 />
-              </label>
-              <label className="la-field">
-                <span className="sr-only">Shift</span>
+              </div>
+              <div className="tracker-select-field">
                 <Select
                   compact
                   aria-label="Shift"
@@ -682,7 +671,7 @@ export default function OrgAttendancePage({
                     ...shifts.map((s) => ({ value: s.id, label: s.name })),
                   ]}
                 />
-              </label>
+              </div>
               {period !== "today" ||
               filters.status ||
               filters.departmentId ||
@@ -777,7 +766,9 @@ export default function OrgAttendancePage({
                     ? "No attendance in the last 7 days."
                     : period === "30"
                       ? "No attendance in the last 30 days."
-                      : "No attendance records in this range."}
+                      : period === "all"
+                        ? "No attendance records match these filters."
+                        : "No attendance records in this range."}
               </p>
             )}
             {records.length > 0 ? (
@@ -995,32 +986,34 @@ export default function OrgAttendancePage({
       >
         <label>
           Attendance record
-          <select
+          <Select
+            aria-label="Attendance day"
             value={regForm.attendanceRecordId}
-            onChange={(e) => setRegForm((c) => ({ ...c, attendanceRecordId: e.target.value }))}
+            onChange={(nextValue) => setRegForm((c) => ({ ...c, attendanceRecordId: nextValue }))}
             required
-          >
-            <option value="">Select day…</option>
-            {records.map((row) => (
-              <option key={row.id} value={row.id}>
-                {formatWorkDate(row.workDate)} · {attendanceStatusLabel(row.status)}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Select day…" },
+              ...records.map((row) => ({
+                value: row.id,
+                label: `${formatWorkDate(row.workDate)} · ${attendanceStatusLabel(row.status)}`,
+              })),
+            ]}
+          />
         </label>
         <label>
           Proposed status
-          <select
+          <Select
+            aria-label="Proposed status"
             value={regForm.proposedStatus}
-            onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
-          >
-            <option value="">No change</option>
-            {REGULARIZATION_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {attendanceStatusLabel(s)}
-              </option>
-            ))}
-          </select>
+            onChange={(nextValue) => setRegForm((c) => ({ ...c, proposedStatus: nextValue }))}
+            options={[
+              { value: "", label: "No change" },
+              ...REGULARIZATION_STATUSES.map((s) => ({
+                value: s,
+                label: attendanceStatusLabel(s),
+              })),
+            ]}
+          />
         </label>
         <div className="grid-2">
           <label>

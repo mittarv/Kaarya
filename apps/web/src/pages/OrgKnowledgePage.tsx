@@ -16,7 +16,6 @@ import {
   Loader2,
   Paperclip,
   Plus,
-  Search,
   Shield,
   Trash2,
   User,
@@ -40,6 +39,7 @@ import PolicyDocumentModal, { type PolicyDocumentPreview } from "../ui/PolicyDoc
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
 import { useBodyScrollLock } from "../lib/useBodyScrollLock";
+import SearchField from "../ui/SearchField";
 
 type TabId = "policies" | "announcements" | "acknowledgements";
 
@@ -1764,25 +1764,27 @@ export default function OrgKnowledgePage({
                 ) : (
                   <>
                     <div className="ep-table-toolbar">
-                      <div className="ep-search-wrap">
-                        <Search size={16} className="ep-search-icon" />
-                        <input
-                          type="text"
-                          className="ep-search-input"
-                          placeholder="Search policies by name..."
-                          value={searchQuery}
-                          onChange={(e) => {
-                            setSearchQuery(e.target.value);
-                            setPage(1);
-                          }}
-                        />
-                      </div>
+                      <SearchField
+                        containerClassName="ep-search-wrap"
+
+                        type="text"
+                        className="ep-search-input"
+                        placeholder="Search policies by name..."
+                        value={searchQuery}
+                        onChange={(e) => {
+                          setSearchQuery(e.target.value);
+                          setPage(1);
+                        }}
+
+                        aria-label="Search policies by name"
+                      />
                       <div className="ep-toolbar-filters">
                         {!isAdminView ? (
                           <div className="ep-status-filter-wrap">
                             <span className="ep-filter-label">Status</span>
                             <Select
                               className="ep-status-select"
+                              aria-label="Status"
                               value={statusFilter}
                               onChange={(val) => {
                                 setStatusFilter(val as "all" | "pending" | "acknowledged");
@@ -1801,6 +1803,7 @@ export default function OrgKnowledgePage({
                             <span className="ep-filter-label">Category</span>
                             <Select
                               className="ep-status-select"
+                              aria-label="Category"
                               value={categoryFilter}
                               onChange={(val) => {
                                 setCategoryFilter(val);
@@ -2358,31 +2361,34 @@ export default function OrgKnowledgePage({
                               </label>
                               <label className="ep-label">
                                 Target audience
-                                <select
-                                  className="ep-input"
+                                <Select
+                                  aria-label="Target scope"
                                   value={ruleTargetType}
-                                  onChange={(e) => setRuleTargetType(e.target.value as TargetType)}
-                                >
-                                  <option value="organization">Entity-wide</option>
-                                  <option value="department">Department</option>
-                                </select>
+                                  onChange={(nextValue) =>
+                                    setRuleTargetType(nextValue as TargetType)
+                                  }
+                                  options={[
+                                    { value: "organization", label: "Entity-wide" },
+                                    { value: "department", label: "Department" },
+                                  ]}
+                                />
                               </label>
                               {ruleTargetType === "department" ? (
                                 <label className="ep-label">
                                   Department
-                                  <select
-                                    className="ep-input"
+                                  <Select
+                                    aria-label="Department"
                                     value={ruleTargetValue}
-                                    onChange={(e) => setRuleTargetValue(e.target.value)}
+                                    onChange={(nextValue) => setRuleTargetValue(nextValue)}
                                     required
-                                  >
-                                    <option value="">Select department</option>
-                                    {(options?.departments ?? []).map((d) => (
-                                      <option key={d.id} value={d.id}>
-                                        {d.name}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    options={[
+                                      { value: "", label: "Select department" },
+                                      ...(options?.departments ?? []).map((d) => ({
+                                        value: d.id,
+                                        label: d.name,
+                                      })),
+                                    ]}
+                                  />
                                 </label>
                               ) : null}
                               <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
@@ -2987,16 +2993,17 @@ export default function OrgKnowledgePage({
                           Pending ({compliance?.summary.pending ?? 0})
                         </button>
                       </div>
-                      <div className="ep-compliance-search-wrap">
-                        <Search size={14} className="ep-search-icon" />
-                        <input
-                          type="search"
-                          className="ep-search-input"
-                          placeholder="Search employees…"
-                          value={complianceSearch}
-                          onChange={(e) => setComplianceSearch(e.target.value)}
-                        />
-                      </div>
+                      <SearchField
+                        containerClassName="ep-compliance-search-wrap"
+
+                        type="search"
+                        className="ep-search-input"
+                        placeholder="Search employees…"
+                        value={complianceSearch}
+                        onChange={(e) => setComplianceSearch(e.target.value)}
+
+                        aria-label="Search employees"
+                      />
                     </div>
 
                     <div className="ep-compliance-table-container">

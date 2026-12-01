@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Search, X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { readUser } from "../lib/auth";
@@ -9,6 +9,7 @@ import CsvExportDialog from "../ui/CsvExportDialog";
 import { shortDisplayName } from "../lib/display-name";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
+import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import Button from "../ui/Button";
 import TablePagination from "../ui/TablePagination";
@@ -259,19 +260,17 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         </div>
 
         <div className="audit-filter-bar">
-          <div className="audit-search-field">
-            <Search size={15} aria-hidden />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  void onSearch();
-                }
-              }}
-              placeholder="Search User,entity,description"
-            />
-          </div>
+          <SearchField
+            aria-label="Search audit logs"
+            placeholder="Search User,entity,description"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                void onSearch();
+              }
+            }}
+          />
 
           <AuditDropdownFilter
             label="MODULE"
