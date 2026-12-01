@@ -75,6 +75,12 @@ export default function LeaveByEmailSetupModal({
 
   const submit = async () => {
     setError("");
+    if (mode === "group" && setup && !setup.receiver.inboundDomain) {
+      setError(
+        "The Kaarya mail receiver domain is not configured yet. Ask the instance operator to set LEAVE_EMAIL_INBOUND_DOMAIN, or use Mailbox or alias.",
+      );
+      return;
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) {
       setError("Enter the address employees will email.");
       return;
@@ -123,6 +129,7 @@ export default function LeaveByEmailSetupModal({
   const inboundAddress = mode === "group" ? setup?.inboundAddress : null;
   const receiverReady = Boolean(setup?.receiver.ready && setup.receiver.inboundDomain);
   const publicReceiver = receiverReady && setup?.receiver.hostname !== "localhost";
+  const groupDomainMissing = mode === "group" && Boolean(setup && !setup.receiver.inboundDomain);
 
   return (
     <AdminModal
@@ -145,7 +152,7 @@ export default function LeaveByEmailSetupModal({
               type="button"
               className="admin-btn-primary"
               onClick={() => void submit()}
-              disabled={loading || saving}
+              disabled={loading || saving || groupDomainMissing}
             >
               {saving
                 ? "Saving…"
@@ -171,6 +178,7 @@ export default function LeaveByEmailSetupModal({
               onClick={() => {
                 setMode("group");
                 setSaved(false);
+                setError("");
               }}
               aria-pressed={mode === "group"}
             >
@@ -185,6 +193,7 @@ export default function LeaveByEmailSetupModal({
               onClick={() => {
                 setMode("mailbox");
                 setSaved(false);
+                setError("");
               }}
               aria-pressed={mode === "mailbox"}
             >
