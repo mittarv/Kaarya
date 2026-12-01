@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Info, Sparkles, Trash2, X } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Info, Sparkles, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { currencySelectOptions } from "../lib/country-options";
@@ -402,7 +402,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
   const [lines, setLines] = useState<FormTemplateLine[]>(() =>
     mapTemplateLinesToForm(template?.lines),
   );
-  const [busy, setBusy] = useState<"draft" | "activate" | "save" | null>(null);
+  const [busy, setBusy] = useState<"draft" | "activate" | "deactivate" | "save" | null>(null);
   const [triedSave, setTriedSave] = useState(false);
 
   const currencyOptions = useMemo(
@@ -582,11 +582,29 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
       } else if (isActive) {
         showSuccess("Template updated.");
       } else {
-        showSuccess("Template saved. Save & activate makes it ready to assign.");
+        showSuccess("Template saved. Activate it when it is ready to assign.");
       }
       await onSaved();
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "Could not save template.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deactivate = async () => {
+    if (!savedId || busy) return;
+    setBusy("deactivate");
+    try {
+      await api(`/api/org/payroll/salary-templates/${savedId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "inactive" }),
+      });
+      setStatus("inactive");
+      showSuccess("Template deactivated. Existing employee CTC records are kept.");
+      await onSaved();
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : "Could not deactivate template.");
     } finally {
       setBusy(null);
     }
@@ -776,12 +794,23 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
             {triedSave && blockers.length ? (
               <span className="sal-foot-error">{blockers[0]}</span>
             ) : !isActive && activateHint && canSave ? (
-              <span>{activateHint} Save keeps this draft open.</span>
+              <span>{activateHint} Saving does not change its status.</span>
             ) : !isActive && balanced && canSave ? (
-              <span>Save keeps this draft open. Save &amp; activate makes it ready to assign.</span>
+              <span>Save keeps the current status. Activate makes it ready to assign.</span>
             ) : null}
           </div>
           <div className="salary-modal-actions">
+            {template && isActive ? (
+              <button
+                type="button"
+                className="salary-action-deactivate is-deactivate"
+                disabled={busy !== null}
+                onClick={() => void deactivate()}
+              >
+                <Ban size={14} aria-hidden />
+                {busy === "deactivate" ? "Deactivating…" : "Deactivate"}
+              </button>
+            ) : null}
             <button type="button" className="salary-modal-cancel-btn" onClick={onClose}>
               Cancel
             </button>
@@ -811,7 +840,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                   title={activateHint || undefined}
                   onClick={() => void save("activate")}
                 >
-                  {busy === "activate" ? "Activating…" : "Save & activate"}
+                  {busy === "activate" ? "Activating…" : template ? "Activate" : "Save & activate"}
                 </button>
               </>
             )}
