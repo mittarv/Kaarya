@@ -69271,9 +69271,11 @@ body:has(.workspace) .has-responsive-pagination {
     gap: 12px;
   }
 
-  .profile-page .profile-exit-initial-card button {
+  .profile-page .profile-exit-initial-card button,
+  .profile-page .profile-exit-initial-card .profile-exit-action-btn {
     width: 100%;
     justify-content: center;
+    box-sizing: border-box;
   }
 }
 
