@@ -1570,11 +1570,15 @@ export default function EditOrganizationModal({
                 setReimbursementSetupTouched(false);
                 setShowReimbursementSetup(true);
               } else {
-                setSuccessMessage("The Leave by email mailbox is connected and configured.");
+                setSuccessMessage(
+                  "The leave address is saved. Add the DNS record and send a test email.",
+                );
                 setShowSuccessModal(true);
               }
             } else {
-              setSuccessMessage("The Leave by email mailbox is connected and configured.");
+              setSuccessMessage(
+                "The leave address is saved. Add the DNS record and send a test email.",
+              );
               setShowSuccessModal(true);
             }
             setShowLeaveByEmailSetup(false);

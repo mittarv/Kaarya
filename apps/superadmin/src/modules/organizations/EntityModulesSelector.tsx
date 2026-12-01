@@ -187,7 +187,7 @@ export default function EntityModulesSelector({
       {pendingSelection ? (
         <AdminModal
           title="Before enabling Leave by email"
-          subtitle="Enabling the feature makes it available for this entity. A Superadmin must connect its mailbox before it can process requests."
+          subtitle="Enabling the feature makes it available for this entity. A Superadmin then sets its leave email address and DNS record."
           onClose={() => setPendingSelection(null)}
           size="md"
           footer={
@@ -210,22 +210,22 @@ export default function EntityModulesSelector({
         >
           <div className="entity-modules-subtitle leave-email-guide">
             <p>
-              Staff email a leave address. Kaarya reads that inbox, finds the employee from the
-              sender’s email, and creates a leave request.
+              Staff email a dedicated leave address. Kaarya receives the mail directly, identifies
+              the employee from their work email, and creates a leave request.
             </p>
             <ol className="leave-email-guide-steps">
               <li>
-                <strong>Ask IT for a leave inbox</strong>
+                <strong>Choose a dedicated address</strong>
                 <span>
-                  They set up an address like leave@yourcompany.com and turn on inbox reading (IMAP
-                  — the normal way apps check email).
+                  Use an address like leave@leave.yourcompany.com. It needs no new mailbox or
+                  password.
                 </span>
               </li>
               <li>
                 <strong>Then open Configure Leave by email</strong>
                 <span>
-                  On this entity, enter the leave address, mail server name, inbox login, and
-                  password IT gives you.
+                  Save the address and give the shown MX record to whoever manages your DNS. The
+                  Kaarya server must accept incoming mail on port 25.
                 </span>
               </li>
               <li>
