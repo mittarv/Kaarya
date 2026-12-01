@@ -32,6 +32,7 @@ import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 import TextInput from "../ui/TextInput";
+import LeaveAllowanceFields, { type AllowanceType } from "../ui/LeaveAllowanceFields";
 import RowActions from "../ui/RowActions";
 
 const canOpenOrganizationStructure = () => {
@@ -324,6 +325,64 @@ export default function OrgEntityStructurePage({
   const [formDescription, setFormDescription] = useState("");
   const [formStatus, setFormStatus] = useState<"active" | "inactive">("active");
   const [formExtra, setFormExtra] = useState<Record<string, unknown>>({});
+  const [allowanceTypes, setAllowanceTypes] = useState<AllowanceType[]>([]);
+  const [allowanceValues, setAllowanceValues] = useState<Record<string, string>>({});
+  const [allowanceLoading, setAllowanceLoading] = useState(false);
+  const [allowanceReady, setAllowanceReady] = useState(false);
+  const allowanceLoadId = useRef(0);
+
+  const loadAllowances = async (kind: "job-title" | "employee-type", id?: string) => {
+    const loadId = ++allowanceLoadId.current;
+    setAllowanceTypes([]);
+    setAllowanceValues({});
+    setAllowanceLoading(true);
+    setAllowanceReady(false);
+    try {
+      if (id) {
+        const result = await api<{
+          data: { types: AllowanceType[]; overrides: Array<{ leaveTypeId: string; days: number }> };
+        }>(`/api/org/leave-allowances/${kind}/${id}`);
+        if (loadId !== allowanceLoadId.current) return;
+        setAllowanceTypes(result.data.types);
+        const visibleTypeIds = new Set(result.data.types.map((type) => type.id));
+        setAllowanceValues(
+          Object.fromEntries(
+            result.data.overrides
+              .filter((row) => visibleTypeIds.has(row.leaveTypeId))
+              .map((row) => [row.leaveTypeId, String(row.days)]),
+          ),
+        );
+      } else {
+        const result = await api<{
+          data: Array<AllowanceType & { status: string; compOff: boolean }>;
+        }>("/api/org/policies/leave-types");
+        if (loadId !== allowanceLoadId.current) return;
+        setAllowanceTypes(result.data.filter((type) => type.status === "active" && !type.compOff));
+      }
+      setAllowanceReady(true);
+    } catch (loadError) {
+      if (loadId === allowanceLoadId.current) {
+        showError(loadError instanceof Error ? loadError.message : "Could not load leave types.");
+      }
+    } finally {
+      if (loadId === allowanceLoadId.current) setAllowanceLoading(false);
+    }
+  };
+
+  const saveAllowances = async (kind: "job-title" | "employee-type", id: string) => {
+    if (!allowanceReady) throw new Error("Leave types are still loading. Please try again.");
+    const overrides = Object.entries(allowanceValues)
+      .filter(([, value]) => value !== "")
+      .map(([leaveTypeId, value]) => ({ leaveTypeId, days: Number(value) }));
+    if (overrides.some(({ days }) => !Number.isInteger(days) || days < 0 || days > 366)) {
+      throw new Error("Enter a whole number of leave days between 0 and 366.");
+    }
+    await api(`/api/org/leave-allowances/${kind}/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ overrides }),
+    });
+  };
 
   // Job Titles Dedicated Section State (Screenshots 1-5)
   const [selectedJobTitleDeptId, setSelectedJobTitleDeptId] = useState<string | null>(null);
@@ -747,6 +806,7 @@ export default function OrgEntityStructurePage({
 
   // Open Create Modal
   const openCreateModal = () => {
+    if (activeTab === "employeeTypes") void loadAllowances("employee-type");
     setFormName("");
     setFormCode("");
     setFormDescription("");
@@ -766,6 +826,7 @@ export default function OrgEntityStructurePage({
 
   // Open Edit Modal
   const openEditModal = (row: EntityRow) => {
+    if (activeTab === "employeeTypes") void loadAllowances("employee-type", row.id);
     setFormName(row.name);
     setFormCode(row.code || "");
     setFormDescription(row.description || "");
@@ -844,11 +905,18 @@ export default function OrgEntityStructurePage({
           };
         }
 
-        await api<{ success: boolean; data: { id: string } }>(currentTabConfig.endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        const created = await api<{ success: boolean; data: { id: string } }>(
+          currentTabConfig.endpoint,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          },
+        );
+
+        if (activeTab === "employeeTypes") {
+          await saveAllowances("employee-type", created.data.id);
+        }
 
         showSuccess(`${currentTabConfig.singular} created successfully.`);
       } else if (editingRow) {
@@ -907,6 +975,10 @@ export default function OrgEntityStructurePage({
           });
           result = saved;
           nameError = saved.nameError;
+        } else if (activeTab === "employeeTypes") {
+          // Catalog fields are managed by Superadmin; organization leave days are editable here.
+          await saveAllowances("employee-type", editingRow.id);
+          result = { data: editingRow.raw };
         } else {
           result = await api<{ data: Record<string, unknown> }>(
             `${currentTabConfig.endpoint}/${editingRow.id}`,
@@ -1360,6 +1432,7 @@ export default function OrgEntityStructurePage({
   };
 
   const openEditJobTitleModal = (title: EntityRow) => {
+    void loadAllowances("job-title", title.id);
     setJobTitleModalMode("edit");
     setEditingJobTitle(title);
     setJobTitleFormName(title.name);
@@ -1401,7 +1474,7 @@ export default function OrgEntityStructurePage({
     setActionBusy(true);
     try {
       if (jobTitleModalMode === "create") {
-        await api("/api/org/job-roles", {
+        const created = await api<{ data: { id: string } }>("/api/org/job-roles", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1409,17 +1482,11 @@ export default function OrgEntityStructurePage({
             departmentId: jobTitleFormDeptId,
           }),
         });
+        await saveAllowances("job-title", created.data.id);
         showSuccess("Job title created successfully.");
       } else if (editingJobTitle) {
-        await api(`/api/org/job-roles/${editingJobTitle.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: trimmedName,
-            departmentId: jobTitleFormDeptId,
-          }),
-        });
-        showSuccess("Job title updated successfully.");
+        await saveAllowances("job-title", editingJobTitle.id);
+        showSuccess("Job title leave days updated successfully.");
       }
       setJobTitleModalOpen(false);
       setEditingJobTitle(null);
@@ -1609,6 +1676,7 @@ export default function OrgEntityStructurePage({
                     );
                     setJobTitleFormLevel("L-1");
                     setJobTitleFormWorkArrangement("On-site");
+                    void loadAllowances("job-title");
                     setJobTitleModalOpen(true);
                   }}
                 >
@@ -2704,10 +2772,10 @@ export default function OrgEntityStructurePage({
           <div className="entity-modal-card is-compact">
             <header className="entity-modal-header">
               <div>
-                <h2>{jobTitleModalMode === "edit" ? "Edit Job Titles" : "Add Job Title"}</h2>
+                <h2>{jobTitleModalMode === "edit" ? "Job title leave days" : "Add Job Title"}</h2>
                 <p className="entity-modal-subtitle">
                   {jobTitleModalMode === "edit"
-                    ? "Update the job title details."
+                    ? "Set this organization's leave days for this job title."
                     : "Create a new job title."}
                 </p>
               </div>
@@ -2740,6 +2808,7 @@ export default function OrgEntityStructurePage({
                   </FieldLabel>
                   <TextInput
                     id="form-job-title-name"
+                    disabled={jobTitleModalMode === "edit"}
                     invalid={Boolean(jobTitleNameError)}
                     aria-describedby="form-job-title-name-description"
                     type="text"
@@ -2767,10 +2836,17 @@ export default function OrgEntityStructurePage({
                   )}
                 </div>
 
+                {jobTitleModalMode === "edit" ? (
+                  <p className="field-help-text">
+                    The job title name is managed in the platform catalog.
+                  </p>
+                ) : null}
+
                 <div className="field-group">
                   <FieldLabel required>Department</FieldLabel>
                   <Select
                     id="form-job-title-dept"
+                    disabled={jobTitleModalMode === "edit"}
                     className={jobTitleDeptError ? "is-invalid" : undefined}
                     value={jobTitleFormDeptId}
                     onChange={(val) => {
@@ -2795,6 +2871,7 @@ export default function OrgEntityStructurePage({
                   <FieldLabel required>Level</FieldLabel>
                   <Select
                     id="form-job-title-level"
+                    disabled={jobTitleModalMode === "edit"}
                     value={jobTitleFormLevel}
                     onChange={(val) => setJobTitleFormLevel(val)}
                     options={
@@ -2817,6 +2894,7 @@ export default function OrgEntityStructurePage({
                   <FieldLabel required>Work arrangement</FieldLabel>
                   <Select
                     id="form-job-title-work-arrangement"
+                    disabled={jobTitleModalMode === "edit"}
                     value={jobTitleFormWorkArrangement}
                     onChange={(val) => setJobTitleFormWorkArrangement(val)}
                     options={[
@@ -2826,6 +2904,14 @@ export default function OrgEntityStructurePage({
                     ]}
                   />
                 </div>
+                <LeaveAllowanceFields
+                  types={allowanceTypes}
+                  values={allowanceValues}
+                  loading={allowanceLoading}
+                  onChange={(id, value) =>
+                    setAllowanceValues((previous) => ({ ...previous, [id]: value }))
+                  }
+                />
               </div>
 
               <footer className="entity-modal-footer is-split">
@@ -2841,7 +2927,11 @@ export default function OrgEntityStructurePage({
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={actionBusy}>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={actionBusy || allowanceLoading || !allowanceReady}
+                >
                   {actionBusy
                     ? "Saving…"
                     : jobTitleModalMode === "edit"
@@ -2994,7 +3084,9 @@ export default function OrgEntityStructurePage({
               <h2>
                 {creating
                   ? `Add ${currentTabConfig.singular}`
-                  : `Edit ${currentTabConfig.singular}`}
+                  : activeTab === "employeeTypes"
+                    ? "Employee type leave days"
+                    : `Edit ${currentTabConfig.singular}`}
               </h2>
               <button
                 type="button"
@@ -3023,6 +3115,7 @@ export default function OrgEntityStructurePage({
                   </FieldLabel>
                   <TextInput
                     id="form-entity-name"
+                    disabled={activeTab === "employeeTypes" && Boolean(editingRow)}
                     type="text"
                     required
                     invalid={Boolean(entityNameError)}
@@ -3090,6 +3183,7 @@ export default function OrgEntityStructurePage({
                       <FieldLabel htmlFor="form-type-code">Code</FieldLabel>
                       <TextInput
                         id="form-type-code"
+                        disabled={Boolean(editingRow)}
                         type="text"
                         value={formCode}
                         onChange={(e) => setFormCode(e.target.value)}
@@ -3100,6 +3194,7 @@ export default function OrgEntityStructurePage({
                       <label className="entity-checkbox-row">
                         <input
                           type="checkbox"
+                          disabled={Boolean(editingRow)}
                           checked={Boolean(formExtra.isDefault)}
                           onChange={(e) =>
                             setFormExtra((prev) => ({ ...prev, isDefault: e.target.checked }))
@@ -3108,6 +3203,19 @@ export default function OrgEntityStructurePage({
                         <span>Set as Default Employee Type</span>
                       </label>
                     </div>
+                    {editingRow ? (
+                      <p className="field-help-text">
+                        Employee type details are managed in the platform catalog.
+                      </p>
+                    ) : null}
+                    <LeaveAllowanceFields
+                      types={allowanceTypes}
+                      values={allowanceValues}
+                      loading={allowanceLoading}
+                      onChange={(id, value) =>
+                        setAllowanceValues((previous) => ({ ...previous, [id]: value }))
+                      }
+                    />
                   </>
                 ) : null}
 
@@ -3178,6 +3286,7 @@ export default function OrgEntityStructurePage({
                   <FieldLabel htmlFor="form-entity-desc">Description</FieldLabel>
                   <textarea
                     id="form-entity-desc"
+                    disabled={activeTab === "employeeTypes" && Boolean(editingRow)}
                     className="text-input"
                     rows={3}
                     value={formDescription}
@@ -3199,7 +3308,14 @@ export default function OrgEntityStructurePage({
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={actionBusy}>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={
+                    actionBusy ||
+                    (activeTab === "employeeTypes" && (allowanceLoading || !allowanceReady))
+                  }
+                >
                   {actionBusy ? "Saving…" : creating ? "Create" : "Save Changes"}
                 </button>
               </footer>

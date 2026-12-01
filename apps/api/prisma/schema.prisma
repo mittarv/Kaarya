@@ -325,6 +325,7 @@ model Organization {
   leaveByEmailMessages               LeaveByEmailMessage[]
   shiftTypes                         ShiftType[]
   employeeTypes                      EmployeeType[]
+  leaveAllowanceOverrides            LeaveAllowanceOverride[]
   leaveRequests                      LeaveRequest[]
   leaveBalanceLedger                 LeaveBalanceLedger[]
   attendanceRecords                  AttendanceRecord[]
@@ -1319,6 +1320,7 @@ model LeaveType {
   balanceLedgerRows LeaveBalanceLedger[]
   compOffCredits    CompOffCredit[]
   compOffRequests   CompOffRequest[]
+  allowanceOverrides LeaveAllowanceOverride[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, nameKey])
@@ -1815,6 +1817,26 @@ model EmployeeType {
   @@index([organizationId])
   @@index([instanceEmployeeTypeId])
   @@map("hrms_ce_employee_types")
+}
+
+/// Organization-specific leave days for a job title or employee type. The target
+/// is checked against its organization on every write; scopeId is never nullable.
+model LeaveAllowanceOverride {
+  id             String   @id @default(uuid())
+  organizationId String
+  leaveTypeId    String
+  scopeKind      String   @db.VarChar(24)
+  scopeId        String
+  days           Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, scopeKind, scopeId, leaveTypeId], map: "hrms_ce_leave_allowance_scope_type_key")
+  @@index([organizationId, leaveTypeId])
+  @@map("hrms_ce_leave_allowance_overrides")
 }
 
 model ExitNoticePolicy {

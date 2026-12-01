@@ -55,6 +55,14 @@ type Category = {
   description: string | null;
 };
 
+type ReimbursementSource = "in_house" | "external";
+type SavedReimbursementSettings = {
+  financeThreshold: number | null;
+  source: ReimbursementSource;
+  externalProvider: string;
+  externalApiUrl: string;
+};
+
 type Claim = {
   id: string;
   status: string;
@@ -267,9 +275,9 @@ export default function OrgReimbursementPage({
   const [threshold, setThreshold] = useState<number | null>(null);
   const [thresholdDraft, setThresholdDraft] = useState("");
   const [thresholdEditing, setThresholdEditing] = useState(false);
-  const [reimbursementSource, setReimbursementSource] = useState<"in_house" | "external">(
-    "in_house",
-  );
+  const [reimbursementSource, setReimbursementSource] = useState<ReimbursementSource>("in_house");
+  const [savedSettings, setSavedSettings] = useState<SavedReimbursementSettings | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
   const [externalProvider, setExternalProvider] = useState("");
   const [externalApiUrl, setExternalApiUrl] = useState("");
   const [externalApiToken, setExternalApiToken] = useState("");
@@ -393,9 +401,16 @@ export default function OrgReimbursementPage({
             };
           }>("/api/org/payroll/reimbursement-categories/settings");
           setThreshold(settings.data.financeThreshold);
-          setReimbursementSource(settings.data.source ?? "in_house");
-          setExternalProvider(settings.data.externalProvider ?? "");
-          setExternalApiUrl(settings.data.externalApiUrl ?? "");
+          const saved = {
+            financeThreshold: settings.data.financeThreshold,
+            source: settings.data.source ?? "in_house",
+            externalProvider: settings.data.externalProvider ?? "",
+            externalApiUrl: settings.data.externalApiUrl ?? "",
+          };
+          setSavedSettings(saved);
+          setReimbursementSource(saved.source);
+          setExternalProvider(saved.externalProvider);
+          setExternalApiUrl(saved.externalApiUrl);
           setExternalTokenConfigured(settings.data.externalApiTokenConfigured ?? false);
           setThresholdDraft(
             settings.data.financeThreshold !== null && settings.data.financeThreshold !== undefined
@@ -710,46 +725,82 @@ export default function OrgReimbursementPage({
     }
   };
 
-  const saveThreshold = async (): Promise<boolean> => {
-    const raw = thresholdDraft.trim();
+  const sourceDirty =
+    savedSettings !== null &&
+    (reimbursementSource !== savedSettings.source ||
+      (reimbursementSource === "external" &&
+        (externalProvider.trim() !== savedSettings.externalProvider ||
+          externalApiUrl.trim() !== savedSettings.externalApiUrl ||
+          externalApiToken.trim() !== "")));
+
+  const saveThreshold = async (saveSource = true): Promise<boolean> => {
+    if (savingSettings) return false;
+    const raw = saveSource
+      ? (savedSettings?.financeThreshold?.toString() ?? "")
+      : thresholdDraft.trim();
     const value = raw ? Number(raw) : null;
     if (raw && (value === null || Number.isNaN(value) || value <= 0)) {
       showError("Threshold must be a positive number.");
       return false;
     }
+    const source = saveSource
+      ? reimbursementSource
+      : (savedSettings?.source ?? reimbursementSource);
+    setSavingSettings(true);
     try {
-      const res = await api<{ success: true; data: { financeThreshold: number | null } }>(
-        "/api/org/payroll/reimbursement-categories/settings",
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            financeThreshold: value,
-            source: reimbursementSource,
-            externalProvider: externalProvider || null,
-            externalApiUrl: externalApiUrl || null,
-            externalApiToken: externalApiToken || undefined,
-          }),
-        },
-      );
+      const res = await api<{
+        success: true;
+        data: {
+          financeThreshold: number | null;
+          source: ReimbursementSource;
+          externalProvider: string | null;
+          externalApiUrl: string | null;
+          externalApiTokenConfigured: boolean;
+        };
+      }>("/api/org/payroll/reimbursement-categories/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          financeThreshold: value,
+          source,
+          externalProvider:
+            (saveSource ? externalProvider : savedSettings?.externalProvider) || null,
+          externalApiUrl: (saveSource ? externalApiUrl : savedSettings?.externalApiUrl) || null,
+          externalApiToken: saveSource ? externalApiToken || undefined : undefined,
+        }),
+      });
       setThreshold(res.data.financeThreshold);
-      setThresholdDraft(
-        res.data.financeThreshold !== null && res.data.financeThreshold !== undefined
-          ? String(res.data.financeThreshold)
-          : "",
-      );
-      setThresholdEditing(false);
-      setExternalApiToken("");
-      if (externalApiToken) setExternalTokenConfigured(true);
-      showSuccess("Reimbursement settings saved.");
+      setSavedSettings({
+        financeThreshold: res.data.financeThreshold,
+        source: res.data.source,
+        externalProvider: res.data.externalProvider ?? "",
+        externalApiUrl: res.data.externalApiUrl ?? "",
+      });
+      if (!saveSource || !thresholdEditing) {
+        setThresholdDraft(
+          res.data.financeThreshold === null ? "" : String(res.data.financeThreshold),
+        );
+      }
+      if (saveSource) {
+        setReimbursementSource(res.data.source);
+        setExternalProvider(res.data.externalProvider ?? "");
+        setExternalApiUrl(res.data.externalApiUrl ?? "");
+        setExternalApiToken("");
+        setExternalTokenConfigured(res.data.externalApiTokenConfigured);
+      } else {
+        setThresholdEditing(false);
+      }
+      showSuccess(saveSource ? "Reimbursement source saved." : "Approval threshold saved.");
       return true;
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not save threshold.");
+      showError(err instanceof Error ? err.message : "Could not save reimbursement settings.");
       return false;
+    } finally {
+      setSavingSettings(false);
     }
   };
 
   const syncExternalReimbursements = async () => {
-    if (!(await saveThreshold())) return;
+    if (!savedSettings || (sourceDirty && !(await saveThreshold()))) return;
     setSyncingExternal(true);
     try {
       const result = await api<{
@@ -1107,88 +1158,103 @@ export default function OrgReimbursementPage({
                   <button
                     type="button"
                     className="reim-btn-save-threshold"
-                    onClick={() => void saveThreshold()}
+                    disabled={savingSettings || !savedSettings}
+                    onClick={() => void saveThreshold(false)}
                   >
-                    Save threshold
+                    {savingSettings ? "Saving…" : "Save threshold"}
                   </button>
                 ) : null}
               </div>
             </div>
           </div>
-          <div
-            className="reim-external-settings"
-            style={{
-              borderTop: "1px solid var(--line)",
-              padding: "1rem 0",
-              display: "grid",
-              gap: "0.8rem",
-            }}
-          >
-            <h3 className="reim-card-title">Reimbursement source</h3>
-            <label className="field">
-              <span>Processing mode</span>
-              <Select
-                aria-label="Reimbursement source"
-                value={reimbursementSource}
-                onChange={(nextValue) =>
-                  setReimbursementSource(nextValue as "in_house" | "external")
-                }
-                options={[
-                  { value: "in_house", label: "In-house (Kaarya)" },
-                  { value: "external", label: "External provider" },
-                ]}
-              />
-            </label>
+          <section className="reim-source-settings" aria-labelledby="reim-source-title">
+            <div className="reim-source-header">
+              <div>
+                <h3 id="reim-source-title" className="reim-card-title">
+                  Reimbursement source
+                </h3>
+                <p className="reim-card-subtitle">
+                  Choose where employee claims are submitted and managed.
+                </p>
+              </div>
+              <span
+                className={`reim-source-state${sourceDirty ? " is-dirty" : ""}`}
+                aria-live="polite"
+              >
+                {!savedSettings ? "Unavailable" : sourceDirty ? "Unsaved changes" : "Saved"}
+              </span>
+            </div>
+            <div className="reim-source-toolbar">
+              <label className="reim-source-control">
+                <span>Processing mode</span>
+                <Select
+                  aria-label="Reimbursement source"
+                  value={reimbursementSource}
+                  disabled={!savedSettings || savingSettings || syncingExternal}
+                  matchTrigger
+                  onChange={(nextValue) => setReimbursementSource(nextValue as ReimbursementSource)}
+                  options={[
+                    { value: "in_house", label: "In-house (Kaarya)" },
+                    { value: "external", label: "External provider" },
+                  ]}
+                />
+              </label>
+              <p className="reim-source-description">
+                {reimbursementSource === "in_house"
+                  ? "Employees submit and track reimbursement claims in Kaarya."
+                  : "Connect a provider to import claims into Kaarya for review."}
+              </p>
+            </div>
+            {!savedSettings ? (
+              <p className="reim-source-notice">
+                Could not load reimbursement settings.{" "}
+                <button type="button" className="text-btn" onClick={() => void load()}>
+                  Try again
+                </button>
+              </p>
+            ) : null}
             {reimbursementSource === "external" ? (
               <>
-                <p className="reim-card-subtitle">
-                  Before switching from in-house, employees must submit and withdraw drafts and
-                  withdraw pending claims. Kaarya blocks the switch while any in-house drafts or
-                  pending claims remain, so employees do not lose access to work in progress.
+                <p className="reim-source-notice">
+                  Close in-house drafts and pending claims before switching. Employees can submit
+                  and withdraw drafts; pending claims must be withdrawn or resolved.
                 </p>
-                <label className="field">
-                  <span>Provider name</span>
-                  <input
-                    value={externalProvider}
-                    onChange={(event) => setExternalProvider(event.target.value)}
-                    placeholder="e.g. Acme Expenses"
-                  />
-                </label>
-                <label className="field">
-                  <span>Claims API URL</span>
-                  <input
-                    type="url"
-                    value={externalApiUrl}
-                    onChange={(event) => setExternalApiUrl(event.target.value)}
-                    placeholder="https://provider.example/api/claims"
-                  />
-                </label>
-                <label className="field">
-                  <span>
-                    Bearer token{" "}
-                    {externalTokenConfigured ? "(configured; leave blank to keep)" : "(optional)"}
-                  </span>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    value={externalApiToken}
-                    onChange={(event) => setExternalApiToken(event.target.value)}
-                  />
-                </label>
-                <section
-                  aria-labelledby="external-contract-title"
-                  style={{
-                    background: "var(--bg)",
-                    border: "1px solid var(--line)",
-                    borderRadius: "0.9rem",
-                    padding: "1rem",
-                    display: "grid",
-                    gap: "0.6rem",
-                  }}
-                >
-                  <h4 id="external-contract-title" className="reim-card-title">
-                    Supported external API format
-                  </h4>
+                <div className="reim-source-fields">
+                  <label className="field">
+                    <span>Provider name</span>
+                    <input
+                      className="reim-source-input"
+                      value={externalProvider}
+                      onChange={(event) => setExternalProvider(event.target.value)}
+                      placeholder="e.g. Acme Expenses"
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Claims API URL</span>
+                    <input
+                      className="reim-source-input"
+                      type="url"
+                      value={externalApiUrl}
+                      onChange={(event) => setExternalApiUrl(event.target.value)}
+                      placeholder="https://provider.example/api/claims"
+                    />
+                  </label>
+                  <label className="field reim-source-token">
+                    <span>
+                      Bearer token{" "}
+                      {externalTokenConfigured ? "(configured; leave blank to keep)" : "(optional)"}
+                    </span>
+                    <input
+                      className="reim-source-input"
+                      type="password"
+                      autoComplete="new-password"
+                      value={externalApiToken}
+                      onChange={(event) => setExternalApiToken(event.target.value)}
+                    />
+                  </label>
+                </div>
+                <details className="reim-source-guide">
+                  <summary>Supported external API format</summary>
                   <p className="reim-card-subtitle">
                     Kaarya sends a GET request to the URL above, accepts JSON directly or inside a{" "}
                     <code>data</code> array, and sends an optional token as{" "}
@@ -1198,21 +1264,13 @@ export default function OrgReimbursementPage({
                     currency, and amount. Imported claims are submitted for employer review; sync is
                     idempotent by <code>externalId</code>.
                   </p>
-                  <pre
-                    style={{
-                      margin: 0,
-                      padding: "0.8rem",
-                      overflow: "auto",
-                      borderRadius: "0.6rem",
-                      background: "var(--surface)",
-                      border: "1px solid var(--line)",
-                    }}
-                  >
+                  <pre>
                     <code>{EXTERNAL_REIMBURSEMENT_EXAMPLE}</code>
                   </pre>
-                  <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+                  <div className="reim-source-guide-actions">
                     <Button
                       variant="ghost"
+                      className="btn-sm"
                       onClick={() =>
                         void navigator.clipboard.writeText(EXTERNAL_REIMBURSEMENT_EXAMPLE).then(
                           () => showSuccess("Example copied."),
@@ -1224,25 +1282,34 @@ export default function OrgReimbursementPage({
                     </Button>
                     <Link
                       to={orgPath(orgSlug, "reimbursement-provider-format")}
-                      className="btn ghost"
+                      className="btn ghost btn-sm"
                     >
                       <FileText size={15} /> Full format guide
                     </Link>
-                    <Button
-                      variant="ghost"
-                      disabled={syncingExternal || !externalApiUrl}
-                      onClick={() => void syncExternalReimbursements()}
-                    >
-                      <RefreshCw size={15} /> {syncingExternal ? "Syncing…" : "Sync now"}
-                    </Button>
-                    <Button onClick={() => void saveThreshold()}>Save provider settings</Button>
                   </div>
-                </section>
+                </details>
               </>
-            ) : (
-              <Button onClick={() => void saveThreshold()}>Save reimbursement settings</Button>
-            )}
-          </div>
+            ) : null}
+            <div className="reim-source-actions">
+              {reimbursementSource === "external" ? (
+                <Button
+                  variant="ghost"
+                  className="btn-sm"
+                  disabled={syncingExternal || savingSettings || !savedSettings || !externalApiUrl}
+                  onClick={() => void syncExternalReimbursements()}
+                >
+                  <RefreshCw size={15} /> {syncingExternal ? "Syncing…" : "Sync now"}
+                </Button>
+              ) : null}
+              <Button
+                className="btn-sm"
+                disabled={!savedSettings || !sourceDirty || savingSettings || syncingExternal}
+                onClick={() => void saveThreshold()}
+              >
+                {savingSettings ? "Saving…" : "Save reimbursement source"}
+              </Button>
+            </div>
+          </section>
           <div className="reim-toolbar">
             {/* Search - only displayed if categories exist */}
             {categories.length > 0 ? (
