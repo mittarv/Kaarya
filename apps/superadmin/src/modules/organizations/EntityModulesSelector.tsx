@@ -187,7 +187,7 @@ export default function EntityModulesSelector({
       {pendingSelection ? (
         <AdminModal
           title="Before enabling Leave by email"
-          subtitle="Enabling the feature makes it available for this entity. A Superadmin must connect its mailbox before it can process requests."
+          subtitle="After enabling, choose a group or mailbox and follow the setup steps."
           onClose={() => setPendingSelection(null)}
           size="md"
           footer={
@@ -210,22 +210,22 @@ export default function EntityModulesSelector({
         >
           <div className="entity-modules-subtitle leave-email-guide">
             <p>
-              Staff email a leave address. Kaarya reads that inbox, finds the employee from the
-              sender’s email, and creates a leave request.
+              Employees email the group or mailbox you already use. Kaarya identifies the employee
+              from their work email and creates a leave request.
             </p>
             <ol className="leave-email-guide-steps">
               <li>
-                <strong>Ask IT for a leave inbox</strong>
+                <strong>Choose how mail reaches Kaarya</strong>
                 <span>
-                  They set up an address like leave@yourcompany.com and turn on inbox reading (IMAP
-                  — the normal way apps check email).
+                  For a group, add Kaarya’s generated address as a member. For a mailbox or alias,
+                  connect the inbox with an app password.
                 </span>
               </li>
               <li>
-                <strong>Then open Configure Leave by email</strong>
+                <strong>Open Configure Leave by email</strong>
                 <span>
-                  On this entity, enter the leave address, mail server name, inbox login, and
-                  password IT gives you.
+                  The guide gives you the exact address to add to your group, or checks your mailbox
+                  connection before saving.
                 </span>
               </li>
               <li>
