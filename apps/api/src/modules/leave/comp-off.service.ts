@@ -679,7 +679,7 @@ export const listCompOffRequests = async (args: {
         : {}),
     },
     include: compOffRequestInclude,
-    orderBy: status === "pending" ? [{ createdAt: "asc" }] : [{ createdAt: "desc" }],
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: Math.min(args.limit ?? 500, 1000),
   });
   return attachAttendance(rows);
