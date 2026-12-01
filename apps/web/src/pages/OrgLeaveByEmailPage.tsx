@@ -17,6 +17,7 @@ type ActivityItem = {
 type SettingsResponse = {
   configured: boolean;
   aliasAddress?: string;
+  sourceMode?: "mailbox" | "group";
   lastSyncAt?: string | null;
   lastSyncStatus?: "never" | "success" | "error";
   lastSyncError?: string | null;
@@ -82,7 +83,7 @@ export default function OrgLeaveByEmailPage() {
           <div className="leave-email-actions">
             <strong>{data.aliasAddress}</strong>
             <span className={`leave-email-sync-status is-${data.lastSyncStatus ?? "never"}`}>
-              {data.lastSyncStatus === "error" ? (
+              {data.lastSyncStatus === "error" || data.lastSyncStatus === "never" ? (
                 <CircleAlert size={15} />
               ) : (
                 <CheckCircle2 size={15} />
@@ -90,14 +91,16 @@ export default function OrgLeaveByEmailPage() {
               {data.lastSyncStatus === "error"
                 ? `Last sync failed · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
                 : data.lastSyncAt
-                  ? `Last checked · ${formatDmy(data.lastSyncAt)}`
-                  : "Waiting for first mailbox check"}
+                  ? `${data.sourceMode === "group" ? "Last received" : "Last checked"} · ${formatDmy(data.lastSyncAt)}`
+                  : data.sourceMode === "group"
+                    ? "Waiting for the mail receiver to connect"
+                    : "Waiting for first mailbox check"}
             </span>
           </div>
         ) : (
           <p className="leave-email-notice" role="status">
-            The mailbox is not configured yet. Ask a Kaarya Superadmin to connect the alias under
-            Entities → Edit → Configure Leave by email.
+            Leave by email is not configured yet. Ask a Kaarya Superadmin to connect the address
+            under Entities → Edit → Configure Leave by email.
           </p>
         )}
         {data?.lastSyncError ? (
@@ -124,10 +127,11 @@ export default function OrgLeaveByEmailPage() {
             <li>
               <strong>Mention a leave type, if you want a specific one</strong>
               <span>
-                Use a subject such as “Leave request”. In the body, write “Leave type: Casual Leave”
-                and “Dates: 01/12/2026 to 10/12/2026”. Today and tomorrow also work. If no type is
-                named, Kaarya uses Sick Leave. Nonworking days follow your assigned shift. If a
-                balance runs out, remaining working days become unpaid leave and admins are alerted.
+                Use a subject such as “Leave request” or “OOO” (required for a Google Group). In the
+                body, write “Leave type: Casual Leave” and “Dates: 01/12/2026 to 10/12/2026”. Today
+                and tomorrow also work. If no type is named, Kaarya uses Sick Leave. Nonworking days
+                follow your assigned shift. If a balance runs out, remaining working days become
+                unpaid leave and admins are alerted.
               </span>
             </li>
             <li>
@@ -138,7 +142,7 @@ export default function OrgLeaveByEmailPage() {
               </span>
             </li>
           </ol>
-          <p className="leave-email-notice">Only a Superadmin can change the mailbox connection.</p>
+          <p className="leave-email-notice">Only a Superadmin can change the email connection.</p>
         </div>
       </section>
 

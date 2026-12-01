@@ -123,7 +123,8 @@ const updateAdminSchema = z.object({
 
 const updateAuthSchema = z.object(authFields);
 
-const leaveByEmailSettingsSchema = z.object({
+const leaveByEmailMailboxSchema = z.object({
+  sourceMode: z.literal("mailbox"),
   aliasAddress: z.string().trim().email().max(191),
   host: z
     .string()
@@ -138,6 +139,14 @@ const leaveByEmailSettingsSchema = z.object({
   username: z.string().trim().min(1).max(191),
   password: z.string().max(4096).optional().default(""),
 });
+const leaveByEmailSettingsSchema = z.discriminatedUnion("sourceMode", [
+  leaveByEmailMailboxSchema,
+  z.object({
+    sourceMode: z.literal("group"),
+    aliasAddress: z.string().trim().email().max(191),
+    inboundToken: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+]);
 
 const orgAttachmentInclude = {
   ...holidayCalendarAttachmentInclude,
@@ -593,7 +602,7 @@ organizationRouter.get(
       data: {
         ...(settings
           ? safeLeaveByEmailSettings(settings)
-          : { configured: false, isPasswordConfigured: false }),
+          : { configured: false, sourceMode: "mailbox", isPasswordConfigured: false }),
       },
     });
   }),
@@ -622,8 +631,8 @@ organizationRouter.put(
       });
       return;
     }
-    const saved = await saveLeaveByEmailSettings(organizationId, parsed.data);
-    res.json({ success: true, data: safeLeaveByEmailSettings(saved) });
+    const settings = await saveLeaveByEmailSettings(organizationId, parsed.data);
+    res.json({ success: true, data: safeLeaveByEmailSettings(settings) });
   }),
 );
 
