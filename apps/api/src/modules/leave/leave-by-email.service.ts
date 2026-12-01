@@ -221,7 +221,7 @@ export const saveLeaveByEmailSettings = async (
     const domain = env.LEAVE_EMAIL_INBOUND_DOMAIN?.trim().toLowerCase();
     if (!domain || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
       throw new HttpError(
-        503,
+        400,
         "The Kaarya mail receiver domain is not configured yet. Ask the instance operator to set LEAVE_EMAIL_INBOUND_DOMAIN.",
       );
     }
