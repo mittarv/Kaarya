@@ -155,6 +155,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [componentSearch, setComponentSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [templateSearch, setTemplateSearch] = useState("");
+  const [templateStatusFilter, setTemplateStatusFilter] = useState<
+    "all" | "active" | "inactive" | "draft"
+  >("all");
 
   const loadId = useRef(0);
   const employeesRequested = useRef(false);
@@ -199,15 +202,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const filteredTemplates = useMemo(() => {
     if (!templates) return [];
     const q = templateSearch.toLowerCase().trim();
-    if (!q) return templates;
     return templates.filter(
       (t) =>
-        t.name.toLowerCase().includes(q) ||
-        (t.description && t.description.toLowerCase().includes(q)) ||
-        t.currency.toLowerCase().includes(q) ||
-        t.status.toLowerCase().includes(q),
+        (templateStatusFilter === "all" || t.status === templateStatusFilter) &&
+        (!q ||
+          t.name.toLowerCase().includes(q) ||
+          (t.description && t.description.toLowerCase().includes(q)) ||
+          t.currency.toLowerCase().includes(q) ||
+          t.status.toLowerCase().includes(q)),
     );
-  }, [templates, templateSearch]);
+  }, [templates, templateSearch, templateStatusFilter]);
 
   const activeComponents = useMemo(
     () => (components ?? []).filter((c) => c.status === "active"),
@@ -821,6 +825,22 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
 
                 aria-label="Search templates"
               />
+              <Select
+                compact
+                className="salary-filter-select"
+                leadingIcon={<Filter size={14} aria-hidden />}
+                aria-label="Filter templates by status"
+                value={templateStatusFilter}
+                onChange={(next) =>
+                  setTemplateStatusFilter(next as "all" | "active" | "inactive" | "draft")
+                }
+                options={[
+                  { value: "all", label: "All Status" },
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                  { value: "draft", label: "Draft" },
+                ]}
+              />
               {canTemplates ? (
                 <button
                   type="button"
@@ -856,12 +876,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
           ) : filteredTemplates.length === 0 ? (
             <div className="salary-table-empty">
-              <p>No templates match your search.</p>
+              <p>No templates match the current search or status.</p>
             </div>
           ) : (
             <PagedTable
               items={filteredTemplates}
-              resetKey={templateSearch}
+              resetKey={`${templateSearch}|${templateStatusFilter}`}
               itemLabel="templates"
               className="salary-table-wrap"
             >
