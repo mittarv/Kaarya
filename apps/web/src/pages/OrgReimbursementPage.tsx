@@ -25,7 +25,6 @@ import {
   Plus,
   Receipt,
   RefreshCw,
-  Search,
   Trash2,
   Utensils,
   Wifi,
@@ -42,6 +41,7 @@ import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 type Category = {
   id: string;
@@ -1127,15 +1127,17 @@ export default function OrgReimbursementPage({
             <h3 className="reim-card-title">Reimbursement source</h3>
             <label className="field">
               <span>Processing mode</span>
-              <select
+              <Select
+                aria-label="Reimbursement source"
                 value={reimbursementSource}
-                onChange={(event) =>
-                  setReimbursementSource(event.target.value as "in_house" | "external")
+                onChange={(nextValue) =>
+                  setReimbursementSource(nextValue as "in_house" | "external")
                 }
-              >
-                <option value="in_house">In-house (Kaarya)</option>
-                <option value="external">External provider</option>
-              </select>
+                options={[
+                  { value: "in_house", label: "In-house (Kaarya)" },
+                  { value: "external", label: "External provider" },
+                ]}
+              />
             </label>
             {reimbursementSource === "external" ? (
               <>
@@ -1244,19 +1246,20 @@ export default function OrgReimbursementPage({
           <div className="reim-toolbar">
             {/* Search - only displayed if categories exist */}
             {categories.length > 0 ? (
-              <div className="reim-search-box">
-                <Search className="reim-search-icon" size={16} />
-                <input
-                  type="search"
-                  className="reim-search-input"
-                  placeholder="Search categories..."
-                  value={categorySearch}
-                  onChange={(e) => {
-                    setCategorySearch(e.target.value);
-                    setCategoryPage(1);
-                  }}
-                />
-              </div>
+              <SearchField
+                containerClassName="reim-search-box"
+
+                type="search"
+                className="reim-search-input"
+                placeholder="Search categories..."
+                value={categorySearch}
+                onChange={(e) => {
+                  setCategorySearch(e.target.value);
+                  setCategoryPage(1);
+                }}
+
+                aria-label="Search categories"
+              />
             ) : null}
 
             {/* Add Category */}
@@ -1387,26 +1390,26 @@ export default function OrgReimbursementPage({
           {reviewQueue.length > 0 ? (
             <div className="reim-toolbar">
               {/* Search */}
-              <div className="reim-search-box">
-                <Search className="reim-search-icon" size={16} />
-                <input
-                  type="search"
-                  className="reim-search-input"
-                  placeholder="Search by employee, category, or description..."
-                  value={reviewSearch}
-                  onChange={(e) => {
-                    setReviewSearch(e.target.value);
-                    setReviewPage(1);
-                  }}
-                />
-              </div>
+              <SearchField
+                containerClassName="reim-search-box"
+
+                type="search"
+                className="reim-search-input"
+                placeholder="Search by employee, category, or description..."
+                value={reviewSearch}
+                onChange={(e) => {
+                  setReviewSearch(e.target.value);
+                  setReviewPage(1);
+                }}
+
+                aria-label="Search by employee, category, or description"
+              />
 
               {/* Filters with standard custom Select */}
               <div className="reim-filters-wrap">
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Category</label>
                   <Select
-                    matchTrigger
                     value={reviewCategoryFilter}
                     onChange={(val) => {
                       setReviewCategoryFilter(val);
@@ -1422,7 +1425,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Status</label>
                   <Select
-                    matchTrigger
                     value={reviewStatusFilter}
                     onChange={(val) => {
                       setReviewStatusFilter(val);
@@ -1439,7 +1441,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Date range</label>
                   <Select
-                    matchTrigger
                     value={reviewDateFilter}
                     onChange={(val) => {
                       setReviewDateFilter(val);
@@ -1643,26 +1644,26 @@ export default function OrgReimbursementPage({
           {disbursementQueue.length > 0 ? (
             <div className="reim-toolbar">
               {/* Search */}
-              <div className="reim-search-box">
-                <Search className="reim-search-icon" size={16} />
-                <input
-                  type="search"
-                  className="reim-search-input"
-                  placeholder="Search by employee or category..."
-                  value={disburseSearch}
-                  onChange={(e) => {
-                    setDisburseSearch(e.target.value);
-                    setDisbursePage(1);
-                  }}
-                />
-              </div>
+              <SearchField
+                containerClassName="reim-search-box"
+
+                type="search"
+                className="reim-search-input"
+                placeholder="Search by employee or category..."
+                value={disburseSearch}
+                onChange={(e) => {
+                  setDisburseSearch(e.target.value);
+                  setDisbursePage(1);
+                }}
+
+                aria-label="Search by employee or category"
+              />
 
               {/* Filters with standard custom Select */}
               <div className="reim-filters-wrap">
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Category</label>
                   <Select
-                    matchTrigger
                     value={disburseCategoryFilter}
                     onChange={(val) => {
                       setDisburseCategoryFilter(val);
@@ -1678,7 +1679,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Payment Status</label>
                   <Select
-                    matchTrigger
                     value={disburseStatusFilter}
                     onChange={(val) => {
                       setDisburseStatusFilter(val);
@@ -1697,7 +1697,6 @@ export default function OrgReimbursementPage({
                 <div className="reim-filter-unit">
                   <label className="reim-filter-label">Payroll Cycle</label>
                   <Select
-                    matchTrigger
                     value={disburseCycleFilter}
                     onChange={(val) => {
                       setDisburseCycleFilter(val);
@@ -1909,7 +1908,6 @@ export default function OrgReimbursementPage({
               <div className="reim-form-group">
                 <label className="reim-form-label">Limit Type</label>
                 <Select
-                  matchTrigger
                   value={categoryForm.limitType}
                   onChange={(val) => setCategoryForm((c) => ({ ...c, limitType: val }))}
                   options={[
@@ -1922,7 +1920,6 @@ export default function OrgReimbursementPage({
               <div className="reim-form-group">
                 <label className="reim-form-label">Excess Policy</label>
                 <Select
-                  matchTrigger
                   value={categoryForm.excessPolicy}
                   onChange={(val) => setCategoryForm((c) => ({ ...c, excessPolicy: val }))}
                   options={[

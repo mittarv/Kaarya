@@ -15,7 +15,8 @@ export const parseListQuery = (query: Record<string, unknown>) => {
     departmentId: z.string().trim().min(1).optional(),
     from: dateSchema.optional(),
     to: dateSchema.optional(),
-    status: statusSchema.optional(),
+    // Legacy absent records remain filterable, but cannot be proposed in writes.
+    status: statusSchema.or(z.literal("absent")).optional(),
     shiftTypeId: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().min(1).default(1),
     perPage: z.coerce.number().int().min(1).max(100).default(20),

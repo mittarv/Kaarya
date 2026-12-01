@@ -5,9 +5,11 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatWorkDate } from "../lib/regularization";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
+import FieldLabel from "../ui/FieldLabel";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
+import TextInput from "../ui/TextInput";
 
 type PayrollLock = {
   id: string;
@@ -130,39 +132,39 @@ export default function OrgPayrollLocksPage() {
           void createLock();
         }}
       >
-        <label>
-          Period name
-          <input
+        <div className="payrun-lock-field">
+          <FieldLabel htmlFor="payroll-lock-period-name">Period name</FieldLabel>
+          <TextInput
+            id="payroll-lock-period-name"
             value={form.periodName}
             onChange={(event) =>
               setForm((current) => ({ ...current, periodName: event.target.value }))
             }
             placeholder="e.g. October 2026 Payroll"
           />
-        </label>
-        <label>
-          Start date
-          <input
+        </div>
+        <div className="payrun-lock-field">
+          <FieldLabel htmlFor="payroll-lock-start-date">Start date</FieldLabel>
+          <TextInput
+            id="payroll-lock-start-date"
             type="date"
             value={form.startDate}
             onChange={(event) =>
               setForm((current) => ({ ...current, startDate: event.target.value }))
             }
           />
-        </label>
-        <label>
-          End date
-          <input
+        </div>
+        <div className="payrun-lock-field">
+          <FieldLabel htmlFor="payroll-lock-end-date">End date</FieldLabel>
+          <TextInput
+            id="payroll-lock-end-date"
             type="date"
             value={form.endDate}
             onChange={(event) =>
               setForm((current) => ({ ...current, endDate: event.target.value }))
             }
           />
-        </label>
-        <Button type="submit" disabled={saving}>
-          <Lock size={16} aria-hidden /> {saving ? "Locking…" : "Lock period"}
-        </Button>
+        </div>
         <label className="payrun-lock-setting">
           <input
             type="checkbox"
@@ -180,6 +182,9 @@ export default function OrgPayrollLocksPage() {
             </small>
           </span>
         </label>
+        <Button type="submit" disabled={saving}>
+          <Lock size={16} aria-hidden /> {saving ? "Locking…" : "Lock period"}
+        </Button>
       </form>
 
       {error ? (

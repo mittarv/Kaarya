@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpDown, CalendarOff, Clock, FileText, Palmtree, Plus, Search, X } from "lucide-react";
+import { ArrowUpDown, CalendarOff, Clock, FileText, Palmtree, Plus, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -28,6 +28,7 @@ import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 type RequestForm = {
   leaveTypeId: string;
@@ -494,12 +495,12 @@ export default function OrgMyLeavePage({
           reason: form.reason.trim() || null,
         }),
       });
-      showSuccess("Leave request submitted.");
+      showSuccess("Leave request submitted", "You can track its status under My Leave.");
       closeApply();
       await refresh();
       await onChanged?.();
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not submit leave.");
+      showError("Leave request failed", err instanceof Error ? err.message : undefined);
     } finally {
       setSaving(false);
     }
@@ -648,38 +649,38 @@ export default function OrgMyLeavePage({
               <h3>Leave history</h3>
               {totalUnfilteredCount > 0 ? (
                 <div className="att-filters-group">
-                  <select
-                    className="att-filter-dropdown"
+                  <Select
+                    compact
+                    aria-label="Leave type"
+                    className="att-filter-select"
                     value={filters.leaveTypeId}
-                    onChange={(e) => {
-                      setFilters((c) => ({ ...c, leaveTypeId: e.target.value }));
+                    onChange={(next) => {
+                      setFilters((current) => ({ ...current, leaveTypeId: next }));
                       setPage(1);
                     }}
-                    aria-label="Leave Type"
-                  >
-                    <option value="">All leave types</option>
-                    {leaveTypes.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "All leave types" },
+                      ...leaveTypes.map(({ id, name }) => ({ value: id, label: name })),
+                    ]}
+                  />
 
-                  <select
-                    className="att-filter-dropdown"
+                  <Select
+                    compact
+                    aria-label="Status"
+                    className="att-filter-select"
                     value={filters.status}
-                    onChange={(e) => {
-                      setFilters((c) => ({ ...c, status: e.target.value }));
+                    onChange={(next) => {
+                      setFilters((current) => ({ ...current, status: next }));
                       setPage(1);
                     }}
-                    aria-label="Status"
-                  >
-                    <option value="">All statuses</option>
-                    <option value="approved">Approved</option>
-                    <option value="pending">Pending</option>
-                    <option value="rejected">Rejected</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
+                    options={[
+                      { value: "", label: "All statuses" },
+                      { value: "pending", label: "Pending" },
+                      { value: "approved", label: "Approved" },
+                      { value: "rejected", label: "Rejected" },
+                      { value: "cancelled", label: "Cancelled" },
+                    ]}
+                  />
                 </div>
               ) : null}
             </div>
@@ -820,19 +821,18 @@ export default function OrgMyLeavePage({
               </h3>
             </div>
 
-            <div className="la-team-search-box">
-              <Search size={15} className="la-team-search-icon" />
-              <input
-                className="la-team-search-input"
-                value={teamQuery}
-                onChange={(e) => {
-                  setTeamQuery(e.target.value);
-                  setTeamPage(1);
-                }}
-                placeholder="Search team members…"
-                aria-label="Search team members"
-              />
-            </div>
+            <SearchField
+              containerClassName="la-team-search-box"
+
+              className="la-team-search-input"
+              value={teamQuery}
+              onChange={(e) => {
+                setTeamQuery(e.target.value);
+                setTeamPage(1);
+              }}
+              placeholder="Search team members…"
+              aria-label="Search team members"
+            />
 
             {filteredTeam.length ? (
               <div className="la-team-members-list">

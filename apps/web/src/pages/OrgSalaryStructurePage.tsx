@@ -9,7 +9,6 @@ import {
   Lightbulb,
   Pencil,
   Plus,
-  Search,
   Trash2,
   UserRoundPlus,
   Wallet,
@@ -25,7 +24,7 @@ import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
 import Select from "../ui/Select";
 import PagedTable from "../ui/PagedTable";
-import SalaryTemplateModal, { SampleCtcCheck, useCtcPreview } from "../ui/SalaryTemplateModal";
+import SalaryTemplateModal from "../ui/SalaryTemplateModal";
 import {
   asComponentType,
   COMPONENT_TYPE_INFO,
@@ -33,8 +32,6 @@ import {
   formatAmount,
   formatDisplayDate,
   formatPlainNumber,
-  linesToPreviewInputs,
-  mapTemplateLinesToForm,
   FORMULA_PRESETS,
   METHOD_INFO,
   METHOD_ORDER,
@@ -46,10 +43,32 @@ import {
   type Compensation,
   type ComponentType,
   type EmployeeOption,
-  type FormTemplateLine,
   type SalaryComponent,
   type SalaryTemplate,
 } from "../lib/salary-structure";
+import SearchField from "../ui/SearchField";
+
+function SalaryEditDeleteActions({
+  onEdit,
+  onDelete,
+}: {
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="salary-actions-wrap">
+      <button type="button" className="salary-action-edit" onClick={onEdit}>
+        <Pencil size={14} aria-hidden /> Edit
+      </button>
+      <span className="salary-action-divider" aria-hidden>
+        |
+      </span>
+      <button type="button" className="salary-action-deactivate" onClick={onDelete}>
+        <Trash2 size={14} aria-hidden /> Delete
+      </button>
+    </div>
+  );
+}
 
 /** Components tab order: the two everyday types first. */
 const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_contribution"];
@@ -118,6 +137,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [componentTypeTab, setComponentTypeTab] = useState<string>("earning");
   const [deleteComponentFor, setDeleteComponentFor] = useState<SalaryComponent | null>(null);
   const [deleteComponentBusy, setDeleteComponentBusy] = useState(false);
+  const [deleteTemplateFor, setDeleteTemplateFor] = useState<SalaryTemplate | null>(null);
+  const [deleteTemplateBusy, setDeleteTemplateBusy] = useState(false);
 
   const [templateEditor, setTemplateEditor] = useState<{ template: SalaryTemplate | null } | null>(
     null,
@@ -130,13 +151,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [historyFor, setHistoryFor] = useState<Compensation | null>(null);
   const [history, setHistory] = useState<Compensation[] | null>(null);
   const [showGuide, setShowGuide] = useState(false);
-
-  const activateRequestId = useRef(0);
-  const [activateFor, setActivateFor] = useState<SalaryTemplate | null>(null);
-  const [activateSampleCtc, setActivateSampleCtc] = useState("");
-  const [activateLines, setActivateLines] = useState<FormTemplateLine[]>([]);
-  const [activateLoading, setActivateLoading] = useState(false);
-  const [activateBusy, setActivateBusy] = useState(false);
 
   const [componentSearch, setComponentSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
@@ -247,16 +261,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     const withCtc = new Set(compensations.map((c) => c.membershipId));
     return employees.filter((e) => !withCtc.has(e.membershipId));
   }, [employees, compensations]);
-
-  const activateInputs = useMemo(
-    () => linesToPreviewInputs(activateLines, components ?? []),
-    [activateLines, components],
-  );
-  const {
-    fixedCtc: activateFixedCtc,
-    ctc: activateCtc,
-    preview: activatePreview,
-  } = useCtcPreview(activateSampleCtc, activateInputs);
 
   const loadComponents = async () => {
     const res = await api<{ success: true; data: SalaryComponent[] }>(
@@ -480,69 +484,29 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
-  const closeActivate = () => {
-    activateRequestId.current += 1;
-    setActivateFor(null);
-    setActivateLines([]);
-    setActivateLoading(false);
-    setActivateBusy(false);
-  };
-
-  const openActivate = async (row: SalaryTemplate) => {
-    const requestId = ++activateRequestId.current;
-    setActivateFor(row);
-    setActivateSampleCtc("");
-    setActivateLines([]);
-    setActivateLoading(true);
+  const deleteTemplate = async () => {
+    if (!deleteTemplateFor || deleteTemplateBusy) return;
+    setDeleteTemplateBusy(true);
     try {
-      const res = await api<{ success: true; data: SalaryTemplate }>(
-        `/api/org/payroll/salary-templates/${row.id}`,
-      );
-      if (requestId !== activateRequestId.current) return;
-      setActivateFor(res.data);
-      setActivateLines(mapTemplateLinesToForm(res.data.lines));
+      await api(`/api/org/payroll/salary-templates/${deleteTemplateFor.id}`, {
+        method: "DELETE",
+      });
+      showSuccess(`Deleted ${deleteTemplateFor.name}.`);
+      setDeleteTemplateFor(null);
+      await loadTemplates();
     } catch (err) {
-      if (requestId !== activateRequestId.current) return;
-      showError(err instanceof Error ? err.message : "Could not load template.");
-      setActivateFor(null);
-      setActivateLines([]);
-    } finally {
-      if (requestId === activateRequestId.current) {
-        setActivateLoading(false);
+      if (err instanceof ApiError && err.code === "template_in_use") {
+        setDeleteTemplateFor(null);
+        setTemplates(
+          (rows) =>
+            rows?.map((row) =>
+              row.id === deleteTemplateFor.id ? { ...row, status: "inactive" } : row,
+            ) ?? null,
+        );
       }
-    }
-  };
-
-  const confirmActivate = async () => {
-    if (!activateFor) return;
-    const sampleCtc = activateCtc;
-    if (!activatePreview.ok || activatePreview.status !== "balanced") return;
-    setActivateBusy(true);
-    try {
-      await api(`/api/org/payroll/salary-templates/${activateFor.id}/activate`, {
-        method: "POST",
-        body: JSON.stringify({ sampleCtc }),
-      });
-      showSuccess("Template activated. You can now assign it to employees.");
-      closeActivate();
-      await loadTemplates();
-    } catch (err) {
-      showError(err instanceof ApiError ? err.message : "Could not activate template.");
+      showError(err instanceof ApiError ? err.message : "Could not delete template.");
     } finally {
-      setActivateBusy(false);
-    }
-  };
-
-  const deactivateTemplate = async (row: SalaryTemplate) => {
-    try {
-      await api(`/api/org/payroll/salary-templates/${row.id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "inactive" }),
-      });
-      showSuccess("Template deactivated.");
-      await loadTemplates();
-    } catch (err) {
-      showError(err instanceof ApiError ? err.message : "Could not deactivate template.");
+      setDeleteTemplateBusy(false);
     }
   };
 
@@ -678,28 +642,29 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </p>
             </div>
             <div className="salary-card-actions">
-              <div className="salary-search-box">
-                <Search size={15} className="salary-search-icon" aria-hidden />
-                <input
-                  type="text"
-                  placeholder="Search components..."
-                  value={componentSearch}
-                  onChange={(e) => setComponentSearch(e.target.value)}
-                />
-              </div>
-              <div className="salary-filter-select-wrap">
-                <Filter size={14} aria-hidden />
-                <select
-                  className="salary-filter-select"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "inactive")}
-                  aria-label="Filter components by status"
-                >
-                  <option value="all">All Status</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </div>
+              <SearchField
+                containerClassName="salary-search-box"
+
+                type="text"
+                placeholder="Search components..."
+                value={componentSearch}
+                onChange={(e) => setComponentSearch(e.target.value)}
+
+                aria-label="Search components"
+              />
+              <Select
+                compact
+                className="salary-filter-select"
+                leadingIcon={<Filter size={14} aria-hidden />}
+                aria-label="Filter components by status"
+                value={statusFilter}
+                onChange={(next) => setStatusFilter(next as "all" | "active" | "inactive")}
+                options={[
+                  { value: "all", label: "All Status" },
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                ]}
+              />
               {canComponents ? (
                 <button
                   type="button"
@@ -818,23 +783,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             </td>
                             {canComponents ? (
                               <td className="salary-td-actions">
-                                <div className="salary-actions-wrap">
-                                  <button
-                                    type="button"
-                                    className="salary-action-edit"
-                                    onClick={() => openEditComponent(row)}
-                                  >
-                                    <Pencil size={14} /> Edit
-                                  </button>
-                                  <span className="salary-action-divider">|</span>
-                                  <button
-                                    type="button"
-                                    className="salary-action-deactivate is-deactivate"
-                                    onClick={() => setDeleteComponentFor(row)}
-                                  >
-                                    <Trash2 size={14} /> Delete
-                                  </button>
-                                </div>
+                                <SalaryEditDeleteActions
+                                  onEdit={() => openEditComponent(row)}
+                                  onDelete={() => setDeleteComponentFor(row)}
+                                />
                               </td>
                             ) : null}
                           </tr>
@@ -859,15 +811,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </p>
             </div>
             <div className="salary-card-actions">
-              <div className="salary-search-box">
-                <Search size={15} className="salary-search-icon" aria-hidden />
-                <input
-                  type="text"
-                  placeholder="Search templates..."
-                  value={templateSearch}
-                  onChange={(e) => setTemplateSearch(e.target.value)}
-                />
-              </div>
+              <SearchField
+                containerClassName="salary-search-box"
+
+                type="text"
+                placeholder="Search templates..."
+                value={templateSearch}
+                onChange={(e) => setTemplateSearch(e.target.value)}
+
+                aria-label="Search templates"
+              />
               {canTemplates ? (
                 <button
                   type="button"
@@ -888,7 +841,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <p>
                   {activeComponents.length === 0
                     ? "Add and activate at least one component first, then combine them into a reusable structure."
-                    : "Combine active components into a reusable structure, then activate it before assigning CTC."}
+                    : "Combine active components into a reusable structure. Open Edit and use Save & activate before assigning CTC."}
                 </p>
               </div>
               {canTemplates && activeComponents.length > 0 ? (
@@ -954,33 +907,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         <td>{row.version}</td>
                         <td className="salary-td-actions">
                           {canTemplates ? (
-                            <div className="salary-actions-wrap">
-                              <button
-                                type="button"
-                                className="salary-action-edit"
-                                onClick={() => void openEditTemplate(row)}
-                              >
-                                <Pencil size={14} /> Edit
-                              </button>
-                              <span className="salary-action-divider">|</span>
-                              {row.status !== "active" ? (
-                                <button
-                                  type="button"
-                                  className="salary-action-deactivate is-activate"
-                                  onClick={() => void openActivate(row)}
-                                >
-                                  <Check size={14} /> Activate
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="salary-action-deactivate"
-                                  onClick={() => void deactivateTemplate(row)}
-                                >
-                                  <Ban size={14} /> Deactivate
-                                </button>
-                              )}
-                            </div>
+                            <SalaryEditDeleteActions
+                              onEdit={() => void openEditTemplate(row)}
+                              onDelete={() => setDeleteTemplateFor(row)}
+                            />
                           ) : null}
                         </td>
                       </tr>
@@ -1006,15 +936,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
             <div className="salary-card-actions">
               {compensations.length ? (
-                <div className="salary-search-box">
-                  <Search size={15} className="salary-search-icon" aria-hidden />
-                  <input
-                    type="text"
-                    placeholder="Search employee or template..."
-                    value={ctcSearch}
-                    onChange={(e) => setCtcSearch(e.target.value)}
-                  />
-                </div>
+                <SearchField
+                  containerClassName="salary-search-box"
+
+                  type="text"
+                  placeholder="Search employee or template..."
+                  value={ctcSearch}
+                  onChange={(e) => setCtcSearch(e.target.value)}
+
+                  aria-label="Search employee or template"
+                />
               ) : null}
               {canAssign && activeTemplates.length > 0 ? (
                 <button type="button" className="salary-btn-add" onClick={() => openAssign()}>
@@ -1260,7 +1191,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.componentType}
                     aria-label="Type"
-                    matchTrigger
                     options={COMPONENT_TAB_ORDER.map((type) => ({
                       value: type,
                       label: COMPONENT_TYPE_INFO[type].label,
@@ -1286,7 +1216,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.payFrequency}
                     aria-label="Paid"
-                    matchTrigger
                     options={PAY_FREQUENCY_ORDER.map((frequency) => ({
                       value: frequency,
                       label: PAY_FREQUENCY_INFO[frequency].label,
@@ -1417,7 +1346,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.appliesIn}
                     aria-label="Applies in"
-                    matchTrigger
                     options={[
                       { value: "structure", label: "Salary structure — appears on template CTC" },
                       {
@@ -1512,6 +1440,27 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         onConfirm={() => void deleteComponent()}
         onClose={() => {
           if (!deleteComponentBusy) setDeleteComponentFor(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTemplateFor)}
+        title="Delete template?"
+        description={
+          deleteTemplateFor ? (
+            <>
+              This permanently removes <strong>{deleteTemplateFor.name}</strong> if it has never
+              been assigned. Assigned templates are kept for payroll history and will be
+              deactivated.
+            </>
+          ) : null
+        }
+        confirmLabel="Delete"
+        danger
+        busy={deleteTemplateBusy}
+        onConfirm={() => void deleteTemplate()}
+        onClose={() => {
+          if (!deleteTemplateBusy) setDeleteTemplateFor(null);
         }}
       />
 
@@ -1610,65 +1559,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         </div>
       ) : null}
 
-      {activateFor ? (
-        <div className="salary-modal-overlay" role="presentation">
-          <div
-            className="salary-modal-dialog sal-activate-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="activate-template-title"
-          >
-            <div className="salary-modal-header">
-              <div>
-                <h2 id="activate-template-title" className="salary-modal-title">
-                  Activate {activateFor.name}
-                </h2>
-                <p className="salary-modal-subtitle">
-                  Once active, it can be assigned to employees.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="salary-modal-close"
-                onClick={closeActivate}
-                aria-label="Close"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <SampleCtcCheck
-              currency={activateFor.currency}
-              sampleCtc={activateSampleCtc}
-              onSampleCtcChange={setActivateSampleCtc}
-              preview={activatePreview}
-              fixedCtc={activateFixedCtc}
-              loading={activateLoading}
-              showLines
-            />
-
-            <div className="salary-modal-actions">
-              <button type="button" className="salary-modal-cancel-btn" onClick={closeActivate}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="salary-modal-save-btn"
-                disabled={
-                  activateBusy ||
-                  activateLoading ||
-                  !activatePreview.ok ||
-                  activatePreview.status !== "balanced"
-                }
-                onClick={() => void confirmActivate()}
-              >
-                {activateBusy ? "Activating…" : "Activate"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {showGuide ? (
         <div
           className="salary-modal-overlay"
@@ -1723,7 +1613,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <h3 className="salary-stepper-title">Make a package (Templates)</h3>
                   <p className="salary-stepper-desc">
                     Group those pieces into a reusable package - for example &quot;IC
-                    Standard&quot;. Activate the template when it is ready to use.
+                    Standard&quot;. Open Edit and use Save &amp; activate when it is ready to
+                    assign.
                   </p>
                 </div>
               </div>

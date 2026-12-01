@@ -1,25 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDmy } from "../lib/dates";
-import { Link, useParams } from "react-router-dom";
+import { saveDepartmentEdit } from "../lib/department-edit";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
   ArrowUpDown,
   Ban,
   Briefcase,
-  Check,
   ChevronLeft,
   ChevronRight,
   Layers,
-  Lightbulb,
-  MoreVertical,
   Network,
-  Pencil,
+  PencilLine,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
-  Shield,
   Trash2,
   TrendingUp,
   Users,
@@ -28,12 +24,56 @@ import {
 } from "lucide-react";
 import LoadingMark from "../ui/LoadingMark";
 import { api } from "../lib/api";
+import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
-import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
+import TextInput from "../ui/TextInput";
+import RowActions from "../ui/RowActions";
+
+const canOpenOrganizationStructure = () => {
+  const user = readUser();
+  return Boolean(
+    user?.isPlatformSuperadmin &&
+    (user.isInstanceOwner || user.instancePanels?.includes("departments")),
+  );
+};
+
+function CatalogStatusNote({ tab }: { tab: "titles" | "departments" }) {
+  if (!canOpenOrganizationStructure()) {
+    return (
+      <p className="field-help-text">
+        Active or inactive is changed by an organization superadmin. It applies to every entity.
+      </p>
+    );
+  }
+  const label = tab === "titles" ? "job titles" : "departments";
+  return (
+    <p className="field-help-text">
+      Active or inactive applies to every entity. Change {label} in{" "}
+      <a href={`/superadmin/platform/departments?tab=${tab}`}>Organization structure</a>.
+    </p>
+  );
+}
+
+const catalogPath = (tab: EntityTabKey) => "/superadmin/platform/departments?tab=" + tab;
+
+function CatalogDeleteLink({ tab, name }: { tab: EntityTabKey; name: string }) {
+  return (
+    <a
+      className="entity-view-btn is-danger"
+      href={catalogPath(tab)}
+      title={`Open Organization Structure to delete ${name}`}
+      aria-label={`Manage deletion of ${name} in Organization Structure`}
+    >
+      <Trash2 size={14} aria-hidden="true" />
+      <span>Delete</span>
+    </a>
+  );
+}
 
 export type EntityTabKey =
   "departments" | "titles" | "levels" | "employeeTypes" | "costCenters" | "revenueCenters";
@@ -123,6 +163,18 @@ export type SortField =
 export type SortOrder = "asc" | "desc";
 export type StatusFilter = "all" | "active" | "inactive";
 
+const STATUS_FILTER_OPTIONS = [
+  { value: "all", label: "All Status" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
+
+const TYPE_FILTER_OPTIONS = [
+  { value: "all", label: "All types" },
+  { value: "default", label: "Default" },
+  { value: "custom", label: "Custom" },
+];
+
 const PAGE_SIZE = 10;
 
 const formatCreatedDate = (value?: string | null): string => formatDmy(value);
@@ -141,6 +193,8 @@ export default function OrgEntityStructurePage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const { orgSlug = "" } = useParams<{ orgSlug: string }>();
+  const navigate = useNavigate();
+  const canManageCatalog = canOpenOrganizationStructure();
   const canManageStructure = permissions.includes("structure.manage");
   const canViewStructure = canManageStructure || permissions.includes("structure.view");
   const canManageCostCenters = permissions.includes("cost_center.manage");
@@ -171,7 +225,9 @@ export default function OrgEntityStructurePage({
   }, [visibleTabs, activeTab]);
 
   // Options State
-  const [_departmentHeads, setDepartmentHeads] = useState<Array<{ id: string; name: string }>>([]);
+  const [departmentHeads, setDepartmentHeads] = useState<
+    Array<{ id: string; name: string; title: string | null }>
+  >([]);
   const [departmentOptions, setDepartmentOptions] = useState<Array<{ id: string; name: string }>>(
     [],
   );
@@ -233,7 +289,6 @@ export default function OrgEntityStructurePage({
   const [viewingRow, setViewingRow] = useState<EntityRow | null>(null);
   const [editingRow, setEditingRow] = useState<EntityRow | null>(null);
   const [creating, setCreating] = useState(false);
-  const [deletingRow, setDeletingRow] = useState<EntityRow | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
 
   // Department Details Drilldown State (Screenshot 1)
@@ -262,11 +317,6 @@ export default function OrgEntityStructurePage({
   const [deactivatingRow, setDeactivatingRow] = useState<EntityRow | null>(null);
 
   // Creation Success Modal State (Matches Screenshot)
-  const [createdSuccessInfo, setCreatedSuccessInfo] = useState<{
-    name: string;
-    typeSingular: string;
-    typePlural: string;
-  } | null>(null);
 
   // Form State for Create / Edit
   const [formName, setFormName] = useState("");
@@ -297,7 +347,6 @@ export default function OrgEntityStructurePage({
   const [jobTitleModalMode, setJobTitleModalMode] = useState<"create" | "edit">("create");
   const [editingJobTitle, setEditingJobTitle] = useState<EntityRow | null>(null);
   const [deactivatingJobTitle, setDeactivatingJobTitle] = useState<EntityRow | null>(null);
-  const [activeJobTitleMenuId, setActiveJobTitleMenuId] = useState<string | null>(null);
   const [jobTitleFormName, setJobTitleFormName] = useState("");
   const [jobTitleFormDeptId, setJobTitleFormDeptId] = useState("");
   const [jobTitleFormLevel, setJobTitleFormLevel] = useState("L-1");
@@ -320,15 +369,10 @@ export default function OrgEntityStructurePage({
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       const el = e.target instanceof Element ? e.target : (e.target as Node)?.parentElement;
-      if (
-        el?.closest(
-          ".entity-menu-wrap, .entity-action-popover, .job-titles-actions-wrap, .entity-actions-wrap",
-        )
-      ) {
+      if (el?.closest(".entity-menu-wrap, .entity-action-popover")) {
         return;
       }
       setActiveMenuId(null);
-      setActiveJobTitleMenuId(null);
     };
     document.addEventListener("click", handleOutsideClick);
     return () => document.removeEventListener("click", handleOutsideClick);
@@ -440,9 +484,10 @@ export default function OrgEntityStructurePage({
       })
       .catch(() => {});
 
-    api<{ success: true; data: { heads: Array<{ id: string; name: string }> } }>(
-      "/api/org/departments/options",
-    )
+    api<{
+      success: true;
+      data: { heads: Array<{ id: string; name: string; title: string | null }> };
+    }>("/api/org/departments/options")
       .then((res) => {
         if (res.data?.heads) setDepartmentHeads(res.data.heads);
       })
@@ -451,9 +496,10 @@ export default function OrgEntityStructurePage({
 
   useEffect(() => {
     if (activeTab === "departments") {
-      api<{ success: true; data: { heads: Array<{ id: string; name: string }> } }>(
-        "/api/org/departments/options",
-      )
+      api<{
+        success: true;
+        data: { heads: Array<{ id: string; name: string; title: string | null }> };
+      }>("/api/org/departments/options")
         .then((res) => setDepartmentHeads(res.data?.heads || []))
         .catch(() => setDepartmentHeads([]));
     } else if (activeTab === "titles") {
@@ -569,9 +615,15 @@ export default function OrgEntityStructurePage({
         };
       });
 
-      // Filter locally if API endpoint does not filter on status or search query params
       let filtered = mappedRows;
       if (activeTab === "employeeTypes") {
+        // The employee types endpoint returns the full list. Filter before paginating.
+        const query = debouncedSearch.trim().toLowerCase();
+        if (query) {
+          filtered = filtered.filter(({ name, code, description }) =>
+            [name, code, description].some((value) => value?.toLowerCase().includes(query)),
+          );
+        }
         if (typeKindFilter === "default") {
           filtered = filtered.filter((r) => Boolean(r.raw.isDefault));
         } else if (typeKindFilter === "custom") {
@@ -799,25 +851,13 @@ export default function OrgEntityStructurePage({
         });
 
         showSuccess(`${currentTabConfig.singular} created successfully.`);
-        setCreatedSuccessInfo({
-          name: formName.trim(),
-          typeSingular: currentTabConfig.singular,
-          typePlural: currentTabConfig.label,
-        });
       } else if (editingRow) {
         let payload: Record<string, unknown> = {
           name: formName.trim(),
           status: formStatus,
         };
 
-        if (activeTab === "departments") {
-          payload = {
-            name: formName.trim(),
-            description: formDescription.trim() || null,
-            status: formStatus,
-            headEmployeeId: formExtra.headEmployeeId || null,
-          };
-        } else if (activeTab === "titles") {
+        if (activeTab === "titles") {
           payload = {
             name: formName.trim(),
             isActive: formStatus === "active",
@@ -847,24 +887,57 @@ export default function OrgEntityStructurePage({
           };
         }
 
-        const method = activeTab === "titles" || activeTab === "departments" ? "PUT" : "PATCH";
-        await api(`${currentTabConfig.endpoint}/${editingRow.id}`, {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        let nameError: string | null = null;
+        let result: { data: Record<string, unknown> };
+        if (activeTab === "departments") {
+          const saved = await saveDepartmentEdit({
+            endpoint: currentTabConfig.endpoint,
+            departmentId: editingRow.id,
+            originalName: editingRow.name,
+            originalStatus: editingRow.status,
+            originalHeadEmployeeId: String(editingRow.raw.headEmployeeId || "") || null,
+            name: formName,
+            headEmployeeId: String(formExtra.headEmployeeId || "") || null,
+            request: (path, method, body) =>
+              api<{ data: Record<string, unknown> }>(path, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+              }),
+          });
+          result = saved;
+          nameError = saved.nameError;
+        } else {
+          result = await api<{ data: Record<string, unknown> }>(
+            `${currentTabConfig.endpoint}/${editingRow.id}`,
+            {
+              method: activeTab === "titles" ? "PUT" : "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            },
+          );
+        }
 
         if (activeTab === "departments" && selectedDepartment?.id === editingRow.id) {
           setSelectedDepartment((prev) =>
             prev
               ? {
                   ...prev,
-                  name: formName.trim(),
-                  description: formDescription.trim() || null,
-                  status: formStatus,
+                  name: String(result.data.name || prev.name),
+                  raw: result.data,
                 }
               : null,
           );
+        }
+
+        if (nameError) {
+          const message = `Department head saved. Department name was not changed: ${nameError}`;
+          setDeptModalError(message);
+          setDeptNameError(nameError);
+          showError(message);
+          void fetchData();
+          onChanged?.();
+          return;
         }
 
         showSuccess(`${currentTabConfig.singular} updated successfully.`);
@@ -885,7 +958,7 @@ export default function OrgEntityStructurePage({
           : `Failed to save ${currentTabConfig.singular.toLowerCase()}.`;
       if (activeTab === "departments") {
         setDeptModalError(msg);
-        setDeptNameError(msg);
+        if (editingRow && formName.trim() !== editingRow.name) setDeptNameError(msg);
       } else {
         setEntityModalError(msg);
         setEntityNameError(msg);
@@ -944,25 +1017,6 @@ export default function OrgEntityStructurePage({
       onChanged?.();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to update status.");
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  // Confirm delete
-  const handleDeleteConfirm = async () => {
-    if (!deletingRow) return;
-    setActionBusy(true);
-    try {
-      await api(`${currentTabConfig.endpoint}/${deletingRow.id}`, {
-        method: "DELETE",
-      });
-      showSuccess(`${currentTabConfig.singular} deleted successfully.`);
-      setDeletingRow(null);
-      void fetchData();
-      onChanged?.();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Failed to delete record.");
     } finally {
       setActionBusy(false);
     }
@@ -1356,11 +1410,6 @@ export default function OrgEntityStructurePage({
           }),
         });
         showSuccess("Job title created successfully.");
-        setCreatedSuccessInfo({
-          name: trimmedName,
-          typeSingular: "Job Title",
-          typePlural: "Job Titles",
-        });
       } else if (editingJobTitle) {
         await api(`/api/org/job-roles/${editingJobTitle.id}`, {
           method: "PUT",
@@ -1427,16 +1476,16 @@ export default function OrgEntityStructurePage({
           <div className="job-titles-sidebar-header">
             <h3>Select Department</h3>
           </div>
-          <div className="job-titles-dept-search">
-            <Search size={15} className="job-titles-dept-search-icon" aria-hidden="true" />
-            <input
-              type="text"
-              placeholder="Search departments..."
-              value={deptSearchQuery}
-              onChange={(e) => setDeptSearchQuery(e.target.value)}
-              className="job-titles-dept-search-input"
-            />
-          </div>
+          <SearchField
+            containerClassName="job-titles-dept-search"
+
+            type="text"
+            placeholder="Search departments..."
+            value={deptSearchQuery}
+            onChange={(e) => setDeptSearchQuery(e.target.value)}
+
+            aria-label="Search departments"
+          />
           <div className="job-titles-dept-list" role="list">
             <button
               type="button"
@@ -1521,33 +1570,31 @@ export default function OrgEntityStructurePage({
               </p>
             </div>
 
-            {/* Right: Statuses filter & + Add job title button */}
+            {/* Status filter and primary action */}
             <div className="job-titles-header-actions">
               <div className="entity-status-select-wrap">
                 <label htmlFor="job-title-status-filter" className="entity-status-label">
-                  Statuses
+                  Status
                 </label>
-                <select
+                <Select
                   id="job-title-status-filter"
+                  aria-label="Status"
+                  compact
                   className="entity-status-select"
                   value={jobTitleStatusFilter}
-                  onChange={(e) => {
-                    const next = e.target.value as StatusFilter;
-                    setJobTitleStatusFilter(next);
+                  options={STATUS_FILTER_OPTIONS}
+                  onChange={(value) => {
+                    setJobTitleStatusFilter(value as StatusFilter);
                     setJobTitlePage(1);
                   }}
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+                />
               </div>
 
               {/* + Add job title button */}
               {canManageCurrentTab && (
                 <button
                   type="button"
-                  className="job-titles-add-btn"
+                  className="entity-add-btn"
                   onClick={() => {
                     setJobTitleModalMode("create");
                     setEditingJobTitle(null);
@@ -1572,24 +1619,21 @@ export default function OrgEntityStructurePage({
             </div>
           </div>
 
-          {/* Search bar */}
-          <div className="job-titles-search-wrap">
-            <Search size={16} className="job-titles-search-icon" aria-hidden="true" />
-            <input
-              type="text"
-              placeholder="Search job titles..."
-              value={jobTitleSearchQuery}
-              onChange={(e) => {
-                setJobTitleSearchQuery(e.target.value);
-                setJobTitlePage(1);
-              }}
-              className="job-titles-search-input"
-            />
-          </div>
+          <SearchField
+            containerClassName="job-titles-search-wrap"
+            type="text"
+            placeholder="Search job titles..."
+            value={jobTitleSearchQuery}
+            onChange={(e) => {
+              setJobTitleSearchQuery(e.target.value);
+              setJobTitlePage(1);
+            }}
+            aria-label="Search job titles"
+          />
 
           {/* Job Titles Table */}
           <div className="job-titles-table-wrap">
-            <table className="job-titles-table">
+            <table className="job-titles-table" aria-label="Job titles table">
               <thead>
                 <tr>
                   <th className="th-num">#</th>
@@ -1612,33 +1656,37 @@ export default function OrgEntityStructurePage({
                     </div>
                   </th>
                   {/* Actions column */}
-                  {canManageCurrentTab && <th className="th-actions">Actions</th>}
+                  {(canManageCurrentTab || canManageCatalog) && (
+                    <th className="th-actions">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {jobTitlesLoading ? (
                   <tr>
-                    <td colSpan={canManageCurrentTab ? 5 : 4} className="table-empty-cell">
+                    <td
+                      colSpan={canManageCurrentTab || canManageCatalog ? 5 : 4}
+                      className="table-empty-cell"
+                    >
                       <LoadingMark label="Loading job titles…" />
                     </td>
                   </tr>
                 ) : paginatedJobTitles.length === 0 ? (
                   <tr>
-                    <td colSpan={canManageCurrentTab ? 5 : 4} className="table-empty-cell">
+                    <td
+                      colSpan={canManageCurrentTab || canManageCatalog ? 5 : 4}
+                      className="table-empty-cell"
+                    >
                       No job titles found.
                     </td>
                   </tr>
                 ) : (
                   paginatedJobTitles.map((title, index) => {
                     const rowNumber = (jobTitlePage - 1) * jobTitlePageSize + index + 1;
-                    const isMenuOpen = activeJobTitleMenuId === title.id;
                     return (
                       <tr
                         key={title.id}
-                        className={`${title.status === "inactive" ? "is-inactive-row " : ""}${
-                          isMenuOpen ? "has-active-menu" : ""
-                        }`}
-                        style={isMenuOpen ? { position: "relative", zIndex: 60 } : undefined}
+                        className={title.status === "inactive" ? "is-inactive-row" : undefined}
                       >
                         <td className="td-num">{rowNumber}</td>
                         <td className="td-name">{title.name}</td>
@@ -1654,106 +1702,29 @@ export default function OrgEntityStructurePage({
                         </td>
                         <td className="td-created">{formatCreatedDate(title.createdAt)}</td>
                         {/* Actions cell */}
-                        {canManageCurrentTab && (
+                        {(canManageCurrentTab || canManageCatalog) && (
                           <td className="td-actions" onClick={(e) => e.stopPropagation()}>
-                            <div className="job-titles-actions-wrap">
-                              <button
-                                type="button"
-                                className="job-titles-edit-link"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  openEditJobTitleModal(title);
-                                }}
-                                title={`Edit ${title.name}`}
-                              >
-                                Edit
-                              </button>
-
-                              <div className={`entity-menu-wrap ${isMenuOpen ? "is-open" : ""}`}>
-                                <button
-                                  type="button"
-                                  className="entity-menu-btn"
-                                  aria-label={`More options for ${title.name}`}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setActiveJobTitleMenuId((prev) =>
-                                      prev === title.id ? null : title.id,
-                                    );
-                                  }}
-                                >
-                                  <MoreVertical size={16} />
-                                </button>
-
-                                {isMenuOpen && (
-                                  <div
-                                    className="entity-action-popover"
-                                    role="menu"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    <button
-                                      type="button"
-                                      className="entity-action-item"
-                                      role="menuitem"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setActiveJobTitleMenuId(null);
-                                        openEditJobTitleModal(title);
-                                      }}
-                                    >
-                                      <Pencil size={14} aria-hidden="true" />
-                                      <span>Edit</span>
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      className={`entity-action-item ${
-                                        title.status === "active"
-                                          ? "is-deactivate"
-                                          : "is-reactivate"
-                                      }`}
-                                      role="menuitem"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setActiveJobTitleMenuId(null);
-                                        if (title.status === "active") {
-                                          setDeactivatingJobTitle(title);
-                                        } else {
-                                          void handleToggleJobTitleStatus(title);
-                                        }
-                                      }}
-                                      disabled={actionBusy}
-                                    >
-                                      {title.status === "active" ? (
-                                        <>
-                                          <Trash2 size={14} aria-hidden="true" />
-                                          <span>Deactivate</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Lightbulb size={14} aria-hidden="true" />
-                                          <span>Reactivate</span>
-                                        </>
-                                      )}
-                                    </button>
-
-                                    {/* Access link (dev branch feature) */}
-                                    <Link
-                                      to={orgPath(orgSlug, `access?jobRole=${title.id}`)}
-                                      className="entity-action-item"
-                                      role="menuitem"
-                                      onClick={() => setActiveJobTitleMenuId(null)}
-                                    >
-                                      <Shield size={14} aria-hidden="true" />
-                                      <span>Access</span>
-                                    </Link>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
+                            <RowActions
+                              subject={title.name}
+                              items={[
+                                ...(canManageCurrentTab
+                                  ? ([
+                                      {
+                                        kind: "edit",
+                                        onSelect: () => openEditJobTitleModal(title),
+                                      },
+                                      {
+                                        kind: "access",
+                                        onSelect: () =>
+                                          navigate(orgPath(orgSlug, "access?jobRole=" + title.id)),
+                                      },
+                                    ] as const)
+                                  : []),
+                                ...(canManageCatalog
+                                  ? ([{ kind: "delete", href: catalogPath("titles") }] as const)
+                                  : []),
+                              ]}
+                            />
                           </td>
                         )}
                       </tr>
@@ -1803,26 +1774,34 @@ export default function OrgEntityStructurePage({
               <h2>{selectedDepartment.name}</h2>
               <p>View department details and the employees in this department.</p>
             </div>
-            {canManageCurrentTab &&
-              !selectedDepartment.raw.instanceManaged &&
-              !selectedDepartment.raw.instanceDepartmentId && (
-                <div className="dept-detail-header-actions">
-                  <button
-                    type="button"
-                    className="dept-action-btn"
-                    onClick={() => openEditModal(selectedDepartment)}
-                  >
-                    <Pencil size={15} aria-hidden="true" />
-                    <span>Edit Department</span>
-                  </button>
-                </div>
-              )}
+            {canManageCurrentTab && (
+              <div className="dept-detail-header-actions">
+                <button
+                  type="button"
+                  className="dept-action-btn"
+                  onClick={() => openEditModal(selectedDepartment)}
+                >
+                  <PencilLine size={15} aria-hidden="true" />
+                  <span>Edit Department</span>
+                </button>
+                {canManageCatalog && (
+                  <CatalogDeleteLink tab="departments" name={selectedDepartment.name} />
+                )}
+              </div>
+            )}
           </div>
 
           <div className="dept-summary-card">
             <div className="dept-summary-col">
               <div className="dept-summary-label">Department Name</div>
               <div className="dept-summary-val">{selectedDepartment.name}</div>
+            </div>
+            <div className="dept-summary-divider" />
+            <div className="dept-summary-col">
+              <div className="dept-summary-label">Department head</div>
+              <div className="dept-summary-val is-person">
+                {(selectedDepartment.raw.head as { name?: string } | null)?.name || "Not assigned"}
+              </div>
             </div>
             <div className="dept-summary-divider" />
             <div className="dept-summary-col">
@@ -2000,58 +1979,43 @@ export default function OrgEntityStructurePage({
               {/* Search & Filter Bar - only rendered when details exist or search/filter is active */}
               {showFilterBar ? (
                 <div className="entity-filter-bar">
-                  {/* Left: Search input with search icon & dynamic placeholder */}
-                  <div className="entity-search-box">
-                    <Search size={18} className="entity-search-icon" aria-hidden="true" />
-                    <input
-                      type="text"
-                      className="entity-search-input"
-                      placeholder={currentTabConfig.searchPlaceholder}
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      aria-label={currentTabConfig.searchPlaceholder}
-                    />
-                  </div>
-
-                  {/* Right: Statuses/Types dropdown filter & Create button */}
+                  {/* Status or type filter and primary action */}
                   <div className="entity-filter-controls">
                     {activeTab === "employeeTypes" ? (
                       <div className="entity-status-select-wrap">
                         <label htmlFor="entity-type-kind-filter" className="entity-status-label">
                           Type
                         </label>
-                        <select
+                        <Select
                           id="entity-type-kind-filter"
+                          aria-label="Type"
+                          compact
                           className="entity-status-select"
                           value={typeKindFilter}
-                          onChange={(e) => {
-                            setTypeKindFilter(e.target.value as "all" | "default" | "custom");
+                          options={TYPE_FILTER_OPTIONS}
+                          onChange={(value) => {
+                            setTypeKindFilter(value as typeof typeKindFilter);
                             setPage(1);
                           }}
-                        >
-                          <option value="all">All types</option>
-                          <option value="default">Default</option>
-                          <option value="custom">Custom</option>
-                        </select>
+                        />
                       </div>
                     ) : (
                       <div className="entity-status-select-wrap">
                         <label htmlFor="entity-status-filter" className="entity-status-label">
-                          Statuses
+                          Status
                         </label>
-                        <select
+                        <Select
                           id="entity-status-filter"
+                          aria-label="Status"
+                          compact
                           className="entity-status-select"
                           value={statusFilter}
-                          onChange={(e) => {
-                            setStatusFilter(e.target.value as StatusFilter);
+                          options={STATUS_FILTER_OPTIONS}
+                          onChange={(value) => {
+                            setStatusFilter(value as StatusFilter);
                             setPage(1);
                           }}
-                        >
-                          <option value="all">All Statuses</option>
-                          <option value="active">Active</option>
-                          <option value="inactive">Inactive</option>
-                        </select>
+                        />
                       </div>
                     )}
 
@@ -2075,6 +2039,15 @@ export default function OrgEntityStructurePage({
                       </button>
                     ) : null}
                   </div>
+
+                  <SearchField
+                    containerClassName="entity-search-box"
+                    type="text"
+                    placeholder={currentTabConfig.searchPlaceholder}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    aria-label={currentTabConfig.searchPlaceholder}
+                  />
                 </div>
               ) : null}
 
@@ -2102,7 +2075,10 @@ export default function OrgEntityStructurePage({
                   </div>
                 ) : hasRows && rows ? (
                   <div className="entity-table-wrap">
-                    <table className="entity-table" aria-label={`${currentTabConfig.label} table`}>
+                    <table
+                      className="entity-table entity-catalog-table"
+                      aria-label={`${currentTabConfig.label} table`}
+                    >
                       <thead>
                         {activeTab === "departments" && (
                           <tr>
@@ -2342,7 +2318,9 @@ export default function OrgEntityStructurePage({
                                     <span className="is-muted-cell">—</span>
                                   )}
                                 </td>
-                                <td className="is-muted-cell">{row.description || "—"}</td>
+                                <td className="is-muted-cell entity-description-cell">
+                                  {row.description || "—"}
+                                </td>
                               </>
                             )}
 
@@ -2443,85 +2421,24 @@ export default function OrgEntityStructurePage({
                               </>
                             )}
 
-                            {/* Actions: Inline View (blue), Edit (black), Deactivate/Reactivate, Delete (red) */}
                             <td
                               className="entity-actions-cell th-col-actions"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <div className="entity-actions-wrap">
-                                <button
-                                  type="button"
-                                  className="entity-view-btn view-action"
-                                  onClick={() => handleViewRow(row)}
-                                  title={`View ${row.name} details`}
-                                >
-                                  View
-                                </button>
-
-                                {canManageCurrentTab ? (
-                                  <>
-                                    {!(
-                                      activeTab === "departments" &&
-                                      (row.raw.instanceManaged || row.raw.instanceDepartmentId)
-                                    ) && (
-                                      <button
-                                        type="button"
-                                        className="entity-view-btn is-edit"
-                                        onClick={() => openEditModal(row)}
-                                        title={`Edit ${row.name}`}
-                                      >
-                                        <Pencil size={14} aria-hidden="true" />
-                                        <span>Edit</span>
-                                      </button>
-                                    )}
-
-                                    {activeTab !== "employeeTypes" && (
-                                      <button
-                                        type="button"
-                                        className={`entity-view-btn ${
-                                          row.status === "active" ? "is-danger" : "is-reactivate"
-                                        }`}
-                                        onClick={() => {
-                                          if (row.status === "active") {
-                                            setDeactivatingRow(row);
-                                          } else {
-                                            void handleToggleStatus(row);
-                                          }
-                                        }}
-                                        disabled={actionBusy}
-                                      >
-                                        {row.status === "active" ? (
-                                          <>
-                                            <Ban size={14} aria-hidden="true" />
-                                            <span>Deactivate</span>
-                                          </>
-                                        ) : (
-                                          <>
-                                            <RotateCcw size={14} aria-hidden="true" />
-                                            <span>Reactivate</span>
-                                          </>
-                                        )}
-                                      </button>
-                                    )}
-
-                                    {activeTab !== "costCenters" &&
-                                      activeTab !== "revenueCenters" &&
-                                      (activeTab !== "departments" ||
-                                        (!row.raw.instanceManaged &&
-                                          !row.raw.instanceDepartmentId)) && (
-                                        <button
-                                          type="button"
-                                          className="entity-view-btn is-danger"
-                                          onClick={() => setDeletingRow(row)}
-                                          title={`Delete ${row.name}`}
-                                        >
-                                          <Trash2 size={14} aria-hidden="true" />
-                                          <span>Delete</span>
-                                        </button>
-                                      )}
-                                  </>
-                                ) : null}
-                              </div>
+                              <RowActions
+                                subject={row.name}
+                                items={[
+                                  { kind: "view", onSelect: () => handleViewRow(row) },
+                                  ...(canManageCurrentTab
+                                    ? ([
+                                        { kind: "edit", onSelect: () => openEditModal(row) },
+                                      ] as const)
+                                    : []),
+                                  ...(canManageCatalog
+                                    ? ([{ kind: "delete", href: catalogPath(activeTab) }] as const)
+                                    : []),
+                                ]}
+                              />
                             </td>
                           </tr>
                         ))}
@@ -2586,12 +2503,18 @@ export default function OrgEntityStructurePage({
                   </div>
                 )}
                 <div className="field-group">
-                  <FieldLabel required>Department Name</FieldLabel>
-                  <input
+                  <FieldLabel required htmlFor="form-edit-dept-name">
+                    Department Name
+                  </FieldLabel>
+                  <TextInput
                     id="form-edit-dept-name"
+                    invalid={Boolean(deptNameError)}
+                    aria-describedby="form-edit-dept-name-description"
                     type="text"
-                    className={`text-input${deptNameError ? " has-error" : ""}`}
                     value={formName}
+                    disabled={Boolean(
+                      editingRow.raw.instanceManaged || editingRow.raw.instanceDepartmentId,
+                    )}
                     onChange={(e) => {
                       setFormName(e.target.value);
                       if (deptNameError) setDeptNameError(null);
@@ -2600,16 +2523,51 @@ export default function OrgEntityStructurePage({
                     placeholder="Enter department name"
                   />
                   {deptNameError ? (
-                    <p className="field-error-text" role="alert">
+                    <p
+                      id="form-edit-dept-name-description"
+                      className="field-error-text"
+                      role="alert"
+                    >
                       <AlertCircle size={13} />
                       <span>{deptNameError}</span>
                     </p>
                   ) : (
-                    <p className="field-help-text">
-                      Department name must be unique within the organization.
+                    <p id="form-edit-dept-name-description" className="field-help-text">
+                      {editingRow.raw.instanceManaged || editingRow.raw.instanceDepartmentId
+                        ? "The department name is set by the platform administrator."
+                        : "Department names are managed in Organization Structure."}
                     </p>
                   )}
                 </div>
+                <div className="field-group">
+                  <FieldLabel htmlFor="form-edit-dept-head">Department head</FieldLabel>
+                  <Select
+                    id="form-edit-dept-head"
+                    value={String(formExtra.headEmployeeId || "")}
+                    onChange={(value) =>
+                      setFormExtra((prev) => ({ ...prev, headEmployeeId: value || null }))
+                    }
+                    options={[
+                      { value: "", label: "No department head" },
+                      ...departmentHeads.map((person) => ({
+                        value: person.id,
+                        label: person.title ? `${person.name} — ${person.title}` : person.name,
+                      })),
+                      ...(formExtra.headEmployeeId &&
+                      !departmentHeads.some((person) => person.id === formExtra.headEmployeeId)
+                        ? [
+                            {
+                              value: String(formExtra.headEmployeeId),
+                              label:
+                                (editingRow.raw.head as { name?: string } | null)?.name ||
+                                "Current department head",
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                </div>
+                <CatalogStatusNote tab="departments" />
               </div>
 
               <footer className="entity-modal-footer is-split">
@@ -2682,41 +2640,6 @@ export default function OrgEntityStructurePage({
               >
                 {actionBusy ? "Deactivating…" : "Deactivate"}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Creation Success Confirmation Modal (Matches Screenshot) */}
-      {createdSuccessInfo && (
-        <div className="entity-modal-overlay" role="dialog" aria-modal="true">
-          <div className="entity-modal-card is-success-dialog">
-            <button
-              type="button"
-              className="entity-modal-close-btn deact-close-btn"
-              aria-label="Close modal"
-              onClick={() => setCreatedSuccessInfo(null)}
-            >
-              <X size={18} />
-            </button>
-
-            <div className="success-dialog-body">
-              <div className="success-icon-badge">
-                <Check size={32} strokeWidth={2.5} aria-hidden="true" />
-              </div>
-              <h3>{createdSuccessInfo.typeSingular} Created</h3>
-              <p className="success-text">
-                The {createdSuccessInfo.typeSingular} has been created successfully.
-              </p>
-              <div className="success-footer-action">
-                <button
-                  type="button"
-                  className="btn-success-primary"
-                  onClick={() => setCreatedSuccessInfo(null)}
-                >
-                  View {createdSuccessInfo.typePlural}
-                </button>
-              </div>
             </div>
           </div>
         </div>
@@ -2812,11 +2735,14 @@ export default function OrgEntityStructurePage({
                 )}
 
                 <div className="field-group">
-                  <FieldLabel required>Job Titles</FieldLabel>
-                  <input
+                  <FieldLabel required htmlFor="form-job-title-name">
+                    Job Titles
+                  </FieldLabel>
+                  <TextInput
                     id="form-job-title-name"
+                    invalid={Boolean(jobTitleNameError)}
+                    aria-describedby="form-job-title-name-description"
                     type="text"
-                    className={`text-input${jobTitleNameError ? " has-error" : ""}`}
                     value={jobTitleFormName}
                     onChange={(e) => {
                       setJobTitleFormName(e.target.value);
@@ -2826,12 +2752,16 @@ export default function OrgEntityStructurePage({
                     placeholder="e.g. Software Engineer"
                   />
                   {jobTitleNameError ? (
-                    <p className="field-error-text" role="alert">
+                    <p
+                      id="form-job-title-name-description"
+                      className="field-error-text"
+                      role="alert"
+                    >
                       <AlertCircle size={13} />
                       <span>{jobTitleNameError}</span>
                     </p>
                   ) : (
-                    <p className="field-help-text">
+                    <p id="form-job-title-name-description" className="field-help-text">
                       Use clear and commonly used title(e.g, Software Engineer).
                     </p>
                   )}
@@ -2880,6 +2810,8 @@ export default function OrgEntityStructurePage({
                     }
                   />
                 </div>
+
+                {jobTitleModalMode === "edit" ? <CatalogStatusNote tab="titles" /> : null}
 
                 <div className="field-group">
                   <FieldLabel required>Work arrangement</FieldLabel>
@@ -3031,6 +2963,7 @@ export default function OrgEntityStructurePage({
             </div>
 
             <footer className="entity-modal-footer">
+              {canManageCatalog && <CatalogDeleteLink tab={activeTab} name={viewingRow.name} />}
               {canManageCurrentTab ? (
                 <button
                   type="button"
@@ -3041,7 +2974,7 @@ export default function OrgEntityStructurePage({
                     openEditModal(row);
                   }}
                 >
-                  <Pencil size={14} aria-hidden="true" />
+                  <PencilLine size={14} aria-hidden="true" />
                   <span>Edit</span>
                 </button>
               ) : null}
@@ -3085,11 +3018,15 @@ export default function OrgEntityStructurePage({
                   </div>
                 )}
                 <div className="field-group">
-                  <FieldLabel required>{currentTabConfig.singular} Name</FieldLabel>
-                  <input
+                  <FieldLabel required htmlFor="form-entity-name">
+                    {currentTabConfig.singular} Name
+                  </FieldLabel>
+                  <TextInput
                     id="form-entity-name"
                     type="text"
-                    className={`text-input${entityNameError ? " has-error" : ""}`}
+                    required
+                    invalid={Boolean(entityNameError)}
+                    aria-describedby={entityNameError ? "form-entity-name-error" : undefined}
                     value={formName}
                     onChange={(e) => {
                       setFormName(e.target.value);
@@ -3107,7 +3044,7 @@ export default function OrgEntityStructurePage({
                     }`}
                   />
                   {entityNameError && (
-                    <p className="field-error-text" role="alert">
+                    <p id="form-entity-name-error" className="field-error-text" role="alert">
                       <AlertCircle size={13} />
                       <span>{entityNameError}</span>
                     </p>
@@ -3117,11 +3054,12 @@ export default function OrgEntityStructurePage({
                 {activeTab === "levels" ? (
                   <div className="field-row">
                     <div className="field-group">
-                      <FieldLabel required>Code</FieldLabel>
-                      <input
+                      <FieldLabel required htmlFor="form-level-code">
+                        Code
+                      </FieldLabel>
+                      <TextInput
                         id="form-level-code"
                         type="text"
-                        className="text-input"
                         value={formCode}
                         onChange={(e) => setFormCode(e.target.value)}
                         placeholder="e.g. L1"
@@ -3129,12 +3067,13 @@ export default function OrgEntityStructurePage({
                       />
                     </div>
                     <div className="field-group">
-                      <FieldLabel required>Rank</FieldLabel>
-                      <input
+                      <FieldLabel required htmlFor="form-level-rank">
+                        Rank
+                      </FieldLabel>
+                      <TextInput
                         id="form-level-rank"
                         type="number"
                         min="1"
-                        className="text-input"
                         value={String(formExtra.rank || 1)}
                         onChange={(e) =>
                           setFormExtra((prev) => ({ ...prev, rank: Number(e.target.value) }))
@@ -3148,11 +3087,10 @@ export default function OrgEntityStructurePage({
                 {activeTab === "employeeTypes" ? (
                   <>
                     <div className="field-group">
-                      <FieldLabel>Code</FieldLabel>
-                      <input
+                      <FieldLabel htmlFor="form-type-code">Code</FieldLabel>
+                      <TextInput
                         id="form-type-code"
                         type="text"
-                        className="text-input"
                         value={formCode}
                         onChange={(e) => setFormCode(e.target.value)}
                         placeholder="e.g. FT"
@@ -3177,11 +3115,12 @@ export default function OrgEntityStructurePage({
                   <>
                     <div className="field-row">
                       <div className="field-group">
-                        <FieldLabel required>Code</FieldLabel>
-                        <input
+                        <FieldLabel required htmlFor="form-center-code">
+                          Code
+                        </FieldLabel>
+                        <TextInput
                           id="form-center-code"
                           type="text"
-                          className="text-input"
                           value={formCode}
                           onChange={(e) => setFormCode(e.target.value)}
                           placeholder="e.g. CC-01"
@@ -3189,13 +3128,12 @@ export default function OrgEntityStructurePage({
                         />
                       </div>
                       <div className="field-group">
-                        <FieldLabel>
+                        <FieldLabel htmlFor="form-center-budget">
                           {activeTab === "costCenters" ? "Budget Amount" : "Target Amount"}
                         </FieldLabel>
-                        <input
+                        <TextInput
                           id="form-center-budget"
                           type="text"
-                          className="text-input"
                           value={String(formExtra.budgetAmount || "")}
                           onChange={(e) =>
                             setFormExtra((prev) => ({ ...prev, budgetAmount: e.target.value }))
@@ -3237,7 +3175,7 @@ export default function OrgEntityStructurePage({
                 )}
 
                 <div className="field-group">
-                  <FieldLabel>Description</FieldLabel>
+                  <FieldLabel htmlFor="form-entity-desc">Description</FieldLabel>
                   <textarea
                     id="form-entity-desc"
                     className="text-input"
@@ -3269,18 +3207,6 @@ export default function OrgEntityStructurePage({
           </div>
         </div>
       ) : null}
-
-      {/* Delete Confirmation Modal */}
-      <ConfirmDialog
-        open={Boolean(deletingRow)}
-        title={`Delete ${currentTabConfig.singular}`}
-        description={`Are you sure you want to delete "${deletingRow?.name}"? This action cannot be undone.`}
-        confirmLabel={actionBusy ? "Deleting…" : "Delete"}
-        danger
-        busy={actionBusy}
-        onConfirm={() => void handleDeleteConfirm()}
-        onClose={() => setDeletingRow(null)}
-      />
     </div>
   );
 }

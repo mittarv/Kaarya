@@ -17,7 +17,6 @@ import {
   Network,
   Plus,
   RefreshCw,
-  Search,
   Users,
   X,
   Zap,
@@ -31,6 +30,7 @@ import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import OrgChartCompactView from "../ui/OrgChartCompactView";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import SearchField from "../ui/SearchField";
 import {
   buildTreeMaps,
   expandPathToNode,
@@ -524,15 +524,13 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
           {/* Search bar & Controls */}
           <div className="oc-actions-group">
             {/* Search Input */}
-            <div className="oc-search-box">
-              <Search size={16} className="oc-search-icon" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search name, ID, title..."
-                className="oc-search-input"
-              />
+            <SearchField
+              containerClassName="oc-search-box"
+              aria-label="Search organization chart"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search name, ID, title..."
+            >
               {searchQuery ? (
                 <button
                   type="button"
@@ -575,12 +573,11 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                   ))}
                 </div>
               ) : null}
-            </div>
+            </SearchField>
 
             {/* Inline Filter Dropdowns (single row, with chevron arrows) */}
             <Select
               compact
-              matchTrigger
               className="oc-inline-select"
               aria-label="Filter by department"
               value={selectedDeptFilter}
@@ -597,7 +594,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             {filterOptions.locations.length > 0 ? (
               <Select
                 compact
-                matchTrigger
                 className="oc-inline-select"
                 aria-label="Filter by location"
                 value={selectedLocationFilter}
@@ -612,7 +608,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             {filterOptions.types.length > 0 ? (
               <Select
                 compact
-                matchTrigger
                 className="oc-inline-select"
                 aria-label="Filter by employment type"
                 value={selectedTypeFilter}

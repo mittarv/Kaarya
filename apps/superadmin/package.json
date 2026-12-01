@@ -9,10 +9,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:types": "tsc --noEmit",
-    "test": "tsx --test src/lib/dev-web-redirect.test.ts src/lib/organization-name.test.ts src/lib/overview-entity-analytics.test.ts src/lib/pagination-utils.test.ts"
+    "test": "tsx --test src/lib/dev-web-redirect.test.ts src/lib/organization-name.test.ts src/lib/overview-entity-analytics.test.ts src/lib/pagination-utils.test.ts src/lib/structure-tab.test.ts"
   },
   "dependencies": {
     "@hrms/services": "workspace:*",
+    "@hrms/snackbar": "workspace:*",
     "@hrms/types": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.102.1",

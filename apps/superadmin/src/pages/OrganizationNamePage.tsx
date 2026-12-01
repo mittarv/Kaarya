@@ -3,14 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { homePath, readUser, refreshSession } from "../lib/auth";
 import { isPlaceholderOrganizationName } from "../lib/organization-name";
-import { useSnackbar } from "../lib/useSnackbar";
+import { useAppSnackbar } from "@hrms/snackbar";
 import AuthScreen from "../ui/AuthScreen";
 import Button from "../ui/Button";
-import Snackbar from "../ui/Snackbar";
 
 export default function OrganizationNamePage() {
   const navigate = useNavigate();
-  const { snackbar, showError, clear } = useSnackbar();
+  const { showError, clear } = useAppSnackbar();
   const [organizationName, setOrganizationName] = useState("");
   const [busy, setBusy] = useState(false);
   const nameReady = organizationName.trim().length >= 2;
@@ -44,7 +43,6 @@ export default function OrganizationNamePage() {
 
   return (
     <>
-      <Snackbar message={snackbar} />
       <AuthScreen
         title="Name your organization"
         subtitle="Google sign-in is complete. This name is shown across Organization Superadmin."

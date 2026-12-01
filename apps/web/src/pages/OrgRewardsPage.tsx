@@ -1,6 +1,26 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useSearchParams } from "react-router-dom";
-import { Award, Check, CheckCircle2, Grid2X2, Info, List, Trophy, Users, Vote } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Grid2X2,
+  Info,
+  List,
+  Trophy,
+  Vote,
+  X,
+} from "lucide-react";
+import { createPortal } from "react-dom";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
@@ -23,16 +43,105 @@ import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
-import { RewardStepMark, RewardTrophyMark } from "../ui/RewardMarks";
+import { RewardStepMark } from "../ui/RewardMarks";
+import AwardCategoryBadge from "../ui/AwardCategoryBadge";
 
 type Tab = "winners" | "nominations" | "voting" | "awards" | "received";
 type WinnersView = "grid" | "list";
 
-const TABS: Array<{ id: Tab; label: string; icon: typeof Trophy }> = [
-  { id: "winners", label: "Winners", icon: Trophy },
-  { id: "nominations", label: "Nominations", icon: Users },
-  { id: "voting", label: "Voting", icon: Vote },
-  { id: "awards", label: "My Award", icon: Award },
+function WinnersTabIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M5 3H15V8.5C15 11.26 12.76 13.5 10 13.5C7.24 13.5 5 11.26 5 8.5V3Z" />
+      <path d="M5 5H3.5C2.67 5 2 5.67 2 6.5C2 7.88 3.12 9 4.5 9H5" />
+      <path d="M15 5H16.5C17.33 5 18 5.67 18 6.5C18 7.88 16.88 9 15.5 9H15" />
+      <path d="M10 13.5V16" />
+      <path d="M7 16H13" />
+    </svg>
+  );
+}
+
+function NominationsTabIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  );
+}
+
+function VotingTabIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect width="18" height="18" x="3" y="3" rx="3" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
+}
+
+function MyAwardTabIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
+const TABS: Array<{
+  id: Tab;
+  label: string;
+  icon: (props: {
+    size?: number;
+    className?: string;
+    "aria-hidden"?: boolean;
+  }) => React.JSX.Element;
+}> = [
+  { id: "winners", label: "Winners", icon: WinnersTabIcon },
+  { id: "nominations", label: "Nominations", icon: NominationsTabIcon },
+  { id: "voting", label: "Voting", icon: VotingTabIcon },
+  { id: "awards", label: "My Award", icon: MyAwardTabIcon },
 ];
 
 const isTab = (value: string | null): value is Tab =>
@@ -86,14 +195,16 @@ function RewardSpot({
   title,
   detail,
   action,
+  className = "",
 }: {
   src: string;
   title?: string;
   detail?: string;
   action?: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className={`rr-spot${action ? " has-action" : ""}`} role="status">
+    <div className={`rr-spot${action ? " has-action" : ""} ${className}`.trim()} role="status">
       <img src={src} alt="" width="280" height="161" />
       {title || detail ? (
         <div className="rr-spot-copy">
@@ -102,6 +213,39 @@ function RewardSpot({
         </div>
       ) : null}
       {action ? <div className="rr-spot-action">{action}</div> : null}
+    </div>
+  );
+}
+
+function NominationsEmptyState({
+  year,
+  canNominate,
+  onNominate,
+}: {
+  year: number;
+  canNominate: boolean;
+  onNominate: () => void;
+}) {
+  return (
+    <div
+      className={`rr-spot rr-nominations-empty-state${canNominate ? " has-action" : ""}`}
+      role="status"
+    >
+      <img src="/rewards-nominate.png" alt="" width="280" height="161" />
+      <div className="rr-spot-copy">
+        <p className="rr-spot-title">You didn’t nominate anyone in {year}.</p>
+        <p className="rr-empty-detail">
+          Take a moment to recognize a colleague who went above and beyond. It takes a minute and
+          means a lot.
+        </p>
+      </div>
+      {canNominate ? (
+        <div className="rr-spot-action">
+          <Button type="button" className="rr-nominate-btn" onClick={onNominate}>
+            Nominate a colleague
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -228,24 +372,173 @@ export function RewardStepper({
   );
 }
 
-function AnnouncementProgress() {
-  const steps = [
-    { label: "Nominations", state: "done" },
-    { label: "Voting", state: "done" },
-    { label: "Winners", state: "current" },
-  ];
+function NominationsStageIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden
+    >
+      <path
+        d="M5 16C5 13.7909 6.79086 12 9 12C11.2091 12 13 13.7909 13 16"
+        stroke="#FFFFFF"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <circle cx="9" cy="7" r="3" stroke="#FFFFFF" strokeWidth="1.8" />
+      <path
+        d="M13.5 12.5C14.8 13 15.5 14.2 15.5 16"
+        stroke="#FFFFFF"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <circle cx="14" cy="6.5" r="2.2" stroke="#FFFFFF" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function VotingStageIcon() {
+  return (
+    <svg
+      width="22"
+      height="17"
+      viewBox="0 0 22 17"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden
+      style={{ width: "21.6px", height: "16.8px" }}
+    >
+      <rect x="0.8" y="0.8" width="20" height="15" rx="3" stroke="#FFFFFF" strokeWidth="1.6" />
+      <path
+        d="M6 8.5L9.5 11.5L15.5 5.5"
+        stroke="#FFFFFF"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function WinnersStageIcon() {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden
+    >
+      <path
+        d="M7 4H17V9.5C17 12.2614 14.7614 14.5 12 14.5C9.23858 14.5 7 12.2614 7 9.5V4Z"
+        fill="#FFFFFF"
+      />
+      <path
+        d="M7 5.5H4.5C3.67157 5.5 3 6.17157 3 7V8C3 9.65685 4.34315 11 6 11H7V5.5Z"
+        fill="#FFFFFF"
+      />
+      <path
+        d="M17 5.5H19.5C20.3284 5.5 21 6.17157 21 7V8C21 9.65685 19.6569 11 18 11H17V5.5Z"
+        fill="#FFFFFF"
+      />
+      <path d="M10.5 14.5V17.5H8V19.5H16V17.5H13.5V14.5" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+export function RecognitionCycleProgress({
+  nominationsStatus = "Completed",
+  votingStatus = "Completed",
+  winnersStatus = "Completed",
+  cyclePhase,
+}: {
+  nominationsStatus?: string;
+  votingStatus?: string;
+  winnersStatus?: string;
+  cyclePhase?: "nomination" | "review" | "voting" | "closed" | "announced";
+}) {
+  // Derive which stage is currently active based on the cycle phase
+  const activeStage: "nominations" | "voting" | "winners" | null =
+    cyclePhase === "nomination" || cyclePhase === "review"
+      ? "nominations"
+      : cyclePhase === "voting"
+        ? "voting"
+        : cyclePhase === "closed"
+          ? "winners"
+          : null; // "announced" or undefined → all done, none active
+
+  const stageClass = (stage: "nominations" | "voting" | "winners") => {
+    if (activeStage === stage) return " is-active";
+    if (activeStage === null) return " is-completed"; // cycle fully done
+    if (
+      (stage === "nominations" && activeStage !== "nominations") ||
+      (stage === "voting" && activeStage === "winners")
+    )
+      return " is-completed";
+    return " is-upcoming";
+  };
 
   return (
-    <ol className="rr-stepper is-numbered" aria-label="Program progress">
-      {steps.map((step) => (
-        <li key={step.label} className={`rr-step is-${step.state}`}>
-          <span className="rr-step-marker" aria-hidden>
-            {step.state === "done" ? <Check size={16} /> : null}
-          </span>
-          <span className="rr-step-label">{step.label}</span>
-        </li>
-      ))}
-    </ol>
+    <div
+      className="rr-cycle-progress rr-recognition-cycle-progress"
+      aria-label="Recognition cycle progress"
+      data-figma="Recognition cycle progress"
+    >
+      {/* Nominations stage - Frame 427320126 */}
+      <div
+        className={`rr-cycle-stage rr-nominations-stage${stageClass("nominations")}`}
+        aria-label="Nominations stage"
+        data-figma="Nominations stage"
+      >
+        <div className="rr-stage-marker" data-figma="Stage marker">
+          <NominationsStageIcon />
+        </div>
+        <div className="rr-stage-text rr-nominations-text" data-figma="Frame 427320126">
+          <span className="rr-stage-name">Nominations</span>
+          <span className="rr-stage-state">{nominationsStatus}</span>
+        </div>
+      </div>
+
+      {/* Stage connector */}
+      <div className="rr-stage-connector" aria-hidden data-figma="Stage connector" />
+
+      {/* Voting stage - Frame 427320127 */}
+      <div
+        className={`rr-cycle-stage rr-voting-stage${stageClass("voting")}`}
+        aria-label="Voting stage"
+        data-figma="Frame 427320127"
+      >
+        <div className="rr-stage-marker" data-figma="Stage marker">
+          <VotingStageIcon />
+        </div>
+        <div className="rr-stage-text rr-voting-text">
+          <span className="rr-stage-name">Voting</span>
+          <span className="rr-stage-state">{votingStatus}</span>
+        </div>
+      </div>
+
+      {/* Stage connector */}
+      <div className="rr-stage-connector" aria-hidden data-figma="Stage connector" />
+
+      {/* Winners stage - Cycle stage */}
+      <div
+        className={`rr-cycle-stage rr-winners-stage${stageClass("winners")}`}
+        aria-label="Winners stage"
+        data-figma="Cycle stage"
+      >
+        <div className="rr-stage-marker" data-figma="Stage marker">
+          <WinnersStageIcon />
+        </div>
+        <div className="rr-stage-text rr-winners-text">
+          <span className="rr-stage-name">Winners</span>
+          <span className="rr-stage-state">{winnersStatus}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -256,25 +549,42 @@ function AnnouncementCycleCard({
 }) {
   return (
     <section
-      className="rr-card rr-cycle-card rr-cycle-announced"
+      className="rr-card rr-cycle-card rr-cycle-announced rr-monthly-nomination-cycle"
       aria-labelledby="rr-current-title"
+      data-figma="Monthly nomination cycle"
     >
       <div className="rr-cycle-intro">
-        <div className="rr-cycle-copy">
-          <h2 id="rr-current-title">Congratulations to {monthOf(cycle.label)}&apos;s winners!</h2>
+        <div
+          className="rr-cycle-copy rr-recognition-message-container"
+          data-figma="Frame 427319487"
+        >
+          <div className="rr-announcement-badge" data-figma="Open status">
+            <span className="rr-badge-dot" aria-hidden />
+            <span>WINNERS ANNOUNCED · {cycle.label.toUpperCase()}</span>
+          </div>
+          <h2 id="rr-current-title" className="rr-invitation-title" data-figma="Invitation title">
+            Congratulations to {monthOf(cycle.label)}&apos;s winners!
+          </h2>
           <p className="rr-cycle-lead">
             Thank you to everyone who nominated and voted. Here are the colleagues your team chose
             to recognize this month.
           </p>
-          <div className="rr-cycle-progress">
-            <AnnouncementProgress />
-          </div>
         </div>
-        <aside className="rr-deadline-card is-complete" aria-label="Winners announcement">
-          <small>{cycle.label}</small>
+        <aside
+          className="rr-deadline-card is-complete"
+          aria-label="Winners announcement"
+          data-figma="Nomination deadline"
+        >
+          <small>{cycle.label.toUpperCase()}</small>
           <strong>Completed</strong>
         </aside>
       </div>
+      <RecognitionCycleProgress
+        nominationsStatus="Completed"
+        votingStatus="Completed"
+        winnersStatus="Completed"
+        cyclePhase="announced"
+      />
     </section>
   );
 }
@@ -361,8 +671,11 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
   }
 
   const current = data.current;
+  const previewEmptyNominations =
+    import.meta.env.DEV && params.get("previewEmptyNominations") === "1";
+  const previewEmptyVoting = import.meta.env.DEV && params.get("previewEmptyVoting") === "1";
   const latestAnnounced = [...data.winners]
-    .filter((month) => month.winners.length > 0)
+    .filter((month) => month.cycle.phase === "announced")
     .toSorted(
       (a, b) =>
         b.cycle.periodYear * 12 +
@@ -394,17 +707,12 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
       ) : null}
 
       {current ? (
-        <CurrentCycleCard
-          current={current}
-          eligible={data.eligible}
-          isLeadershipPicker={isLeadershipPicker}
-          onVote={() => setQuery({ tab: "voting" })}
-        />
+        <CurrentCycleCard current={current} isLeadershipPicker={isLeadershipPicker} />
       ) : latestAnnounced ? (
         <AnnouncementCycleCard cycle={latestAnnounced.cycle} />
       ) : (
         <section className="rr-no-program" role="status">
-          <RewardTrophyMark />
+          <Trophy aria-hidden />
           <div>
             <strong>No program is running right now</strong>
             <p>When HR opens nominations, you’ll see the cycle here.</p>
@@ -412,8 +720,8 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
         </section>
       )}
 
-      <div className="rr-results">
-        <div className="rr-results-navigation">
+      <div className="rr-results rr-results-wrapper" data-figma="Frame 427319564">
+        <div className="rr-results-navigation" data-figma="Frame 427319515">
           <div className="rr-history-tabs" role="tablist" aria-label="Rewards history">
             {TABS.map((item) => {
               const Icon = item.icon;
@@ -424,7 +732,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
-                  className={`people-tab-pill${isSelected ? " is-active" : ""}`}
+                  className={`rr-tab-pill${isSelected ? " is-active" : ""}`}
                   onClick={() => setQuery({ tab: item.id === "winners" ? null : item.id })}
                 >
                   <Icon size={18} aria-hidden />
@@ -435,7 +743,12 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           </div>
           <div className="rr-results-tools">
             {tab === "winners" ? (
-              <div className="rr-view-toggle" role="group" aria-label="Winner display">
+              <div
+                className="rr-view-toggle"
+                role="group"
+                aria-label="Winner display"
+                data-figma="Frame 427320128"
+              >
                 <button
                   type="button"
                   aria-label="Grid view"
@@ -456,11 +769,12 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
                 </button>
               </div>
             ) : null}
-            <label className="rr-year">
+            <label className="rr-year" data-figma="Year selection">
               <span>Year</span>
               <Select
                 compact
                 matchTrigger
+                boundarySelector=".rr-page:not(.rr-admin)"
                 value={String(data.year)}
                 onChange={(value) => setQuery({ year: value })}
                 options={data.years.map((value) => ({
@@ -472,13 +786,20 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           </div>
         </div>
 
-        <section className="rr-card rr-results-card">
+        <section className="rr-card rr-results-card" data-figma="Recognition results">
           {loading ? <LoadingMark label="Loading" /> : null}
-          {!loading && tab === "winners" ? <WinnersTab data={data} view={winnersView} /> : null}
+          {!loading && tab === "winners" ? (
+            <WinnersTab
+              data={data}
+              view={winnersView}
+              canNominate={Boolean(data.eligible && current?.cycle.phase === "nomination")}
+            />
+          ) : null}
           {!loading && tab === "nominations" ? (
             <NominationsTab
               data={data}
               canNominate={Boolean(data.eligible && current?.cycle.phase === "nomination")}
+              previewEmpty={previewEmptyNominations}
               onNominate={() => setNominateOpen(true)}
               onEdit={(row) => setEditing(row)}
               onWithdraw={(row) => setWithdrawing(row)}
@@ -487,6 +808,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           {!loading && tab === "voting" ? (
             <BallotPanel
               open
+              previewEmpty={previewEmptyVoting}
               onChanged={async (message) => {
                 showSuccess(message);
                 await load();
@@ -547,10 +869,10 @@ function RewardsHeader({
   onNominate: () => void;
 }) {
   return (
-    <header className="page-header rr-header">
+    <header className="page-header rr-header" data-figma="Page introduction">
       <div>
-        <h1>Rewards &amp; Recognition</h1>
-        <p className="rr-subtitle">Going above and beyond? Recognize a colleague every month.</p>
+        <h1 data-figma="Page title">Rewards &amp; Recognition</h1>
+        <p className="rr-subtitle">Going above and beyond. Recognize a colleague every month.</p>
       </div>
       {showNominate ? (
         <div className="page-header-actions">
@@ -565,19 +887,16 @@ function RewardsHeader({
 
 function CurrentCycleCard({
   current,
-  eligible,
   isLeadershipPicker,
-  onVote,
 }: {
   current: NonNullable<MyRewardsDashboard["current"]>;
-  eligible: boolean;
   isLeadershipPicker: boolean;
-  onVote: () => void;
 }) {
   const { cycle } = current;
   const leadership = current.voteCategory === "leadership_choice" || isLeadershipPicker;
   const voteNoun = leadership ? "Leadership Choice pick" : "vote";
   const month = monthOf(cycle.label);
+  const isAnnounced = cycle.phase === "announced";
   const status =
     cycle.phase === "nomination"
       ? "Nominations open"
@@ -623,92 +942,183 @@ function CurrentCycleCard({
       : cycle.phase === "review"
         ? "In review"
         : "Soon";
+
+  const nominationsStatus = cycle.phase === "nomination" ? "Open" : "Completed";
+  const votingStatus =
+    cycle.phase === "nomination"
+      ? "Upcoming"
+      : cycle.phase === "review"
+        ? "In review"
+        : cycle.phase === "voting"
+          ? "Open"
+          : "Completed";
+  const winnersStatus =
+    cycle.phase === "announced" ? "Completed" : cycle.phase === "closed" ? "Ready" : "Upcoming";
+
   return (
-    <section className="rr-card rr-current rr-cycle-card" aria-labelledby="rr-current-title">
+    <section
+      className={`rr-card rr-current rr-cycle-card rr-monthly-nomination-cycle${isAnnounced ? " rr-cycle-announced" : ""}`}
+      aria-labelledby="rr-current-title"
+      data-figma="Monthly nomination cycle"
+    >
       <div className="rr-cycle-intro">
-        <div className="rr-cycle-copy">
+        <div
+          className="rr-cycle-copy rr-recognition-message-container"
+          data-figma="Frame 427319487"
+        >
           {cycle.phase === "review" ? (
             <p className="rr-review-callout">Voting will open once HR completes its review.</p>
           ) : (
-            <p className={`rr-cycle-status is-${cycle.phase}`}>
-              <span aria-hidden /> {status} <span aria-hidden>·</span> {cycle.label}
-            </p>
+            <div className={`rr-announcement-badge is-${cycle.phase}`} data-figma="Open status">
+              <span className="rr-badge-dot" aria-hidden />
+              <span>
+                {isAnnounced
+                  ? `WINNERS ANNOUNCED · ${cycle.label.toUpperCase()}`
+                  : `${status.toUpperCase()} · ${cycle.label.toUpperCase()}`}
+              </span>
+            </div>
           )}
-          <h2 id="rr-current-title">{title}</h2>
+          <h2 id="rr-current-title" className="rr-invitation-title" data-figma="Invitation title">
+            {title}
+          </h2>
           <p className="rr-cycle-lead">{description}</p>
         </div>
         <aside
           className={`rr-deadline-card${counting ? "" : " is-complete"}`}
           aria-label={deadlineLabel}
+          data-figma="Nomination deadline"
         >
-          <small>{deadlineLabel}</small>
+          <small>{deadlineLabel.toUpperCase()}</small>
           <strong>{deadlineValue}</strong>
         </aside>
       </div>
-      <div className="rr-cycle-progress">
-        <div className="rr-cycle-progress-heading">
-          <span>Rewards &amp; Recognition for</span>
-          <strong>{cycle.label}</strong>
-        </div>
-        <RewardStepper cycle={cycle} compact />
-      </div>
-      <div className="rr-current-body">
-        {cycle.phase === "voting" ? (
-          <>
-            {current.myVote && current.myVote.onBallot ? (
-              <p className="rr-voted">
-                <CheckCircle2 size={16} aria-hidden /> Your {voteNoun}:{" "}
-                <strong>{current.myVote.nominee?.name ?? "a nominee"}</strong>. You can change it
-                until voting closes.
-              </p>
-            ) : null}
-            {current.myVote && !current.myVote.onBallot ? (
-              <p className="rr-note" role="note">
-                <Info size={16} aria-hidden /> Your vote no longer counts. Pick again.
-              </p>
-            ) : null}
-            {!current.myVote && current.otherCategoryVote ? (
-              <p className="rr-note" role="note">
-                <Info size={16} aria-hidden /> Your earlier vote no longer counts. Vote again.
-              </p>
-            ) : null}
-            {eligible ? (
-              <div className="rr-actions">
-                <Button type="button" onClick={onVote}>
-                  <Vote size={15} aria-hidden />
-                  {current.myVote?.onBallot
-                    ? `Change ${voteNoun}`
-                    : leadership
-                      ? "Make your pick"
-                      : "Vote now"}
-                </Button>
-              </div>
-            ) : null}
-          </>
-        ) : null}
 
-        {cycle.phase === "closed" ? (
-          <>
-            <p className="rr-cycle-footnote">Results will be announced after the cycle closes.</p>
-            {current.myVote?.onBallot ? (
-              <p className="rr-voted">
-                <CheckCircle2 size={16} aria-hidden /> Your {voteNoun}:{" "}
-                <strong>{current.myVote.nominee?.name ?? "a nominee"}</strong>.
-              </p>
-            ) : null}
-          </>
-        ) : null}
-      </div>
+      <RecognitionCycleProgress
+        nominationsStatus={nominationsStatus}
+        votingStatus={votingStatus}
+        winnersStatus={winnersStatus}
+        cyclePhase={cycle.phase}
+      />
+
+      {cycle.phase === "voting" || cycle.phase === "closed" ? (
+        <div className="rr-current-body">
+          {cycle.phase === "voting" ? (
+            <>
+              {current.myVote && current.myVote.onBallot ? (
+                <p className="rr-voted">
+                  <CheckCircle2 size={16} aria-hidden /> Your {voteNoun}:{" "}
+                  <strong>{current.myVote.nominee?.name ?? "a nominee"}</strong>. You can change it
+                  until voting closes.
+                </p>
+              ) : null}
+              {current.myVote && !current.myVote.onBallot ? (
+                <p className="rr-note" role="note">
+                  <Info size={16} aria-hidden /> Your vote no longer counts. Pick again.
+                </p>
+              ) : null}
+              {!current.myVote && current.otherCategoryVote ? (
+                <p className="rr-note" role="note">
+                  <Info size={16} aria-hidden /> Your earlier vote no longer counts. Vote again.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+
+          {cycle.phase === "closed" ? (
+            <>
+              <p className="rr-cycle-footnote">Results will be announced after the cycle closes.</p>
+              {current.myVote?.onBallot ? (
+                <p className="rr-voted">
+                  <CheckCircle2 size={16} aria-hidden /> Your {voteNoun}:{" "}
+                  <strong>{current.myVote.nominee?.name ?? "a nominee"}</strong>.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }
 
-function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersView }) {
+type WinnerRecord = MyRewardsDashboard["winners"][number]["winners"][number];
+
+function WinnerGridCard({
+  winner,
+  categories,
+  active,
+  onSelect,
+}: {
+  winner: WinnerRecord;
+  categories: MyRewardsDashboard["categories"];
+  active: boolean;
+  onSelect: (winner: WinnerRecord, anchor: HTMLElement) => void;
+}) {
+  const initial = (winner.person?.name?.trim()?.charAt(0) || "?").toUpperCase();
+  return (
+    <li
+      className={`rr-winner${active ? " is-active" : ""}`}
+      data-figma="Finalist card"
+      role="button"
+      tabIndex={0}
+      aria-haspopup="dialog"
+      aria-expanded={active}
+      onClick={(event) => onSelect(winner, event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect(winner, event.currentTarget);
+        }
+      }}
+    >
+      <div className="rr-winner-head" data-figma="Frame 427320104">
+        <span className="rr-finalist-avatar" aria-hidden data-figma="Initials avatar">
+          {initial}
+        </span>
+        <div className="rr-finalist-info">
+          <strong className="rr-finalist-name" data-figma="Text Finalist name">
+            {winner.person?.name ?? "Former member"}
+          </strong>
+          <span
+            className="rr-finalist-designation"
+            data-figma="Text Team and role"
+            title={winner.person?.designation || undefined}
+          >
+            {winner.person?.designation || "—"}
+          </span>
+          <span className="rr-finalist-votes" data-figma="Text Votes">
+            Votes({winner.voteCount})
+          </span>
+        </div>
+        <AwardCategoryBadge
+          awardKey={winner.awardType}
+          label={awardLabel(winner.awardType, categories)}
+          variant="icon"
+        />
+      </div>
+    </li>
+  );
+}
+
+function WinnersTab({
+  data,
+  view,
+  canNominate,
+}: {
+  data: MyRewardsDashboard;
+  view: WinnersView;
+  canNominate: boolean;
+}) {
   const [awardFilter, setAwardFilter] = useState<"all" | string>("all");
-  const [selectedWinner, setSelectedWinner] = useState<
-    MyRewardsDashboard["winners"][number]["winners"][number] | null
-  >(null);
-  const months = data.winners.filter((row) => row.winners.length || row.endedWithoutWinners);
+  const [selectedWinner, setSelectedWinner] = useState<{
+    winner: WinnerRecord;
+    monthLabel: string;
+    anchor: HTMLElement;
+  } | null>(null);
+  const [expandedCycleId, setExpandedCycleId] = useState<string | null>(null);
+
+  const months = data.winners.filter((row) => row.winners.length > 0 || row.endedWithoutWinners);
+
   const filters = useMemo(() => {
     const rows = [...data.categories];
     const seen = new Set(rows.map((row) => row.key));
@@ -726,16 +1136,7 @@ function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersVie
     }
     return rows;
   }, [data.categories, data.winners]);
-  if (!months.length) {
-    return (
-      <NoWinnersEmpty
-        message={`No winners announced in ${data.year} yet`}
-        detail={
-          "Winners appear here after the voting and results stages.\nNominate someone to get this month’s cycle moving."
-        }
-      />
-    );
-  }
+
   const filteredMonths = months
     .map((month) => ({
       ...month,
@@ -747,34 +1148,60 @@ function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersVie
     .filter(
       (month) => month.winners.length > 0 || (awardFilter === "all" && month.endedWithoutWinners),
     );
+
   const filterLabel = filters.find((row) => row.key === awardFilter)?.label ?? "winners";
+
+  const expandedMonth = filteredMonths.find((month) => month.cycle.id === expandedCycleId) ?? null;
+  const closeExpandedMonth = useCallback(() => {
+    setSelectedWinner(null);
+    setExpandedCycleId(null);
+  }, []);
+
+  useEffect(() => {
+    setSelectedWinner(null);
+    setExpandedCycleId(null);
+  }, [view, data.year, awardFilter]);
+
+  useEffect(() => {
+    if (!expandedMonth) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeExpandedMonth();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [expandedMonth, closeExpandedMonth]);
+
+  const selectWinner = (winner: WinnerRecord, monthLabel: string, anchor: HTMLElement) => {
+    if (selectedWinner?.winner.id === winner.id) {
+      setSelectedWinner(null);
+    } else {
+      setSelectedWinner({ winner, monthLabel, anchor });
+    }
+  };
+
   return (
     <div className={`rr-winners-content is-${view}`}>
-      <div
-        className="people-tabs-row rr-award-filters"
-        role="group"
-        aria-label="Filter winners by award"
-      >
-        <button
-          type="button"
-          className={`people-tab-pill${awardFilter === "all" ? " is-active" : ""}`}
-          aria-pressed={awardFilter === "all"}
-          onClick={() => setAwardFilter("all")}
+      <label className="rr-winners-award-filter">
+        <span>Award category</span>
+        <select
+          aria-label="Filter winners by award category"
+          value={awardFilter}
+          onChange={(event) => setAwardFilter(event.currentTarget.value)}
         >
-          All winners
-        </button>
-        {filters.map((award) => (
-          <button
-            key={award.key}
-            type="button"
-            className={`people-tab-pill${awardFilter === award.key ? " is-active" : ""}`}
-            aria-pressed={awardFilter === award.key}
-            onClick={() => setAwardFilter(award.key)}
-          >
-            {award.label}
-          </button>
-        ))}
-      </div>
+          <option value="all">All winners</option>
+          {filters.map((award) => (
+            <option key={award.key} value={award.key}>
+              {award.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
       {filteredMonths.length ? (
         view === "grid" ? (
           <div className="rr-months">
@@ -782,43 +1209,35 @@ function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersVie
               <article
                 key={month.cycle.id}
                 className={`rr-month${month.endedWithoutWinners ? " is-ended-without-winners" : ""}`}
+                data-figma="Frame 427320117"
               >
                 <header>
-                  <h3>{month.cycle.label}</h3>
-                  {month.announcedAt ? (
-                    <small>Announced {formatDate(month.announcedAt)}</small>
+                  <h3 data-figma="Text Finalist name">{month.cycle.label}</h3>
+                  {month.winners.length > 2 ? (
+                    <button
+                      type="button"
+                      className="rr-view-all-button"
+                      onClick={() => setExpandedCycleId(month.cycle.id)}
+                      aria-label={`View all ${month.winners.length} winners for ${month.cycle.label}`}
+                    >
+                      View All <ChevronRight size={16} aria-hidden />
+                    </button>
                   ) : null}
                 </header>
-                {month.endedWithoutWinners ? (
+                {month.endedWithoutWinners && !month.winners.length ? (
                   <NoWinnersEmpty message="This month ended without winners." />
                 ) : (
                   <ul className="rr-winner-list is-grid">
-                    {month.winners.map((winner) => (
-                      <li key={winner.id} className="rr-winner">
-                        <div className="rr-winner-head">
-                          <RewardPersonChip person={winner.person} size="md" />
-                          <span
-                            className={`rr-award is-${winner.awardType}`}
-                            title={awardLabel(winner.awardType, data.categories)}
-                            aria-label={awardLabel(winner.awardType, data.categories)}
-                          >
-                            <RewardTrophyMark className="rr-inline-mark" />
-                            {awardLabel(winner.awardType, data.categories)}
-                          </span>
-                          <span className="rr-winner-votes">
-                            {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
-                          </span>
-                          <button
-                            type="button"
-                            className="rr-winner-details-trigger"
-                            aria-label={`View details for ${winner.person?.name ?? "winner"}`}
-                            aria-haspopup="dialog"
-                            onClick={() => setSelectedWinner(winner)}
-                          >
-                            <Info size={14} aria-hidden />
-                          </button>
-                        </div>
-                      </li>
+                    {month.winners.slice(0, 2).map((winner) => (
+                      <WinnerGridCard
+                        key={winner.id}
+                        winner={winner}
+                        categories={data.categories}
+                        active={selectedWinner?.winner.id === winner.id}
+                        onSelect={(selected, anchor) =>
+                          selectWinner(selected, month.cycle.label, anchor)
+                        }
+                      />
                     ))}
                   </ul>
                 )}
@@ -826,42 +1245,100 @@ function WinnersTab({ data, view }: { data: MyRewardsDashboard; view: WinnersVie
             ))}
           </div>
         ) : (
-          <WinnersTable months={filteredMonths} data={data} onSelect={setSelectedWinner} />
+          <WinnersTable
+            months={filteredMonths}
+            data={data}
+            onSelect={(winner, monthLabel, anchor) =>
+              setSelectedWinner({ winner, monthLabel, anchor })
+            }
+          />
         )
       ) : (
         <NoWinnersEmpty
-          message={`No ${awardFilter === "all" ? "winners" : filterLabel.toLowerCase()} were announced in ${data.year}.`}
+          message={
+            awardFilter === "all" && !months.length
+              ? `No winners announced in ${data.year} yet`
+              : `No ${filterLabel.toLowerCase()} were announced in ${data.year}.`
+          }
+          detail={
+            awardFilter === "all" && !months.length
+              ? `Winners appear here after the voting and results stages.${
+                  canNominate ? "\nNominate someone to get this month’s cycle moving." : ""
+                }`
+              : undefined
+          }
         />
       )}
-      <FormModal
-        open={Boolean(selectedWinner)}
-        title="Winner details"
-        submitLabel="Close"
-        hideCancel
-        hideCloseButton
-        className="rr-modal rr-winner-details-modal"
-        onClose={() => setSelectedWinner(null)}
-        onSubmit={() => setSelectedWinner(null)}
-      >
-        {selectedWinner ? (
-          <div className="rr-winner-details">
-            <div className="rr-winner-details-person">
-              <RewardPersonChip person={selectedWinner.person} size="lg" />
-              <span className={`rr-award is-${selectedWinner.awardType}`}>
-                <RewardTrophyMark className="rr-inline-mark" />
-                {awardLabel(selectedWinner.awardType, data.categories)}
-              </span>
-              <small>
-                {selectedWinner.voteCount} vote{selectedWinner.voteCount === 1 ? "" : "s"}
-              </small>
-            </div>
-            <div className="rr-winner-details-citation">
-              <h3>Citation</h3>
-              <p>{selectedWinner.citation}</p>
-            </div>
-          </div>
-        ) : null}
-      </FormModal>
+      {expandedMonth && view === "grid"
+        ? createPortal(
+            <div
+              className="rr-view-all-backdrop rr-page"
+              onClick={closeExpandedMonth}
+              role="presentation"
+            >
+              <section
+                className="rr-view-all-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="rr-view-all-title"
+                aria-describedby="rr-view-all-description"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <header className="rr-view-all-header">
+                  <div>
+                    <h2 id="rr-view-all-title">{expandedMonth.cycle.label} Winners</h2>
+                    <p id="rr-view-all-description">
+                      A total of {expandedMonth.winners.length} employee
+                      {expandedMonth.winners.length === 1 ? " was" : "s were"} recognized this
+                      month.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="rr-view-all-close"
+                    onClick={closeExpandedMonth}
+                    aria-label="Close winners"
+                  >
+                    <X size={20} aria-hidden />
+                  </button>
+                </header>
+                <ul className="rr-winner-list is-grid rr-view-all-winners-grid">
+                  {expandedMonth.winners.map((winner) => (
+                    <WinnerGridCard
+                      key={winner.id}
+                      winner={winner}
+                      categories={data.categories}
+                      active={selectedWinner?.winner.id === winner.id}
+                      onSelect={(selected, anchor) =>
+                        selectWinner(selected, expandedMonth.cycle.label, anchor)
+                      }
+                    />
+                  ))}
+                </ul>
+              </section>
+            </div>,
+            document.body,
+          )
+        : null}
+      {selectedWinner ? (
+        view === "grid" ? (
+          <WinnerDetailsGridPopover
+            winner={selectedWinner.winner}
+            monthLabel={selectedWinner.monthLabel}
+            anchor={selectedWinner.anchor}
+            categories={data.categories}
+            onClose={() => setSelectedWinner(null)}
+          />
+        ) : (
+          <WinnerDetailsListModal
+            winner={selectedWinner.winner}
+            monthLabel={selectedWinner.monthLabel}
+            anchor={selectedWinner.anchor}
+            categories={data.categories}
+            onClose={() => setSelectedWinner(null)}
+          />
+        )
+      ) : null}
     </div>
   );
 }
@@ -873,7 +1350,11 @@ function WinnersTable({
 }: {
   months: Array<MyRewardsDashboard["winners"][number]>;
   data: MyRewardsDashboard;
-  onSelect: (winner: MyRewardsDashboard["winners"][number]["winners"][number]) => void;
+  onSelect: (
+    winner: MyRewardsDashboard["winners"][number]["winners"][number],
+    monthLabel: string,
+    anchor: HTMLElement,
+  ) => void;
 }) {
   const winnerRows = months.flatMap(
     (
@@ -927,23 +1408,23 @@ function WinnersTable({
                     <RewardPersonChip person={row.winner.person} />
                   </td>
                   <td>
-                    <span className={`rr-award is-${row.winner.awardType}`}>
-                      <RewardTrophyMark className="rr-inline-mark" />
-                      {awardLabel(row.winner.awardType, data.categories)}
-                    </span>
+                    <AwardCategoryBadge
+                      awardKey={row.winner.awardType}
+                      label={awardLabel(row.winner.awardType, data.categories)}
+                    />
                   </td>
                   <td>{row.winner.voteCount}</td>
                   <td>
                     <button
                       type="button"
-                      className="rr-link"
-                      onClick={() => {
-                        if (row.winner) onSelect(row.winner);
-                      }}
+                      className="rr-winner-row-open"
+                      onClick={(event) =>
+                        onSelect(row.winner!, row.monthLabel, event.currentTarget)
+                      }
                       aria-label={`View details for ${row.winner.person?.name ?? "winner"}`}
                       aria-haspopup="dialog"
                     >
-                      View details
+                      <ChevronRight size={19} aria-hidden />
                     </button>
                   </td>
                 </tr>
@@ -958,6 +1439,335 @@ function WinnersTable({
         </table>
       )}
     </PagedTable>
+  );
+}
+
+function WinnerDetailsListModal({
+  winner,
+  monthLabel,
+  anchor,
+  categories,
+  onClose,
+}: {
+  winner: MyRewardsDashboard["winners"][number]["winners"][number];
+  monthLabel: string;
+  anchor: HTMLElement;
+  categories: MyRewardsDashboard["categories"];
+  onClose: () => void;
+}) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const name = winner.person?.name ?? "Former member";
+  const firstName = name.trim().split(/\s+/)[0];
+  const citation = winner.citation?.trim();
+  const badgeLabel = awardLabel(winner.awardType, categories);
+
+  useEffect(() => {
+    closeButtonRef.current?.focus({ preventScroll: true });
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeAndRestoreFocus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  const closeAndRestoreFocus = () => {
+    onClose();
+    anchor.focus();
+  };
+
+  return createPortal(
+    <div
+      className="rr-winner-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeAndRestoreFocus();
+      }}
+    >
+      <section
+        className="rr-winner-popover"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Winner details for ${name}`}
+      >
+        <header className="rr-winner-modal-titlebar">
+          <h2>Award Details</h2>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="rr-winner-popover-close"
+            aria-label="Close winner details"
+            onClick={closeAndRestoreFocus}
+          >
+            <X size={22} aria-hidden />
+          </button>
+        </header>
+        <header className="rr-winner-popover-header">
+          <span className="rr-winner-popover-avatar" aria-hidden>
+            {(firstName?.charAt(0) || "?").toUpperCase()}
+          </span>
+          <span className="rr-winner-popover-identity">
+            <strong>{name}</strong>
+            <small>{winner.person?.designation || winner.person?.department || "—"}</small>
+          </span>
+          <AwardCategoryBadge
+            awardKey={winner.awardType}
+            label={badgeLabel}
+            className="rr-winner-popover-badge"
+          />
+        </header>
+        <div className="rr-winner-popover-meta">
+          <div>
+            <Trophy size={13} aria-hidden />
+            <span>Award month</span>
+            <strong>{monthLabel}</strong>
+          </div>
+          <div>
+            <Vote size={13} aria-hidden />
+            <span>Total votes</span>
+            <strong>
+              {winner.voteCount} {winner.voteCount === 1 ? "vote" : "votes"}
+            </strong>
+          </div>
+        </div>
+        <section className="rr-winner-popover-citation">
+          <h3>Citation</h3>
+          <p>{citation ? `“${citation}”` : "No citation recorded for this award."}</p>
+        </section>
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
+function WinnerDetailsGridPopover({
+  winner,
+  monthLabel,
+  anchor,
+  categories,
+  onClose,
+}: {
+  winner: MyRewardsDashboard["winners"][number]["winners"][number];
+  monthLabel: string;
+  anchor: HTMLElement;
+  categories: MyRewardsDashboard["categories"];
+  onClose: () => void;
+}) {
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const metadataRef = useRef<HTMLDivElement>(null);
+  const monthRowRef = useRef<HTMLDivElement>(null);
+  const votesRowRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [position, setPosition] = useState<{
+    top: number;
+    left: number;
+    side: "left" | "right" | "center";
+    arrowTop: number;
+  } | null>(null);
+  const name = winner.person?.name ?? "Former member";
+  const firstName = name.trim().split(/\s+/)[0];
+  const citation = winner.citation?.trim();
+  const badgeLabel = awardLabel(winner.awardType, categories);
+
+  useEffect(() => {
+    const updatePosition = () => {
+      if (!anchor.isConnected) {
+        onCloseRef.current();
+        return;
+      }
+      const rect = anchor.getBoundingClientRect();
+      const width = Math.min(400, window.innerWidth - 24);
+      const height = popoverRef.current?.offsetHeight ?? 290;
+      const gap = 18.5; // Connector arrow width is 19.01px, leaving seamless 0.5px overlap with border
+      const fitsRight = rect.right + gap + width <= window.innerWidth - 12;
+      const fitsLeft = rect.left - gap - width >= 12;
+      const side = fitsRight ? "right" : fitsLeft ? "left" : "center";
+      const left =
+        side === "right"
+          ? Math.round(rect.right + gap)
+          : side === "left"
+            ? Math.round(rect.left - gap - width)
+            : Math.max(12, Math.round((window.innerWidth - width) / 2));
+
+      // Arrow sits on the popover's edge, specifically between "Award month" and "Total votes" rows
+      const monthRow = monthRowRef.current;
+      const votesRow = votesRowRef.current;
+      const popoverEl = popoverRef.current;
+      let arrowCenterRelY = 112;
+      if (monthRow && votesRow && popoverEl) {
+        const popoverRect = popoverEl.getBoundingClientRect();
+        const monthRect = monthRow.getBoundingClientRect();
+        const votesRect = votesRow.getBoundingClientRect();
+        arrowCenterRelY = Math.round((monthRect.bottom + votesRect.top) / 2 - popoverRect.top);
+      } else if (metadataRef.current && popoverEl) {
+        const popoverRect = popoverEl.getBoundingClientRect();
+        const metaRect = metadataRef.current.getBoundingClientRect();
+        arrowCenterRelY = Math.round((metaRect.top + metaRect.bottom) / 2 - popoverRect.top);
+      }
+
+      // The tip of the arrow touches the selected card's border (and not centered on the full card)
+      const isCard = anchor.classList.contains("rr-winner");
+      const targetCardY = Math.round(
+        isCard ? rect.top + rect.height * 0.58 : rect.top + rect.height * 0.5,
+      );
+
+      // Position the popover so the arrow aligns with the card's border
+      let top = Math.round(targetCardY - arrowCenterRelY);
+      const clampedTop = Math.max(12, Math.min(top, window.innerHeight - height - 12));
+      const delta = clampedTop - top;
+      const arrowTop = Math.max(20, Math.min(arrowCenterRelY - 8 - delta, height - 28));
+
+      setPosition({ top: clampedTop, left, side, arrowTop });
+    };
+
+    updatePosition();
+    closeButtonRef.current?.focus({ preventScroll: true });
+
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+
+    const resizeObserver = popoverRef.current ? new ResizeObserver(updatePosition) : null;
+    if (popoverRef.current) resizeObserver?.observe(popoverRef.current);
+
+    const anchorObserver = anchor ? new ResizeObserver(updatePosition) : null;
+    if (anchor) anchorObserver?.observe(anchor);
+
+    const rootObserver = new ResizeObserver(updatePosition);
+    const workspaceContent = document.querySelector(".workspace-content") || document.body;
+    rootObserver.observe(workspaceContent);
+
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      resizeObserver?.disconnect();
+      anchorObserver?.disconnect();
+      rootObserver.disconnect();
+    };
+  }, [anchor]);
+
+  // Click outside and Escape key handling
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (popoverRef.current && !popoverRef.current.contains(target) && !anchor.contains(target)) {
+        onCloseRef.current();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [anchor]);
+
+  const closeAndRestoreFocus = () => {
+    onClose();
+    anchor.focus();
+  };
+
+  return createPortal(
+    <div
+      ref={popoverRef}
+      className={`rr-winner-popover${position ? " is-positioned" : ""}`}
+      data-side={position?.side ?? "right"}
+      role="dialog"
+      aria-label={`Winner details for ${name}`}
+      style={
+        position
+          ? ({
+              top: position.top,
+              left: position.left,
+              "--rr-arrow-top": `${position.arrowTop}px`,
+            } as React.CSSProperties)
+          : undefined
+      }
+    >
+      {position?.side === "right" && (
+        <svg
+          className="rr-winner-popover-arrow is-left"
+          width="19.01"
+          height="16"
+          viewBox="0 0 19.01 16"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          style={{ top: `${position.arrowTop}px` }}
+          aria-hidden="true"
+        >
+          <path d="M19.01 0L0 8L19.01 16Z" fill="#ffffff" />
+          <path
+            d="M19.01 0.5L1 8L19.01 15.5"
+            stroke="#e5e8f2"
+            strokeWidth="1"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
+      {position?.side === "left" && (
+        <svg
+          className="rr-winner-popover-arrow is-right"
+          width="19.01"
+          height="16"
+          viewBox="0 0 19.01 16"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          style={{ top: `${position.arrowTop}px` }}
+          aria-hidden="true"
+        >
+          <path d="M0 0L19.01 8L0 16Z" fill="#ffffff" />
+          <path d="M0 0.5L18.01 8L0 15.5" stroke="#e5e8f2" strokeWidth="1" strokeLinecap="round" />
+        </svg>
+      )}
+      <button
+        ref={closeButtonRef}
+        type="button"
+        className="rr-winner-popover-close"
+        aria-label="Close winner details"
+        onClick={closeAndRestoreFocus}
+      >
+        <X size={15} aria-hidden />
+      </button>
+      <header className="rr-winner-popover-header">
+        <span className="rr-winner-popover-avatar" aria-hidden>
+          {(firstName?.charAt(0) || "?").toUpperCase()}
+        </span>
+        <span className="rr-winner-popover-identity">
+          <strong>{name}</strong>
+          <small>{winner.person?.designation || winner.person?.department || "—"}</small>
+        </span>
+        <AwardCategoryBadge
+          awardKey={winner.awardType}
+          label={badgeLabel}
+          className="rr-winner-popover-badge"
+        />
+      </header>
+      <div className="rr-winner-popover-meta" ref={metadataRef}>
+        <div ref={monthRowRef}>
+          <Trophy size={13} aria-hidden />
+          <span>Award month</span>
+          <strong>{monthLabel}</strong>
+        </div>
+        <div ref={votesRowRef}>
+          <Vote size={13} aria-hidden />
+          <span>Total votes</span>
+          <strong>
+            {winner.voteCount} {winner.voteCount === 1 ? "vote" : "votes"}
+          </strong>
+        </div>
+      </div>
+      <section className="rr-winner-popover-citation">
+        <h3>Citation</h3>
+        <p>{citation ? `“${citation}”` : "No citation recorded for this award."}</p>
+      </section>
+    </div>,
+    document.body,
   );
 }
 
@@ -999,36 +1809,338 @@ const NOMINATION_STATUS: Record<string, { label: string; tone: string }> = {
   removed: { label: "Removed by HR", tone: "is-attention" },
 };
 
+type CitationPopoverPosition = {
+  left: number;
+  top: number;
+  placement: "below" | "above";
+  arrowOffset: number;
+};
+
+function NominationCitation({ text }: { text: string }) {
+  const previewId = useId();
+  const previewRef = useRef<HTMLParagraphElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [previewText, setPreviewText] = useState(text);
+  const [canExpand, setCanExpand] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<CitationPopoverPosition>({
+    left: 12,
+    top: 12,
+    placement: "below",
+    arrowOffset: 24,
+  });
+
+  const measurePreview = useCallback(() => {
+    const preview = previewRef.current;
+    if (!preview?.clientWidth) return;
+
+    const computed = window.getComputedStyle(preview);
+    const parsedLineHeight = Number.parseFloat(computed.lineHeight);
+    const maxPreviewHeight =
+      (parsedLineHeight || Number.parseFloat(computed.fontSize) * 1.5) * 2 + 1;
+    const measure = document.createElement("div");
+    Object.assign(measure.style, {
+      position: "fixed",
+      left: "-10000px",
+      top: "0",
+      display: "block",
+      visibility: "hidden",
+      pointerEvents: "none",
+      width: `${preview.clientWidth}px`,
+      height: "auto",
+      maxHeight: "none",
+      margin: "0",
+      padding: "0",
+      overflow: "visible",
+      font: computed.font,
+      lineHeight: computed.lineHeight,
+      letterSpacing: computed.letterSpacing,
+      whiteSpace: "pre-wrap",
+      overflowWrap: computed.overflowWrap,
+      wordBreak: computed.wordBreak,
+    });
+    document.body.appendChild(measure);
+
+    const measuredHeight = (candidate: string, includeEllipsis: boolean) => {
+      measure.replaceChildren(document.createTextNode(candidate));
+      if (includeEllipsis) {
+        if (candidate && !/\s$/.test(candidate)) measure.appendChild(document.createTextNode(" "));
+        const control = document.createElement("span");
+        control.textContent = "...";
+        Object.assign(control.style, {
+          display: "inline",
+          whiteSpace: "nowrap",
+          fontWeight: "600",
+        });
+        measure.appendChild(control);
+      }
+      return measure.getBoundingClientRect().height;
+    };
+
+    try {
+      const fullTextOverflows = measuredHeight(text, false) > maxPreviewHeight;
+      if (!fullTextOverflows) {
+        setCanExpand(false);
+        setPreviewText(text);
+        return;
+      }
+
+      const characters = Array.from(text);
+      let low = 0;
+      let high = characters.length;
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        const candidate = characters.slice(0, middle).join("").trimEnd();
+        if (measuredHeight(candidate, true) <= maxPreviewHeight) low = middle;
+        else high = middle - 1;
+      }
+
+      let candidate = characters.slice(0, low).join("").trimEnd();
+      if (low < characters.length) {
+        const lastWordBoundary = Math.max(
+          candidate.lastIndexOf(" "),
+          candidate.lastIndexOf("\n"),
+          candidate.lastIndexOf("\t"),
+        );
+        if (lastWordBoundary > 0) candidate = candidate.slice(0, lastWordBoundary).trimEnd();
+      }
+      setCanExpand(true);
+      setPreviewText(candidate);
+    } finally {
+      measure.remove();
+    }
+  }, [text]);
+
+  useLayoutEffect(() => {
+    setOpen(false);
+    setCanExpand(false);
+    setPreviewText(text);
+    measurePreview();
+    const preview = previewRef.current;
+    if (!preview) return;
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measurePreview);
+    observer?.observe(preview);
+    window.addEventListener("resize", measurePreview);
+    document.fonts?.addEventListener("loadingdone", measurePreview);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measurePreview);
+      document.fonts?.removeEventListener("loadingdone", measurePreview);
+    };
+  }, [measurePreview, text]);
+
+  const updatePopoverPosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    const popover = popoverRef.current;
+    if (!trigger || !popover) return;
+
+    const anchor = trigger.getBoundingClientRect();
+    const popup = popover.getBoundingClientRect();
+    const gutter = 12;
+    const gap = 10;
+    const belowTop = anchor.bottom + gap;
+    const aboveTop = anchor.top - popup.height - gap;
+    const placement: CitationPopoverPosition["placement"] =
+      belowTop + popup.height <= window.innerHeight - gutter || aboveTop < gutter
+        ? "below"
+        : "above";
+    const desiredTop = placement === "below" ? belowTop : aboveTop;
+    const top = Math.min(
+      Math.max(desiredTop, gutter),
+      Math.max(gutter, window.innerHeight - popup.height - gutter),
+    );
+    const left = Math.min(
+      Math.max(anchor.left, gutter),
+      Math.max(gutter, window.innerWidth - popup.width - gutter),
+    );
+    const arrowOffset = Math.min(
+      Math.max(anchor.left + anchor.width / 2 - left, 14),
+      Math.max(14, popup.width - 14),
+    );
+    setPosition({ left, top, placement, arrowOffset });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open || !canExpand) return;
+    updatePopoverPosition();
+    const popover = popoverRef.current;
+    const observer =
+      typeof ResizeObserver === "undefined" || !popover
+        ? null
+        : new ResizeObserver(updatePopoverPosition);
+    if (popover) observer?.observe(popover);
+    window.addEventListener("resize", updatePopoverPosition);
+    window.addEventListener("scroll", updatePopoverPosition, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", updatePopoverPosition);
+      window.removeEventListener("scroll", updatePopoverPosition, true);
+    };
+  }, [open, canExpand, updatePopoverPosition, text]);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        !triggerRef.current?.contains(target) &&
+        !popoverRef.current?.contains(target)
+      ) {
+        setOpen(false);
+      }
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    window.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      window.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [open]);
+
+  const cancelClose = () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
+  };
+
+  const closeSoon = () => {
+    cancelClose();
+    closeTimerRef.current = setTimeout(() => setOpen(false), 140);
+  };
+
+  useEffect(
+    () => () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    },
+    [],
+  );
+
+  const previewStyle: CSSProperties = {
+    width: "100%",
+    minWidth: 0,
+    margin: 0,
+    font: "inherit",
+    lineHeight: 1.5,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+  };
+  const popoverStyle = {
+    left: position.left,
+    top: position.top,
+    maxHeight: "none",
+    overflow: "visible",
+    "--rr-preview-arrow-offset": `${position.arrowOffset}px`,
+  } as CSSProperties;
+
+  return (
+    <div className="rr-truncated-preview rr-nomination-citation-preview">
+      <p
+        ref={previewRef}
+        id={previewId}
+        className="rr-nomination-citation-text"
+        style={
+          canExpand
+            ? {
+                ...previewStyle,
+                display: "-webkit-box",
+                WebkitBoxOrient: "vertical",
+                WebkitLineClamp: 2,
+                overflow: "hidden",
+              }
+            : previewStyle
+        }
+      >
+        {canExpand ? previewText : text}
+        {canExpand ? (
+          <>
+            {" "}
+            <button
+              ref={triggerRef}
+              type="button"
+              className="rr-nomination-citation-toggle"
+              aria-label="Show full citation"
+              aria-expanded={open}
+              aria-describedby={open ? `${previewId}-full` : undefined}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse" || event.pointerType === "pen") {
+                  cancelClose();
+                  setOpen(true);
+                }
+              }}
+              onPointerLeave={closeSoon}
+              onFocus={() => {
+                cancelClose();
+                setOpen(true);
+              }}
+              onBlur={closeSoon}
+              onClick={() => setOpen(true)}
+              style={{
+                display: "inline",
+                margin: 0,
+                padding: 0,
+                border: 0,
+                background: "transparent",
+                color: "var(--muted)",
+                font: "inherit",
+                fontWeight: 600,
+                whiteSpace: "nowrap",
+                cursor: "pointer",
+              }}
+            >
+              ...
+            </button>
+          </>
+        ) : null}
+      </p>
+      {open && canExpand
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              id={`${previewId}-full`}
+              role="tooltip"
+              className="rr-truncated-preview-popover"
+              data-placement={position.placement}
+              style={popoverStyle}
+              onPointerEnter={cancelClose}
+              onPointerLeave={closeSoon}
+            >
+              {text}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
+
 function NominationsTab({
   data,
   canNominate,
+  previewEmpty,
   onNominate,
   onEdit,
   onWithdraw,
 }: {
   data: MyRewardsDashboard;
   canNominate: boolean;
+  previewEmpty: boolean;
   onNominate: () => void;
   onEdit: (row: MyRewardsDashboard["nominations"][number]) => void;
   onWithdraw: (row: MyRewardsDashboard["nominations"][number]) => void;
 }) {
-  if (!data.nominations.length) {
+  if (!data.nominations.length || previewEmpty) {
     return (
-      <RewardSpot
-        src="/rewards-nominate.png"
-        title={canNominate ? undefined : `You didn't nominate anyone in ${data.year}.`}
-        action={
-          canNominate ? (
-            <Button type="button" className="rr-nominate-btn" onClick={onNominate}>
-              Nominate a colleague
-            </Button>
-          ) : undefined
-        }
-      />
+      <NominationsEmptyState year={data.year} canNominate={canNominate} onNominate={onNominate} />
     );
   }
   return (
-    <ul className="rr-list">
+    <ul className="rr-list rr-nominations-list">
       {data.nominations.map((row) => {
         const status = NOMINATION_STATUS[row.status] ?? NOMINATION_STATUS.active!;
         return (
@@ -1040,7 +2152,7 @@ function NominationsTab({
                 <span className={`status-pill ${status.tone}`}>{status.label}</span>
               </span>
             </div>
-            <CitationText text={row.citation} />
+            <NominationCitation text={row.citation} />
             {row.status === "removed" && row.removalReason ? (
               <p className="rr-removed">
                 <strong>Reason from HR:</strong> {row.removalReason}
@@ -1119,10 +2231,10 @@ function AwardItems({ data }: { data: MyRewardsDashboard }) {
       {data.awards.map((row) => (
         <li key={row.id} className="rr-list-item">
           <div className="rr-list-head">
-            <span className={`rr-award is-${row.awardType}`}>
-              <RewardTrophyMark className="rr-inline-mark" />{" "}
-              {awardLabel(row.awardType, data.categories)}
-            </span>
+            <AwardCategoryBadge
+              awardKey={row.awardType}
+              label={awardLabel(row.awardType, data.categories)}
+            />
             <small>{row.cycle.label}</small>
           </div>
           <CitationText text={row.citation} />
@@ -1276,11 +2388,14 @@ function NominateModal({
             </div>
           ) : (
             <Select
-              searchable
+              searchInTrigger
+              aria-label="Colleague"
               value={nomineeId}
               onChange={setNomineeId}
               placeholder={available.length ? "Search Colleague" : "Nobody left to nominate"}
               disabled={!available.length}
+              boundarySelector=".rr-nomination-modal"
+              menuClassName="rr-nomination-colleague-menu"
               options={available.map((row) => ({
                 value: row.id,
                 label: row.name,
@@ -1321,9 +2436,11 @@ function NominateModal({
 
 function BallotPanel({
   open,
+  previewEmpty,
   onChanged,
 }: {
   open: boolean;
+  previewEmpty: boolean;
   onChanged: (message: string) => Promise<void>;
 }) {
   const { showError } = useAppSnackbar();
@@ -1332,6 +2449,7 @@ function BallotPanel({
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [readyToPick, setReadyToPick] = useState(false);
+  const [editingVote, setEditingVote] = useState(false);
 
   const load = useCallback(async (category?: string) => {
     setError("");
@@ -1341,8 +2459,9 @@ function BallotPanel({
         `/api/org/me/rewards/ballot${query}`,
       );
       setBallot(body.data);
-      setChoice(body.data.myVote?.onBallot ? body.data.myVote.nomineeMembershipId : "");
+      setChoice("");
       setReadyToPick((already) => already || Boolean(body.data.myVote));
+      setEditingVote(false);
     } catch (err) {
       setError(errorText(err, "Could not load the ballot."));
     }
@@ -1358,6 +2477,10 @@ function BallotPanel({
   const leadership = ballot?.category === "leadership_choice";
   const votingOpen = ballot?.cycle?.phase === "voting";
   const counted = Boolean(ballot?.myVote?.onBallot);
+  const submittedNominee = ballot?.myVote?.onBallot
+    ? ballot.nominees.find((nominee) => nominee.membershipId === ballot.myVote?.nomineeMembershipId)
+    : undefined;
+  const showSubmittedSummary = Boolean(submittedNominee && !editingVote);
 
   const cast = async () => {
     if (busy || !choice || !votingOpen) return;
@@ -1375,6 +2498,8 @@ function BallotPanel({
             ? "Your Leadership Choice pick was saved."
             : "Your vote was saved.",
       );
+      setEditingVote(false);
+      await load(ballot?.category);
     } catch (err) {
       showError(errorText(err, "Could not save your vote."));
       await load(ballot?.category);
@@ -1390,6 +2515,8 @@ function BallotPanel({
       const query = ballot?.category ? `?category=${encodeURIComponent(ballot.category)}` : "";
       await api(`/api/org/me/rewards/vote${query}`, { method: "DELETE" });
       await onChanged("Your vote was removed.");
+      setEditingVote(false);
+      await load(ballot?.category);
     } catch (err) {
       showError(errorText(err, "Could not remove your vote."));
     } finally {
@@ -1400,22 +2527,15 @@ function BallotPanel({
   const submitLabel = counted ? "Change vote" : leadership ? "Save pick" : "Cast your vote";
   const votingSoon =
     Boolean(ballot) &&
-    !votingOpen &&
     (!ballot?.cycle || ballot.cycle.phase === "nomination" || ballot.cycle.phase === "review");
 
-  if (ballot && votingSoon) {
-    const phase = ballot.cycle?.phase;
+  if (ballot && (votingSoon || previewEmpty)) {
     return (
       <RewardSpot
         src="/rewards-voting-soon.png"
         title="Voting will begin soon"
-        detail={
-          phase === "review"
-            ? "HR is reviewing nominations. Voting opens when that review is finished."
-            : phase === "nomination"
-              ? "Nominations are still open. Voting starts after they close."
-              : "Voting opens once this month's cycle begins."
-        }
+        detail={"You can cast your vote after the finalists are announced.\nStay tuned!"}
+        className="rr-voting-soon-empty"
       />
     );
   }
@@ -1444,10 +2564,13 @@ function BallotPanel({
     <div className="rr-voting-panel">
       {ballot?.cycle ? (
         <p className="rr-voting-intro">
-          {ballot.cycle.label} ·{" "}
-          {leadership
-            ? "Pick one nominee."
-            : "One vote per category. You can change it until voting closes."}
+          {showSubmittedSummary
+            ? "Your vote this month"
+            : `${ballot.cycle.label} · ${
+                leadership
+                  ? "Pick one nominee."
+                  : "One vote per category. You can change it until voting closes."
+              }`}
         </p>
       ) : null}
       {error ? (
@@ -1462,18 +2585,19 @@ function BallotPanel({
       {ballot && ballot.categories.length ? (
         <label className="field rr-ballot-category">
           <span>Award category</span>
-          <select
+          <Select
+            aria-label="Award category"
             value={ballot.category}
             disabled={busy}
-            onChange={(event) => void load(event.target.value)}
-          >
-            <option value={ballot.defaultCategory}>{awardLabel(ballot.defaultCategory)}</option>
-            {ballot.categories.map((category) => (
-              <option key={category.key} value={category.key}>
-                {category.label}
-              </option>
-            ))}
-          </select>
+            onChange={(nextValue) => void load(nextValue)}
+            options={[
+              { value: ballot.defaultCategory, label: awardLabel(ballot.defaultCategory) },
+              ...ballot.categories.map((category) => ({
+                value: category.key,
+                label: category.label,
+              })),
+            ]}
+          />
         </label>
       ) : null}
       {ballot && !votingOpen ? <p className="rr-muted">Voting is not open right now.</p> : null}
@@ -1494,7 +2618,26 @@ function BallotPanel({
           detail="Check back after nominations are reviewed."
         />
       ) : null}
-      {ballot && votingOpen && ballot.nominees.length ? (
+      {showSubmittedSummary && submittedNominee ? (
+        <fieldset className="rr-ballot-list" disabled={busy}>
+          <legend className="rr-sr">Your submitted vote</legend>
+          <label className="rr-ballot-item is-selected">
+            <input
+              type="radio"
+              name="rr-vote"
+              value={submittedNominee.membershipId}
+              checked
+              aria-label="Your selected nominee"
+              onChange={() => undefined}
+            />
+            <span className="rr-ballot-body">
+              <RewardPersonChip person={submittedNominee.person} />
+              <CitationText text={submittedNominee.citation} />
+            </span>
+          </label>
+        </fieldset>
+      ) : null}
+      {ballot && votingOpen && ballot.nominees.length && (!counted || editingVote) ? (
         <fieldset className="rr-ballot-list" disabled={busy}>
           <legend className="rr-sr">Nominees</legend>
           {ballot.nominees.map((nominee) => (
@@ -1528,9 +2671,42 @@ function BallotPanel({
               Remove my vote
             </Button>
           ) : null}
-          <Button type="button" disabled={busy || !choice} onClick={() => void cast()}>
-            {submitLabel}
-          </Button>
+          {counted && !editingVote ? (
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setChoice("");
+                setEditingVote(true);
+              }}
+            >
+              Change vote
+            </Button>
+          ) : (
+            <>
+              {counted ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setChoice(ballot.myVote!.nomineeMembershipId);
+                    setEditingVote(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              ) : null}
+              {choice ? (
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => setChoice("")}>
+                  Clear selection
+                </Button>
+              ) : null}
+              <Button type="button" disabled={busy || !choice} onClick={() => void cast()}>
+                {counted && editingVote ? "Save changes" : submitLabel}
+              </Button>
+            </>
+          )}
         </div>
       ) : null}
     </div>

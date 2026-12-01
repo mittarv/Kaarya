@@ -1,5 +1,6 @@
+import Select from "../ui/Select";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, RotateCcw, Search, X } from "lucide-react";
+import { CalendarDays, Check, RotateCcw, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -16,6 +17,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import PagedTable from "../ui/PagedTable";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import SearchField from "../ui/SearchField";
 
 const formatDay = (iso: string | null | undefined) => formatDmy(iso);
 
@@ -195,57 +197,59 @@ export default function CompOffTeamPanel({
       range.from ||
       range.to ? (
         <div className="la-filterbar">
-          <div className="la-search-wrap">
-            <Search size={18} className="la-search-icon" aria-hidden />
-            <input
-              type="text"
-              value={filters.query}
-              placeholder={
-                mode === "tracker"
-                  ? "Search by employee or ID"
-                  : "Search by employee, ID, department or remarks..."
-              }
-              aria-label="Search comp-off requests"
-              onChange={(event) => setFilters((c) => ({ ...c, query: event.target.value }))}
-            />
-          </div>
+          <SearchField
+            containerClassName="la-search-wrap"
+
+            type="text"
+            value={filters.query}
+            placeholder={
+              mode === "tracker"
+                ? "Search by employee or ID"
+                : "Search by employee, ID, department or remarks..."
+            }
+            aria-label="Search comp-off requests"
+            onChange={(event) => setFilters((c) => ({ ...c, query: event.target.value }))}
+          />
           {mode === "tracker" ? (
             <div className="la-select-wrap">
-              <select
-                value={filters.status}
+              <Select
+                compact
                 aria-label="Filter by approval status"
-                onChange={(event) =>
-                  setFilters((c) => ({
-                    ...c,
-                    status: event.target.value as CompOffFilters["status"],
+                className="approvals-filter-select"
+                value={filters.status}
+                onChange={(next) =>
+                  setFilters((current) => ({
+                    ...current,
+                    status: next as CompOffFilters["status"],
                   }))
                 }
-              >
-                <option value="">All approval status</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="cancelled">Withdrawn</option>
-              </select>
+                options={[
+                  { value: "", label: "All approval status" },
+                  { value: "pending", label: "Pending" },
+                  { value: "approved", label: "Approved" },
+                  { value: "rejected", label: "Rejected" },
+                  { value: "cancelled", label: "Withdrawn" },
+                ]}
+              />
             </div>
           ) : null}
           {showReview ? (
             <div className="la-select-wrap">
-              <select
-                value={filters.state}
+              <Select
+                compact
                 aria-label="Filter by comp-off status"
-                onChange={(event) =>
-                  setFilters((c) => ({
-                    ...c,
-                    state: event.target.value as CompOffFilters["state"],
-                  }))
+                className="approvals-filter-select"
+                value={filters.state}
+                onChange={(next) =>
+                  setFilters((current) => ({ ...current, state: next as CompOffFilters["state"] }))
                 }
-              >
-                <option value="">All comp-off status</option>
-                <option value="active">Active</option>
-                <option value="used">Used</option>
-                <option value="expired">Expired</option>
-              </select>
+                options={[
+                  { value: "", label: "All comp-off status" },
+                  { value: "active", label: "Active" },
+                  { value: "used", label: "Used" },
+                  { value: "expired", label: "Expired" },
+                ]}
+              />
             </div>
           ) : null}
           <label className="comp-off-range-field">

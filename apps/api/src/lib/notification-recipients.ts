@@ -155,7 +155,7 @@ export const loadMemberRecipient = async (
 };
 
 type Grant = { permission: Permission; scope: AccessScope };
-type Holder = { row: HolderRow; isAdmin: boolean; grants: Grant[] };
+type Holder<T> = { row: HolderRow; isAdmin: boolean; grants: T[] };
 
 /**
  * Active members who hold any of `permissions`, with the scope each one holds it at.
@@ -163,11 +163,15 @@ type Holder = { row: HolderRow; isAdmin: boolean; grants: Grant[] };
  * guards use, so role grants, job titles and HR Admin titles all count. Members sharing
  * a role and job title share one lookup.
  */
-const findPermissionHolders = async (
+const findPermissionHolders = async <T>(
   db: Db,
   organizationId: string,
   permissions: Permission[],
-): Promise<Holder[]> => {
+  resolveGrant: (
+    member: Pick<HolderRow, "roleSlug" | "designationId">,
+    permission: Permission,
+  ) => T | Promise<T>,
+): Promise<Holder<T>[]> => {
   if (!permissions.length) return [];
   const hrTemplateGrants = ROLE_TEMPLATES.find((role) => role.slug === "hr")?.permissions ?? [];
   const hrTemplateMatches = permissions.some((permission) => hrTemplateGrants.includes(permission));
@@ -216,7 +220,7 @@ const findPermissionHolders = async (
     select: recipientSelect,
   });
 
-  const cache = new Map<string, Promise<Omit<Holder, "row">>>();
+  const cache = new Map<string, Promise<Omit<Holder<T>, "row">>>();
   const grantsFor = (row: HolderRow) => {
     const key = `${row.roleSlug}|${row.designationId ?? ""}`;
     let pending = cache.get(key);
@@ -226,10 +230,7 @@ const findPermissionHolders = async (
         const held = new Set(await permissionsForMember(organizationId, member));
         const wanted = permissions.filter((permission) => held.has(permission));
         const grants = await Promise.all(
-          wanted.map(async (permission) => ({
-            permission,
-            scope: await resolvePermissionScope(organizationId, member, permission),
-          })),
+          wanted.map((permission) => resolveGrant(member, permission)),
         );
         return { isAdmin: isOrgAdminRole(row.roleSlug), grants };
       })();
@@ -273,7 +274,10 @@ export const resolveSubjectAudience = async (
 
   const [chain, holders] = await Promise.all([
     loadManagerChain(db, organizationId, subject.reportsToMembershipId),
-    findPermissionHolders(db, organizationId, permissions),
+    findPermissionHolders<Grant>(db, organizationId, permissions, async (member, permission) => ({
+      permission,
+      scope: await resolvePermissionScope(organizationId, member, permission),
+    })),
   ]);
 
   const excluded = new Set([subject.id, ...(args.excludeMembershipIds ?? [])]);
@@ -321,18 +325,17 @@ export const resolvePermissionHolders = async (
   db: Db,
   args: { organizationId: string; permissions: Permission[]; excludeMembershipIds?: string[] },
 ): Promise<NotificationRecipient[]> => {
-  const holders = await findPermissionHolders(db, args.organizationId, args.permissions);
+  const holders = await findPermissionHolders(
+    db,
+    args.organizationId,
+    args.permissions,
+    (_, permission) => permission,
+  );
   const excluded = new Set(args.excludeMembershipIds ?? []);
   const recipients = new RecipientSet();
   for (const holder of holders) {
     if (excluded.has(holder.row.id)) continue;
-    recipients.add(
-      toRecipient(
-        holder.row,
-        holder.isAdmin ? "admin" : "approver",
-        holder.grants.map((grant) => grant.permission),
-      ),
-    );
+    recipients.add(toRecipient(holder.row, holder.isAdmin ? "admin" : "approver", holder.grants));
   }
   return recipients.list();
 };

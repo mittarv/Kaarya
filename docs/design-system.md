@@ -61,8 +61,8 @@ Instance branding may repaint `--primary` at runtime. Controls still read `var(-
 | `--touch`            | 2.75rem (44px)                  | Minimum height of inputs and the large button |
 | `--btn-radius`       | 0.5rem (8px)                    | Buttons                                       |
 | Field radius         | 0.9rem                          | Text inputs, native selects, textareas        |
-| Dropdown trigger     | 0.85rem                         | `.custom-select-trigger`                      |
-| Dropdown menu        | 0.9rem                          | `.custom-select-menu`                         |
+| Dropdown trigger     | 8px                             | Single-select dropdown controls               |
+| Dropdown menu        | 2px                             | Single-select dropdown menus                  |
 | Menu item            | 0.7rem                          | Option buttons                                |
 | `--radius`           | 0.9rem–1.4rem                   | Dialogs                                       |
 | `--gap`              | 0.75rem–1.5rem                  | Stacks of sections                            |
@@ -100,17 +100,32 @@ A busy button keeps its label and adds `.is-busy` (`cursor: wait`). Do not swap 
 
 `.text-btn` is a link-styled action: no border, no padding, weight 600, color `--link`. `.text-btn.is-danger` is `#dc2626`.
 
+Use `RowActions` for table rows. With one action, show its icon in a single button with an accessible name and tooltip. With two or more actions, show one horizontal three-dot button. The menu lists each available action with its icon and label. Keep the permission and record-status checks in the page that supplies the actions.
+
+| Action     | Icon                      | Color   |
+| ---------- | ------------------------- | ------- |
+| View       | Eye                       | Neutral |
+| Edit       | Pencil with underline     | Primary |
+| Deactivate | Circle with diagonal line | Danger  |
+| Delete     | Trash can                 | Danger  |
+| Approve    | Check                     | Success |
+| Reject     | Cross                     | Danger  |
+| Cancel     | Circle with diagonal line | Danger  |
+
+Filter toolbars use the same 40px control height for search, dropdowns, and date fields. Wrap controls onto additional rows as space narrows and keep the dropdown aligned with its trigger.
+
 ## Dropdown
 
-Use `Select` in `apps/web/src/ui/Select.tsx`. Do not style a new menu per page.
+Use `Select` in `apps/web/src/ui/Select.tsx` for Web dropdowns. Both frontends
+load the shared dropdown styling from `@hrms/config/tailwind/dropdowns.css`.
 
 **Trigger** (`.custom-select-trigger`)
 
 - Width 100%, flex, align center, gap `0.6rem`
 - Min height `--touch` (44px)
 - Padding `0.7rem 0.8rem 0.7rem 0.95rem`
-- Border `1px solid var(--line)`, radius `0.85rem`
-- Background `#ffffff`, text `--text`, font Plus Jakarta Sans, line-height 1.45
+- Border `1px solid var(--line)`, radius `8px`
+- White surface in light mode, theme surface in dark mode, 14px Plus Jakarta Sans text
 - Value truncates with ellipsis
 - Placeholder (`.is-placeholder`) uses `--muted`
 - Chevron is 1.4rem, absolute, `right: 0.55rem`, vertically centered, color `--muted`
@@ -120,27 +135,29 @@ Compact trigger (`.custom-select.is-compact`): min-height `2.4rem`, padding `0.4
 
 **Menu** (`.custom-select-menu`)
 
+- Matches the trigger’s outer width and left edge. Portaled menus shift only as needed to fit the viewport.
 - Opens `0.3rem` below the trigger, or above when `.is-open-above`
 - Padding `0`, max-height `20rem`, internal scroll inside `.custom-select-list` with visible thin scrollbar
-- Border `1px solid var(--line)`, radius `0.9rem`, background `var(--surface)`
-- Shadow `0 12px 32px` at 14% `--navy`
+- Border `1px solid var(--line)`, radius `2px`, 90% white surface in light mode
+- Shadow `0 4px 16px` at 16% black
 - Portaled menus use `position: fixed` and `z-index: var(--z-popover)` so they sit above dialogs
 
 **Option**
 
-- Full width, left aligned, padding `0.52rem 0.7rem`, radius `0.65rem`
+- Full width, left aligned, minimum height 41px, padding `8px 12px`
 - Font Plus Jakarta Sans, color `--text`, line-height 1.4, wraps long labels cleanly
-- Hover / keyboard focus (`.is-highlighted`): tinted surface with `1px solid var(--line)` border
-- Selected (`.is-on`): background 12% `--primary` mixed into `--surface`, border 26% `--primary`
-- Label: `0.875rem`, weight 500 (600 when selected). Description under it: `0.78rem`, weight 400, `--muted`, one line with ellipsis
+- Hover, keyboard highlight, and selection use a subtle primary tint
+- Label: 14px, weight 500. Description under it: `0.78rem`, weight 400, `--muted`, one line with ellipsis
 
 **Search inside the menu** (when searchable, or when there are more than 8 options)
 
 - Pinned above `.custom-select-list` in `.custom-select-search-wrap` so it stays visible while options scroll
-- Padding `0.45rem 0.65rem`, radius `0.65rem`, font-size `0.875rem`
-- Border `1px solid var(--line)`, subtle tinted surface with leading search icon
+- Padding `0.45rem 0.65rem`, radius `8px`, font-size `0.875rem`
+- The icon and text share a single `1px solid var(--line)` border. The border uses `--focus` when the input is focused.
 
-A native `select` is only for places that already use one. It matches the text field: min-height 44px, radius `0.9rem`, padding `0.75rem 0.9rem`, extra right padding `2.4rem`, and the chevron sits `0.9rem` from the right.
+A native single-select uses the shared trigger styling while keeping its form behavior.
+Browsers that support customizable native pickers use the shared menu styling. Other
+browsers use their built-in option popup.
 
 ## Text field
 
@@ -159,6 +176,10 @@ A native `select` is only for places that already use one. It matches the text f
 **Error** (`.field-error`) sits under the control that failed: `#b42346`, `0.88rem`, weight 600, margin 0. Keep the value the user typed.
 
 Focus uses the shared ring: `outline: 2px solid var(--focus)` and `outline-offset: 2px`.
+
+For plain text inputs, reuse `TextInput` with the existing label and helper text. Pass `invalid` for the error state and use `aria-describedby` to connect the input to its message. Forms supply validation and submission behavior.
+
+**Search field** uses `SearchField` in `apps/web/src/ui/SearchField.tsx`. The input and icon share one border. The page supplies its own label, value, change handler, and any Enter-to-search behavior.
 
 ## Checkbox
 
@@ -187,13 +208,18 @@ Use `Callout` (`apps/web/src/ui/Callout.tsx`) and `.app-callout`.
 
 ## Snackbar
 
-Use `Snackbar` and `.app-snackbar`.
+Use `useAppSnackbar` for success and error feedback in Web and Superadmin. Both apps
+render the provider from `@hrms/snackbar` once at the app root.
 
-- Fixed to the bottom center, max-width `32rem`
-- Padding `0.85rem 1.15rem`, gap `0.85rem`, radius `0.85rem`
-- Message `0.92rem`, weight 500, line-height 1.4
-- Success: `--success-surface` background, `--success-line` border, `--success-text` copy, `--success` icon
-- Error: `--danger-surface`, `--danger-line`, `--danger-text`, `--danger` icon
+- Call `showSuccess(title, description?)` or `showError(title, description?)`.
+- Use a short title and add a description when the user needs details or a next step.
+- The snackbar sits at the bottom center with an 8px radius. Its width fits the content
+  up to 32rem, with room for wrapping and safe-area spacing on narrow screens.
+- Success uses a green surface and check icon. Error uses a red surface and alert icon.
+  Both variants include a labeled close button and dismiss after five seconds. The timer
+  restarts after the pointer or keyboard focus leaves the snackbar.
+- Display field validation near the affected inputs and keep unavailable screens or data
+  failures visible where users can retry.
 
 ## Dialog
 

@@ -636,7 +636,9 @@ label em {
   color: var(--muted);
 }
 
-input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+input:not([type="color"]):not([type="checkbox"]):not([type="file"]):not(
+    .calendar-dropdown-search-input
+  ),
 select {
   width: 100%;
   min-height: var(--touch);
@@ -659,7 +661,7 @@ select {
   background-size: 1rem;
 }
 
-input:focus-visible,
+input:focus-visible:not(.calendar-dropdown-search-input),
 select:focus-visible,
 .btn:focus-visible,
 .setup-nav-item:focus-visible,
@@ -1305,81 +1307,6 @@ input[type="color"] {
   color: var(--teal-deep);
   font-size: 0.875rem;
   line-height: 1.45;
-}
-
-.app-snackbar {
-  position: fixed;
-  top: auto;
-  left: auto;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  z-index: 400;
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  max-width: min(24rem, calc(100vw - 2rem));
-  padding: 0.85rem 1rem;
-  border-radius: 0.85rem;
-  border: 1px solid #e4e4e7;
-  background: #ffffff;
-  color: #111111;
-  box-shadow: 0 12px 32px rgba(17, 17, 17, 0.16);
-  animation: snackbar-in 180ms ease-out;
-}
-
-.app-snackbar::before {
-  content: "";
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 999px;
-  flex-shrink: 0;
-  background: var(--muted);
-}
-
-.app-snackbar p {
-  margin: 0;
-  flex: 1;
-  font-size: 0.92rem;
-  line-height: 1.4;
-}
-
-.app-snackbar p,
-.app-snackbar::before {
-  color: #111111;
-}
-
-.app-snackbar.is-success,
-.app-snackbar.is-error {
-  background: #ffffff;
-  border-color: #e4e4e7;
-}
-
-.app-snackbar.is-success::before {
-  background: #111111;
-}
-
-.app-snackbar.is-success p {
-  color: #111111;
-}
-
-.app-snackbar.is-error,
-.app-snackbar.is-error p {
-  color: #dc2626;
-}
-
-.app-snackbar.is-error::before {
-  background: #dc2626;
-}
-
-@keyframes snackbar-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.6rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .text-btn {
@@ -5229,6 +5156,69 @@ body.is-instance-admin {
   margin-top: 1rem;
 }
 
+.leave-email-guide {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--admin-line, var(--line, #d9deee));
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--admin-primary, var(--primary, #3f52ac)) 5%, #fff);
+}
+
+.leave-email-guide h3 {
+  margin: 0;
+  font-family: var(--heading, "Poppins", sans-serif);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--admin-text, var(--text, #000f2d));
+}
+
+.leave-email-guide-steps {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.65rem;
+  color: var(--admin-muted, var(--muted, #5c6b7a));
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.leave-email-guide-steps li {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.leave-email-guide-steps strong {
+  color: var(--admin-text, var(--text, #000f2d));
+  font-weight: 650;
+}
+
+.leave-email-guide-steps code,
+.leave-email-guide-aside code {
+  font-size: 0.78rem;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--admin-text, #000f2d) 6%, #fff);
+}
+
+.leave-email-guide-aside {
+  display: grid;
+  gap: 0.45rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--admin-line, var(--line, #d9deee));
+}
+
+.leave-email-guide-aside p {
+  margin: 0;
+  color: var(--admin-muted, var(--muted, #5c6b7a));
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.leave-email-setup .leave-email-guide {
+  margin-bottom: 0.25rem;
+}
+
 .reimbursement-setup-help {
   margin: 0.85rem 0 0;
 }
@@ -5563,8 +5553,8 @@ body.is-instance-admin {
 
 .admin-combobox.is-open .admin-combobox-control,
 .admin-combobox-control:focus-within {
-  border-color: #93c5fd;
-  box-shadow: 0 0 0 2px rgb(147 197 253 / 0.45);
+  border-color: var(--focus);
+  box-shadow: none;
 }
 
 .admin-combobox-icon {
@@ -6575,39 +6565,6 @@ body.is-instance-admin {
 
 .instance-admin .admin-modal {
   border-radius: 0.5rem;
-}
-
-body > .app-snackbar,
-body > .app-snackbar.is-success,
-body > .app-snackbar.is-error {
-  z-index: 400;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  left: auto;
-  transform: none;
-  background: #ffffff;
-  color: #111111;
-  border: 1px solid #e4e4e7;
-  box-shadow: 0 16px 40px rgba(17, 17, 17, 0.16);
-}
-
-body > .app-snackbar p,
-body > .app-snackbar.is-success p {
-  color: #111111;
-}
-
-body > .app-snackbar.is-success::before {
-  background: #111111;
-}
-
-body > .app-snackbar.is-error,
-body > .app-snackbar.is-error p {
-  color: #dc2626;
-  background: #ffffff;
-}
-
-body > .app-snackbar.is-error::before {
-  background: #dc2626;
 }
 
 @media (max-width: 959px) {
@@ -7632,31 +7589,6 @@ body > .app-snackbar.is-error::before {
   box-sizing: border-box;
 }
 
-.calendar-dropdown-search-wrap {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.375rem;
-  padding: 0.45rem 0.625rem;
-  margin-bottom: 0.375rem;
-  background: #ffffff;
-}
-
-.calendar-dropdown-search-input {
-  border: none;
-  outline: none;
-  font-size: 0.875rem;
-  width: 100%;
-  color: #0f172a;
-  background: transparent;
-  padding: 0;
-}
-
-.calendar-dropdown-search-input::placeholder {
-  color: #94a3b8;
-}
-
 .calendar-dropdown-list {
   max-height: 14rem;
   overflow-y: auto;
@@ -7927,8 +7859,8 @@ body > .app-snackbar.is-error::before {
 
 .searchable-select-combobox.is-open .searchable-select-control,
 .searchable-select-combobox .searchable-select-control:focus-within {
-  border-color: #93c5fd;
-  box-shadow: 0 0 0 2px rgb(147 197 253 / 0.45);
+  border-color: var(--focus);
+  box-shadow: none;
 }
 
 .searchable-select-combobox.is-disabled .searchable-select-control {
@@ -8909,28 +8841,6 @@ body > .app-snackbar.is-error::before {
   background: #9d3138;
 }
 
-/* ==========================================================================
-   FIGMA UAM ADMIN REMOVED SUCCESS NOTIFICATION (Node 2429-17144)
-   ========================================================================== */
-.uam-toast {
-  position: absolute;
-  top: 0;
-  left: 410px;
-  width: 463px;
-  height: 58px;
-  box-sizing: border-box;
-  background: rgba(230, 252, 243, 1);
-  border: 1px solid rgba(166, 244, 210, 1);
-  border-radius: 8px;
-  padding: 8px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  z-index: 50;
-  box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.04);
-  animation: uamToastFadeIn 0.2s ease-out;
-}
-
 @keyframes uamToastFadeIn {
   from {
     opacity: 0;
@@ -8940,95 +8850,6 @@ body > .app-snackbar.is-error::before {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.uam-toast-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: rgba(10, 149, 82, 1);
-  border: 1.5px solid rgba(10, 147, 80, 1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
-.uam-toast-check {
-  display: block;
-}
-
-.uam-toast-body {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  flex: 1;
-  min-width: 0;
-}
-
-.uam-toast-title {
-  width: 316px;
-  max-width: 100%;
-  height: 17px;
-  font-family: var(--sans);
-  font-weight: 600;
-  font-size: 14px;
-  line-height: 100%;
-  letter-spacing: 0%;
-  color: var(--success-80, rgba(2, 151, 89, 1));
-  margin: 0;
-  display: flex;
-  align-items: center;
-}
-
-.uam-toast-desc {
-  max-width: 419px;
-  height: 24px;
-  font-family: var(--sans);
-  font-weight: 500;
-  font-size: 14px;
-  line-height: 24px;
-  letter-spacing: 0.5%;
-  color: var(--neutral-60, rgba(93, 102, 121, 1));
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: flex;
-  align-items: center;
-}
-
-.uam-toast-close {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  background: transparent;
-  border: none;
-  padding: 4px;
-  margin: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(93, 102, 121, 1);
-  border-radius: 4px;
-  transition:
-    color 0.15s ease,
-    background 0.15s ease;
-  line-height: 1;
-}
-
-.uam-toast-close:hover {
-  color: rgba(8, 34, 73, 1);
-  background: rgba(0, 0, 0, 0.05);
-}
-
-.uam-toast-close svg {
-  width: 14px;
-  height: 14px;
-  stroke: currentColor;
-  stroke-width: 1.5px;
 }
 
 /* ==========================================================================
@@ -9074,17 +8895,6 @@ body > .app-snackbar.is-error::before {
   .uam-header {
     flex-wrap: wrap;
     gap: 14px;
-  }
-
-  .uam-toast {
-    position: relative !important;
-    left: auto !important;
-    top: auto !important;
-    order: 3;
-    width: 100% !important;
-    max-width: 520px !important;
-    height: auto !important;
-    min-height: 58px !important;
   }
 }
 
@@ -9137,28 +8947,6 @@ body > .app-snackbar.is-error::before {
   .uam-add-admin-btn {
     width: 100%;
     max-width: 100%;
-  }
-
-  .uam-toast {
-    width: 100% !important;
-    max-width: 100% !important;
-    padding: 10px 36px 10px 12px !important;
-    box-sizing: border-box !important;
-  }
-
-  .uam-toast-title {
-    width: 100% !important;
-    height: auto !important;
-    font-size: 13.5px !important;
-  }
-
-  .uam-toast-desc {
-    max-width: 100% !important;
-    height: auto !important;
-    white-space: normal !important;
-    word-break: break-word !important;
-    font-size: 13px !important;
-    line-height: 18px !important;
   }
 
   .uam-left-card {
@@ -12564,6 +12352,72 @@ body.is-instance-admin .instance-admin-main.figma-main,
   }
 }
 
+.instance-admin-sidebar.figma-sidebar {
+  position: sticky;
+  overflow: visible !important;
+}
+
+.figma-sidebar-collapse-btn {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 999px;
+  background: var(--surface, #ffffff);
+  color: var(--muted, #64748b);
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--navy, #0f172a) 14%, transparent);
+  transform: translate(50%, -50%);
+  cursor: pointer;
+  line-height: 0;
+}
+
+.figma-sidebar-collapse-btn:hover,
+.figma-sidebar-collapse-btn:focus-visible {
+  color: var(--text, #0f172a);
+  outline: 2px solid var(--admin-primary, var(--primary, #5267bf));
+  outline-offset: 2px;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .instance-admin-sidebar.figma-sidebar {
+  width: 76px !important;
+  min-width: 76px !important;
+  max-width: 76px !important;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-meta,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-title,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-chevron,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-item span,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-signout-btn span {
+  display: none !important;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-block,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-trigger,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-item,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-signout-btn {
+  justify-content: center;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-block,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-nav,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-sidebar-foot {
+  padding-inline: 8px;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-card-container {
+  margin-inline: 0;
+  padding: 4px;
+}
+
 /* ==========================================================================
    FIGMA ENTITIES PAGE (Frames 427319500 & 427319943)
    ========================================================================== */
@@ -12929,6 +12783,14 @@ body.is-instance-admin .instance-admin-main.figma-main,
   letter-spacing: 0.02em !important;
 }
 
+.orgs-entity-name-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
 .orgs-entity-title {
   font-size: 14.5px !important;
   font-weight: 600 !important;
@@ -12938,7 +12800,35 @@ body.is-instance-admin .instance-admin-main.figma-main,
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   min-width: 0 !important;
-  flex: 1 1 auto !important;
+  flex: 0 1 auto !important;
+}
+
+.orgs-entity-open {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 1.5rem !important;
+  height: 1.5rem !important;
+  padding: 0 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  color: #475569 !important;
+  flex-shrink: 0 !important;
+  cursor: pointer !important;
+  line-height: 0 !important;
+}
+
+.orgs-entity-open:hover:not(:disabled),
+.orgs-entity-open:focus-visible {
+  color: var(--admin-primary, #5267bf) !important;
+  border-color: var(--admin-primary, #5267bf) !important;
+  outline: none !important;
+}
+
+.orgs-entity-open:disabled {
+  opacity: 0.55 !important;
+  cursor: progress !important;
 }
 
 .orgs-admin-wrapper {
@@ -14719,8 +14609,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-branding-header {
   display: flex !important;
-  flex-direction: column !important;
-  gap: 6px !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
 }
 
 .figma-branding-title {
@@ -15319,6 +15211,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .email-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 20px;
 }
 
@@ -15805,6 +15701,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .google-auth-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
@@ -16830,33 +16730,6 @@ body.is-instance-admin .google-auth-card {
   font-weight: 600;
 }
 
-/* Toast Notifications (Node 2429:10862 / 2429:9739) */
-.figma-toast-banner {
-  position: fixed;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 463px;
-  max-width: calc(100vw - 32px);
-  background: rgba(230, 252, 243, 1);
-  border: 1px solid rgba(166, 244, 210, 1);
-  border-radius: 8px;
-  padding: 12px 16px;
-  box-shadow:
-    0 10px 15px -3px rgba(0, 0, 0, 0.08),
-    0 4px 6px -4px rgba(0, 0, 0, 0.03);
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  animation: figmaToastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.figma-toast-banner.is-error {
-  background: #fee2e2;
-  border-color: #fca5a5;
-}
-
 @keyframes figmaToastIn {
   from {
     opacity: 0;
@@ -16866,75 +16739,6 @@ body.is-instance-admin .google-auth-card {
     opacity: 1;
     transform: translate(-50%, 0);
   }
-}
-
-.figma-toast-icon-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #16a34a;
-  color: #ffffff;
-  flex-shrink: 0;
-}
-
-.figma-toast-banner.is-error .figma-toast-icon-wrap {
-  background: #dc2626;
-  color: #ffffff;
-}
-
-.figma-toast-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.figma-toast-title {
-  margin: 0 0 2px 0;
-  font-family: var(--sans) !important;
-  font-size: 14px !important;
-  font-weight: 600 !important;
-  line-height: 100% !important;
-  letter-spacing: 0% !important;
-  color: #166534;
-}
-
-.figma-toast-banner.is-error .figma-toast-title {
-  color: #991b1b;
-}
-
-.figma-toast-subtext {
-  margin: 0;
-  font-family: var(--sans) !important;
-  font-size: 14px !important;
-  font-weight: 500 !important;
-  line-height: 24px !important;
-  letter-spacing: 0.5% !important;
-  color: #166534;
-}
-
-.figma-toast-banner.is-error .figma-toast-subtext {
-  color: #b91c1c;
-}
-
-.figma-toast-close {
-  background: transparent;
-  border: none;
-  color: #166534;
-  cursor: pointer;
-  padding: 2px;
-  display: flex;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.figma-toast-banner.is-error .figma-toast-close {
-  color: #991b1b;
-}
-
-.figma-toast-close:hover {
-  background: rgba(22, 101, 52, 0.1);
 }
 
 /* Figma Modals (Node 2429:10084, 9250, 10662, 9530) */

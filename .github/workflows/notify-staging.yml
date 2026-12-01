@@ -1,7 +1,7 @@
-# Ping private ops when a commit lands on dev, stage, or beta.
-# Cluster names and secrets stay in hrms-ops.
-# Set repository secret OPS_DISPATCH_TOKEN (PAT that can dispatch on mittarv/hrms-ops).
-# If the secret is missing, this job no-ops so open-source clones are unaffected.
+# Optionally notify an operations repository when a commit lands on dev, stage,
+# or beta. Repository-specific deployment details belong in that repository.
+# Set OPS_REPOSITORY and OPS_DISPATCH_TOKEN in this repository's Actions settings.
+# If either is missing, this job no-ops for open-source clones.
 
 name: Notify ops
 
@@ -13,14 +13,15 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Dispatch hrms-ops
+      - name: Dispatch ops
         env:
           GH_TOKEN: ${{ secrets.OPS_DISPATCH_TOKEN }}
+          OPS_REPOSITORY: ${{ vars.OPS_REPOSITORY }}
           SHA: ${{ github.sha }}
           BRANCH: ${{ github.ref_name }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "OPS_DISPATCH_TOKEN is not set; skip ops ping."
+          if [ -z "$GH_TOKEN" ] || [ -z "$OPS_REPOSITORY" ]; then
+            echo "Ops dispatch is not configured; skip."
             exit 0
           fi
           if [ "$BRANCH" = "stage" ]; then
@@ -32,4 +33,4 @@ jobs:
           fi
           jq -n --arg sha "$SHA" --arg event "$EVENT" \
             '{event_type:$event,client_payload:{sha:$sha}}' \
-            | gh api --method POST repos/mittarv/hrms-ops/dispatches --input -
+            | gh api --method POST "repos/$OPS_REPOSITORY/dispatches" --input -

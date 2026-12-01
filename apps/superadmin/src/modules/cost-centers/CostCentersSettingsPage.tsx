@@ -1,10 +1,10 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
   IconBuilding,
-  IconCheck,
   IconDotsVertical,
   IconFigmaEdit,
   IconFigmaTrash,
@@ -27,12 +27,6 @@ export type InstanceCostCenter = {
 
 type SortField = "name" | "code" | "entityCount" | "status";
 type SortDirection = "asc" | "desc";
-
-type ToastState = {
-  type: "success" | "error";
-  title: string;
-  subtitle?: string;
-};
 
 export default function CostCentersSettingsPage({
   _embedded = false,
@@ -80,14 +74,7 @@ export default function CostCentersSettingsPage({
   );
 
   // Toast Notification state
-  const [toast, setToast] = useState<ToastState | null>(null);
-
-  // Auto-dismiss floating toast after 5s
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  const { showSuccess, showError } = useAppSnackbar();
 
   // Outside click listener for action kebab popover
   useEffect(() => {
@@ -247,13 +234,12 @@ export default function CostCentersSettingsPage({
 
       setAddModalOpen(false);
       await reload();
-      setToast({
-        type: "success",
-        title: "Cost center added successfully",
-        subtitle: `The ${trimmedName} cost center has been created on every entity.`,
-      });
+      showSuccess(
+        "Cost center added successfully",
+        `The ${trimmedName} cost center has been created on every entity.`,
+      );
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : "Failed to add cost center.");
+      showError("Failed to add cost center", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingAdd(false);
     }
@@ -292,13 +278,12 @@ export default function CostCentersSettingsPage({
 
       setEditRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: "Cost center updated successfully",
-        subtitle: `The ${trimmedName} cost center has been updated on every entity.`,
-      });
+      showSuccess(
+        "Cost center updated successfully",
+        `The ${trimmedName} cost center has been updated on every entity.`,
+      );
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Failed to update cost center.");
+      showError("Failed to update cost center", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingEdit(false);
     }
@@ -327,19 +312,17 @@ export default function CostCentersSettingsPage({
 
       setDeactivateRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: isCurrentlyActive
+      showSuccess(
+        isCurrentlyActive
           ? "Cost center deactivated successfully"
           : "Cost center activated successfully",
-        subtitle: `The ${centerName} cost center has been ${isCurrentlyActive ? "deactivated" : "activated"}.`,
-      });
+        `The ${centerName} cost center has been ${isCurrentlyActive ? "deactivated" : "activated"}.`,
+      );
     } catch (err) {
-      setToast({
-        type: "error",
-        title: "Status update failed",
-        subtitle: err instanceof Error ? err.message : "Could not update status.",
-      });
+      showError(
+        "Status update failed",
+        err instanceof Error ? err.message : "Could not update status.",
+      );
       setDeactivateRow(null);
     } finally {
       setStatusUpdating(false);
@@ -360,11 +343,10 @@ export default function CostCentersSettingsPage({
       );
       setDeleteRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: "Cost center deleted successfully",
-        subtitle: `The ${targetName} cost center has been removed from every entity.`,
-      });
+      showSuccess(
+        "Cost center deleted successfully",
+        `The ${targetName} cost center has been removed from every entity.`,
+      );
     } catch (err) {
       setDeleteRow(null);
       if (err instanceof ApiError && err.status === 409) {
@@ -373,11 +355,10 @@ export default function CostCentersSettingsPage({
           message: err.message || "Employees are still assigned to this cost center.",
         });
       } else {
-        setToast({
-          type: "error",
-          title: "Delete failed",
-          subtitle: err instanceof Error ? err.message : "Could not delete cost center.",
-        });
+        showError(
+          "Delete failed",
+          err instanceof Error ? err.message : "Could not delete cost center.",
+        );
       }
     } finally {
       setDeleting(false);
@@ -387,30 +368,6 @@ export default function CostCentersSettingsPage({
   return (
     <div className="org-structure-departments-root">
       {/* Toast Notification Banner */}
-      {toast ? (
-        <div
-          className={`figma-toast-banner ${toast.type === "error" ? "is-error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="figma-toast-icon-wrap">
-            <IconCheck width={14} height={14} />
-          </div>
-          <div className="figma-toast-content">
-            <h4 className="figma-toast-title">{toast.title}</h4>
-            {toast.subtitle ? <p className="figma-toast-subtext">{toast.subtitle}</p> : null}
-          </div>
-          <button
-            type="button"
-            className="figma-toast-close"
-            onClick={() => setToast(null)}
-            aria-label="Close notification"
-          >
-            <IconX width={16} height={16} />
-          </button>
-        </div>
-      ) : null}
-
       {/* Toolbar: Search & Add Action */}
       <div className="org-structure-toolbar">
         <div className="org-structure-search">

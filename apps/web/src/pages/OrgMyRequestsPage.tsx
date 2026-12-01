@@ -18,8 +18,6 @@ import {
   Plus,
   Receipt,
   RotateCcw,
-  RotateCw,
-  Search,
   Send,
   Stethoscope,
   Trash2,
@@ -41,6 +39,7 @@ import type {
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 const authHeaders = () => {
   const token = getToken();
@@ -157,12 +156,6 @@ export default function OrgMyRequestsPage({
   const [commentText, setCommentText] = useState("");
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [submittingComment, setSubmittingComment] = useState(false);
-
-  // Withdraw state
-  const [withdrawing, setWithdrawing] = useState(false);
-  const [withdrawTarget, setWithdrawTarget] = useState<{ id: string; sourceType?: string } | null>(
-    null,
-  );
 
   // Load catalog on mount
   useEffect(() => {
@@ -301,42 +294,6 @@ export default function OrgMyRequestsPage({
     const next = new URLSearchParams(searchParams);
     next.delete("id");
     setSearchParams(next, { replace: true });
-  };
-
-  // Open withdraw confirmation modal
-  const handleWithdraw = (id: string, sourceType?: string) => {
-    setWithdrawTarget({ id, sourceType });
-  };
-
-  // Execute withdraw after confirmation
-  const confirmWithdraw = async () => {
-    if (!withdrawTarget) return;
-    const { id, sourceType } = withdrawTarget;
-    setWithdrawing(true);
-    try {
-      if (sourceType === "leave") {
-        await api(`/api/org/leave/requests/${id}/cancel`, {
-          method: "POST",
-          body: JSON.stringify({ cancelReason: "Withdrawn by employee" }),
-        });
-      } else if (sourceType === "comp_off") {
-        await api(`/api/org/leave/comp-off/requests/${id}/cancel`, { method: "POST" });
-      } else if (sourceType === "reimbursement") {
-        await api(`/api/org/payroll/reimbursements/me/claims/${id}/withdraw`, { method: "POST" });
-      } else {
-        await api(`/api/org/my-requests/${id}/withdraw`, { method: "POST" });
-      }
-      showSuccess("Request has been withdrawn.");
-      setWithdrawTarget(null);
-      void fetchRequests();
-      if (requestDetail?.id === id) {
-        setRequestDetail((prev) => (prev ? { ...prev, status: "withdrawn" } : null));
-      }
-    } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : "Failed to withdraw request.");
-    } finally {
-      setWithdrawing(false);
-    }
   };
 
   // Submit comment inside drawer
@@ -775,19 +732,20 @@ export default function OrgMyRequestsPage({
       {/* Filters Bar */}
       <div className="mr-filters-bar">
         {/* Search */}
-        <div className="mr-search-wrap">
-          <Search size={15} className="mr-search-icon" aria-hidden />
-          <input
-            type="search"
-            placeholder="Search by category..."
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
-            className="mr-search-input"
-          />
-        </div>
+        <SearchField
+          containerClassName="mr-search-wrap"
+
+          type="search"
+          placeholder="Search by category..."
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setPage(1);
+          }}
+          className="mr-search-input"
+
+          aria-label="Search by category"
+        />
 
         {/* Category Dropdown */}
         <div className="mr-filter-group">
@@ -797,7 +755,6 @@ export default function OrgMyRequestsPage({
           <Select
             id="mr-category-filter"
             compact
-            matchTrigger
             className="mr-category-select"
             aria-label="Filter by category"
             value={categoryFilter}
@@ -920,18 +877,6 @@ export default function OrgMyRequestsPage({
                           >
                             View
                           </button>
-                          {row.canWithdraw ? (
-                            <>
-                              <span className="mr-action-sep" aria-hidden />
-                              <button
-                                type="button"
-                                className="mr-action-link is-danger"
-                                onClick={() => handleWithdraw(row.sourceId, row.sourceType)}
-                              >
-                                Withdraw
-                              </button>
-                            </>
-                          ) : null}
                           {row.canReupload ? (
                             <>
                               <span className="mr-action-sep" aria-hidden />
@@ -1286,24 +1231,6 @@ export default function OrgMyRequestsPage({
             {/* Drawer Footer Actions */}
             {requestDetail ? (
               <div className="mr-drawer-footer">
-                {requestDetail.status === "pending" ? (
-                  <button
-                    type="button"
-                    className="btn-secondary is-danger mr-withdraw-action"
-                    disabled={withdrawing}
-                    onClick={() =>
-                      handleWithdraw(
-                        requestDetail.id,
-                        (requestDetail as { category?: string }).category ||
-                          requestDetail.requestType?.category ||
-                          "service_request",
-                      )
-                    }
-                  >
-                    <RotateCcw size={15} aria-hidden />
-                    <span>{withdrawing ? "Withdrawing..." : "Withdraw Request"}</span>
-                  </button>
-                ) : null}
                 <button type="button" className="btn-secondary" onClick={handleCloseDetail}>
                   Close
                 </button>
@@ -1383,77 +1310,6 @@ export default function OrgMyRequestsPage({
                 </div>
               ) : null}
             </div>
-
-            {selectedSummaryItem.canWithdraw ? (
-              <div className="mr-summary-foot">
-                <button
-                  type="button"
-                  className="btn-secondary is-danger"
-                  onClick={() => {
-                    const target = selectedSummaryItem;
-                    setSelectedSummaryItem(null);
-                    handleWithdraw(target.sourceId, target.sourceType);
-                  }}
-                >
-                  Withdraw
-                </button>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {/* Withdraw Confirmation Modal */}
-      {withdrawTarget && (
-        <div
-          className="mr-modal-backdrop"
-          onClick={() => {
-            if (!withdrawing) setWithdrawTarget(null);
-          }}
-        >
-          <div
-            className="mr-modal mr-withdraw-confirm-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mr-withdraw-confirm-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="mr-withdraw-confirm-close"
-              aria-label="Close"
-              disabled={withdrawing}
-              onClick={() => setWithdrawTarget(null)}
-            >
-              <X size={20} aria-hidden />
-            </button>
-            <div className="mr-withdraw-confirm-icon" aria-hidden>
-              <RotateCw size={28} />
-            </div>
-            <h2 id="mr-withdraw-confirm-title" className="mr-withdraw-confirm-title">
-              Withdraw Request?
-            </h2>
-            <p className="mr-withdraw-confirm-text">
-              Once withdrawn, it will no longer be processed.
-            </p>
-            <div className="mr-withdraw-confirm-actions">
-              <button
-                type="button"
-                className="mr-withdraw-cancel-btn"
-                disabled={withdrawing}
-                onClick={() => setWithdrawTarget(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="mr-withdraw-submit-btn"
-                disabled={withdrawing}
-                onClick={() => void confirmWithdraw()}
-              >
-                {withdrawing ? "Withdrawing…" : "Withdraw"}
-              </button>
-            </div>
           </div>
         </div>
       )}
@@ -1501,23 +1357,17 @@ export default function OrgMyRequestsPage({
               {/* Request Type Select */}
               <div className="mr-form-group">
                 <label htmlFor="req-type-select">Request Type *</label>
-                <select
+                <Select
                   id="req-type-select"
                   value={selectedTypeId}
-                  onChange={(e) => {
-                    setSelectedTypeId(e.target.value);
+                  onChange={(nextValue) => {
+                    setSelectedTypeId(nextValue);
                     setDuplicateOpenError(null);
                     setForm16PublishedId(null);
                   }}
-                  className="mr-form-input"
                   required
-                >
-                  {typesForCategory.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
+                  options={typesForCategory.map((t) => ({ value: t.id, label: t.name }))}
+                />
                 {selectedType?.description ? (
                   <p className="mr-field-desc">{selectedType.description}</p>
                 ) : null}
@@ -1623,19 +1473,13 @@ export default function OrgMyRequestsPage({
               {selectedType?.needsFinancialYear ? (
                 <div className="mr-form-group">
                   <label htmlFor="req-fy">Financial Year *</label>
-                  <select
+                  <Select
                     id="req-fy"
                     value={financialYearVal}
-                    onChange={(e) => setFinancialYearVal(e.target.value)}
-                    className="mr-form-input"
+                    onChange={(nextValue) => setFinancialYearVal(nextValue)}
                     required
-                  >
-                    {FY_OPTIONS.map((fy) => (
-                      <option key={fy} value={fy}>
-                        FY {fy}
-                      </option>
-                    ))}
-                  </select>
+                    options={FY_OPTIONS.map((fy) => ({ value: fy, label: `FY ${fy}` }))}
+                  />
                 </div>
               ) : null}
 
