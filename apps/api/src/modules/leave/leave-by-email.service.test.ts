@@ -125,6 +125,23 @@ describe("direct leave email delivery", () => {
     expect(db.members).toHaveBeenCalledOnce();
   });
 
+  it("rejects a temporary processing failure so the sending server can retry", async () => {
+    db.members.mockRejectedValueOnce(new Error("database unavailable"));
+    await expect(
+      receiveDirectLeaveEmail({
+        organizationId: "entity-1",
+        source: source("OOO", "I am on leave today"),
+        receivedAt: new Date("2026-12-01T12:00:00Z"),
+      }),
+    ).rejects.toThrow("database unavailable");
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ result: "failed" }) }),
+    );
+    expect(db.settingsUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ lastSyncStatus: "error" }) }),
+    );
+  });
+
   it("does not report a duplicate as a new successful delivery", async () => {
     db.activityFind.mockResolvedValue({
       id: "already-processed",
