@@ -483,8 +483,10 @@ export type LeaveType = {
   compOff?: boolean;
   /** Days an approved comp off stays usable, counted from the day worked. */
   compOffValidityDays?: number;
-  /** How the allowance is granted: yearly, quarterly, or monthly. */
-  accrualFrequency?: "yearly" | "quarterly" | "monthly" | null;
+  /** How often a fresh allowance is granted. Null is once per leave year. */
+  resetIntervalDays?: number | null;
+  /** Pending edit. Null means none. 0 means the next cycle is a leave year. */
+  nextResetIntervalDays?: number | null;
   status: string;
 };
 
@@ -567,9 +569,11 @@ export type LeaveBalance = {
   /** Balance comes only from approved comp-off requests. */
   compOff?: boolean;
   status?: string;
-  /** Leave year (joining anniversary to the day before the next); null before the joining date. */
+  /** Leave cycle containing today; null before the joining date. */
   cycleStart?: string | null;
   cycleEnd?: string | null;
+  /** Days in this cycle. Null means a leave year. */
+  resetIntervalDays?: number | null;
 };
 
 /** What applying for a leave would do, shown before the request is submitted. */
