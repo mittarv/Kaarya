@@ -32,7 +32,6 @@ import handbookPolicyRouter from "./modules/instance/handbook-policy/handbook-po
 import employeeTypeRouter from "./modules/organization/employee-type.routes.js";
 import leaveRouter from "./modules/leave/leave.routes.js";
 import leaveByEmailRouter from "./modules/leave/leave-by-email.routes.js";
-import leaveByEmailInboundRouter from "./modules/leave/leave-by-email-inbound.routes.js";
 import compOffRouter from "./modules/leave/comp-off.routes.js";
 import attendanceRouter from "./modules/attendance/attendance.routes.js";
 import approvalsRouter from "./modules/approvals/approvals.routes.js";
@@ -132,7 +131,6 @@ export function createApp(): Express {
   });
 
   app.use("/api/catalog", catalogRouter);
-  app.use("/api/inbound/leave-email", leaveByEmailInboundRouter);
   app.use("/api/setup", setupRouter);
   app.use("/api/auth", identityRouter);
   app.use("/api/events", eventsRouter);
