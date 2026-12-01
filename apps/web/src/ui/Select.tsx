@@ -17,7 +17,12 @@ const MENU_MAX_HEIGHT = 320;
 const OPTION_HEIGHT = 41;
 const SEARCH_THRESHOLD = 8;
 
-export type SelectOption = { value: string; label: string; description?: string };
+export type SelectOption = {
+  value: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+};
 
 type Props = {
   value: string;
@@ -29,6 +34,8 @@ type Props = {
   searchable?: boolean;
   compact?: boolean;
   leadingIcon?: ReactNode;
+  displayLabel?: string;
+  menuMinWidth?: number;
   menuClassName?: string;
   id?: string;
   "aria-label"?: string;
@@ -46,6 +53,8 @@ export default function Select({
   searchable = false,
   compact = false,
   leadingIcon,
+  displayLabel,
+  menuMinWidth = 0,
   menuClassName,
   id,
   "aria-label": ariaLabel,
@@ -65,6 +74,11 @@ export default function Select({
   const [open, setOpen] = useState(false);
   const [openAbove, setOpenAbove] = useState(false);
   const [query, setQuery] = useState("");
+  const [validationMessage, setValidationMessage] = useState("");
+
+  useEffect(() => {
+    if (value || disabled || !required) setValidationMessage("");
+  }, [value, disabled, required]);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({
     position: "fixed",
@@ -112,6 +126,19 @@ export default function Select({
     return [...startsWithMatches, ...wordStartsWithMatches, ...containsMatches];
   }, [options, query]);
 
+  const enabledIndices = useMemo(
+    () => visible.flatMap((option, index) => (option.disabled ? [] : [index])),
+    [visible],
+  );
+
+  const moveHighlight = (step: 1 | -1) => {
+    setHighlightedIndex((previous) => {
+      const current = enabledIndices.indexOf(previous);
+      if (current < 0) return (step === 1 ? enabledIndices[0] : enabledIndices.at(-1)) ?? -1;
+      return enabledIndices[(current + step + enabledIndices.length) % enabledIndices.length];
+    });
+  };
+
   const closeMenu = (restoreFocus = false) => {
     setOpen(false);
     if (restoreFocus) {
@@ -126,19 +153,15 @@ export default function Select({
       setMenuStyle((prev) => ({ ...prev, visibility: "hidden" }));
       return;
     }
-    const selectedIdx = options.findIndex((option) => option.value === value);
-    setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : options.length > 0 ? 0 : -1);
-  }, [open, options, value]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    if (query.trim()) {
-      setHighlightedIndex(visible.length > 0 ? 0 : -1);
-    } else {
-      const selectedIdx = visible.findIndex((option) => option.value === value);
-      setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : visible.length > 0 ? 0 : -1);
-    }
-  }, [open, query, visible, value]);
+    const selectedIdx = query.trim()
+      ? -1
+      : visible.findIndex((option) => option.value === value && !option.disabled);
+    setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : (enabledIndices[0] ?? -1));
+  }, [open, query, visible, enabledIndices, value]);
 
   useEffect(() => {
     if (!open) return;
@@ -176,7 +199,7 @@ export default function Select({
       const availableSpace = shouldOpenAbove ? spaceAbove : spaceBelow;
       const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
       const viewportWidth = document.documentElement.clientWidth;
-      const width = Math.min(trigger.width, viewportWidth);
+      const width = Math.min(Math.max(trigger.width, menuMinWidth), viewportWidth);
       const left = Math.min(Math.max(0, trigger.left), viewportWidth - width);
       const top = shouldOpenAbove ? "auto" : trigger.bottom + gap;
       const bottom = shouldOpenAbove ? window.innerHeight - trigger.top + gap : "auto";
@@ -220,7 +243,7 @@ export default function Select({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, visible.length, query, showSearch]);
+  }, [open, visible.length, query, showSearch, menuMinWidth]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -273,29 +296,27 @@ export default function Select({
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "ArrowDown") {
         event.preventDefault();
-        if (visible.length === 0) return;
-        setHighlightedIndex((prev) => (prev + 1) % visible.length);
+        moveHighlight(1);
         return;
       }
       if (event.key === "ArrowUp") {
         event.preventDefault();
-        if (visible.length === 0) return;
-        setHighlightedIndex((prev) => (prev <= 0 ? visible.length - 1 : prev - 1));
+        moveHighlight(-1);
         return;
       }
       if (event.key === "Home") {
         event.preventDefault();
-        if (visible.length > 0) setHighlightedIndex(0);
+        setHighlightedIndex(enabledIndices[0] ?? -1);
         return;
       }
       if (event.key === "End") {
         event.preventDefault();
-        if (visible.length > 0) setHighlightedIndex(visible.length - 1);
+        setHighlightedIndex(enabledIndices.at(-1) ?? -1);
         return;
       }
       if (event.key === "Enter") {
         const current = highlightedIndex >= 0 ? visible[highlightedIndex] : undefined;
-        if (current) {
+        if (current && !current.disabled) {
           event.preventDefault();
           onChange(current.value);
           closeMenu(true);
@@ -310,7 +331,9 @@ export default function Select({
         const char = event.key.toLowerCase();
         const matches = visible
           .map((opt, idx) => ({ opt, idx }))
-          .filter(({ opt }) => opt.value && opt.label.toLowerCase().startsWith(char));
+          .filter(
+            ({ opt }) => !opt.disabled && opt.value && opt.label.toLowerCase().startsWith(char),
+          );
         if (matches.length > 0) {
           const activePos = matches.findIndex(({ idx }) => idx === highlightedIndex);
           const next = matches[(activePos + 1) % matches.length];
@@ -322,7 +345,7 @@ export default function Select({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, showSearch, visible, highlightedIndex, onChange]);
+  }, [open, showSearch, visible, enabledIndices, highlightedIndex, onChange]);
 
   const pick = (next: string) => {
     onChange(next);
@@ -332,27 +355,20 @@ export default function Select({
   const handleSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      if (visible.length > 0) {
-        setHighlightedIndex((prev) => (prev + 1) % visible.length);
-      }
+      moveHighlight(1);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      if (visible.length > 0) {
-        setHighlightedIndex((prev) => (prev <= 0 ? visible.length - 1 : prev - 1));
-      }
+      moveHighlight(-1);
     } else if (event.key === "Home") {
       event.preventDefault();
-      if (visible.length > 0) setHighlightedIndex(0);
+      setHighlightedIndex(enabledIndices[0] ?? -1);
     } else if (event.key === "End") {
       event.preventDefault();
-      if (visible.length > 0) setHighlightedIndex(visible.length - 1);
+      setHighlightedIndex(enabledIndices.at(-1) ?? -1);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const chosen =
-        (highlightedIndex >= 0 ? visible[highlightedIndex] : undefined) ||
-        visible.find((opt) => Boolean(opt.value)) ||
-        visible[0];
-      if (chosen) {
+      const chosen = visible[highlightedIndex] ?? visible[enabledIndices[0]];
+      if (chosen && !chosen.disabled) {
         pick(chosen.value);
       }
     } else if (event.key === "Tab") {
@@ -386,7 +402,7 @@ export default function Select({
       if (prevBuffer.length === 1 && prevBuffer === char) {
         typeaheadBufferRef.current = char;
         const matches = options.filter(
-          (opt) => opt.value && opt.label.toLowerCase().startsWith(char),
+          (opt) => !opt.disabled && opt.value && opt.label.toLowerCase().startsWith(char),
         );
         if (matches.length > 0) {
           const currentIndex = matches.findIndex((opt) => opt.value === value);
@@ -397,11 +413,13 @@ export default function Select({
       }
 
       let match = options.find(
-        (opt) => opt.value && opt.label.toLowerCase().startsWith(nextBuffer),
+        (opt) => !opt.disabled && opt.value && opt.label.toLowerCase().startsWith(nextBuffer),
       );
 
       if (!match && nextBuffer.length > 1) {
-        match = options.find((opt) => opt.value && opt.label.toLowerCase().startsWith(char));
+        match = options.find(
+          (opt) => !opt.disabled && opt.value && opt.label.toLowerCase().startsWith(char),
+        );
         typeaheadBufferRef.current = char;
       }
 
@@ -412,6 +430,8 @@ export default function Select({
   };
 
   const searchAriaLabel = ariaLabel ? `Search ${ariaLabel}` : "Search options";
+  const invalid = Boolean(required && !disabled && !value && validationMessage);
+  const errorId = `${fieldId}-error`;
   const activeOptionId =
     open && highlightedIndex >= 0 && visible[highlightedIndex]
       ? `${fieldId}-opt-${highlightedIndex}`
@@ -424,22 +444,13 @@ export default function Select({
         open ? "is-open" : "",
         openAbove ? "is-open-above" : "",
         compact ? "is-compact" : "",
+        invalid ? "is-invalid" : "",
         className,
       ]
         .filter(Boolean)
         .join(" ")}
       ref={rootRef}
     >
-      <input
-        className="sr-only"
-        id={`${fieldId}-value`}
-        name={name}
-        value={value}
-        required={required}
-        tabIndex={-1}
-        aria-hidden
-        onChange={() => undefined}
-      />
       <button
         ref={triggerRef}
         type="button"
@@ -450,6 +461,8 @@ export default function Select({
         aria-controls={listId}
         aria-activedescendant={!showSearch ? activeOptionId : undefined}
         aria-label={ariaLabel}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? errorId : undefined}
         disabled={disabled}
         onKeyDown={handleTriggerKeyDown}
         onClick={() => {
@@ -462,12 +475,40 @@ export default function Select({
           </span>
         ) : null}
         <span className={selected?.value ? "" : "is-placeholder"}>
-          {selected?.label || placeholder}
+          {displayLabel ?? (selected?.label || placeholder)}
         </span>
         <span className="custom-select-chevron" aria-hidden>
           <ChevronDown size={16} strokeWidth={2.2} />
         </span>
       </button>
+      {(required || name) && (
+        <input
+          className="sr-only"
+          id={`${fieldId}-value`}
+          name={name}
+          value={value}
+          required={required}
+          disabled={disabled}
+          tabIndex={-1}
+          aria-hidden
+          onChange={() => undefined}
+          onInvalid={(event) => {
+            event.preventDefault();
+            const input = event.currentTarget;
+            setValidationMessage(input.validationMessage);
+            if (
+              input.form?.querySelector("input:invalid, select:invalid, textarea:invalid") === input
+            ) {
+              triggerRef.current?.focus();
+            }
+          }}
+        />
+      )}
+      {invalid && (
+        <span id={errorId} className="custom-select-error" role="alert">
+          {validationMessage}
+        </span>
+      )}
       {open
         ? createPortal(
             <div
@@ -523,13 +564,17 @@ export default function Select({
                           data-index={index}
                           data-value={option.value}
                           aria-selected={isSelected}
+                          aria-disabled={option.disabled || undefined}
+                          disabled={option.disabled}
                           className={[
                             isSelected ? "is-on" : "",
                             isHighlighted ? "is-highlighted" : "",
                           ]
                             .filter(Boolean)
                             .join(" ")}
-                          onMouseEnter={() => setHighlightedIndex(index)}
+                          onMouseEnter={() => {
+                            if (!option.disabled) setHighlightedIndex(index);
+                          }}
                           onClick={() => pick(option.value)}
                         >
                           <span className="custom-select-option-content">

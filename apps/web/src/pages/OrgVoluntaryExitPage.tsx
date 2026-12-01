@@ -1,3 +1,4 @@
+import Select from "../ui/Select";
 import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Info, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -548,20 +549,18 @@ export default function OrgVoluntaryExitPage() {
                   placeholder={`Enter ${field.label.toLowerCase()}...`}
                 />
               ) : field.fieldType === "dropdown" ? (
-                <select
+                <Select
+                  aria-label={field.label}
                   required={field.required}
                   value={typeof val === "string" ? val : ""}
-                  onChange={(e) =>
-                    setFormValues((prev) => ({ ...prev, [field.key]: e.target.value }))
+                  onChange={(nextValue) =>
+                    setFormValues((prev) => ({ ...prev, [field.key]: nextValue }))
                   }
-                >
-                  <option value="">Select option...</option>
-                  {(field.options || []).map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "Select option..." },
+                    ...(field.options || []).map((opt) => ({ value: opt, label: opt })),
+                  ]}
+                />
               ) : field.fieldType === "checkbox" ? (
                 <label
                   style={{

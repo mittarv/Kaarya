@@ -9,7 +9,6 @@ import {
   Lightbulb,
   Pencil,
   Plus,
-  Search,
   Trash2,
   UserRoundPlus,
   Wallet,
@@ -47,6 +46,29 @@ import {
   type SalaryComponent,
   type SalaryTemplate,
 } from "../lib/salary-structure";
+import SearchField from "../ui/SearchField";
+
+function SalaryEditDeleteActions({
+  onEdit,
+  onDelete,
+}: {
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="salary-actions-wrap">
+      <button type="button" className="salary-action-edit" onClick={onEdit}>
+        <Pencil size={14} aria-hidden /> Edit
+      </button>
+      <span className="salary-action-divider" aria-hidden>
+        |
+      </span>
+      <button type="button" className="salary-action-deactivate" onClick={onDelete}>
+        <Trash2 size={14} aria-hidden /> Delete
+      </button>
+    </div>
+  );
+}
 
 /** Components tab order: the two everyday types first. */
 const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_contribution"];
@@ -115,6 +137,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [componentTypeTab, setComponentTypeTab] = useState<string>("earning");
   const [deleteComponentFor, setDeleteComponentFor] = useState<SalaryComponent | null>(null);
   const [deleteComponentBusy, setDeleteComponentBusy] = useState(false);
+  const [deleteTemplateFor, setDeleteTemplateFor] = useState<SalaryTemplate | null>(null);
+  const [deleteTemplateBusy, setDeleteTemplateBusy] = useState(false);
 
   const [templateEditor, setTemplateEditor] = useState<{ template: SalaryTemplate | null } | null>(
     null,
@@ -460,16 +484,29 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
-  const deactivateTemplate = async (row: SalaryTemplate) => {
+  const deleteTemplate = async () => {
+    if (!deleteTemplateFor || deleteTemplateBusy) return;
+    setDeleteTemplateBusy(true);
     try {
-      await api(`/api/org/payroll/salary-templates/${row.id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "inactive" }),
+      await api(`/api/org/payroll/salary-templates/${deleteTemplateFor.id}`, {
+        method: "DELETE",
       });
-      showSuccess("Template deactivated.");
+      showSuccess(`Deleted ${deleteTemplateFor.name}.`);
+      setDeleteTemplateFor(null);
       await loadTemplates();
     } catch (err) {
-      showError(err instanceof ApiError ? err.message : "Could not deactivate template.");
+      if (err instanceof ApiError && err.code === "template_in_use") {
+        setDeleteTemplateFor(null);
+        setTemplates(
+          (rows) =>
+            rows?.map((row) =>
+              row.id === deleteTemplateFor.id ? { ...row, status: "inactive" } : row,
+            ) ?? null,
+        );
+      }
+      showError(err instanceof ApiError ? err.message : "Could not delete template.");
+    } finally {
+      setDeleteTemplateBusy(false);
     }
   };
 
@@ -605,28 +642,29 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </p>
             </div>
             <div className="salary-card-actions">
-              <div className="salary-search-box">
-                <Search size={15} className="salary-search-icon" aria-hidden />
-                <input
-                  type="text"
-                  placeholder="Search components..."
-                  value={componentSearch}
-                  onChange={(e) => setComponentSearch(e.target.value)}
-                />
-              </div>
-              <div className="salary-filter-select-wrap">
-                <Filter size={14} aria-hidden />
-                <select
-                  className="salary-filter-select"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "inactive")}
-                  aria-label="Filter components by status"
-                >
-                  <option value="all">All Status</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </div>
+              <SearchField
+                containerClassName="salary-search-box"
+
+                type="text"
+                placeholder="Search components..."
+                value={componentSearch}
+                onChange={(e) => setComponentSearch(e.target.value)}
+
+                aria-label="Search components"
+              />
+              <Select
+                compact
+                className="salary-filter-select"
+                leadingIcon={<Filter size={14} aria-hidden />}
+                aria-label="Filter components by status"
+                value={statusFilter}
+                onChange={(next) => setStatusFilter(next as "all" | "active" | "inactive")}
+                options={[
+                  { value: "all", label: "All Status" },
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                ]}
+              />
               {canComponents ? (
                 <button
                   type="button"
@@ -745,23 +783,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             </td>
                             {canComponents ? (
                               <td className="salary-td-actions">
-                                <div className="salary-actions-wrap">
-                                  <button
-                                    type="button"
-                                    className="salary-action-edit"
-                                    onClick={() => openEditComponent(row)}
-                                  >
-                                    <Pencil size={14} /> Edit
-                                  </button>
-                                  <span className="salary-action-divider">|</span>
-                                  <button
-                                    type="button"
-                                    className="salary-action-deactivate is-deactivate"
-                                    onClick={() => setDeleteComponentFor(row)}
-                                  >
-                                    <Trash2 size={14} /> Delete
-                                  </button>
-                                </div>
+                                <SalaryEditDeleteActions
+                                  onEdit={() => openEditComponent(row)}
+                                  onDelete={() => setDeleteComponentFor(row)}
+                                />
                               </td>
                             ) : null}
                           </tr>
@@ -786,15 +811,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
               </p>
             </div>
             <div className="salary-card-actions">
-              <div className="salary-search-box">
-                <Search size={15} className="salary-search-icon" aria-hidden />
-                <input
-                  type="text"
-                  placeholder="Search templates..."
-                  value={templateSearch}
-                  onChange={(e) => setTemplateSearch(e.target.value)}
-                />
-              </div>
+              <SearchField
+                containerClassName="salary-search-box"
+
+                type="text"
+                placeholder="Search templates..."
+                value={templateSearch}
+                onChange={(e) => setTemplateSearch(e.target.value)}
+
+                aria-label="Search templates"
+              />
               {canTemplates ? (
                 <button
                   type="button"
@@ -881,29 +907,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         <td>{row.version}</td>
                         <td className="salary-td-actions">
                           {canTemplates ? (
-                            <div className="salary-actions-wrap">
-                              <button
-                                type="button"
-                                className="salary-action-edit"
-                                onClick={() => void openEditTemplate(row)}
-                              >
-                                <Pencil size={14} /> Edit
-                              </button>
-                              {row.status === "active" ? (
-                                <>
-                                  <span className="salary-action-divider">|</span>
-                                  <span className="salary-action-activated">Activated</span>
-                                  <span className="salary-action-divider">|</span>
-                                  <button
-                                    type="button"
-                                    className="salary-action-deactivate"
-                                    onClick={() => void deactivateTemplate(row)}
-                                  >
-                                    <Ban size={14} /> Deactivate
-                                  </button>
-                                </>
-                              ) : null}
-                            </div>
+                            <SalaryEditDeleteActions
+                              onEdit={() => void openEditTemplate(row)}
+                              onDelete={() => setDeleteTemplateFor(row)}
+                            />
                           ) : null}
                         </td>
                       </tr>
@@ -929,15 +936,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             </div>
             <div className="salary-card-actions">
               {compensations.length ? (
-                <div className="salary-search-box">
-                  <Search size={15} className="salary-search-icon" aria-hidden />
-                  <input
-                    type="text"
-                    placeholder="Search employee or template..."
-                    value={ctcSearch}
-                    onChange={(e) => setCtcSearch(e.target.value)}
-                  />
-                </div>
+                <SearchField
+                  containerClassName="salary-search-box"
+
+                  type="text"
+                  placeholder="Search employee or template..."
+                  value={ctcSearch}
+                  onChange={(e) => setCtcSearch(e.target.value)}
+
+                  aria-label="Search employee or template"
+                />
               ) : null}
               {canAssign && activeTemplates.length > 0 ? (
                 <button type="button" className="salary-btn-add" onClick={() => openAssign()}>
@@ -1432,6 +1440,27 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         onConfirm={() => void deleteComponent()}
         onClose={() => {
           if (!deleteComponentBusy) setDeleteComponentFor(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTemplateFor)}
+        title="Delete template?"
+        description={
+          deleteTemplateFor ? (
+            <>
+              This permanently removes <strong>{deleteTemplateFor.name}</strong> if it has never
+              been assigned. Assigned templates are kept for payroll history and will be
+              deactivated.
+            </>
+          ) : null
+        }
+        confirmLabel="Delete"
+        danger
+        busy={deleteTemplateBusy}
+        onConfirm={() => void deleteTemplate()}
+        onClose={() => {
+          if (!deleteTemplateBusy) setDeleteTemplateFor(null);
         }}
       />
 

@@ -5,7 +5,6 @@ import {
   ChevronRight,
   FileText,
   RefreshCw,
-  Search,
   Send,
   Upload,
   UploadCloud,
@@ -31,6 +30,7 @@ import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
 import Select from "../ui/Select";
+import SearchField from "../ui/SearchField";
 
 const BASE = "/api/org/payroll/form16";
 
@@ -392,15 +392,14 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
               />
             </div>
           ) : null}
-          <label className="payrun-search">
-            <Search size={15} aria-hidden />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search name or Employee ID"
-              aria-label="Search employees"
-            />
-          </label>
+          <SearchField
+            containerClassName="payrun-search"
+
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search name or Employee ID"
+            aria-label="Search employees"
+          />
         </div>
       </div>
 
