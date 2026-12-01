@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { parseCreateRegularization } from "./attendance.validation.js";
+import { parseCreateRegularization, parseListQuery } from "./attendance.validation.js";
+
+describe("parseListQuery", () => {
+  it("can filter legacy absent records without allowing absent as a proposed status", () => {
+    const result = parseListQuery({ status: "absent" });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.values.status).toBe("absent");
+    expect(
+      parseCreateRegularization({
+        workDate: "2026-10-05",
+        proposedStatus: "absent",
+        reason: "x",
+      }).ok,
+    ).toBe(false);
+  });
+});
 
 describe("parseCreateRegularization", () => {
   it("accepts a work date when the day has no attendance record yet", () => {

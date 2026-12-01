@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ChevronRight,
   ClipboardList,
+  Clock,
   LogIn,
   LogOut,
   Mail,
@@ -14,7 +15,11 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
-import { openAttendanceSegment, todayInTimeZone } from "../lib/attendance-time";
+import {
+  formatAttendanceHours,
+  openAttendanceSegment,
+  todayInTimeZone,
+} from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
 import { rewriteNavRoute } from "../lib/org-routes";
@@ -915,6 +920,12 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [busy, setBusy] = useState(false);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadToday = useCallback(async () => {
     try {
@@ -948,6 +959,7 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
         },
       );
       setTodayRecord(body.data);
+      setNowMs(Date.now());
       showSuccess(action === "check_out" ? "Checked out." : "Checked in.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not record attendance.");
@@ -990,6 +1002,11 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
           <span>{busy ? "Saving…" : "Check-In"}</span>
         </button>
       )}
+      <div className="dash-total-hours" aria-label="Total hours today">
+        <Clock size={16} aria-hidden />
+        <span>Total hours</span>
+        <strong>{formatAttendanceHours(todayRecord, nowMs)}</strong>
+      </div>
     </div>
   );
 }

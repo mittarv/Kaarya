@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Search } from "lucide-react";
+import { FIGMA_GENDER_OPTIONS, genderOptionsFor } from "../lib/profile-display";
 
 const SELECT_OPEN_EVENT = "hrms-select-open";
 const MENU_MAX_HEIGHT = 320;
@@ -762,8 +763,7 @@ export default function Select({
 
 export const GENDER_OPTIONS: SelectOption[] = [
   { value: "", label: "Select" },
-  { value: "female", label: "Female" },
-  { value: "male", label: "Male" },
-  { value: "non_binary", label: "Non-binary" },
-  { value: "unspecified", label: "Prefer not to say" },
+  ...FIGMA_GENDER_OPTIONS,
 ];
+
+export { genderOptionsFor };

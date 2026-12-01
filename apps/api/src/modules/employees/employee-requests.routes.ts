@@ -16,6 +16,7 @@ import {
   isUpdateSource,
   listMyRequestUpdates,
   markMyRequestSeen,
+  normalizeLineBreaks,
   reuploadRejectedDocument,
   withdrawServiceRequest,
 } from "./employee-requests.service.js";
@@ -52,7 +53,7 @@ const parseMultipart = (
     let rejectedType = false;
 
     busboy.on("field", (name, value) => {
-      fields[name] = value;
+      fields[name] = normalizeLineBreaks(value);
     });
 
     busboy.on("file", (_name, stream, info) => {

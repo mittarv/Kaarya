@@ -53,3 +53,12 @@ export const attendanceWorkedMinutes = (
   }
   return Math.floor(total / 60_000);
 };
+
+export const formatAttendanceHours = (
+  record: AttendanceClockSource | null | undefined,
+  nowMs = Date.now(),
+) => {
+  const minutes = attendanceWorkedMinutes(record, nowMs);
+  if (minutes === null) return "—";
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+};

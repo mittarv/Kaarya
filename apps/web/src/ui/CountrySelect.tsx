@@ -34,6 +34,8 @@ export default function CountrySelect({
       required={required}
       disabled={disabled || readOnly}
       placeholder={placeholder}
+      className="profile-select"
+      menuClassName="profile-select-menu"
       options={[
         { value: "", label: placeholder },
         ...(orphan ? [{ value: orphan, label: orphan }] : []),

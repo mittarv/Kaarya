@@ -340,6 +340,65 @@ departmentRouter.put("/:departmentId", ...departmentWrite, async (req: AuthedReq
 });
 
 departmentRouter.patch(
+  "/:departmentId/head",
+  requireAuth,
+  requirePermission("structure.manage"),
+  async (req: AuthedRequest, res) => {
+    const parsed = z.object({ headEmployeeId: z.string().min(1).nullable() }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: DEPARTMENT_MESSAGES.fieldsInvalid,
+        fields: { headEmployeeId: DEPARTMENT_MESSAGES.headInvalid },
+      });
+      return;
+    }
+
+    const department = await loadDepartment(req.organizationId!, String(req.params.departmentId));
+    if (!department) {
+      notFound(res);
+      return;
+    }
+    const head = await resolveHead(
+      req.organizationId!,
+      parsed.data.headEmployeeId,
+      department.headMembershipId,
+    );
+    if (!head.ok) {
+      res.status(400).json({
+        success: false,
+        message: DEPARTMENT_MESSAGES.fieldsInvalid,
+        fields: { headEmployeeId: DEPARTMENT_MESSAGES.headInvalid },
+      });
+      return;
+    }
+
+    const serialized = await prisma.$transaction(async (tx) => {
+      const updated = await tx.department.update({
+        where: { id: department.id },
+        data: { headMembershipId: head.id },
+        include: departmentInclude,
+      });
+      if (department.headMembershipId !== head.id) {
+        await writeAuditLog(tx, {
+          organizationId: req.organizationId!,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user!),
+          action: "DEPARTMENT_HEAD_CHANGED",
+          entityType: "department",
+          entityId: department.id,
+          changedFields: ["headEmployeeId"],
+          previousValues: { headEmployeeId: department.headMembershipId },
+          updatedValues: { headEmployeeId: head.id },
+        });
+      }
+      return serializeDepartment(updated);
+    });
+    res.json({ success: true, message: "Department head updated successfully.", data: serialized });
+  },
+);
+
+departmentRouter.patch(
   "/:departmentId/status",
   ...departmentWrite,
   async (req: AuthedRequest, res) => {
