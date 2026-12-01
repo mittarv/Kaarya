@@ -48,16 +48,22 @@ const formatLongDay = (iso: string) =>
     year: "numeric",
   });
 
-/** "Leave year 10 Aug 2026 – 9 Aug 2027 · renews 10 Aug 2027", or null before the joining date. */
+/** "Leave year 10 Aug 2026 – 9 Aug 2027 · renews 10 Aug 2027", or the same for an N-day cycle. */
 export const leaveYearLabel = (
-  balances: Array<Pick<LeaveBalance, "compOff" | "cycleStart" | "cycleEnd">>,
+  balances: Array<Pick<LeaveBalance, "compOff" | "cycleStart" | "cycleEnd" | "resetIntervalDays">>,
 ) => {
   const row = balances.find((b) => !b.compOff && b.cycleStart && b.cycleEnd);
   if (!row?.cycleStart || !row.cycleEnd) return null;
   const renews = new Date(Date.parse(`${row.cycleEnd}T00:00:00Z`) + 86_400_000)
     .toISOString()
     .slice(0, 10);
-  return `Leave year ${formatLongDay(row.cycleStart)} – ${formatLongDay(row.cycleEnd)} · renews ${formatLongDay(renews)}`;
+  const kind =
+    row.resetIntervalDays !== undefined &&
+    row.resetIntervalDays !== null &&
+    row.resetIntervalDays > 0
+      ? "Leave cycle"
+      : "Leave year";
+  return `${kind} ${formatLongDay(row.cycleStart)} – ${formatLongDay(row.cycleEnd)} · renews ${formatLongDay(renews)}`;
 };
 
 const formatDayRange = (startDate: string, endDate: string) =>

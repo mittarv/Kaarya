@@ -1303,6 +1303,12 @@ model LeaveType {
   /// Days an approved comp off stays usable, counted from the day worked.
   compOffValidityDays    Int       @default(90)
   accrualFrequency       String?
+  /// Days in one balance cycle. Null grants the allowance once per leave year.
+  resetIntervalDays      Int?
+  /// Edit that has not started. Null means none. 0 means the next cycle is a leave year.
+  nextResetIntervalDays  Int?
+  /// Day that edit was saved. Each employee's next boundary is computed from this.
+  nextResetSetOn         DateTime? @db.Date
   effectiveOn            DateTime? @db.Date
   status                 String    @default("active")
   createdAt              DateTime  @default(now())
