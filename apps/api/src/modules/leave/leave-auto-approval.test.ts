@@ -149,6 +149,32 @@ describe("leave auto-approval in createRequest", () => {
     db.shiftType.findFirst.mockResolvedValue(null as never);
   });
 
+  it("rejects a request for a leave type not assigned to the employee", async () => {
+    db.leaveAllowanceOverride.findMany.mockResolvedValue([]);
+
+    await expect(
+      createRequest({
+        organizationId: "org-1",
+        actorMembershipId: "m1",
+        actorUserId: "u1",
+        actorName: "Test User",
+        membershipId: "m1",
+        leaveTypeId: "leave-casual",
+        startDate: "2026-11-10",
+        endDate: "2026-11-10",
+        startHalfDay: null,
+        endHalfDay: null,
+        dayCount: "1.00",
+        reason: "Family event",
+        allowPastDates: true,
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "This leave type is not assigned to this employee.",
+    });
+    expect(db.leaveRequest.create).not.toHaveBeenCalled();
+  });
+
   it("submits request as pending when autoApproval is false", async () => {
     db.leaveSettings.findUnique.mockResolvedValue({ autoApproval: false } as never);
     db.leaveRequest.create.mockResolvedValue({
