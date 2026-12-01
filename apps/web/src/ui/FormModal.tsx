@@ -22,6 +22,8 @@ type Props = {
   hideCloseButton?: boolean;
   /** Stay fixed in the viewport with no inner scrollbar. */
   pinned?: boolean;
+  /** Render outside a scrolling page so a tall dialog can use the viewport. */
+  portal?: boolean;
   onClose: () => void;
   onSubmit: () => void | Promise<void>;
   children: React.ReactNode;
@@ -40,6 +42,7 @@ export default function FormModal({
   hideCancel = false,
   hideCloseButton = false,
   pinned = false,
+  portal = false,
   onClose,
   onSubmit,
   children,
@@ -62,7 +65,7 @@ export default function FormModal({
   }, [open, busy, onClose, isTopLayer]);
 
   useEffect(() => {
-    if (!open || !pinned) {
+    if (!open || (!pinned && !portal)) {
       return;
     }
     const previous = document.body.style.overflow;
@@ -70,7 +73,7 @@ export default function FormModal({
     return () => {
       document.body.style.overflow = previous;
     };
-  }, [open, pinned]);
+  }, [open, pinned, portal]);
 
   if (!open) {
     return null;
@@ -164,7 +167,7 @@ export default function FormModal({
     </div>
   );
 
-  if (pinned) {
+  if (pinned || portal) {
     return createPortal(dialog, document.body);
   }
 

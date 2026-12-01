@@ -1455,6 +1455,7 @@ export default function OrgPoliciesPage({
 
       <FormModal
         className="leave-type-modal"
+        portal
         open={leaveModal}
         title={editingLeaveId ? "Edit leave type" : "Add leave type"}
         description="Employees will request leave against these types."

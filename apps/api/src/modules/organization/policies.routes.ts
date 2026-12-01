@@ -18,6 +18,7 @@ const readPolicies = [
     "attendance.view",
     "people.read",
     "structure.view",
+    "structure.manage",
     "policies.configure",
   ),
 ] as const;
