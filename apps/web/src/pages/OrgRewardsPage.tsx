@@ -675,7 +675,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
     import.meta.env.DEV && params.get("previewEmptyNominations") === "1";
   const previewEmptyVoting = import.meta.env.DEV && params.get("previewEmptyVoting") === "1";
   const latestAnnounced = [...data.winners]
-    .filter((month) => month.cycle.phase === "announced" || month.winners.length > 0)
+    .filter((month) => month.cycle.phase === "announced")
     .toSorted(
       (a, b) =>
         b.cycle.periodYear * 12 +
@@ -710,7 +710,15 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
         <CurrentCycleCard current={current} isLeadershipPicker={isLeadershipPicker} />
       ) : latestAnnounced ? (
         <AnnouncementCycleCard cycle={latestAnnounced.cycle} />
-      ) : null}
+      ) : (
+        <section className="rr-no-program" role="status">
+          <Trophy aria-hidden />
+          <div>
+            <strong>No program is running right now</strong>
+            <p>When HR opens nominations, you’ll see the cycle here.</p>
+          </div>
+        </section>
+      )}
 
       <div className="rr-results rr-results-wrapper" data-figma="Frame 427319564">
         <div className="rr-results-navigation" data-figma="Frame 427319515">
@@ -1176,46 +1184,23 @@ function WinnersTab({
     }
   };
 
-  if (!months.length) {
-    return (
-      <div className={`rr-winners-content is-${view} is-empty`}>
-        <NoWinnersEmpty
-          message={`No winners announced in ${data.year} yet`}
-          detail={`Winners appear here after the voting and results stages.${
-            canNominate ? "\nNominate someone to get this month’s cycle moving." : ""
-          }`}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className={`rr-winners-content is-${view}`}>
-      <div
-        className="people-tabs-row rr-award-filters"
-        role="group"
-        aria-label="Filter winners by award"
-      >
-        <button
-          type="button"
-          className={`people-tab-pill${awardFilter === "all" ? " is-active" : ""}`}
-          aria-pressed={awardFilter === "all"}
-          onClick={() => setAwardFilter("all")}
+      <label className="rr-winners-award-filter">
+        <span>Award category</span>
+        <select
+          aria-label="Filter winners by award category"
+          value={awardFilter}
+          onChange={(event) => setAwardFilter(event.currentTarget.value)}
         >
-          All winners
-        </button>
-        {filters.map((award) => (
-          <button
-            key={award.key}
-            type="button"
-            className={`people-tab-pill${awardFilter === award.key ? " is-active" : ""}`}
-            aria-pressed={awardFilter === award.key}
-            onClick={() => setAwardFilter(award.key)}
-          >
-            {award.label}
-          </button>
-        ))}
-      </div>
+          <option value="all">All winners</option>
+          {filters.map((award) => (
+            <option key={award.key} value={award.key}>
+              {award.label}
+            </option>
+          ))}
+        </select>
+      </label>
 
       {filteredMonths.length ? (
         view === "grid" ? (
@@ -1262,7 +1247,18 @@ function WinnersTab({
         )
       ) : (
         <NoWinnersEmpty
-          message={`No ${filterLabel.toLowerCase()} were announced in ${data.year}.`}
+          message={
+            awardFilter === "all" && !months.length
+              ? `No winners announced in ${data.year} yet`
+              : `No ${filterLabel.toLowerCase()} were announced in ${data.year}.`
+          }
+          detail={
+            awardFilter === "all" && !months.length
+              ? `Winners appear here after the voting and results stages.${
+                  canNominate ? "\nNominate someone to get this month’s cycle moving." : ""
+                }`
+              : undefined
+          }
         />
       )}
       {expandedMonth && view === "grid"
