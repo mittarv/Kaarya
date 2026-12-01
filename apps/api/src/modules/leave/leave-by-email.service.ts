@@ -143,12 +143,45 @@ const cleanHtml = (value: string) =>
   value
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<(?:br|\/?(?:div|p|li|tr|h[1-6]|blockquote))\b[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;|&#160;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"');
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+
+const hasLeaveSignal = (args: {
+  body: string;
+  content: string;
+  leaveTypes: EmailLeaveType[];
+  hasExplicitOrRelativeDates: boolean;
+}) => {
+  if (/^\s*(?:leave\s*type|dates)\s*:/im.test(args.body)) return true;
+  if (
+    /\b(ooo|out of office|leave|time off|absence|absent|away|pto|vacation|sick|unwell|not feeling well|day off|days off|off work|half[- ]day)\b/i.test(
+      args.content,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b(?:i(?:'m| am| will be|'ll be|ll be)|will be|taking|take|going)\s+(?:out|off)\b/i.test(
+      args.content,
+    ) ||
+    /\b(?:out|off)\s+(?:today|tomorrow|on|from)\b/i.test(args.content) ||
+    /\b(?:today|tomorrow)\s+off\b/i.test(args.content)
+  ) {
+    return true;
+  }
+  const typeMatch = resolveEmailLeaveType(args.content, args.leaveTypes);
+  return (
+    args.hasExplicitOrRelativeDates &&
+    ((typeMatch.status === "selected" && !typeMatch.usedFallback) ||
+      typeMatch.status === "inactive")
+  );
+};
 
 export const safeLeaveByEmailSettings = (row: {
   sourceMode: string;
@@ -374,7 +407,8 @@ const processMessage = async (args: {
     field.value.map((address) => normalizeEmail(address.address ?? "")),
   );
   const html = typeof parsed.html === "string" ? cleanHtml(parsed.html) : "";
-  const content = [parsed.subject ?? "", parsed.text ?? "", html].join("\n");
+  const body = [parsed.text ?? "", html].join("\n");
+  const content = [parsed.subject ?? "", body].join("\n");
   const referenceDate =
     parsed.date &&
     Number.isFinite(parsed.date.getTime()) &&
@@ -413,15 +447,17 @@ const processMessage = async (args: {
       await finish("skipped", "This email was not addressed to the configured leave address.");
       return "skipped" as const;
     }
-    if (args.requireLeaveSignal) {
-      const subjectSignalsLeave = /\b(ooo|out of office|leave|time off|absence)\b/i.test(
-        parsed.subject ?? "",
-      );
-      const bodyHasLeaveFields = /^(leave type|dates)\s*:/im.test(parsed.text ?? "");
-      if (!subjectSignalsLeave && !bodyHasLeaveFields) {
-        await finish("skipped", "The message did not identify a leave request.");
-        return "skipped" as const;
-      }
+    if (
+      args.requireLeaveSignal &&
+      !hasLeaveSignal({
+        body,
+        content,
+        leaveTypes: args.leaveTypes,
+        hasExplicitOrRelativeDates: !dates.usedTodayFallback,
+      })
+    ) {
+      await finish("skipped", "The message did not identify a leave request.");
+      return "skipped" as const;
     }
     if (!parsed.from?.value[0]?.address) {
       await finish("skipped", "The sender address is missing.");
@@ -457,12 +493,14 @@ const processMessage = async (args: {
       return "skipped" as const;
     }
     const member = matches[0];
-    const receivedDay = parseLeaveEmailDates(
+    // Anchor the past-date check to the same reference date used to parse relative dates
+    // so emails sent before midnight and delivered after midnight are not marked as past.
+    const referenceDay = parseLeaveEmailDates(
       "today",
-      args.receivedAt,
+      referenceDate,
       args.timezone || "UTC",
     ).startDate;
-    if (dates.ranges.some((range) => range.startDate < receivedDay)) {
+    if (dates.ranges.some((range) => range.startDate < referenceDay)) {
       await finish(
         "skipped",
         "The message dates are in the past and were not recorded as new leave.",

@@ -9,6 +9,8 @@ const db = vi.hoisted(() => ({
   activityClaim: vi.fn(),
   activityUpdate: vi.fn(),
   members: vi.fn(),
+  leaveRequests: vi.fn(),
+  createRequest: vi.fn(),
 }));
 
 vi.mock("../../config/env.js", () => ({ env: {} }));
@@ -25,26 +27,35 @@ vi.mock("../../lib/prisma.js", () => {
         update: db.activityUpdate,
       },
       membership: { findMany: db.members },
+      leaveRequest: { findMany: db.leaveRequests },
     },
   };
 });
 vi.mock("./leave.service.js", () => ({
-  createRequest: vi.fn(),
+  createRequest: db.createRequest,
   holidayDatesInRange: vi.fn(),
   workingDaysForMember: vi.fn(),
 }));
 
 import { receiveDirectLeaveEmail } from "./leave-by-email.service.js";
 
-const source = (subject: string, body: string, to = "private@inbound.test.example") =>
+const source = (
+  subject: string,
+  body: string,
+  options: {
+    to?: string;
+    date?: string;
+    contentType?: string;
+  } = {},
+) =>
   Buffer.from(
     [
       "Message-ID: <group-test@example.com>",
-      "Date: Tue, 01 Dec 2026 09:00:00 +0530",
+      `Date: ${options.date ?? "Tue, 01 Dec 2026 09:00:00 +0530"}`,
       "From: Employee <employee@example.com>",
-      `To: ${to}`,
+      `To: ${options.to ?? "private@inbound.test.example"}`,
       `Subject: ${subject}`,
-      "Content-Type: text/plain; charset=utf-8",
+      `Content-Type: ${options.contentType ?? "text/plain"}; charset=utf-8`,
       "",
       body,
     ].join("\r\n"),
@@ -66,6 +77,8 @@ describe("direct leave email delivery", () => {
     db.activityUpdate.mockResolvedValue({});
     db.settingsUpdate.mockResolvedValue({});
     db.members.mockResolvedValue([]);
+    db.leaveRequests.mockResolvedValue([]);
+    db.createRequest.mockResolvedValue({ id: "leave-req-1" });
   });
 
   it("records non-leave group traffic as skipped instead of claiming success", async () => {
@@ -156,5 +169,112 @@ describe("direct leave email delivery", () => {
     expect(db.activityClaim).not.toHaveBeenCalled();
     expect(db.members).not.toHaveBeenCalled();
     expect(db.settingsUpdate).not.toHaveBeenCalled();
+  });
+
+  it("allows same-day leave sent before midnight and delivered after midnight", async () => {
+    db.leaveTypes.mockResolvedValue([
+      { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+    ]);
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+
+    await receiveDirectLeaveEmail({
+      organizationId: "entity-1",
+      source: source("OOO", "I am on leave today", {
+        date: "Mon, 30 Nov 2026 23:55:00 +0530",
+      }),
+      receivedAt: new Date("2026-12-01T00:05:00+05:30"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        membershipId: "member-1",
+        leaveTypeId: "sick-1",
+        startDate: "2026-11-30",
+        endDate: "2026-11-30",
+      }),
+    );
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          result: "processed",
+          leaveRequestIds: ["leave-req-1"],
+        }),
+      }),
+    );
+  });
+
+  it("detects structured fields in HTML-only emails without subject leave keywords", async () => {
+    db.leaveTypes.mockResolvedValue([
+      { id: "casual-1", name: "Casual Leave", status: "active", compOff: false, code: "CL" },
+      { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+    ]);
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+
+    await receiveDirectLeaveEmail({
+      organizationId: "entity-1",
+      source: source("Update", "<div>Leave type: Casual Leave</div><div>Dates: tomorrow</div>", {
+        contentType: "text/html",
+      }),
+      receivedAt: new Date("2026-12-01T12:00:00Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        membershipId: "member-1",
+        leaveTypeId: "casual-1",
+        startDate: "2026-12-02",
+        endDate: "2026-12-02",
+      }),
+    );
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ result: "processed" }),
+      }),
+    );
+  });
+
+  it("accepts natural leave phrasing in the body without subject keywords", async () => {
+    db.leaveTypes.mockResolvedValue([
+      { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+    ]);
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+
+    await receiveDirectLeaveEmail({
+      organizationId: "entity-1",
+      source: source("Heads up", "I will be away tomorrow"),
+      receivedAt: new Date("2026-12-01T12:00:00Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        membershipId: "member-1",
+        leaveTypeId: "sick-1",
+        startDate: "2026-12-02",
+        endDate: "2026-12-02",
+      }),
+    );
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ result: "processed" }),
+      }),
+    );
   });
 });
