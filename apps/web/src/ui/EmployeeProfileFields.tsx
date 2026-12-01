@@ -18,7 +18,7 @@ import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib
 import CountrySelect from "./CountrySelect";
 import { EmployeeProfileField } from "./EmployeeProfileChrome";
 import PhoneDialField from "./PhoneDialField";
-import Select, { GENDER_OPTIONS } from "./Select";
+import Select, { genderOptionsFor } from "./Select";
 import SensitiveField, { fieldIsMasked } from "./SensitiveField";
 
 const MARITAL_OPTIONS = [
@@ -570,7 +570,10 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           label="Gender"
           formKey="gender"
           placeholder="Select"
-          options={GENDER_OPTIONS.filter((row) => row.value)}
+          options={genderOptionsFor(
+            editor.form.gender,
+            editor.snapshot.gender || editor.person.profile?.gender,
+          )}
         />
         <ProfileText editor={editor} label="Nationality" formKey="nationality" />
         <ProfileChoice

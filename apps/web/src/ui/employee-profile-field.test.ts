@@ -10,6 +10,8 @@ import {
   SENSITIVE_INSET_WRAP_CLASS,
 } from "../lib/employee-profile-sections.ts";
 import { EmployeeProfileField, EmployeeProfileNav } from "./EmployeeProfileChrome.tsx";
+import Select from "./Select.tsx";
+import { GENDER_LABELS, genderOptionsFor } from "../lib/profile-display.ts";
 
 describe("employee profile field markup", () => {
   it("renders a label above a bordered read-only input and no field edit link", () => {
@@ -88,5 +90,57 @@ describe("employee profile field markup", () => {
     const activeAt = html.indexOf('class="is-active"');
     assert.ok(html.slice(activeAt, activeAt + 120).includes("Identity Details"));
     assert.equal(html.includes("settings-fold"), false);
+  });
+});
+
+describe("gender option compatibility", () => {
+  it("shows only the three Figma options for new or standard selections", () => {
+    assert.deepEqual(genderOptionsFor("", ""), [
+      { value: "female", label: "Female" },
+      { value: "male", label: "Male" },
+      { value: "other", label: "Other" },
+    ]);
+    assert.deepEqual(genderOptionsFor("female", "female", true), [
+      { value: "", label: "Select" },
+      { value: "female", label: "Female" },
+      { value: "male", label: "Male" },
+      { value: "other", label: "Other" },
+    ]);
+  });
+
+  it("preserves legacy non_binary and unspecified options only when stored on the profile", () => {
+    assert.deepEqual(genderOptionsFor("non_binary", "non_binary"), [
+      { value: "female", label: "Female" },
+      { value: "male", label: "Male" },
+      { value: "other", label: "Other" },
+      { value: "non_binary", label: "Non-binary" },
+    ]);
+    assert.deepEqual(genderOptionsFor("female", "unspecified"), [
+      { value: "female", label: "Female" },
+      { value: "male", label: "Male" },
+      { value: "other", label: "Other" },
+      { value: "unspecified", label: "Prefer not to say" },
+    ]);
+    assert.equal(GENDER_LABELS.non_binary, "Non-binary");
+    assert.equal(GENDER_LABELS.unspecified, "Prefer not to say");
+    assert.equal(GENDER_LABELS.other, "Other");
+  });
+
+  it("renders the matching selected label in Select for Figma and legacy gender values", () => {
+    const renderGenderSelect = (value: string, persisted: string) =>
+      renderToStaticMarkup(
+        createElement(Select, {
+          value,
+          onChange: () => {},
+          options: genderOptionsFor(value, persisted),
+          "aria-label": "Gender",
+        }),
+      );
+
+    assert.match(renderGenderSelect("female", "female"), />Female</);
+    assert.match(renderGenderSelect("male", "male"), />Male</);
+    assert.match(renderGenderSelect("other", "other"), />Other</);
+    assert.match(renderGenderSelect("non_binary", "non_binary"), />Non-binary</);
+    assert.match(renderGenderSelect("unspecified", "unspecified"), />Prefer not to say</);
   });
 });
