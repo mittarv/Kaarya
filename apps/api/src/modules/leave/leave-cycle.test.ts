@@ -391,6 +391,37 @@ describe("scheduled reset edit", () => {
     expect(effectiveIntervalDays(joined, "2026-09-09", rule)).toBe(7);
   });
 
+  it("starts the leave year at the transition and grants a fresh allowance there", () => {
+    const joined = "2026-08-10";
+    const backToYear = { intervalDays: 30, nextIntervalDays: 0, nextSetOn: "2026-08-20" };
+    const holding = { start: "2026-08-10", end: "2026-09-08" };
+    const year = { start: "2026-09-09", end: "2027-09-08" };
+    expect(leaveCycleForRule(joined, "2026-09-05", backToYear)).toEqual(holding);
+    expect(leaveCycleForRule(joined, "2026-09-09", backToYear)).toEqual(year);
+    const rows = [row("opening", "12.00", holding.start)];
+    expect(
+      cyclesMissingOpening({
+        rows,
+        joinedOn: joined,
+        lastWorkingDay: null,
+        target: year,
+        rule: backToYear,
+      }),
+    ).toEqual([year]);
+    expect(
+      computeBalance({
+        rows: [...rows, row("opening", "12.00", year.start)],
+        pending: [],
+        joinedOn: joined,
+        cycle: year,
+        carryForward: false,
+        maxCarryForward: null,
+        compOff: false,
+        rule: backToYear,
+      }),
+    ).toMatchObject({ balance: "12.00", carriedForward: "0.00" });
+  });
+
   it("does not grant the open cycle again, and grants the next cycle once", () => {
     const rows = [row("opening", "12.00", current.start)];
     expect(
