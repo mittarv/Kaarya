@@ -149,7 +149,7 @@ describe("leave auto-approval in createRequest", () => {
     db.shiftType.findFirst.mockResolvedValue(null as never);
   });
 
-  it("rejects a request for a leave type not assigned to the employee", async () => {
+  it("rejects an unassigned paid type even with the internal unpaid flag", async () => {
     db.leaveAllowanceOverride.findMany.mockResolvedValue([]);
 
     await expect(
@@ -167,6 +167,7 @@ describe("leave auto-approval in createRequest", () => {
         dayCount: "1.00",
         reason: "Family event",
         allowPastDates: true,
+        allowUnassignedUnpaid: true,
       }),
     ).rejects.toMatchObject({
       status: 409,

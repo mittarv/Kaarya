@@ -675,6 +675,8 @@ export const createRequest = withRequestIndex(
     allowSubmissionDuringPayrollLock?: boolean;
     /** HR recording leave after the fact is not bound by the employee's advance-notice rule. */
     skipNoticeCheck?: boolean;
+    /** Internal Leave-by-Email fallback may record unpaid leave without an assignment. */
+    allowUnassignedUnpaid?: boolean;
     skipAutoApproval?: boolean;
     notify?: boolean;
     payroll?: PayrollWriteContext;
@@ -715,7 +717,10 @@ export const createRequest = withRequestIndex(
     if (leaveType.status !== "active") {
       throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
     }
-    if (!leaveType.compOff) {
+    if (
+      !leaveType.compOff &&
+      !(args.allowUnassignedUnpaid && !leaveType.paid && leaveType.negativeBalanceAllowed)
+    ) {
       const allowances = await effectiveAllowances(prisma, args.organizationId, context, [
         leaveType.id,
       ]);

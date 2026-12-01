@@ -98,13 +98,15 @@ export const withdrawDialogCopy = (
 /** Only assigned balances may be selected for a new leave request. */
 export const buildLeaveTypeOptions = (
   leaveTypes: Array<Pick<LeaveType, "id" | "name">>,
-  balances: Array<Pick<LeaveBalance, "leaveTypeId" | "leaveTypeName">>,
+  balances: Array<Pick<LeaveBalance, "leaveTypeId" | "leaveTypeName" | "status">>,
 ) => {
-  const list = balances.map((balance) => ({
-    value: balance.leaveTypeId,
-    label:
-      leaveTypes.find((type) => type.id === balance.leaveTypeId)?.name ?? balance.leaveTypeName,
-  }));
+  const list = balances
+    .filter((balance) => balance.status === "active")
+    .map((balance) => ({
+      value: balance.leaveTypeId,
+      label:
+        leaveTypes.find((type) => type.id === balance.leaveTypeId)?.name ?? balance.leaveTypeName,
+    }));
   return [{ value: "", label: "Select Leave Type" }, ...list];
 };
 
