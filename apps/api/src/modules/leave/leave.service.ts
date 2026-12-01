@@ -53,6 +53,7 @@ import {
   restoreCompOffCredits,
 } from "./comp-off.service.js";
 import { withRequestIndex } from "../employees/request-index.js";
+import { resolveAllowanceOverrides } from "./leave-allowance.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -267,6 +268,8 @@ export type CycleContext = {
   joinedOn: string | null;
   lastWorkingDay: string | null;
   today: string;
+  designationId: string | null;
+  employmentType: string | null;
 };
 
 const DEFAULT_TIMEZONE = "Asia/Kolkata";
@@ -281,6 +284,8 @@ export const loadCycleContext = async (
     select: {
       joinedOn: true,
       lastWorkingDay: true,
+      designationId: true,
+      employmentType: true,
       organization: { select: { timezone: true } },
     },
   });
@@ -291,7 +296,34 @@ export const loadCycleContext = async (
     joinedOn: membership.joinedOn ? dateKey(membership.joinedOn) : null,
     lastWorkingDay: membership.lastWorkingDay ? dateKey(membership.lastWorkingDay) : null,
     today: todayInTimeZone(membership.organization.timezone?.trim() || DEFAULT_TIMEZONE),
+    designationId: membership.designationId,
+    employmentType: membership.employmentType,
   };
+};
+
+/** Job title wins over employee type; an unset value keeps the leave type default. */
+const effectiveAllowances = async (
+  db: Db,
+  organizationId: string,
+  context: CycleContext,
+  leaveTypeIds: string[],
+) => {
+  const employeeType = context.employmentType
+    ? await db.employeeType.findFirst({
+        where: { organizationId, name: context.employmentType },
+        select: { id: true },
+      })
+    : null;
+  const scopes = [
+    ...(context.designationId ? [{ scopeKind: "job-title", scopeId: context.designationId }] : []),
+    ...(employeeType ? [{ scopeKind: "employee-type", scopeId: employeeType.id }] : []),
+  ];
+  if (!scopes.length || !leaveTypeIds.length) return new Map<string, number>();
+  const rows = await db.leaveAllowanceOverride.findMany({
+    where: { organizationId, leaveTypeId: { in: leaveTypeIds }, OR: scopes },
+    select: { leaveTypeId: true, scopeKind: true, days: true },
+  });
+  return resolveAllowanceOverrides(rows);
 };
 
 /** Leavers keep the leave year they left in, so final settlement reads what they actually had. */
@@ -300,7 +332,11 @@ const balanceDate = (context: CycleContext) =>
     ? context.lastWorkingDay
     : context.today;
 
-type LedgerRow = CycleLedgerRow & { leaveTypeId: string };
+type LedgerRow = CycleLedgerRow & {
+  leaveTypeId: string;
+  sourceType: string | null;
+  sourceId: string | null;
+};
 type PendingRow = CyclePendingLeave & { leaveTypeId: string };
 
 const loadLedger = (
@@ -315,6 +351,8 @@ const loadLedger = (
       leaveTypeId: true,
       amount: true,
       entryType: true,
+      sourceType: true,
+      sourceId: true,
       effectiveFrom: true,
       createdAt: true,
     },
@@ -393,6 +431,8 @@ const ensureOpeningBalances = async (
     leaveTypeId: row.leaveTypeId,
     amount: row.amount,
     entryType: row.entryType,
+    sourceType: row.sourceType,
+    sourceId: row.sourceId,
     effectiveFrom: row.effectiveFrom,
     createdAt,
   }));
@@ -418,9 +458,41 @@ const summarize = async (
   const rule = cycleRuleFromType(args.leaveType);
   const cycle = leaveCycleForRule(args.context.joinedOn, args.date, rule);
   const added = cycle ? await ensureOpeningBalances(db, { ...args, cycle, rule }) : [];
+  const sourceId = cycle
+    ? openingBalanceSourceId(args.membershipId, args.leaveType.id, cycle.start)
+    : null;
+  const expectedAmount = formatUnits(parseUnits(args.leaveType.annualAllowance));
+  const currentOpening = args.rows.find(
+    (row) => row.sourceType === LEAVE_SOURCE_OPENING && row.sourceId === sourceId,
+  );
+  const syncOpening = Boolean(
+    sourceId &&
+    currentOpening &&
+    currentOpening.amount !== expectedAmount &&
+    !args.leaveType.compOff &&
+    args.leaveType.status === "active",
+  );
+  if (syncOpening && sourceId) {
+    await db.leaveBalanceLedger.updateMany({
+      where: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        leaveTypeId: args.leaveType.id,
+        sourceType: LEAVE_SOURCE_OPENING,
+        sourceId,
+        entryType: "opening",
+      },
+      data: { amount: expectedAmount },
+    });
+  }
   return {
     ...computeBalance({
-      rows: [...args.rows, ...added],
+      rows: [
+        ...args.rows.map((row) =>
+          syncOpening && row === currentOpening ? { ...row, amount: expectedAmount } : row,
+        ),
+        ...added,
+      ],
       pending: args.pending,
       joinedOn: args.context.joinedOn,
       cycle,
@@ -453,14 +525,18 @@ export const balanceSummary = async (
   const context =
     args.context ?? (await loadCycleContext(db, args.organizationId, args.membershipId));
   const ids = [args.leaveType.id];
-  const [rows, pending] = await Promise.all([
+  const [rows, pending, allowances] = await Promise.all([
     loadLedger(db, args.organizationId, args.membershipId, ids),
     loadPending(db, args.organizationId, args.membershipId, ids, args.excludeRequestId),
+    effectiveAllowances(db, args.organizationId, context, ids),
   ]);
   return summarize(db, {
     organizationId: args.organizationId,
     membershipId: args.membershipId,
-    leaveType: args.leaveType,
+    leaveType: {
+      ...args.leaveType,
+      annualAllowance: allowances.get(args.leaveType.id) ?? args.leaveType.annualAllowance,
+    },
     context,
     date: args.date ?? balanceDate(context),
     rows,
@@ -1339,16 +1415,20 @@ export const listBalances = async (organizationId: string, membershipId: string)
     await expireCompOffCredits(prisma, { organizationId, membershipId });
   }
   const ids = leaveTypes.map((leaveType) => leaveType.id);
-  const [rows, pending] = await Promise.all([
+  const [rows, pending, allowances] = await Promise.all([
     loadLedger(prisma, organizationId, membershipId, ids),
     loadPending(prisma, organizationId, membershipId, ids),
+    effectiveAllowances(prisma, organizationId, context, ids),
   ]);
   return Promise.all(
     leaveTypes.map(async (leaveType) => {
+      const effectiveType = Object.assign({}, leaveType, {
+        annualAllowance: allowances.get(leaveType.id) ?? leaveType.annualAllowance,
+      });
       const { cycle, ...summary } = await summarize(prisma, {
         organizationId,
         membershipId,
-        leaveType,
+        leaveType: effectiveType,
         context,
         date: balanceDate(context),
         rows: rows.filter((row) => row.leaveTypeId === leaveType.id),
@@ -1358,7 +1438,7 @@ export const listBalances = async (organizationId: string, membershipId: string)
         leaveTypeId: leaveType.id,
         leaveTypeName: leaveType.name,
         leaveTypeCode: leaveType.code,
-        annualAllowance: leaveType.annualAllowance,
+        annualAllowance: effectiveType.annualAllowance,
         minNoticeDays: leaveType.minNoticeDays,
         paid: leaveType.paid,
         compOff: leaveType.compOff,
