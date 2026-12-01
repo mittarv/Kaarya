@@ -1206,7 +1206,11 @@ function WinnersTab({
         view === "grid" ? (
           <div className="rr-months">
             {filteredMonths.map((month) => (
-              <article key={month.cycle.id} className="rr-month" data-figma="Frame 427320117">
+              <article
+                key={month.cycle.id}
+                className={`rr-month${month.endedWithoutWinners ? " is-ended-without-winners" : ""}`}
+                data-figma="Frame 427320117"
+              >
                 <header>
                   <h3 data-figma="Text Finalist name">{month.cycle.label}</h3>
                   {month.winners.length > 2 ? (
@@ -1220,19 +1224,23 @@ function WinnersTab({
                     </button>
                   ) : null}
                 </header>
-                <ul className="rr-winner-list is-grid">
-                  {month.winners.slice(0, 2).map((winner) => (
-                    <WinnerGridCard
-                      key={winner.id}
-                      winner={winner}
-                      categories={data.categories}
-                      active={selectedWinner?.winner.id === winner.id}
-                      onSelect={(selected, anchor) =>
-                        selectWinner(selected, month.cycle.label, anchor)
-                      }
-                    />
-                  ))}
-                </ul>
+                {month.endedWithoutWinners && !month.winners.length ? (
+                  <NoWinnersEmpty message="This month ended without winners." />
+                ) : (
+                  <ul className="rr-winner-list is-grid">
+                    {month.winners.slice(0, 2).map((winner) => (
+                      <WinnerGridCard
+                        key={winner.id}
+                        winner={winner}
+                        categories={data.categories}
+                        active={selectedWinner?.winner.id === winner.id}
+                        onSelect={(selected, anchor) =>
+                          selectWinner(selected, month.cycle.label, anchor)
+                        }
+                      />
+                    ))}
+                  </ul>
+                )}
               </article>
             ))}
           </div>
