@@ -488,16 +488,18 @@ export default function OrgProfilePage({
           return false;
         }
       }
-      if (form.emergencyContactPhone?.trim()) {
-        const emergencyPhoneError = validateMobileNumber(
-          form.emergencyContactPhone,
-          countries,
-          form.country,
-        );
-        if (emergencyPhoneError) {
-          showError(`Emergency contact mobile: ${emergencyPhoneError}`);
-          return false;
-        }
+      if (!form.emergencyContactName?.trim()) {
+        showError("Enter an emergency contact name.");
+        return false;
+      }
+      const emergencyPhoneError = validateMobileNumber(
+        form.emergencyContactPhone,
+        countries,
+        form.country,
+      );
+      if (emergencyPhoneError) {
+        showError(`Emergency contact mobile: ${emergencyPhoneError}`);
+        return false;
       }
       const postalError = validatePostalCode(form.postalCode, countries, form.country);
       if (postalError) {
@@ -569,8 +571,8 @@ export default function OrgProfilePage({
               maritalStatus: form.maritalStatus || null,
               personalEmail: form.personalEmail || null,
               bloodGroup: form.bloodGroup || null,
-              emergencyContactName: form.emergencyContactName || null,
-              emergencyContactPhone: form.emergencyContactPhone || null,
+              emergencyContactName: form.emergencyContactName,
+              emergencyContactPhone: form.emergencyContactPhone,
               emergencyContactRelation: form.emergencyContactRelation || null,
               addressLine1: form.addressLine1 || null,
               permanentAddressLine1: form.permanentAddressLine1 || null,

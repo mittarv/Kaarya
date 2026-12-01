@@ -636,8 +636,8 @@ export const employeeSelfProfileSchema = z
     bloodGroup: optionalText,
     preferredName: optionalText,
     alternatePhone: optionalText,
-    emergencyContactName: optionalText,
-    emergencyContactPhone: optionalText,
+    emergencyContactName: z.string().trim().min(1).max(191).optional(),
+    emergencyContactPhone: z.string().trim().min(1).max(191).optional(),
     emergencyContactRelation: optionalText,
     addressLine1: optionalText,
     addressLine2: optionalText,
@@ -682,7 +682,12 @@ export const employeeSelfProfileSchema = z
     if ((data.section ?? "personal") !== "personal") {
       return;
     }
-    const required = ["phone", "dateOfBirth"] as const;
+    const required = [
+      "phone",
+      "dateOfBirth",
+      "emergencyContactName",
+      "emergencyContactPhone",
+    ] as const;
     for (const field of required) {
       const value = data[field];
       if (typeof value !== "string" || !requiredPersonal.safeParse(value).success) {
@@ -811,8 +816,8 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     bloodGroup: values.bloodGroup ?? null,
     ...(values.preferredName !== undefined ? { preferredName: values.preferredName } : {}),
     alternatePhone: values.alternatePhone ?? null,
-    emergencyContactName: values.emergencyContactName ?? null,
-    emergencyContactPhone: values.emergencyContactPhone ?? null,
+    emergencyContactName: values.emergencyContactName,
+    emergencyContactPhone: values.emergencyContactPhone,
     emergencyContactRelation: values.emergencyContactRelation ?? null,
     addressLine1: values.addressLine1 ?? null,
     addressLine2: values.addressLine2 ?? null,
