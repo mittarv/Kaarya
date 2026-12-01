@@ -12,8 +12,49 @@ export const GENDER_LABELS: Record<string, string> = {
   female: "Female",
   male: "Male",
   other: "Other",
-  non_binary: "Other",
+  non_binary: "Non-binary",
   unspecified: "Prefer not to say",
+};
+
+export const FIGMA_GENDER_OPTIONS = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "other", label: "Other" },
+] as const;
+
+const LEGACY_GENDER_VALUES = ["non_binary", "unspecified"] as const;
+
+/**
+ * Returns the Figma gender options for new selections while preserving any
+ * legacy value (`non_binary`, `unspecified`, etc.) already stored on the profile
+ * so viewing or editing that record never drops or misrepresents it.
+ */
+export const genderOptionsFor = (
+  currentValue?: string | null,
+  persistedValue?: string | null,
+  includeBlank = false,
+): Array<{ value: string; label: string }> => {
+  const options: Array<{ value: string; label: string }> = includeBlank
+    ? [{ value: "", label: "Select" }, ...FIGMA_GENDER_OPTIONS]
+    : [...FIGMA_GENDER_OPTIONS];
+
+  const candidateValues = new Set(
+    [persistedValue, currentValue].map((value) => (value ?? "").trim()).filter(Boolean),
+  );
+
+  for (const legacyValue of LEGACY_GENDER_VALUES) {
+    if (candidateValues.has(legacyValue)) {
+      options.push({ value: legacyValue, label: GENDER_LABELS[legacyValue] ?? legacyValue });
+    }
+  }
+
+  for (const value of candidateValues) {
+    if (!options.some((opt) => opt.value === value)) {
+      options.push({ value, label: GENDER_LABELS[value] ?? value });
+    }
+  }
+
+  return options;
 };
 
 export const IDENTITY_DOCUMENT_OPTIONS = [
