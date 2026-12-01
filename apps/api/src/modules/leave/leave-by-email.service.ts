@@ -202,6 +202,8 @@ export const saveLeaveByEmailSettings = async (
       existing?.sourceMode === "group" && existing.inboundAddress?.endsWith(`@${domain}`)
         ? existing.inboundAddress
         : `${randomBytes(18).toString("hex")}@${domain}`;
+    const sameReceiver =
+      existing?.sourceMode === "group" && existing.inboundAddress === inboundAddress;
     return prisma.leaveByEmailSettings.upsert({
       where: { entityId: organizationId },
       create: {
@@ -225,9 +227,7 @@ export const saveLeaveByEmailSettings = async (
         inboundTokenHash: null,
         imapUidValidity: null,
         imapLastUid: 0,
-        lastSyncStatus: "never",
-        lastSyncAt: null,
-        lastSyncError: null,
+        ...(sameReceiver ? {} : { lastSyncStatus: "never", lastSyncAt: null, lastSyncError: null }),
       },
     });
   }
@@ -356,6 +356,8 @@ const processMessage = async (args: {
   organizationId: string;
   timezone: string;
   aliasAddress: string;
+  inboundAddress?: string | null;
+  requireLeaveSignal?: boolean;
   leaveTypes: EmailLeaveType[];
   uidValidity: number;
   uid: number;
@@ -373,7 +375,14 @@ const processMessage = async (args: {
   );
   const html = typeof parsed.html === "string" ? cleanHtml(parsed.html) : "";
   const content = [parsed.subject ?? "", parsed.text ?? "", html].join("\n");
-  const dates = parseLeaveEmailDates(content, args.receivedAt, args.timezone || "UTC");
+  const referenceDate =
+    parsed.date &&
+    Number.isFinite(parsed.date.getTime()) &&
+    parsed.date.getTime() <= args.receivedAt.getTime() + 5 * 60_000 &&
+    parsed.date.getTime() >= args.receivedAt.getTime() - 7 * 86_400_000
+      ? parsed.date
+      : args.receivedAt;
+  const dates = parseLeaveEmailDates(content, referenceDate, args.timezone || "UTC");
   const messageIdHash = idempotencyKey(messageId, args.uidValidity, args.uid, args.source);
   const activity = await createActivity({
     organizationId: args.organizationId,
@@ -383,7 +392,7 @@ const processMessage = async (args: {
     startDate: dates.startDate,
     endDate: dates.endDate,
   });
-  if (!activity) return;
+  if (!activity) return "duplicate" as const;
 
   const finish = async (
     result: "processed" | "skipped" | "failed",
@@ -397,17 +406,30 @@ const processMessage = async (args: {
   };
 
   try {
-    if (!recipients.includes(normalizeEmail(args.aliasAddress))) {
+    const allowedRecipients = [args.aliasAddress, args.inboundAddress]
+      .filter((address): address is string => Boolean(address))
+      .map(normalizeEmail);
+    if (!recipients.some((recipient) => allowedRecipients.includes(recipient))) {
       await finish("skipped", "This email was not addressed to the configured leave address.");
-      return;
+      return "skipped" as const;
+    }
+    if (args.requireLeaveSignal) {
+      const subjectSignalsLeave = /\b(ooo|out of office|leave|time off|absence)\b/i.test(
+        parsed.subject ?? "",
+      );
+      const bodyHasLeaveFields = /^(leave type|dates)\s*:/im.test(parsed.text ?? "");
+      if (!subjectSignalsLeave && !bodyHasLeaveFields) {
+        await finish("skipped", "The message did not identify a leave request.");
+        return "skipped" as const;
+      }
     }
     if (!parsed.from?.value[0]?.address) {
       await finish("skipped", "The sender address is missing.");
-      return;
+      return "skipped" as const;
     }
     if (messageRangeDays(dates.startDate, dates.endDate) > MAX_RANGE_DAYS) {
       await finish("skipped", `The date range is longer than ${MAX_RANGE_DAYS} days.`);
-      return;
+      return "skipped" as const;
     }
 
     const matchingMembers = await prisma.membership.findMany({
@@ -432,7 +454,7 @@ const processMessage = async (args: {
           ? "More than one active employee matches this sender address."
           : "No active employee matches this sender address.",
       );
-      return;
+      return "skipped" as const;
     }
     const member = matches[0];
     const receivedDay = parseLeaveEmailDates(
@@ -445,7 +467,7 @@ const processMessage = async (args: {
         "skipped",
         "The message dates are in the past and were not recorded as new leave.",
       );
-      return;
+      return "skipped" as const;
     }
 
     const leaveTypeResolution = resolveEmailLeaveType(content, args.leaveTypes);
@@ -457,7 +479,7 @@ const processMessage = async (args: {
             ? `The mentioned leave type (${leaveTypeResolution.leaveTypeName}) is inactive or cannot be requested by email.`
             : "No active Sick Leave type exists for this entity. Configure Sick Leave under Leave & Attendance.";
       await finish("skipped", detail);
-      return;
+      return "skipped" as const;
     }
     const leaveType = leaveTypeResolution.leaveType;
 
@@ -488,7 +510,7 @@ const processMessage = async (args: {
         ? `This message did not include a date, so today (${dates.startDate}) was used. The date is already covered by leave.`
         : "All dates in this message are already covered by a pending or approved leave request.";
       await finish("skipped", detail);
-      return;
+      return "skipped" as const;
     }
 
     const employeeName = `${member.user.firstName} ${member.user.lastName}`.trim();
@@ -568,7 +590,7 @@ const processMessage = async (args: {
             });
         }
       } catch (error) {
-        if (!(error instanceof HttpError)) throw error;
+        if (!(error instanceof HttpError) || error.status >= 500) throw error;
         failures.push(error.message);
       }
     }
@@ -589,11 +611,12 @@ const processMessage = async (args: {
       );
     if (failures.length) notes.push(...failures);
     await finish(
-      createdIds.length ? "processed" : "skipped",
+      failures.length ? "failed" : createdIds.length ? "processed" : "skipped",
       notes.join(" ") ||
         (createdIds.length ? "Leave request created from email." : "No leave was created."),
       createdIds,
     );
+    return createdIds.length && !failures.length ? ("processed" as const) : ("skipped" as const);
   } catch (error) {
     logger.warn(
       { organizationId: args.organizationId, activityId: activity.id },
@@ -631,33 +654,36 @@ export const receiveDirectLeaveEmail = async (args: {
     !settings.entity.modules.some((module) => module.enabled)
   )
     return false;
-  if (settings.sourceMode === "group") {
-    const parsed = await simpleParser(args.source);
-    const subjectSignalsLeave = /\b(ooo|out of office|leave|time off|absence)\b/i.test(
-      parsed.subject ?? "",
-    );
-    const bodyHasLeaveFields = /^(leave type|dates)\s*:/im.test(parsed.text ?? "");
-    if (!subjectSignalsLeave && !bodyHasLeaveFields) return true;
-  }
   const leaveTypes = await prisma.leaveType.findMany({
     where: { organizationId: args.organizationId },
     select: { id: true, name: true, status: true, compOff: true, code: true },
   });
   try {
-    await processMessage({
+    const result = await processMessage({
       organizationId: args.organizationId,
       timezone: settings.entity.timezone || "UTC",
       aliasAddress: settings.aliasAddress,
+      inboundAddress: settings.sourceMode === "group" ? settings.inboundAddress : null,
+      requireLeaveSignal: settings.sourceMode === "group",
       leaveTypes,
       uidValidity: 0,
       uid: 0,
       source: args.source,
       receivedAt: args.receivedAt ?? new Date(),
     });
-    await prisma.leaveByEmailSettings.update({
-      where: { entityId: args.organizationId },
-      data: { lastSyncAt: new Date(), lastSyncStatus: "success", lastSyncError: null },
-    });
+    if (result !== "duplicate") {
+      await prisma.leaveByEmailSettings.update({
+        where: { entityId: args.organizationId },
+        data: {
+          lastSyncAt: new Date(),
+          lastSyncStatus: result === "processed" ? "success" : "error",
+          lastSyncError:
+            result === "processed"
+              ? null
+              : "No leave was created from the latest email. Review recent email activity.",
+        },
+      });
+    }
   } catch (error) {
     await prisma.leaveByEmailSettings.update({
       where: { entityId: args.organizationId },
@@ -735,12 +761,13 @@ const pollMailbox = async (settings: {
       } else if (mailbox.uidNext <= lastUid + 1) {
         await prisma.leaveByEmailSettings.update({
           where: { entityId: settings.entityId },
-          data: { lastSyncAt: new Date(), lastSyncStatus: "success", lastSyncError: null },
+          data: { lastSyncAt: new Date() },
         });
         return;
       }
 
       let processed = 0;
+      let skipped = false;
       const leaveTypes = await prisma.leaveType.findMany({
         where: { organizationId: settings.entityId },
         select: { id: true, name: true, status: true, compOff: true, code: true },
@@ -759,7 +786,7 @@ const pollMailbox = async (settings: {
         if (!message.source) {
           throw new Error("The mailbox did not return an email message.");
         }
-        await processMessage({
+        const result = await processMessage({
           organizationId: settings.entityId,
           timezone: settings.entity.timezone || "UTC",
           aliasAddress: settings.aliasAddress,
@@ -769,6 +796,7 @@ const pollMailbox = async (settings: {
           source: message.source,
           receivedAt: message.internalDate ? new Date(message.internalDate) : new Date(),
         });
+        if (result === "skipped") skipped = true;
         lastUid = message.uid;
         processed += 1;
         await prisma.leaveByEmailSettings.updateMany({
@@ -782,7 +810,13 @@ const pollMailbox = async (settings: {
       }
       await prisma.leaveByEmailSettings.updateMany({
         where: { entityId: settings.entityId, syncClaimToken: token },
-        data: { lastSyncAt: new Date(), lastSyncStatus: "success", lastSyncError: null },
+        data: {
+          lastSyncAt: new Date(),
+          lastSyncStatus: skipped ? "error" : "success",
+          lastSyncError: skipped
+            ? "Some emails did not create leave. Review recent email activity."
+            : null,
+        },
       });
     } finally {
       lock.release();
