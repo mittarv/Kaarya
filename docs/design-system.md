@@ -100,6 +100,20 @@ A busy button keeps its label and adds `.is-busy` (`cursor: wait`). Do not swap 
 
 `.text-btn` is a link-styled action: no border, no padding, weight 600, color `--link`. `.text-btn.is-danger` is `#dc2626`.
 
+Use `RowActions` for table rows. With one action, show its icon in a single button with an accessible name and tooltip. With two or more actions, show one horizontal three-dot button. The menu lists each available action with its icon and label. Keep the permission and record-status checks in the page that supplies the actions.
+
+| Action     | Icon                      | Color   |
+| ---------- | ------------------------- | ------- |
+| View       | Eye                       | Neutral |
+| Edit       | Pencil with underline     | Primary |
+| Deactivate | Circle with diagonal line | Danger  |
+| Delete     | Trash can                 | Danger  |
+| Approve    | Check                     | Success |
+| Reject     | Cross                     | Danger  |
+| Cancel     | Circle with diagonal line | Danger  |
+
+Filter toolbars use the same 40px control height for search, dropdowns, and date fields. Wrap controls onto additional rows as space narrows and keep the dropdown aligned with its trigger.
+
 ## Dropdown
 
 Use `Select` in `apps/web/src/ui/Select.tsx` for Web dropdowns. Both frontends
@@ -162,6 +176,10 @@ browsers use their built-in option popup.
 **Error** (`.field-error`) sits under the control that failed: `#b42346`, `0.88rem`, weight 600, margin 0. Keep the value the user typed.
 
 Focus uses the shared ring: `outline: 2px solid var(--focus)` and `outline-offset: 2px`.
+
+For plain text inputs, reuse `TextInput` with the existing label and helper text. Pass `invalid` for the error state and use `aria-describedby` to connect the input to its message. Forms supply validation and submission behavior.
+
+**Search field** uses `SearchField` in `apps/web/src/ui/SearchField.tsx`. The input and icon share one border. The page supplies its own label, value, change handler, and any Enter-to-search behavior.
 
 ## Checkbox
 

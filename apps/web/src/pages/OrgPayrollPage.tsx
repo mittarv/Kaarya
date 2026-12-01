@@ -13,7 +13,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Trash2,
   Wallet,
   X,
@@ -46,6 +45,7 @@ import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
 import PayslipView from "../ui/PayslipView";
 import Select from "../ui/Select";
+import SearchField from "../ui/SearchField";
 
 type Props = { permissions: string[] };
 
@@ -1019,15 +1019,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
             );
           })}
         </div>
-        <label className="payrun-search">
-          <Search size={15} aria-hidden />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search name, code or department"
-            aria-label="Search payslips"
-          />
-        </label>
+        <SearchField
+          containerClassName="payrun-search"
+
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search name, code or department"
+          aria-label="Search payslips"
+        />
       </div>
 
       {selectedRows.length > 0 ? (
@@ -1232,7 +1231,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   {slipEditable ? (
                     <section className="payrun-edit">
                       <h3>Adjust this payslip</h3>
-                      <div className="payrun-edit-row">
+                      <div className="payrun-edit-row payrun-edit-lop-row">
                         <label className="payrun-field">
                           <span>Extra loss-of-pay days</span>
                           <input
@@ -1254,7 +1253,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                         {formatDays(slip.unpaidLeaveDays)} day
                         {slip.unpaidLeaveDays === 1 ? "" : "s"}) is already counted.
                       </p>
-                      <div className="payrun-edit-row">
+                      <div className="payrun-edit-row payrun-edit-adjustment-row">
                         <label className="payrun-field payrun-field-kind">
                           <span>Type</span>
                           <Select
@@ -1301,24 +1300,26 @@ export default function OrgPayrollPage({ permissions }: Props) {
                             placeholder="0.00"
                           />
                         </label>
-                        <Button
-                          variant="ghost"
-                          onClick={() => void addAdjustment()}
-                          disabled={busy}
-                        >
-                          {editingAdjustmentId ? (
-                            "Save"
-                          ) : (
-                            <>
-                              <Plus size={15} aria-hidden /> Add
-                            </>
-                          )}
-                        </Button>
-                        {editingAdjustmentId ? (
-                          <Button variant="ghost" onClick={cancelEditAdjustment} disabled={busy}>
-                            Cancel
+                        <div className="payrun-edit-actions">
+                          <Button
+                            variant="ghost"
+                            onClick={() => void addAdjustment()}
+                            disabled={busy}
+                          >
+                            {editingAdjustmentId ? (
+                              "Save"
+                            ) : (
+                              <>
+                                <Plus size={15} aria-hidden /> Add
+                              </>
+                            )}
                           </Button>
-                        ) : null}
+                          {editingAdjustmentId ? (
+                            <Button variant="ghost" onClick={cancelEditAdjustment} disabled={busy}>
+                              Cancel
+                            </Button>
+                          ) : null}
+                        </div>
                       </div>
                       <p className="payrun-hint">
                         One-off amounts for this month only. Recurring pay belongs in Salary

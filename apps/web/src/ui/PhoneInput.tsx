@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { COUNTRY_DIAL_CODES, dialCodeForCountry, type CountryOption } from "../lib/country-options";
+import Select from "./Select";
 
 const countryFlag = (isoCode: string) => {
   if (!isoCode || isoCode.length !== 2) return "";
@@ -130,6 +131,14 @@ export default function PhoneInput({
       dialOptions[0],
     [dialOptions, activeDial, country],
   );
+  const dialChoices = useMemo(
+    () =>
+      dialOptions.map(({ code, flag, name: countryName, dial }) => ({
+        value: `${code}:${dial}`,
+        label: `${flag} ${countryName} (${dial})`,
+      })),
+    [dialOptions],
+  );
 
   const handleDialChange = (newDial: string) => {
     if (!nationalDigits) {
@@ -153,29 +162,16 @@ export default function PhoneInput({
     <div
       className={`phone-input-field${focused ? " is-focused" : ""}${disabled ? " is-disabled" : ""}`}
     >
-      <div className="phone-dial-picker">
-        <span className="phone-dial-flag" aria-hidden="true">
-          {activeOption?.flag || "🌐"}
-        </span>
-        <span className="phone-dial-code">{activeDial}</span>
-        <span className="phone-dial-arrow" aria-hidden="true">
-          ▾
-        </span>
-        <select
-          className="phone-dial-native-select"
-          value={activeDial}
-          onChange={(e) => handleDialChange(e.target.value)}
-          disabled={disabled}
-          aria-label="Country calling code"
-          tabIndex={0}
-        >
-          {dialOptions.map((opt) => (
-            <option key={`${opt.code}-${opt.dial}`} value={opt.dial}>
-              {opt.flag} {opt.name} ({opt.dial})
-            </option>
-          ))}
-        </select>
-      </div>
+      <Select
+        className="phone-dial-picker"
+        value={activeOption ? `${activeOption.code}:${activeOption.dial}` : ""}
+        displayLabel={`${activeOption?.flag || "🌐"} ${activeDial}`}
+        onChange={(next) => handleDialChange(next.split(":")[1])}
+        disabled={disabled}
+        aria-label="Country calling code"
+        options={dialChoices}
+        menuMinWidth={240}
+      />
 
       <div className="phone-input-separator" aria-hidden="true" />
 

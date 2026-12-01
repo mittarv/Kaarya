@@ -1,3 +1,4 @@
+import Select from "../ui/Select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarOff,
@@ -1095,7 +1096,7 @@ export default function OrgMyAttendancePage({
           <section className="att-history-card">
             <div className="att-history-header-row">
               <h3>Attendance history</h3>
-              <div className="att-filters-group">
+              <div className="att-filters-group my-att-history-filters">
                 <div className="att-filter-pill-field">
                   <input
                     type="date"
@@ -1131,19 +1132,19 @@ export default function OrgMyAttendancePage({
                   </button>
                 ) : null}
 
-                <select
-                  className="att-filter-dropdown"
-                  value={filters.status}
-                  onChange={(e) => setFilters((c) => ({ ...c, status: e.target.value }))}
+                <Select
+                  compact
                   aria-label="Status"
-                >
-                  <option value="">Status: All</option>
-                  {ATTENDANCE_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {statusLabel(s)}
-                    </option>
-                  ))}
-                </select>
+                  className="att-filter-select"
+                  value={filters.status}
+                  onChange={(next) => {
+                    setFilters((current) => ({ ...current, status: next }));
+                  }}
+                  options={[
+                    { value: "", label: "Status: All" },
+                    ...ATTENDANCE_STATUSES.map((value) => ({ value, label: statusLabel(value) })),
+                  ]}
+                />
               </div>
             </div>
 
@@ -1244,20 +1245,19 @@ export default function OrgMyAttendancePage({
       >
         <label>
           Attendance day
-          <select
+          <Select
+            aria-label="Work date"
             value={regForm.workDate}
-            onChange={(e) => setRegForm((c) => ({ ...c, workDate: e.target.value }))}
+            onChange={(nextValue) => setRegForm((c) => ({ ...c, workDate: nextValue }))}
             disabled={!regDays?.length}
             required
-          >
-            {regDays === null ? <option value="">Loading your recent days…</option> : null}
-            {regDays?.length === 0 ? <option value="">No days to correct</option> : null}
-            {regDays?.map((day) => (
-              <option key={day.date} value={day.date}>
-                {correctableDayLabel(day)}
-              </option>
-            ))}
-          </select>
+            options={[
+              ...(regDays === null ? [{ value: "", label: "Loading your recent days…" }] : []),
+              ...(regDays?.length === 0 ? [{ value: "", label: "No days to correct" }] : []),
+              ...(regDays?.map((day) => ({ value: day.date, label: correctableDayLabel(day) })) ??
+                []),
+            ]}
+          />
           <span className="field-help">
             Holidays, weekly offs, approved leave and days already waiting for approval are not
             listed.
@@ -1283,17 +1283,18 @@ export default function OrgMyAttendancePage({
         </div>
         <label>
           Proposed status
-          <select
+          <Select
+            aria-label="Proposed status"
             value={regForm.proposedStatus}
-            onChange={(e) => setRegForm((c) => ({ ...c, proposedStatus: e.target.value }))}
-          >
-            <option value="">Keep current</option>
-            {REGULARIZATION_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {attendanceStatusLabel(s)}
-              </option>
-            ))}
-          </select>
+            onChange={(nextValue) => setRegForm((c) => ({ ...c, proposedStatus: nextValue }))}
+            options={[
+              { value: "", label: "Keep current" },
+              ...REGULARIZATION_STATUSES.map((s) => ({
+                value: s,
+                label: attendanceStatusLabel(s),
+              })),
+            ]}
+          />
         </label>
         <label>
           Reason
