@@ -136,7 +136,7 @@ describe("withdrawDialogCopy", () => {
 describe("buildLeaveTypeOptions", () => {
   it("includes only assigned balances even when other leave policies exist", () => {
     const types = [{ id: "lt-1", name: "Casual Leave" }];
-    const balances = [{ leaveTypeId: "lt-2", leaveTypeName: "Sick Leave" }];
+    const balances = [{ leaveTypeId: "lt-2", leaveTypeName: "Sick Leave", status: "active" }];
     const options = buildLeaveTypeOptions(types, balances);
     assert.deepEqual(options, [
       { value: "", label: "Select Leave Type" },
@@ -145,7 +145,7 @@ describe("buildLeaveTypeOptions", () => {
   });
 
   it("falls back to balances when leaveTypes is empty", () => {
-    const balances = [{ leaveTypeId: "lt-2", leaveTypeName: "Sick Leave" }];
+    const balances = [{ leaveTypeId: "lt-2", leaveTypeName: "Sick Leave", status: "active" }];
     const options = buildLeaveTypeOptions([], balances);
     assert.deepEqual(options, [
       { value: "", label: "Select Leave Type" },
@@ -156,6 +156,20 @@ describe("buildLeaveTypeOptions", () => {
   it("returns only placeholder when both lists are empty", () => {
     const options = buildLeaveTypeOptions([], []);
     assert.deepEqual(options, [{ value: "", label: "Select Leave Type" }]);
+  });
+
+  it("excludes inactive assigned leave from request options", () => {
+    const options = buildLeaveTypeOptions(
+      [],
+      [
+        { leaveTypeId: "lt-1", leaveTypeName: "Old Leave", status: "inactive" },
+        { leaveTypeId: "lt-2", leaveTypeName: "Sick Leave", status: "active" },
+      ],
+    );
+    assert.deepEqual(options, [
+      { value: "", label: "Select Leave Type" },
+      { value: "lt-2", label: "Sick Leave" },
+    ]);
   });
 });
 
