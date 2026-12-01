@@ -950,7 +950,7 @@ export const listPendingRegularizations = (args: {
       ...membershipFilter,
     },
     include: regInclude,
-    orderBy: [{ createdAt: "asc" }],
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 200,
   });
 };

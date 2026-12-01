@@ -4,12 +4,20 @@ import { logout, readUser, refreshSession } from "../../lib/auth";
 import { applyPublicBranding } from "../../lib/branding";
 import type { User } from "../../lib/types";
 import ConfirmModal from "../../ui/ConfirmModal";
-import { IconChevronDown, IconChevronUp, IconSignOut } from "./icons";
+import {
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconChevronUp,
+  IconSignOut,
+} from "./icons";
 import { adminNavById, adminNavGroups, type AdminSectionId } from "./nav";
 
 type Props = {
   children: ReactNode;
 };
+
+const SIDEBAR_COLLAPSED_KEY = "hrms_superadmin_sidebar_collapsed";
 
 const initialsOf = (value: string) =>
   value
@@ -24,6 +32,9 @@ export default function InstanceAdminShell({ children }: Props) {
   const [user, setUser] = useState<User | null>(readUser());
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1",
+  );
   const location = useLocation();
 
   const organizationName = user?.organizationName?.trim() || "Mighty Morphin";
@@ -84,10 +95,31 @@ export default function InstanceAdminShell({ children }: Props) {
     });
   }, [location.pathname]);
 
+  const toggleSidebar = () => {
+    setSidebarCollapsed((collapsed) => {
+      const next = !collapsed;
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+      return next;
+    });
+  };
+
   return (
-    <div className="instance-admin figma-shell">
+    <div className={`instance-admin figma-shell${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
       {/* Figma Periwinkle Sidebar */}
       <aside className="instance-admin-sidebar figma-sidebar" aria-label="Main">
+        <button
+          type="button"
+          className="figma-sidebar-collapse-btn"
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!sidebarCollapsed}
+          onClick={toggleSidebar}
+        >
+          {sidebarCollapsed ? (
+            <IconChevronRight width={16} height={16} aria-hidden />
+          ) : (
+            <IconChevronLeft width={16} height={16} aria-hidden />
+          )}
+        </button>
         {/* Top Brand Block */}
         <div className="figma-brand-block">
           <div className="figma-brand-mark" aria-hidden="true">
@@ -117,6 +149,7 @@ export default function InstanceAdminShell({ children }: Props) {
                   className="figma-group-trigger"
                   onClick={() => toggleGroup(group.label)}
                   aria-expanded={isExpanded}
+                  title={group.label}
                 >
                   <span className="figma-group-trigger-left">
                     <GroupIcon className="figma-group-icon" width={16} height={16} aria-hidden />
@@ -140,6 +173,7 @@ export default function InstanceAdminShell({ children }: Props) {
                         className={({ isActive }) =>
                           `figma-card-submenu-item${isActive ? " is-active" : ""}`
                         }
+                        title={label}
                       >
                         <Icon
                           className="figma-card-submenu-icon"
@@ -162,6 +196,7 @@ export default function InstanceAdminShell({ children }: Props) {
           <button
             type="button"
             className="figma-signout-btn"
+            title="Sign out"
             onClick={() => setConfirmSignOut(true)}
           >
             <IconSignOut width={16} height={16} aria-hidden />

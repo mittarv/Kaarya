@@ -49,30 +49,57 @@ describe("leaveYearLabel", () => {
   it("shows nothing before the joining date", () => {
     assert.equal(leaveYearLabel([{ compOff: false, cycleStart: null, cycleEnd: null }]), null);
   });
+
+  it("names a fixed-day reset as a cycle", () => {
+    assert.equal(
+      leaveYearLabel([
+        { compOff: false, cycleStart: "2026-08-01", cycleEnd: "2026-08-10", resetIntervalDays: 10 },
+      ]),
+      "Leave cycle 1 Aug 2026 – 10 Aug 2026 · renews 11 Aug 2026",
+    );
+  });
 });
 
 describe("canWithdrawOwnLeave", () => {
-  const today = "2026-10-06";
+  const today = "2026-11-25";
 
-  it("allows pending and approved leave that starts after today", () => {
-    assert.equal(canWithdrawOwnLeave({ status: "pending", startDate: "2026-10-07" }, today), true);
-    assert.equal(canWithdrawOwnLeave({ status: "approved", startDate: "2026-10-15" }, today), true);
+  it("allows pending and approved leave through its last day", () => {
+    assert.equal(
+      canWithdrawOwnLeave({ status: "pending", endDate: "2026-11-24" }, "2026-11-23"),
+      true,
+    );
+    assert.equal(
+      canWithdrawOwnLeave({ status: "pending", endDate: "2026-11-26" }, "2026-11-24"),
+      true,
+    );
+    assert.equal(canWithdrawOwnLeave({ status: "approved", endDate: "2026-11-26" }, today), true);
+    assert.equal(
+      canWithdrawOwnLeave({ status: "pending", endDate: "2026-11-26" }, "2026-11-26"),
+      true,
+    );
   });
 
-  it("blocks leave that starts today or already started", () => {
-    assert.equal(canWithdrawOwnLeave({ status: "approved", startDate: today }, today), false);
-    assert.equal(canWithdrawOwnLeave({ status: "pending", startDate: "2026-10-01" }, today), false);
+  it("blocks leave that has already ended", () => {
+    assert.equal(
+      canWithdrawOwnLeave({ status: "approved", endDate: "2026-11-26" }, "2026-11-27"),
+      false,
+    );
+    assert.equal(
+      canWithdrawOwnLeave({ status: "pending", endDate: "2026-11-26" }, "2026-11-27"),
+      false,
+    );
+  });
+
+  it("hides withdraw while leave auto-approval is on", () => {
+    assert.equal(
+      canWithdrawOwnLeave({ status: "pending", endDate: "2026-11-26" }, "2026-11-24", true),
+      false,
+    );
   });
 
   it("blocks rejected and cancelled leave", () => {
-    assert.equal(
-      canWithdrawOwnLeave({ status: "rejected", startDate: "2026-10-15" }, today),
-      false,
-    );
-    assert.equal(
-      canWithdrawOwnLeave({ status: "cancelled", startDate: "2026-10-15" }, today),
-      false,
-    );
+    assert.equal(canWithdrawOwnLeave({ status: "rejected", endDate: "2026-11-26" }, today), false);
+    assert.equal(canWithdrawOwnLeave({ status: "cancelled", endDate: "2026-11-26" }, today), false);
   });
 });
 

@@ -1,11 +1,11 @@
+import Select from "../ui/Select";
 import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Eye, FileText, Info, Paperclip, Send, Trash2, UserPlus, X } from "lucide-react";
+import { Eye, FileText, Info, Paperclip, Send, Trash2, X, Pencil } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
 import { orgPath } from "../lib/paths";
 import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
@@ -22,7 +22,11 @@ import {
   sectionIsDirty,
 } from "../lib/employee-profile-edit";
 import { validateMobileNumber, validatePostalCode } from "../lib/profile-contact";
-import { EmployeeProfileNav } from "../ui/EmployeeProfileChrome";
+import {
+  EmployeeProfileNav,
+  NonEmployeeOnboardingCard,
+  showNonEmployeeOnboarding,
+} from "../ui/EmployeeProfileChrome";
 import EmployeeProfileFields, { type ProfileEditor } from "../ui/EmployeeProfileFields";
 import { sensitiveEditSurvivesHide } from "../ui/sensitive-field-display";
 import { identityExpiryRule } from "../lib/profile-display";
@@ -35,6 +39,31 @@ import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments from "../ui/OrgNamedDocuments";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import { fieldIsMasked } from "../ui/SensitiveField";
+
+const PROFILE_MODAL_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const keepProfileModalFocusInside = (event: KeyboardEvent, container: HTMLElement | null) => {
+  if (!container) return;
+  const items = [...container.querySelectorAll<HTMLElement>(PROFILE_MODAL_FOCUSABLE)].filter(
+    (el) => el.getClientRects().length > 0,
+  );
+  if (items.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  const outside = !container.contains(active);
+  if (event.shiftKey && (active === first || outside)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || outside)) {
+    event.preventDefault();
+    first.focus();
+  }
+};
 
 type ProfilePermissions = {
   canEditJob: boolean;
@@ -64,13 +93,6 @@ const addNoticeDays = (iso: string, days: number) => {
   if (Number.isNaN(date.getTime())) return iso;
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
-};
-
-const COMPLETION_SECTION_IDS: Record<string, ProfileSectionId> = {
-  "Personal Details": "personal",
-  "Identity Details": "identity",
-  "Bank and social security details": "bank",
-  "Other Documents": "documents",
 };
 
 const formatRequestId = (id?: string | null) => {
@@ -122,6 +144,40 @@ export default function OrgProfilePage({
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
+  const saveModalRef = useRef<HTMLDivElement>(null);
+  const saveModalOpenerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!showSaveConfirmModal) return;
+    saveModalOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = saveModalRef.current;
+    const focusTarget =
+      dialog?.querySelector<HTMLElement>(
+        "button:not([disabled]).profile-save-modal-btn-confirm, button:not([disabled])",
+      ) ?? dialog;
+    focusTarget?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) {
+        event.preventDefault();
+        setShowSaveConfirmModal(false);
+        return;
+      }
+      if (event.key === "Tab") {
+        keepProfileModalFocusInside(event, saveModalRef.current);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (saveModalOpenerRef.current?.isConnected) {
+        saveModalOpenerRef.current.focus();
+      }
+    };
+  }, [showSaveConfirmModal, saving]);
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
@@ -142,8 +198,6 @@ export default function OrgProfilePage({
   // Exit Case & Handover States
   const [activeExitCase, setActiveExitCase] = useState<ExitCase | null>(null);
   const [showExitModal, setShowExitModal] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [submittedExitCase, setSubmittedExitCase] = useState<ExitCase | null>(null);
   const [exitSubmitting, setExitSubmitting] = useState(false);
 
   // Voluntary Exit Form State
@@ -244,13 +298,14 @@ export default function OrgProfilePage({
       }
       setResignationFile(null);
       setActiveExitCase(created);
-      setSubmittedExitCase(created);
       setShowExitModal(false);
-      setShowSuccessModal(true);
       if (documentError) {
         showError(documentError);
       } else {
-        showSuccess("Your voluntary exit request has been submitted.");
+        showSuccess(
+          "Exit request submitted",
+          `Request ${formatRequestId(created.id)}. You can track its status in your profile.`,
+        );
       }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to submit resignation request.");
@@ -382,19 +437,19 @@ export default function OrgProfilePage({
     }
   };
 
-  const onSave = submitHandler(async () => {
-    if (!editingSection || editingSection === "job" || editingSection === "documents") return;
+  const validateCurrentSection = (): boolean => {
+    if (!editingSection || editingSection === "job" || editingSection === "documents") return false;
     if (editingSection === "personal") {
       const phoneError = validateMobileNumber(form.phone, countries, form.country);
       if (phoneError) {
         showError(phoneError);
-        return;
+        return false;
       }
       if (form.alternatePhone) {
         const alternateError = validateMobileNumber(form.alternatePhone, countries, form.country);
         if (alternateError) {
           showError(`Alternate phone: ${alternateError}`);
-          return;
+          return false;
         }
       }
       const emergencyPhoneError = validateMobileNumber(
@@ -404,14 +459,29 @@ export default function OrgProfilePage({
       );
       if (emergencyPhoneError) {
         showError(`Emergency contact mobile: ${emergencyPhoneError}`);
-        return;
+        return false;
       }
       const postalError = validatePostalCode(form.postalCode, countries, form.country);
       if (postalError) {
         showError(postalError);
-        return;
+        return false;
       }
     }
+    return true;
+  };
+
+  const handleSaveSubmit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!editingSection || editingSection === "job" || editingSection === "documents" || saving)
+      return;
+    if (!validateCurrentSection()) return;
+    setShowSaveConfirmModal(true);
+  };
+
+  const onSave = handleSaveSubmit;
+
+  const executeSave = async () => {
+    if (!editingSection || editingSection === "job" || editingSection === "documents") return;
     const fieldValue = (formKey: string, maskedKey: string) => {
       if (fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
         return undefined;
@@ -507,11 +577,14 @@ export default function OrgProfilePage({
       }
       const refreshed = await api<{ success: true; data: SelfProfile }>("/api/org/me/profile");
       applyProfile(refreshed.data);
+      setShowSaveConfirmModal(false);
       showSuccess(body.message || "Profile saved.");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Failed to save profile.");
     } finally {
       setSaving(false);
     }
-  }, showError);
+  };
 
   const editingKeys = editingSection ? sectionFormKeys(editingSection, { form }) : [];
   const dirty = Boolean(editingSection) && sectionIsDirty(editingKeys, form, snapshot);
@@ -540,6 +613,7 @@ export default function OrgProfilePage({
     revealedOriginals.current = {};
     setRevealEpoch((current) => current + 1);
     setConfirmTarget(null);
+    setShowSaveConfirmModal(false);
   };
 
   const requestSection = (id: string) => {
@@ -559,11 +633,13 @@ export default function OrgProfilePage({
     setRevealedFields(new Set());
     revealedOriginals.current = {};
     setRevealEpoch((current) => current + 1);
+    setShowSaveConfirmModal(false);
   };
 
   const discardAndLeave = () => {
     restoreSnapshot();
     setEditingSection(null);
+    setShowSaveConfirmModal(false);
     const target = confirmTarget;
     setConfirmTarget(null);
     if (target) setSection(target);
@@ -610,8 +686,12 @@ export default function OrgProfilePage({
   const canEditIdentity = Boolean(meta.permissions?.canEditIdentity);
   const canEditBank = Boolean(meta.permissions?.canEditBank);
   const canEditStatutory = Boolean(meta.permissions?.canEditStatutory);
-  const canManageDocuments = meta.permissions?.canManageDocuments ?? true;
-  const groups = profileNavGroups({ pending: false });
+  const groups = profileNavGroups({ pending: false })
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.id !== "documents"),
+    }))
+    .filter((group) => group.items.length > 0);
   const activeSection = section;
   const canEditActive =
     activeSection === "personal"
@@ -635,25 +715,6 @@ export default function OrgProfilePage({
   const completionPercent = completionSections.length
     ? Math.round((completedSectionCount / completionSections.length) * 100)
     : 0;
-  const goToIncomplete = () => {
-    const first = completionSections.find((row) => !row.complete);
-    const nextId = first ? (COMPLETION_SECTION_IDS[first.label] ?? "personal") : "personal";
-    if (nextId !== section) {
-      requestSection(nextId);
-      if (dirty) return;
-    }
-    if (nextId !== "documents" && nextId !== "job") {
-      const canEditNext =
-        nextId === "personal"
-          ? canEditPersonal
-          : nextId === "identity"
-            ? canEditIdentity
-            : nextId === "bank"
-              ? canEditBank || canEditStatutory
-              : false;
-      if (canEditNext) setEditingSection(nextId);
-    }
-  };
   const editor: ProfileEditor = {
     editing,
     pending: false,
@@ -684,17 +745,6 @@ export default function OrgProfilePage({
 
   return (
     <div className="org-stack employee-view-page profile-page">
-      {meta.profileComplete === false && meta.missingFields?.length ? (
-        <section className="dash-profile-banner" role="region" aria-label="Complete your profile">
-          <div className="dash-profile-banner-body">
-            <h3 className="dash-profile-banner-title">Complete your profile</h3>
-            <p className="dash-profile-banner-text">
-              A few required details are still empty. Open an incomplete section to finish them.
-            </p>
-          </div>
-        </section>
-      ) : null}
-
       {meta.pendingProfileChange ? (
         <Callout tone="info" title="Update pending approval">
           Your {meta.pendingProfileChange.section} update is pending approval. The current profile
@@ -703,129 +753,131 @@ export default function OrgProfilePage({
       ) : null}
 
       <div className="employee-hero-card">
-        <div className="employee-hero-left">
-          <div className="employee-avatar-wrapper">
-            <PersonAvatar
-              firstName={meta.firstName}
-              lastName={meta.lastName}
-              email={meta.email}
-              avatarUrl={meta.avatarUrl}
-              size="lg"
-            />
-            {isActive ? (
-              <span className="employee-avatar-dot" title="Active" aria-label="Active" />
-            ) : null}
-          </div>
-          <div className="employee-hero-identity">
-            <div className="employee-hero-name-row">
-              <h1 className="employee-hero-name" title={displayName}>
-                {displayName}
-              </h1>
-              <span
-                className={`employee-status-badge ${
-                  isActive
-                    ? "is-active"
-                    : isOffboarding
-                      ? "is-progress"
-                      : isOffboarded
-                        ? "is-offboarded"
-                        : "is-neutral"
-                }`}
-              >
-                {isActive
-                  ? "Active"
-                  : isOffboarding
-                    ? "Offboarding"
-                    : isOffboarded
-                      ? "Offboarded"
-                      : meta.employmentStatus || "Active"}
-              </span>
+        <div className="employee-hero-main">
+          <div className="employee-hero-left">
+            <div className="employee-avatar-wrapper">
+              <PersonAvatar
+                firstName={meta.firstName}
+                lastName={meta.lastName}
+                email={meta.email}
+                avatarUrl={meta.avatarUrl}
+                size="lg"
+              />
+              {isActive ? (
+                <span className="employee-avatar-dot" title="Active" aria-label="Active" />
+              ) : null}
             </div>
-            <p className="employee-hero-job-title">{jobTitle}</p>
-            <div className="employee-preview-bar">
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Employee ID</span>
-                <span className="preview-bar-val">{meta.employeeNumber || "Not provided"}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Department</span>
-                <span className="preview-bar-val">{meta.department?.name || "Not provided"}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Work Location</span>
-                <span className="preview-bar-val">
-                  {meta.primaryWorkLocation || meta.workLocation || "Not provided"}
+            <div className="employee-hero-identity">
+              <div className="employee-hero-name-row">
+                <h1 className="employee-hero-name" title={displayName}>
+                  {displayName}
+                </h1>
+                <span
+                  className={`employee-status-badge ${
+                    isActive
+                      ? "is-active"
+                      : isOffboarding
+                        ? "is-progress"
+                        : isOffboarded
+                          ? "is-offboarded"
+                          : "is-neutral"
+                  }`}
+                >
+                  {isActive
+                    ? "Active"
+                    : isOffboarding
+                      ? "Offboarding"
+                      : isOffboarded
+                        ? "Offboarded"
+                        : meta.employmentStatus || "Active"}
                 </span>
               </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Type</span>
-                <span className="preview-bar-val">{employmentType}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Reports to</span>
-                <span className="preview-bar-val">{meta.reportsTo?.name || "Not provided"}</span>
+              <p className="employee-hero-job-title">{jobTitle}</p>
+              <div className="employee-preview-bar">
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Employee ID</span>
+                  <span className="preview-bar-val">{meta.employeeNumber || "Not Provided"}</span>
+                </div>
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Department</span>
+                  <span className="preview-bar-val">{meta.department?.name || "Not Provided"}</span>
+                </div>
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Work Location</span>
+                  <span className="preview-bar-val">
+                    {meta.primaryWorkLocation || meta.workLocation || "Not Provided"}
+                  </span>
+                </div>
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Type</span>
+                  <span className="preview-bar-val">
+                    {employmentType === "Not provided" ? "Not Provided" : employmentType}
+                  </span>
+                </div>
+                <div className="preview-bar-cell">
+                  <span className="preview-bar-label">Reports To</span>
+                  <span className="preview-bar-val">{meta.reportsTo?.name || "Not Provided"}</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div className="employee-hero-right">
-          <div
-            className="employee-progress-ring-box"
-            style={{
-              background: `conic-gradient(var(--primary, #0ea5e9) ${completionPercent * 3.6}deg, color-mix(in srgb, var(--line) 75%, transparent) 0deg)`,
-            }}
-          >
-            <div className="employee-progress-ring-inner">
-              <span className="ring-percent">{completionPercent}%</span>
+          <div className="employee-hero-right">
+            <div
+              className="employee-progress-ring-box"
+              style={{
+                background: `conic-gradient(var(--primary) ${completionPercent * 3.6}deg, var(--line) 0deg)`,
+              }}
+            >
+              <div className="employee-progress-ring-inner">
+                <span className="ring-percent">{completionPercent}%</span>
+              </div>
             </div>
-          </div>
-          <div className="employee-progress-text-block">
-            <div className="progress-header-line">
-              <strong>Profile completion</strong>
-              {remainingCount > 0 ? (
-                <span className="progress-left-pill">• {remainingCount} left</span>
-              ) : (
-                <span className="progress-done-pill">• Complete</span>
-              )}
+            <div className="employee-progress-text-block">
+              <div className="progress-header-line">
+                <strong>Profile completion</strong>
+                {remainingCount > 0 ? (
+                  <span className="progress-left-pill">• {remainingCount} left</span>
+                ) : (
+                  <span className="progress-done-pill">Complete</span>
+                )}
+              </div>
+              <div className="progress-count-sub">
+                <strong>{completedSectionCount}</strong> of {completionSections.length} sections
+                complete
+              </div>
+              <div className="progress-stepper" aria-hidden>
+                {completionSections.map((sec) => (
+                  <span
+                    key={sec.label}
+                    className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
+                    title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
+                  />
+                ))}
+              </div>
+              <p className="progress-footnote">
+                {completionPercent < 100
+                  ? "Complete your profile to finish onboarding."
+                  : "All profile sections complete"}
+              </p>
             </div>
-            <div className="progress-count-sub">
-              <strong>{completedSectionCount}</strong> of {completionSections.length} sections
-              completed
-            </div>
-            <div className="progress-stepper" aria-hidden>
-              {completionSections.map((sec) => (
-                <span
-                  key={sec.label}
-                  className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
-                  title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
-                />
-              ))}
-            </div>
-            <p className="progress-footnote">
-              {completionPercent < 100
-                ? "Complete your profile to finish onboarding."
-                : "All profile sections complete."}
-            </p>
-          </div>
-          <div className="employee-hero-actions">
-            {remainingCount > 0 ? (
-              <Button type="button" onClick={goToIncomplete}>
-                Complete profile
-              </Button>
-            ) : null}
           </div>
         </div>
       </div>
 
-      <div className="employee-profile-layout">
-        <EmployeeProfileNav groups={groups} activeId={activeSection} onSelect={requestSection} />
+      <div className="profile-tabs-card">
+        <EmployeeProfileNav
+          groups={groups}
+          activeId={activeSection}
+          onSelect={requestSection}
+          variant="horizontal"
+        />
+      </div>
+
+      <div className="employee-profile-layout is-horizontal">
         <section className="employee-profile-panel" aria-label={sectionTitle}>
           <form
+            className={editing ? "is-editing" : undefined}
             onSubmit={(event) => {
               if (!editing) {
                 event.preventDefault();
@@ -834,417 +886,367 @@ export default function OrgProfilePage({
               void onSave(event);
             }}
           >
-            <div className="employee-profile-panel-head">
-              <h2>{sectionTitle}</h2>
-              <div className="employee-profile-panel-actions">
-                {canEditActive && !editing ? (
-                  <Button type="button" variant="ghost" className="btn-sm" onClick={startEdit}>
-                    Edit
-                  </Button>
-                ) : null}
-                {editing ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="btn-sm"
-                      onClick={onCancel}
-                      disabled={saving}
-                    >
-                      Cancel
-                    </Button>
-                    <Button type="submit" className="btn-sm" disabled={saving}>
-                      {saving ? "Saving…" : "Save Changes"}
-                    </Button>
-                  </>
-                ) : null}
-              </div>
-            </div>
-            <EmployeeProfileFields section={activeSection} editor={editor} />
-          </form>
-          {activeSection === "identity" ? (
-            <OrgIdentityDocuments
-              endpoint="/api/org/me/profile/identity-documents"
-              canEdit={canEditIdentity}
-              onChanged={() => void refreshIdentitySection()}
-            />
-          ) : null}
-          {activeSection === "bank" ? (
-            <div className="employee-profile-documents">
-              <OrgNamedDocuments
-                endpoint="/api/org/me/profile/documents"
-                canEdit={canEditBank || canEditStatutory}
-                documentType="bank_statutory"
-                includeTypes={["bank_statutory", "tax_form"]}
-                title="Related Documents"
-                hint="Add bank or social security documents with a name and a file."
-              />
-            </div>
-          ) : null}
-          {activeSection === "documents" ? (
-            <OrgNamedDocuments
-              endpoint="/api/org/me/profile/documents"
-              canEdit={canManageDocuments}
-              title="Related Documents"
-              hint="Add other documents with a name and a file. Identity, bank, and social security files stay in their own groups."
-            />
-          ) : null}
-        </section>
-      </div>
-
-      {isEmployed ? (
-        <>
-          {activeExitCase ? (
-            <div className="profile-exit-card">
-              <div className="profile-exit-card-header">
-                <h3 className="profile-exit-title">Notice Period request</h3>
-                <p className="profile-exit-subtitle">
-                  Track the status of your exit request and complete pending handover activities.
-                </p>
-              </div>
-              <div className="profile-exit-status-box">
-                <div className="profile-exit-status-left">
-                  <div className="profile-exit-doc-icon" aria-hidden>
-                    <FileText size={22} />
-                  </div>
-                  <div className="profile-exit-status-content">
-                    <h4 className="profile-exit-request-title">Notice Period request</h4>
-                    <p className="profile-exit-request-desc">
-                      Your exit request has been submitted and is awaiting approval.
-                    </p>
-                    <div className="profile-exit-meta-grid">
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Request ID</span>
-                        <span className="profile-exit-meta-value">
-                          {formatRequestId(activeExitCase.id)}
-                        </span>
-                      </div>
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Requested Last Working Date</span>
-                        <span className="profile-exit-meta-value">
-                          {formatExitDate(activeExitCase.lastWorkingDay)}
-                        </span>
-                      </div>
-                      <div className="profile-exit-meta-cell">
-                        <span className="profile-exit-meta-label">Submitted on</span>
-                        <span className="profile-exit-meta-value">
-                          {formatExitDate(activeExitCase.createdAt)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div className="profile-exit-status-right">
-                  <span className="profile-exit-badge-pending">
-                    {formatExitStatusLabel(activeExitCase.status)}
-                  </span>
-                  <Link to={orgPath(slug, "exit")} className="profile-exit-details-btn">
-                    View Details &rarr;
-                  </Link>
+            {activeSection === "identity" || activeSection === "bank" || canEditActive ? (
+              <div className="employee-profile-panel-head">
+                {activeSection === "identity" ? (
+                  <h2>Identity Details</h2>
+                ) : activeSection === "bank" ? (
+                  <h2>Bank &amp; Statutory</h2>
+                ) : (
+                  <div />
+                )}
+                <div className="employee-profile-panel-actions">
+                  {canEditActive && !editing ? (
+                    <button type="button" className="profile-panel-btn-edit" onClick={startEdit}>
+                      <Pencil size={15} aria-hidden />
+                      <span>Edit</span>
+                    </button>
+                  ) : null}
+                  {canEditActive && editing ? (
+                    <>
+                      <button
+                        type="button"
+                        className="profile-panel-btn-edit"
+                        onClick={onCancel}
+                        disabled={saving}
+                      >
+                        <Pencil size={15} aria-hidden />
+                        <span>Edit</span>
+                      </button>
+                      <button type="submit" className="profile-panel-btn-save" disabled={saving}>
+                        {saving ? "Saving…" : "Save Changes"}
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </div>
-            </div>
-          ) : (
-            <div className="profile-exit-card profile-exit-initial-card">
-              <div>
-                <h3 className="profile-exit-title">Notice Period request</h3>
-                <p className="profile-exit-subtitle">
-                  Propose the date you want to start serving your notice period, and track the
-                  request here.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void openExitModal()}
-                className="profile-exit-action-btn is-notice"
-              >
-                <Send size={15} />
-                Notice Period request
-              </button>
-            </div>
-          )}
-
-          {showExitModal && (
-            <div
-              className="profile-exit-modal-overlay"
-              role="presentation"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setShowExitModal(false);
-              }}
-            >
-              <div
-                className="profile-exit-modal-card"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="profile-exit-modal-title"
-              >
-                <div className="profile-exit-modal-head">
-                  <div className="profile-exit-modal-title-row">
-                    <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
-                      Notice period request
-                    </h2>
-                    <button
-                      type="button"
-                      className="profile-exit-modal-close"
-                      aria-label="Close"
-                      onClick={() => setShowExitModal(false)}
-                    >
-                      <X size={20} />
-                    </button>
-                  </div>
-                  <p className="profile-exit-modal-subtitle">
-                    Please provide proposed dates and handover information.
-                  </p>
+            ) : null}
+            <div className="employee-profile-scroll">
+              <EmployeeProfileFields section={activeSection} editor={editor} />
+              {activeSection === "identity" ? (
+                <OrgIdentityDocuments
+                  endpoint="/api/org/me/profile/identity-documents"
+                  canEdit={canEditIdentity}
+                  editing={editing}
+                  profileValues={{
+                    documentType: form.identityDocumentType,
+                    documentNumber: form.governmentId,
+                    issuingCountry: form.identityIssuingCountry,
+                    expiresOn: form.identityExpiresOn,
+                  }}
+                  onChanged={() => void refreshIdentitySection()}
+                />
+              ) : null}
+              {activeSection === "bank" ? (
+                <div className="employee-profile-documents">
+                  <OrgNamedDocuments
+                    endpoint="/api/org/me/profile/documents"
+                    canEdit={canEditBank || canEditStatutory}
+                    documentType="bank_statutory"
+                    includeTypes={["bank_statutory", "tax_form"]}
+                    title="Related Documents"
+                    hint="Add bank or social security documents with a name and a file."
+                  />
                 </div>
-
-                <form onSubmit={handleExitSubmit} className="profile-exit-modal-form">
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-lwd" className="profile-exit-label">
-                      Notice start date <span className="profile-exit-req">*</span>
-                    </label>
-                    <input
-                      id="exit-lwd"
-                      type="date"
-                      required
-                      value={proposedLwd}
-                      onChange={(e) => setProposedLwd(e.target.value)}
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      Choose the date you want to start serving notice.
-                      {proposedLwd && noticeDays
-                        ? ` Your last working day will be ${formatDmy(addNoticeDays(proposedLwd, noticeDays))}.`
-                        : ""}
-                    </span>
-                  </div>
-
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-reason" className="profile-exit-label">
-                      Reason for Leaving <span className="profile-exit-req">*</span>
-                    </label>
-                    <select
-                      id="exit-reason"
-                      required
-                      value={exitReason}
-                      onChange={(e) => setExitReason(e.target.value)}
-                      className="profile-exit-select"
-                    >
-                      <option value="">Select option...</option>
-                      <option value="Better Opportunity">Better Opportunity</option>
-                      <option value="Career Change">Career Change</option>
-                      <option value="Relocation">Relocation</option>
-                      <option value="Personal / Family Reasons">Personal / Family Reasons</option>
-                      <option value="Higher Education">Higher Education</option>
-                      <option value="Health Reasons">Health Reasons</option>
-                      <option value="Other">Other</option>
-                    </select>
-                    <span className="profile-exit-help">
-                      Please select the primary reason for leaving.
-                    </span>
-                  </div>
-
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-personal-email" className="profile-exit-label">
-                      Personal Email Address
-                    </label>
-                    <input
-                      id="exit-personal-email"
-                      type="email"
-                      value={personalEmail}
-                      onChange={(e) => setPersonalEmail(e.target.value)}
-                      placeholder="Enter personal email address..."
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      We will use this email for further communication after your exit.
-                    </span>
-                  </div>
-
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-contact-number" className="profile-exit-label">
-                      Personal Contact Number
-                    </label>
-                    <input
-                      id="exit-contact-number"
-                      type="tel"
-                      value={contactNumber}
-                      onChange={(e) => setContactNumber(e.target.value)}
-                      placeholder="Enter personal contact number..."
-                      className="profile-exit-input"
-                    />
-                    <span className="profile-exit-help">
-                      Please provide an alternate contact number.
-                    </span>
-                  </div>
-
-                  <div className="profile-exit-form-group">
-                    <label htmlFor="exit-resignation-letter" className="profile-exit-label">
-                      Resignation Letter / Supporting Document
-                    </label>
-                    <div className="myreim-upload-box">
-                      {resignationFile ? (
-                        <div className="myreim-file-chosen">
-                          <Paperclip size={15} aria-hidden />
-                          <span className="myreim-filename" title={resignationFile.name}>
-                            {resignationFile.name}
-                          </span>
-                          <button
-                            type="button"
-                            className="myreim-link-btn"
-                            onClick={() => {
-                              const url = URL.createObjectURL(resignationFile);
-                              window.open(url, "_blank", "noopener");
-                              window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-                            }}
-                          >
-                            <Eye size={14} aria-hidden /> Preview
-                          </button>
-                          <button
-                            type="button"
-                            className="myreim-link-btn is-danger"
-                            onClick={() => setResignationFile(null)}
-                          >
-                            <Trash2 size={14} aria-hidden /> Delete
-                          </button>
-                        </div>
-                      ) : (
-                        <label className="myreim-choose-btn" htmlFor="exit-resignation-letter">
-                          <Paperclip size={15} aria-hidden />
-                          Choose file
-                          <input
-                            id="exit-resignation-letter"
-                            type="file"
-                            hidden
-                            accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0] ?? null;
-                              if (file && file.size > 10 * 1024 * 1024) {
-                                showError("File must be 10 MB or smaller.");
-                                e.target.value = "";
-                                return;
-                              }
-                              setResignationFile(file);
-                              e.target.value = "";
-                            }}
-                          />
-                        </label>
-                      )}
-                      <span className="myreim-upload-right">
-                        <Info size={14} aria-hidden />
-                        Optional · PDF, DOCX, JPG, PNG · Max 10 MB
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="profile-exit-modal-actions">
-                    <button
-                      type="button"
-                      className="profile-exit-btn-cancel"
-                      onClick={() => setShowExitModal(false)}
-                      disabled={exitSubmitting}
-                    >
-                      Back to profile
-                    </button>
-                    <button
-                      type="submit"
-                      className="profile-exit-btn-submit"
-                      disabled={exitSubmitting}
-                    >
-                      {exitSubmitting ? "Submitting..." : "Submit"}
-                    </button>
-                  </div>
-                </form>
-              </div>
+              ) : null}
             </div>
-          )}
-
-          {showSuccessModal && (
-            <div
-              className="profile-exit-modal-overlay"
-              role="presentation"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setShowSuccessModal(false);
-              }}
-            >
-              <div
-                className="profile-exit-modal-card profile-exit-success-modal-card"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="profile-exit-success-title"
-              >
-                <button
+            {editing ? (
+              <div className="form-save-actions employee-form-actions">
+                <Button
                   type="button"
-                  className="profile-exit-modal-close profile-exit-success-close"
-                  aria-label="Close"
-                  onClick={() => setShowSuccessModal(false)}
+                  variant="ghost"
+                  className="btn-sm"
+                  onClick={onCancel}
+                  disabled={saving}
                 >
-                  <X size={20} />
-                </button>
-
-                <div className="profile-exit-success-badge" aria-hidden>
-                  <Check size={32} strokeWidth={2.8} />
-                </div>
-
-                <h2 id="profile-exit-success-title" className="profile-exit-success-title">
-                  Notice Period request submitted
-                </h2>
-                <p className="profile-exit-success-desc">
-                  Your voluntary exit request has been submitted successfully. Your request will be
-                  reviewed by your manager/HR. You can track the status from Notice Period request.
-                </p>
-
-                <div className="profile-exit-success-box">
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Request ID</span>
-                    <span className="profile-exit-success-val">
-                      {formatRequestId(submittedExitCase?.id)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Exit Type</span>
-                    <span className="profile-exit-success-val">Voluntary Exit</span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Requested Last Working Date</span>
-                    <span className="profile-exit-success-val">
-                      {formatExitDate(submittedExitCase?.lastWorkingDay)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Submitted on</span>
-                    <span className="profile-exit-success-val">
-                      {formatExitDate(submittedExitCase?.createdAt)}
-                    </span>
-                  </div>
-                  <div className="profile-exit-success-row">
-                    <span className="profile-exit-success-label">Status</span>
-                    <span className="profile-exit-badge-pending">
-                      {formatExitStatusLabel(submittedExitCase?.status)}
-                    </span>
-                  </div>
-                </div>
+                  Cancel
+                </Button>
+                <Button type="submit" className="btn-sm" disabled={saving}>
+                  {saving ? "Saving…" : "Save Changes"}
+                </Button>
               </div>
-            </div>
-          )}
-        </>
-      ) : canManageOnboarding ? (
-        <div className="profile-exit-card profile-exit-initial-card">
-          <div>
-            <h3 className="profile-exit-title">Onboarding</h3>
-            <p className="profile-exit-subtitle">
-              Invite people into the entity and track onboarding that is still in progress.
-            </p>
-          </div>
-          <Link
-            to={`${orgPath(slug, "people")}?roster=onboarding`}
-            className="profile-exit-action-btn"
-            style={{ textDecoration: "none" }}
-          >
-            <UserPlus size={15} />
-            Onboarding
-          </Link>
-        </div>
-      ) : null}
+            ) : null}
+          </form>
+        </section>
+
+        {isEmployed ? (
+          activeSection === "job" ? (
+            <>
+              {activeExitCase ? (
+                <div className="profile-exit-card">
+                  <div className="profile-exit-card-header">
+                    <h3 className="profile-exit-title">Notice Period request</h3>
+                    <p className="profile-exit-subtitle">
+                      Track the status of your exit request and complete pending handover
+                      activities.
+                    </p>
+                  </div>
+                  <div className="profile-exit-status-box">
+                    <div className="profile-exit-status-left">
+                      <div className="profile-exit-doc-icon" aria-hidden>
+                        <FileText size={22} />
+                      </div>
+                      <div className="profile-exit-status-content">
+                        <h4 className="profile-exit-request-title">Notice Period request</h4>
+                        <p className="profile-exit-request-desc">
+                          Your exit request has been submitted and is awaiting approval.
+                        </p>
+                        <div className="profile-exit-meta-grid">
+                          <div className="profile-exit-meta-cell">
+                            <span className="profile-exit-meta-label">Request ID</span>
+                            <span className="profile-exit-meta-value">
+                              {formatRequestId(activeExitCase.id)}
+                            </span>
+                          </div>
+                          <div className="profile-exit-meta-cell">
+                            <span className="profile-exit-meta-label">
+                              Requested Last Working Date
+                            </span>
+                            <span className="profile-exit-meta-value">
+                              {formatExitDate(activeExitCase.lastWorkingDay)}
+                            </span>
+                          </div>
+                          <div className="profile-exit-meta-cell">
+                            <span className="profile-exit-meta-label">Submitted on</span>
+                            <span className="profile-exit-meta-value">
+                              {formatExitDate(activeExitCase.createdAt)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="profile-exit-status-right">
+                      <span className="profile-exit-badge-pending">
+                        {formatExitStatusLabel(activeExitCase.status)}
+                      </span>
+                      <Link to={orgPath(slug, "exit")} className="profile-exit-details-btn">
+                        View Details &rarr;
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="profile-exit-card profile-exit-initial-card">
+                  <div>
+                    <h3 className="profile-exit-title">Notice Period request</h3>
+                    <p className="profile-exit-subtitle">
+                      Propose the date you want to start serving your notice period, and track the
+                      request here.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void openExitModal()}
+                    className="profile-exit-action-btn is-notice"
+                  >
+                    <Send size={15} />
+                    Notice Period request
+                  </button>
+                </div>
+              )}
+
+              {showExitModal && (
+                <div
+                  className="profile-exit-modal-overlay"
+                  role="presentation"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setShowExitModal(false);
+                  }}
+                >
+                  <div
+                    className="profile-exit-modal-card"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="profile-exit-modal-title"
+                  >
+                    <div className="profile-exit-modal-head">
+                      <div className="profile-exit-modal-title-row">
+                        <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
+                          Notice period request
+                        </h2>
+                        <button
+                          type="button"
+                          className="profile-exit-modal-close"
+                          aria-label="Close"
+                          onClick={() => setShowExitModal(false)}
+                        >
+                          <X size={20} />
+                        </button>
+                      </div>
+                      <p className="profile-exit-modal-subtitle">
+                        Please provide proposed dates and handover information.
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleExitSubmit} className="profile-exit-modal-form">
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-lwd" className="profile-exit-label">
+                          Notice start date <span className="profile-exit-req">*</span>
+                        </label>
+                        <input
+                          id="exit-lwd"
+                          type="date"
+                          required
+                          value={proposedLwd}
+                          onChange={(e) => setProposedLwd(e.target.value)}
+                          className="profile-exit-input"
+                        />
+                        <span className="profile-exit-help">
+                          Choose the date you want to start serving notice.
+                          {proposedLwd && noticeDays
+                            ? ` Your last working day will be ${formatDmy(addNoticeDays(proposedLwd, noticeDays))}.`
+                            : ""}
+                        </span>
+                      </div>
+
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-reason" className="profile-exit-label">
+                          Reason for Leaving <span className="profile-exit-req">*</span>
+                        </label>
+                        <Select
+                          id="exit-reason"
+                          required
+                          value={exitReason}
+                          onChange={(nextValue) => setExitReason(nextValue)}
+                          options={[
+                            { value: "", label: "Select option..." },
+                            { value: "Better Opportunity", label: "Better Opportunity" },
+                            { value: "Career Change", label: "Career Change" },
+                            { value: "Relocation", label: "Relocation" },
+                            {
+                              value: "Personal / Family Reasons",
+                              label: "Personal / Family Reasons",
+                            },
+                            { value: "Higher Education", label: "Higher Education" },
+                            { value: "Health Reasons", label: "Health Reasons" },
+                            { value: "Other", label: "Other" },
+                          ]}
+                        />
+                        <span className="profile-exit-help">
+                          Please select the primary reason for leaving.
+                        </span>
+                      </div>
+
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-personal-email" className="profile-exit-label">
+                          Personal Email Address
+                        </label>
+                        <input
+                          id="exit-personal-email"
+                          type="email"
+                          value={personalEmail}
+                          onChange={(e) => setPersonalEmail(e.target.value)}
+                          placeholder="Enter personal email address..."
+                          className="profile-exit-input"
+                        />
+                        <span className="profile-exit-help">
+                          We will use this email for further communication after your exit.
+                        </span>
+                      </div>
+
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-contact-number" className="profile-exit-label">
+                          Personal Contact Number
+                        </label>
+                        <input
+                          id="exit-contact-number"
+                          type="tel"
+                          value={contactNumber}
+                          onChange={(e) => setContactNumber(e.target.value)}
+                          placeholder="Enter personal contact number..."
+                          className="profile-exit-input"
+                        />
+                        <span className="profile-exit-help">
+                          Please provide an alternate contact number.
+                        </span>
+                      </div>
+
+                      <div className="profile-exit-form-group">
+                        <label htmlFor="exit-resignation-letter" className="profile-exit-label">
+                          Resignation Letter / Supporting Document
+                        </label>
+                        <div className="myreim-upload-box">
+                          {resignationFile ? (
+                            <div className="myreim-file-chosen">
+                              <Paperclip size={15} aria-hidden />
+                              <span className="myreim-filename" title={resignationFile.name}>
+                                {resignationFile.name}
+                              </span>
+                              <button
+                                type="button"
+                                className="myreim-link-btn"
+                                onClick={() => {
+                                  const url = URL.createObjectURL(resignationFile);
+                                  window.open(url, "_blank", "noopener");
+                                  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                                }}
+                              >
+                                <Eye size={14} aria-hidden /> Preview
+                              </button>
+                              <button
+                                type="button"
+                                className="myreim-link-btn is-danger"
+                                onClick={() => setResignationFile(null)}
+                              >
+                                <Trash2 size={14} aria-hidden /> Delete
+                              </button>
+                            </div>
+                          ) : (
+                            <label className="myreim-choose-btn" htmlFor="exit-resignation-letter">
+                              <Paperclip size={15} aria-hidden />
+                              Choose file
+                              <input
+                                id="exit-resignation-letter"
+                                type="file"
+                                hidden
+                                accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0] ?? null;
+                                  if (file && file.size > 10 * 1024 * 1024) {
+                                    showError("File must be 10 MB or smaller.");
+                                    e.target.value = "";
+                                    return;
+                                  }
+                                  setResignationFile(file);
+                                  e.target.value = "";
+                                }}
+                              />
+                            </label>
+                          )}
+                          <span className="myreim-upload-right">
+                            <Info size={14} aria-hidden />
+                            Optional · PDF, DOCX, JPG, PNG · Max 10 MB
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="profile-exit-modal-actions">
+                        <button
+                          type="button"
+                          className="profile-exit-btn-cancel"
+                          onClick={() => setShowExitModal(false)}
+                          disabled={exitSubmitting}
+                        >
+                          Back to profile
+                        </button>
+                        <button
+                          type="submit"
+                          className="profile-exit-btn-submit"
+                          disabled={exitSubmitting}
+                        >
+                          {exitSubmitting ? "Submitting..." : "Submit"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : null
+        ) : showNonEmployeeOnboarding({ isEmployed, canManageOnboarding }) ? (
+          <NonEmployeeOnboardingCard to={`${orgPath(slug, "people")}?roster=onboarding`} />
+        ) : null}
+      </div>
 
       {confirmTarget ? (
         <div className="guide-overlay" role="presentation">
@@ -1265,6 +1267,62 @@ export default function OrgProfilePage({
               <Button variant="ghost" type="button" onClick={discardAndLeave}>
                 Discard Changes
               </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {showSaveConfirmModal ? (
+        <div
+          className="profile-save-modal-overlay"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving) setShowSaveConfirmModal(false);
+          }}
+        >
+          <div
+            ref={saveModalRef}
+            className="profile-save-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-save-confirm-title"
+            tabIndex={-1}
+          >
+            <button
+              type="button"
+              className="profile-save-modal-close"
+              aria-label="Close"
+              onClick={() => setShowSaveConfirmModal(false)}
+              disabled={saving}
+            >
+              <X size={18} />
+            </button>
+
+            <div className="profile-save-modal-badge" aria-hidden>
+              <Info size={22} />
+            </div>
+
+            <h3 id="profile-save-confirm-title" className="profile-save-modal-title">
+              Are you sure you want to save changes
+            </h3>
+
+            <div className="profile-save-modal-actions">
+              <button
+                type="button"
+                className="profile-save-modal-btn-cancel"
+                onClick={() => setShowSaveConfirmModal(false)}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="profile-save-modal-btn-confirm"
+                onClick={() => void executeSave()}
+                disabled={saving}
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </button>
             </div>
           </div>
         </div>

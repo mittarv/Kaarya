@@ -100,6 +100,20 @@ A busy button keeps its label and adds `.is-busy` (`cursor: wait`). Do not swap 
 
 `.text-btn` is a link-styled action: no border, no padding, weight 600, color `--link`. `.text-btn.is-danger` is `#dc2626`.
 
+Use `RowActions` for table rows. With one action, show its icon in a single button with an accessible name and tooltip. With two or more actions, show one horizontal three-dot button. The menu lists each available action with its icon and label. Keep the permission and record-status checks in the page that supplies the actions.
+
+| Action     | Icon                      | Color   |
+| ---------- | ------------------------- | ------- |
+| View       | Eye                       | Neutral |
+| Edit       | Pencil with underline     | Primary |
+| Deactivate | Circle with diagonal line | Danger  |
+| Delete     | Trash can                 | Danger  |
+| Approve    | Check                     | Success |
+| Reject     | Cross                     | Danger  |
+| Cancel     | Circle with diagonal line | Danger  |
+
+Filter toolbars use the same 40px control height for search, dropdowns, and date fields. Wrap controls onto additional rows as space narrows and keep the dropdown aligned with its trigger.
+
 ## Dropdown
 
 Use `Select` in `apps/web/src/ui/Select.tsx` for Web dropdowns. Both frontends
@@ -163,6 +177,10 @@ browsers use their built-in option popup.
 
 Focus uses the shared ring: `outline: 2px solid var(--focus)` and `outline-offset: 2px`.
 
+For plain text inputs, reuse `TextInput` with the existing label and helper text. Pass `invalid` for the error state and use `aria-describedby` to connect the input to its message. Forms supply validation and submission behavior.
+
+**Search field** uses `SearchField` in `apps/web/src/ui/SearchField.tsx`. The input and icon share one border. The page supplies its own label, value, change handler, and any Enter-to-search behavior.
+
 ## Checkbox
 
 - `1.15rem` square, radius `0.32rem`, border `1.5px`
@@ -190,13 +208,18 @@ Use `Callout` (`apps/web/src/ui/Callout.tsx`) and `.app-callout`.
 
 ## Snackbar
 
-Use `Snackbar` and `.app-snackbar`.
+Use `useAppSnackbar` for success and error feedback in Web and Superadmin. Both apps
+render the provider from `@hrms/snackbar` once at the app root.
 
-- Fixed to the bottom center, max-width `32rem`
-- Padding `0.85rem 1.15rem`, gap `0.85rem`, radius `0.85rem`
-- Message `0.92rem`, weight 500, line-height 1.4
-- Success: `--success-surface` background, `--success-line` border, `--success-text` copy, `--success` icon
-- Error: `--danger-surface`, `--danger-line`, `--danger-text`, `--danger` icon
+- Call `showSuccess(title, description?)` or `showError(title, description?)`.
+- Use a short title and add a description when the user needs details or a next step.
+- The snackbar sits at the bottom center with an 8px radius. Its width fits the content
+  up to 32rem, with room for wrapping and safe-area spacing on narrow screens.
+- Success uses a green surface and check icon. Error uses a red surface and alert icon.
+  Both variants include a labeled close button and dismiss after five seconds. The timer
+  restarts after the pointer or keyboard focus leaves the snackbar.
+- Display field validation near the affected inputs and keep unavailable screens or data
+  failures visible where users can retry.
 
 ## Dialog
 
@@ -216,12 +239,65 @@ Menus stay above dialogs: `--z-overlay` is 1000, `--z-popover` is 10100.
 
 Use `.data-table` inside `.table-wrap`.
 
-- Font Plus Jakarta Sans, `0.92rem`
-- Cell padding `0.55rem 0.45rem`, left aligned, middle aligned
-- Row divider: bottom border
-- Header weight 700, `--text`, sticky
-- Empty cell: centered, `--muted`
-- The table min-width is `44rem`. The wrap scrolls sideways. Do not squash columns until names truncate with no way to read them.
+| Part                       | Standard                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Outer outline              | `1px solid #d5d9e0`, `12px` radius, white surface                                                         |
+| Header background and text | `#f7f9fc` background; `#53627d` text                                                                      |
+| Header type and spacing    | 13px, weight 500, line-height 1.4, padding `14px 20px`                                                    |
+| Body background            | White for every cell and row; no alternating gray rows or gray hover fill                                 |
+| Body type and spacing      | 14px, line-height 1.45, normal weight 400, padding `16px 20px`                                            |
+| Row divider                | `1px solid #e9edf2`                                                                                       |
+| Pagination footer          | White surface, light top divider, row range on the left, controls on the right                            |
+| Page controls              | Previous, current page, next; 34px square controls with 6px corners; active fill `#1e3a52` and white text |
+
+The shared implementation is at the end of `apps/web/src/index.css`. Keep the
+specific header colors above even when other page-level color tokens differ.
+Do not add per-table zebra striping, bold body defaults, or different cell
+padding. Column headers stay visible in a bounded table viewport: the header
+and body are one table, the header background is opaque (`#f7f9fc`), and
+pagination sits outside the scrolling rows. Preserve semantic emphasis on
+individual values only when the data calls for it. Keep empty-state text
+centered and muted.
+
+`.data-table` currently has a `44rem` minimum width for tables without
+pagination. Paginated tables keep the footer below the rows. Wide tables may
+retain horizontal overflow when that is needed to keep their columns readable.
+
+### Table pagination
+
+- Every Karya and superadmin data table shows 10 rows per page. Do not shrink
+  the page to the number of rows that fit in the viewport.
+- More than 10 matching rows are paginated. When 10 or fewer rows match, omit
+  the pager and keep the table layout the same.
+- Paginated tables wrap cell content when the columns fit. Allow horizontal
+  scrolling only for a genuinely wide table, in the same container as the
+  sticky header so columns stay aligned.
+- Apply filters and sorting before the visible page. Reset or clamp the current
+  page when filters, sorting, or the result set change. Keep range text, totals,
+  current page, and previous/next states in sync.
+- Keep the compact pager at the row-range footer. Show only previous, current,
+  and next controls, including the current page with disabled arrows when there
+  is just one page.
+
+## Scrollbars
+
+Use the shared Karya scrollbar variables in `apps/web/src/index.css`:
+
+| Token               | Value         | Use                                                |
+| ------------------- | ------------- | -------------------------------------------------- |
+| `--scrollbar-size`  | `4px`         | Extra-thin vertical and horizontal scrollbar width |
+| `--scrollbar-thumb` | `#5267BF`     | Thumb color                                        |
+| `--scrollbar-track` | `transparent` | Track color                                        |
+
+Thumbs are rounded and use the same color on hover. Keep scrollbars subtle and
+visible only where content overflows. Do not hide a scrollbar when it is needed
+to reach content. Prefer pagination for long data tables and reserve horizontal
+scrolling for narrow screens or genuinely wide tables.
+
+In the Karya web app, only a centered 40% segment of the WebKit thumb is colored;
+the native thumb hit area and scroll ratio remain unchanged. Hide WebKit
+scrollbar arrow buttons. These visual changes do not alter content height or
+scrolling behavior.
 
 ## What to keep doing
 

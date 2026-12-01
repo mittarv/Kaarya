@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType }
 import { createPortal } from "react-dom";
 import {
   Check,
-  ChevronLeft,
   ChevronRight,
   Clock,
   CloudUpload,
@@ -10,7 +9,6 @@ import {
   FileText,
   History,
   Paperclip,
-  Search,
   X,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
@@ -29,6 +27,8 @@ import { readStoredOrganizationId } from "../lib/org-routes";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 type Category = {
   id: string;
@@ -839,15 +839,14 @@ export default function OrgMyReimbursementPage() {
                   <p>{activeBucket.subtitle}</p>
                 </div>
                 <div className="myr-filters">
-                  <label className="myr-search">
-                    <Search size={16} aria-hidden="true" />
-                    <input
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Search by title or type..."
-                      aria-label="Search by title or type"
-                    />
-                  </label>
+                  <SearchField
+                    containerClassName="myr-search"
+
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search by title or type..."
+                    aria-label="Search by title or type"
+                  />
                   <label className="myr-range">
                     <span>From</span>
                     <input
@@ -950,36 +949,15 @@ export default function OrgMyReimbursementPage() {
                       </tbody>
                     </table>
                   </div>
-                  {visibleClaims.length > PAGE_SIZE ? (
-                    <div className="myr-pager">
-                      <span>
-                        Showing {(page - 1) * PAGE_SIZE + 1}
-                        {" – "}
-                        {Math.min(page * PAGE_SIZE, visibleClaims.length)} of {visibleClaims.length}{" "}
-                        claims
-                      </span>
-                      <div className="myr-pager-nav">
-                        <button
-                          type="button"
-                          aria-label="Previous page"
-                          disabled={page <= 1}
-                          onClick={() => setPage((current) => Math.max(1, current - 1))}
-                        >
-                          <ChevronLeft size={16} />
-                        </button>
-                        <button type="button" className="is-current" aria-current="page">
-                          {page}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label="Next page"
-                          disabled={page >= totalPages}
-                          onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                        >
-                          <ChevronRight size={16} />
-                        </button>
-                      </div>
-                    </div>
+                  {visibleClaims.length > 0 ? (
+                    <TablePagination
+                      page={page}
+                      pageSize={PAGE_SIZE}
+                      totalItems={visibleClaims.length}
+                      totalPages={totalPages}
+                      onPageChange={setPage}
+                      itemLabel="claims"
+                    />
                   ) : null}
                 </>
               )}

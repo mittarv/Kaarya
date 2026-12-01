@@ -86,4 +86,31 @@ describe("overview entity analytics and statuses", () => {
     assert.equal(result[0]?.subtext, "1 employee · Setup complete");
     assert.equal(result[1]?.subtext, "42 employees · Setup complete");
   });
+
+  it("correctly formats pluralization for headcount", () => {
+    const orgs = [
+      {
+        id: "1",
+        name: "Single Employee Org",
+        status: "ACTIVE",
+        holidayCalendars: [{}],
+        memberships: [{}],
+      },
+      {
+        id: "2",
+        name: "Multi Employee Org",
+        status: "ACTIVE",
+        holidayCalendars: [{}],
+        memberships: [{}],
+      },
+    ];
+    const activity = [
+      { id: "1", employees: 1 },
+      { id: "2", employees: 42 },
+    ];
+    const result = buildEntitiesList(orgs, activity);
+
+    assert.equal(result[0]?.subtext, "1 employee · Setup complete");
+    assert.equal(result[1]?.subtext, "42 employees · Setup complete");
+  });
 });

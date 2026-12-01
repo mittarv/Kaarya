@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import Select from "../ui/Select";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -12,7 +13,6 @@ import {
   Paperclip,
   RefreshCw,
   RotateCcw,
-  Search,
   Send,
   User,
   X,
@@ -23,10 +23,10 @@ import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import { downloadFromApi } from "../lib/payroll";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 const formatUpdated = (date: Date | null) => {
   if (!date) return "just now";
@@ -191,8 +191,7 @@ export default function ServiceRequestsApprovalsPanel({
   }>({ requestTypes: [], departments: [] });
   const [page, setPage] = useState(1);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const limit = useResponsivePageSize({ containerRef: tableContainerRef, defaultPageSize: 10 });
+  const limit = 10;
 
   // Data
   const [loading, setLoading] = useState(true);
@@ -517,18 +516,19 @@ export default function ServiceRequestsApprovalsPanel({
         <div className="sra-fields">
           <label className="sra-field">
             <span>Search</span>
-            <div className="la-search-wrap sra-search">
-              <Search size={16} className="la-search-icon" aria-hidden />
-              <input
-                type="search"
-                placeholder="Search by reference, employee name"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </div>
+            <SearchField
+              containerClassName="la-search-wrap sra-search"
+
+              type="search"
+              placeholder="Search by reference, employee name"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+
+              aria-label="Search by reference, employee name"
+            />
           </label>
           <label className="sra-field">
             <span>From date</span>
@@ -558,84 +558,88 @@ export default function ServiceRequestsApprovalsPanel({
               aria-label="Submitted to date"
             />
           </label>
-          <label className="sra-field">
+          <div className="sra-field">
             <span>Request type</span>
             <div className="la-select-wrap sra-select">
-              <select
+              <Select
+                compact
+                aria-label="Filter by request type"
+                className="approvals-filter-select"
                 value={typeFilter}
-                onChange={(e) => {
-                  setTypeFilter(e.target.value);
+                onChange={(next) => {
+                  setTypeFilter(next);
                   setPage(1);
                 }}
-                aria-label="Filter by request type"
-              >
-                <option value="">All Request Types</option>
-                {filterOptions.requestTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "All Request Types" },
+                  ...filterOptions.requestTypes.map(({ id, name }) => ({ value: id, label: name })),
+                ]}
+              />
             </div>
-          </label>
-          <label className="sra-field">
+          </div>
+          <div className="sra-field">
             <span>Department</span>
             <div className="la-select-wrap sra-select">
-              <select
+              <Select
+                compact
+                aria-label="Filter by department"
+                className="approvals-filter-select"
                 value={departmentFilter}
-                onChange={(e) => {
-                  setDepartmentFilter(e.target.value);
+                onChange={(next) => {
+                  setDepartmentFilter(next);
                   setPage(1);
                 }}
-                aria-label="Filter by department"
-              >
-                <option value="">All Departments</option>
-                {filterOptions.departments.map((department) => (
-                  <option key={department.id} value={department.id}>
-                    {department.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "All Departments" },
+                  ...filterOptions.departments.map(({ id, name }) => ({ value: id, label: name })),
+                ]}
+              />
             </div>
-          </label>
-          <label className="sra-field">
+          </div>
+          <div className="sra-field">
             <span>Status</span>
             <div className="la-select-wrap sra-select">
-              <select
+              <Select
+                compact
+                aria-label="Filter by status"
+                className="approvals-filter-select"
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
+                onChange={(next) => {
+                  setStatusFilter(next);
                   setPage(1);
                 }}
-                aria-label="Filter by status"
-              >
-                <option value="open">Open (Pending & Review)</option>
-                <option value="all">All Statuses</option>
-                <option value="pending">Pending</option>
-                <option value="under_review">Under Review</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="withdrawn">Withdrawn</option>
-              </select>
+                options={[
+                  { value: "open", label: "Open (Pending & Review)" },
+                  { value: "all", label: "All Statuses" },
+                  { value: "pending", label: "Pending" },
+                  { value: "under_review", label: "Under Review" },
+                  { value: "approved", label: "Approved" },
+                  { value: "rejected", label: "Rejected" },
+                  { value: "withdrawn", label: "Withdrawn" },
+                ]}
+              />
             </div>
-          </label>
-          <label className="sra-field">
+          </div>
+          <div className="sra-field">
             <span>Assignee</span>
             <div className="la-select-wrap sra-select">
-              <select
+              <Select
+                compact
+                aria-label="Filter by assignee"
+                className="approvals-filter-select"
                 value={assignedFilter}
-                onChange={(e) => {
-                  setAssignedFilter(e.target.value);
+                onChange={(next) => {
+                  setAssignedFilter(next);
                   setPage(1);
                 }}
-                aria-label="Filter by assignee"
-              >
-                <option value="all">All Assignees</option>
-                <option value="me">Assigned to Me</option>
-                <option value="unassigned">Unassigned</option>
-              </select>
+                options={[
+                  { value: "all", label: "All Assignees" },
+                  { value: "me", label: "Assigned to Me" },
+                  { value: "unassigned", label: "Unassigned" },
+                ]}
+              />
             </div>
-          </label>
+          </div>
         </div>
       </aside>
 
@@ -649,7 +653,7 @@ export default function ServiceRequestsApprovalsPanel({
         {loading ? (
           <LoadingMark label="Loading service requests..." />
         ) : items.length ? (
-          <div ref={tableContainerRef} className="data-table-wrap sra-table-wrap">
+          <div className="data-table-wrap sra-table-wrap">
             <table className="data-table la-table sra-table">
               <thead>
                 <tr>

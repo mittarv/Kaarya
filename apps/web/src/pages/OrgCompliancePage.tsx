@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Building2, ChevronLeft, ChevronRight, Info, Pencil, Plus, Search, X } from "lucide-react";
+import { Building2, Info, Pencil, Plus, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { FilingRecord, FilingRequirement, LegalEntity, StatutoryScheme } from "../lib/types";
@@ -7,6 +7,8 @@ import { useCountryCatalog } from "../lib/useCountryCatalog";
 import CountrySelect from "../ui/CountrySelect";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 type Pane = "entities" | "schemes" | "filings";
 
@@ -461,17 +463,16 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
           </div>
 
           <div className="compl-toolbar">
-            <div className="compl-search-box">
-              <Search className="compl-search-icon" size={16} />
-              <input
-                type="text"
-                className="compl-search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search Legal Entities..."
-                aria-label="Search Legal Entities"
-              />
-            </div>
+            <SearchField
+              containerClassName="compl-search-box"
+
+              type="text"
+              className="compl-search-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search Legal Entities..."
+              aria-label="Search Legal Entities"
+            />
 
             <div className="compl-filter-unit">
               <span className="compl-filter-label">Status</span>
@@ -575,44 +576,14 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </table>
               </div>
 
-              {/* Pagination Bar */}
-              <div className="compl-pagination-bar">
-                <span>
-                  Showing{" "}
-                  {filteredEntities.length === 0 ? 0 : (entityPage - 1) * ITEMS_PER_PAGE + 1}
-                  {" - "}
-                  {Math.min(entityPage * ITEMS_PER_PAGE, filteredEntities.length)} of{" "}
-                  {filteredEntities.length} legal entities
-                </span>
-                <div className="compl-pagination-nav">
-                  <button
-                    type="button"
-                    className="compl-page-btn"
-                    disabled={entityPage <= 1}
-                    onClick={() => setEntityPage((p) => Math.max(1, p - 1))}
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  {Array.from({ length: totalEntityPages }, (_, i) => i + 1).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      className={`compl-page-btn${entityPage === p ? " is-active" : ""}`}
-                      onClick={() => setEntityPage(p)}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="compl-page-btn"
-                    disabled={entityPage >= totalEntityPages}
-                    onClick={() => setEntityPage((p) => Math.min(totalEntityPages, p + 1))}
-                  >
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              </div>
+              <TablePagination
+                page={entityPage}
+                pageSize={ITEMS_PER_PAGE}
+                totalItems={filteredEntities.length}
+                totalPages={totalEntityPages}
+                onPageChange={setEntityPage}
+                itemLabel="legal entities"
+              />
             </>
           )}
         </section>
@@ -644,17 +615,16 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
           </div>
 
           <div className="compl-toolbar">
-            <div className="compl-search-box">
-              <Search className="compl-search-icon" size={16} />
-              <input
-                type="text"
-                className="compl-search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search Schemes, legal entity, or type.."
-                aria-label="Search Schemes, legal entity, or type"
-              />
-            </div>
+            <SearchField
+              containerClassName="compl-search-box"
+
+              type="text"
+              className="compl-search-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search Schemes, legal entity, or type.."
+              aria-label="Search Schemes, legal entity, or type"
+            />
 
             <div className="compl-filter-unit">
               <span className="compl-filter-label">Status</span>
@@ -779,43 +749,14 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </table>
               </div>
 
-              {/* Pagination Bar */}
-              <div className="compl-pagination-bar">
-                <span>
-                  Showing {filteredSchemes.length === 0 ? 0 : (schemePage - 1) * ITEMS_PER_PAGE + 1}
-                  {" - "}
-                  {Math.min(schemePage * ITEMS_PER_PAGE, filteredSchemes.length)} of{" "}
-                  {filteredSchemes.length} schemes
-                </span>
-                <div className="compl-pagination-nav">
-                  <button
-                    type="button"
-                    className="compl-page-btn"
-                    disabled={schemePage <= 1}
-                    onClick={() => setSchemePage((p) => Math.max(1, p - 1))}
-                  >
-                    <ChevronLeft size={16} />
-                  </button>
-                  {Array.from({ length: totalSchemePages }, (_, i) => i + 1).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      className={`compl-page-btn${schemePage === p ? " is-active" : ""}`}
-                      onClick={() => setSchemePage(p)}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="compl-page-btn"
-                    disabled={schemePage >= totalSchemePages}
-                    onClick={() => setSchemePage((p) => Math.min(totalSchemePages, p + 1))}
-                  >
-                    <ChevronRight size={16} />
-                  </button>
-                </div>
-              </div>
+              <TablePagination
+                page={schemePage}
+                pageSize={ITEMS_PER_PAGE}
+                totalItems={filteredSchemes.length}
+                totalPages={totalSchemePages}
+                onPageChange={setSchemePage}
+                itemLabel="schemes"
+              />
             </>
           )}
         </section>
@@ -965,44 +906,14 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                     </table>
                   </div>
 
-                  {/* Pagination Bar for Filing Status table (no endless scrolling!) */}
-                  <div className="compl-pagination-bar">
-                    <span>
-                      Showing{" "}
-                      {filteredRecords.length === 0 ? 0 : (filingPage - 1) * ITEMS_PER_PAGE + 1}
-                      {" - "}
-                      {Math.min(filingPage * ITEMS_PER_PAGE, filteredRecords.length)} of{" "}
-                      {filteredRecords.length} filing records
-                    </span>
-                    <div className="compl-pagination-nav">
-                      <button
-                        type="button"
-                        className="compl-page-btn"
-                        disabled={filingPage <= 1}
-                        onClick={() => setFilingPage((p) => Math.max(1, p - 1))}
-                      >
-                        <ChevronLeft size={16} />
-                      </button>
-                      {Array.from({ length: totalFilingPages }, (_, i) => i + 1).map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          className={`compl-page-btn${filingPage === p ? " is-active" : ""}`}
-                          onClick={() => setFilingPage(p)}
-                        >
-                          {p}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        className="compl-page-btn"
-                        disabled={filingPage >= totalFilingPages}
-                        onClick={() => setFilingPage((p) => Math.min(totalFilingPages, p + 1))}
-                      >
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
-                  </div>
+                  <TablePagination
+                    page={filingPage}
+                    pageSize={ITEMS_PER_PAGE}
+                    totalItems={filteredRecords.length}
+                    totalPages={totalFilingPages}
+                    onPageChange={setFilingPage}
+                    itemLabel="filing records"
+                  />
                 </>
               )}
             </>

@@ -11,9 +11,89 @@ export const EMPLOYMENT_STATUS_LABELS: Record<string, string> = {
 export const GENDER_LABELS: Record<string, string> = {
   female: "Female",
   male: "Male",
+  other: "Other",
   non_binary: "Non-binary",
   unspecified: "Prefer not to say",
 };
+
+export const FIGMA_GENDER_OPTIONS = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "other", label: "Other" },
+] as const;
+
+const LEGACY_GENDER_VALUES = ["non_binary", "unspecified"] as const;
+
+export const FIGMA_MARITAL_OPTIONS = [
+  { value: "single", label: "Single" },
+  { value: "married", label: "Married" },
+] as const;
+
+export const MARITAL_STATUS_LABELS: Record<string, string> = {
+  single: "Single",
+  married: "Married",
+  other: "Other",
+};
+
+const withStoredOptions = (
+  baseOptions: ReadonlyArray<{ value: string; label: string }>,
+  labels: Record<string, string>,
+  currentValue?: string | null,
+  persistedValue?: string | null,
+  includeBlank = false,
+  preservedValues: ReadonlyArray<string> = [],
+): Array<{ value: string; label: string }> => {
+  const options: Array<{ value: string; label: string }> = includeBlank
+    ? [{ value: "", label: "Select" }, ...baseOptions]
+    : [...baseOptions];
+
+  const candidateValues = new Set(
+    [persistedValue, currentValue].map((value) => (value ?? "").trim()).filter(Boolean),
+  );
+
+  for (const preserved of preservedValues) {
+    if (candidateValues.has(preserved) && !options.some((opt) => opt.value === preserved)) {
+      options.push({ value: preserved, label: labels[preserved] ?? preserved });
+    }
+  }
+
+  for (const value of candidateValues) {
+    if (!options.some((opt) => opt.value === value)) {
+      options.push({ value, label: labels[value] ?? value });
+    }
+  }
+
+  return options;
+};
+
+/**
+ * Returns the Figma gender options for new selections while preserving any
+ * legacy value (`non_binary`, `unspecified`, etc.) already stored on the profile
+ * so viewing or editing that record never drops or misrepresents it.
+ */
+export const genderOptionsFor = (
+  currentValue?: string | null,
+  persistedValue?: string | null,
+  includeBlank = false,
+): Array<{ value: string; label: string }> =>
+  withStoredOptions(
+    FIGMA_GENDER_OPTIONS,
+    GENDER_LABELS,
+    currentValue,
+    persistedValue,
+    includeBlank,
+    LEGACY_GENDER_VALUES,
+  );
+
+/**
+ * Returns the Figma marital status options while preserving any stored legacy
+ * value (such as `other`) so read-only display and editing remain intact.
+ */
+export const maritalOptionsFor = (
+  currentValue?: string | null,
+  persistedValue?: string | null,
+): Array<{ value: string; label: string }> =>
+  withStoredOptions(FIGMA_MARITAL_OPTIONS, MARITAL_STATUS_LABELS, currentValue, persistedValue);
 
 export const IDENTITY_DOCUMENT_OPTIONS = [
   { value: "", label: "Select document type" },
@@ -45,7 +125,6 @@ export const identityExpiryRule = (
 };
 
 export const BANK_ACCOUNT_TYPE_OPTIONS = [
-  { value: "", label: "Select" },
   { value: "savings", label: "Savings" },
   { value: "current", label: "Current" },
   { value: "salary", label: "Salary" },

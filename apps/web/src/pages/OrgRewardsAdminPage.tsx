@@ -35,6 +35,7 @@ import {
   type WinnerSelection,
 } from "../lib/rewards";
 import Button from "../ui/Button";
+import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -1076,86 +1077,93 @@ function NomineeTable({
   return (
     <section className="rr-card">
       <h3 className="rr-section-title">Nominees</h3>
-      <div className="data-table-wrap rr-table-wrap">
-        <table className="data-table rr-table">
-          <thead>
-            <tr>
-              <th scope="col">Nominee</th>
-              <th scope="col">Nominations</th>
-              <th scope="col">Citation status</th>
-              {showVotes
-                ? detail.categories.map((category) => (
-                    <th key={category.key} scope="col">
-                      {category.label}
-                    </th>
-                  ))
-                : null}
-              <th scope="col">
-                <span className="rr-sr">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {detail.nominees.map((nominee) => (
-              <tr key={nominee.membershipId} className={nominee.onBallot ? "" : "is-off"}>
-                <td>
-                  <RewardPersonChip person={nominee.person} />
-                </td>
-                <td>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-label={nominationCountLabel(
-                      nominee.activeNominations,
-                      nominee.person?.name ?? "this nominee",
-                    )}
-                    onClick={() => onReview(nominee.membershipId)}
-                  >
-                    {nominee.activeNominations}
-                  </Button>
-                  {nominee.nominations.length > nominee.activeNominations ? (
-                    <small className="rr-muted">
-                      {" "}
-                      (+{nominee.nominations.length - nominee.activeNominations} withdrawn or
-                      removed)
-                    </small>
-                  ) : null}
-                </td>
-                <td>
-                  {!nominee.onBallot ? (
-                    <span className="status-pill is-neutral">No active nomination</span>
-                  ) : nominee.groupCitationStale ? (
-                    <span
-                      className="status-pill is-attention"
-                      title="A nomination was added or edited after this was saved."
-                    >
-                      Needs update
-                    </span>
-                  ) : nominee.groupCitation ? (
-                    <span className="status-pill is-success">Ready</span>
-                  ) : (
-                    <span className="status-pill is-attention">Not submitted</span>
-                  )}
-                </td>
+      <PagedTable
+        items={detail.nominees}
+        resetKey={`${detail.cycle.id}|${detail.nominees.length}`}
+        itemLabel="nominees"
+        className="data-table-wrap rr-table-wrap"
+      >
+        {(rows) => (
+          <table className="data-table rr-table">
+            <thead>
+              <tr>
+                <th scope="col">Nominee</th>
+                <th scope="col">Nominations</th>
+                <th scope="col">Citation status</th>
                 {showVotes
                   ? detail.categories.map((category) => (
-                      <td key={category.key}>{nominee.votes[category.key] ?? 0}</td>
+                      <th key={category.key} scope="col">
+                        {category.label}
+                      </th>
                     ))
                   : null}
-                <td className="rr-cell-action">
-                  <Button
-                    type="button"
-                    className="rr-review-button"
-                    onClick={() => onReview(nominee.membershipId)}
-                  >
-                    Review citations
-                  </Button>
-                </td>
+                <th scope="col">
+                  <span className="rr-sr">Actions</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((nominee) => (
+                <tr key={nominee.membershipId} className={nominee.onBallot ? "" : "is-off"}>
+                  <td>
+                    <RewardPersonChip person={nominee.person} />
+                  </td>
+                  <td>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-label={nominationCountLabel(
+                        nominee.activeNominations,
+                        nominee.person?.name ?? "this nominee",
+                      )}
+                      onClick={() => onReview(nominee.membershipId)}
+                    >
+                      {nominee.activeNominations}
+                    </Button>
+                    {nominee.nominations.length > nominee.activeNominations ? (
+                      <small className="rr-muted">
+                        {" "}
+                        (+{nominee.nominations.length - nominee.activeNominations} withdrawn or
+                        removed)
+                      </small>
+                    ) : null}
+                  </td>
+                  <td>
+                    {!nominee.onBallot ? (
+                      <span className="status-pill is-neutral">No active nomination</span>
+                    ) : nominee.groupCitationStale ? (
+                      <span
+                        className="status-pill is-attention"
+                        title="A nomination was added or edited after this was saved."
+                      >
+                        Needs update
+                      </span>
+                    ) : nominee.groupCitation ? (
+                      <span className="status-pill is-success">Ready</span>
+                    ) : (
+                      <span className="status-pill is-attention">Not submitted</span>
+                    )}
+                  </td>
+                  {showVotes
+                    ? detail.categories.map((category) => (
+                        <td key={category.key}>{nominee.votes[category.key] ?? 0}</td>
+                      ))
+                    : null}
+                  <td className="rr-cell-action">
+                    <Button
+                      type="button"
+                      className="rr-review-button"
+                      onClick={() => onReview(nominee.membershipId)}
+                    >
+                      Review citations
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </PagedTable>
     </section>
   );
 }

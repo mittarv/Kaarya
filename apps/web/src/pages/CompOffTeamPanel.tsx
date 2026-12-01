@@ -1,5 +1,6 @@
+import Select from "../ui/Select";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, RotateCcw, Search, X } from "lucide-react";
+import { CalendarDays, Check, RotateCcw, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -13,8 +14,10 @@ import {
 } from "../lib/comp-off";
 import type { CompOffRequest } from "../lib/types";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import PagedTable from "../ui/PagedTable";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import SearchField from "../ui/SearchField";
 
 const formatDay = (iso: string | null | undefined) => formatDmy(iso);
 
@@ -194,57 +197,59 @@ export default function CompOffTeamPanel({
       range.from ||
       range.to ? (
         <div className="la-filterbar">
-          <div className="la-search-wrap">
-            <Search size={18} className="la-search-icon" aria-hidden />
-            <input
-              type="text"
-              value={filters.query}
-              placeholder={
-                mode === "tracker"
-                  ? "Search by employee or ID"
-                  : "Search by employee, ID, department or remarks..."
-              }
-              aria-label="Search comp-off requests"
-              onChange={(event) => setFilters((c) => ({ ...c, query: event.target.value }))}
-            />
-          </div>
+          <SearchField
+            containerClassName="la-search-wrap"
+
+            type="text"
+            value={filters.query}
+            placeholder={
+              mode === "tracker"
+                ? "Search by employee or ID"
+                : "Search by employee, ID, department or remarks..."
+            }
+            aria-label="Search comp-off requests"
+            onChange={(event) => setFilters((c) => ({ ...c, query: event.target.value }))}
+          />
           {mode === "tracker" ? (
             <div className="la-select-wrap">
-              <select
-                value={filters.status}
+              <Select
+                compact
                 aria-label="Filter by approval status"
-                onChange={(event) =>
-                  setFilters((c) => ({
-                    ...c,
-                    status: event.target.value as CompOffFilters["status"],
+                className="approvals-filter-select"
+                value={filters.status}
+                onChange={(next) =>
+                  setFilters((current) => ({
+                    ...current,
+                    status: next as CompOffFilters["status"],
                   }))
                 }
-              >
-                <option value="">All approval status</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="cancelled">Withdrawn</option>
-              </select>
+                options={[
+                  { value: "", label: "All approval status" },
+                  { value: "pending", label: "Pending" },
+                  { value: "approved", label: "Approved" },
+                  { value: "rejected", label: "Rejected" },
+                  { value: "cancelled", label: "Withdrawn" },
+                ]}
+              />
             </div>
           ) : null}
           {showReview ? (
             <div className="la-select-wrap">
-              <select
-                value={filters.state}
+              <Select
+                compact
                 aria-label="Filter by comp-off status"
-                onChange={(event) =>
-                  setFilters((c) => ({
-                    ...c,
-                    state: event.target.value as CompOffFilters["state"],
-                  }))
+                className="approvals-filter-select"
+                value={filters.state}
+                onChange={(next) =>
+                  setFilters((current) => ({ ...current, state: next as CompOffFilters["state"] }))
                 }
-              >
-                <option value="">All comp-off status</option>
-                <option value="active">Active</option>
-                <option value="used">Used</option>
-                <option value="expired">Expired</option>
-              </select>
+                options={[
+                  { value: "", label: "All comp-off status" },
+                  { value: "active", label: "Active" },
+                  { value: "used", label: "Used" },
+                  { value: "expired", label: "Expired" },
+                ]}
+              />
             </div>
           ) : null}
           <label className="comp-off-range-field">
@@ -310,133 +315,144 @@ export default function CompOffTeamPanel({
       {loading ? (
         <LoadingMark label="Loading comp-off requests" />
       ) : visible.length ? (
-        <div className="data-table-wrap comp-off-team-table-wrap">
-          <table className="data-table la-table comp-off-team-table">
-            <thead>
-              <tr>
-                {showSelection ? (
-                  <th>
-                    <input
-                      type="checkbox"
-                      aria-label="Select all pending requests"
-                      checked={allSelected}
-                      onChange={() =>
-                        setSelected(allSelected ? [] : pendingVisible.map((row) => row.id))
-                      }
-                    />
-                  </th>
-                ) : null}
-                <th>Employee</th>
-                <th>Worked on</th>
-                <th>Duration</th>
-                <th>Attendance</th>
-                <th>Remarks</th>
-                <th className="comp-off-date-column">Requested on</th>
-                {showReview ? (
-                  <>
-                    <th>Approval</th>
-                    <th>Decision by</th>
-                    <th className="comp-off-date-column">Valid till</th>
-                    <th className="comp-off-credit-column">Credit / used</th>
-                  </>
-                ) : null}
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => {
-                const isPending = row.status === "pending";
-                return (
-                  <tr key={row.id}>
-                    {showSelection ? (
-                      <td>
-                        {isPending ? (
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${row.membership?.name ?? "request"}`}
-                            checked={selected.includes(row.id)}
-                            onChange={() => toggle(row.id)}
-                          />
-                        ) : null}
-                      </td>
-                    ) : null}
-                    <td>
-                      <div className="la-employee-cell">
-                        <strong className="la-employee-name">{row.membership?.name ?? "—"}</strong>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="la-date-cell">
-                        <span className="la-date-main">{formatDay(row.workDate)}</span>
-                        <span className="la-date-sub">{weekday(row.workDate)}</span>
-                      </div>
-                    </td>
-                    <td>{compOffDurationLabel(row.dayPortion)}</td>
-                    <td>
-                      {row.attendance ? (
-                        <div className="la-comp-off-attendance">
-                          <span>{attendanceLabel(row.attendance.status)}</span>
-                          <span>{workedTimeLabel(row.attendance.workedMinutes)}</span>
-                        </div>
-                      ) : (
-                        <span className="la-date-sub">No attendance recorded</span>
-                      )}
-                    </td>
-                    <td className="la-reason-cell" title={row.reason}>
-                      {row.reason}
-                    </td>
-                    <td className="comp-off-date-column">{formatDay(row.createdAt)}</td>
-                    {showReview ? (
-                      <>
+        <PagedTable
+          items={visible}
+          resetKey={`${filters.query}|${filters.status}|${filters.state}|${range.from}|${range.to}`}
+          itemLabel="requests"
+          className="data-table-wrap comp-off-team-table-wrap"
+        >
+          {(pageRows) => (
+            <table className="data-table la-table comp-off-team-table">
+              <thead>
+                <tr>
+                  {showSelection ? (
+                    <th>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all pending requests"
+                        checked={allSelected}
+                        onChange={() =>
+                          setSelected(allSelected ? [] : pendingVisible.map((row) => row.id))
+                        }
+                      />
+                    </th>
+                  ) : null}
+                  <th>Employee</th>
+                  <th>Worked on</th>
+                  <th>Duration</th>
+                  <th>Attendance</th>
+                  <th>Remarks</th>
+                  <th className="comp-off-date-column">Requested on</th>
+                  {showReview ? (
+                    <>
+                      <th>Approval</th>
+                      <th>Decision by</th>
+                      <th className="comp-off-date-column">Valid till</th>
+                      <th className="comp-off-credit-column">Credit / used</th>
+                    </>
+                  ) : null}
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => {
+                  const isPending = row.status === "pending";
+                  return (
+                    <tr key={row.id}>
+                      {showSelection ? (
                         <td>
-                          <span className={`la-status-badge is-${row.status}`}>
-                            {COMP_OFF_STATUS_LABELS[row.status]}
-                          </span>
+                          {isPending ? (
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${row.membership?.name ?? "request"}`}
+                              checked={selected.includes(row.id)}
+                              onChange={() => toggle(row.id)}
+                            />
+                          ) : null}
                         </td>
-                        <td title={row.decisionNote ?? undefined}>{row.reviewedByName ?? "—"}</td>
-                        <td className="comp-off-date-column">{formatDay(row.credit?.expiresOn)}</td>
-                        <td className="comp-off-credit-column">
-                          {row.credit
-                            ? `${formatCompOffDays(row.credit.amount)} / ${formatCompOffDays(row.credit.used)}`
-                            : "—"}
-                        </td>
-                      </>
-                    ) : null}
-                    <td>
-                      {isPending && canApprove ? (
-                        <div className="la-action-buttons">
-                          <button
-                            type="button"
-                            className="la-action-btn is-approve"
-                            aria-label={`Approve comp off for ${row.membership?.name ?? "employee"}`}
-                            onClick={() => setApproving([row])}
-                          >
-                            <Check size={18} strokeWidth={2.5} />
-                          </button>
-                          <button
-                            type="button"
-                            className="la-action-btn is-reject"
-                            aria-label={`Reject comp off for ${row.membership?.name ?? "employee"}`}
-                            onClick={() => {
-                              setRejecting([row]);
-                              setRejectNote("");
-                            }}
-                          >
-                            <X size={18} strokeWidth={2.5} />
-                          </button>
+                      ) : null}
+                      <td>
+                        <div className="la-employee-cell">
+                          <strong className="la-employee-name">
+                            {row.membership?.name ?? "—"}
+                          </strong>
                         </div>
-                      ) : (
-                        <span className="la-date-sub" title={row.decisionNote ?? undefined}>
-                          {row.decisionNote ? `Note: ${row.decisionNote}` : "—"}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      </td>
+                      <td>
+                        <div className="la-date-cell">
+                          <span className="la-date-main">{formatDay(row.workDate)}</span>
+                          <span className="la-date-sub">{weekday(row.workDate)}</span>
+                        </div>
+                      </td>
+                      <td>{compOffDurationLabel(row.dayPortion)}</td>
+                      <td>
+                        {row.attendance ? (
+                          <div className="la-comp-off-attendance">
+                            <span>{attendanceLabel(row.attendance.status)}</span>
+                            <span>{workedTimeLabel(row.attendance.workedMinutes)}</span>
+                          </div>
+                        ) : (
+                          <span className="la-date-sub">No attendance recorded</span>
+                        )}
+                      </td>
+                      <td className="la-reason-cell" title={row.reason}>
+                        {row.reason}
+                      </td>
+                      <td className="comp-off-date-column">{formatDay(row.createdAt)}</td>
+                      {showReview ? (
+                        <>
+                          <td>
+                            <span className={`la-status-badge is-${row.status}`}>
+                              {COMP_OFF_STATUS_LABELS[row.status]}
+                            </span>
+                          </td>
+                          <td title={row.decisionNote ?? undefined}>{row.reviewedByName ?? "—"}</td>
+                          <td className="comp-off-date-column">
+                            {formatDay(row.credit?.expiresOn)}
+                          </td>
+                          <td className="comp-off-credit-column">
+                            {row.credit
+                              ? `${formatCompOffDays(row.credit.amount)} / ${formatCompOffDays(row.credit.used)}`
+                              : "—"}
+                          </td>
+                        </>
+                      ) : null}
+                      <td>
+                        {isPending && canApprove ? (
+                          <div className="la-action-buttons">
+                            <button
+                              type="button"
+                              className="la-action-btn is-approve"
+                              aria-label={`Approve comp off for ${row.membership?.name ?? "employee"}`}
+                              onClick={() => setApproving([row])}
+                            >
+                              <Check size={18} strokeWidth={2.5} />
+                            </button>
+                            <button
+                              type="button"
+                              className="la-action-btn is-reject"
+                              aria-label={`Reject comp off for ${row.membership?.name ?? "employee"}`}
+                              onClick={() => {
+                                setRejecting([row]);
+                                setRejectNote("");
+                              }}
+                            >
+                              <X size={18} strokeWidth={2.5} />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="la-date-sub" title={row.decisionNote ?? undefined}>
+                            {row.decisionNote ? `Note: ${row.decisionNote}` : "—"}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </PagedTable>
       ) : (
         <div className="la-empty-state">
           <CalendarDays

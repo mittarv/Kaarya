@@ -3,6 +3,7 @@ import { History, Pencil, TrendingUp, Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "./Button";
+import PagedTable from "./PagedTable";
 import FormModal from "./FormModal";
 import Select from "./Select";
 
@@ -386,57 +387,62 @@ export default function OrgEmployeeCenterCard({
         onClose={() => setHistoryModalOpen(false)}
         onSubmit={() => setHistoryModalOpen(false)}
       >
-        <div style={{ maxHeight: "350px", overflowY: "auto" }}>
-          {allHistory.length === 0 ? (
-            <p
-              style={{ color: "var(--text-muted, #64748b)", textAlign: "center", padding: "1rem" }}
-            >
-              No history recorded.
-            </p>
-          ) : (
-            <table className="data-table" style={{ width: "100%", fontSize: "0.85rem" }}>
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Center</th>
-                  <th>Effective From</th>
-                  <th>Effective To</th>
-                  <th>Changed By</th>
-                </tr>
-              </thead>
-              <tbody>
-                {allHistory.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <span
-                        style={{
-                          fontSize: "0.75rem",
-                          fontWeight: 600,
-                          padding: "2px 6px",
-                          borderRadius: "4px",
-                          background: item.type === "Cost Center" ? "#f1f5f9" : "#eff6ff",
-                          color: item.type === "Cost Center" ? "#475569" : "#1d4ed8",
-                        }}
-                      >
-                        {item.type}
-                      </span>
-                    </td>
-                    <td>
-                      <strong>{item.center.name}</strong> ({item.center.code})
-                    </td>
-                    <td>{item.effectiveFrom}</td>
-                    <td>
-                      {item.effectiveTo ?? (
-                        <span style={{ color: "#16a34a", fontWeight: 600 }}>Present</span>
-                      )}
-                    </td>
-                    <td>{item.changedBy ?? "—"}</td>
+        {allHistory.length === 0 ? (
+          <p style={{ color: "var(--text-muted, #64748b)", textAlign: "center", padding: "1rem" }}>
+            No history recorded.
+          </p>
+        ) : (
+          <PagedTable
+            items={allHistory}
+            resetKey={allHistory.length}
+            itemLabel="assignments"
+            className="data-table-wrap"
+          >
+            {(pageRows) => (
+              <table className="data-table" style={{ width: "100%", fontSize: "0.85rem" }}>
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Center</th>
+                    <th>Effective From</th>
+                    <th>Effective To</th>
+                    <th>Changed By</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+                </thead>
+                <tbody>
+                  {pageRows.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <span
+                          style={{
+                            fontSize: "0.75rem",
+                            fontWeight: 600,
+                            padding: "2px 6px",
+                            borderRadius: "4px",
+                            background: item.type === "Cost Center" ? "#f1f5f9" : "#eff6ff",
+                            color: item.type === "Cost Center" ? "#475569" : "#1d4ed8",
+                          }}
+                        >
+                          {item.type}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>{item.center.name}</strong> ({item.center.code})
+                      </td>
+                      <td>{item.effectiveFrom}</td>
+                      <td>
+                        {item.effectiveTo ?? (
+                          <span style={{ color: "#16a34a", fontWeight: 600 }}>Present</span>
+                        )}
+                      </td>
+                      <td>{item.changedBy ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </PagedTable>
+        )}
       </FormModal>
     </div>
   );

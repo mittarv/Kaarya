@@ -1,15 +1,10 @@
 import { usePlatform } from "../admin/PlatformContext";
-import {
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconSearch,
-  IconX,
-} from "../admin/icons";
+import { IconArrowUpRight, IconChevronDown, IconSearch, IconX } from "../admin/icons";
 import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import { api } from "../../lib/api";
+import TablePagination from "../../ui/TablePagination";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -55,7 +50,7 @@ export default function OrganizationsPage() {
   const [confirmDelete, setConfirmDelete] = useState<OrgRow | null>(null);
   const [deletePhrase, setDeletePhrase] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
-  const [_enteringOrgId, _setEnteringOrgId] = useState<string | null>(null);
+  const [enteringOrgId, setEnteringOrgId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [calendarFilter, setCalendarFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -99,7 +94,7 @@ export default function OrganizationsPage() {
   }, [orgs, searchTerm, calendarFilter, statusFilter]);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 5;
+  const PAGE_SIZE = 10;
 
   useEffect(() => {
     setCurrentPage(1);
@@ -118,8 +113,8 @@ export default function OrganizationsPage() {
   const smtpBlock =
     "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
 
-  const _openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
-    _setEnteringOrgId(org.id);
+  const openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
+    setEnteringOrgId(org.id);
     setError("");
     try {
       const body = await api<{
@@ -130,7 +125,7 @@ export default function OrganizationsPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open entity.");
     } finally {
-      _setEnteringOrgId(null);
+      setEnteringOrgId(null);
     }
   };
 
@@ -784,8 +779,23 @@ export default function OrganizationsPage() {
                               >
                                 {initials(org.name)}
                               </div>
-                              <span className="orgs-entity-title" title={org.name}>
-                                {org.name}
+                              <span className="orgs-entity-name-row">
+                                <span className="orgs-entity-title" title={org.name}>
+                                  {org.name}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="orgs-entity-open"
+                                  title={`Open ${org.name}`}
+                                  aria-label={`Open ${org.name}`}
+                                  disabled={enteringOrgId === org.id}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void openEntityAsOrganizationSuperadmin(org);
+                                  }}
+                                >
+                                  <IconArrowUpRight width={14} height={14} aria-hidden />
+                                </button>
                               </span>
                             </div>
                           </td>
@@ -846,46 +856,14 @@ export default function OrganizationsPage() {
                   </tbody>
                 </table>
               </div>
-              {totalCount > 5 ? (
-                <div className="orgs-table-footer">
-                  <div
-                    className="orgs-pagination"
-                    role="navigation"
-                    aria-label="Pagination Navigation"
-                  >
-                    <button
-                      type="button"
-                      className="orgs-page-btn"
-                      disabled={safePage <= 1}
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      aria-label="Previous page"
-                      title="Previous page"
-                    >
-                      <IconChevronLeft width={16} height={16} />
-                    </button>
-
-                    <button
-                      type="button"
-                      className="orgs-page-btn is-active"
-                      aria-label={`Page ${safePage}`}
-                      aria-current="page"
-                    >
-                      {safePage}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="orgs-page-btn"
-                      disabled={safePage >= totalPages}
-                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                      aria-label="Next page"
-                      title="Next page"
-                    >
-                      <IconChevronRight width={16} height={16} />
-                    </button>
-                  </div>
-                </div>
-              ) : null}
+              <TablePagination
+                page={safePage}
+                pageSize={PAGE_SIZE}
+                totalItems={totalCount}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+                itemLabel="entities"
+              />
             </>
           )}
         </div>

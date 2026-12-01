@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Ban, Check, ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
 import { api } from "../lib/api";
+import PagedTable from "./PagedTable";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { attendanceStatusLabel } from "../lib/regularization";
 import {
@@ -485,51 +486,60 @@ export default function LeaveRequestModal({
               {!balances ? (
                 <p className="muted">Loading…</p>
               ) : balances.length ? (
-                <div className="data-table-wrap">
-                  <table className="data-table lt-balance-table">
-                    <thead>
-                      <tr>
-                        <th>Leave type</th>
-                        <th>Total leaves</th>
-                        <th>Leaves taken</th>
-                        <th>Leaves left</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {balances.map((balance) => {
-                        const unpaid = balance.paid === false && !balance.compOff;
-                        const taken = balanceAmount(balance.used);
-                        const left = balanceAmount(balance.balance, balance.available);
-                        const pending = balanceAmount(balance.pending);
-                        return (
-                          <tr
-                            key={balance.leaveTypeId}
-                            className={balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""}
-                          >
-                            <td>{balance.leaveTypeName}</td>
-                            <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
-                            <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
-                            <td>
-                              {unpaid || left === null ? (
-                                "—"
-                              ) : (
-                                <span
-                                  title={
-                                    pending && pending > 0
-                                      ? `${formatNumber(left - pending)} available after ${formatNumber(pending)} pending`
-                                      : undefined
-                                  }
-                                >
-                                  {formatNumber(left)}
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <PagedTable
+                  items={balances}
+                  resetKey={balances.length}
+                  itemLabel="leave types"
+                  className="data-table-wrap"
+                >
+                  {(rows) => (
+                    <table className="data-table lt-balance-table">
+                      <thead>
+                        <tr>
+                          <th>Leave type</th>
+                          <th>Total leaves</th>
+                          <th>Leaves taken</th>
+                          <th>Leaves left</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((balance) => {
+                          const unpaid = balance.paid === false && !balance.compOff;
+                          const taken = balanceAmount(balance.used);
+                          const left = balanceAmount(balance.balance, balance.available);
+                          const pending = balanceAmount(balance.pending);
+                          return (
+                            <tr
+                              key={balance.leaveTypeId}
+                              className={
+                                balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""
+                              }
+                            >
+                              <td>{balance.leaveTypeName}</td>
+                              <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
+                              <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
+                              <td>
+                                {unpaid || left === null ? (
+                                  "—"
+                                ) : (
+                                  <span
+                                    title={
+                                      pending && pending > 0
+                                        ? `${formatNumber(left - pending)} available after ${formatNumber(pending)} pending`
+                                        : undefined
+                                    }
+                                  >
+                                    {formatNumber(left)}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </PagedTable>
               ) : (
                 <p className="muted">No leave balances set up for this employee.</p>
               )}

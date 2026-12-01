@@ -1,4 +1,4 @@
-import { ArrowUpDown, CalendarPlus, CheckCircle2, Search, Upload, UserPlus, X } from "lucide-react";
+import { ArrowUpDown, CalendarPlus, Upload, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -34,6 +34,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { membershipBySlug, SELECT_ENTITY_PATH, writeStoredOrganizationId } from "../lib/org-routes";
 import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
+import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OnboardAsEmployee from "../ui/OnboardAsEmployee";
@@ -65,7 +66,6 @@ import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
 import NotFoundPage from "./NotFoundPage";
@@ -380,6 +380,7 @@ export default function OrgHomePage() {
       "requests.types.manage",
       "reimbursement.claims.review",
       "exit.acknowledge",
+      "exit.view",
     );
   if (section === "approvals" && !canOpenApprovals) {
     return <Navigate to={navTo("")} replace />;
@@ -1033,16 +1034,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [inviteOpen, setInviteOpen] = useState(false);
   const [bulkOnboardOpen, setBulkOnboardOpen] = useState(false);
   const [inviting, setInviting] = useState(false);
-  const [inviteSuccess, setInviteSuccess] = useState<{
-    mode: "invited" | "employed";
-    id: string;
-    email: string;
-    firstName: string;
-    lastName: string;
-    employeeNumber: string;
-    department: string | null;
-    roleName: string;
-  } | null>(null);
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -1084,11 +1075,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [page, setPage] = useState(() =>
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const peoplePageSize = useResponsivePageSize({
-    containerRef: tableContainerRef,
-    defaultPageSize: PEOPLE_PAGE_SIZE,
-  });
   const [roster, setRoster] = useState<PeopleRoster>(() =>
     employeeDirectory || !canManagePeople
       ? "onboarded"
@@ -1300,7 +1286,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       return;
     }
     setInviteOpen(false);
-    setInviteSuccess(null);
   };
 
   const load = async () => {
@@ -1316,7 +1301,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     params.set("sortOrder", sortOrder);
     params.set("roster", roster);
     params.set("page", String(page));
-    params.set("perPage", String(peoplePageSize));
+    params.set("perPage", String(PEOPLE_PAGE_SIZE));
     if (highlightId) params.set("membershipId", highlightId);
     const query = params.toString();
 
@@ -1412,7 +1397,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     sortBy,
     sortOrder,
     page,
-    peoplePageSize,
     roster,
     highlightId,
   ]);
@@ -1420,9 +1404,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const onSubmit = submitHandler(async () => {
     setInviting(true);
     try {
-      const department = options?.departments.find((row) => row.id === departmentId);
-      const jobRole = options?.designations.find((row) => row.id === designationId);
-      const body = await api<{
+      await api<{
         success: true;
         message: string;
         data: { mode?: "invited" | "employed"; id?: string; membershipId?: string };
@@ -1441,19 +1423,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           joinedOn,
         }),
       });
-      const successRow = {
-        mode: "employed" as const,
-        id: body.data.membershipId || body.data.id || email.trim(),
-        email: email.trim(),
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        employeeNumber: employeeNumber.trim(),
-        department: department?.name ?? null,
-        roleName: jobRole?.name || "Member",
-      };
       setRoster("onboarded");
       setPage(1);
-      setInviteSuccess(successRow);
+      setInviteOpen(false);
+      showSuccess("Employee added", `An onboarding invitation was sent to ${email.trim()}.`);
       setEmail("");
       setFirstName("");
       setLastName("");
@@ -1687,20 +1660,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               >
                 {roster !== "onboarding" || onboardingTotal > 0 || Boolean(search) || canInvite ? (
                   <div className="people-directory-toolbar">
-                    <label className="people-search-pill">
-                      <Search size={16} strokeWidth={2} aria-hidden />
-                      <input
-                        type="text"
-                        role="searchbox"
-                        autoComplete="off"
-                        placeholder="Search employees"
-                        value={search}
-                        onChange={(event) => {
-                          setPage(1);
-                          setSearch(event.target.value);
-                        }}
-                      />
-                    </label>
+                    <SearchField
+                      aria-label="Search employees"
+                      placeholder="Search employees"
+                      autoComplete="off"
+                      value={search}
+                      onChange={(event) => {
+                        setPage(1);
+                        setSearch(event.target.value);
+                      }}
+                    />
                     {filterOptions && roster !== "onboarding" ? (
                       <>
                         <Select
@@ -2018,7 +1987,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div ref={tableContainerRef} className="data-table-wrap">
+                        <div className="data-table-wrap">
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2185,7 +2154,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
                     <TablePagination
                       page={page}
-                      pageSize={peoplePageSize}
+                      pageSize={PEOPLE_PAGE_SIZE}
                       totalItems={resultTotal}
                       totalPages={totalPages}
                       onPageChange={setPage}
@@ -2201,283 +2170,244 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
       {inviteOpen && canOpenInvite ? (
         <div className="guide-overlay" role="presentation">
-          {inviteSuccess ? (
-            <div
-              className="guide-modal people-invite-modal people-invite-success-modal"
+          <div className={`people-invite-shell${inviting ? " is-busy" : ""}`}>
+            <form
+              className="guide-modal people-invite-modal"
               role="dialog"
               aria-modal="true"
-              aria-labelledby="people-invite-success-title"
+              aria-labelledby="people-invite-title"
+              aria-busy={inviting}
+              onSubmit={onSubmit}
             >
               <div className="people-invite-head">
-                <div />
+                <div>
+                  <h2 id="people-invite-title">Onboard Employee</h2>
+                  <p className="people-invite-subtitle">
+                    They are added to the roster immediately and can sign in with this email.
+                  </p>
+                </div>
                 <button
                   type="button"
                   className="people-modal-close-btn"
                   aria-label="Close"
+                  disabled={inviting}
                   onClick={closeInviteModal}
                 >
                   <X size={16} />
                 </button>
               </div>
-              <div className="people-invite-success" role="document">
-                <div className="people-invite-success-icon-wrap" aria-hidden="true">
-                  <div className="people-invite-success-icon-badge">
-                    <CheckCircle2 size={24} strokeWidth={2.2} />
+
+              <div className="people-invite-form-content">
+                <div className="people-form-row-2">
+                  <div className="people-form-group">
+                    <span className="people-field-label">
+                      First name <span className="req">*</span>
+                    </span>
+                    <input
+                      id="invite-first-name"
+                      type="text"
+                      className="people-text-input"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="people-form-group">
+                    <span className="people-field-label">Last name</span>
+                    <input
+                      id="invite-last-name"
+                      type="text"
+                      className="people-text-input"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                    />
                   </div>
                 </div>
-                <h2 id="people-invite-success-title">
-                  {inviteSuccess.mode === "employed" ? "Employee Added!" : "Invite sent"}
-                </h2>
-                <p className="people-invite-success-copy">
-                  An onboarding invitation has been sent to <strong>{inviteSuccess.email}</strong>.
-                </p>
-                <button type="button" onClick={closeInviteModal} className="people-btn-submit">
-                  Done
+
+                <div className="people-form-row-2">
+                  <div className="people-form-group">
+                    <span className="people-field-label">
+                      Employee ID <span className="req">*</span>
+                    </span>
+                    <input
+                      id="invite-employee-id"
+                      type="text"
+                      className="people-text-input"
+                      value={employeeNumber}
+                      onChange={(e) => setEmployeeNumber(e.target.value)}
+                      placeholder="EMP-0001"
+                      required
+                    />
+                  </div>
+                  <div className="people-form-group">
+                    <span className="people-field-label">
+                      Work email <span className="req">*</span>
+                    </span>
+                    <input
+                      id="invite-work-email"
+                      type="email"
+                      className="people-text-input"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="people-form-row-2">
+                  <div className="people-form-group">
+                    <span className="people-field-label">
+                      Department <span className="req">*</span>
+                    </span>
+                    <Select
+                      value={departmentId}
+                      onChange={(nextDept) => {
+                        setDepartmentId(nextDept);
+                        setDesignationId("");
+                      }}
+                      required
+                      placeholder="Select department"
+                      options={[
+                        { value: "", label: "Select department" },
+                        ...(options?.departments || []).map((row) => ({
+                          value: row.id,
+                          label: row.name,
+                        })),
+                      ]}
+                    />
+                  </div>
+                  <div className="people-form-group">
+                    <span className="people-field-label">
+                      Job title <span className="req">*</span>
+                    </span>
+                    <Select
+                      value={designationId}
+                      onChange={setDesignationId}
+                      required
+                      placeholder="Select job title"
+                      options={[
+                        { value: "", label: "Select job title" },
+                        ...rolesForDepartment.map((row) => ({
+                          value: row.id,
+                          label: row.name,
+                        })),
+                      ]}
+                    />
+                    <span className="people-field-subtext">Access comes from this job title.</span>
+                  </div>
+                </div>
+
+                <div className="people-form-row-2">
+                  <div className="people-form-group">
+                    <span className="people-field-label">Reporting manager</span>
+                    <Select
+                      searchable
+                      value={reportsToMembershipId}
+                      onChange={setReportsToMembershipId}
+                      placeholder="No manager"
+                      options={[
+                        { value: "", label: "No manager" },
+                        ...(options?.managers ?? []).map((row) => ({
+                          value: row.membershipId,
+                          label: row.employeeNumber
+                            ? `${row.name} · ${row.employeeNumber}`
+                            : row.email
+                              ? `${row.name} · ${row.email}`
+                              : row.name,
+                        })),
+                      ]}
+                    />
+                    <span className="people-field-subtext">
+                      Only people whose job title can approve leave or attendance are listed.
+                    </span>
+                  </div>
+
+                  <div className="people-form-group">
+                    <span className="people-field-label">
+                      Joining date <span className="req">*</span>
+                    </span>
+                    <input
+                      id="invite-joined-on"
+                      type="date"
+                      className="people-text-input"
+                      value={joinedOn}
+                      onChange={(e) => setJoinedOn(e.target.value)}
+                      required
+                    />
+                    <span className="people-field-subtext">
+                      Leave renews every year on this date.
+                    </span>
+                  </div>
+                </div>
+
+                <div className="people-form-row-2">
+                  <div className="people-form-group">
+                    <span className="people-field-label">Employee type</span>
+                    <Select
+                      value={employmentType}
+                      onChange={setEmploymentType}
+                      placeholder="Select"
+                      options={[
+                        {
+                          value: "",
+                          label: configuredEmployeeTypes.length
+                            ? "Select"
+                            : "No employee types configured",
+                        },
+                        ...configuredEmployeeTypes.map((type) => ({
+                          value: type.name,
+                          label: type.name,
+                        })),
+                      ]}
+                    />
+                    <span className="people-field-subtext">
+                      {configuredEmployeeTypes.length
+                        ? "Comes from Employee types in Entity structure."
+                        : "Add employee types in Entity structure, then choose one here."}
+                    </span>
+                  </div>
+                  <div className="people-form-group">
+                    <span className="people-field-label">Level</span>
+                    <Select
+                      value={salaryGradeId}
+                      onChange={setSalaryGradeId}
+                      placeholder="No level assigned"
+                      options={[
+                        { value: "", label: "No level assigned" },
+                        ...(options?.salaryGrades || []).map((lvl) => ({
+                          value: lvl.id,
+                          label: lvl.code ? `${lvl.name} (${lvl.code})` : lvl.name,
+                        })),
+                      ]}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="people-modal-actions">
+                <button
+                  type="button"
+                  className="people-btn-cancel"
+                  disabled={inviting}
+                  onClick={closeInviteModal}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={inviting}
+                  className={`people-btn-submit${inviting ? " is-busy" : ""}`}
+                >
+                  {inviting ? "Adding employee…" : "Add employee"}
                 </button>
               </div>
-            </div>
-          ) : (
-            <div className={`people-invite-shell${inviting ? " is-busy" : ""}`}>
-              <form
-                className="guide-modal people-invite-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="people-invite-title"
-                aria-busy={inviting}
-                onSubmit={onSubmit}
-              >
-                <div className="people-invite-head">
-                  <div>
-                    <h2 id="people-invite-title">Onboard Employee</h2>
-                    <p className="people-invite-subtitle">
-                      They are added to the roster immediately and can sign in with this email.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="people-modal-close-btn"
-                    aria-label="Close"
-                    disabled={inviting}
-                    onClick={closeInviteModal}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-
-                <div className="people-invite-form-content">
-                  <div className="people-form-row-2">
-                    <div className="people-form-group">
-                      <span className="people-field-label">
-                        First name <span className="req">*</span>
-                      </span>
-                      <input
-                        id="invite-first-name"
-                        type="text"
-                        className="people-text-input"
-                        value={firstName}
-                        onChange={(e) => setFirstName(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="people-form-group">
-                      <span className="people-field-label">Last name</span>
-                      <input
-                        id="invite-last-name"
-                        type="text"
-                        className="people-text-input"
-                        value={lastName}
-                        onChange={(e) => setLastName(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="people-form-row-2">
-                    <div className="people-form-group">
-                      <span className="people-field-label">
-                        Employee ID <span className="req">*</span>
-                      </span>
-                      <input
-                        id="invite-employee-id"
-                        type="text"
-                        className="people-text-input"
-                        value={employeeNumber}
-                        onChange={(e) => setEmployeeNumber(e.target.value)}
-                        placeholder="EMP-0001"
-                        required
-                      />
-                    </div>
-                    <div className="people-form-group">
-                      <span className="people-field-label">
-                        Work email <span className="req">*</span>
-                      </span>
-                      <input
-                        id="invite-work-email"
-                        type="email"
-                        className="people-text-input"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="people-form-row-2">
-                    <div className="people-form-group">
-                      <span className="people-field-label">
-                        Department <span className="req">*</span>
-                      </span>
-                      <Select
-                        value={departmentId}
-                        onChange={(nextDept) => {
-                          setDepartmentId(nextDept);
-                          setDesignationId("");
-                        }}
-                        required
-                        placeholder="Select department"
-                        options={[
-                          { value: "", label: "Select department" },
-                          ...(options?.departments || []).map((row) => ({
-                            value: row.id,
-                            label: row.name,
-                          })),
-                        ]}
-                      />
-                    </div>
-                    <div className="people-form-group">
-                      <span className="people-field-label">
-                        Job title <span className="req">*</span>
-                      </span>
-                      <Select
-                        value={designationId}
-                        onChange={setDesignationId}
-                        required
-                        placeholder="Select job title"
-                        options={[
-                          { value: "", label: "Select job title" },
-                          ...rolesForDepartment.map((row) => ({
-                            value: row.id,
-                            label: row.name,
-                          })),
-                        ]}
-                      />
-                      <span className="people-field-subtext">
-                        Access comes from this job title.
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="people-form-row-2">
-                    <div className="people-form-group">
-                      <span className="people-field-label">Reporting manager</span>
-                      <Select
-                        searchable
-                        value={reportsToMembershipId}
-                        onChange={setReportsToMembershipId}
-                        placeholder="No manager"
-                        options={[
-                          { value: "", label: "No manager" },
-                          ...(options?.managers ?? []).map((row) => ({
-                            value: row.membershipId,
-                            label: row.employeeNumber
-                              ? `${row.name} · ${row.employeeNumber}`
-                              : row.email
-                                ? `${row.name} · ${row.email}`
-                                : row.name,
-                          })),
-                        ]}
-                      />
-                      <span className="people-field-subtext">
-                        Only people whose job title can approve leave or attendance are listed.
-                      </span>
-                    </div>
-
-                    <div className="people-form-group">
-                      <span className="people-field-label">
-                        Joining date <span className="req">*</span>
-                      </span>
-                      <input
-                        id="invite-joined-on"
-                        type="date"
-                        className="people-text-input"
-                        value={joinedOn}
-                        onChange={(e) => setJoinedOn(e.target.value)}
-                        required
-                      />
-                      <span className="people-field-subtext">
-                        Leave renews every year on this date.
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="people-form-row-2">
-                    <div className="people-form-group">
-                      <span className="people-field-label">Employee type</span>
-                      <Select
-                        value={employmentType}
-                        onChange={setEmploymentType}
-                        placeholder="Select"
-                        options={[
-                          {
-                            value: "",
-                            label: configuredEmployeeTypes.length
-                              ? "Select"
-                              : "No employee types configured",
-                          },
-                          ...configuredEmployeeTypes.map((type) => ({
-                            value: type.name,
-                            label: type.name,
-                          })),
-                        ]}
-                      />
-                      <span className="people-field-subtext">
-                        {configuredEmployeeTypes.length
-                          ? "Comes from Employee types in Entity structure."
-                          : "Add employee types in Entity structure, then choose one here."}
-                      </span>
-                    </div>
-                    <div className="people-form-group">
-                      <span className="people-field-label">Level</span>
-                      <Select
-                        value={salaryGradeId}
-                        onChange={setSalaryGradeId}
-                        placeholder="No level assigned"
-                        options={[
-                          { value: "", label: "No level assigned" },
-                          ...(options?.salaryGrades || []).map((lvl) => ({
-                            value: lvl.id,
-                            label: lvl.code ? `${lvl.name} (${lvl.code})` : lvl.name,
-                          })),
-                        ]}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="people-modal-actions">
-                  <button
-                    type="button"
-                    className="people-btn-cancel"
-                    disabled={inviting}
-                    onClick={closeInviteModal}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={inviting}
-                    className={`people-btn-submit${inviting ? " is-busy" : ""}`}
-                  >
-                    {inviting ? "Adding employee…" : "Add employee"}
-                  </button>
-                </div>
-              </form>
-              {inviting ? (
-                <div className="people-invite-busy">
-                  <LoadingMark label="Adding employee" />
-                </div>
-              ) : null}
-            </div>
-          )}
+            </form>
+            {inviting ? (
+              <div className="people-invite-busy">
+                <LoadingMark label="Adding employee" />
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
