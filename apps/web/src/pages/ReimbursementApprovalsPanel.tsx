@@ -64,7 +64,7 @@ export default function ReimbursementApprovalsPanel({
         const awaiting = (res.data ?? [])
           .filter((row) => AWAITING_REVIEW.has(row.status))
           .sort((a, b) =>
-            (a.submittedAt ?? a.createdAt).localeCompare(b.submittedAt ?? b.createdAt),
+            (b.submittedAt ?? b.createdAt).localeCompare(a.submittedAt ?? a.createdAt),
           );
         setRows(awaiting);
         onCountChange?.(awaiting.length);

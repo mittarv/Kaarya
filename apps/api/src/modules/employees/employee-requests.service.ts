@@ -396,6 +396,10 @@ export const syncRequestIndex = async (
   );
 };
 
+/** Normalizes CRLF/CR line breaks (e.g. from browser FormData serialization) to LF. */
+export const normalizeLineBreaks = (value: string | null | undefined) =>
+  typeof value === "string" ? value.replace(/\r\n?/g, "\n") : "";
+
 export type CreateServiceRequestInput = {
   organizationId: string;
   membershipId: string;
@@ -430,7 +434,8 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
     throw error;
   }
 
-  const details = input.details?.trim();
+  // Browser FormData serializes newlines as CRLF (\r\n), which would otherwise double-count line breaks against the 2,000-char textarea limit.
+  const details = normalizeLineBreaks(input.details).trim();
   if (!details) {
     const error = new Error("Details / purpose is required.");
     (error as unknown as { status: number }).status = 400;
@@ -1560,7 +1565,7 @@ const postServiceRequestComment = async (
     throw error;
   }
 
-  const commentBody = input.body.trim();
+  const commentBody = normalizeLineBreaks(input.body).trim();
   if (!commentBody) {
     const error = new Error("Comment text is required.");
     (error as unknown as { status: number }).status = 400;
@@ -2300,8 +2305,7 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
           },
         },
       },
-      // The open queue is worked oldest first; decided history reads newest first.
-      orderBy: [{ createdAt: !params.status || params.status === "open" ? "asc" : "desc" }],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
       take: limit,
     }),
