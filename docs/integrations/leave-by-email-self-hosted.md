@@ -1,59 +1,45 @@
-# Leave by email: self-hosted receiver
+# Leave by email
 
-Kaarya receives leave mail over SMTP. It does not need a Gmail account, Google Group, IMAP password, webhook provider, or additional paid mailbox. The receiver is disabled until the instance operator enables it.
+Kaarya supports two ways to receive leave mail. Employees always write to the entity's existing leave address. The entity Superadmin selects the connection method under **Entities → Configure Leave by email**.
 
-## What the instance operator does once
+## Group email (no mailbox password)
 
-1. Give the API server a stable public hostname, for example `mx.example.com`. Point an A or AAAA record at the server's public IP.
-2. Allow **incoming TCP port 25** to reach the API process. For containers, publish port 25 to the configured listener port. Do not publish the local test port to the internet.
-3. Provide a TLS certificate and private key for the mail hostname, readable by the API process. Configure:
+1. The instance operator configures Kaarya's inbound mail domain once (below).
+2. The entity Superadmin selects **Group email**, enters the group address (for example `test@company.com`), and saves.
+3. Kaarya displays a private address such as `a1b2…@inbound.kaarya.example`. Copy it into the group's **Members** list. Set delivery to **Each email**. If the group blocks external members, its Google Workspace or Microsoft 365 administrator must allow this recipient or route a copy to it.
+4. An active employee emails the group from the work email on their Kaarya profile. Existing group members still receive the message. Kaarya receives its copy and creates the request. Check **Leave & Attendance → Leave by email → Recent email activity**.
 
-   ```text
-   LEAVE_EMAIL_SMTP_HOSTNAME=mx.example.com
-   LEAVE_EMAIL_SMTP_PORT=25
-   LEAVE_EMAIL_SMTP_TLS_CERT_FILE=/run/secrets/mail-cert.pem
-   LEAVE_EMAIL_SMTP_TLS_KEY_FILE=/run/secrets/mail-key.pem
-   ```
+The private address is generated in Kaarya code and stored against one entity. It is not a Gmail user or a new paid mailbox. Keep it within the group settings. The domain's MX points to Kaarya, not to the company's mail server. **Do not change the company's main MX records.**
 
-4. Restart the API. The log line `Leave email SMTP listening` confirms the listener started. The API does not relay outgoing mail through this port and accepts only addresses configured for entities with Leave by email enabled.
+## Mailbox or alias (IMAP)
 
-The API needs a host that can accept direct incoming SMTP. An HTTPS-only hosting platform cannot receive MX delivery by itself. Keep the DNS A/AAAA and MX records pointed at a stable public host. If the host cannot expose port 25, this direct receiver cannot be used there.
+Select **Mailbox or alias** and enter the address employees email, the real inbox's public IMAP hostname, its login email, and its app password. An alias must deliver into that inbox. Kaarya tests the connection before saving, stores the password encrypted, and checks for new messages each minute. IMAP TLS port 993 is required. No Kaarya inbound domain is needed for this option.
 
-## What a Superadmin does for each entity
+## One-time instance operator setup for group email
 
-1. Enable **Leave by email** in the entity features.
-2. Open **Configure Leave by email** and enter a dedicated address such as `leave@leave.company.com`.
-3. Add the DNS record shown in the setup dialog: `leave.company.com MX 10 mx.example.com`. Leave `company.com`'s existing MX records unchanged.
-4. Send a test message from an active employee's Kaarya work email. Under **Leave & Attendance → Leave by email**, check **Recent email activity** for the result.
-
-Only one entity can use a receiving address. Existing mailbox or group settings must be saved again in the new direct receiver setup. They are not automatically transferred because doing so could silently change mail routing.
-
-## Message format
-
-Subject: `Leave request`
-
-Body:
+The Kaarya API needs a stable public SMTP host, a dedicated inbound domain, and incoming TCP port 25. An HTTPS-only host cannot receive normal Internet email. The API container listens on 2525; map public port 25 to it. Example:
 
 ```text
+LEAVE_EMAIL_INBOUND_DOMAIN=inbound.kaarya.example
+LEAVE_EMAIL_SMTP_HOSTNAME=mx.inbound.kaarya.example
+LEAVE_EMAIL_SMTP_PORT=2525
+LEAVE_EMAIL_SMTP_TLS_CERT_FILE=/run/secrets/mail-cert.pem
+LEAVE_EMAIL_SMTP_TLS_KEY_FILE=/run/secrets/mail-key.pem
+```
+
+Add `mx.inbound.kaarya.example A <server-public-IP>` (DNS only) and `inbound.kaarya.example MX 10 mx.inbound.kaarya.example`. Map public port 25 to the API listener on 2525. Preserve the connecting sender's IP address for email authentication. Restart the API and check for `Leave email SMTP listening`. This DNS setup is done **once per Kaarya instance**, not for each entity or group. The receiver accepts only configured private addresses and never relays outgoing mail.
+
+## Employee email format
+
+```text
+Subject: Leave request
+
 Leave type: Casual Leave
-Dates: 01/12/2026 to 03/12/2026
+Dates: tomorrow
 ```
 
-`Dates: today` and `Dates: tomorrow` also work. If no type is named, Kaarya uses an active Sick Leave type. Employee shift days and entity holidays are excluded. If the requested leave balance runs out, Kaarya records the remaining working days as unpaid leave and alerts users with leave or attendance access.
+`Dates: today` or a date range such as `Dates: 02/12/2026 to 04/12/2026` also works. Without a type, Kaarya uses an active Sick Leave type. The employee's nonworking days and entity holidays are excluded. When balance runs out, Kaarya records uncovered working days as unpaid leave and alerts users with leave or attendance access. The normal leave approval setting still applies.
 
-## Security and delivery
+## Local parser test
 
-- The receiver accepts **one recipient** per message, limits messages to **1 MiB**, and rejects addresses that are not configured and enabled. It never acts as a general SMTP relay.
-- For internet delivery, the message must pass DMARC or an aligned DKIM signature. A text `From:` field by itself is not trusted. Mail with temporary processing errors receives an SMTP 451 response so the sending server can retry. Duplicate Message-ID values do not create duplicate leave requests.
-- The raw email is processed in memory and is not saved. The activity log stores sender, result, and dates, without the message body.
-- A separate local-only development path skips email authentication for connections from loopback so you can test the parser without setting up DNS.
-
-## Local test without DNS
-
-Set `LEAVE_EMAIL_SMTP_PORT=2525` and `LEAVE_EMAIL_SMTP_HOSTNAME=localhost` in the API environment, restart it, save an address in the entity setup, then run this from the same computer:
-
-```bash
-pnpm --filter @hrms/api exec tsx src/scripts/send-test-leave-email.ts employee@company.com leave@leave.company.com
-```
-
-The test helper connects to `127.0.0.1:2525` by default. It must not be used as a production sender; the loopback authentication bypass is disabled in production. The employee address must match an active Kaarya employee. Check Recent email activity after sending.
+For development only, set `LEAVE_EMAIL_INBOUND_DOMAIN=inbound.test.example`, `LEAVE_EMAIL_SMTP_HOSTNAME=localhost`, and `LEAVE_EMAIL_SMTP_PORT=2525`. Restart the API, save a group setup, then run `tsx src/scripts/send-test-leave-email.ts employee@company.com test@company.com <generated-Kaarya-address>` from `apps/api`. This checks Kaarya's parser, **not** delivery from Google or Microsoft. A real group test requires the public receiver above.

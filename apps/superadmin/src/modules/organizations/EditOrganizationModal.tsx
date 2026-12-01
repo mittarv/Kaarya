@@ -1604,10 +1604,16 @@ export default function EditOrganizationModal({
                 setReimbursementSetupTouched(false);
                 setShowReimbursementSetup(true);
               } else {
-                showSuccess("Leave address saved", "Add the DNS record and send a test email.");
+                showSuccess(
+                  "Leave email setup saved",
+                  "Follow the connection steps, then send a test email.",
+                );
               }
             } else {
-              showSuccess("Leave address saved", "Add the DNS record and send a test email.");
+              showSuccess(
+                "Leave email setup saved",
+                "Follow the connection steps, then send a test email.",
+              );
             }
             setShowLeaveByEmailSetup(false);
           }}
