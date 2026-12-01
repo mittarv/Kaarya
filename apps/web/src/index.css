@@ -6255,12 +6255,7 @@ input.auth-input-field:disabled {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: none;
   padding: 0.1rem 0 0.35rem;
-}
-
-.workspace-nav::-webkit-scrollbar {
-  display: none;
 }
 
 .workspace-nav-group {
