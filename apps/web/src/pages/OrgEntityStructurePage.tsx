@@ -2961,6 +2961,7 @@ export default function OrgEntityStructurePage({
                   />
                 </div>
                 <LeaveAllowanceFields
+                  scopeKind="job-title"
                   types={allowanceTypes}
                   values={allowanceValues}
                   loading={allowanceLoading}
@@ -3271,6 +3272,7 @@ export default function OrgEntityStructurePage({
                       </p>
                     ) : null}
                     <LeaveAllowanceFields
+                      scopeKind="employee-type"
                       types={allowanceTypes}
                       values={allowanceValues}
                       loading={allowanceLoading}
