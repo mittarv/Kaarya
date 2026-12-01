@@ -47,6 +47,7 @@ export default function LeaveByEmailSetupModal({
   const [inboundToken, setInboundToken] = useState("");
   const [inboundTokenCandidate] = useState(createInboundToken);
   const inboundUrl = `${window.location.origin}/api/inbound/leave-email/${organizationId}`;
+  const localReceiverUrl = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 
   useEffect(() => {
     let active = true;
@@ -167,8 +168,17 @@ export default function LeaveByEmailSetupModal({
               member of your Google Group, then configure the receiver to POST the original email to
               the URL below.
             </p>
+            {localReceiverUrl ? (
+              <p role="status">
+                <strong>Local test only:</strong> the URL below points to this computer. An external
+                mail receiver cannot reach it. After the group feature is deployed, use your public
+                Kaarya URL with the same API path. Do not use an offline ngrok address.
+              </p>
+            ) : null}
             <label className="admin-field">
-              <span>Kaarya receiving URL</span>
+              <span>
+                {localReceiverUrl ? "Local receiving URL (not public)" : "Kaarya receiving URL"}
+              </span>
               <input readOnly value={inboundUrl} />
             </label>
             <label className="admin-field">
@@ -311,7 +321,11 @@ export default function LeaveByEmailSetupModal({
             )}
 
             <label className="admin-field is-required">
-              <span>Leave email address (what staff write to)</span>
+              <span>
+                {value.sourceMode === "group"
+                  ? "Google Group address (employees email this)"
+                  : "Leave email address (what staff write to)"}
+              </span>
               <input
                 type="email"
                 value={value.aliasAddress}
@@ -320,7 +334,9 @@ export default function LeaveByEmailSetupModal({
                 autoComplete="off"
               />
               <small>
-                Example: leave@yourcompany.com — this is the address you tell employees to use.
+                {value.sourceMode === "group"
+                  ? "Enter the Google Group you created, such as leave@yourcompany.com. Do not enter your personal inbox."
+                  : "Example: leave@yourcompany.com — this is the address you tell employees to use."}
               </small>
             </label>
             {value.sourceMode === "mailbox" && (
