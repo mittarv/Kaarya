@@ -219,7 +219,8 @@ export default function LeaveByEmailSetupModal({
                   <strong>2. Add Kaarya to the group</strong>
                   <span>
                     Open your group’s Members page, add the Kaarya address shown below, and choose
-                    “Each email” delivery. Existing group members still receive mail.
+                    “Each email” delivery. Keep the group’s sender setting on “Author’s address” so
+                    Kaarya can identify the employee. Existing group members still receive mail.
                   </span>
                 </li>
                 <li>
