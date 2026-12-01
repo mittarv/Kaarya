@@ -53,7 +53,11 @@ type LeaveForm = {
   halfDayAllowed: boolean;
   compOff: boolean;
   compOffValidityDays: string;
-  accrualFrequency: "yearly" | "quarterly" | "monthly";
+  resetEvery: "year" | "days";
+  resetEveryDays: string;
+  currentResetIntervalDays: number | null;
+  hasPendingReset: boolean;
+  pendingResetIntervalDays: number | null;
 };
 
 type ShiftForm = {
@@ -78,7 +82,11 @@ const emptyLeave = (): LeaveForm => ({
   halfDayAllowed: true,
   compOff: false,
   compOffValidityDays: "90",
-  accrualFrequency: "yearly",
+  resetEvery: "year",
+  resetEveryDays: "30",
+  currentResetIntervalDays: null,
+  hasPendingReset: false,
+  pendingResetIntervalDays: null,
 });
 
 const emptyShift = (): ShiftForm => ({
@@ -364,17 +372,21 @@ const formatHolidayName = (raw: string) => {
     .replace(/(^|[\s-])([a-z])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
 };
 
+const resetPhrase = (days: number | null) =>
+  days !== null && days > 0 ? `every ${days} days` : "each leave year";
+
+const shownResetDays = (row: LeaveType) => {
+  if (row.nextResetIntervalDays !== undefined && row.nextResetIntervalDays !== null) {
+    return row.nextResetIntervalDays === 0 ? null : row.nextResetIntervalDays;
+  }
+  return row.resetIntervalDays ?? null;
+};
+
 const allowanceLabel = (row: LeaveType) =>
   row.compOff
     ? `Comp off (valid ${row.compOffValidityDays ?? 90} days)`
     : row.annualAllowance > 0
-      ? `${row.annualAllowance} days · ${
-          row.accrualFrequency === "monthly"
-            ? "Monthly"
-            : row.accrualFrequency === "quarterly"
-              ? "Quarterly"
-              : "Yearly"
-        }`
+      ? `${row.annualAllowance} days · ${resetPhrase(row.resetIntervalDays ?? null)}`
       : !row.paid
         ? "0 days"
         : "—";
@@ -615,6 +627,15 @@ export default function OrgPoliciesPage({
       showError("Name and code are required.");
       return;
     }
+    let resetIntervalDays: number | null = null;
+    if (!leaveForm.compOff && leaveForm.resetEvery === "days") {
+      const days = Number.parseInt(leaveForm.resetEveryDays, 10);
+      if (!Number.isInteger(days) || days < 1 || days > 366) {
+        showError("Enter how many days each cycle lasts, from 1 to 366.");
+        return;
+      }
+      resetIntervalDays = days;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -635,7 +656,7 @@ export default function OrgPoliciesPage({
         compOffValidityDays: Number.parseInt(leaveForm.compOffValidityDays, 10) || 90,
         negativeBalanceAllowed: leaveForm.negativeBalanceAllowed,
         halfDayAllowed: leaveForm.halfDayAllowed,
-        accrualFrequency: leaveForm.compOff ? null : leaveForm.accrualFrequency,
+        resetIntervalDays: leaveForm.compOff ? null : resetIntervalDays,
       };
       const body = await api<{ success: true; data: LeaveType }>(
         editingLeaveId
@@ -678,10 +699,12 @@ export default function OrgPoliciesPage({
       halfDayAllowed: row.halfDayAllowed ?? true,
       compOff: row.compOff ?? false,
       compOffValidityDays: String(row.compOffValidityDays ?? 90),
-      accrualFrequency:
-        row.accrualFrequency === "monthly" || row.accrualFrequency === "quarterly"
-          ? row.accrualFrequency
-          : "yearly",
+      resetEvery: shownResetDays(row) ? "days" : "year",
+      resetEveryDays: shownResetDays(row) ? String(shownResetDays(row)) : "30",
+      currentResetIntervalDays: row.resetIntervalDays ?? null,
+      hasPendingReset:
+        row.nextResetIntervalDays !== undefined && row.nextResetIntervalDays !== null,
+      pendingResetIntervalDays: row.nextResetIntervalDays ?? null,
     });
     setLeaveModal(true);
   };
@@ -1492,7 +1515,7 @@ export default function OrgPoliciesPage({
         <div className="leave-type-section">
           <div className="grid-2">
             <label>
-              Number of days (Annual allowance)
+              Days each cycle
               <input
                 type="number"
                 min={0}
@@ -1506,30 +1529,58 @@ export default function OrgPoliciesPage({
               />
             </label>
             <label>
-              Accrual period
+              Resets every
               <Select
-                id="leave-accrual-frequency"
-                value={leaveForm.compOff ? "yearly" : leaveForm.accrualFrequency}
+                id="leave-reset-every"
+                value={leaveForm.compOff ? "year" : leaveForm.resetEvery}
                 disabled={leaveForm.compOff}
                 onChange={(value) =>
                   setLeaveForm((current) => ({
                     ...current,
-                    accrualFrequency: value as LeaveForm["accrualFrequency"],
+                    resetEvery: value === "days" ? "days" : "year",
                   }))
                 }
                 options={[
-                  { value: "yearly", label: "Yearly" },
-                  { value: "quarterly", label: "Quarterly" },
-                  { value: "monthly", label: "Monthly" },
+                  { value: "year", label: "Each leave year" },
+                  { value: "days", label: "Every N days" },
                 ]}
               />
-              <span className="field-help-text">
-                How often this allowance is meant to renew. Opening balances are still granted once
-                each leave year.
+              <span className="field-help">
+                Unused days reset at the next cycle unless carry forward is on. For example, 12 days
+                every 30 days grants 12 days on the joining date and again 30 days later.
               </span>
+              {leaveForm.hasPendingReset && !leaveForm.compOff ? (
+                <span className="field-help">
+                  Currently {resetPhrase(leaveForm.currentResetIntervalDays)}. Changes to{" "}
+                  {resetPhrase(
+                    leaveForm.pendingResetIntervalDays === 0
+                      ? null
+                      : leaveForm.pendingResetIntervalDays,
+                  )}{" "}
+                  at the next reset.
+                </span>
+              ) : null}
             </label>
           </div>
           <div className="grid-2">
+            {leaveForm.resetEvery === "days" && !leaveForm.compOff ? (
+              <label>
+                Number of days
+                <input
+                  type="number"
+                  min={1}
+                  max={366}
+                  value={leaveForm.resetEveryDays}
+                  onChange={(event) =>
+                    setLeaveForm((current) => ({
+                      ...current,
+                      resetEveryDays: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+            ) : null}
             <label>
               Minimum notice (days in advance)
               <input
@@ -1600,7 +1651,7 @@ export default function OrgPoliciesPage({
                   setLeaveForm((current) => ({ ...current, carryForward: event.target.checked }))
                 }
               />
-              Allow carry forward to next year
+              Allow carry forward to the next cycle
             </label>
           )}
           {leaveForm.carryForward && !leaveForm.compOff ? (

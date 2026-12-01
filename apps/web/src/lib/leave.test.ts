@@ -49,6 +49,15 @@ describe("leaveYearLabel", () => {
   it("shows nothing before the joining date", () => {
     assert.equal(leaveYearLabel([{ compOff: false, cycleStart: null, cycleEnd: null }]), null);
   });
+
+  it("names a fixed-day reset as a cycle", () => {
+    assert.equal(
+      leaveYearLabel([
+        { compOff: false, cycleStart: "2026-08-01", cycleEnd: "2026-08-10", resetIntervalDays: 10 },
+      ]),
+      "Leave cycle 1 Aug 2026 – 10 Aug 2026 · renews 11 Aug 2026",
+    );
+  });
 });
 
 describe("canWithdrawOwnLeave", () => {
