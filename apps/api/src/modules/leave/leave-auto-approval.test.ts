@@ -5,6 +5,8 @@ vi.mock("../../lib/prisma.js", () => ({
   prisma: {
     leaveSettings: { findUnique: vi.fn(), upsert: vi.fn() },
     membership: { findFirst: vi.fn(), findUnique: vi.fn() },
+    employeeType: { findFirst: vi.fn() },
+    leaveAllowanceOverride: { findMany: vi.fn() },
     leaveType: { findFirst: vi.fn() },
     leaveBalanceLedger: { findMany: vi.fn(), createMany: vi.fn(), create: vi.fn() },
     leaveRequest: {
@@ -113,6 +115,7 @@ describe("leave auto-approval in createRequest", () => {
     employmentStatus: "active",
     joinedOn: new Date("2024-01-01T00:00:00.000Z"),
     lastWorkingDay: null,
+    employmentType: "Full-time",
     organization: { timezone: "Asia/Kolkata" },
   };
 
@@ -134,6 +137,10 @@ describe("leave auto-approval in createRequest", () => {
     vi.clearAllMocks();
     db.membership.findFirst.mockResolvedValue(member as never);
     db.membership.findUnique.mockResolvedValue(member as never);
+    db.employeeType.findFirst.mockResolvedValue({ id: "type-full-time" } as never);
+    db.leaveAllowanceOverride.findMany.mockResolvedValue([
+      { leaveTypeId: "leave-casual", scopeKind: "employee-type", days: 12 },
+    ] as never);
     db.leaveType.findFirst.mockResolvedValue(casualLeave as never);
     db.leaveBalanceLedger.findMany.mockResolvedValue([]);
     db.leaveRequest.findMany.mockResolvedValue([]);
