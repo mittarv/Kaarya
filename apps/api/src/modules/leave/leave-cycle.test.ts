@@ -366,6 +366,35 @@ describe("fixed-day reset", () => {
     ).toEqual([]);
   });
 
+  it("reaches a one-day cycle more than 4,000 days after the first opening", () => {
+    const joined = "2015-01-01";
+    const rule = { intervalDays: 1 };
+    const target = leaveCycleForRule(joined, "2026-06-01", rule)!;
+    expect(target).toEqual({ start: "2026-06-01", end: "2026-06-01" });
+    const missing = cyclesMissingOpening({
+      rows: [row("opening", "1.00", joined)],
+      joinedOn: joined,
+      lastWorkingDay: null,
+      target,
+      rule,
+    });
+    expect(missing[0]).toEqual({ start: "2015-01-02", end: "2015-01-02" });
+    expect(missing.at(-1)).toEqual(target);
+    expect(missing.length).toBeGreaterThan(4000);
+    expect(
+      computeBalance({
+        rows: [row("opening", "1.00", joined), row("opening", "1.00", target.start)],
+        pending: [],
+        joinedOn: joined,
+        cycle: target,
+        carryForward: false,
+        maxCarryForward: null,
+        compOff: false,
+        rule,
+      }).balance,
+    ).toBe("1.00");
+  });
+
   it("anchors an N-day cycle on 1 January 1970 when there is no joining date", () => {
     expect(leaveCycleForRule(null, "1970-01-31", everyThirty)).toEqual({
       start: "1970-01-31",
