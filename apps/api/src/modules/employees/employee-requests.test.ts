@@ -394,6 +394,85 @@ describe("employee-requests.service", () => {
       expect(res.status).toBe("pending");
       expect(mocks.mockPrisma.employeeRequest.create).toHaveBeenCalledTimes(1);
     });
+
+    it("accepts 2,000 characters including CRLF line breaks from FormData serialization", async () => {
+      const crlfPayload = `${"x".repeat(1799)}${"\r\n".repeat(200)}y`; // 2200 raw chars, 2000 normalized chars
+
+      expect(crlfPayload.length).toBe(2200);
+
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValue(null);
+
+      const singleRes = await createServiceRequest({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        userId: "u-1",
+        requestTypeId: "type-1",
+        details: "b".repeat(2000),
+        addressedTo: "Passport Seva Kendra",
+        requiredBy: "2026-12-31",
+      });
+      expect(singleRes.details.length).toBe(2000);
+
+      const crlfRes = await createServiceRequest({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        userId: "u-1",
+        requestTypeId: "type-1",
+        details: crlfPayload,
+        addressedTo: "Passport Seva Kendra",
+        requiredBy: "2026-12-31",
+      });
+      expect(crlfRes.details.length).toBe(2000);
+      expect(crlfRes.details).not.toContain("\r");
+
+      // Simulate real FormData serialization as sent by the browser fetch API.
+      const multiline2000 = `${"• Line item\n".repeat(150)}${"a".repeat(200)}`.slice(0, 2000);
+      expect(multiline2000.length).toBe(2000);
+      const fd = new FormData();
+      fd.append("details", multiline2000);
+      const rawBody = await new Response(fd).text();
+      const serializedDetails = rawBody.split("\r\n\r\n")[1].split("\r\n------")[0];
+      expect(serializedDetails.length).toBeGreaterThan(2000);
+
+      const formDataRes = await createServiceRequest({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        userId: "u-1",
+        requestTypeId: "type-1",
+        details: serializedDetails,
+        addressedTo: "Passport Seva Kendra",
+        requiredBy: "2026-12-31",
+      });
+      expect(formDataRes.details).toBe(multiline2000);
+      expect(formDataRes.details.length).toBe(2000);
+    });
+
+    it("rejects non-string or missing details cleanly without throwing a TypeError", async () => {
+      await expect(
+        createServiceRequest({
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          userId: "u-1",
+          requestTypeId: "type-1",
+          details: undefined as unknown as string,
+        }),
+      ).rejects.toThrow("Details / purpose is required.");
+    });
+
+    it("rejects details exceeding 2,000 normalized characters", async () => {
+      const overLimit = `${"a".repeat(1800)}${"\r\n".repeat(200)}x`; // 2001 normalized chars
+      await expect(
+        createServiceRequest({
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          userId: "u-1",
+          requestTypeId: "type-1",
+          details: overLimit,
+          addressedTo: "Passport Seva Kendra",
+          requiredBy: "2026-12-31",
+        }),
+      ).rejects.toThrow("Details / purpose cannot exceed 2,000 characters.");
+    });
   });
 
   describe("getUnifiedMyRequests", () => {
