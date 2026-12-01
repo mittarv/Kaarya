@@ -785,6 +785,10 @@ export const leaveRequestCanWithdraw = (
   (leave.status === "pending" || leave.status === "approved") &&
   isoDay(leave.endDate) >= today;
 
+/** Employees can withdraw submitted or under-review reimbursement claims unless external reimbursement mode is enabled. */
+export const reimbursementClaimCanWithdraw = (claim: { status: string }, externalSource: boolean) =>
+  !externalSource && ["submitted", "under_review"].includes(claim.status);
+
 type UnifiedSourceType = UnifiedRequestItem["sourceType"];
 
 export type CollectRequestsFilter = {
@@ -917,6 +921,19 @@ export const collectUnifiedRequests = async (
         where: { entityId: organizationId, ...scoped("reimbursement") },
         orderBy: { createdAt: "desc" },
       });
+
+  let reimbursementExternal = false;
+  if (reimbursements.length > 0) {
+    try {
+      const settings = await db.reimbursementSettings.findUnique({
+        where: { entityId: organizationId },
+        select: { source: true },
+      });
+      reimbursementExternal = settings?.source === "external";
+    } catch {
+      reimbursementExternal = false;
+    }
+  }
 
   // 8. Resignation / Exit case
   const exitCases = skip("resignation")
@@ -1187,7 +1204,7 @@ export const collectUnifiedRequests = async (
       updatedAt: rmb.updatedAt.toISOString(),
       details: rmb.description,
       decisionReason: rmb.reviewerComment,
-      canWithdraw: ["submitted", "draft"].includes(rmb.status),
+      canWithdraw: reimbursementClaimCanWithdraw(rmb, reimbursementExternal),
       hasResponseDocument: false,
       link: "my-reimbursement",
     });
