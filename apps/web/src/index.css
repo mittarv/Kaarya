@@ -14042,7 +14042,6 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
   margin-left: auto;
   text-decoration: none;
 }
-
 .structure-page .card.structure-card {
   display: flex;
   flex-direction: column;
@@ -59677,7 +59676,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 
 /* Keep the admin Rewards panels compact and present winner entries in rows. */
 .rr-admin .rr-overview-grid {
-  align-items: start;
+  align-items: stretch;
 }
 
 .rr-admin .rr-overview-grid > .rr-overview-panel {
@@ -60554,10 +60553,12 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   align-items: stretch;
   justify-content: flex-start;
   height: auto;
+  align-self: stretch;
   min-height: 0;
   max-height: none;
   overflow: visible;
   padding: 1.1rem 1.25rem;
+  box-sizing: border-box;
 }
 
 .rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) .rr-admin-status {
@@ -60589,7 +60590,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 .rr-admin .rr-overview-grid > .rr-overview-panel > .rr-admin-status,
 .rr-admin .rr-overview-winners .rr-announced-winners,
 .rr-admin .rr-overview-winners .rr-no-winners-empty {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
 }
 
@@ -60598,7 +60599,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   flex-direction: column;
   align-items: stretch;
   gap: 0.75rem;
-  overflow: auto;
+  overflow: visible;
 }
 
 .rr-admin .rr-overview-grid > .rr-overview-panel > .rr-admin-status > .rr-actions {
@@ -60691,8 +60692,11 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 }
 
 .rr-admin .rr-overview-winners .rr-no-winners-empty {
-  padding: 0.15rem 0.25rem 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 0.5rem 0.25rem;
+  overflow: visible;
 }
 
 .rr-admin .rr-overview-winners .rr-no-winners-empty img {
@@ -60700,7 +60704,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 }
 
 .rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners) > .rr-actions {
-  margin-top: auto;
+  margin-top: 0;
   padding-top: 1rem;
 }
 
@@ -60709,21 +60713,203 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 }
 
 .rr-admin .rr-overview-winners .rr-announced-winners {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  gap: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: visible;
 }
 
 .rr-admin .rr-overview-winners .rr-announced-winner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 0.65rem 0.85rem;
+  width: 100%;
   min-width: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
+  padding: 0.85rem 0.25rem;
+  border: 0;
+  border-bottom: 1px solid #e9edf5;
+  border-radius: 0;
+  background: transparent;
+  box-sizing: border-box;
 }
 
-.rr-admin .rr-overview-winners .rr-announced-winner > div {
+.rr-admin .rr-overview-winners .rr-announced-winner:last-child {
+  border-bottom: 0;
+}
+
+.rr-admin .rr-overview-winners .rr-announced-winner > .rr-person {
   min-width: 0;
+}
+
+.rr-admin .rr-overview-winners .rr-person-text strong {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rr-admin .rr-admin-management-heading,
+.rr-admin .rr-admin-winners-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.rr-admin .rr-admin-management-heading h2,
+.rr-admin .rr-admin-winners-heading h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #10204a;
+}
+
+.rr-admin .rr-admin-management-heading p {
+  margin: 0.2rem 0 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: #68749b;
+}
+
+.rr-admin .rr-admin-management-heading h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.rr-admin .rr-admin-management-icon {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+.rr-admin .rr-admin-management-icon,
+.rr-admin .rr-admin-winners-trophy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: #e4eaff;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.rr-admin .rr-admin-phase-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.65rem;
+  background: #eef1ff;
+  color: var(--primary);
+  margin-bottom: 1rem;
+}
+
+.rr-admin .rr-admin-phase-banner svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+
+.rr-admin .rr-admin-phase-banner p {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--primary);
+}
+
+.rr-admin
+  .rr-overview-grid
+  > .rr-overview-panel:not(.rr-overview-winners)
+  > .rr-start-nominations-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.25rem;
+  padding-top: 0;
+}
+
+.rr-admin
+  .rr-overview-grid
+  > .rr-overview-panel:not(.rr-overview-winners)
+  > .rr-start-nominations-actions
+  .btn {
+  display: inline-flex;
+  width: min(100%, 15.75rem);
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0.75rem 1.25rem;
+  gap: 0.65rem;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--primary);
+  border: 1px solid #d7ddf5;
+  box-shadow: none;
+}
+
+.rr-admin
+  .rr-overview-grid
+  > .rr-overview-panel:not(.rr-overview-winners)
+  > .rr-start-nominations-actions
+  .btn:hover:not(:disabled) {
+  background: #f5f7ff;
+  border-color: #b7c2ef;
+}
+
+.rr-admin .rr-admin-award-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.rr-admin .rr-admin-award-badge.is-employee {
+  background: #fff4d6;
+  color: #b57900;
+}
+
+.rr-admin .rr-admin-award-badge.is-leadership {
+  background: #e8efff;
+  color: #2563eb;
+}
+
+.rr-admin .rr-admin-award-badge.is-custom {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.rr-admin .rr-overview-winners .rr-winner-votes {
+  margin-left: auto;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: #eef1ff;
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .rr-admin .rr-overview-winners .rr-announced-winner {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .rr-admin .rr-overview-winners .rr-announced-winner > .rr-person {
+    grid-column: 1 / -1;
+  }
+
+  .rr-admin .rr-overview-winners .rr-winner-votes {
+    margin-left: 0;
+    justify-self: end;
+  }
 }
 
 .rr-admin .rr-announcement-banner {
@@ -60738,13 +60924,262 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   display: none;
 }
 
-.rr-admin .rr-announcement-banner h2 {
+.rr-admin .rr-announcement-copy {
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+}
+
+.rr-admin .rr-announcement-copy .rr-kicker,
+.rr-admin .rr-announcement-copy h2,
+.rr-admin .rr-announcement-copy > p:last-child {
+  margin: 0;
+}
+
+.rr-admin .rr-announcement-copy .rr-kicker {
+  line-height: 1.2;
+}
+
+.rr-admin .rr-announcement-copy h2 {
   font-size: 1rem;
+  line-height: 1.3;
+}
+
+.rr-admin .rr-announcement-copy > p:last-child {
+  line-height: 1.35;
 }
 
 .rr-admin .rr-announcement-banner > .rr-announcement-view-all {
   grid-column: auto;
   grid-row: auto;
+}
+
+.rr-admin .rr-cycle-card.rr-admin-progress-cycle {
+  width: 100%;
+  max-width: 100%;
+  min-height: 282px;
+  border: 1px solid #e5e8f2;
+  border-radius: 20px;
+  background: var(--surface);
+  padding: 24px 32px 28px 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.rr-admin .rr-admin-progress-cycle .rr-cycle-intro {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  min-width: 0;
+}
+
+.rr-admin .rr-admin-progress-cycle .rr-cycle-copy {
+  display: flex;
+  flex-direction: column;
+  max-width: 694px;
+  width: 100%;
+  min-width: 0;
+  gap: 8px;
+}
+
+.rr-admin .rr-admin-progress-cycle .rr-invitation-title {
+  font-family: var(--heading);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0;
+  color: #10204a;
+  margin: 0;
+}
+
+.rr-admin .rr-admin-progress-cycle .rr-cycle-lead {
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #68749b;
+  max-width: none;
+  margin: 0;
+}
+
+.rr-admin .rr-admin-progress-cycle .rr-deadline-card {
+  min-width: 204px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 95px;
+  height: auto;
+  flex-shrink: 0;
+  padding: 20px 24px;
+  border: 0;
+  border-radius: 20px;
+  background: #f6f7fc;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.rr-admin .rr-admin-progress-cycle .rr-deadline-card small {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: #68749b;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.rr-admin .rr-admin-progress-cycle .rr-deadline-card strong {
+  font-family: var(--sans);
+  font-size: clamp(1rem, 1.25vw, 1.2rem);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--primary);
+}
+
+.rr-admin .rr-admin-progress-cycle .rr-deadline-card.is-complete strong {
+  color: #10204a;
+}
+
+.rr-admin .rr-admin-progress-cycle > .rr-recognition-cycle-progress {
+  width: 100%;
+  max-width: 100%;
+  min-height: 76px;
+  height: auto;
+  border-radius: 10px;
+  padding: 0 28px;
+  gap: 14px;
+  background: #f6f7fc;
+  border: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.rr-admin .rr-admin-voting-summary-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: stretch;
+}
+
+.rr-admin .rr-admin-voting-stat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-content: initial;
+  gap: clamp(0.75rem, 1.2vw, 1.25rem);
+}
+
+.rr-admin .rr-admin-voting-stat > svg,
+.rr-admin .rr-admin-voting-stat-icon,
+.rr-admin .rr-admin-voting-status-icon {
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+}
+
+.rr-admin .rr-admin-voting-stat-icon,
+.rr-admin .rr-admin-voting-status-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+
+.rr-admin .rr-admin-voting-stat-icon svg,
+.rr-admin .rr-admin-voting-status-icon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.rr-admin .rr-admin-voting-status-icon.is-voting {
+  color: var(--success-text);
+  background: var(--success-surface);
+}
+
+.rr-admin .rr-admin-voting-stat-copy {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.rr-admin .rr-admin-voting-stat-copy > span {
+  color: var(--muted);
+  font-size: clamp(0.875rem, 0.95vw, 1rem);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.rr-admin .rr-admin-voting-stat-copy > strong {
+  min-width: 0;
+  font-size: clamp(1.25rem, 1.3vw, 1.5rem);
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.rr-admin
+  .rr-admin-progress-cycle.has-nominations-complete
+  > .rr-recognition-cycle-progress
+  > .rr-stage-connector:nth-child(2),
+.rr-admin
+  .rr-admin-progress-cycle.has-voting-complete
+  > .rr-recognition-cycle-progress
+  > .rr-stage-connector:nth-child(4) {
+  background: var(--primary);
+}
+
+.rr-admin
+  .rr-admin-progress-cycle.is-ended-without-winners
+  > .rr-recognition-cycle-progress
+  > .rr-cycle-stage:nth-child(3)
+  .rr-stage-marker,
+.rr-admin
+  .rr-admin-progress-cycle.is-ended-without-winners
+  > .rr-recognition-cycle-progress
+  > .rr-cycle-stage:nth-child(5)
+  .rr-stage-marker {
+  background: #d4d6f0;
+}
+
+@media (max-width: 840px) {
+  .rr-admin .rr-admin-progress-cycle .rr-cycle-intro {
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .rr-admin .rr-admin-progress-cycle .rr-deadline-card {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+  }
+
+  .rr-admin .rr-admin-progress-cycle > .rr-recognition-cycle-progress {
+    padding: 16px;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+
+  .rr-admin .rr-admin-progress-cycle .rr-cycle-stage {
+    flex: 1 1 calc(50% - 12px);
+    min-width: 140px;
+  }
+
+  .rr-admin .rr-admin-progress-cycle .rr-stage-connector {
+    display: none;
+  }
 }
 
 @media (max-width: 800px) {
@@ -60761,12 +61196,28 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   .rr-admin .rr-dashboard-progress {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .rr-admin .rr-overview-grid > .rr-overview-panel,
+  .rr-admin .rr-overview-grid > .rr-overview-panel:not(.rr-overview-winners),
+  .rr-admin .rr-overview-grid > .rr-overview-panel.rr-overview-winners {
+    height: auto;
+  }
 }
 
 @media (max-width: 560px) {
   .rr-cycle-card,
   .rr-results-card {
     padding: 0.9rem;
+  }
+
+  .rr-admin .rr-cycle-card.rr-admin-progress-cycle {
+    padding: clamp(14px, 4vw, 22px);
+    min-height: 0;
+  }
+
+  .rr-admin .rr-admin-progress-cycle > .rr-recognition-cycle-progress {
+    padding: 12px;
+    gap: 8px;
   }
 
   .rr-stepper.is-compact {
@@ -60804,6 +61255,10 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   .rr-admin .rr-announcement-banner > .rr-announcement-view-all {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+
+  .rr-admin .rr-admin-progress-cycle .rr-cycle-stage {
+    flex-basis: 100%;
   }
 }
 
@@ -61946,14 +62401,19 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 
 .rr-admin-category-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem 1rem;
+  flex-wrap: wrap;
 }
 
 .rr-admin-category-head h2,
 .rr-admin-voting-actions h2 {
   margin: 0;
+  color: #10204a;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .rr-admin-category-head h2 {
@@ -62035,7 +62495,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 
 .rr-admin-category-row > span:nth-child(2) {
   display: grid;
-  gap: 0;
+  gap: 0.2rem;
   min-width: 0;
 }
 
@@ -62463,6 +62923,45 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   display: flex;
   align-items: center;
   gap: 1rem;
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.rr-admin-voting-banner-icon {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: #e8ecff;
+  color: var(--primary);
+  flex: none;
+}
+
+.rr-admin-voting-banner-copy {
+  min-width: 0;
+}
+
+.rr-admin-voting-banner-copy p {
+  margin: 0.2rem 0 0;
+  color: #68749b;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.rr-admin-voting-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.rr-admin-voting-actions .rr-admin-status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   flex-wrap: wrap;
 }
 
@@ -62541,6 +63040,7 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   display: flex;
   align-items: center;
   gap: 0.85rem;
+  min-width: 0;
 }
 
 .rr-admin-winner-category > header h2 {
