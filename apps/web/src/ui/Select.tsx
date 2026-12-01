@@ -22,6 +22,7 @@ export type SelectOption = {
   value: string;
   label: string;
   description?: string;
+  statusTone?: "success";
   disabled?: boolean;
 };
 
@@ -33,11 +34,19 @@ type Props = {
   disabled?: boolean;
   required?: boolean;
   searchable?: boolean;
+  /** Put the searchable input in the trigger instead of adding a second search field to the menu. */
+  searchInTrigger?: boolean;
   compact?: boolean;
+  /** Keep the menu the same width and left edge as the trigger. */
+  matchTrigger?: boolean;
+  /** Constrain a portaled menu to the bounds of a containing dialog or panel. */
+  boundarySelector?: string;
   leadingIcon?: ReactNode;
   displayLabel?: string;
   menuMinWidth?: number;
   menuClassName?: string;
+  /** Render a custom label in the trigger and each option; omitted for standard text labels. */
+  renderLabel?: (option: SelectOption) => ReactNode;
   id?: string;
   "aria-label"?: string;
   name?: string;
@@ -52,11 +61,15 @@ export default function Select({
   disabled = false,
   required = false,
   searchable = false,
+  searchInTrigger = false,
   compact = false,
+  matchTrigger = false,
+  boundarySelector,
   leadingIcon,
   displayLabel,
   menuMinWidth = 0,
   menuClassName,
+  renderLabel,
   id,
   "aria-label": ariaLabel,
   name,
@@ -67,9 +80,11 @@ export default function Select({
   const listId = `${fieldId}-list`;
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerSearchRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const suppressSearchOpenOnFocusRef = useRef(false);
   const typeaheadBufferRef = useRef("");
   const typeaheadTimerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
@@ -91,7 +106,9 @@ export default function Select({
     [options, value],
   );
 
-  const showSearch = searchable || options.length > SEARCH_THRESHOLD;
+  const hasSearchInput = searchable || options.length > SEARCH_THRESHOLD;
+  const showSearch = !searchInTrigger && hasSearchInput;
+  const keyboardSearch = searchInTrigger || showSearch;
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -143,7 +160,18 @@ export default function Select({
   const closeMenu = (restoreFocus = false) => {
     setOpen(false);
     if (restoreFocus) {
-      requestAnimationFrame(() => triggerRef.current?.focus());
+      const focusTarget = searchInTrigger ? triggerSearchRef.current : triggerRef.current;
+      if (searchInTrigger && focusTarget && document.activeElement !== focusTarget) {
+        suppressSearchOpenOnFocusRef.current = true;
+        requestAnimationFrame(() => {
+          focusTarget.focus();
+          requestAnimationFrame(() => {
+            suppressSearchOpenOnFocusRef.current = false;
+          });
+        });
+      } else {
+        requestAnimationFrame(() => focusTarget?.focus());
+      }
     }
   };
 
@@ -194,14 +222,34 @@ export default function Select({
         measured > 0 ? Math.max(measured, estimatedHeight) : estimatedHeight,
         MENU_MAX_HEIGHT,
       );
-      const spaceBelow = Math.max(0, window.innerHeight - trigger.bottom - gap - 12);
-      const spaceAbove = Math.max(0, trigger.top - gap - 12);
+      const boundary = boundarySelector
+        ? document.querySelector<HTMLElement>(boundarySelector)?.getBoundingClientRect()
+        : undefined;
+      const boundaryTop = Math.max(12, boundary?.top ?? 12);
+      const boundaryBottom = Math.min(
+        window.innerHeight - 12,
+        boundary?.bottom ?? window.innerHeight - 12,
+      );
+      const spaceBelow = Math.max(0, boundaryBottom - trigger.bottom - gap);
+      const spaceAbove = Math.max(0, trigger.top - boundaryTop - gap);
       const shouldOpenAbove = spaceBelow < Math.min(desiredHeight, 200) && spaceAbove > spaceBelow;
       const availableSpace = shouldOpenAbove ? spaceAbove : spaceBelow;
-      const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
+      const maxHeight = boundary
+        ? Math.min(MENU_MAX_HEIGHT, availableSpace)
+        : Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
       const viewportWidth = document.documentElement.clientWidth;
-      const width = Math.min(Math.max(trigger.width, menuMinWidth), viewportWidth);
-      const left = Math.min(Math.max(0, trigger.left), viewportWidth - width);
+      const requestedWidth = boundary
+        ? matchTrigger
+          ? Math.max(trigger.width, 140)
+          : Math.max(trigger.width, menuMinWidth || 220)
+        : Math.max(trigger.width, menuMinWidth);
+      const boundaryWidth = boundary
+        ? Math.max(0, boundary.right - boundary.left - 16)
+        : viewportWidth;
+      const width = Math.min(requestedWidth, Math.max(0, boundaryWidth));
+      const leftLimit = boundary ? boundary.left + 8 : 0;
+      const rightLimit = boundary ? boundary.right - width - 8 : viewportWidth - width;
+      const left = Math.min(Math.max(leftLimit, trigger.left), Math.max(leftLimit, rightLimit));
       const top = shouldOpenAbove ? "auto" : trigger.bottom + gap;
       const bottom = shouldOpenAbove ? window.innerHeight - trigger.top + gap : "auto";
 
@@ -244,7 +292,7 @@ export default function Select({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, visible.length, query, showSearch, menuMinWidth]);
+  }, [open, visible.length, query, matchTrigger, showSearch, boundarySelector, menuMinWidth]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -293,7 +341,7 @@ export default function Select({
   }, [open]);
 
   useEffect(() => {
-    if (!open || showSearch) return;
+    if (!open || keyboardSearch) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -346,7 +394,7 @@ export default function Select({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, showSearch, visible, enabledIndices, highlightedIndex, onChange]);
+  }, [open, keyboardSearch, showSearch, visible, enabledIndices, highlightedIndex, onChange]);
 
   const pick = (next: string) => {
     onChange(next);
@@ -430,6 +478,43 @@ export default function Select({
     }
   };
 
+  const handleTriggerSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (disabled) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        setQuery("");
+        setOpen(true);
+      } else if (visible.length > 0) {
+        setHighlightedIndex((prev) =>
+          event.key === "ArrowDown"
+            ? (prev + 1) % visible.length
+            : prev <= 0
+              ? visible.length - 1
+              : prev - 1,
+        );
+      }
+    } else if (event.key === "Enter") {
+      if (!open) {
+        event.preventDefault();
+        setQuery("");
+        setOpen(true);
+        return;
+      }
+      event.preventDefault();
+      const chosen =
+        (highlightedIndex >= 0 ? visible[highlightedIndex] : undefined) ||
+        visible.find((option) => Boolean(option.value)) ||
+        visible[0];
+      if (chosen) pick(chosen.value);
+    } else if (event.key === "Escape" && open) {
+      event.preventDefault();
+      closeMenu(true);
+    } else if (event.key === "Tab" && open) {
+      setOpen(false);
+    }
+  };
+
   const searchAriaLabel = ariaLabel ? `Search ${ariaLabel}` : "Search options";
   const invalid = Boolean(required && !disabled && !value && validationMessage);
   const errorId = `${fieldId}-error`;
@@ -452,36 +537,106 @@ export default function Select({
         .join(" ")}
       ref={rootRef}
     >
-      <button
-        ref={triggerRef}
-        type="button"
-        id={fieldId}
-        className="custom-select-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-activedescendant={!showSearch ? activeOptionId : undefined}
-        aria-label={ariaLabel}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? errorId : undefined}
-        disabled={disabled}
-        onKeyDown={handleTriggerKeyDown}
-        onClick={() => {
-          if (!disabled) setOpen((current) => !current);
-        }}
-      >
-        {leadingIcon ? (
-          <span className="custom-select-leading" aria-hidden>
-            {leadingIcon}
+      {searchInTrigger ? (
+        <div
+          className={`custom-select-trigger is-searchable-trigger${open ? " is-trigger-search-open" : ""}`}
+        >
+          {leadingIcon ? (
+            <span className="custom-select-leading" aria-hidden>
+              {leadingIcon}
+            </span>
+          ) : (
+            <Search className="custom-select-trigger-search-icon" size={16} aria-hidden />
+          )}
+          <input
+            ref={triggerSearchRef}
+            type="text"
+            id={fieldId}
+            className="custom-select-trigger-search"
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-activedescendant={activeOptionId}
+            aria-label={ariaLabel || placeholder}
+            aria-autocomplete="list"
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? errorId : undefined}
+            autoComplete="off"
+            disabled={disabled}
+            value={open ? query : (selected?.label ?? "")}
+            placeholder={placeholder}
+            onFocus={() => {
+              if (suppressSearchOpenOnFocusRef.current) {
+                suppressSearchOpenOnFocusRef.current = false;
+                return;
+              }
+              if (!open) {
+                setQuery("");
+                setOpen(true);
+              }
+            }}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              if (!open) setOpen(true);
+            }}
+            onKeyDown={handleTriggerSearchKeyDown}
+          />
+          <button
+            type="button"
+            className="custom-select-trigger-toggle"
+            aria-label={open ? "Close colleague list" : "Open colleague list"}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            disabled={disabled}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (disabled) return;
+              if (open) {
+                closeMenu();
+              } else {
+                setQuery("");
+                setOpen(true);
+                requestAnimationFrame(() => triggerSearchRef.current?.focus());
+              }
+            }}
+          >
+            <ChevronDown size={16} strokeWidth={2.2} aria-hidden />
+          </button>
+        </div>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          id={fieldId}
+          className="custom-select-trigger"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-activedescendant={!showSearch ? activeOptionId : undefined}
+          aria-label={ariaLabel}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? errorId : undefined}
+          disabled={disabled}
+          onKeyDown={handleTriggerKeyDown}
+          onClick={() => {
+            if (!disabled) setOpen((current) => !current);
+          }}
+        >
+          {leadingIcon ? (
+            <span className="custom-select-leading" aria-hidden>
+              {leadingIcon}
+            </span>
+          ) : null}
+          <span className={selected?.value ? "" : "is-placeholder"}>
+            {displayLabel ??
+              (selected ? (renderLabel ? renderLabel(selected) : selected.label) : placeholder)}
           </span>
-        ) : null}
-        <span className={selected?.value ? "" : "is-placeholder"}>
-          {displayLabel ?? (selected?.label || placeholder)}
-        </span>
-        <span className="custom-select-chevron" aria-hidden>
-          <ChevronDown size={16} strokeWidth={2.2} />
-        </span>
-      </button>
+          <span className="custom-select-chevron" aria-hidden>
+            <ChevronDown size={16} strokeWidth={2.2} />
+          </span>
+        </button>
+      )}
       {(required || name) && (
         <input
           className="sr-only"
@@ -579,8 +734,10 @@ export default function Select({
                           onClick={() => pick(option.value)}
                         >
                           <span className="custom-select-option-content">
-                            <span className="custom-select-option-label">{option.label}</span>
-                            {option.description ? (
+                            <span className="custom-select-option-label">
+                              {renderLabel ? renderLabel(option) : option.label}
+                            </span>
+                            {option.description && !renderLabel ? (
                               <small className="custom-select-option-description">
                                 {option.description}
                               </small>
