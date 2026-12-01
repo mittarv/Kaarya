@@ -21305,6 +21305,22 @@ button.doc-table-open:focus-visible {
   padding: 1rem 1.1rem 1.15rem;
 }
 
+.document-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 30%, var(--line));
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--danger, #dc2626) 6%, var(--surface));
+}
+
+.document-load-error .field-error {
+  margin: 0;
+}
+
 .identity-documents {
   display: flex;
   flex-direction: column;

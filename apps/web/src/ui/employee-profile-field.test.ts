@@ -16,6 +16,13 @@ import {
   NonEmployeeOnboardingCard,
   showNonEmployeeOnboarding,
 } from "./EmployeeProfileChrome.tsx";
+import {
+  DocumentLoadError,
+  filterNamedDocuments,
+  isAbortError,
+  loadErrorMessage,
+} from "./DocumentLoadError.tsx";
+import PhoneDialField from "./PhoneDialField.tsx";
 import Select from "./Select.tsx";
 import { GENDER_LABELS, genderOptionsFor, maritalOptionsFor } from "../lib/profile-display.ts";
 
@@ -202,5 +209,56 @@ describe("non-employee admin onboarding action", () => {
     assert.match(html, /Onboarding/);
     assert.match(html, /href="\/org\/acme\/people\?roster=onboarding"/);
     assert.match(html, /Invite people into the entity/);
+  });
+});
+
+describe("document load error handling and cached profile sections", () => {
+  it("distinguishes AbortError from real load errors and renders inline retry UI", () => {
+    const aborted = new DOMException("Aborted", "AbortError");
+    assert.equal(isAbortError(aborted), true);
+    assert.equal(isAbortError(new Error("Something went wrong. Please try again.")), false);
+    assert.equal(
+      loadErrorMessage(new Error("Could not load identity documents."), "Fallback"),
+      "Could not load identity documents.",
+    );
+    assert.equal(loadErrorMessage(null, "Fallback"), "Fallback");
+
+    const html = renderToStaticMarkup(
+      createElement(DocumentLoadError, {
+        message: "Could not load identity documents.",
+        onRetry: () => {},
+      }),
+    );
+    assert.match(html, /role="alert"/);
+    assert.match(html, /Could not load identity documents\./);
+    assert.match(html, /Retry/);
+  });
+
+  it("filters bank & statutory documents vs default other documents without cross-section leakage", () => {
+    const docs = [
+      { id: "doc-1", documentType: "bank_statutory" },
+      { id: "doc-2", documentType: "tax_form" },
+      { id: "doc-3", documentType: "identity_document" },
+      { id: "doc-4", documentType: "other" },
+    ];
+    assert.deepEqual(
+      filterNamedDocuments(docs, ["bank_statutory", "tax_form"]).map((row) => row.id),
+      ["doc-1", "doc-2"],
+    );
+    assert.deepEqual(
+      filterNamedDocuments(docs).map((row) => row.id),
+      ["doc-4"],
+    );
+  });
+
+  it("does not show the 98765 43210 placeholder in PhoneDialField by default", () => {
+    const html = renderToStaticMarkup(
+      createElement(PhoneDialField, {
+        value: "",
+        onChange: () => {},
+        "aria-label": "Phone",
+      }),
+    );
+    assert.equal(html.includes("98765 43210"), false);
   });
 });

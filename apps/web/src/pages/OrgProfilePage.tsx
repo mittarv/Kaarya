@@ -34,8 +34,9 @@ import { useCountryCatalog } from "../lib/useCountryCatalog";
 import type { EmployeeDocument, EmployeeDocumentType, ExitCase, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
 import Callout from "../ui/Callout";
+import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
-import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
+import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments from "../ui/OrgNamedDocuments";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import { fieldIsMasked } from "../ui/SensitiveField";
@@ -141,7 +142,7 @@ export default function OrgProfilePage({
   isEmployed?: boolean;
   canManageOnboarding?: boolean;
 }) {
-  const { showError, showSuccess } = useAppSnackbar();
+  const { showError, showSuccess, clear } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
@@ -181,6 +182,8 @@ export default function OrgProfilePage({
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
+  const [identityDocuments, setIdentityDocuments] = useState<IdentityDocument[] | null>(null);
+  const [profileDocuments, setProfileDocuments] = useState<EmployeeDocument[] | null>(null);
   const [section, setSection] = useState<ProfileSectionId>("job");
   const [editingSection, setEditingSection] = useState<ProfileSectionId | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<ProfileSectionId | null>(null);
@@ -213,15 +216,20 @@ export default function OrgProfilePage({
       setActiveExitCase(null);
       return;
     }
-    void api<{ success: true; data: ExitCase[] }>("/api/org/exit/cases?mine=true")
+    const controller = new AbortController();
+    void api<{ success: true; data: ExitCase[] }>("/api/org/exit/cases?mine=true", {
+      signal: controller.signal,
+    })
       .then((res) => {
+        if (controller.signal.aborted) return;
         const cases = res.data || [];
         const current = cases.find((c) => c.status !== "closed") || null;
         setActiveExitCase(current);
       })
       .catch(() => {
-        // Silently ignore if not authorized or not available
+        // Silently ignore if not authorized or aborted
       });
+    return () => controller.abort();
   }, [isEmployed]);
 
   const openExitModal = async () => {
@@ -375,6 +383,7 @@ export default function OrgProfilePage({
       esicNumber: data.profile.esicNumber || "",
     };
     setMeta(data);
+    setProfileDocuments(data.documents ?? null);
     setForm(next);
     setSnapshot(next);
     setSameAsResidential(permanentMatchesResidential(next));
@@ -399,10 +408,25 @@ export default function OrgProfilePage({
   };
 
   useEffect(() => {
-    void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
-      .then((body) => applyProfile(body.data))
-      .catch((err) => showError(err instanceof Error ? err.message : "Could not load profile."))
-      .finally(() => setLoading(false));
+    const controller = new AbortController();
+    void api<{ success: true; data: SelfProfile }>("/api/org/me/profile", {
+      signal: controller.signal,
+    })
+      .then((body) => {
+        if (!controller.signal.aborted) {
+          applyProfile(body.data);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || isAbortError(err)) return;
+        showError(err instanceof Error ? err.message : "Could not load profile.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
   }, [showError]);
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -440,26 +464,40 @@ export default function OrgProfilePage({
   const validateCurrentSection = (): boolean => {
     if (!editingSection || editingSection === "job" || editingSection === "documents") return false;
     if (editingSection === "personal") {
+      if (!form.firstName?.trim()) {
+        showError("Enter your first name.");
+        return false;
+      }
+      if (!form.lastName?.trim()) {
+        showError("Enter your last name.");
+        return false;
+      }
       const phoneError = validateMobileNumber(form.phone, countries, form.country);
       if (phoneError) {
         showError(phoneError);
         return false;
       }
-      if (form.alternatePhone) {
+      if (!form.dateOfBirth?.trim()) {
+        showError("Enter your date of birth.");
+        return false;
+      }
+      if (form.alternatePhone?.trim()) {
         const alternateError = validateMobileNumber(form.alternatePhone, countries, form.country);
         if (alternateError) {
           showError(`Alternate phone: ${alternateError}`);
           return false;
         }
       }
-      const emergencyPhoneError = validateMobileNumber(
-        form.emergencyContactPhone,
-        countries,
-        form.country,
-      );
-      if (emergencyPhoneError) {
-        showError(`Emergency contact mobile: ${emergencyPhoneError}`);
-        return false;
+      if (form.emergencyContactPhone?.trim()) {
+        const emergencyPhoneError = validateMobileNumber(
+          form.emergencyContactPhone,
+          countries,
+          form.country,
+        );
+        if (emergencyPhoneError) {
+          showError(`Emergency contact mobile: ${emergencyPhoneError}`);
+          return false;
+        }
       }
       const postalError = validatePostalCode(form.postalCode, countries, form.country);
       if (postalError) {
@@ -526,15 +564,15 @@ export default function OrgProfilePage({
               preferredName: form.preferredName || null,
               alternatePhone: form.alternatePhone || null,
               dateOfBirth: form.dateOfBirth,
-              gender: form.gender,
+              gender: form.gender || null,
               nationality: form.nationality || null,
               maritalStatus: form.maritalStatus || null,
               personalEmail: form.personalEmail || null,
               bloodGroup: form.bloodGroup || null,
-              emergencyContactName: form.emergencyContactName,
-              emergencyContactPhone: form.emergencyContactPhone,
+              emergencyContactName: form.emergencyContactName || null,
+              emergencyContactPhone: form.emergencyContactPhone || null,
               emergencyContactRelation: form.emergencyContactRelation || null,
-              addressLine1: form.addressLine1,
+              addressLine1: form.addressLine1 || null,
               permanentAddressLine1: form.permanentAddressLine1 || null,
               permanentAddressLine2: form.permanentAddressLine2 || null,
               permanentCity: form.permanentCity || null,
@@ -542,10 +580,10 @@ export default function OrgProfilePage({
               permanentPostalCode: form.permanentPostalCode || null,
               permanentCountry: form.permanentCountry || null,
               addressLine2: form.addressLine2 || null,
-              city: form.city,
+              city: form.city || null,
               state: form.state || null,
               postalCode: form.postalCode || null,
-              country: form.country,
+              country: form.country || null,
             };
     setSaving(true);
     try {
@@ -628,6 +666,7 @@ export default function OrgProfilePage({
       setConfirmTarget(id as ProfileSectionId);
       return;
     }
+    clear();
     setSection(id as ProfileSectionId);
     setEditingSection(null);
     setRevealedFields(new Set());
@@ -638,6 +677,7 @@ export default function OrgProfilePage({
 
   const discardAndLeave = () => {
     restoreSnapshot();
+    clear();
     setEditingSection(null);
     setShowSaveConfirmModal(false);
     const target = confirmTarget;
@@ -928,6 +968,8 @@ export default function OrgProfilePage({
                   endpoint="/api/org/me/profile/identity-documents"
                   canEdit={canEditIdentity}
                   editing={editing}
+                  initialRows={identityDocuments}
+                  onLoaded={setIdentityDocuments}
                   profileValues={{
                     documentType: form.identityDocumentType,
                     documentNumber: form.governmentId,
@@ -944,6 +986,8 @@ export default function OrgProfilePage({
                     canEdit={canEditBank || canEditStatutory}
                     documentType="bank_statutory"
                     includeTypes={["bank_statutory", "tax_form"]}
+                    initialDocuments={profileDocuments}
+                    onLoaded={setProfileDocuments}
                     title="Related Documents"
                     hint="Add bank or social security documents with a name and a file."
                   />
