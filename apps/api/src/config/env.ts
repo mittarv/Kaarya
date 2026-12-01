@@ -34,6 +34,11 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional(),
   SMTP_FROM_EMAIL: z.string().optional(),
   SMTP_FROM_NAME: z.string().optional(),
+  LEAVE_EMAIL_SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  LEAVE_EMAIL_SMTP_HOSTNAME: z.string().trim().min(1).optional(),
+  LEAVE_EMAIL_INBOUND_DOMAIN: z.string().trim().min(1).optional(),
+  LEAVE_EMAIL_SMTP_TLS_KEY_FILE: z.string().optional(),
+  LEAVE_EMAIL_SMTP_TLS_CERT_FILE: z.string().optional(),
 });
 
 const mysqlUrl = (

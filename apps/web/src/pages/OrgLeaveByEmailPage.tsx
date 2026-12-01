@@ -17,6 +17,7 @@ type ActivityItem = {
 type SettingsResponse = {
   configured: boolean;
   aliasAddress?: string;
+  sourceMode?: "group" | "mailbox" | "smtp";
   lastSyncAt?: string | null;
   lastSyncStatus?: "never" | "success" | "error";
   lastSyncError?: string | null;
@@ -75,29 +76,32 @@ export default function OrgLeaveByEmailPage() {
           </div>
           <div>
             <h2>Leave by email</h2>
-            <p>Messages sent to the configured alias can create employee leave requests.</p>
+            <p>
+              Employees email your group or mailbox; Kaarya turns matching messages into leave
+              requests.
+            </p>
           </div>
         </div>
         {data?.configured ? (
           <div className="leave-email-actions">
             <strong>{data.aliasAddress}</strong>
             <span className={`leave-email-sync-status is-${data.lastSyncStatus ?? "never"}`}>
-              {data.lastSyncStatus === "error" ? (
+              {data.lastSyncStatus === "error" || data.lastSyncStatus === "never" ? (
                 <CircleAlert size={15} />
               ) : (
                 <CheckCircle2 size={15} />
               )}
               {data.lastSyncStatus === "error"
-                ? `Last sync failed · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
+                ? `Latest email needs attention · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
                 : data.lastSyncAt
-                  ? `Last checked · ${formatDmy(data.lastSyncAt)}`
-                  : "Waiting for first mailbox check"}
+                  ? `Last received · ${formatDmy(data.lastSyncAt)}`
+                  : "Waiting for the first email"}
             </span>
           </div>
         ) : (
           <p className="leave-email-notice" role="status">
-            The mailbox is not configured yet. Ask a Kaarya Superadmin to connect the alias under
-            Entities → Edit → Configure Leave by email.
+            Leave by email is not configured yet. Ask a Kaarya Superadmin to connect the address
+            under Entities → Edit → Configure Leave by email.
           </p>
         )}
         {data?.lastSyncError ? (
@@ -107,10 +111,10 @@ export default function OrgLeaveByEmailPage() {
           <h3 id="leave-email-org-guide-title">How employees use Leave by email</h3>
           <ol className="leave-email-guide-steps">
             <li>
-              <strong>Write to the alias</strong>
+              <strong>Write to the leave address</strong>
               <span>
                 Send or CC mail to{" "}
-                {data?.aliasAddress ? <code>{data.aliasAddress}</code> : "the configured alias"}{" "}
+                {data?.aliasAddress ? <code>{data.aliasAddress}</code> : "the configured address"}{" "}
                 from the work email on your Kaarya profile.
               </span>
             </li>
@@ -124,10 +128,11 @@ export default function OrgLeaveByEmailPage() {
             <li>
               <strong>Mention a leave type, if you want a specific one</strong>
               <span>
-                Use a subject such as “Leave request”. In the body, write “Leave type: Casual Leave”
-                and “Dates: 01/12/2026 to 10/12/2026”. Today and tomorrow also work. If no type is
-                named, Kaarya uses Sick Leave. Nonworking days follow your assigned shift. If a
-                balance runs out, remaining working days become unpaid leave and admins are alerted.
+                Use a subject such as “Leave request” or “OOO”. In the body, write “Leave type:
+                Casual Leave” and “Dates: 01/12/2026 to 10/12/2026”. Today and tomorrow also work.
+                If no type is named, Kaarya uses Sick Leave. Nonworking days follow your assigned
+                shift. If a balance runs out, remaining working days become unpaid leave and admins
+                are alerted.
               </span>
             </li>
             <li>
@@ -138,7 +143,7 @@ export default function OrgLeaveByEmailPage() {
               </span>
             </li>
           </ol>
-          <p className="leave-email-notice">Only a Superadmin can change the mailbox connection.</p>
+          <p className="leave-email-notice">Only a Superadmin can change the email connection.</p>
         </div>
       </section>
 

@@ -4,22 +4,28 @@ import { api } from "../../lib/api";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
 
-type SetupValue = {
-  aliasAddress: string;
-  host: string;
-  port: number;
-  username: string;
-  password: string;
+type Mode = "group" | "mailbox";
+type Receiver = {
+  enabled: boolean;
+  ready: boolean;
+  hostname: string;
+  port: number | null;
+  inboundDomain: string;
 };
-
-const emptySetup: SetupValue = {
-  aliasAddress: "",
-  host: "",
-  port: 993,
-  username: "",
-  password: "",
+type SetupResponse = {
+  configured: boolean;
+  sourceMode?: string;
+  aliasAddress?: string;
+  inboundAddress?: string | null;
+  imapHost?: string;
+  imapPort?: number;
+  imapUsername?: string;
+  isPasswordConfigured?: boolean;
+  lastSyncAt?: string | null;
+  lastSyncStatus?: string;
+  lastSyncError?: string | null;
+  receiver: Receiver;
 };
-
 type Props = {
   organizationId: string;
   organizationName: string;
@@ -34,35 +40,29 @@ export default function LeaveByEmailSetupModal({
   onSaved,
 }: Props) {
   const { showError } = useAppSnackbar();
-  const [value, setValue] = useState(emptySetup);
-  const [passwordConfigured, setPasswordConfigured] = useState(false);
+  const [setup, setSetup] = useState<SetupResponse | null>(null);
+  const [mode, setMode] = useState<Mode>("group");
+  const [address, setAddress] = useState("");
+  const [host, setHost] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    void api<{
-      success: true;
-      data: {
-        configured: boolean;
-        aliasAddress?: string;
-        imapHost?: string;
-        imapPort?: number;
-        imapUsername?: string;
-        isPasswordConfigured?: boolean;
-      };
-    }>(`/api/platform/organizations/${organizationId}/leave-by-email/setup`)
+    void api<{ success: true; data: SetupResponse }>(
+      `/api/platform/organizations/${organizationId}/leave-by-email/setup`,
+    )
       .then(({ data }) => {
         if (!active) return;
-        setValue({
-          aliasAddress: data.aliasAddress ?? "",
-          host: data.imapHost ?? "",
-          port: data.imapPort ?? 993,
-          username: data.imapUsername ?? "",
-          password: "",
-        });
-        setPasswordConfigured(Boolean(data.isPasswordConfigured));
+        setSetup(data);
+        setMode(data.sourceMode === "mailbox" ? "mailbox" : "group");
+        setAddress(data.aliasAddress ?? "");
+        setHost(data.imapHost ?? "");
+        setUsername(data.imapUsername ?? "");
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load setup.");
@@ -75,28 +75,49 @@ export default function LeaveByEmailSetupModal({
     };
   }, [organizationId]);
 
-  const update = (patch: Partial<SetupValue>) => setValue((current) => ({ ...current, ...patch }));
-
   const submit = async () => {
     setError("");
-    if (!value.aliasAddress.trim() || !value.host.trim() || !value.username.trim()) {
-      setError("Fill in the leave email address, mail server, and inbox login email.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) {
+      setError("Enter the address employees will email.");
       return;
     }
-    if (!passwordConfigured && !value.password) {
-      setError("Enter the inbox password.");
+    if (mode === "mailbox" && (!host.trim() || !username.trim())) {
+      setError("Enter the IMAP server and mailbox login email.");
+      return;
+    }
+    if (mode === "mailbox" && !password && !setup?.isPasswordConfigured) {
+      setError("Enter the mailbox app password.");
       return;
     }
     setSaving(true);
     try {
-      await api(`/api/platform/organizations/${organizationId}/leave-by-email/setup`, {
-        method: "PUT",
-        body: JSON.stringify({ ...value, aliasAddress: value.aliasAddress.trim() }),
-      });
-      onSaved();
+      const { data } = await api<{ success: true; data: SetupResponse }>(
+        `/api/platform/organizations/${organizationId}/leave-by-email/setup`,
+        {
+          method: "PUT",
+          body: JSON.stringify(
+            mode === "group"
+              ? { sourceMode: "group", aliasAddress: address.trim() }
+              : {
+                  sourceMode: "mailbox",
+                  aliasAddress: address.trim(),
+                  host: host.trim(),
+                  port: 993,
+                  username: username.trim(),
+                  password,
+                },
+          ),
+        },
+      );
+      if (mode === "group") {
+        setSetup((current) => ({ ...data, receiver: current?.receiver ?? data.receiver }));
+        setSaved(true);
+      } else {
+        onSaved();
+      }
     } catch (cause) {
       showError(
-        "Could not save mailbox settings",
+        "Could not save leave email setup",
         cause instanceof Error ? cause.message : undefined,
       );
     } finally {
@@ -104,146 +125,218 @@ export default function LeaveByEmailSetupModal({
     }
   };
 
+  const inboundAddress = mode === "group" ? setup?.inboundAddress : null;
+  const receiverReady = Boolean(setup?.receiver.ready && setup.receiver.inboundDomain);
+  const publicReceiver = receiverReady && setup?.receiver.hostname !== "localhost";
+
   return (
     <AdminModal
       title="Set up Leave by email"
-      subtitle={`Tell Kaarya which inbox to watch for ${organizationName}.`}
-      onClose={() => !saving && onClose()}
+      subtitle={`Choose how ${organizationName} sends leave emails to Kaarya.`}
+      onClose={() => !saving && (saved ? onSaved() : onClose())}
       size="md"
       footer={
         <>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
           <Button
             type="button"
-            className="admin-btn-primary"
-            onClick={() => void submit()}
-            disabled={loading || saving}
+            variant="ghost"
+            onClick={saved ? onSaved : onClose}
+            disabled={saving}
           >
-            {saving ? "Checking inbox…" : "Check inbox & save"}
+            {saved ? "Done" : "Cancel"}
           </Button>
+          {!saved ? (
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              onClick={() => void submit()}
+              disabled={loading || saving}
+            >
+              {saving
+                ? "Saving…"
+                : mode === "group"
+                  ? "Save and show Kaarya address"
+                  : "Check mailbox and save"}
+            </Button>
+          ) : null}
         </>
       }
     >
-      {loading ? <p>Loading mailbox settings…</p> : null}
-      <div className="reimbursement-setup-fields leave-email-setup">
-        <section className="leave-email-guide" aria-labelledby="leave-email-guide-title">
-          <h3 id="leave-email-guide-title">Simple steps (you or your IT person)</h3>
-          <ol className="leave-email-guide-steps">
-            <li>
-              <strong>1. Pick a leave email address</strong>
-              <span>
-                Choose an address staff will write to — for example{" "}
-                <code>leave@yourcompany.com</code>. This can be a new address or one you already
-                use. Kaarya cannot create this for you; ask your email / IT admin if you need one.
+      {loading ? <p>Loading leave email setup…</p> : null}
+      {!loading ? (
+        <div className="reimbursement-setup-fields leave-email-setup">
+          <div
+            className="reimbursement-setup-options"
+            role="group"
+            aria-label="How Kaarya receives leave emails"
+          >
+            <button
+              type="button"
+              className={`reimbursement-setup-option${mode === "group" ? " is-selected" : ""}`}
+              onClick={() => {
+                setMode("group");
+                setSaved(false);
+              }}
+              aria-pressed={mode === "group"}
+            >
+              <span className="reimbursement-setup-option-title">Group email</span>
+              <span className="reimbursement-setup-option-copy">
+                Add Kaarya as a group member. No mailbox password.
               </span>
-            </li>
-            <li>
-              <strong>2. Make sure mail lands in a real inbox</strong>
-              <span>
-                That leave address must deliver into an inbox you can log into (same address, or
-                forwarded into another mailbox). You will need that inbox’s email and password for
-                the fields below.
+            </button>
+            <button
+              type="button"
+              className={`reimbursement-setup-option${mode === "mailbox" ? " is-selected" : ""}`}
+              onClick={() => {
+                setMode("mailbox");
+                setSaved(false);
+              }}
+              aria-pressed={mode === "mailbox"}
+            >
+              <span className="reimbursement-setup-option-title">Mailbox or alias</span>
+              <span className="reimbursement-setup-option-copy">
+                Connect the inbox that receives leave mail.
               </span>
-            </li>
-            <li>
-              <strong>3. Allow Kaarya to read that inbox (this is “IMAP”)</strong>
-              <span>
-                IMAP is simply the standard way apps safely read email from an inbox — like giving
-                Kaarya permission to check for new mail. Ask IT to turn on IMAP for that mailbox,
-                then ask them for the <em>mail server name</em> (often <code>imap.gmail.com</code>{" "}
-                for Google, or <code>outlook.office365.com</code> for Microsoft). Leave the port as{" "}
-                <code>993</code> unless they tell you otherwise.
-              </span>
-            </li>
-            <li>
-              <strong>4. Leave type is picked from the email</strong>
-              <span>
-                Tell employees to send from their Kaarya work email to the leave inbox. Use a
-                subject such as “Leave request” and put “Leave type: Casual Leave” and “Dates:
-                01/12/2026 to 10/12/2026” in the message. They can write “Dates: today” or “Dates:
-                tomorrow” instead. Kaarya checks the sender, uses the named active type, and skips
-                the employee’s weekly offs and entity holidays. If no type is named, it uses Sick
-                Leave; create an active Sick Leave type first. When a balance runs out, remaining
-                working days become unpaid leave and leave/attendance administrators receive an
-                email.
-              </span>
-            </li>
-          </ol>
-          <div className="leave-email-guide-aside">
-            <p>
-              <strong>After you save:</strong> when an active employee emails the leave address from
-              their Kaarya work email and mentions dates, Kaarya creates a request using the leave
-              type they named, or Sick Leave when none is named. The employee’s assigned shift
-              decides which weekdays count. Leave auto-approval decides whether the request is
-              approved right away or waits for a manager.
-            </p>
-            <p>
-              <strong>Not technical?</strong> Send steps 1–3 to IT, then fill this form with the
-              values they give you.
-            </p>
+            </button>
           </div>
-        </section>
-
-        <label className="admin-field is-required">
-          <span>Leave email address (what staff write to)</span>
-          <input
-            type="email"
-            value={value.aliasAddress}
-            onChange={(event) => update({ aliasAddress: event.target.value })}
-            placeholder="leave@yourcompany.com"
-            autoComplete="off"
-          />
-          <small>
-            Example: leave@yourcompany.com — this is the address you tell employees to use.
-          </small>
-        </label>
-        <label className="admin-field is-required">
-          <span>Mail server name (IMAP host)</span>
-          <input
-            value={value.host}
-            onChange={(event) => update({ host: event.target.value })}
-            placeholder="imap.gmail.com"
-            autoComplete="off"
-          />
-          <small>
-            Ask IT for this. It is the server name that lets Kaarya read the inbox — not a website
-            link. Google is usually <code>imap.gmail.com</code>; Microsoft is usually{" "}
-            <code>outlook.office365.com</code>.
-          </small>
-        </label>
-        <label className="admin-field is-required">
-          <span>Inbox login email</span>
-          <input
-            value={value.username}
-            onChange={(event) => update({ username: event.target.value })}
-            placeholder="leave@yourcompany.com"
-            autoComplete="username"
-          />
-          <small>The email address used to sign in to the inbox that receives leave mail.</small>
-        </label>
-        <label className={`admin-field${passwordConfigured ? "" : " is-required"}`}>
-          <span>
-            Inbox password {passwordConfigured ? "(leave blank to keep the current one)" : ""}
-          </span>
-          <input
-            type="password"
-            value={value.password}
-            onChange={(event) => update({ password: event.target.value })}
-            autoComplete="new-password"
-          />
-          <small>
-            The password for that inbox. Some providers need an “app password” instead of the normal
-            login password — IT can create one. Kaarya stores it encrypted and never shows it again.
-          </small>
-        </label>
-        {error ? (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </div>
+          <label className="admin-field is-required">
+            <span>Address employees send leave emails to</span>
+            <input
+              type="email"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+              placeholder="leave@company.com"
+              autoComplete="off"
+            />
+            <small>
+              For a group, enter its existing address. Employees keep emailing this address.
+            </small>
+          </label>
+          {mode === "group" ? (
+            <section className="leave-email-guide" aria-label="Connect a group">
+              <h3>Connect your group in three steps</h3>
+              <ol className="leave-email-guide-steps">
+                <li>
+                  <strong>1. Save the group address above</strong>
+                  <span>Kaarya will generate its own private receiving address.</span>
+                </li>
+                <li>
+                  <strong>2. Add Kaarya to the group</strong>
+                  <span>
+                    Open your group’s Members page, add the Kaarya address shown below, and choose
+                    “Each email” delivery. Keep the group’s sender setting on “Author’s address” so
+                    Kaarya can identify the employee. Existing group members still receive mail.
+                  </span>
+                </li>
+                <li>
+                  <strong>3. Send a real test email</strong>
+                  <span>
+                    Ask an active employee to email the group, then check Leave &amp; Attendance →
+                    Leave by email for the result.
+                  </span>
+                </li>
+              </ol>
+              {inboundAddress ? (
+                <div className="leave-email-guide-aside">
+                  <label className="admin-field">
+                    <span>Kaarya address to add as a group member</span>
+                    <input
+                      readOnly
+                      value={inboundAddress}
+                      onFocus={(event) => event.currentTarget.select()}
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => void navigator.clipboard.writeText(inboundAddress)}
+                  >
+                    Copy Kaarya address
+                  </Button>
+                </div>
+              ) : null}
+              {!setup?.receiver.inboundDomain ? (
+                <p role="status">
+                  The Kaarya server operator must configure an inbound mail domain before a group
+                  address can be generated.
+                </p>
+              ) : !publicReceiver ? (
+                <p role="status">
+                  This receiver is local or not ready for public mail. You can save the group, but
+                  Google cannot deliver to Kaarya until its public mail receiver is running.
+                </p>
+              ) : (
+                <p role="status">
+                  Kaarya’s mail receiver is running. The server operator must also point the inbound
+                  domain’s MX record to it and expose public port 25. Then send a test email.
+                </p>
+              )}
+            </section>
+          ) : (
+            <section className="leave-email-guide" aria-label="Connect a mailbox">
+              <h3>Connect the inbox that receives leave mail</h3>
+              <p>
+                The employee address above can be an alias. Enter the login for the real inbox that
+                receives its messages. Kaarya checks new mail each minute.
+              </p>
+              <label className="admin-field is-required">
+                <span>IMAP server</span>
+                <input
+                  value={host}
+                  onChange={(event) => setHost(event.target.value)}
+                  placeholder="imap.company.com"
+                  autoComplete="off"
+                />
+              </label>
+              <label className="admin-field is-required">
+                <span>Mailbox login email</span>
+                <input
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="inbox@company.com"
+                  autoComplete="username"
+                />
+              </label>
+              <label className={`admin-field${setup?.isPasswordConfigured ? "" : " is-required"}`}>
+                <span>
+                  Mailbox app password{" "}
+                  {setup?.isPasswordConfigured ? "(leave blank to keep saved password)" : ""}
+                </span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+                <small>
+                  Use an app password for the mailbox, not for an alias. Kaarya stores it encrypted.
+                </small>
+              </label>
+              <p>IMAP uses encrypted port 993. Kaarya checks the connection before saving.</p>
+            </section>
+          )}
+          <section className="leave-email-guide" aria-label="Example leave email">
+            <h3>Example email for employees</h3>
+            <p>
+              Subject: <code>Leave request</code>
+              <br />
+              Body: <code>Leave type: Casual Leave</code>
+              <br />
+              <code>Dates: tomorrow</code>
+            </p>
+            <p>
+              If no type is given, Kaarya uses Sick Leave. Nonworking days are skipped. When leave
+              balance runs out, remaining days become unpaid leave and leave administrators are
+              notified.
+            </p>
+          </section>
+          {error ? (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </AdminModal>
   );
 }
