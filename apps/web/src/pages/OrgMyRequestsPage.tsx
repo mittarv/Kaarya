@@ -18,6 +18,7 @@ import {
   Plus,
   Receipt,
   RotateCcw,
+  RotateCw,
   Send,
   Stethoscope,
   Trash2,
@@ -29,7 +30,7 @@ import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
-import { markMyRequestSeen } from "../lib/my-requests";
+import { executeWithdrawRequest, markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
 import type {
   EmployeeRequestDetail,
@@ -156,6 +157,12 @@ export default function OrgMyRequestsPage({
   const [commentText, setCommentText] = useState("");
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [submittingComment, setSubmittingComment] = useState(false);
+
+  // Withdraw state
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawTarget, setWithdrawTarget] = useState<{ id: string; sourceType?: string } | null>(
+    null,
+  );
 
   // Load catalog on mount
   useEffect(() => {
@@ -305,34 +312,23 @@ export default function OrgMyRequestsPage({
   const confirmWithdraw = async () => {
     if (!withdrawTarget) return;
     const { id, sourceType } = withdrawTarget;
-    setWithdrawing(true);
-    try {
-      if (sourceType === "leave") {
-        await api(`/api/org/leave/requests/${id}/cancel`, {
-          method: "POST",
-          body: JSON.stringify({ cancelReason: "Withdrawn by employee" }),
-        });
-      } else if (sourceType === "comp_off") {
-        await api(`/api/org/leave/comp-off/requests/${id}/cancel`, { method: "POST" });
-      } else if (sourceType === "reimbursement") {
-        await api(`/api/org/me/reimbursement-claims/${id}/withdraw`, {
-          method: "POST",
-          body: JSON.stringify({}),
-        });
-      } else {
-        await api(`/api/org/my-requests/${id}/withdraw`, { method: "POST" });
-      }
-      showSuccess("Request has been withdrawn.");
-      setWithdrawTarget(null);
-      void fetchRequests();
-      if (requestDetail?.id === id) {
-        setRequestDetail((prev) => (prev ? { ...prev, status: "withdrawn" } : null));
-      }
-    } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : "Failed to withdraw request.");
-    } finally {
-      setWithdrawing(false);
-    }
+    await executeWithdrawRequest({
+      id,
+      sourceType,
+      isWithdrawing: withdrawing,
+      setWithdrawing,
+      onSuccess: () => {
+        showSuccess("Request has been withdrawn.");
+        setWithdrawTarget(null);
+        void fetchRequests();
+        if (requestDetail?.id === id) {
+          setRequestDetail((prev) => (prev ? { ...prev, status: "withdrawn" } : null));
+        }
+      },
+      onError: (message) => {
+        showError(message);
+      },
+    });
   };
   // Submit comment inside drawer
   const handleAddComment = async (e: React.FormEvent) => {
@@ -915,6 +911,18 @@ export default function OrgMyRequestsPage({
                           >
                             View
                           </button>
+                          {row.canWithdraw ? (
+                            <>
+                              <span className="mr-action-sep" aria-hidden />
+                              <button
+                                type="button"
+                                className="mr-action-link is-danger"
+                                onClick={() => handleWithdraw(row.sourceId, row.sourceType)}
+                              >
+                                Withdraw
+                              </button>
+                            </>
+                          ) : null}
                           {row.canReupload ? (
                             <>
                               <span className="mr-action-sep" aria-hidden />
@@ -1269,6 +1277,24 @@ export default function OrgMyRequestsPage({
             {/* Drawer Footer Actions */}
             {requestDetail ? (
               <div className="mr-drawer-footer">
+                {requestDetail.status === "pending" ? (
+                  <button
+                    type="button"
+                    className="btn-secondary is-danger mr-withdraw-action"
+                    disabled={withdrawing}
+                    onClick={() =>
+                      handleWithdraw(
+                        requestDetail.id,
+                        (requestDetail as { category?: string }).category ||
+                          requestDetail.requestType?.category ||
+                          "service_request",
+                      )
+                    }
+                  >
+                    <RotateCcw size={15} aria-hidden />
+                    <span>{withdrawing ? "Withdrawing..." : "Withdraw Request"}</span>
+                  </button>
+                ) : null}
                 <button type="button" className="btn-secondary" onClick={handleCloseDetail}>
                   Close
                 </button>
@@ -1347,6 +1373,77 @@ export default function OrgMyRequestsPage({
                   <p>{selectedSummaryItem.decisionReason}</p>
                 </div>
               ) : null}
+            </div>
+
+            {selectedSummaryItem.canWithdraw ? (
+              <div className="mr-summary-foot">
+                <button
+                  type="button"
+                  className="btn-secondary is-danger"
+                  onClick={() => {
+                    const target = selectedSummaryItem;
+                    setSelectedSummaryItem(null);
+                    handleWithdraw(target.sourceId, target.sourceType);
+                  }}
+                >
+                  Withdraw
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Withdraw Confirmation Modal */}
+      {withdrawTarget && (
+        <div
+          className="mr-modal-backdrop"
+          onClick={() => {
+            if (!withdrawing) setWithdrawTarget(null);
+          }}
+        >
+          <div
+            className="mr-modal mr-withdraw-confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mr-withdraw-confirm-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="mr-withdraw-confirm-close"
+              aria-label="Close"
+              disabled={withdrawing}
+              onClick={() => setWithdrawTarget(null)}
+            >
+              <X size={20} aria-hidden />
+            </button>
+            <div className="mr-withdraw-confirm-icon" aria-hidden>
+              <RotateCw size={28} />
+            </div>
+            <h2 id="mr-withdraw-confirm-title" className="mr-withdraw-confirm-title">
+              Withdraw Request?
+            </h2>
+            <p className="mr-withdraw-confirm-text">
+              Once withdrawn, it will no longer be processed.
+            </p>
+            <div className="mr-withdraw-confirm-actions">
+              <button
+                type="button"
+                className="mr-withdraw-cancel-btn"
+                disabled={withdrawing}
+                onClick={() => setWithdrawTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="mr-withdraw-submit-btn"
+                disabled={withdrawing}
+                onClick={() => void confirmWithdraw()}
+              >
+                {withdrawing ? "Withdrawing…" : "Withdraw"}
+              </button>
             </div>
           </div>
         </div>

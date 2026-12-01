@@ -4,8 +4,10 @@ import {
   CATEGORY_LABELS,
   COMMON_STATUS_LABELS,
   computeRequestCounts,
+  executeWithdrawRequest,
   filterRequests,
   formatCommonStatus,
+  getWithdrawRequestConfig,
   isRequestOpen,
 } from "./my-requests";
 import type { UnifiedMyRequestItem } from "./types";
@@ -206,5 +208,93 @@ describe("my-requests helpers", () => {
     const byReimb = filterRequests(sampleItems, { search: "dinner" });
     assert.equal(byReimb.length, 1);
     assert.equal(byReimb[0].reference, "CLM-2026-0001");
+  });
+});
+
+describe("my-requests withdraw helpers", () => {
+  it("routes reimbursement withdraw to the employee self-service claim endpoint", () => {
+    const cfg = getWithdrawRequestConfig("claim-123", "reimbursement");
+    assert.equal(cfg.path, "/api/org/me/reimbursement-claims/claim-123/withdraw");
+    assert.equal(cfg.init.method, "POST");
+    assert.equal(cfg.init.body, JSON.stringify({}));
+  });
+
+  it("executes withdrawal, calls onSuccess to refresh list, and resets loading state", async () => {
+    const calls: Array<{ path: string; init?: RequestInit }> = [];
+    const loadingStates: boolean[] = [];
+    let refreshed = false;
+
+    const ok = await executeWithdrawRequest({
+      id: "claim-123",
+      sourceType: "reimbursement",
+      isWithdrawing: false,
+      setWithdrawing: (val) => loadingStates.push(val),
+      callApi: async <T>(path: string, init?: RequestInit) => {
+        calls.push({ path, init });
+        return { success: true } as T;
+      },
+      onSuccess: () => {
+        refreshed = true;
+      },
+      onError: () => {
+        assert.fail("onError should not be called on success");
+      },
+    });
+
+    assert.equal(ok, true);
+    assert.equal(refreshed, true);
+    assert.deepEqual(loadingStates, [true, false]);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].path, "/api/org/me/reimbursement-claims/claim-123/withdraw");
+    assert.equal(calls[0].init?.method, "POST");
+  });
+
+  it("displays an error when withdrawal fails and resets loading state", async () => {
+    const loadingStates: boolean[] = [];
+    let errorMessage = "";
+
+    const ok = await executeWithdrawRequest({
+      id: "claim-123",
+      sourceType: "reimbursement",
+      isWithdrawing: false,
+      setWithdrawing: (val) => loadingStates.push(val),
+      callApi: async () => {
+        throw new Error("Only submitted claims can be withdrawn.");
+      },
+      onSuccess: () => {
+        assert.fail("onSuccess should not be called on failure");
+      },
+      onError: (msg) => {
+        errorMessage = msg;
+      },
+    });
+
+    assert.equal(ok, false);
+    assert.equal(errorMessage, "Only submitted claims can be withdrawn.");
+    assert.deepEqual(loadingStates, [true, false]);
+  });
+
+  it("prevents duplicate withdrawal submissions while a request is already in flight", async () => {
+    let apiCalled = false;
+    let stateChanged = false;
+
+    const ok = await executeWithdrawRequest({
+      id: "claim-123",
+      sourceType: "reimbursement",
+      isWithdrawing: true,
+      setWithdrawing: () => {
+        stateChanged = true;
+      },
+      callApi: async <T>() => {
+        apiCalled = true;
+        return { success: true } as T;
+      },
+      onSuccess: () => {},
+      onError: () => {},
+    });
+
+    assert.equal(ok, false);
+    assert.equal(apiCalled, false);
+    assert.equal(stateChanged, false);
   });
 });

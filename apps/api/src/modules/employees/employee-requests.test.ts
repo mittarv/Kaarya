@@ -163,6 +163,9 @@ const mocks = vi.hoisted(() => {
     reimbursementClaim: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    reimbursementSettings: {
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
     exitCase: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -263,6 +266,8 @@ import {
   releaseStaleServiceRequestAssignments,
   withCommonStatus,
   leaveRequestCanWithdraw,
+  reimbursementClaimCanWithdraw,
+  collectUnifiedRequests,
 } from "./employee-requests.service.js";
 import { notifyEmployeeRequestComment } from "../notifications/events/employee-requests.js";
 import type { ServiceRequestReviewer } from "./request-review-access.js";
@@ -610,6 +615,87 @@ describe("employee-requests.service", () => {
       expect(
         leaveRequestCanWithdraw({ status: "cancelled", endDate: later }, false, "2026-11-23"),
       ).toBe(false);
+    });
+  });
+
+  describe("reimbursementClaimCanWithdraw", () => {
+    it("allows submitted and under_review claims when external source is off", () => {
+      expect(reimbursementClaimCanWithdraw({ status: "submitted" }, false)).toBe(true);
+      expect(reimbursementClaimCanWithdraw({ status: "under_review" }, false)).toBe(true);
+    });
+
+    it("hides withdraw for draft, approved, rejected, and withdrawn claims", () => {
+      expect(reimbursementClaimCanWithdraw({ status: "draft" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "approved" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "partially_approved" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "ready_for_payout" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "queued" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "paid" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "payment_failed" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "rejected" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "withdrawn" }, false)).toBe(false);
+    });
+
+    it("hides withdraw for all statuses when external provider mode is enabled", () => {
+      expect(reimbursementClaimCanWithdraw({ status: "submitted" }, true)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "under_review" }, true)).toBe(false);
+    });
+
+    it("applies eligibility and external-provider restriction in collectUnifiedRequests", async () => {
+      const now = new Date("2026-11-28T10:00:00.000Z");
+      const makeClaim = (id: string, status: string) => ({
+        id,
+        entityId: "org-1",
+        membershipId: "mem-1",
+        title: `Claim ${status}`,
+        description: "Travel",
+        status,
+        reviewerComment: null,
+        submittedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      mocks.mockPrisma.reimbursementClaim.findMany.mockResolvedValueOnce([
+        makeClaim("c-sub", "submitted"),
+        makeClaim("c-rev", "under_review"),
+        makeClaim("c-dft", "draft"),
+        makeClaim("c-app", "approved"),
+        makeClaim("c-rej", "rejected"),
+        makeClaim("c-wdr", "withdrawn"),
+      ]);
+      mocks.mockPrisma.reimbursementSettings.findUnique.mockResolvedValueOnce({
+        source: "internal",
+      });
+
+      const items = await collectUnifiedRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        sourceIds: { reimbursement: ["c-sub", "c-rev", "c-dft", "c-app", "c-rej", "c-wdr"] },
+      });
+
+      const byId = new Map(items.map((item) => [item.sourceId, item]));
+      expect(byId.get("c-sub")?.canWithdraw).toBe(true);
+      expect(byId.get("c-rev")?.canWithdraw).toBe(true);
+      expect(byId.get("c-dft")?.canWithdraw).toBe(false);
+      expect(byId.get("c-app")?.canWithdraw).toBe(false);
+      expect(byId.get("c-rej")?.canWithdraw).toBe(false);
+      expect(byId.get("c-wdr")?.canWithdraw).toBe(false);
+
+      mocks.mockPrisma.reimbursementClaim.findMany.mockResolvedValueOnce([
+        makeClaim("c-sub", "submitted"),
+        makeClaim("c-rev", "under_review"),
+      ]);
+      mocks.mockPrisma.reimbursementSettings.findUnique.mockResolvedValueOnce({
+        source: "external",
+      });
+
+      const externalItems = await collectUnifiedRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        sourceIds: { reimbursement: ["c-sub", "c-rev"] },
+      });
+      expect(externalItems.every((item) => item.canWithdraw === false)).toBe(true);
     });
   });
 

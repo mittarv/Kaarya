@@ -46,7 +46,7 @@ type Layer = {
   };
 };
 
-const handlerFor = (router: Router, method: "put", path: string) => {
+const handlerFor = (router: Router, method: "put" | "post", path: string) => {
   const layer = (router.stack as Layer[]).find(
     (row) => row.route?.path === path && row.route.methods[method],
   );
@@ -129,4 +129,54 @@ describe("editing a submitted reimbursement", () => {
     expect(res.body).toMatchObject({ success: false, code: "duplicate_claim" });
     expect(db.$transaction).not.toHaveBeenCalled();
   });
+});
+
+describe("withdrawing a reimbursement claim", () => {
+  const callWithdraw = async () => {
+    const res = {
+      statusCode: 200,
+      body: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    };
+    await handlerFor(
+      meReimbursementRouter,
+      "post",
+      "/:id/withdraw",
+    )(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        user: { id: "user-1", firstName: "Ada", lastName: "Lovelace" },
+        params: { id: "claim-1" },
+        body: {},
+      } as never,
+      res as never,
+    );
+    return res;
+  };
+
+  it.each(["draft", "approved", "rejected", "withdrawn"])(
+    "rejects withdrawing a %s claim with 409",
+    async (status) => {
+      db.reimbursementClaim.findFirst.mockResolvedValueOnce({
+        id: "claim-1",
+        status,
+        amountClaimed: "100.00",
+      });
+      const res = await callWithdraw();
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toMatchObject({
+        success: false,
+        message: "Only submitted claims can be withdrawn.",
+      });
+      expect(db.$transaction).not.toHaveBeenCalled();
+    },
+  );
 });
