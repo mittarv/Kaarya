@@ -359,7 +359,11 @@ departmentRouter.patch(
       notFound(res);
       return;
     }
-    const head = await resolveHead(req.organizationId!, parsed.data.headEmployeeId);
+    const head = await resolveHead(
+      req.organizationId!,
+      parsed.data.headEmployeeId,
+      department.headMembershipId,
+    );
     if (!head.ok) {
       res.status(400).json({
         success: false,
