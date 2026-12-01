@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDmy } from "../lib/dates";
+import { saveDepartmentEdit } from "../lib/department-edit";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -886,34 +887,55 @@ export default function OrgEntityStructurePage({
           };
         }
 
-        const departmentNameChanged =
-          activeTab === "departments" && formName.trim() !== editingRow.name;
-        const endpoint =
-          activeTab === "departments" && !departmentNameChanged
-            ? `${currentTabConfig.endpoint}/${editingRow.id}/head`
-            : `${currentTabConfig.endpoint}/${editingRow.id}`;
-        const method = activeTab === "titles" || departmentNameChanged ? "PUT" : "PATCH";
-        const result = await api<{ success: boolean; data: Record<string, unknown> }>(endpoint, {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            activeTab === "departments"
-              ? departmentNameChanged
-                ? { name: formName.trim() }
-                : { headEmployeeId: formExtra.headEmployeeId || null }
-              : payload,
-          ),
-        });
+        let nameError: string | null = null;
+        let result: { data: Record<string, unknown> };
+        if (activeTab === "departments") {
+          const saved = await saveDepartmentEdit({
+            endpoint: currentTabConfig.endpoint,
+            departmentId: editingRow.id,
+            originalName: editingRow.name,
+            name: formName,
+            headEmployeeId: String(formExtra.headEmployeeId || "") || null,
+            request: (path, method, body) =>
+              api<{ data: Record<string, unknown> }>(path, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+              }),
+          });
+          result = saved;
+          nameError = saved.nameError;
+        } else {
+          result = await api<{ data: Record<string, unknown> }>(
+            `${currentTabConfig.endpoint}/${editingRow.id}`,
+            {
+              method: activeTab === "titles" ? "PUT" : "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            },
+          );
+        }
 
         if (activeTab === "departments" && selectedDepartment?.id === editingRow.id) {
           setSelectedDepartment((prev) =>
             prev
               ? {
                   ...prev,
+                  name: String(result.data.name || prev.name),
                   raw: result.data,
                 }
               : null,
           );
+        }
+
+        if (nameError) {
+          const message = `Department head saved. Department name was not changed: ${nameError}`;
+          setDeptModalError(message);
+          setDeptNameError(nameError);
+          showError(message);
+          void fetchData();
+          onChanged?.();
+          return;
         }
 
         showSuccess(`${currentTabConfig.singular} updated successfully.`);
