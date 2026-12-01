@@ -770,6 +770,28 @@ describe("employee-requests.service", () => {
         },
       ]);
     });
+
+    it("requests newest items first before applying pagination", async () => {
+      mocks.mockPrisma.employeeRequest.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+      await listServiceRequestsForApproval({
+        organizationId: "org-1",
+        reviewer: hrReviewer,
+        status: "open",
+        page: 2,
+        limit: 10,
+      });
+
+      expect(mocks.mockPrisma.employeeRequest.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip: 10,
+          take: 10,
+        }),
+      );
+    });
   });
 
   describe("listServiceRequestsForApproval filters", () => {

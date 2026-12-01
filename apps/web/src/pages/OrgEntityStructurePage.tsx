@@ -163,7 +163,7 @@ export type SortOrder = "asc" | "desc";
 export type StatusFilter = "all" | "active" | "inactive";
 
 const STATUS_FILTER_OPTIONS = [
-  { value: "all", label: "All Statuses" },
+  { value: "all", label: "All Status" },
   { value: "active", label: "Active" },
   { value: "inactive", label: "Inactive" },
 ];
@@ -224,7 +224,9 @@ export default function OrgEntityStructurePage({
   }, [visibleTabs, activeTab]);
 
   // Options State
-  const [_departmentHeads, setDepartmentHeads] = useState<Array<{ id: string; name: string }>>([]);
+  const [departmentHeads, setDepartmentHeads] = useState<
+    Array<{ id: string; name: string; title: string | null }>
+  >([]);
   const [departmentOptions, setDepartmentOptions] = useState<Array<{ id: string; name: string }>>(
     [],
   );
@@ -481,9 +483,10 @@ export default function OrgEntityStructurePage({
       })
       .catch(() => {});
 
-    api<{ success: true; data: { heads: Array<{ id: string; name: string }> } }>(
-      "/api/org/departments/options",
-    )
+    api<{
+      success: true;
+      data: { heads: Array<{ id: string; name: string; title: string | null }> };
+    }>("/api/org/departments/options")
       .then((res) => {
         if (res.data?.heads) setDepartmentHeads(res.data.heads);
       })
@@ -492,9 +495,10 @@ export default function OrgEntityStructurePage({
 
   useEffect(() => {
     if (activeTab === "departments") {
-      api<{ success: true; data: { heads: Array<{ id: string; name: string }> } }>(
-        "/api/org/departments/options",
-      )
+      api<{
+        success: true;
+        data: { heads: Array<{ id: string; name: string; title: string | null }> };
+      }>("/api/org/departments/options")
         .then((res) => setDepartmentHeads(res.data?.heads || []))
         .catch(() => setDepartmentHeads([]));
     } else if (activeTab === "titles") {
@@ -852,14 +856,7 @@ export default function OrgEntityStructurePage({
           status: formStatus,
         };
 
-        if (activeTab === "departments") {
-          payload = {
-            name: formName.trim(),
-            description: formDescription.trim() || null,
-            status: formStatus,
-            headEmployeeId: formExtra.headEmployeeId || null,
-          };
-        } else if (activeTab === "titles") {
+        if (activeTab === "titles") {
           payload = {
             name: formName.trim(),
             isActive: formStatus === "active",
@@ -889,11 +886,23 @@ export default function OrgEntityStructurePage({
           };
         }
 
-        const method = activeTab === "titles" || activeTab === "departments" ? "PUT" : "PATCH";
-        await api(`${currentTabConfig.endpoint}/${editingRow.id}`, {
+        const departmentNameChanged =
+          activeTab === "departments" && formName.trim() !== editingRow.name;
+        const endpoint =
+          activeTab === "departments" && !departmentNameChanged
+            ? `${currentTabConfig.endpoint}/${editingRow.id}/head`
+            : `${currentTabConfig.endpoint}/${editingRow.id}`;
+        const method = activeTab === "titles" || departmentNameChanged ? "PUT" : "PATCH";
+        const result = await api<{ success: boolean; data: Record<string, unknown> }>(endpoint, {
           method,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(
+            activeTab === "departments"
+              ? departmentNameChanged
+                ? { name: formName.trim() }
+                : { headEmployeeId: formExtra.headEmployeeId || null }
+              : payload,
+          ),
         });
 
         if (activeTab === "departments" && selectedDepartment?.id === editingRow.id) {
@@ -901,9 +910,7 @@ export default function OrgEntityStructurePage({
             prev
               ? {
                   ...prev,
-                  name: formName.trim(),
-                  description: formDescription.trim() || null,
-                  status: formStatus,
+                  raw: result.data,
                 }
               : null,
           );
@@ -927,7 +934,7 @@ export default function OrgEntityStructurePage({
           : `Failed to save ${currentTabConfig.singular.toLowerCase()}.`;
       if (activeTab === "departments") {
         setDeptModalError(msg);
-        setDeptNameError(msg);
+        if (editingRow && formName.trim() !== editingRow.name) setDeptNameError(msg);
       } else {
         setEntityModalError(msg);
         setEntityNameError(msg);
@@ -1539,28 +1546,15 @@ export default function OrgEntityStructurePage({
               </p>
             </div>
 
-            {/* Right: Statuses filter & + Add job title button */}
+            {/* Status filter and primary action */}
             <div className="job-titles-header-actions">
-              <SearchField
-                containerClassName="job-titles-search-wrap"
-
-                type="text"
-                placeholder="Search job titles..."
-                value={jobTitleSearchQuery}
-                onChange={(e) => {
-                  setJobTitleSearchQuery(e.target.value);
-                  setJobTitlePage(1);
-                }}
-
-                aria-label="Search job titles"
-              />
               <div className="entity-status-select-wrap">
                 <label htmlFor="job-title-status-filter" className="entity-status-label">
-                  Statuses
+                  Status
                 </label>
                 <Select
                   id="job-title-status-filter"
-                  aria-label="Statuses"
+                  aria-label="Status"
                   compact
                   className="entity-status-select"
                   value={jobTitleStatusFilter}
@@ -1576,7 +1570,7 @@ export default function OrgEntityStructurePage({
               {canManageCurrentTab && (
                 <button
                   type="button"
-                  className="job-titles-add-btn"
+                  className="entity-add-btn"
                   onClick={() => {
                     setJobTitleModalMode("create");
                     setEditingJobTitle(null);
@@ -1600,6 +1594,18 @@ export default function OrgEntityStructurePage({
               )}
             </div>
           </div>
+
+          <SearchField
+            containerClassName="job-titles-search-wrap"
+            type="text"
+            placeholder="Search job titles..."
+            value={jobTitleSearchQuery}
+            onChange={(e) => {
+              setJobTitleSearchQuery(e.target.value);
+              setJobTitlePage(1);
+            }}
+            aria-label="Search job titles"
+          />
 
           {/* Job Titles Table */}
           <div className="job-titles-table-wrap">
@@ -1744,29 +1750,34 @@ export default function OrgEntityStructurePage({
               <h2>{selectedDepartment.name}</h2>
               <p>View department details and the employees in this department.</p>
             </div>
-            {canManageCurrentTab &&
-              !selectedDepartment.raw.instanceManaged &&
-              !selectedDepartment.raw.instanceDepartmentId && (
-                <div className="dept-detail-header-actions">
-                  <button
-                    type="button"
-                    className="dept-action-btn"
-                    onClick={() => openEditModal(selectedDepartment)}
-                  >
-                    <PencilLine size={15} aria-hidden="true" />
-                    <span>Edit Department</span>
-                  </button>
-                  {canManageCatalog && (
-                    <CatalogDeleteLink tab="departments" name={selectedDepartment.name} />
-                  )}
-                </div>
-              )}
+            {canManageCurrentTab && (
+              <div className="dept-detail-header-actions">
+                <button
+                  type="button"
+                  className="dept-action-btn"
+                  onClick={() => openEditModal(selectedDepartment)}
+                >
+                  <PencilLine size={15} aria-hidden="true" />
+                  <span>Edit Department</span>
+                </button>
+                {canManageCatalog && (
+                  <CatalogDeleteLink tab="departments" name={selectedDepartment.name} />
+                )}
+              </div>
+            )}
           </div>
 
           <div className="dept-summary-card">
             <div className="dept-summary-col">
               <div className="dept-summary-label">Department Name</div>
               <div className="dept-summary-val">{selectedDepartment.name}</div>
+            </div>
+            <div className="dept-summary-divider" />
+            <div className="dept-summary-col">
+              <div className="dept-summary-label">Department head</div>
+              <div className="dept-summary-val is-person">
+                {(selectedDepartment.raw.head as { name?: string } | null)?.name || "Not assigned"}
+              </div>
             </div>
             <div className="dept-summary-divider" />
             <div className="dept-summary-col">
@@ -1944,18 +1955,7 @@ export default function OrgEntityStructurePage({
               {/* Search & Filter Bar - only rendered when details exist or search/filter is active */}
               {showFilterBar ? (
                 <div className="entity-filter-bar">
-                  {/* Left: Search input with search icon & dynamic placeholder */}
-                  <SearchField
-                    containerClassName="entity-search-box"
-
-                    type="text"
-                    placeholder={currentTabConfig.searchPlaceholder}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    aria-label={currentTabConfig.searchPlaceholder}
-                  />
-
-                  {/* Right: Statuses/Types dropdown filter & Create button */}
+                  {/* Status or type filter and primary action */}
                   <div className="entity-filter-controls">
                     {activeTab === "employeeTypes" ? (
                       <div className="entity-status-select-wrap">
@@ -1978,11 +1978,11 @@ export default function OrgEntityStructurePage({
                     ) : (
                       <div className="entity-status-select-wrap">
                         <label htmlFor="entity-status-filter" className="entity-status-label">
-                          Statuses
+                          Status
                         </label>
                         <Select
                           id="entity-status-filter"
-                          aria-label="Statuses"
+                          aria-label="Status"
                           compact
                           className="entity-status-select"
                           value={statusFilter}
@@ -2015,6 +2015,15 @@ export default function OrgEntityStructurePage({
                       </button>
                     ) : null}
                   </div>
+
+                  <SearchField
+                    containerClassName="entity-search-box"
+                    type="text"
+                    placeholder={currentTabConfig.searchPlaceholder}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    aria-label={currentTabConfig.searchPlaceholder}
+                  />
                 </div>
               ) : null}
 
@@ -2396,9 +2405,7 @@ export default function OrgEntityStructurePage({
                                 subject={row.name}
                                 items={[
                                   { kind: "view", onSelect: () => handleViewRow(row) },
-                                  ...(canManageCurrentTab &&
-                                  (activeTab !== "departments" ||
-                                    (!row.raw.instanceManaged && !row.raw.instanceDepartmentId))
+                                  ...(canManageCurrentTab
                                     ? ([
                                         { kind: "edit", onSelect: () => openEditModal(row) },
                                       ] as const)
@@ -2481,6 +2488,9 @@ export default function OrgEntityStructurePage({
                     aria-describedby="form-edit-dept-name-description"
                     type="text"
                     value={formName}
+                    disabled={Boolean(
+                      editingRow.raw.instanceManaged || editingRow.raw.instanceDepartmentId,
+                    )}
                     onChange={(e) => {
                       setFormName(e.target.value);
                       if (deptNameError) setDeptNameError(null);
@@ -2499,9 +2509,39 @@ export default function OrgEntityStructurePage({
                     </p>
                   ) : (
                     <p id="form-edit-dept-name-description" className="field-help-text">
-                      Department name must be unique within the organization.
+                      {editingRow.raw.instanceManaged || editingRow.raw.instanceDepartmentId
+                        ? "The department name is set by the platform administrator."
+                        : "Department names are managed in Organization Structure."}
                     </p>
                   )}
+                </div>
+                <div className="field-group">
+                  <FieldLabel htmlFor="form-edit-dept-head">Department head</FieldLabel>
+                  <Select
+                    id="form-edit-dept-head"
+                    value={String(formExtra.headEmployeeId || "")}
+                    onChange={(value) =>
+                      setFormExtra((prev) => ({ ...prev, headEmployeeId: value || null }))
+                    }
+                    options={[
+                      { value: "", label: "No department head" },
+                      ...departmentHeads.map((person) => ({
+                        value: person.id,
+                        label: person.title ? `${person.name} — ${person.title}` : person.name,
+                      })),
+                      ...(formExtra.headEmployeeId &&
+                      !departmentHeads.some((person) => person.id === formExtra.headEmployeeId)
+                        ? [
+                            {
+                              value: String(formExtra.headEmployeeId),
+                              label:
+                                (editingRow.raw.head as { name?: string } | null)?.name ||
+                                "Current department head",
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
                 <CatalogStatusNote tab="departments" />
               </div>
