@@ -7,11 +7,13 @@ describe("saveDepartmentEdit", () => {
     endpoint: "/api/org/departments",
     departmentId: "dept-1",
     originalName: "Engineering",
+    originalStatus: "inactive" as const,
+    originalHeadEmployeeId: "member-1",
     name: "Product Engineering",
     headEmployeeId: "member-2",
   };
 
-  it("saves a new name and selected head through their separate routes", async () => {
+  it("renames an inactive department without changing its status or existing head before PATCH", async () => {
     const calls: Array<{ path: string; method: string; body: unknown }> = [];
     const result = await saveDepartmentEdit({
       ...input,
@@ -22,7 +24,15 @@ describe("saveDepartmentEdit", () => {
     });
 
     assert.deepEqual(calls, [
-      { path: "/api/org/departments/dept-1", method: "PUT", body: { name: input.name } },
+      {
+        path: "/api/org/departments/dept-1",
+        method: "PUT",
+        body: {
+          name: input.name,
+          status: "inactive",
+          headEmployeeId: "member-1",
+        },
+      },
       {
         path: "/api/org/departments/dept-1/head",
         method: "PATCH",
@@ -30,6 +40,29 @@ describe("saveDepartmentEdit", () => {
       },
     ]);
     assert.equal(result.nameError, null);
+  });
+
+  it("preserves the old head if the subsequent head update fails", async () => {
+    const calls: Array<{ method: string; body: unknown }> = [];
+    await assert.rejects(
+      saveDepartmentEdit({
+        ...input,
+        request: async (_path, method, body) => {
+          calls.push({ method, body });
+          if (method === "PATCH") throw new Error("Head update failed");
+          return { data: { name: input.name, headEmployeeId: input.originalHeadEmployeeId } };
+        },
+      }),
+      /Head update failed/,
+    );
+    assert.deepEqual(calls[0], {
+      method: "PUT",
+      body: {
+        name: input.name,
+        status: "inactive",
+        headEmployeeId: "member-1",
+      },
+    });
   });
 
   it("still saves the head and reports the name error when renaming is locked", async () => {

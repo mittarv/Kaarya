@@ -894,6 +894,8 @@ export default function OrgEntityStructurePage({
             endpoint: currentTabConfig.endpoint,
             departmentId: editingRow.id,
             originalName: editingRow.name,
+            originalStatus: editingRow.status,
+            originalHeadEmployeeId: String(editingRow.raw.headEmployeeId || "") || null,
             name: formName,
             headEmployeeId: String(formExtra.headEmployeeId || "") || null,
             request: (path, method, body) =>
