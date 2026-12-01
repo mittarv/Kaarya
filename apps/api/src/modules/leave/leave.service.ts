@@ -1533,7 +1533,7 @@ export const listPendingApprovals = (args: {
       ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
     },
     include: requestInclude,
-    orderBy: [{ createdAt: "asc" }],
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 200,
   });
 
