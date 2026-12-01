@@ -54591,10 +54591,6 @@ span.payrun-row-actions {
   color: var(--text, #0f172a);
 }
 
-.payslip-view.is-sheet .payslip-days {
-  border-radius: 0.45rem;
-}
-
 .payslip-sheet-block.is-muted h3,
 .payslip-sheet-block.is-muted td,
 .payslip-sheet-block.is-muted th {
@@ -54765,40 +54761,6 @@ span.payrun-row-actions {
   text-align: right;
   color: var(--text, #0f172a);
   overflow-wrap: anywhere;
-}
-
-.payslip-days {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 0.6rem;
-  overflow: hidden;
-}
-
-.payslip-days div {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  padding: 0.65rem 0.85rem;
-  background: var(--surface-subtle, #f8fafc);
-}
-
-.payslip-days div + div {
-  border-left: 1px solid var(--line, #e2e8f0);
-}
-
-.payslip-days span {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted, #64748b);
-}
-
-.payslip-days strong {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--text, #0f172a);
 }
 
 .payslip-lines table {
@@ -55519,18 +55481,6 @@ input[type="week"] {
 
   .payslip-details {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .payslip-days {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .payslip-days div:nth-child(3) {
-    border-left: none;
-  }
-
-  .payslip-days div:nth-child(n + 3) {
-    border-top: 1px solid var(--line, #e2e8f0);
   }
 }
 
@@ -72757,14 +72707,13 @@ body:has(.workspace) .has-responsive-pagination {
   border-top: 1px solid var(--line);
 }
 
-/* The navigation still scrolls by wheel, touch and keyboard without the gray track. */
+/* Keep the navigation scrollable with a subtle light thumb on its blue background. */
 .workspace .workspace-nav {
-  scrollbar-width: none !important;
-  scrollbar-color: transparent transparent !important;
-}
-
-.workspace .workspace-nav::-webkit-scrollbar {
-  display: none !important;
+  --scrollbar-thumb: color-mix(in srgb, var(--on-primary) 72%, transparent);
+  --scrollbar-track: transparent;
+  --scrollbar-size: 6px;
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
 }
 
 .entity-modal-card:has(.leave-allowance-fields) {
