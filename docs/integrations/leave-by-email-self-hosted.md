@@ -6,7 +6,7 @@ Kaarya supports two ways to receive leave mail. Employees always write to the en
 
 1. The instance operator configures Kaarya's inbound mail domain once (below).
 2. The entity Superadmin selects **Group email**, enters the group address (for example `test@company.com`), and saves.
-3. Kaarya displays a private address such as `a1b2…@inbound.kaarya.example`. Copy it into the group's **Members** list. Set delivery to **Each email**. If the group blocks external members, its Google Workspace or Microsoft 365 administrator must allow this recipient or route a copy to it.
+3. Kaarya displays a private address such as `a1b2…@inbound.kaarya.example`. Copy it into the group's **Members** list. Set delivery to **Each email** and the default sender to **Author's address**, so Kaarya can identify the employee. If the group blocks external members, its Google Workspace or Microsoft 365 administrator must allow this recipient or route a copy to it.
 4. An active employee emails the group from the work email on their Kaarya profile. Existing group members still receive the message. Kaarya receives its copy and creates the request. Check **Leave & Attendance → Leave by email → Recent email activity**.
 
 The private address is generated in Kaarya code and stored against one entity. It is not a Gmail user or a new paid mailbox. Keep it within the group settings. The domain's MX points to Kaarya, not to the company's mail server. **Do not change the company's main MX records.**
