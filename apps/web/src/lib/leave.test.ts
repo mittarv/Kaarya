@@ -134,13 +134,13 @@ describe("withdrawDialogCopy", () => {
 });
 
 describe("buildLeaveTypeOptions", () => {
-  it("returns options with sentinel placeholder when leaveTypes exist", () => {
+  it("includes only assigned balances even when other leave policies exist", () => {
     const types = [{ id: "lt-1", name: "Casual Leave" }];
     const balances = [{ leaveTypeId: "lt-2", leaveTypeName: "Sick Leave" }];
     const options = buildLeaveTypeOptions(types, balances);
     assert.deepEqual(options, [
       { value: "", label: "Select Leave Type" },
-      { value: "lt-1", label: "Casual Leave" },
+      { value: "lt-2", label: "Sick Leave" },
     ]);
   });
 
