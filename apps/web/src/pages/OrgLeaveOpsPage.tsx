@@ -7,7 +7,6 @@ import {
   ChevronRight,
   LogIn,
   LogOut,
-  Search,
   Settings2,
   Trash2,
   UserRound,
@@ -48,6 +47,7 @@ import { ProfileChangeReviewModal, getProfileChangeSummary } from "../ui/Profile
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 type RequestForm = {
   leaveTypeId: string;
@@ -243,16 +243,15 @@ function PendingVerificationsTable({
   return (
     <>
       <div className="la-filterbar">
-        <div className="la-search-wrap">
-          <Search size={18} className="la-search-icon" aria-hidden />
-          <input
-            type="text"
-            value={query}
-            placeholder="Search by employee, document, or module..."
-            aria-label="Search document verifications"
-            onChange={(event) => onQueryChange(event.target.value)}
-          />
-        </div>
+        <SearchField
+          containerClassName="la-search-wrap"
+
+          type="text"
+          value={query}
+          placeholder="Search by employee, document, or module..."
+          aria-label="Search document verifications"
+          onChange={(event) => onQueryChange(event.target.value)}
+        />
       </div>
       {visible.length ? (
         <div className="data-table-wrap">
@@ -422,16 +421,15 @@ function PendingProfileChangesTable({
   return (
     <>
       <div className="la-filterbar">
-        <div className="la-search-wrap">
-          <Search size={18} className="la-search-icon" aria-hidden />
-          <input
-            type="text"
-            value={query}
-            placeholder="Search by employee, department, or section..."
-            aria-label="Search pending profile changes"
-            onChange={(event) => onQueryChange(event.target.value)}
-          />
-        </div>
+        <SearchField
+          containerClassName="la-search-wrap"
+
+          type="text"
+          value={query}
+          placeholder="Search by employee, department, or section..."
+          aria-label="Search pending profile changes"
+          onChange={(event) => onQueryChange(event.target.value)}
+        />
       </div>
       {visible.length ? (
         <div className="data-table-wrap">
@@ -1569,17 +1567,17 @@ export default function OrgLeaveOpsPage({
                 </label>
                 <label>
                   Leave type
-                  <select
+                  <Select
+                    aria-label="Leave type"
                     value={adjustForm.leaveTypeId}
-                    onChange={(e) => setAdjustForm((c) => ({ ...c, leaveTypeId: e.target.value }))}
-                  >
-                    <option value="">Select…</option>
-                    {leaveTypes.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(nextValue) =>
+                      setAdjustForm((c) => ({ ...c, leaveTypeId: nextValue }))
+                    }
+                    options={[
+                      { value: "", label: "Select…" },
+                      ...leaveTypes.map((row) => ({ value: row.id, label: row.name })),
+                    ]}
+                  />
                 </label>
                 <label>
                   Amount (days)
@@ -1900,19 +1898,18 @@ export default function OrgLeaveOpsPage({
                 ) : null}
 
                 <div className="la-filterbar">
-                  <div className="la-search-wrap">
-                    <Search size={18} className="la-search-icon" aria-hidden />
-                    <input
-                      type="text"
-                      value={approvalQuery}
-                      placeholder="Search by employee name, ID or leave type..."
-                      aria-label="Search approvals"
-                      onChange={(event) => {
-                        setApprovalQuery(event.target.value);
-                        setApprovalPage(1);
-                      }}
-                    />
-                  </div>
+                  <SearchField
+                    containerClassName="la-search-wrap"
+
+                    type="text"
+                    value={approvalQuery}
+                    placeholder="Search by employee name, ID or leave type..."
+                    aria-label="Search approvals"
+                    onChange={(event) => {
+                      setApprovalQuery(event.target.value);
+                      setApprovalPage(1);
+                    }}
+                  />
                   {approvalPane === "leave" ? (
                     <div className="la-select-wrap">
                       <Select
@@ -2874,30 +2871,36 @@ export default function OrgLeaveOpsPage({
           <div className="grid-2 filter-grid" style={{ marginBottom: "1rem" }}>
             <label>
               Status
-              <select
+              <Select
+                compact
+                aria-label="Status"
                 value={historyFilters.status}
-                onChange={(e) => setHistoryFilters((c) => ({ ...c, status: e.target.value }))}
-              >
-                <option value="">All</option>
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
+                onChange={(next) => {
+                  setHistoryFilters((current) => ({ ...current, status: next }));
+                }}
+                options={[
+                  { value: "", label: "All statuses" },
+                  { value: "pending", label: "Pending" },
+                  { value: "approved", label: "Approved" },
+                  { value: "rejected", label: "Rejected" },
+                  { value: "cancelled", label: "Cancelled" },
+                ]}
+              />
             </label>
             <label>
               Leave type
-              <select
+              <Select
+                compact
+                aria-label="Leave type"
                 value={historyFilters.leaveTypeId}
-                onChange={(e) => setHistoryFilters((c) => ({ ...c, leaveTypeId: e.target.value }))}
-              >
-                <option value="">All</option>
-                {leaveTypes.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => {
+                  setHistoryFilters((current) => ({ ...current, leaveTypeId: next }));
+                }}
+                options={[
+                  { value: "", label: "All leave types" },
+                  ...leaveTypes.map(({ id, name }) => ({ value: id, label: name })),
+                ]}
+              />
             </label>
             <label>
               From
@@ -3031,17 +3034,17 @@ export default function OrgLeaveOpsPage({
                 </label>
                 <label>
                   Leave type
-                  <select
+                  <Select
+                    aria-label="Leave type"
                     value={adjustForm.leaveTypeId}
-                    onChange={(e) => setAdjustForm((c) => ({ ...c, leaveTypeId: e.target.value }))}
-                  >
-                    <option value="">Select…</option>
-                    {leaveTypes.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(nextValue) =>
+                      setAdjustForm((c) => ({ ...c, leaveTypeId: nextValue }))
+                    }
+                    options={[
+                      { value: "", label: "Select…" },
+                      ...leaveTypes.map((row) => ({ value: row.id, label: row.name })),
+                    ]}
+                  />
                 </label>
                 <label>
                   Adjustment amount
@@ -3267,20 +3270,16 @@ export default function OrgLeaveOpsPage({
       >
         <label>
           Leave type
-          <select
+          <Select
+            aria-label="Leave type"
             value={form.leaveTypeId}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, leaveTypeId: event.target.value }))
-            }
+            onChange={(nextValue) => setForm((current) => ({ ...current, leaveTypeId: nextValue }))}
             required
-          >
-            <option value="">Select…</option>
-            {leaveTypes.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.name} ({row.code})
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Select…" },
+              ...leaveTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })),
+            ]}
+          />
         </label>
         <div className="grid-2">
           <label>
@@ -3318,35 +3317,39 @@ export default function OrgLeaveOpsPage({
         <div className="grid-2">
           <label>
             Start half-day
-            <select
+            <Select
+              aria-label="Start half-day"
               value={form.startHalfDay}
-              onChange={(event) =>
+              onChange={(nextValue) =>
                 setForm((current) => ({
                   ...current,
-                  startHalfDay: event.target.value as RequestForm["startHalfDay"],
+                  startHalfDay: nextValue as RequestForm["startHalfDay"],
                 }))
               }
-            >
-              <option value="">Full</option>
-              <option value="am">AM</option>
-              <option value="pm">PM</option>
-            </select>
+              options={[
+                { value: "", label: "Full" },
+                { value: "am", label: "AM" },
+                { value: "pm", label: "PM" },
+              ]}
+            />
           </label>
           <label>
             End half-day
-            <select
+            <Select
+              aria-label="End half-day"
               value={form.endHalfDay}
-              onChange={(event) =>
+              onChange={(nextValue) =>
                 setForm((current) => ({
                   ...current,
-                  endHalfDay: event.target.value as RequestForm["endHalfDay"],
+                  endHalfDay: nextValue as RequestForm["endHalfDay"],
                 }))
               }
-            >
-              <option value="">Full</option>
-              <option value="am">AM</option>
-              <option value="pm">PM</option>
-            </select>
+              options={[
+                { value: "", label: "Full" },
+                { value: "am", label: "AM" },
+                { value: "pm", label: "PM" },
+              ]}
+            />
           </label>
         </div>
         <label>

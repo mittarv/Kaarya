@@ -9,7 +9,6 @@ import {
   FileText,
   History,
   Paperclip,
-  Search,
   X,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
@@ -29,6 +28,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 type Category = {
   id: string;
@@ -839,15 +839,14 @@ export default function OrgMyReimbursementPage() {
                   <p>{activeBucket.subtitle}</p>
                 </div>
                 <div className="myr-filters">
-                  <label className="myr-search">
-                    <Search size={16} aria-hidden="true" />
-                    <input
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Search by title or type..."
-                      aria-label="Search by title or type"
-                    />
-                  </label>
+                  <SearchField
+                    containerClassName="myr-search"
+
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search by title or type..."
+                    aria-label="Search by title or type"
+                  />
                   <label className="myr-range">
                     <span>From</span>
                     <input

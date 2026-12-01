@@ -1,4 +1,4 @@
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, PencilLine, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -676,6 +676,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
               <div className="employee-profile-panel-actions">
                 {showSectionEdit && !editing ? (
                   <Button type="button" variant="ghost" className="btn-sm" onClick={startEdit}>
+                    <PencilLine size={16} className="employee-profile-edit-icon" aria-hidden />
                     Edit
                   </Button>
                 ) : null}
