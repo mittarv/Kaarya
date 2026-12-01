@@ -2235,10 +2235,10 @@ model LeaveSettings {
   @@map("hrms_ce_leave_settings")
 }
 
-/// Encrypted IMAP configuration used to create leave requests from an entity inbox.
+/// Direct SMTP leave address per entity. Legacy IMAP fields remain for safe data migration.
 model LeaveByEmailSettings {
   entityId           String    @id @map("entity_id")
-  sourceMode         String    @default("mailbox") @map("source_mode") @db.VarChar(16)
+  sourceMode         String    @default("smtp") @map("source_mode") @db.VarChar(16)
   inboundTokenHash   String?   @map("inbound_token_hash") @db.Char(64)
   aliasAddress       String    @map("alias_address") @db.VarChar(191)
   imapHost           String    @map("imap_host") @db.VarChar(253)
@@ -2257,6 +2257,7 @@ model LeaveByEmailSettings {
 
   entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
 
+  @@index([sourceMode, aliasAddress], map: "hrms_ce_leave_by_email_settings_source_mode_alias_address_idx")
   @@map("hrms_ce_leave_by_email_settings")
 }
 

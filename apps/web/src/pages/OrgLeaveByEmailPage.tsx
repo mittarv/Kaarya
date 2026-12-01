@@ -17,7 +17,7 @@ type ActivityItem = {
 type SettingsResponse = {
   configured: boolean;
   aliasAddress?: string;
-  sourceMode?: "mailbox" | "group";
+  sourceMode?: "smtp";
   lastSyncAt?: string | null;
   lastSyncStatus?: "never" | "success" | "error";
   lastSyncError?: string | null;
@@ -76,7 +76,7 @@ export default function OrgLeaveByEmailPage() {
           </div>
           <div>
             <h2>Leave by email</h2>
-            <p>Messages sent to the configured alias can create employee leave requests.</p>
+            <p>Messages sent to your leave address can create employee leave requests.</p>
           </div>
         </div>
         {data?.configured ? (
@@ -89,12 +89,10 @@ export default function OrgLeaveByEmailPage() {
                 <CheckCircle2 size={15} />
               )}
               {data.lastSyncStatus === "error"
-                ? `Last sync failed · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
+                ? `Last delivery failed · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
                 : data.lastSyncAt
-                  ? `${data.sourceMode === "group" ? "Last received" : "Last checked"} · ${formatDmy(data.lastSyncAt)}`
-                  : data.sourceMode === "group"
-                    ? "Waiting for the mail receiver to connect"
-                    : "Waiting for first mailbox check"}
+                  ? `Last received · ${formatDmy(data.lastSyncAt)}`
+                  : "Waiting for the first email"}
             </span>
           </div>
         ) : (
@@ -110,10 +108,10 @@ export default function OrgLeaveByEmailPage() {
           <h3 id="leave-email-org-guide-title">How employees use Leave by email</h3>
           <ol className="leave-email-guide-steps">
             <li>
-              <strong>Write to the alias</strong>
+              <strong>Write to the leave address</strong>
               <span>
                 Send or CC mail to{" "}
-                {data?.aliasAddress ? <code>{data.aliasAddress}</code> : "the configured alias"}{" "}
+                {data?.aliasAddress ? <code>{data.aliasAddress}</code> : "the configured address"}{" "}
                 from the work email on your Kaarya profile.
               </span>
             </li>
@@ -127,11 +125,11 @@ export default function OrgLeaveByEmailPage() {
             <li>
               <strong>Mention a leave type, if you want a specific one</strong>
               <span>
-                Use a subject such as “Leave request” or “OOO” (required for a Google Group). In the
-                body, write “Leave type: Casual Leave” and “Dates: 01/12/2026 to 10/12/2026”. Today
-                and tomorrow also work. If no type is named, Kaarya uses Sick Leave. Nonworking days
-                follow your assigned shift. If a balance runs out, remaining working days become
-                unpaid leave and admins are alerted.
+                Use a subject such as “Leave request” or “OOO”. In the body, write “Leave type:
+                Casual Leave” and “Dates: 01/12/2026 to 10/12/2026”. Today and tomorrow also work.
+                If no type is named, Kaarya uses Sick Leave. Nonworking days follow your assigned
+                shift. If a balance runs out, remaining working days become unpaid leave and admins
+                are alerted.
               </span>
             </li>
             <li>

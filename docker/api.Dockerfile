@@ -58,5 +58,5 @@ RUN apt-get update \
   && chown -R node:node /app
 COPY --from=build --chown=node:node /out/ ./
 USER node
-EXPOSE 4000
+EXPOSE 4000 25
 CMD ["node", "dist/main.js"]

@@ -7,10 +7,7 @@ import {
   startNotificationDispatcher,
   stopNotificationDispatcher,
 } from "./modules/notifications/dispatcher.js";
-import {
-  startLeaveByEmailPoller,
-  stopLeaveByEmailPoller,
-} from "./modules/leave/leave-by-email.service.js";
+import { startLeaveEmailSmtp, stopLeaveEmailSmtp } from "./modules/leave/leave-by-email.smtp.js";
 
 const app = createApp();
 const server = app.listen(env.port, () => {
@@ -19,13 +16,13 @@ const server = app.listen(env.port, () => {
     logger.warn({ err: error }, "Inline logo migration failed");
   });
   startNotificationDispatcher();
-  startLeaveByEmailPoller();
+  startLeaveEmailSmtp();
 });
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, "Shutting down");
   stopNotificationDispatcher();
-  stopLeaveByEmailPoller();
+  stopLeaveEmailSmtp();
   server.close();
   await prisma.$disconnect();
   process.exit(0);
