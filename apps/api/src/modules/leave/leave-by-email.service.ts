@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { simpleParser } from "mailparser";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { encryptSecret, decryptSecret } from "../../lib/crypto.js";
@@ -87,8 +87,16 @@ const alertLeaveExhausted = async (args: {
   });
 };
 
-export type LeaveByEmailCredentials = LeaveMailboxConfig & {
-  aliasAddress: string;
+export type LeaveByEmailCredentials =
+  | (LeaveMailboxConfig & { sourceMode: "mailbox"; aliasAddress: string })
+  | { sourceMode: "group"; aliasAddress: string; inboundToken: string };
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export const validInboundToken = (provided: string, storedHash: string | null) => {
+  if (!storedHash || !/^[a-f0-9]{64}$/.test(storedHash) || !/^[a-f0-9]{64}$/.test(provided))
+    return false;
+  return timingSafeEqual(Buffer.from(hashToken(provided), "hex"), Buffer.from(storedHash, "hex"));
 };
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
@@ -151,20 +159,23 @@ const safeMailboxError = () =>
   "Could not connect to the mailbox. Check the server, username, password and IMAP access.";
 
 export const safeLeaveByEmailSettings = (row: {
+  sourceMode: string;
   aliasAddress: string;
   imapHost: string;
   imapPort: number;
   imapUsername: string;
+  imapPasswordCipher: string;
   lastSyncAt: Date | null;
   lastSyncStatus: string;
   lastSyncError: string | null;
 }) => ({
   configured: true,
+  sourceMode: row.sourceMode,
   aliasAddress: row.aliasAddress,
   imapHost: row.imapHost,
   imapPort: row.imapPort,
   imapUsername: row.imapUsername,
-  isPasswordConfigured: true,
+  isPasswordConfigured: row.sourceMode === "mailbox" && Boolean(row.imapPasswordCipher),
   lastSyncAt: row.lastSyncAt,
   lastSyncStatus: row.lastSyncStatus,
   lastSyncError: row.lastSyncError,
@@ -177,8 +188,36 @@ export const saveLeaveByEmailSettings = async (
   const existing = await prisma.leaveByEmailSettings.findUnique({
     where: { entityId: organizationId },
   });
+  if (input.sourceMode === "group") {
+    const settings = await prisma.leaveByEmailSettings.upsert({
+      where: { entityId: organizationId },
+      create: {
+        entityId: organizationId,
+        sourceMode: "group",
+        aliasAddress: normalizeEmail(input.aliasAddress),
+        imapHost: "",
+        imapPort: 993,
+        imapUsername: "",
+        imapPasswordCipher: "",
+        inboundTokenHash: hashToken(input.inboundToken),
+        lastSyncStatus: "never",
+      },
+      update: {
+        sourceMode: "group",
+        aliasAddress: normalizeEmail(input.aliasAddress),
+        imapHost: "",
+        imapUsername: "",
+        imapPasswordCipher: "",
+        inboundTokenHash: hashToken(input.inboundToken),
+        lastSyncStatus: "never",
+        lastSyncAt: null,
+        lastSyncError: null,
+      },
+    });
+    return settings;
+  }
   const canReuseSavedPassword =
-    existing &&
+    existing?.sourceMode === "mailbox" &&
     input.host === existing.imapHost &&
     input.port === existing.imapPort &&
     input.username === existing.imapUsername;
@@ -213,15 +252,17 @@ export const saveLeaveByEmailSettings = async (
   const uidValidity = sameMailbox ? existing!.imapUidValidity : mailbox.uidValidity;
   const lastUid = sameMailbox ? existing!.imapLastUid : mailbox.lastUid;
 
-  return prisma.leaveByEmailSettings.upsert({
+  const settings = await prisma.leaveByEmailSettings.upsert({
     where: { entityId: organizationId },
     create: {
       entityId: organizationId,
+      sourceMode: "mailbox",
       aliasAddress: normalizeEmail(input.aliasAddress),
       imapHost: input.host.trim(),
       imapPort: input.port,
       imapUsername: input.username.trim(),
       imapPasswordCipher: encryptSecret(password),
+      inboundTokenHash: null,
       imapUidValidity: uidValidity,
       imapLastUid: lastUid,
       lastSyncStatus: "success",
@@ -230,10 +271,12 @@ export const saveLeaveByEmailSettings = async (
     },
     update: {
       aliasAddress: normalizeEmail(input.aliasAddress),
+      sourceMode: "mailbox",
       imapHost: input.host.trim(),
       imapPort: input.port,
       imapUsername: input.username.trim(),
       imapPasswordCipher: encryptSecret(password),
+      inboundTokenHash: null,
       imapUidValidity: uidValidity,
       imapLastUid: lastUid,
       lastSyncStatus: "success",
@@ -241,11 +284,17 @@ export const saveLeaveByEmailSettings = async (
       lastSyncError: null,
     },
   });
+  return settings;
 };
 
-const idempotencyKey = (messageId: string | null, uidValidity: number, uid: number) =>
+const idempotencyKey = (
+  messageId: string | null,
+  uidValidity: number,
+  uid: number,
+  source: Buffer,
+) =>
   createHash("sha256")
-    .update(messageId?.trim() || `imap:${uidValidity}:${uid}`)
+    .update(messageId?.trim() || (uid ? `imap:${uidValidity}:${uid}` : source))
     .digest("hex");
 
 const createActivity = async (args: {
@@ -264,8 +313,7 @@ const createActivity = async (args: {
       },
     },
   });
-  if (existing && existing.result !== "processing") return null;
-  if (existing) return existing;
+  if (existing) return null;
   try {
     return await prisma.leaveByEmailMessage.create({
       data: {
@@ -296,10 +344,16 @@ const processMessage = async (args: {
   const parsed = await simpleParser(args.source);
   const messageId = parsed.messageId?.trim() || null;
   const senderEmail = normalizeEmail(parsed.from?.value[0]?.address || "unknown");
+  const recipientFields = [parsed.to, parsed.cc].flatMap((field) =>
+    field ? (Array.isArray(field) ? field : [field]) : [],
+  );
+  const recipients = recipientFields.flatMap((field) =>
+    field.value.map((address) => normalizeEmail(address.address ?? "")),
+  );
   const html = typeof parsed.html === "string" ? cleanHtml(parsed.html) : "";
   const content = [parsed.subject ?? "", parsed.text ?? "", html].join("\n");
   const dates = parseLeaveEmailDates(content, args.receivedAt, args.timezone || "UTC");
-  const messageIdHash = idempotencyKey(messageId, args.uidValidity, args.uid);
+  const messageIdHash = idempotencyKey(messageId, args.uidValidity, args.uid, args.source);
   const activity = await createActivity({
     organizationId: args.organizationId,
     messageIdHash,
@@ -322,6 +376,10 @@ const processMessage = async (args: {
   };
 
   try {
+    if (!recipients.includes(normalizeEmail(args.aliasAddress))) {
+      await finish("skipped", "This email was not addressed to the configured leave address.");
+      return;
+    }
     if (!parsed.from?.value[0]?.address) {
       await finish("skipped", "The sender address is missing.");
       return;
@@ -528,6 +586,43 @@ const processMessage = async (args: {
   }
 };
 
+export const receiveGroupLeaveEmail = async (args: { organizationId: string; source: Buffer }) => {
+  const settings = await prisma.leaveByEmailSettings.findUnique({
+    where: { entityId: args.organizationId },
+    include: {
+      entity: {
+        select: {
+          timezone: true,
+          modules: { where: { moduleId: "leave_by_email" }, select: { enabled: true } },
+        },
+      },
+    },
+  });
+  if (settings?.sourceMode !== "group" || !settings.entity.modules.some((module) => module.enabled))
+    return false;
+  const parsed = await simpleParser(args.source);
+  if (!/\b(ooo|out of office|leave request|on leave)\b/i.test(parsed.subject ?? "")) return true;
+  const leaveTypes = await prisma.leaveType.findMany({
+    where: { organizationId: args.organizationId },
+    select: { id: true, name: true, status: true, compOff: true, code: true },
+  });
+  await processMessage({
+    organizationId: args.organizationId,
+    timezone: settings.entity.timezone || "UTC",
+    aliasAddress: settings.aliasAddress,
+    leaveTypes,
+    uidValidity: 0,
+    uid: 0,
+    source: args.source,
+    receivedAt: new Date(),
+  });
+  await prisma.leaveByEmailSettings.update({
+    where: { entityId: args.organizationId },
+    data: { lastSyncAt: new Date(), lastSyncStatus: "success", lastSyncError: null },
+  });
+  return true;
+};
+
 const claimSync = async (entityId: string) => {
   const token = randomUUID();
   const count = await prisma.$executeRaw`
@@ -664,7 +759,10 @@ export const pollLeaveByEmailInboxes = async () => {
   pollRunning = true;
   try {
     const settings = await prisma.leaveByEmailSettings.findMany({
-      where: { entity: { modules: { some: { moduleId: "leave_by_email", enabled: true } } } },
+      where: {
+        sourceMode: "mailbox",
+        entity: { modules: { some: { moduleId: "leave_by_email", enabled: true } } },
+      },
       include: {
         entity: {
           select: {
