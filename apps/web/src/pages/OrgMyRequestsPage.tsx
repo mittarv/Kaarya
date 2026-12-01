@@ -18,7 +18,6 @@ import {
   Plus,
   Receipt,
   RotateCcw,
-  RotateCw,
   Send,
   Stethoscope,
   Trash2,
