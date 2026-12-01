@@ -1373,7 +1373,14 @@ function AddressSection({
             {error("country") ? <span className="field-error">{error("country")}</span> : null}
           </label>
           <label>
-            <span className="field-label">State</span>
+            <span className="field-label">
+              State
+              {prefix === "registeredOffice" && stateRequired ? (
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              ) : null}
+            </span>
             {stateRequired ? (
               <Select
                 value={value.state}
@@ -1382,7 +1389,7 @@ function AddressSection({
                 }}
                 disabled={fieldsLocked}
                 required={prefix === "registeredOffice" && !fieldsLocked}
-                placeholder="Optional"
+                placeholder="Select state"
                 className={
                   highlightMissing && prefix === "registeredOffice" && !value.state.trim()
                     ? "field-attention"

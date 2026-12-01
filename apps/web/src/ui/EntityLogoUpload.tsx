@@ -56,43 +56,36 @@ export function EntityLogoUpload({
         onChange={handleFileChange}
         disabled={readOnly}
       />
-      <div
-        className={`entity-logo-dropzone ${readOnly ? "is-readonly" : ""}`}
-        onClick={handleBoxClick}
-        role="button"
-        tabIndex={readOnly ? -1 : 0}
-        onKeyDown={(e) => {
-          if (!readOnly && (e.key === "Enter" || e.key === " ")) {
-            e.preventDefault();
-            handleBoxClick();
-          }
-        }}
-        aria-label={previewUrl ? "Change entity logo" : "Add entity logo"}
-      >
-        {previewUrl ? (
-          <div className="entity-logo-preview-wrap">
-            <img src={previewUrl} alt="Entity logo preview" className="entity-logo-img" />
-            {!readOnly ? (
-              <button
-                type="button"
-                className="entity-logo-remove-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRemove();
-                }}
-                aria-label="Remove logo"
-              >
-                <X size={14} />
-              </button>
-            ) : null}
-          </div>
-        ) : (
-          <div className="entity-logo-empty">
-            <UploadCloudIcon size={24} color="#4B5563" />
-            <span className="entity-logo-add-text">Add logo</span>
-            <span className="entity-logo-hint-text">PNG/JPG • Max 2MB</span>
-          </div>
-        )}
+      <div className={`entity-logo-dropzone ${readOnly ? "is-readonly" : ""}`}>
+        <button
+          type="button"
+          className="entity-logo-trigger"
+          onClick={handleBoxClick}
+          disabled={readOnly}
+          aria-label={previewUrl ? "Change entity logo" : "Add entity logo"}
+        >
+          {previewUrl ? (
+            <span className="entity-logo-preview-wrap">
+              <img src={previewUrl} alt="Entity logo preview" className="entity-logo-img" />
+            </span>
+          ) : (
+            <span className="entity-logo-empty">
+              <UploadCloudIcon size={24} color="#4B5563" />
+              <span className="entity-logo-add-text">Add logo</span>
+              <span className="entity-logo-hint-text">PNG/JPG • Max 2MB</span>
+            </span>
+          )}
+        </button>
+        {previewUrl && !readOnly ? (
+          <button
+            type="button"
+            className="entity-logo-remove-btn"
+            onClick={onRemove}
+            aria-label="Remove logo"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
       <span className="entity-logo-caption">Entity logo</span>
     </div>
