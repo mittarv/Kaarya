@@ -3,7 +3,10 @@ import { todayInTimeZone } from "../../lib/date-only.js";
 import {
   computeBalance,
   cyclesMissingOpening,
+  effectiveIntervalDays,
   leaveCycleFor,
+  leaveCycleForRule,
+  planLeaveReset,
   type CycleLedgerRow,
 } from "./leave-cycle.js";
 
@@ -287,5 +290,238 @@ describe("cyclesMissingOpening", () => {
         target: leaveCycleFor(moved, "2026-10-09")!,
       }),
     ).toEqual([{ start: "2026-08-20", end: "2027-08-19" }]);
+  });
+});
+
+describe("fixed-day reset", () => {
+  const joined = "2026-08-10";
+  const everyThirty = { intervalDays: 30 };
+  const first = { start: "2026-08-10", end: "2026-09-08" };
+  const second = { start: "2026-09-09", end: "2026-10-08" };
+
+  it("grants a fresh window of N days from the joining date", () => {
+    expect(leaveCycleForRule(joined, "2026-08-10", everyThirty)).toEqual(first);
+    expect(leaveCycleForRule(joined, "2026-09-08", everyThirty)).toEqual(first);
+    expect(leaveCycleForRule(joined, "2026-09-09", everyThirty)).toEqual(second);
+  });
+
+  it("grants the full allowance again in the next window", () => {
+    const rows = [row("opening", "12.00", first.start), row("opening", "12.00", second.start)];
+    const figures = computeBalance({
+      rows,
+      pending: [],
+      joinedOn: joined,
+      cycle: second,
+      carryForward: false,
+      maxCarryForward: null,
+      compOff: false,
+      rule: everyThirty,
+    });
+    expect(figures).toMatchObject({
+      balance: "12.00",
+      carriedForward: "0.00",
+      entitlement: "12.00",
+    });
+  });
+
+  it("drops unused days when carry forward is off and keeps them up to the cap when it is on", () => {
+    const rows = [row("opening", "12.00", first.start), row("opening", "12.00", second.start)];
+    const shared = {
+      rows,
+      pending: [],
+      joinedOn: joined,
+      cycle: second,
+      compOff: false,
+      rule: everyThirty,
+    };
+    expect(
+      computeBalance({ ...shared, carryForward: false, maxCarryForward: null }).carriedForward,
+    ).toBe("0.00");
+    expect(computeBalance({ ...shared, carryForward: true, maxCarryForward: null })).toMatchObject({
+      carriedForward: "12.00",
+      balance: "24.00",
+    });
+    expect(computeBalance({ ...shared, carryForward: true, maxCarryForward: 5 })).toMatchObject({
+      carriedForward: "5.00",
+      balance: "17.00",
+    });
+  });
+
+  it("keeps a leave year when the interval is unset, including 29 February", () => {
+    expect(leaveCycleForRule(JOINED, "2026-10-09", { intervalDays: null })).toEqual(THIRD);
+    expect(leaveCycleForRule("2024-02-29", "2025-02-28", { intervalDays: null })).toEqual(
+      leaveCycleFor("2024-02-29", "2025-02-28"),
+    );
+  });
+
+  it("opens nothing for a window that starts after the last working day", () => {
+    expect(
+      cyclesMissingOpening({
+        rows: [row("opening", "12.00", first.start)],
+        joinedOn: joined,
+        lastWorkingDay: "2026-09-01",
+        target: second,
+        rule: everyThirty,
+      }),
+    ).toEqual([]);
+  });
+
+  it("reaches a one-day cycle more than 4,000 days after the first opening", () => {
+    const joined = "2015-01-01";
+    const rule = { intervalDays: 1 };
+    const target = leaveCycleForRule(joined, "2026-06-01", rule)!;
+    expect(target).toEqual({ start: "2026-06-01", end: "2026-06-01" });
+    const missing = cyclesMissingOpening({
+      rows: [row("opening", "1.00", joined)],
+      joinedOn: joined,
+      lastWorkingDay: null,
+      target,
+      rule,
+    });
+    expect(missing[0]).toEqual({ start: "2015-01-02", end: "2015-01-02" });
+    expect(missing.at(-1)).toEqual(target);
+    expect(missing.length).toBeGreaterThan(4000);
+    expect(
+      computeBalance({
+        rows: [row("opening", "1.00", joined), row("opening", "1.00", target.start)],
+        pending: [],
+        joinedOn: joined,
+        cycle: target,
+        carryForward: false,
+        maxCarryForward: null,
+        compOff: false,
+        rule,
+      }).balance,
+    ).toBe("1.00");
+  });
+
+  it("anchors an N-day cycle on 1 January 1970 when there is no joining date", () => {
+    expect(leaveCycleForRule(null, "1970-01-31", everyThirty)).toEqual({
+      start: "1970-01-31",
+      end: "1970-03-01",
+    });
+  });
+});
+
+describe("scheduled reset edit", () => {
+  const joined = "2026-08-10";
+  const rule = { intervalDays: 30, nextIntervalDays: 7, nextSetOn: "2026-08-20" };
+  const current = { start: "2026-08-10", end: "2026-09-08" };
+  const next = { start: "2026-09-09", end: "2026-09-15" };
+
+  it("keeps the open cycle and starts the new length at the following boundary", () => {
+    expect(leaveCycleForRule(joined, "2026-09-05", rule)).toEqual(current);
+    expect(leaveCycleForRule(joined, "2026-09-09", rule)).toEqual(next);
+    expect(leaveCycleForRule(joined, "2026-09-16", rule)).toEqual({
+      start: "2026-09-16",
+      end: "2026-09-22",
+    });
+    expect(effectiveIntervalDays(joined, "2026-09-05", rule)).toBe(30);
+    expect(effectiveIntervalDays(joined, "2026-09-09", rule)).toBe(7);
+  });
+
+  it("starts the leave year at the transition and grants a fresh allowance there", () => {
+    const joined = "2026-08-10";
+    const backToYear = { intervalDays: 30, nextIntervalDays: 0, nextSetOn: "2026-08-20" };
+    const holding = { start: "2026-08-10", end: "2026-09-08" };
+    const year = { start: "2026-09-09", end: "2027-09-08" };
+    expect(leaveCycleForRule(joined, "2026-09-05", backToYear)).toEqual(holding);
+    expect(leaveCycleForRule(joined, "2026-09-09", backToYear)).toEqual(year);
+    const rows = [row("opening", "12.00", holding.start)];
+    expect(
+      cyclesMissingOpening({
+        rows,
+        joinedOn: joined,
+        lastWorkingDay: null,
+        target: year,
+        rule: backToYear,
+      }),
+    ).toEqual([year]);
+    expect(
+      computeBalance({
+        rows: [...rows, row("opening", "12.00", year.start)],
+        pending: [],
+        joinedOn: joined,
+        cycle: year,
+        carryForward: false,
+        maxCarryForward: null,
+        compOff: false,
+        rule: backToYear,
+      }),
+    ).toMatchObject({ balance: "12.00", carriedForward: "0.00" });
+  });
+
+  it("does not grant the open cycle again, and grants the next cycle once", () => {
+    const rows = [row("opening", "12.00", current.start)];
+    expect(
+      cyclesMissingOpening({
+        rows,
+        joinedOn: joined,
+        lastWorkingDay: null,
+        target: current,
+        rule,
+      }),
+    ).toEqual([]);
+    expect(
+      cyclesMissingOpening({
+        rows,
+        joinedOn: joined,
+        lastWorkingDay: null,
+        target: next,
+        rule,
+      }),
+    ).toEqual([next]);
+  });
+
+  it("writes an edit immediately when nobody has an opening yet", () => {
+    expect(
+      planLeaveReset({
+        hasOpening: false,
+        current: null,
+        pending: null,
+        requested: 30,
+        today: "2026-08-20",
+        setOn: null,
+      }),
+    ).toEqual({ resetIntervalDays: 30, nextResetIntervalDays: null, nextResetSetOn: null });
+  });
+
+  it("schedules an edit after an opening, and keeps that schedule when it is saved again", () => {
+    const scheduled = planLeaveReset({
+      hasOpening: true,
+      current: 30,
+      pending: null,
+      requested: 7,
+      today: "2026-08-20",
+      setOn: null,
+    });
+    expect(scheduled).toEqual({
+      resetIntervalDays: 30,
+      nextResetIntervalDays: 7,
+      nextResetSetOn: "2026-08-20",
+    });
+    expect(
+      planLeaveReset({
+        hasOpening: true,
+        current: 30,
+        pending: 7,
+        requested: 7,
+        today: "2026-08-25",
+        setOn: "2026-08-20",
+      }).nextResetSetOn,
+    ).toBe("2026-08-20");
+  });
+
+  it("clears a pending edit when the admin saves the interval already in effect", () => {
+    expect(
+      planLeaveReset({
+        hasOpening: true,
+        current: 30,
+        pending: 7,
+        requested: 30,
+        today: "2026-08-25",
+        setOn: "2026-08-20",
+      }),
+    ).toEqual({ resetIntervalDays: 30, nextResetIntervalDays: null, nextResetSetOn: null });
   });
 });

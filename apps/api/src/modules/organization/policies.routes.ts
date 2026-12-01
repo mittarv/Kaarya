@@ -5,6 +5,8 @@ import { Prisma, prisma } from "../../lib/prisma.js";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
 import { LEAVE_MESSAGES } from "../leave/leave.constants.js";
+import { planLeaveReset } from "../leave/leave-cycle.js";
+import { toDate, todayInTimeZone } from "../../lib/date-only.js";
 
 const router = Router();
 const readPolicies = [
@@ -56,6 +58,8 @@ const leaveTypeSchema = z.object({
   compOff: z.boolean().optional(),
   compOffValidityDays: z.number().int().min(1).max(366).optional(),
   accrualFrequency: z.enum(["yearly", "quarterly", "monthly"]).optional().nullable(),
+  /** Null grants the allowance once per leave year. 1–366 grants it again every that many days. */
+  resetIntervalDays: z.number().int().min(1).max(366).nullable().optional(),
   status: statusSchema.optional(),
 });
 
@@ -87,6 +91,9 @@ const serializeLeaveType = (row: {
   compOff: boolean;
   compOffValidityDays: number;
   accrualFrequency?: string | null;
+  resetIntervalDays?: number | null;
+  nextResetIntervalDays?: number | null;
+  nextResetSetOn?: Date | null;
   status: string;
   createdAt?: Date;
   updatedAt?: Date;
@@ -105,6 +112,9 @@ const serializeLeaveType = (row: {
   compOff: row.compOff,
   compOffValidityDays: row.compOffValidityDays,
   accrualFrequency: row.accrualFrequency ?? "yearly",
+  resetIntervalDays: row.resetIntervalDays ?? null,
+  nextResetIntervalDays: row.nextResetIntervalDays ?? null,
+  nextResetSetOn: row.nextResetSetOn ? row.nextResetSetOn.toISOString().slice(0, 10) : null,
   status: row.status,
   createdAt: row.createdAt?.toISOString(),
   updatedAt: row.updatedAt?.toISOString(),
@@ -160,6 +170,25 @@ const COMP_OFF_TYPE_MESSAGES = {
 /** Comp-off balance comes only from approved requests, never a yearly grant. */
 const compOffAllowance = { annualAllowance: 0, carryForward: false, maxCarryForward: null };
 
+const clearedReset = {
+  resetIntervalDays: null,
+  nextResetIntervalDays: null,
+  nextResetSetOn: null,
+};
+
+const organizationToday = async (organizationId: string) => {
+  const org = await prisma.organization.findFirst({
+    where: { id: organizationId },
+    select: { timezone: true },
+  });
+  return todayInTimeZone(org?.timezone?.trim() || "Asia/Kolkata");
+};
+
+const openingCount = (organizationId: string, leaveTypeId: string) =>
+  prisma.leaveBalanceLedger.count({
+    where: { organizationId, leaveTypeId, entryType: "opening" },
+  });
+
 const otherActiveCompOffType = (organizationId: string, excludeId?: string) =>
   prisma.leaveType.findFirst({
     where: {
@@ -207,6 +236,16 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
     return;
   }
   const nameKey = normalizeNameKey(parsed.data.name);
+  const plannedReset = compOff
+    ? clearedReset
+    : planLeaveReset({
+        hasOpening: false,
+        current: null,
+        pending: null,
+        requested: parsed.data.resetIntervalDays ?? null,
+        today: await organizationToday(req.organizationId!),
+        setOn: null,
+      });
   const row = await prisma.leaveType.create({
     data: {
       organizationId: req.organizationId!,
@@ -224,6 +263,9 @@ router.post("/leave-types", ...leaveAdmin, async (req: AuthedRequest, res) => {
       compOff,
       compOffValidityDays: parsed.data.compOffValidityDays ?? 90,
       accrualFrequency: compOff ? null : (parsed.data.accrualFrequency ?? "yearly"),
+      resetIntervalDays: plannedReset.resetIntervalDays,
+      nextResetIntervalDays: plannedReset.nextResetIntervalDays,
+      nextResetSetOn: plannedReset.nextResetSetOn ? toDate(plannedReset.nextResetSetOn) : null,
       status: parsed.data.status ?? "active",
       ...(compOff ? compOffAllowance : {}),
     },
@@ -350,7 +392,22 @@ router.patch("/leave-types/:id", ...leaveAdmin, async (req: AuthedRequest, res) 
   if (parsed.data.compOffValidityDays !== undefined) {
     data.compOffValidityDays = parsed.data.compOffValidityDays;
   }
-  if (nextCompOff) Object.assign(data, compOffAllowance);
+  if (nextCompOff) {
+    Object.assign(data, compOffAllowance, clearedReset);
+  } else if (parsed.data.resetIntervalDays !== undefined) {
+    const openings = await openingCount(req.organizationId!, existing.id);
+    const plannedReset = planLeaveReset({
+      hasOpening: openings > 0,
+      current: existing.resetIntervalDays,
+      pending: existing.nextResetIntervalDays,
+      requested: parsed.data.resetIntervalDays,
+      today: await organizationToday(req.organizationId!),
+      setOn: existing.nextResetSetOn ? existing.nextResetSetOn.toISOString().slice(0, 10) : null,
+    });
+    data.resetIntervalDays = plannedReset.resetIntervalDays;
+    data.nextResetIntervalDays = plannedReset.nextResetIntervalDays;
+    data.nextResetSetOn = plannedReset.nextResetSetOn ? toDate(plannedReset.nextResetSetOn) : null;
+  }
 
   const row = await prisma.leaveType.update({ where: { id: existing.id }, data });
   const diff = snapshotDiff(serializeLeaveType(existing), serializeLeaveType(row));

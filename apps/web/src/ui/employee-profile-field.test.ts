@@ -11,7 +11,7 @@ import {
 } from "../lib/employee-profile-sections.ts";
 import { EmployeeProfileField, EmployeeProfileNav } from "./EmployeeProfileChrome.tsx";
 import Select from "./Select.tsx";
-import { GENDER_LABELS, genderOptionsFor } from "../lib/profile-display.ts";
+import { GENDER_LABELS, genderOptionsFor, maritalOptionsFor } from "../lib/profile-display.ts";
 
 describe("employee profile field markup", () => {
   it("renders a label above a bordered read-only input and no field edit link", () => {
@@ -142,5 +142,34 @@ describe("gender option compatibility", () => {
     assert.match(renderGenderSelect("other", "other"), />Other</);
     assert.match(renderGenderSelect("non_binary", "non_binary"), />Non-binary</);
     assert.match(renderGenderSelect("unspecified", "unspecified"), />Prefer not to say</);
+  });
+});
+
+describe("marital status option compatibility", () => {
+  it("shows Single and Married for standard selections while preserving stored other values", () => {
+    assert.deepEqual(maritalOptionsFor("", ""), [
+      { value: "single", label: "Single" },
+      { value: "married", label: "Married" },
+    ]);
+    assert.deepEqual(maritalOptionsFor("other", "other"), [
+      { value: "single", label: "Single" },
+      { value: "married", label: "Married" },
+      { value: "other", label: "Other" },
+    ]);
+    assert.deepEqual(maritalOptionsFor("married", "other"), [
+      { value: "single", label: "Single" },
+      { value: "married", label: "Married" },
+      { value: "other", label: "Other" },
+    ]);
+
+    const html = renderToStaticMarkup(
+      createElement(Select, {
+        value: "other",
+        onChange: () => {},
+        options: maritalOptionsFor("other", "other"),
+        "aria-label": "Marital Status",
+      }),
+    );
+    assert.match(html, />Other</);
   });
 });

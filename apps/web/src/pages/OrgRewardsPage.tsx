@@ -1461,18 +1461,19 @@ function BallotPanel({
       {ballot && ballot.categories.length ? (
         <label className="field rr-ballot-category">
           <span>Award category</span>
-          <select
+          <Select
+            aria-label="Award category"
             value={ballot.category}
             disabled={busy}
-            onChange={(event) => void load(event.target.value)}
-          >
-            <option value={ballot.defaultCategory}>{awardLabel(ballot.defaultCategory)}</option>
-            {ballot.categories.map((category) => (
-              <option key={category.key} value={category.key}>
-                {category.label}
-              </option>
-            ))}
-          </select>
+            onChange={(nextValue) => void load(nextValue)}
+            options={[
+              { value: ballot.defaultCategory, label: awardLabel(ballot.defaultCategory) },
+              ...ballot.categories.map((category) => ({
+                value: category.key,
+                label: category.label,
+              })),
+            ]}
+          />
         </label>
       ) : null}
       {ballot && !votingOpen ? <p className="rr-muted">Voting is not open right now.</p> : null}

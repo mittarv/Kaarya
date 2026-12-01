@@ -734,23 +734,17 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                         <span className="sal-label">
                           {entries.length ? "Add another" : "Add"} {info.label.toLowerCase()}
                         </span>
-                        <select
-                          className="salary-form-select"
+                        <Select
+                          aria-label={info.label}
+                          className="salary-shared-select"
                           value=""
-                          onChange={(e) => {
-                            const picked = catalogById.get(e.target.value);
+                          onChange={(nextValue) => {
+                            const picked = catalogById.get(nextValue);
                             if (picked) addComponent(picked);
                           }}
-                        >
-                          <option value="" disabled>
-                            Select {info.label.toLowerCase()}
-                          </option>
-                          {available.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
+                          placeholder={`Select ${info.label.toLowerCase()}`}
+                          options={available.map((c) => ({ value: c.id, label: c.name }))}
+                        />
                       </label>
                     ) : entries.length === 0 ? null : (
                       <p className="sal-group-empty">
@@ -878,44 +872,43 @@ function TemplateLineRow({
   return (
     <li className="sal-line">
       <div className="sal-line-fields">
-        <select
-          className="salary-form-select sal-line-component"
+        <Select
+          className="salary-shared-select sal-line-component"
           value={line.componentId}
           aria-label={`Component ${index + 1}`}
-          onChange={(e) => {
-            const picked = activeComponents.find((c) => c.id === e.target.value);
+          onChange={(nextValue) => {
+            const picked = activeComponents.find((c) => c.id === nextValue);
             onChange({
-              componentId: e.target.value,
+              componentId: nextValue,
               componentName: picked?.name,
               componentType: picked?.componentType,
               componentStatus: picked?.status,
             });
           }}
-        >
-          {currentMissing ? (
-            <option value={line.componentId}>
-              {line.componentName ?? "Inactive component"} (inactive)
-            </option>
-          ) : null}
-          {componentChoices.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            ...(currentMissing
+              ? [
+                  {
+                    value: line.componentId,
+                    label: `${line.componentName ?? "Inactive component"} (inactive)`,
+                  },
+                ]
+              : []),
+            ...componentChoices.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        />
 
-        <select
-          className="salary-form-select sal-line-method"
+        <Select
+          className="salary-shared-select sal-line-method"
           value={line.calculationMethod}
           aria-label={`How ${label} is calculated`}
-          onChange={(e) => onChange({ calculationMethod: e.target.value as CalcMethod })}
-        >
-          {METHOD_ORDER.map((method) => (
-            <option key={method} value={method} disabled={!methodAllowed(method)}>
-              {METHOD_INFO[method].label}
-            </option>
-          ))}
-        </select>
+          onChange={(nextValue) => onChange({ calculationMethod: nextValue as CalcMethod })}
+          options={METHOD_ORDER.map((method) => ({
+            value: method,
+            label: METHOD_INFO[method].label,
+            disabled: !methodAllowed(method),
+          }))}
+        />
 
         {line.calculationMethod === "percent_of_ctc" ||
         line.calculationMethod === "percent_of_component" ? (
@@ -936,19 +929,19 @@ function TemplateLineRow({
         ) : null}
 
         {line.calculationMethod === "percent_of_component" ? (
-          <select
-            className="salary-form-select sal-line-base"
+          <Select
+            className="salary-shared-select sal-line-base"
             value={line.referenceComponentId}
             aria-label={`${label} is a percentage of`}
-            onChange={(e) => onChange({ referenceComponentId: e.target.value })}
-          >
-            <option value="">of which component?</option>
-            {baseChoices.map((l) => (
-              <option key={l.componentId} value={l.componentId}>
-                of {nameOf(l.componentId)}
-              </option>
-            ))}
-          </select>
+            onChange={(nextValue) => onChange({ referenceComponentId: nextValue })}
+            options={[
+              { value: "", label: "of which component?" },
+              ...baseChoices.map((l) => ({
+                value: l.componentId,
+                label: `of ${nameOf(l.componentId)}`,
+              })),
+            ]}
+          />
         ) : null}
 
         {line.calculationMethod === "fixed" ? (
@@ -966,12 +959,12 @@ function TemplateLineRow({
                 onChange={(e) => onChange({ amount: e.target.value })}
               />
             </label>
-            <select
-              className="salary-form-select sal-line-basis"
+            <Select
+              className="salary-shared-select sal-line-basis"
               value={line.amountBasis ?? "year"}
               aria-label={`${label} amount period`}
-              onChange={(e) => {
-                const next = e.target.value as "year" | "month";
+              onChange={(nextValue) => {
+                const next = nextValue as "year" | "month";
                 const prev = line.amountBasis ?? "year";
                 const n = Number(line.amount);
                 if (Number.isFinite(n) && n > 0 && next !== prev) {
@@ -984,10 +977,11 @@ function TemplateLineRow({
                   onChange({ amountBasis: next });
                 }
               }}
-            >
-              <option value="year">per year</option>
-              <option value="month">per month</option>
-            </select>
+              options={[
+                { value: "year", label: "per year" },
+                { value: "month", label: "per month" },
+              ]}
+            />
           </div>
         ) : null}
 

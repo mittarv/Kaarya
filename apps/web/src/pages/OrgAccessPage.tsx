@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BriefcaseBusiness, ChevronDown, Copy, Search, Shield, Users, Wallet } from "lucide-react";
+import { BriefcaseBusiness, ChevronDown, Copy, Shield, Users, Wallet } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
@@ -12,6 +12,7 @@ import type {
   AccessStructureContext,
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
+import SearchField from "../ui/SearchField";
 
 type Draft = {
   modules: string[];
@@ -1054,9 +1055,8 @@ export default function OrgAccessPage({
     );
   }, [expandedId, flatJobRoles, searchParams, showError, structureContext]);
 
-  const copyTargets = useMemo(() => {
-    const q = copyQuery.trim().toLowerCase();
-    const items = flatJobRoles
+  const copyCandidates = useMemo(() => {
+    return flatJobRoles
       .filter((role) => `jr:${role.id}` !== expandedId)
       .map((role) => {
         const clashes =
@@ -1068,11 +1068,9 @@ export default function OrgAccessPage({
           name: clashes ? `${role.name} · ${role.departmentName}` : role.name,
         };
       });
-    if (!q) {
-      return items;
-    }
-    return items.filter((item) => item.name.toLowerCase().includes(q));
-  }, [copyQuery, expandedId, flatJobRoles]);
+  }, [expandedId, flatJobRoles]);
+  const copyNeedle = copyQuery.trim().toLowerCase();
+  const copyTargets = copyCandidates.filter((item) => item.name.toLowerCase().includes(copyNeedle));
 
   useEffect(() => {
     const node = listRef.current;
@@ -1161,15 +1159,12 @@ export default function OrgAccessPage({
         <section className="card access-board">
           <aside className="access-role-pane">
             <div className="access-role-pane-tools">
-              <label className="access-search">
-                <Search size={16} aria-hidden />
-                <span className="sr-only">Search job titles</span>
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search job titles…"
-                />
-              </label>
+              <SearchField
+                aria-label="Search job titles"
+                placeholder="Search job titles…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
             </div>
 
             <div className="access-role-list-wrap">
@@ -1227,7 +1222,7 @@ export default function OrgAccessPage({
                       <p className="access-detail-lede">{configRole.description}</p>
                     ) : null}
                   </div>
-                  {canManage && editing && copyTargets.length ? (
+                  {canManage && editing && copyCandidates.length ? (
                     <div className="access-copy" ref={copyRef}>
                       <button
                         type="button"
@@ -1241,15 +1236,12 @@ export default function OrgAccessPage({
                       {copyOpen ? (
                         <div className="access-copy-menu">
                           <p>Copy permissions from</p>
-                          <label className="access-copy-search">
-                            <Search size={14} aria-hidden />
-                            <span className="sr-only">Search roles to copy</span>
-                            <input
-                              value={copyQuery}
-                              onChange={(event) => setCopyQuery(event.target.value)}
-                              placeholder="Search roles…"
-                            />
-                          </label>
+                          <SearchField
+                            aria-label="Search roles to copy"
+                            placeholder="Search roles…"
+                            value={copyQuery}
+                            onChange={(event) => setCopyQuery(event.target.value)}
+                          />
                           <div className="access-copy-list">
                             {copyTargets.length ? (
                               copyTargets.map((item) => (

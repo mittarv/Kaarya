@@ -108,6 +108,8 @@ export const serializeBalance = (row: {
   status?: string;
   cycleStart?: string | null;
   cycleEnd?: string | null;
+  /** Interval of this cycle. Null is a leave year. */
+  resetIntervalDays?: number | null;
 }) => ({
   leaveTypeId: row.leaveTypeId,
   leaveTypeName: row.leaveTypeName,
@@ -128,6 +130,7 @@ export const serializeBalance = (row: {
   status: row.status,
   cycleStart: row.cycleStart ?? null,
   cycleEnd: row.cycleEnd ?? null,
+  resetIntervalDays: row.resetIntervalDays ?? null,
 });
 
 export const serializeLeavePreview = (row: {

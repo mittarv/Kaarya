@@ -6,6 +6,7 @@ import {
   BANK_ACCOUNT_TYPE_OPTIONS,
   IDENTITY_DOCUMENT_OPTIONS,
   identityExpiryRule,
+  maritalOptionsFor,
   VERIFICATION_STATUS_OPTIONS,
 } from "../lib/profile-display";
 import {
@@ -20,11 +21,6 @@ import { EmployeeProfileField } from "./EmployeeProfileChrome";
 import PhoneDialField from "./PhoneDialField";
 import Select, { genderOptionsFor } from "./Select";
 import SensitiveField, { fieldIsMasked } from "./SensitiveField";
-
-const MARITAL_OPTIONS = [
-  { value: "single", label: "Single" },
-  { value: "married", label: "Married" },
-];
 
 const WORK_TYPE_OPTIONS = [
   { value: "", label: "Select work type" },
@@ -581,7 +577,10 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           label="Marital Status"
           formKey="maritalStatus"
           placeholder="Select"
-          options={MARITAL_OPTIONS}
+          options={maritalOptionsFor(
+            editor.form.maritalStatus,
+            editor.snapshot.maritalStatus || editor.person.profile?.maritalStatus,
+          )}
         />
         <ProfileText
           editor={editor}

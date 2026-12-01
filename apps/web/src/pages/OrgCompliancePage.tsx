@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Building2, Info, Pencil, Plus, Search, X } from "lucide-react";
+import { Building2, Info, Pencil, Plus, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { FilingRecord, FilingRequirement, LegalEntity, StatutoryScheme } from "../lib/types";
@@ -8,6 +8,7 @@ import CountrySelect from "../ui/CountrySelect";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 type Pane = "entities" | "schemes" | "filings";
 
@@ -462,17 +463,16 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
           </div>
 
           <div className="compl-toolbar">
-            <div className="compl-search-box">
-              <Search className="compl-search-icon" size={16} />
-              <input
-                type="text"
-                className="compl-search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search Legal Entities..."
-                aria-label="Search Legal Entities"
-              />
-            </div>
+            <SearchField
+              containerClassName="compl-search-box"
+
+              type="text"
+              className="compl-search-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search Legal Entities..."
+              aria-label="Search Legal Entities"
+            />
 
             <div className="compl-filter-unit">
               <span className="compl-filter-label">Status</span>
@@ -615,17 +615,16 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
           </div>
 
           <div className="compl-toolbar">
-            <div className="compl-search-box">
-              <Search className="compl-search-icon" size={16} />
-              <input
-                type="text"
-                className="compl-search-input"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search Schemes, legal entity, or type.."
-                aria-label="Search Schemes, legal entity, or type"
-              />
-            </div>
+            <SearchField
+              containerClassName="compl-search-box"
+
+              type="text"
+              className="compl-search-input"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search Schemes, legal entity, or type.."
+              aria-label="Search Schemes, legal entity, or type"
+            />
 
             <div className="compl-filter-unit">
               <span className="compl-filter-label">Status</span>
