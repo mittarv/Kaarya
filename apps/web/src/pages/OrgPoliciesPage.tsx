@@ -11,7 +11,6 @@ import {
   Clock3,
   Pencil,
   Plus,
-  Search,
   Trash2,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -21,9 +20,11 @@ import { membershipBySlug } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
+import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import Select from "../ui/Select";
+import SearchField from "../ui/SearchField";
 
 type Tab = "leave" | "holidays" | "shifts";
 type PoliciesView =
@@ -52,6 +53,11 @@ type LeaveForm = {
   halfDayAllowed: boolean;
   compOff: boolean;
   compOffValidityDays: string;
+  resetEvery: "year" | "days";
+  resetEveryDays: string;
+  currentResetIntervalDays: number | null;
+  hasPendingReset: boolean;
+  pendingResetIntervalDays: number | null;
 };
 
 type ShiftForm = {
@@ -76,6 +82,11 @@ const emptyLeave = (): LeaveForm => ({
   halfDayAllowed: true,
   compOff: false,
   compOffValidityDays: "90",
+  resetEvery: "year",
+  resetEveryDays: "30",
+  currentResetIntervalDays: null,
+  hasPendingReset: false,
+  pendingResetIntervalDays: null,
 });
 
 const emptyShift = (): ShiftForm => ({
@@ -361,11 +372,21 @@ const formatHolidayName = (raw: string) => {
     .replace(/(^|[\s-])([a-z])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
 };
 
+const resetPhrase = (days: number | null) =>
+  days !== null && days > 0 ? `every ${days} days` : "each leave year";
+
+const shownResetDays = (row: LeaveType) => {
+  if (row.nextResetIntervalDays !== undefined && row.nextResetIntervalDays !== null) {
+    return row.nextResetIntervalDays === 0 ? null : row.nextResetIntervalDays;
+  }
+  return row.resetIntervalDays ?? null;
+};
+
 const allowanceLabel = (row: LeaveType) =>
   row.compOff
     ? `Comp off (valid ${row.compOffValidityDays ?? 90} days)`
     : row.annualAllowance > 0
-      ? `${row.annualAllowance} days`
+      ? `${row.annualAllowance} days · ${resetPhrase(row.resetIntervalDays ?? null)}`
       : !row.paid
         ? "0 days"
         : "—";
@@ -606,6 +627,15 @@ export default function OrgPoliciesPage({
       showError("Name and code are required.");
       return;
     }
+    let resetIntervalDays: number | null = null;
+    if (!leaveForm.compOff && leaveForm.resetEvery === "days") {
+      const days = Number.parseInt(leaveForm.resetEveryDays, 10);
+      if (!Number.isInteger(days) || days < 1 || days > 366) {
+        showError("Enter how many days each cycle lasts, from 1 to 366.");
+        return;
+      }
+      resetIntervalDays = days;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -626,6 +656,7 @@ export default function OrgPoliciesPage({
         compOffValidityDays: Number.parseInt(leaveForm.compOffValidityDays, 10) || 90,
         negativeBalanceAllowed: leaveForm.negativeBalanceAllowed,
         halfDayAllowed: leaveForm.halfDayAllowed,
+        resetIntervalDays: leaveForm.compOff ? null : resetIntervalDays,
       };
       const body = await api<{ success: true; data: LeaveType }>(
         editingLeaveId
@@ -668,6 +699,12 @@ export default function OrgPoliciesPage({
       halfDayAllowed: row.halfDayAllowed ?? true,
       compOff: row.compOff ?? false,
       compOffValidityDays: String(row.compOffValidityDays ?? 90),
+      resetEvery: shownResetDays(row) ? "days" : "year",
+      resetEveryDays: shownResetDays(row) ? String(shownResetDays(row)) : "30",
+      currentResetIntervalDays: row.resetIntervalDays ?? null,
+      hasPendingReset:
+        row.nextResetIntervalDays !== undefined && row.nextResetIntervalDays !== null,
+      pendingResetIntervalDays: row.nextResetIntervalDays ?? null,
     });
     setLeaveModal(true);
   };
@@ -962,80 +999,84 @@ export default function OrgPoliciesPage({
             {loading ? (
               <PoliciesSkeleton columns={canEdit ? 8 : 7} label="Loading leave types" />
             ) : leaveTypes.length ? (
-              <div className="data-table-wrap">
-                <table className="data-table policies-table">
-                  <thead>
-                    <tr>
-                      <th>Leave type</th>
-                      <th>Code</th>
-                      <th>Paid / Unpaid</th>
-                      <th className="is-numeric">Allowance</th>
-                      <th className="is-numeric">Min. notice</th>
-                      <th className="is-numeric">Carry-forward</th>
-                      <th>Status</th>
-                      {canEdit ? <th className="is-actions">Actions</th> : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leaveTypes.map((row) => (
-                      <tr
-                        key={row.id}
-                        className={row.status !== "active" ? "is-muted-row" : undefined}
-                      >
-                        <td className="is-strong">{row.name}</td>
-                        <td className="is-muted-cell">{row.code}</td>
-                        <td>
-                          <span className={`policies-badge${row.paid ? " is-paid" : " is-unpaid"}`}>
-                            {row.paid ? "Paid" : "Unpaid"}
-                          </span>
-                        </td>
-                        <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
-                        <td className="is-numeric is-muted-cell">
-                          {row.minNoticeDays ? noticeDaysLabel(row.minNoticeDays) : "—"}
-                        </td>
-                        <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
-                        <td>
-                          <StatusPill active={row.status === "active"} />
-                        </td>
-                        {canEdit ? (
-                          <td className="is-actions">
-                            <div className="policies-row-actions">
-                              <button
-                                type="button"
-                                className="la-text-action"
-                                onClick={() => openEditLeave(row)}
-                              >
-                                Edit
-                              </button>
-                              <IconAction
-                                label={
-                                  row.status === "active"
-                                    ? `Deactivate ${row.name}`
-                                    : `Reactivate ${row.name}`
-                                }
-                                onClick={() => setPendingLeaveStatus(row)}
-                              >
-                                {row.status === "active" ? (
-                                  <Ban size={16} strokeWidth={2} />
-                                ) : (
-                                  <CircleCheck size={16} strokeWidth={2} />
-                                )}
-                              </IconAction>
-                              <IconAction
-                                danger
-                                label={`Delete ${row.name}`}
-                                onClick={() => setPendingDeleteLeave(row)}
-                              >
-                                <Trash2 size={16} strokeWidth={2} />
-                              </IconAction>
-                            </div>
-                          </td>
-                        ) : null}
+              <PagedTable items={leaveTypes} itemLabel="leave types">
+                {(rows) => (
+                  <table className="data-table policies-table">
+                    <thead>
+                      <tr>
+                        <th>Leave type</th>
+                        <th>Code</th>
+                        <th>Paid / Unpaid</th>
+                        <th className="is-numeric">Allowance</th>
+                        <th className="is-numeric">Min. notice</th>
+                        <th className="is-numeric">Carry-forward</th>
+                        <th>Status</th>
+                        {canEdit ? <th className="is-actions">Actions</th> : null}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr
+                          key={row.id}
+                          className={row.status !== "active" ? "is-muted-row" : undefined}
+                        >
+                          <td className="is-strong">{row.name}</td>
+                          <td className="is-muted-cell">{row.code}</td>
+                          <td>
+                            <span
+                              className={`policies-badge${row.paid ? " is-paid" : " is-unpaid"}`}
+                            >
+                              {row.paid ? "Paid" : "Unpaid"}
+                            </span>
+                          </td>
+                          <td className="is-numeric is-muted-cell">{allowanceLabel(row)}</td>
+                          <td className="is-numeric is-muted-cell">
+                            {row.minNoticeDays ? noticeDaysLabel(row.minNoticeDays) : "—"}
+                          </td>
+                          <td className="is-numeric is-muted-cell">{carryForwardLabel(row)}</td>
+                          <td>
+                            <StatusPill active={row.status === "active"} />
+                          </td>
+                          {canEdit ? (
+                            <td className="is-actions">
+                              <div className="policies-row-actions">
+                                <button
+                                  type="button"
+                                  className="la-text-action"
+                                  onClick={() => openEditLeave(row)}
+                                >
+                                  Edit
+                                </button>
+                                <IconAction
+                                  label={
+                                    row.status === "active"
+                                      ? `Deactivate ${row.name}`
+                                      : `Reactivate ${row.name}`
+                                  }
+                                  onClick={() => setPendingLeaveStatus(row)}
+                                >
+                                  {row.status === "active" ? (
+                                    <Ban size={16} strokeWidth={2} />
+                                  ) : (
+                                    <CircleCheck size={16} strokeWidth={2} />
+                                  )}
+                                </IconAction>
+                                <IconAction
+                                  danger
+                                  label={`Delete ${row.name}`}
+                                  onClick={() => setPendingDeleteLeave(row)}
+                                >
+                                  <Trash2 size={16} strokeWidth={2} />
+                                </IconAction>
+                              </div>
+                            </td>
+                          ) : null}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </PagedTable>
             ) : (
               <div className="policies-empty">
                 <CalendarOff size={32} strokeWidth={1.6} aria-hidden />
@@ -1066,17 +1107,16 @@ export default function OrgPoliciesPage({
             {/* Tabs and Filters Row */}
             <div className="hol-filters-row">
               {/* Search-Input (Figma: Fixed 451px, Height: 38px, Radius: 8px, Border: 1px #E5E7EB, Gap: 8px) */}
-              <div className="hol-search-container">
-                <Search size={16} className="hol-figma-search-icon" aria-hidden />
-                <input
-                  type="text"
-                  placeholder="Search holidays"
-                  value={holidaySearch}
-                  onChange={(e) => setHolidaySearch(e.target.value)}
-                  className="hol-figma-search-input"
-                  aria-label="Search holidays"
-                />
-              </div>
+              <SearchField
+                containerClassName="hol-search-container"
+
+                type="text"
+                placeholder="Search holidays"
+                value={holidaySearch}
+                onChange={(e) => setHolidaySearch(e.target.value)}
+                className="hol-figma-search-input"
+                aria-label="Search holidays"
+              />
 
               <div className="hol-controls-right">
                 {/* Frame 427319924: Country group (Figma: Hug 205px, Height 38px, Gap 17px) */}
@@ -1143,51 +1183,58 @@ export default function OrgPoliciesPage({
             {loading ? (
               <PoliciesSkeleton columns={5} label="Loading holidays" />
             ) : flatEmployeeHolidays.length ? (
-              <div className="hol-table-container">
-                <table className="hol-figma-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Day</th>
-                      <th>Holiday name</th>
-                      <th>Type</th>
-                      <th>Country</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {flatEmployeeHolidays.map((row) => {
-                      const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
-                      const date = holidayDateParts(row.date);
-                      const displayTitle = formatHolidayName(row.name);
-                      return (
-                        <tr key={row.id}>
-                          <td className="hol-col-date">
-                            <time dateTime={row.date}>{formatDmy(row.date)}</time>
-                          </td>
-                          <td className="hol-col-day">{date.weekday}</td>
-                          <td className="hol-col-name">{displayTitle}</td>
-                          <td className="hol-col-type">
-                            <span
-                              className={`hol-badge ${
-                                isPublic
-                                  ? "hol-badge-public"
-                                  : typeLabel === "Company"
-                                    ? "hol-badge-company"
-                                    : "hol-badge-optional"
-                              }`}
-                            >
-                              {typeLabel}
-                            </span>
-                          </td>
-                          <td className="hol-col-country">
-                            {row.country ? countryName(row.country) : "—"}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <PagedTable
+                items={flatEmployeeHolidays}
+                resetKey={`${holidayYear}:${holidaySearch}`}
+                itemLabel="holidays"
+                className="hol-table-container"
+              >
+                {(rows) => (
+                  <table className="hol-figma-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Day</th>
+                        <th>Holiday name</th>
+                        <th>Type</th>
+                        <th>Country</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => {
+                        const { isPublic, typeLabel } = holidayTypeMeta(row.holidayType);
+                        const date = holidayDateParts(row.date);
+                        const displayTitle = formatHolidayName(row.name);
+                        return (
+                          <tr key={row.id}>
+                            <td className="hol-col-date">
+                              <time dateTime={row.date}>{formatDmy(row.date)}</time>
+                            </td>
+                            <td className="hol-col-day">{date.weekday}</td>
+                            <td className="hol-col-name">{displayTitle}</td>
+                            <td className="hol-col-type">
+                              <span
+                                className={`hol-badge ${
+                                  isPublic
+                                    ? "hol-badge-public"
+                                    : typeLabel === "Company"
+                                      ? "hol-badge-company"
+                                      : "hol-badge-optional"
+                                }`}
+                              >
+                                {typeLabel}
+                              </span>
+                            </td>
+                            <td className="hol-col-country">
+                              {row.country ? countryName(row.country) : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </PagedTable>
             ) : (
               <div className="hol-empty-state">
                 <CalendarDays size={32} strokeWidth={1.6} className="hol-empty-icon" aria-hidden />
@@ -1257,36 +1304,42 @@ export default function OrgPoliciesPage({
           {loading ? (
             <PoliciesSkeleton columns={5} label="Loading holiday calendars" />
           ) : filteredHolidayCalendars.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table policies-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Country</th>
-                    <th>Year</th>
-                    <th>Status</th>
-                    <th>Default</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredHolidayCalendars.map((row) => (
-                    <tr key={row.id}>
-                      <td className="is-strong">{row.name}</td>
-                      <td>
-                        <span className="policy-badge is-active">
-                          {row.country} • {countryName(row.country)}
-                        </span>
-                      </td>
-                      <td className="is-muted-cell">{row.year}</td>
-                      <td>
-                        <StatusPill active={row.status === "active"} />
-                      </td>
-                      <td className="is-muted-cell">{row.isDefault ? "Yes" : "—"}</td>
+            <PagedTable
+              items={filteredHolidayCalendars}
+              resetKey={selectedCountry}
+              itemLabel="calendars"
+            >
+              {(rows) => (
+                <table className="data-table policies-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Country</th>
+                      <th>Year</th>
+                      <th>Status</th>
+                      <th>Default</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="is-strong">{row.name}</td>
+                        <td>
+                          <span className="policy-badge is-active">
+                            {row.country} • {countryName(row.country)}
+                          </span>
+                        </td>
+                        <td className="is-muted-cell">{row.year}</td>
+                        <td>
+                          <StatusPill active={row.status === "active"} />
+                        </td>
+                        <td className="is-muted-cell">{row.isDefault ? "Yes" : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </PagedTable>
           ) : (
             <div className="policies-empty">
               <CalendarDays size={32} strokeWidth={1.6} aria-hidden />
@@ -1320,66 +1373,68 @@ export default function OrgPoliciesPage({
           {loading ? (
             <PoliciesSkeleton columns={canEditShifts ? 7 : 6} label="Loading shift types" />
           ) : shifts.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table policies-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Code</th>
-                    <th>Hours</th>
-                    <th>Working days</th>
-                    <th className="is-numeric">Break</th>
-                    <th>Status</th>
-                    {canEditShifts ? <th className="is-actions">Actions</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {shifts.map((row) => (
-                    <tr
-                      key={row.id}
-                      className={row.status !== "active" ? "is-muted-row" : undefined}
-                    >
-                      <td className="is-strong">{row.name}</td>
-                      <td className="is-muted-cell">{row.code}</td>
-                      <td className="is-muted-cell">
-                        {row.startTime} – {row.endTime}
-                      </td>
-                      <td>{formatWorkingDays(row.workingDays)}</td>
-                      <td className="is-numeric is-muted-cell">{row.breakMinutes} min</td>
-                      <td>
-                        <StatusPill active={row.status === "active"} />
-                      </td>
-                      {canEditShifts ? (
-                        <td className="is-actions">
-                          <div className="policies-row-actions">
-                            <IconAction
-                              label={`Edit ${row.name}`}
-                              onClick={() => openEditShift(row)}
-                            >
-                              <Pencil size={16} strokeWidth={2} />
-                            </IconAction>
-                            <IconAction
-                              label={
-                                row.status === "active"
-                                  ? `Deactivate ${row.name}`
-                                  : `Reactivate ${row.name}`
-                              }
-                              onClick={() => setPendingShiftStatus(row)}
-                            >
-                              {row.status === "active" ? (
-                                <Ban size={16} strokeWidth={2} />
-                              ) : (
-                                <CircleCheck size={16} strokeWidth={2} />
-                              )}
-                            </IconAction>
-                          </div>
-                        </td>
-                      ) : null}
+            <PagedTable items={shifts} itemLabel="shift types">
+              {(rows) => (
+                <table className="data-table policies-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Code</th>
+                      <th>Hours</th>
+                      <th>Working days</th>
+                      <th className="is-numeric">Break</th>
+                      <th>Status</th>
+                      {canEditShifts ? <th className="is-actions">Actions</th> : null}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr
+                        key={row.id}
+                        className={row.status !== "active" ? "is-muted-row" : undefined}
+                      >
+                        <td className="is-strong">{row.name}</td>
+                        <td className="is-muted-cell">{row.code}</td>
+                        <td className="is-muted-cell">
+                          {row.startTime} – {row.endTime}
+                        </td>
+                        <td>{formatWorkingDays(row.workingDays)}</td>
+                        <td className="is-numeric is-muted-cell">{row.breakMinutes} min</td>
+                        <td>
+                          <StatusPill active={row.status === "active"} />
+                        </td>
+                        {canEditShifts ? (
+                          <td className="is-actions">
+                            <div className="policies-row-actions">
+                              <IconAction
+                                label={`Edit ${row.name}`}
+                                onClick={() => openEditShift(row)}
+                              >
+                                <Pencil size={16} strokeWidth={2} />
+                              </IconAction>
+                              <IconAction
+                                label={
+                                  row.status === "active"
+                                    ? `Deactivate ${row.name}`
+                                    : `Reactivate ${row.name}`
+                                }
+                                onClick={() => setPendingShiftStatus(row)}
+                              >
+                                {row.status === "active" ? (
+                                  <Ban size={16} strokeWidth={2} />
+                                ) : (
+                                  <CircleCheck size={16} strokeWidth={2} />
+                                )}
+                              </IconAction>
+                            </div>
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </PagedTable>
           ) : (
             <div className="policies-empty">
               <Clock3 size={32} strokeWidth={1.6} aria-hidden />
@@ -1459,7 +1514,7 @@ export default function OrgPoliciesPage({
         <div className="leave-type-section">
           <div className="grid-2">
             <label>
-              Number of days (Annual allowance)
+              Days each cycle
               <input
                 type="number"
                 min={0}
@@ -1472,6 +1527,59 @@ export default function OrgPoliciesPage({
                 required={!leaveForm.compOff}
               />
             </label>
+            <label>
+              Resets every
+              <Select
+                id="leave-reset-every"
+                value={leaveForm.compOff ? "year" : leaveForm.resetEvery}
+                disabled={leaveForm.compOff}
+                onChange={(value) =>
+                  setLeaveForm((current) => ({
+                    ...current,
+                    resetEvery: value === "days" ? "days" : "year",
+                  }))
+                }
+                options={[
+                  { value: "year", label: "Each leave year" },
+                  { value: "days", label: "Every N days" },
+                ]}
+              />
+              <span className="field-help">
+                Unused days reset at the next cycle unless carry forward is on. For example, 12 days
+                every 30 days grants 12 days on the joining date and again 30 days later.
+              </span>
+              {leaveForm.hasPendingReset && !leaveForm.compOff ? (
+                <span className="field-help">
+                  Currently {resetPhrase(leaveForm.currentResetIntervalDays)}. Changes to{" "}
+                  {resetPhrase(
+                    leaveForm.pendingResetIntervalDays === 0
+                      ? null
+                      : leaveForm.pendingResetIntervalDays,
+                  )}{" "}
+                  at the next reset.
+                </span>
+              ) : null}
+            </label>
+          </div>
+          <div className="grid-2">
+            {leaveForm.resetEvery === "days" && !leaveForm.compOff ? (
+              <label>
+                Number of days
+                <input
+                  type="number"
+                  min={1}
+                  max={366}
+                  value={leaveForm.resetEveryDays}
+                  onChange={(event) =>
+                    setLeaveForm((current) => ({
+                      ...current,
+                      resetEveryDays: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+            ) : null}
             <label>
               Minimum notice (days in advance)
               <input
@@ -1542,7 +1650,7 @@ export default function OrgPoliciesPage({
                   setLeaveForm((current) => ({ ...current, carryForward: event.target.checked }))
                 }
               />
-              Allow carry forward to next year
+              Allow carry forward to the next cycle
             </label>
           )}
           {leaveForm.carryForward && !leaveForm.compOff ? (

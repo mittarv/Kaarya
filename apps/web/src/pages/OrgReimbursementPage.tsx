@@ -15,8 +15,6 @@ import {
   ArrowLeft,
   Check,
   Copy,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Eye,
   FileText,
@@ -27,7 +25,6 @@ import {
   Plus,
   Receipt,
   RefreshCw,
-  Search,
   Trash2,
   Utensils,
   Wifi,
@@ -43,6 +40,8 @@ import { orgPath } from "../lib/paths";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 type Category = {
   id: string;
@@ -1128,15 +1127,17 @@ export default function OrgReimbursementPage({
             <h3 className="reim-card-title">Reimbursement source</h3>
             <label className="field">
               <span>Processing mode</span>
-              <select
+              <Select
+                aria-label="Reimbursement source"
                 value={reimbursementSource}
-                onChange={(event) =>
-                  setReimbursementSource(event.target.value as "in_house" | "external")
+                onChange={(nextValue) =>
+                  setReimbursementSource(nextValue as "in_house" | "external")
                 }
-              >
-                <option value="in_house">In-house (Kaarya)</option>
-                <option value="external">External provider</option>
-              </select>
+                options={[
+                  { value: "in_house", label: "In-house (Kaarya)" },
+                  { value: "external", label: "External provider" },
+                ]}
+              />
             </label>
             {reimbursementSource === "external" ? (
               <>
@@ -1245,19 +1246,20 @@ export default function OrgReimbursementPage({
           <div className="reim-toolbar">
             {/* Search - only displayed if categories exist */}
             {categories.length > 0 ? (
-              <div className="reim-search-box">
-                <Search className="reim-search-icon" size={16} />
-                <input
-                  type="search"
-                  className="reim-search-input"
-                  placeholder="Search categories..."
-                  value={categorySearch}
-                  onChange={(e) => {
-                    setCategorySearch(e.target.value);
-                    setCategoryPage(1);
-                  }}
-                />
-              </div>
+              <SearchField
+                containerClassName="reim-search-box"
+
+                type="search"
+                className="reim-search-input"
+                placeholder="Search categories..."
+                value={categorySearch}
+                onChange={(e) => {
+                  setCategorySearch(e.target.value);
+                  setCategoryPage(1);
+                }}
+
+                aria-label="Search categories"
+              />
             ) : null}
 
             {/* Add Category */}
@@ -1365,44 +1367,14 @@ export default function OrgReimbursementPage({
             </div>
           )}
 
-          {/* Pagination Footer */}
-          {totalCategoryPages > 1 ? (
-            <div className="reim-pagination-bar">
-              <span>
-                Showing {(categoryPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(categoryPage * PAGE_SIZE, filteredCategories.length)} of{" "}
-                {filteredCategories.length} categories
-              </span>
-              <div className="reim-pagination-nav">
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={categoryPage <= 1}
-                  onClick={() => setCategoryPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                {Array.from({ length: totalCategoryPages }, (_, i) => i + 1).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`reim-page-btn${categoryPage === p ? " is-active" : ""}`}
-                    onClick={() => setCategoryPage(p)}
-                  >
-                    {p}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={categoryPage >= totalCategoryPages}
-                  onClick={() => setCategoryPage((p) => Math.min(totalCategoryPages, p + 1))}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <TablePagination
+            page={categoryPage}
+            pageSize={PAGE_SIZE}
+            totalItems={filteredCategories.length}
+            totalPages={totalCategoryPages}
+            onPageChange={setCategoryPage}
+            itemLabel="categories"
+          />
         </section>
       ) : null}
 
@@ -1418,19 +1390,20 @@ export default function OrgReimbursementPage({
           {reviewQueue.length > 0 ? (
             <div className="reim-toolbar">
               {/* Search */}
-              <div className="reim-search-box">
-                <Search className="reim-search-icon" size={16} />
-                <input
-                  type="search"
-                  className="reim-search-input"
-                  placeholder="Search by employee, category, or description..."
-                  value={reviewSearch}
-                  onChange={(e) => {
-                    setReviewSearch(e.target.value);
-                    setReviewPage(1);
-                  }}
-                />
-              </div>
+              <SearchField
+                containerClassName="reim-search-box"
+
+                type="search"
+                className="reim-search-input"
+                placeholder="Search by employee, category, or description..."
+                value={reviewSearch}
+                onChange={(e) => {
+                  setReviewSearch(e.target.value);
+                  setReviewPage(1);
+                }}
+
+                aria-label="Search by employee, category, or description"
+              />
 
               {/* Filters with standard custom Select */}
               <div className="reim-filters-wrap">
@@ -1589,44 +1562,14 @@ export default function OrgReimbursementPage({
             </div>
           )}
 
-          {/* Pagination Footer */}
-          {totalReviewPages > 1 ? (
-            <div className="reim-pagination-bar">
-              <span>
-                Showing {(reviewPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(reviewPage * PAGE_SIZE, filteredReviewClaims.length)} of{" "}
-                {filteredReviewClaims.length} reimbursements
-              </span>
-              <div className="reim-pagination-nav">
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={reviewPage <= 1}
-                  onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                {Array.from({ length: totalReviewPages }, (_, i) => i + 1).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`reim-page-btn${reviewPage === p ? " is-active" : ""}`}
-                    onClick={() => setReviewPage(p)}
-                  >
-                    {p}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={reviewPage >= totalReviewPages}
-                  onClick={() => setReviewPage((p) => Math.min(totalReviewPages, p + 1))}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <TablePagination
+            page={reviewPage}
+            pageSize={PAGE_SIZE}
+            totalItems={filteredReviewClaims.length}
+            totalPages={totalReviewPages}
+            onPageChange={setReviewPage}
+            itemLabel="reimbursements"
+          />
 
           {/* Finance Queue Section */}
           {canFinance && financeQueue.length > 0 ? (
@@ -1701,19 +1644,20 @@ export default function OrgReimbursementPage({
           {disbursementQueue.length > 0 ? (
             <div className="reim-toolbar">
               {/* Search */}
-              <div className="reim-search-box">
-                <Search className="reim-search-icon" size={16} />
-                <input
-                  type="search"
-                  className="reim-search-input"
-                  placeholder="Search by employee or category..."
-                  value={disburseSearch}
-                  onChange={(e) => {
-                    setDisburseSearch(e.target.value);
-                    setDisbursePage(1);
-                  }}
-                />
-              </div>
+              <SearchField
+                containerClassName="reim-search-box"
+
+                type="search"
+                className="reim-search-input"
+                placeholder="Search by employee or category..."
+                value={disburseSearch}
+                onChange={(e) => {
+                  setDisburseSearch(e.target.value);
+                  setDisbursePage(1);
+                }}
+
+                aria-label="Search by employee or category"
+              />
 
               {/* Filters with standard custom Select */}
               <div className="reim-filters-wrap">
@@ -1892,44 +1836,14 @@ export default function OrgReimbursementPage({
             </DisbursementMenu>
           ) : null}
 
-          {/* Pagination Footer */}
-          {totalDisbursePages > 1 ? (
-            <div className="reim-pagination-bar">
-              <span>
-                Showing {(disbursePage - 1) * PAGE_SIZE + 1}–
-                {Math.min(disbursePage * PAGE_SIZE, filteredDisbursementClaims.length)} of{" "}
-                {filteredDisbursementClaims.length} claims
-              </span>
-              <div className="reim-pagination-nav">
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={disbursePage <= 1}
-                  onClick={() => setDisbursePage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                {Array.from({ length: totalDisbursePages }, (_, i) => i + 1).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`reim-page-btn${disbursePage === p ? " is-active" : ""}`}
-                    onClick={() => setDisbursePage(p)}
-                  >
-                    {p}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="reim-page-btn"
-                  disabled={disbursePage >= totalDisbursePages}
-                  onClick={() => setDisbursePage((p) => Math.min(totalDisbursePages, p + 1))}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-          ) : null}
+          <TablePagination
+            page={disbursePage}
+            pageSize={PAGE_SIZE}
+            totalItems={filteredDisbursementClaims.length}
+            totalPages={totalDisbursePages}
+            onPageChange={setDisbursePage}
+            itemLabel="claims"
+          />
         </section>
       ) : null}
 

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileCheck2, Paperclip, Plus, Search, Settings, X } from "lucide-react";
+import Select from "../ui/Select";
+import RowActions from "../ui/RowActions";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { FileCheck2, Paperclip, Plus, Settings, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
 
 export type RequestTypeCatalogRow = {
   id: string;
@@ -45,8 +47,7 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
 
   // Pagination
   const [page, setPage] = useState(1);
-  const tableContainerRef = useRef<HTMLDivElement>(null);
-  const pageSize = useResponsivePageSize({ containerRef: tableContainerRef, defaultPageSize: 10 });
+  const pageSize = 10;
 
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -237,43 +238,50 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
 
       {/* Filter Bar */}
       <div className="rtc-filterbar">
-        <div className="rtc-search-wrap">
-          <Search size={14} className="rtc-search-icon" aria-hidden />
-          <input
-            type="search"
-            className="rtc-search-input"
-            placeholder="Search request types..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-        <select
-          className="rtc-select"
+        <SearchField
+          containerClassName="rtc-search-wrap"
+
+          type="search"
+          className="rtc-search-input"
+          placeholder="Search request types..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+
+          aria-label="Search request types"
+        />
+        <Select
+          compact
+          aria-label="Filter by category"
+          className="rtc-filter-select"
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-        >
-          <option value="all">All Categories</option>
-          <option value="hr_admin">HR Administration</option>
-          <option value="finance">Finance</option>
-          <option value="forms">Forms</option>
-          <option value="other">Other</option>
-        </select>
-        <select
-          className="rtc-select"
+          onChange={setCategoryFilter}
+          options={[
+            { value: "all", label: "All Categories" },
+            { value: "hr_admin", label: "HR Administration" },
+            { value: "finance", label: "Finance" },
+            { value: "forms", label: "Forms" },
+            { value: "other", label: "Other" },
+          ]}
+        />
+        <Select
+          compact
+          aria-label="Filter by status"
+          className="rtc-filter-select"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option value="all">All Statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
+          onChange={setStatusFilter}
+          options={[
+            { value: "all", label: "All Statuses" },
+            { value: "active", label: "Active" },
+            { value: "inactive", label: "Inactive" },
+          ]}
+        />
       </div>
 
       {/* Table */}
       {loading ? (
         <LoadingMark label="Loading request types..." />
       ) : paginatedTypes.length ? (
-        <div ref={tableContainerRef} className="data-table-wrap rtc-table-wrap">
+        <div className="data-table-wrap rtc-table-wrap">
           <table className="data-table la-table rtc-table">
             <thead>
               <tr>
@@ -350,25 +358,16 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
                     </span>
                   </td>
                   <td>
-                    <div className="la-action-buttons">
-                      <button
-                        type="button"
-                        className="la-view-link"
-                        onClick={() => handleOpenEdit(t)}
-                        title="Edit request type"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="la-view-link"
-                        style={{ color: t.status === "active" ? "#64748b" : "#0284c7" }}
-                        onClick={() => handleToggleStatus(t)}
-                        title={t.status === "active" ? "Deactivate type" : "Activate type"}
-                      >
-                        {t.status === "active" ? "Deactivate" : "Activate"}
-                      </button>
-                    </div>
+                    <RowActions
+                      subject={t.name}
+                      items={[
+                        { kind: "edit", onSelect: () => handleOpenEdit(t) },
+                        {
+                          kind: t.status === "active" ? "deactivate" : "activate",
+                          onSelect: () => void handleToggleStatus(t),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -440,35 +439,35 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
               <div className="rtc-form-grid">
                 <div className="mr-form-group">
                   <label htmlFor="rtc-category">Category *</label>
-                  <select
+                  <Select
                     id="rtc-category"
                     value={category}
-                    onChange={(e) => {
-                      const cat = e.target.value as "hr_admin" | "finance" | "forms" | "other";
+                    onChange={(nextValue) => {
+                      const cat = nextValue as "hr_admin" | "finance" | "forms" | "other";
                       setCategory(cat);
                       if (cat === "finance") setReviewerPermission("finance");
                       else if (cat === "hr_admin" || cat === "other") setReviewerPermission("hr");
                     }}
-                    className="mr-form-input"
-                  >
-                    <option value="hr_admin">HR Administration</option>
-                    <option value="finance">Finance</option>
-                    <option value="forms">Forms</option>
-                    <option value="other">Other</option>
-                  </select>
+                    options={[
+                      { value: "hr_admin", label: "HR Administration" },
+                      { value: "finance", label: "Finance" },
+                      { value: "forms", label: "Forms" },
+                      { value: "other", label: "Other" },
+                    ]}
+                  />
                 </div>
 
                 <div className="mr-form-group">
                   <label htmlFor="rtc-reviewer">Routed Reviewer *</label>
-                  <select
+                  <Select
                     id="rtc-reviewer"
                     value={reviewerPermission}
-                    onChange={(e) => setReviewerPermission(e.target.value as "hr" | "finance")}
-                    className="mr-form-input"
-                  >
-                    <option value="hr">HR Reviewers</option>
-                    <option value="finance">Finance Reviewers</option>
-                  </select>
+                    onChange={(nextValue) => setReviewerPermission(nextValue as "hr" | "finance")}
+                    options={[
+                      { value: "hr", label: "HR Reviewers" },
+                      { value: "finance", label: "Finance Reviewers" },
+                    ]}
+                  />
                 </div>
               </div>
 

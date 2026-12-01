@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BriefcaseBusiness, ChevronDown, Copy, Search, Shield, Users, Wallet } from "lucide-react";
+import { BriefcaseBusiness, ChevronDown, Copy, Shield, Users, Wallet } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type {
@@ -12,6 +12,7 @@ import type {
   AccessStructureContext,
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
+import SearchField from "../ui/SearchField";
 
 type Draft = {
   modules: string[];
@@ -573,6 +574,7 @@ export default function OrgAccessPage({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState("");
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [pendingRoleId, setPendingRoleId] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [openModules, setOpenModules] = useState<Set<string>>(new Set());
@@ -605,6 +607,10 @@ export default function OrgAccessPage({
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    setEditing(false);
+  }, [expandedId]);
 
   useEffect(() => {
     if (!dirty) {
@@ -702,7 +708,7 @@ export default function OrgAccessPage({
   };
 
   const togglePermission = (permissionId: string, locked: boolean, role: AccessRole) => {
-    if (!draft || locked || !canManage || !catalog) {
+    if (!draft || locked || !canManage || !editing || !catalog) {
       return;
     }
     setDraft((current) => {
@@ -730,7 +736,7 @@ export default function OrgAccessPage({
   };
 
   const setModuleSelection = (moduleId: string, selected: boolean, role: AccessRole) => {
-    if (!draft || !canManage || !catalog) {
+    if (!draft || !canManage || !editing || !catalog) {
       return;
     }
     const group = capabilityGroups.find((row) => row.module.id === moduleId);
@@ -764,7 +770,7 @@ export default function OrgAccessPage({
     selected: boolean,
     role: AccessRole,
   ) => {
-    if (!draft || !canManage || !catalog) {
+    if (!draft || !canManage || !editing || !catalog) {
       return;
     }
     setDraft((current) => {
@@ -788,7 +794,7 @@ export default function OrgAccessPage({
   };
 
   const copyFromRole = async (key: string) => {
-    if (!catalog || !draft || key === expandedId) {
+    if (!catalog || !draft || !editing || key === expandedId) {
       return;
     }
     try {
@@ -802,7 +808,7 @@ export default function OrgAccessPage({
   };
 
   const onSave = async () => {
-    if (!expandedId || !draft || saving || !catalog) {
+    if (!expandedId || !draft || !editing || saving || !catalog) {
       return;
     }
     setSaving(true);
@@ -884,6 +890,7 @@ export default function OrgAccessPage({
       setConfigs((current) => ({ ...current, [expandedId]: body.data }));
       setDraft(next);
       setBaseline(snapshot(next));
+      setEditing(false);
       showSuccess(message);
     } catch (err) {
       if (err instanceof ApiError && err.fields) {
@@ -1048,9 +1055,8 @@ export default function OrgAccessPage({
     );
   }, [expandedId, flatJobRoles, searchParams, showError, structureContext]);
 
-  const copyTargets = useMemo(() => {
-    const q = copyQuery.trim().toLowerCase();
-    const items = flatJobRoles
+  const copyCandidates = useMemo(() => {
+    return flatJobRoles
       .filter((role) => `jr:${role.id}` !== expandedId)
       .map((role) => {
         const clashes =
@@ -1062,11 +1068,9 @@ export default function OrgAccessPage({
           name: clashes ? `${role.name} · ${role.departmentName}` : role.name,
         };
       });
-    if (!q) {
-      return items;
-    }
-    return items.filter((item) => item.name.toLowerCase().includes(q));
-  }, [copyQuery, expandedId, flatJobRoles]);
+  }, [expandedId, flatJobRoles]);
+  const copyNeedle = copyQuery.trim().toLowerCase();
+  const copyTargets = copyCandidates.filter((item) => item.name.toLowerCase().includes(copyNeedle));
 
   useEffect(() => {
     const node = listRef.current;
@@ -1155,15 +1159,12 @@ export default function OrgAccessPage({
         <section className="card access-board">
           <aside className="access-role-pane">
             <div className="access-role-pane-tools">
-              <label className="access-search">
-                <Search size={16} aria-hidden />
-                <span className="sr-only">Search job titles</span>
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search job titles…"
-                />
-              </label>
+              <SearchField
+                aria-label="Search job titles"
+                placeholder="Search job titles…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
             </div>
 
             <div className="access-role-list-wrap">
@@ -1221,7 +1222,7 @@ export default function OrgAccessPage({
                       <p className="access-detail-lede">{configRole.description}</p>
                     ) : null}
                   </div>
-                  {canManage && copyTargets.length ? (
+                  {canManage && editing && copyCandidates.length ? (
                     <div className="access-copy" ref={copyRef}>
                       <button
                         type="button"
@@ -1235,15 +1236,12 @@ export default function OrgAccessPage({
                       {copyOpen ? (
                         <div className="access-copy-menu">
                           <p>Copy permissions from</p>
-                          <label className="access-copy-search">
-                            <Search size={14} aria-hidden />
-                            <span className="sr-only">Search roles to copy</span>
-                            <input
-                              value={copyQuery}
-                              onChange={(event) => setCopyQuery(event.target.value)}
-                              placeholder="Search roles…"
-                            />
-                          </label>
+                          <SearchField
+                            aria-label="Search roles to copy"
+                            placeholder="Search roles…"
+                            value={copyQuery}
+                            onChange={(event) => setCopyQuery(event.target.value)}
+                          />
                           <div className="access-copy-list">
                             {copyTargets.length ? (
                               copyTargets.map((item) => (
@@ -1299,7 +1297,7 @@ export default function OrgAccessPage({
                                   </em>
                                 </span>
                               </button>
-                              {canManage ? (
+                              {canManage && editing ? (
                                 <div className="access-module-actions">
                                   <button
                                     type="button"
@@ -1330,7 +1328,7 @@ export default function OrgAccessPage({
                                             <strong>{featureName}</strong>
                                             {featureDesc ? <p>{featureDesc}</p> : null}
                                           </div>
-                                          {canManage && featurePermissions.length > 1 ? (
+                                          {canManage && editing && featurePermissions.length > 1 ? (
                                             <div className="access-feature-actions">
                                               <button
                                                 type="button"
@@ -1386,7 +1384,7 @@ export default function OrgAccessPage({
                                                   <input
                                                     type="checkbox"
                                                     checked={isChecked}
-                                                    disabled={locked || !canManage}
+                                                    disabled={locked || !canManage || !editing}
                                                     onChange={() =>
                                                       togglePermission(
                                                         permission.id,
@@ -1430,35 +1428,57 @@ export default function OrgAccessPage({
                 </div>
 
                 {canManage ? (
-                  <div className={`access-save-bar${dirty ? " is-dirty" : ""}`}>
-                    <p className="access-save-status">
-                      {dirty ? (
-                        <>
-                          <span className="access-save-dot" aria-hidden />
-                          Unsaved changes
-                        </>
-                      ) : (
-                        <span>All changes saved</span>
-                      )}
-                    </p>
-                    <div className="access-save-actions">
-                      <button
-                        type="button"
-                        className="access-btn-ghost"
-                        disabled={!dirty || saving}
-                        onClick={discardChanges}
-                      >
-                        Discard
-                      </button>
-                      <button
-                        type="button"
-                        className="access-btn-primary"
-                        disabled={!dirty || saving}
-                        onClick={() => void onSave()}
-                      >
-                        {saving ? "Saving…" : "Save changes"}
-                      </button>
-                    </div>
+                  <div className={`access-save-bar${editing && dirty ? " is-dirty" : ""}`}>
+                    {editing ? (
+                      <>
+                        <p className="access-save-status">
+                          {dirty ? (
+                            <>
+                              <span className="access-save-dot" aria-hidden />
+                              Unsaved changes
+                            </>
+                          ) : (
+                            <span>Editing access</span>
+                          )}
+                        </p>
+                        <div className="access-save-actions">
+                          <button
+                            type="button"
+                            className="access-btn-ghost"
+                            disabled={saving}
+                            onClick={() => {
+                              discardChanges();
+                              setEditing(false);
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="access-btn-primary"
+                            disabled={!dirty || saving}
+                            onClick={() => void onSave()}
+                          >
+                            {saving ? "Saving…" : "Save changes"}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p className="access-save-status">
+                          <span>View only</span>
+                        </p>
+                        <div className="access-save-actions">
+                          <button
+                            type="button"
+                            className="access-btn-primary"
+                            onClick={() => setEditing(true)}
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ) : null}
               </>

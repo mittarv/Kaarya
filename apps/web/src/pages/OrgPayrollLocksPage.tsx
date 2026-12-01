@@ -5,8 +5,11 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatWorkDate } from "../lib/regularization";
 import Button from "../ui/Button";
 import FormModal from "../ui/FormModal";
+import FieldLabel from "../ui/FieldLabel";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
+import PagedTable from "../ui/PagedTable";
+import TextInput from "../ui/TextInput";
 
 type PayrollLock = {
   id: string;
@@ -129,39 +132,39 @@ export default function OrgPayrollLocksPage() {
           void createLock();
         }}
       >
-        <label>
-          Period name
-          <input
+        <div className="payrun-lock-field">
+          <FieldLabel htmlFor="payroll-lock-period-name">Period name</FieldLabel>
+          <TextInput
+            id="payroll-lock-period-name"
             value={form.periodName}
             onChange={(event) =>
               setForm((current) => ({ ...current, periodName: event.target.value }))
             }
             placeholder="e.g. October 2026 Payroll"
           />
-        </label>
-        <label>
-          Start date
-          <input
+        </div>
+        <div className="payrun-lock-field">
+          <FieldLabel htmlFor="payroll-lock-start-date">Start date</FieldLabel>
+          <TextInput
+            id="payroll-lock-start-date"
             type="date"
             value={form.startDate}
             onChange={(event) =>
               setForm((current) => ({ ...current, startDate: event.target.value }))
             }
           />
-        </label>
-        <label>
-          End date
-          <input
+        </div>
+        <div className="payrun-lock-field">
+          <FieldLabel htmlFor="payroll-lock-end-date">End date</FieldLabel>
+          <TextInput
+            id="payroll-lock-end-date"
             type="date"
             value={form.endDate}
             onChange={(event) =>
               setForm((current) => ({ ...current, endDate: event.target.value }))
             }
           />
-        </label>
-        <Button type="submit" disabled={saving}>
-          <Lock size={16} aria-hidden /> {saving ? "Locking…" : "Lock period"}
-        </Button>
+        </div>
         <label className="payrun-lock-setting">
           <input
             type="checkbox"
@@ -179,6 +182,9 @@ export default function OrgPayrollLocksPage() {
             </small>
           </span>
         </label>
+        <Button type="submit" disabled={saving}>
+          <Lock size={16} aria-hidden /> {saving ? "Locking…" : "Lock period"}
+        </Button>
       </form>
 
       {error ? (
@@ -205,55 +211,62 @@ export default function OrgPayrollLocksPage() {
       ) : null}
 
       {!loading && locks.length > 0 ? (
-        <div className="payrun-table-wrap">
-          <table className="payrun-table data-table">
-            <thead>
-              <tr>
-                <th>Period name</th>
-                <th>Start date</th>
-                <th>End date</th>
-                <th>Leave requests</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {locks.map((row) => (
-                <tr key={row.id}>
-                  <td className="is-strong">{row.periodName}</td>
-                  <td>{formatWorkDate(row.startDate)}</td>
-                  <td>{formatWorkDate(row.endDate)}</td>
-                  <td>
-                    {!row.locked ? "Not active" : row.blockLeaveRequests ? "Blocked" : "Allowed"}
-                  </td>
-                  <td>
-                    <span className="att-lock-status">
-                      <span
-                        className={`la-status-pill ${row.locked ? "is-cancelled" : "is-approved"}`}
-                      >
-                        {row.locked ? "Locked" : "Unlocked"}
-                      </span>
-                      {row.locked ? (
-                        <button
-                          type="button"
-                          className="text-btn"
-                          disabled={unlockingId === row.id}
-                          onClick={() => {
-                            setUnlockReason("");
-                            setUnlockTarget(row);
-                          }}
-                        >
-                          {unlockingId === row.id ? "Unlocking…" : "Unlock"}
-                        </button>
-                      ) : row.unlockReason ? (
-                        <span className="muted">{row.unlockReason}</span>
-                      ) : null}
-                    </span>
-                  </td>
+        <PagedTable
+          items={locks}
+          resetKey={locks.length}
+          itemLabel="payroll locks"
+          className="payrun-table-wrap"
+        >
+          {(rows) => (
+            <table className="payrun-table data-table">
+              <thead>
+                <tr>
+                  <th>Period name</th>
+                  <th>Start date</th>
+                  <th>End date</th>
+                  <th>Leave requests</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="is-strong">{row.periodName}</td>
+                    <td>{formatWorkDate(row.startDate)}</td>
+                    <td>{formatWorkDate(row.endDate)}</td>
+                    <td>
+                      {!row.locked ? "Not active" : row.blockLeaveRequests ? "Blocked" : "Allowed"}
+                    </td>
+                    <td>
+                      <span className="att-lock-status">
+                        <span
+                          className={`la-status-pill ${row.locked ? "is-cancelled" : "is-approved"}`}
+                        >
+                          {row.locked ? "Locked" : "Unlocked"}
+                        </span>
+                        {row.locked ? (
+                          <button
+                            type="button"
+                            className="text-btn"
+                            disabled={unlockingId === row.id}
+                            onClick={() => {
+                              setUnlockReason("");
+                              setUnlockTarget(row);
+                            }}
+                          >
+                            {unlockingId === row.id ? "Unlocking…" : "Unlock"}
+                          </button>
+                        ) : row.unlockReason ? (
+                          <span className="muted">{row.unlockReason}</span>
+                        ) : null}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </PagedTable>
       ) : null}
 
       <FormModal

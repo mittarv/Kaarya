@@ -17,6 +17,7 @@ import {
   voteUnchanged,
 } from "../lib/rewards";
 import Button from "../ui/Button";
+import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -873,59 +874,89 @@ function WinnersTable({
   data: MyRewardsDashboard;
   onSelect: (winner: MyRewardsDashboard["winners"][number]["winners"][number]) => void;
 }) {
+  const winnerRows = months.flatMap(
+    (
+      month,
+    ): Array<{
+      key: string;
+      monthLabel: string;
+      winner: MyRewardsDashboard["winners"][number]["winners"][number] | null;
+    }> =>
+      month.winners.length
+        ? month.winners.map((winner) => ({
+            key: winner.id,
+            monthLabel: month.cycle.label,
+            winner,
+          }))
+        : [
+            {
+              key: month.cycle.id,
+              monthLabel: month.cycle.label,
+              winner: null,
+            },
+          ],
+  );
+
   return (
-    <div className="rr-winner-table-wrap">
-      <table className="rr-winner-table">
-        <thead>
-          <tr>
-            <th scope="col">Month</th>
-            <th scope="col">Employee</th>
-            <th scope="col">Award</th>
-            <th scope="col">Votes</th>
-            <th scope="col">
-              <span className="rr-sr">Details</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((month) =>
-            month.winners.length ? (
-              month.winners.map((winner) => (
-                <tr key={winner.id}>
-                  <td>{month.cycle.label}</td>
+    <PagedTable
+      items={winnerRows}
+      resetKey={winnerRows.map((row) => row.key).join("|")}
+      itemLabel="winners"
+      className="rr-winner-table-wrap"
+    >
+      {(rows) => (
+        <table className="rr-winner-table">
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              <th scope="col">Employee</th>
+              <th scope="col">Award</th>
+              <th scope="col">Votes</th>
+              <th scope="col">
+                <span className="rr-sr">Details</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) =>
+              row.winner ? (
+                <tr key={row.key}>
+                  <td>{row.monthLabel}</td>
                   <td>
-                    <RewardPersonChip person={winner.person} />
+                    <RewardPersonChip person={row.winner.person} />
                   </td>
                   <td>
-                    <span className={`rr-award is-${winner.awardType}`}>
+                    <span className={`rr-award is-${row.winner.awardType}`}>
                       <RewardTrophyMark className="rr-inline-mark" />
-                      {awardLabel(winner.awardType, data.categories)}
+                      {awardLabel(row.winner.awardType, data.categories)}
                     </span>
                   </td>
-                  <td>{winner.voteCount}</td>
+                  <td>{row.winner.voteCount}</td>
                   <td>
                     <button
                       type="button"
                       className="rr-link"
-                      onClick={() => onSelect(winner)}
-                      aria-label={`View details for ${winner.person?.name ?? "winner"}`}
+                      onClick={() => {
+                        if (row.winner) onSelect(row.winner);
+                      }}
+                      aria-label={`View details for ${row.winner.person?.name ?? "winner"}`}
                       aria-haspopup="dialog"
                     >
                       View details
                     </button>
                   </td>
                 </tr>
-              ))
-            ) : (
-              <tr key={month.cycle.id} className="rr-winner-table-empty-month">
-                <td>{month.cycle.label}</td>
-                <td colSpan={4}>This month ended without winners.</td>
-              </tr>
-            ),
-          )}
-        </tbody>
-      </table>
-    </div>
+              ) : (
+                <tr key={row.key} className="rr-winner-table-empty-month">
+                  <td>{row.monthLabel}</td>
+                  <td colSpan={4}>This month ended without winners.</td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+      )}
+    </PagedTable>
   );
 }
 
@@ -1430,18 +1461,19 @@ function BallotPanel({
       {ballot && ballot.categories.length ? (
         <label className="field rr-ballot-category">
           <span>Award category</span>
-          <select
+          <Select
+            aria-label="Award category"
             value={ballot.category}
             disabled={busy}
-            onChange={(event) => void load(event.target.value)}
-          >
-            <option value={ballot.defaultCategory}>{awardLabel(ballot.defaultCategory)}</option>
-            {ballot.categories.map((category) => (
-              <option key={category.key} value={category.key}>
-                {category.label}
-              </option>
-            ))}
-          </select>
+            onChange={(nextValue) => void load(nextValue)}
+            options={[
+              { value: ballot.defaultCategory, label: awardLabel(ballot.defaultCategory) },
+              ...ballot.categories.map((category) => ({
+                value: category.key,
+                label: category.label,
+              })),
+            ]}
+          />
         </label>
       ) : null}
       {ballot && !votingOpen ? <p className="rr-muted">Voting is not open right now.</p> : null}

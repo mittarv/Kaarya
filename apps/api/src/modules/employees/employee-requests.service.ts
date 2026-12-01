@@ -396,6 +396,10 @@ export const syncRequestIndex = async (
   );
 };
 
+/** Normalizes CRLF/CR line breaks (e.g. from browser FormData serialization) to LF. */
+export const normalizeLineBreaks = (value: string | null | undefined) =>
+  typeof value === "string" ? value.replace(/\r\n?/g, "\n") : "";
+
 export type CreateServiceRequestInput = {
   organizationId: string;
   membershipId: string;
@@ -430,7 +434,8 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
     throw error;
   }
 
-  const details = input.details?.trim();
+  // Browser FormData serializes newlines as CRLF (\r\n), which would otherwise double-count line breaks against the 2,000-char textarea limit.
+  const details = normalizeLineBreaks(input.details).trim();
   if (!details) {
     const error = new Error("Details / purpose is required.");
     (error as unknown as { status: number }).status = 400;
@@ -768,6 +773,18 @@ export const withCommonStatus = (common: CommonRequestStatus, display: string) =
   return `${label} · ${display}`;
 };
 
+const isoDay = (value: Date) => value.toISOString().slice(0, 10);
+
+/** Employees can withdraw pending or approved leave through its last day, and only when auto-approval is off. */
+export const leaveRequestCanWithdraw = (
+  leave: { status: string; endDate: Date },
+  autoApproval: boolean,
+  today: string = isoDay(new Date()),
+) =>
+  !autoApproval &&
+  (leave.status === "pending" || leave.status === "approved") &&
+  isoDay(leave.endDate) >= today;
+
 type UnifiedSourceType = UnifiedRequestItem["sourceType"];
 
 export type CollectRequestsFilter = {
@@ -833,6 +850,19 @@ export const collectUnifiedRequests = async (
         },
         orderBy: { createdAt: "desc" },
       });
+
+  let leaveAutoApproval = true;
+  if (leaves.length > 0) {
+    try {
+      const settings = await db.leaveSettings.findUnique({
+        where: { entityId: organizationId },
+        select: { autoApproval: true },
+      });
+      leaveAutoApproval = settings ? settings.autoApproval : true;
+    } catch {
+      leaveAutoApproval = true;
+    }
+  }
 
   // 3. Comp-off requests
   const compOffs = skip("comp_off")
@@ -966,7 +996,7 @@ export const collectUnifiedRequests = async (
         : null,
       details: lv.reason,
       decisionReason: lv.decisionNote,
-      canWithdraw: lv.status === "pending",
+      canWithdraw: leaveRequestCanWithdraw(lv, leaveAutoApproval),
       hasResponseDocument: false,
       link: "time-leave?pane=requests",
     });
@@ -1535,7 +1565,7 @@ const postServiceRequestComment = async (
     throw error;
   }
 
-  const commentBody = input.body.trim();
+  const commentBody = normalizeLineBreaks(input.body).trim();
   if (!commentBody) {
     const error = new Error("Comment text is required.");
     (error as unknown as { status: number }).status = 400;
@@ -2275,8 +2305,7 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
           },
         },
       },
-      // The open queue is worked oldest first; decided history reads newest first.
-      orderBy: [{ createdAt: !params.status || params.status === "open" ? "asc" : "desc" }],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
       take: limit,
     }),

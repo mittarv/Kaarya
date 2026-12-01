@@ -3,17 +3,19 @@ import type { ReactNode } from "react";
 type Props = {
   children: ReactNode;
   required?: boolean;
+  htmlFor?: string;
 };
 
-export default function FieldLabel({ children, required = false }: Props) {
+export default function FieldLabel({ children, required = false, htmlFor }: Props) {
+  const Tag = htmlFor ? "label" : "span";
   return (
-    <span className="field-label">
+    <Tag className="field-label" htmlFor={htmlFor}>
       {children}
       {required ? (
         <span className="req" aria-hidden="true">
           *
         </span>
       ) : null}
-    </span>
+    </Tag>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../lib/api";
-import { IconChevronLeft, IconChevronRight } from "../admin/icons";
+import TablePagination from "../../ui/TablePagination";
 import Button from "../../ui/Button";
 import SearchableSelect from "../../ui/SearchableSelect";
 
@@ -150,7 +150,7 @@ export default function HolidayCalendarMultiSelect({
   });
 
   const [page, setPage] = useState(1);
-  const CAL_PAGE_SIZE = 5;
+  const CAL_PAGE_SIZE = 10;
   const totalPages = Math.max(1, Math.ceil(mergedOptions.length / CAL_PAGE_SIZE));
   const safePage = Math.min(Math.max(1, page), totalPages);
   const pagedOptions = mergedOptions.slice(
@@ -223,49 +223,14 @@ export default function HolidayCalendarMultiSelect({
               );
             })}
         </div>
-        {mergedOptions.length > 5 ? (
-          <div
-            className="orgs-table-footer"
-            style={{ marginTop: "12px", borderTop: "none", padding: "8px 0 0 0" }}
-          >
-            <div
-              className="orgs-pagination"
-              role="navigation"
-              aria-label="Holiday calendars pagination"
-            >
-              <button
-                type="button"
-                className="orgs-page-btn"
-                disabled={safePage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                aria-label="Previous page"
-                title="Previous page"
-              >
-                <IconChevronLeft width={16} height={16} />
-              </button>
-
-              <button
-                type="button"
-                className="orgs-page-btn is-active"
-                aria-label={`Page ${safePage}`}
-                aria-current="page"
-              >
-                {safePage}
-              </button>
-
-              <button
-                type="button"
-                className="orgs-page-btn"
-                disabled={safePage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                aria-label="Next page"
-                title="Next page"
-              >
-                <IconChevronRight width={16} height={16} />
-              </button>
-            </div>
-          </div>
-        ) : null}
+        <TablePagination
+          page={safePage}
+          pageSize={CAL_PAGE_SIZE}
+          totalItems={mergedOptions.length}
+          totalPages={totalPages}
+          onPageChange={setPage}
+          itemLabel="calendars"
+        />
       </div>
     );
   }

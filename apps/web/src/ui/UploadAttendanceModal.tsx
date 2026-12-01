@@ -1,3 +1,4 @@
+import { useAppSnackbar } from "../lib/app-snackbar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -16,6 +17,7 @@ import {
 import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import Button from "./Button";
+import PagedTable from "./PagedTable";
 
 type AttendanceRowMessage = {
   type: "error" | "warning";
@@ -121,6 +123,7 @@ export default function UploadAttendanceModal({
   onClose,
   onSuccess,
 }: Props) {
+  const { showError } = useAppSnackbar();
   const [activeTab, setActiveTab] = useState<"upload" | "history">("upload");
   const [format, setFormat] = useState<"raw_punch" | "daily_summary">("raw_punch");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -188,7 +191,7 @@ export default function UploadAttendanceModal({
         `attendance_${format}_template.${fileType}`,
       );
     } catch {
-      setError("Failed to download template. Please try again.");
+      showError("Failed to download template", "Please try again.");
     } finally {
       setDownloading(null);
     }
@@ -283,7 +286,7 @@ export default function UploadAttendanceModal({
       setImportResult(res.data);
       onSuccess();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Import execution failed.");
+      showError("Attendance import failed", err instanceof Error ? err.message : undefined);
     } finally {
       setImporting(false);
     }
@@ -297,7 +300,7 @@ export default function UploadAttendanceModal({
         `attendance_errors_${batchId}.${fileType}`,
       );
     } catch {
-      setError("Failed to download error report.");
+      showError("Failed to download error report");
     } finally {
       setDownloading(null);
     }
@@ -861,318 +864,319 @@ export default function UploadAttendanceModal({
                   </div>
 
                   {/* Preview Table */}
-                  <div
+                  <PagedTable
+                    items={filteredRows}
+                    resetKey={filterStatus}
+                    itemLabel="rows"
                     className="att-upload-preview-wrap"
-                    style={{
-                      maxHeight: "18rem",
-                      overflowY: "auto",
-                      border: "1px solid var(--border)",
-                      borderRadius: "var(--radius)",
-                    }}
                   >
-                    <table
-                      style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.825rem" }}
-                    >
-                      <thead
-                        style={{
-                          position: "sticky",
-                          top: 0,
-                          background: "var(--surface)",
-                          zIndex: 2,
-                          boxShadow: "0 1px 0 var(--border)",
-                        }}
+                    {(pageRows) => (
+                      <table
+                        style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.825rem" }}
                       >
-                        <tr
+                        <thead
                           style={{
-                            background: "var(--surface-subtle, rgba(0,0,0,0.02))",
-                            borderBottom: "1px solid var(--border)",
-                            textAlign: "left",
+                            position: "sticky",
+                            top: 0,
+                            background: "var(--surface)",
+                            zIndex: 2,
+                            boxShadow: "0 1px 0 var(--border)",
                           }}
                         >
-                          <th
+                          <tr
                             style={{
-                              padding: "0.65rem 0.85rem",
-                              width: "3.5rem",
-                              whiteSpace: "nowrap",
-                              color: "var(--muted)",
-                              fontWeight: 600,
+                              background: "var(--surface-subtle, rgba(0,0,0,0.02))",
+                              borderBottom: "1px solid var(--border)",
+                              textAlign: "left",
                             }}
                           >
-                            #
-                          </th>
-                          <th
-                            style={{
-                              padding: "0.65rem 0.85rem",
-                              whiteSpace: "nowrap",
-                              fontWeight: 600,
-                            }}
-                          >
-                            Employee ID
-                          </th>
-                          <th
-                            style={{
-                              padding: "0.65rem 0.85rem",
-                              whiteSpace: "nowrap",
-                              fontWeight: 600,
-                            }}
-                          >
-                            Name
-                          </th>
-                          <th
-                            style={{
-                              padding: "0.65rem 0.85rem",
-                              whiteSpace: "nowrap",
-                              fontWeight: 600,
-                            }}
-                          >
-                            Date
-                          </th>
-                          {validationResult.format === "raw_punch" ? (
-                            <>
-                              <th
-                                style={{
-                                  padding: "0.65rem 0.85rem",
-                                  whiteSpace: "nowrap",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Punch Time
-                              </th>
-                              <th
-                                style={{
-                                  padding: "0.65rem 0.85rem",
-                                  whiteSpace: "nowrap",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Direction
-                              </th>
-                            </>
-                          ) : (
-                            <>
-                              <th
-                                style={{
-                                  padding: "0.65rem 0.85rem",
-                                  whiteSpace: "nowrap",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Check In
-                              </th>
-                              <th
-                                style={{
-                                  padding: "0.65rem 0.85rem",
-                                  whiteSpace: "nowrap",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                Check Out
-                              </th>
-                            </>
-                          )}
-                          <th
-                            style={{
-                              padding: "0.65rem 0.85rem",
-                              width: "6.5rem",
-                              whiteSpace: "nowrap",
-                              fontWeight: 600,
-                            }}
-                          >
-                            Status
-                          </th>
-                          <th
-                            style={{
-                              padding: "0.65rem 0.85rem",
-                              minWidth: "15rem",
-                              fontWeight: 600,
-                            }}
-                          >
-                            Details
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredRows.length === 0 ? (
-                          <tr>
-                            <td
-                              colSpan={7}
+                            <th
                               style={{
-                                padding: "2.5rem 1rem",
-                                textAlign: "center",
+                                padding: "0.65rem 0.85rem",
+                                width: "3.5rem",
+                                whiteSpace: "nowrap",
                                 color: "var(--muted)",
+                                fontWeight: 600,
                               }}
                             >
-                              No rows match the selected filter.
-                            </td>
+                              #
+                            </th>
+                            <th
+                              style={{
+                                padding: "0.65rem 0.85rem",
+                                whiteSpace: "nowrap",
+                                fontWeight: 600,
+                              }}
+                            >
+                              Employee ID
+                            </th>
+                            <th
+                              style={{
+                                padding: "0.65rem 0.85rem",
+                                whiteSpace: "nowrap",
+                                fontWeight: 600,
+                              }}
+                            >
+                              Name
+                            </th>
+                            <th
+                              style={{
+                                padding: "0.65rem 0.85rem",
+                                whiteSpace: "nowrap",
+                                fontWeight: 600,
+                              }}
+                            >
+                              Date
+                            </th>
+                            {validationResult.format === "raw_punch" ? (
+                              <>
+                                <th
+                                  style={{
+                                    padding: "0.65rem 0.85rem",
+                                    whiteSpace: "nowrap",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  Punch Time
+                                </th>
+                                <th
+                                  style={{
+                                    padding: "0.65rem 0.85rem",
+                                    whiteSpace: "nowrap",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  Direction
+                                </th>
+                              </>
+                            ) : (
+                              <>
+                                <th
+                                  style={{
+                                    padding: "0.65rem 0.85rem",
+                                    whiteSpace: "nowrap",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  Check In
+                                </th>
+                                <th
+                                  style={{
+                                    padding: "0.65rem 0.85rem",
+                                    whiteSpace: "nowrap",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  Check Out
+                                </th>
+                              </>
+                            )}
+                            <th
+                              style={{
+                                padding: "0.65rem 0.85rem",
+                                width: "6.5rem",
+                                whiteSpace: "nowrap",
+                                fontWeight: 600,
+                              }}
+                            >
+                              Status
+                            </th>
+                            <th
+                              style={{
+                                padding: "0.65rem 0.85rem",
+                                minWidth: "15rem",
+                                fontWeight: 600,
+                              }}
+                            >
+                              Details
+                            </th>
                           </tr>
-                        ) : (
-                          filteredRows.slice(0, 100).map((row) => {
-                            const punch = row as ValidatedAttendanceRow & {
-                              punchTime?: string;
-                              direction?: string;
-                            };
-                            return (
-                              <tr
-                                key={row.rowNumber}
+                        </thead>
+                        <tbody>
+                          {filteredRows.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={7}
                                 style={{
-                                  borderBottom: "1px solid var(--border)",
-                                  background:
-                                    row.status === "error"
-                                      ? "rgba(239, 68, 68, 0.04)"
-                                      : row.status === "warning"
-                                        ? "rgba(245, 158, 11, 0.04)"
-                                        : "transparent",
-                                  transition: "background 0.12s ease",
+                                  padding: "2.5rem 1rem",
+                                  textAlign: "center",
+                                  color: "var(--muted)",
                                 }}
                               >
-                                <td
+                                No rows match the selected filter.
+                              </td>
+                            </tr>
+                          ) : (
+                            pageRows.map((row) => {
+                              const punch = row as ValidatedAttendanceRow & {
+                                punchTime?: string;
+                                direction?: string;
+                              };
+                              return (
+                                <tr
+                                  key={row.rowNumber}
                                   style={{
-                                    padding: "0.6rem 0.85rem",
-                                    color: "var(--muted)",
-                                    whiteSpace: "nowrap",
-                                    verticalAlign: "middle",
+                                    borderBottom: "1px solid var(--border)",
+                                    background:
+                                      row.status === "error"
+                                        ? "rgba(239, 68, 68, 0.04)"
+                                        : row.status === "warning"
+                                          ? "rgba(245, 158, 11, 0.04)"
+                                          : "transparent",
+                                    transition: "background 0.12s ease",
                                   }}
                                 >
-                                  {row.rowNumber}
-                                </td>
-                                <td
-                                  style={{
-                                    padding: "0.6rem 0.85rem",
-                                    fontWeight: 600,
-                                    whiteSpace: "nowrap",
-                                    verticalAlign: "middle",
-                                  }}
-                                >
-                                  {row.employeeNumber || "—"}
-                                </td>
-                                <td
-                                  style={{
-                                    padding: "0.6rem 0.85rem",
-                                    fontWeight: 500,
-                                    whiteSpace: "nowrap",
-                                    verticalAlign: "middle",
-                                  }}
-                                >
-                                  {row.employeeName || "—"}
-                                </td>
-                                <td
-                                  style={{
-                                    padding: "0.6rem 0.85rem",
-                                    whiteSpace: "nowrap",
-                                    verticalAlign: "middle",
-                                  }}
-                                >
-                                  {row.workDate || "—"}
-                                </td>
-                                {validationResult.format === "raw_punch" ? (
-                                  <>
-                                    <td
-                                      style={{
-                                        padding: "0.6rem 0.85rem",
-                                        whiteSpace: "nowrap",
-                                        verticalAlign: "middle",
-                                      }}
-                                    >
-                                      {punch.punchTime || "—"}
-                                    </td>
-                                    <td
-                                      style={{
-                                        padding: "0.6rem 0.85rem",
-                                        whiteSpace: "nowrap",
-                                        verticalAlign: "middle",
-                                      }}
-                                    >
-                                      {punch.direction ? punch.direction.toUpperCase() : "AUTO"}
-                                    </td>
-                                  </>
-                                ) : (
-                                  <>
-                                    <td
-                                      style={{
-                                        padding: "0.6rem 0.85rem",
-                                        whiteSpace: "nowrap",
-                                        verticalAlign: "middle",
-                                      }}
-                                    >
-                                      {row.checkIn || "—"}
-                                    </td>
-                                    <td
-                                      style={{
-                                        padding: "0.6rem 0.85rem",
-                                        whiteSpace: "nowrap",
-                                        verticalAlign: "middle",
-                                      }}
-                                    >
-                                      {row.checkOut || "—"}
-                                    </td>
-                                  </>
-                                )}
-                                <td
-                                  style={{
-                                    padding: "0.6rem 0.85rem",
-                                    whiteSpace: "nowrap",
-                                    verticalAlign: "middle",
-                                  }}
-                                >
-                                  <span
+                                  <td
                                     style={{
-                                      padding: "0.2rem 0.5rem",
-                                      borderRadius: "4px",
-                                      fontSize: "0.72rem",
-                                      fontWeight: 650,
-                                      letterSpacing: "0.02em",
-                                      background:
-                                        row.status === "valid"
-                                          ? "rgba(34, 197, 94, 0.15)"
-                                          : row.status === "warning"
-                                            ? "rgba(245, 158, 11, 0.15)"
-                                            : "rgba(239, 68, 68, 0.15)",
-                                      color:
-                                        row.status === "valid"
-                                          ? "#16a34a"
-                                          : row.status === "warning"
-                                            ? "#d97706"
-                                            : "#dc2626",
+                                      padding: "0.6rem 0.85rem",
+                                      color: "var(--muted)",
+                                      whiteSpace: "nowrap",
+                                      verticalAlign: "middle",
                                     }}
                                   >
-                                    {row.status.toUpperCase()}
-                                  </span>
-                                </td>
-                                <td
-                                  style={{
-                                    padding: "0.6rem 0.85rem",
-                                    minWidth: "15rem",
-                                    verticalAlign: "middle",
-                                    color: row.messages.length ? "inherit" : "var(--muted)",
-                                  }}
-                                >
-                                  {row.messages.length ? (
-                                    row.messages.map((m, idx) => (
-                                      <div
-                                        key={idx}
+                                    {row.rowNumber}
+                                  </td>
+                                  <td
+                                    style={{
+                                      padding: "0.6rem 0.85rem",
+                                      fontWeight: 600,
+                                      whiteSpace: "nowrap",
+                                      verticalAlign: "middle",
+                                    }}
+                                  >
+                                    {row.employeeNumber || "—"}
+                                  </td>
+                                  <td
+                                    style={{
+                                      padding: "0.6rem 0.85rem",
+                                      fontWeight: 500,
+                                      whiteSpace: "nowrap",
+                                      verticalAlign: "middle",
+                                    }}
+                                  >
+                                    {row.employeeName || "—"}
+                                  </td>
+                                  <td
+                                    style={{
+                                      padding: "0.6rem 0.85rem",
+                                      whiteSpace: "nowrap",
+                                      verticalAlign: "middle",
+                                    }}
+                                  >
+                                    {row.workDate || "—"}
+                                  </td>
+                                  {validationResult.format === "raw_punch" ? (
+                                    <>
+                                      <td
                                         style={{
-                                          color:
-                                            m.type === "error"
-                                              ? "var(--danger, #ef4444)"
-                                              : "var(--amber, #f59e0b)",
-                                          fontSize: "0.75rem",
-                                          lineHeight: 1.45,
+                                          padding: "0.6rem 0.85rem",
+                                          whiteSpace: "nowrap",
+                                          verticalAlign: "middle",
                                         }}
                                       >
-                                        • {m.message}
-                                      </div>
-                                    ))
+                                        {punch.punchTime || "—"}
+                                      </td>
+                                      <td
+                                        style={{
+                                          padding: "0.6rem 0.85rem",
+                                          whiteSpace: "nowrap",
+                                          verticalAlign: "middle",
+                                        }}
+                                      >
+                                        {punch.direction ? punch.direction.toUpperCase() : "AUTO"}
+                                      </td>
+                                    </>
                                   ) : (
-                                    <span style={{ color: "#16a34a", fontWeight: 500 }}>Valid</span>
+                                    <>
+                                      <td
+                                        style={{
+                                          padding: "0.6rem 0.85rem",
+                                          whiteSpace: "nowrap",
+                                          verticalAlign: "middle",
+                                        }}
+                                      >
+                                        {row.checkIn || "—"}
+                                      </td>
+                                      <td
+                                        style={{
+                                          padding: "0.6rem 0.85rem",
+                                          whiteSpace: "nowrap",
+                                          verticalAlign: "middle",
+                                        }}
+                                      >
+                                        {row.checkOut || "—"}
+                                      </td>
+                                    </>
                                   )}
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                                  <td
+                                    style={{
+                                      padding: "0.6rem 0.85rem",
+                                      whiteSpace: "nowrap",
+                                      verticalAlign: "middle",
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        padding: "0.2rem 0.5rem",
+                                        borderRadius: "4px",
+                                        fontSize: "0.72rem",
+                                        fontWeight: 650,
+                                        letterSpacing: "0.02em",
+                                        background:
+                                          row.status === "valid"
+                                            ? "rgba(34, 197, 94, 0.15)"
+                                            : row.status === "warning"
+                                              ? "rgba(245, 158, 11, 0.15)"
+                                              : "rgba(239, 68, 68, 0.15)",
+                                        color:
+                                          row.status === "valid"
+                                            ? "#16a34a"
+                                            : row.status === "warning"
+                                              ? "#d97706"
+                                              : "#dc2626",
+                                      }}
+                                    >
+                                      {row.status.toUpperCase()}
+                                    </span>
+                                  </td>
+                                  <td
+                                    style={{
+                                      padding: "0.6rem 0.85rem",
+                                      minWidth: "15rem",
+                                      verticalAlign: "middle",
+                                      color: row.messages.length ? "inherit" : "var(--muted)",
+                                    }}
+                                  >
+                                    {row.messages.length ? (
+                                      row.messages.map((m, idx) => (
+                                        <div
+                                          key={idx}
+                                          style={{
+                                            color:
+                                              m.type === "error"
+                                                ? "var(--danger, #ef4444)"
+                                                : "var(--amber, #f59e0b)",
+                                            fontSize: "0.75rem",
+                                            lineHeight: 1.45,
+                                          }}
+                                        >
+                                          • {m.message}
+                                        </div>
+                                      ))
+                                    ) : (
+                                      <span style={{ color: "#16a34a", fontWeight: 500 }}>
+                                        Valid
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    )}
+                  </PagedTable>
 
                   {/* Conflict Handling Selection (Section 9) */}
                   <div
@@ -1402,196 +1406,202 @@ export default function UploadAttendanceModal({
                   <div>No historical attendance imports yet.</div>
                 </div>
               ) : (
-                <div
+                <PagedTable
+                  items={historyList}
+                  resetKey={historyList.length}
+                  itemLabel="imports"
                   className="att-upload-history-wrap"
-                  style={{
-                    border: "1px solid var(--border)",
-                    borderRadius: "var(--radius)",
-                    maxHeight: "18.5rem",
-                    overflow: "auto",
-                  }}
                 >
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
-                    <thead
-                      style={{
-                        position: "sticky",
-                        top: 0,
-                        background: "var(--surface)",
-                        zIndex: 2,
-                        boxShadow: "0 1px 0 var(--border)",
-                      }}
+                  {(pageRows) => (
+                    <table
+                      style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}
                     >
-                      <tr
+                      <thead
                         style={{
-                          background: "var(--surface-subtle, rgba(0,0,0,0.02))",
-                          borderBottom: "1px solid var(--border)",
-                          textAlign: "left",
+                          position: "sticky",
+                          top: 0,
+                          background: "var(--surface)",
+                          zIndex: 2,
+                          boxShadow: "0 1px 0 var(--border)",
                         }}
                       >
-                        <th style={{ padding: "0.75rem 1rem" }}>Date</th>
-                        <th style={{ padding: "0.75rem 1rem" }}>File Name</th>
-                        <th style={{ padding: "0.75rem 1rem" }}>Format</th>
-                        <th style={{ padding: "0.75rem 1rem" }}>Conflict Mode</th>
-                        <th style={{ padding: "0.75rem 1rem" }}>Stats</th>
-                        <th style={{ padding: "0.75rem 1rem" }}>Status</th>
-                        <th style={{ padding: "0.75rem 1rem" }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {historyList.map((batch) => {
-                        const isCompleted = batch.status === "completed";
-                        return (
-                          <tr
-                            key={batch.id}
-                            style={{
-                              borderBottom: "1px solid var(--border)",
-                              background: "transparent",
-                              transition: "background 0.15s ease",
-                            }}
-                          >
-                            <td
+                        <tr
+                          style={{
+                            background: "var(--surface-subtle, rgba(0,0,0,0.02))",
+                            borderBottom: "1px solid var(--border)",
+                            textAlign: "left",
+                          }}
+                        >
+                          <th style={{ padding: "0.75rem 1rem" }}>Date</th>
+                          <th style={{ padding: "0.75rem 1rem" }}>File Name</th>
+                          <th style={{ padding: "0.75rem 1rem" }}>Format</th>
+                          <th style={{ padding: "0.75rem 1rem" }}>Conflict Mode</th>
+                          <th style={{ padding: "0.75rem 1rem" }}>Stats</th>
+                          <th style={{ padding: "0.75rem 1rem" }}>Status</th>
+                          <th style={{ padding: "0.75rem 1rem" }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRows.map((batch) => {
+                          const isCompleted = batch.status === "completed";
+                          return (
+                            <tr
+                              key={batch.id}
                               style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                                fontWeight: 400,
+                                borderBottom: "1px solid var(--border)",
+                                background: "transparent",
+                                transition: "background 0.15s ease",
                               }}
                             >
-                              {new Date(batch.createdAt).toLocaleDateString("en-GB", {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              })}{" "}
-                              {new Date(batch.createdAt).toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                                fontWeight: 500,
-                              }}
-                            >
-                              {batch.fileName}
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                              }}
-                            >
-                              <span
+                              <td
                                 style={{
-                                  padding: "0.2rem 0.5rem",
-                                  borderRadius: "4px",
-                                  fontSize: "0.75rem",
-                                  background: "var(--surface-muted, rgba(0,0,0,0.04))",
-                                  border: "1px solid var(--border)",
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                  fontWeight: 400,
                                 }}
                               >
-                                {batch.format === "raw_punch" ? "Raw Punch" : "Daily Summary"}
-                              </span>
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                                textTransform: "capitalize",
-                              }}
-                            >
-                              {batch.conflictMode}
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                              }}
-                            >
-                              <strong style={{ color: "var(--success, #16a34a)" }}>
-                                {batch.importedRows}
-                              </strong>{" "}
-                              / {batch.totalRows}
-                              {batch.errorRows > 0 ? (
-                                <span
-                                  style={{ color: "var(--danger, #ef4444)", marginLeft: "0.4rem" }}
-                                >
-                                  ({batch.errorRows} errors)
-                                </span>
-                              ) : null}
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                              }}
-                            >
-                              <span
+                                {new Date(batch.createdAt).toLocaleDateString("en-GB", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })}{" "}
+                                {new Date(batch.createdAt).toLocaleTimeString([], {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </td>
+                              <td
                                 style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "0.3rem",
-                                  padding: "0.2rem 0.55rem",
-                                  borderRadius: "999px",
-                                  fontSize: "0.75rem",
-                                  fontWeight: 650,
-                                  background: isCompleted
-                                    ? "rgba(16, 185, 129, 0.15)"
-                                    : batch.status === "importing"
-                                      ? "rgba(59, 130, 246, 0.15)"
-                                      : "rgba(239, 68, 68, 0.15)",
-                                  color: isCompleted
-                                    ? "#16a34a"
-                                    : batch.status === "importing"
-                                      ? "#2563eb"
-                                      : "#dc2626",
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                  fontWeight: 500,
+                                }}
+                              >
+                                {batch.fileName}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    padding: "0.2rem 0.5rem",
+                                    borderRadius: "4px",
+                                    fontSize: "0.75rem",
+                                    background: "var(--surface-muted, rgba(0,0,0,0.04))",
+                                    border: "1px solid var(--border)",
+                                  }}
+                                >
+                                  {batch.format === "raw_punch" ? "Raw Punch" : "Daily Summary"}
+                                </span>
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
                                   textTransform: "capitalize",
                                 }}
                               >
-                                {isCompleted ? <CheckCircle2 size={12} strokeWidth={2.5} /> : null}
-                                {batch.status}
-                              </span>
-                            </td>
-                            <td
-                              style={{
-                                padding: "0.85rem 1rem",
-                                verticalAlign: "middle",
-                              }}
-                            >
-                              {batch.errorRows > 0 ? (
-                                <button
-                                  type="button"
+                                {batch.conflictMode}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                }}
+                              >
+                                <strong style={{ color: "var(--success, #16a34a)" }}>
+                                  {batch.importedRows}
+                                </strong>{" "}
+                                / {batch.totalRows}
+                                {batch.errorRows > 0 ? (
+                                  <span
+                                    style={{
+                                      color: "var(--danger, #ef4444)",
+                                      marginLeft: "0.4rem",
+                                    }}
+                                  >
+                                    ({batch.errorRows} errors)
+                                  </span>
+                                ) : null}
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                }}
+                              >
+                                <span
                                   style={{
                                     display: "inline-flex",
                                     alignItems: "center",
                                     gap: "0.3rem",
+                                    padding: "0.2rem 0.55rem",
+                                    borderRadius: "999px",
                                     fontSize: "0.75rem",
-                                    padding: "0.3rem 0.6rem",
-                                    border: "1px solid var(--border)",
-                                    borderRadius: "var(--radius)",
-                                    background: "transparent",
-                                    cursor: "pointer",
+                                    fontWeight: 650,
+                                    background: isCompleted
+                                      ? "rgba(16, 185, 129, 0.15)"
+                                      : batch.status === "importing"
+                                        ? "rgba(59, 130, 246, 0.15)"
+                                        : "rgba(239, 68, 68, 0.15)",
+                                    color: isCompleted
+                                      ? "#16a34a"
+                                      : batch.status === "importing"
+                                        ? "#2563eb"
+                                        : "#dc2626",
+                                    textTransform: "capitalize",
                                   }}
-                                  onClick={() => void handleDownloadErrors(batch.id)}
-                                  disabled={downloading === `errors-${batch.id}`}
                                 >
-                                  <Download size={13} />
-                                  {downloading === `errors-${batch.id}`
-                                    ? "Downloading..."
-                                    : "Errors"}
-                                </button>
-                              ) : (
-                                <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
-                                  —
+                                  {isCompleted ? (
+                                    <CheckCircle2 size={12} strokeWidth={2.5} />
+                                  ) : null}
+                                  {batch.status}
                                 </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              </td>
+                              <td
+                                style={{
+                                  padding: "0.85rem 1rem",
+                                  verticalAlign: "middle",
+                                }}
+                              >
+                                {batch.errorRows > 0 ? (
+                                  <button
+                                    type="button"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "0.3rem",
+                                      fontSize: "0.75rem",
+                                      padding: "0.3rem 0.6rem",
+                                      border: "1px solid var(--border)",
+                                      borderRadius: "var(--radius)",
+                                      background: "transparent",
+                                      cursor: "pointer",
+                                    }}
+                                    onClick={() => void handleDownloadErrors(batch.id)}
+                                    disabled={downloading === `errors-${batch.id}`}
+                                  >
+                                    <Download size={13} />
+                                    {downloading === `errors-${batch.id}`
+                                      ? "Downloading..."
+                                      : "Errors"}
+                                  </button>
+                                ) : (
+                                  <span style={{ color: "var(--muted)", fontSize: "0.75rem" }}>
+                                    —
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </PagedTable>
               )}
             </div>
           )}

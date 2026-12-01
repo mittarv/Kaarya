@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { structureTabFromSearch, type StructureTab } from "../../lib/structure-tab";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import CostCentersSettingsPage from "../cost-centers/CostCentersSettingsPage";
 import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
@@ -16,10 +17,16 @@ const TABS = [
   { id: "revenueCenters", label: "Revenue Centers" },
 ] as const;
 
-type TabId = (typeof TABS)[number]["id"];
-
 export default function EntityStructurePage() {
-  const [tab, setTab] = useState<TabId>("departments");
+  const [params, setParams] = useSearchParams();
+  const tab = structureTabFromSearch(
+    params.has("tab") ? params.toString() : window.location.search,
+  );
+  const setTab = (next: StructureTab) => {
+    const nextParams = new URLSearchParams(params);
+    nextParams.set("tab", next);
+    setParams(nextParams, { replace: true });
+  };
 
   return (
     <div className="entity-structure">

@@ -1,3 +1,4 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
@@ -106,8 +107,9 @@ export default function UamPage() {
   const [panels, setPanels] = useState<string[]>(["overview"]);
   const [editPanels, setEditPanels] = useState<string[]>([]);
   const [confirmRemove, setConfirmRemove] = useState<StaffRow | null>(null);
-  const [removedSuccessName, setRemovedSuccessName] = useState<string | null>(null);
+  const { showSuccess } = useAppSnackbar();
   const [saving, setSaving] = useState(false);
+  const [editingAccess, setEditingAccess] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -156,6 +158,7 @@ export default function UamPage() {
   const selected = members.find((row) => row.id === selectedId) ?? members[0] ?? null;
   const selectedIsSelf = Boolean(selected && selected.user.id === current?.id);
   const selectedLocked = !selected || selected.isOwner || selectedIsSelf || !canManage;
+  const accessFieldsLocked = selectedLocked || !editingAccess;
   const needle = search.trim().toLowerCase();
 
   const visible = useMemo(
@@ -172,6 +175,7 @@ export default function UamPage() {
   useEffect(() => {
     if (!selected) return;
     setEditPanels(selected.user.instancePanels || []);
+    setEditingAccess(false);
   }, [selected]);
 
   const dirty = selected
@@ -188,7 +192,7 @@ export default function UamPage() {
   const allSelected = FIGMA_PANEL_ORDER.every((id) => editPanels.includes(id));
 
   const toggleSelectAll = () => {
-    if (selectedLocked) return;
+    if (accessFieldsLocked) return;
     if (allSelected) {
       setEditPanels([]);
     } else {
@@ -197,7 +201,7 @@ export default function UamPage() {
   };
 
   const togglePanel = (panelId: string) => {
-    if (selectedLocked) return;
+    if (accessFieldsLocked) return;
     setEditPanels((prev) =>
       prev.includes(panelId) ? prev.filter((id) => id !== panelId) : [...prev, panelId],
     );
@@ -229,7 +233,7 @@ export default function UamPage() {
   }, setError);
 
   const savePanels = async () => {
-    if (!selected || selected.isOwner) return;
+    if (!selected || selected.isOwner || !editingAccess) return;
     setError("");
     setSaving(true);
     try {
@@ -238,6 +242,7 @@ export default function UamPage() {
         body: JSON.stringify({ panels: editPanels }),
       });
       setNotice("Panel access updated.");
+      setEditingAccess(false);
       await reload();
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not save panels.");
@@ -252,7 +257,7 @@ export default function UamPage() {
     const removedId = confirmRemove.id;
     try {
       await api(`/api/platform/staff/${confirmRemove.id}`, { method: "DELETE" });
-      setRemovedSuccessName(targetName);
+      showSuccess("Admin removed", `${targetName}'s admin access has been removed.`);
       setConfirmRemove(null);
       const data = await reload();
       setSelectedId((currentId) => (currentId === removedId ? firstMemberId(data) : currentId));
@@ -270,7 +275,7 @@ export default function UamPage() {
         : "Custom";
 
   const handleRoleChange = (role: string) => {
-    if (selectedLocked) return;
+    if (accessFieldsLocked) return;
     if (role === "Admin") {
       setEditPanels([...FIGMA_PANEL_ORDER]);
     } else if (role === "No Access") {
@@ -286,42 +291,6 @@ export default function UamPage() {
           <h1>Access &amp; permissions</h1>
           <p>Choose what each organization admin can see and change.</p>
         </div>
-
-        {removedSuccessName ? (
-          <div className="uam-toast" role="status" aria-live="polite">
-            <div className="uam-toast-icon" aria-hidden="true">
-              <svg
-                width="10"
-                height="8"
-                viewBox="0 0 10 8"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path
-                  d="M1.25 4L3.75 6.5L8.75 1.5"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            <div className="uam-toast-body">
-              <div className="uam-toast-title">Admin removed successfully</div>
-              <div className="uam-toast-desc">
-                {removedSuccessName}&apos;s admin access has been removed.
-              </div>
-            </div>
-            <button
-              type="button"
-              className="uam-toast-close"
-              onClick={() => setRemovedSuccessName(null)}
-              aria-label="Close notification"
-            >
-              <IconX width={14} height={14} />
-            </button>
-          </div>
-        ) : null}
 
         {canManage ? (
           <button type="button" className="uam-add-admin-btn" onClick={() => setAdding(true)}>
@@ -430,6 +399,17 @@ export default function UamPage() {
                   </div>
                 </div>
 
+                {!selectedLocked ? (
+                  <button
+                    type="button"
+                    className={`uam-btn-save${editingAccess ? "" : " is-dirty"}`}
+                    disabled={editingAccess}
+                    onClick={() => setEditingAccess(true)}
+                  >
+                    Edit
+                  </button>
+                ) : null}
+
                 <div className="uam-role-box">
                   <label htmlFor="uam-role-select">Role</label>
                   <div className="uam-role-select-wrap">
@@ -437,7 +417,7 @@ export default function UamPage() {
                       id="uam-role-select"
                       value={selectedRole}
                       onChange={(e) => handleRoleChange(e.target.value)}
-                      disabled={selectedLocked}
+                      disabled={accessFieldsLocked}
                     >
                       <option value="Admin">Admin</option>
                       <option value="Custom">Custom</option>
@@ -466,9 +446,9 @@ export default function UamPage() {
                     role="switch"
                     aria-checked={allSelected}
                     aria-label="Select all sections"
-                    className={`uam-toggle-switch${allSelected ? " is-on" : ""}${selectedLocked ? " is-disabled" : ""}`}
+                    className={`uam-toggle-switch${allSelected ? " is-on" : ""}${accessFieldsLocked ? " is-disabled" : ""}`}
                     onClick={toggleSelectAll}
-                    disabled={selectedLocked}
+                    disabled={accessFieldsLocked}
                   >
                     <span className="uam-toggle-knob" />
                   </button>
@@ -491,9 +471,9 @@ export default function UamPage() {
                         role="switch"
                         aria-checked={isGranted}
                         aria-label={`Toggle access for ${meta.title}`}
-                        className={`uam-toggle-switch${isGranted ? " is-on" : ""}${selectedLocked ? " is-disabled" : ""}`}
+                        className={`uam-toggle-switch${isGranted ? " is-on" : ""}${accessFieldsLocked ? " is-disabled" : ""}`}
                         onClick={() => togglePanel(panelId)}
-                        disabled={selectedLocked}
+                        disabled={accessFieldsLocked}
                       >
                         <span className="uam-toggle-knob" />
                       </button>
@@ -524,26 +504,31 @@ export default function UamPage() {
                 </button>
 
                 <div className="uam-footer-actions">
-                  <button
-                    type="button"
-                    className="uam-btn-cancel"
-                    onClick={() => {
-                      if (selected) {
-                        setEditPanels(selected.user.instancePanels || []);
-                      }
-                    }}
-                    disabled={!dirty}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className={`uam-btn-save${dirty ? " is-dirty" : ""}`}
-                    disabled={saving || !dirty || editPanels.length === 0}
-                    onClick={() => void savePanels()}
-                  >
-                    {saving ? "Saving…" : "Save changes"}
-                  </button>
+                  {editingAccess ? (
+                    <>
+                      <button
+                        type="button"
+                        className="uam-btn-cancel"
+                        onClick={() => {
+                          if (selected) {
+                            setEditPanels(selected.user.instancePanels || []);
+                          }
+                          setEditingAccess(false);
+                        }}
+                        disabled={saving}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className={`uam-btn-save${dirty ? " is-dirty" : ""}`}
+                        disabled={saving || !dirty || editPanels.length === 0}
+                        onClick={() => void savePanels()}
+                      >
+                        {saving ? "Saving…" : "Save changes"}
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </div>
             </>

@@ -1309,81 +1309,6 @@ input[type="color"] {
   line-height: 1.45;
 }
 
-.app-snackbar {
-  position: fixed;
-  top: auto;
-  left: auto;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  z-index: 400;
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  max-width: min(24rem, calc(100vw - 2rem));
-  padding: 0.85rem 1rem;
-  border-radius: 0.85rem;
-  border: 1px solid #e4e4e7;
-  background: #ffffff;
-  color: #111111;
-  box-shadow: 0 12px 32px rgba(17, 17, 17, 0.16);
-  animation: snackbar-in 180ms ease-out;
-}
-
-.app-snackbar::before {
-  content: "";
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 999px;
-  flex-shrink: 0;
-  background: var(--muted);
-}
-
-.app-snackbar p {
-  margin: 0;
-  flex: 1;
-  font-size: 0.92rem;
-  line-height: 1.4;
-}
-
-.app-snackbar p,
-.app-snackbar::before {
-  color: #111111;
-}
-
-.app-snackbar.is-success,
-.app-snackbar.is-error {
-  background: #ffffff;
-  border-color: #e4e4e7;
-}
-
-.app-snackbar.is-success::before {
-  background: #111111;
-}
-
-.app-snackbar.is-success p {
-  color: #111111;
-}
-
-.app-snackbar.is-error,
-.app-snackbar.is-error p {
-  color: #dc2626;
-}
-
-.app-snackbar.is-error::before {
-  background: #dc2626;
-}
-
-@keyframes snackbar-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.6rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .text-btn {
   background: none;
   border: 0;
@@ -6642,39 +6567,6 @@ body.is-instance-admin {
   border-radius: 0.5rem;
 }
 
-body > .app-snackbar,
-body > .app-snackbar.is-success,
-body > .app-snackbar.is-error {
-  z-index: 400;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  left: auto;
-  transform: none;
-  background: #ffffff;
-  color: #111111;
-  border: 1px solid #e4e4e7;
-  box-shadow: 0 16px 40px rgba(17, 17, 17, 0.16);
-}
-
-body > .app-snackbar p,
-body > .app-snackbar.is-success p {
-  color: #111111;
-}
-
-body > .app-snackbar.is-success::before {
-  background: #111111;
-}
-
-body > .app-snackbar.is-error,
-body > .app-snackbar.is-error p {
-  color: #dc2626;
-  background: #ffffff;
-}
-
-body > .app-snackbar.is-error::before {
-  background: #dc2626;
-}
-
 @media (max-width: 959px) {
   .instance-admin {
     grid-template-columns: 1fr;
@@ -8590,6 +8482,9 @@ body > .app-snackbar.is-error::before {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-height: 0;
+  max-height: min(28rem, calc(100svh - 22rem));
+  overflow: auto;
 }
 
 .uam-permission-row {
@@ -8648,7 +8543,9 @@ body > .app-snackbar.is-error::before {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   margin-top: 4px;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .uam-btn-remove {
@@ -8944,28 +8841,6 @@ body > .app-snackbar.is-error::before {
   background: #9d3138;
 }
 
-/* ==========================================================================
-   FIGMA UAM ADMIN REMOVED SUCCESS NOTIFICATION (Node 2429-17144)
-   ========================================================================== */
-.uam-toast {
-  position: absolute;
-  top: 0;
-  left: 410px;
-  width: 463px;
-  height: 58px;
-  box-sizing: border-box;
-  background: rgba(230, 252, 243, 1);
-  border: 1px solid rgba(166, 244, 210, 1);
-  border-radius: 8px;
-  padding: 8px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  z-index: 50;
-  box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.04);
-  animation: uamToastFadeIn 0.2s ease-out;
-}
-
 @keyframes uamToastFadeIn {
   from {
     opacity: 0;
@@ -8975,95 +8850,6 @@ body > .app-snackbar.is-error::before {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.uam-toast-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: rgba(10, 149, 82, 1);
-  border: 1.5px solid rgba(10, 147, 80, 1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
-.uam-toast-check {
-  display: block;
-}
-
-.uam-toast-body {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  flex: 1;
-  min-width: 0;
-}
-
-.uam-toast-title {
-  width: 316px;
-  max-width: 100%;
-  height: 17px;
-  font-family: var(--sans);
-  font-weight: 600;
-  font-size: 14px;
-  line-height: 100%;
-  letter-spacing: 0%;
-  color: var(--success-80, rgba(2, 151, 89, 1));
-  margin: 0;
-  display: flex;
-  align-items: center;
-}
-
-.uam-toast-desc {
-  max-width: 419px;
-  height: 24px;
-  font-family: var(--sans);
-  font-weight: 500;
-  font-size: 14px;
-  line-height: 24px;
-  letter-spacing: 0.5%;
-  color: var(--neutral-60, rgba(93, 102, 121, 1));
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: flex;
-  align-items: center;
-}
-
-.uam-toast-close {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  background: transparent;
-  border: none;
-  padding: 4px;
-  margin: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(93, 102, 121, 1);
-  border-radius: 4px;
-  transition:
-    color 0.15s ease,
-    background 0.15s ease;
-  line-height: 1;
-}
-
-.uam-toast-close:hover {
-  color: rgba(8, 34, 73, 1);
-  background: rgba(0, 0, 0, 0.05);
-}
-
-.uam-toast-close svg {
-  width: 14px;
-  height: 14px;
-  stroke: currentColor;
-  stroke-width: 1.5px;
 }
 
 /* ==========================================================================
@@ -9109,17 +8895,6 @@ body > .app-snackbar.is-error::before {
   .uam-header {
     flex-wrap: wrap;
     gap: 14px;
-  }
-
-  .uam-toast {
-    position: relative !important;
-    left: auto !important;
-    top: auto !important;
-    order: 3;
-    width: 100% !important;
-    max-width: 520px !important;
-    height: auto !important;
-    min-height: 58px !important;
   }
 }
 
@@ -9172,28 +8947,6 @@ body > .app-snackbar.is-error::before {
   .uam-add-admin-btn {
     width: 100%;
     max-width: 100%;
-  }
-
-  .uam-toast {
-    width: 100% !important;
-    max-width: 100% !important;
-    padding: 10px 36px 10px 12px !important;
-    box-sizing: border-box !important;
-  }
-
-  .uam-toast-title {
-    width: 100% !important;
-    height: auto !important;
-    font-size: 13.5px !important;
-  }
-
-  .uam-toast-desc {
-    max-width: 100% !important;
-    height: auto !important;
-    white-space: normal !important;
-    word-break: break-word !important;
-    font-size: 13px !important;
-    line-height: 18px !important;
   }
 
   .uam-left-card {
@@ -12599,6 +12352,72 @@ body.is-instance-admin .instance-admin-main.figma-main,
   }
 }
 
+.instance-admin-sidebar.figma-sidebar {
+  position: sticky;
+  overflow: visible !important;
+}
+
+.figma-sidebar-collapse-btn {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 999px;
+  background: var(--surface, #ffffff);
+  color: var(--muted, #64748b);
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--navy, #0f172a) 14%, transparent);
+  transform: translate(50%, -50%);
+  cursor: pointer;
+  line-height: 0;
+}
+
+.figma-sidebar-collapse-btn:hover,
+.figma-sidebar-collapse-btn:focus-visible {
+  color: var(--text, #0f172a);
+  outline: 2px solid var(--admin-primary, var(--primary, #5267bf));
+  outline-offset: 2px;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .instance-admin-sidebar.figma-sidebar {
+  width: 76px !important;
+  min-width: 76px !important;
+  max-width: 76px !important;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-meta,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-title,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-chevron,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-item span,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-signout-btn span {
+  display: none !important;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-block,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-trigger,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-item,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-signout-btn {
+  justify-content: center;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-brand-block,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-nav,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-sidebar-foot {
+  padding-inline: 8px;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-card-container {
+  margin-inline: 0;
+  padding: 4px;
+}
+
 /* ==========================================================================
    FIGMA ENTITIES PAGE (Frames 427319500 & 427319943)
    ========================================================================== */
@@ -12964,6 +12783,14 @@ body.is-instance-admin .instance-admin-main.figma-main,
   letter-spacing: 0.02em !important;
 }
 
+.orgs-entity-name-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
 .orgs-entity-title {
   font-size: 14.5px !important;
   font-weight: 600 !important;
@@ -12973,7 +12800,35 @@ body.is-instance-admin .instance-admin-main.figma-main,
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   min-width: 0 !important;
-  flex: 1 1 auto !important;
+  flex: 0 1 auto !important;
+}
+
+.orgs-entity-open {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 1.5rem !important;
+  height: 1.5rem !important;
+  padding: 0 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  color: #475569 !important;
+  flex-shrink: 0 !important;
+  cursor: pointer !important;
+  line-height: 0 !important;
+}
+
+.orgs-entity-open:hover:not(:disabled),
+.orgs-entity-open:focus-visible {
+  color: var(--admin-primary, #5267bf) !important;
+  border-color: var(--admin-primary, #5267bf) !important;
+  outline: none !important;
+}
+
+.orgs-entity-open:disabled {
+  opacity: 0.55 !important;
+  cursor: progress !important;
 }
 
 .orgs-admin-wrapper {
@@ -14754,8 +14609,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-branding-header {
   display: flex !important;
-  flex-direction: column !important;
-  gap: 6px !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
 }
 
 .figma-branding-title {
@@ -15354,6 +15211,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .email-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 20px;
 }
 
@@ -15840,6 +15701,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .google-auth-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
@@ -16865,33 +16730,6 @@ body.is-instance-admin .google-auth-card {
   font-weight: 600;
 }
 
-/* Toast Notifications (Node 2429:10862 / 2429:9739) */
-.figma-toast-banner {
-  position: fixed;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 463px;
-  max-width: calc(100vw - 32px);
-  background: rgba(230, 252, 243, 1);
-  border: 1px solid rgba(166, 244, 210, 1);
-  border-radius: 8px;
-  padding: 12px 16px;
-  box-shadow:
-    0 10px 15px -3px rgba(0, 0, 0, 0.08),
-    0 4px 6px -4px rgba(0, 0, 0, 0.03);
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  animation: figmaToastIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.figma-toast-banner.is-error {
-  background: #fee2e2;
-  border-color: #fca5a5;
-}
-
 @keyframes figmaToastIn {
   from {
     opacity: 0;
@@ -16901,75 +16739,6 @@ body.is-instance-admin .google-auth-card {
     opacity: 1;
     transform: translate(-50%, 0);
   }
-}
-
-.figma-toast-icon-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #16a34a;
-  color: #ffffff;
-  flex-shrink: 0;
-}
-
-.figma-toast-banner.is-error .figma-toast-icon-wrap {
-  background: #dc2626;
-  color: #ffffff;
-}
-
-.figma-toast-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.figma-toast-title {
-  margin: 0 0 2px 0;
-  font-family: var(--sans) !important;
-  font-size: 14px !important;
-  font-weight: 600 !important;
-  line-height: 100% !important;
-  letter-spacing: 0% !important;
-  color: #166534;
-}
-
-.figma-toast-banner.is-error .figma-toast-title {
-  color: #991b1b;
-}
-
-.figma-toast-subtext {
-  margin: 0;
-  font-family: var(--sans) !important;
-  font-size: 14px !important;
-  font-weight: 500 !important;
-  line-height: 24px !important;
-  letter-spacing: 0.5% !important;
-  color: #166534;
-}
-
-.figma-toast-banner.is-error .figma-toast-subtext {
-  color: #b91c1c;
-}
-
-.figma-toast-close {
-  background: transparent;
-  border: none;
-  color: #166534;
-  cursor: pointer;
-  padding: 2px;
-  display: flex;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.figma-toast-banner.is-error .figma-toast-close {
-  color: #991b1b;
-}
-
-.figma-toast-close:hover {
-  background: rgba(22, 101, 52, 0.1);
 }
 
 /* Figma Modals (Node 2429:10084, 9250, 10662, 9530) */
@@ -17443,4 +17212,307 @@ body.is-instance-admin h2 {
 
 body.is-instance-admin :is(button, input, select, textarea, label, p, td, th, li, .figma-btn) {
   font-family: var(--sans);
+}
+/* Shared table format across the instance dashboard. */
+html.is-instance-admin body.is-instance-admin table {
+  box-sizing: border-box !important;
+  border: 1px solid var(--sa-line, #e2e8f0) !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  background: var(--sa-surface, #ffffff) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.875rem !important;
+  line-height: 1.45 !important;
+}
+
+html.is-instance-admin body.is-instance-admin table thead th {
+  padding: 0.85rem 1.25rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--sa-line, #e2e8f0) !important;
+  background: color-mix(in srgb, var(--sa-ink, #101b36) 3%, var(--sa-surface, #ffffff)) !important;
+  color: var(--sa-mute, #64748b) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.4 !important;
+  text-transform: none !important;
+  white-space: nowrap;
+}
+
+html.is-instance-admin body.is-instance-admin table tbody td {
+  padding: 1rem 1.25rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--sa-line, #e2e8f0) 75%, transparent) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.875rem !important;
+  font-weight: 400 !important;
+  line-height: 1.45 !important;
+  vertical-align: middle !important;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  table
+  tbody
+  tr:nth-child(even):not([class*="is-"])
+  td {
+  background: color-mix(
+    in srgb,
+    var(--sa-ink, #101b36) 2.5%,
+    var(--sa-surface, #ffffff)
+  ) !important;
+}
+
+html.is-instance-admin body.is-instance-admin table tbody tr:hover td {
+  background: color-mix(in srgb, var(--sa-ink, #101b36) 4%, var(--sa-surface, #ffffff)) !important;
+}
+
+html.is-instance-admin body.is-instance-admin table tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  :is([class*="table-wrap"], [class*="table-wrapper"], [class*="table-container"]) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+/* The organizations grid uses legacy important declarations for column sizing. */
+html.is-instance-admin body.is-instance-admin .orgs-table-wrapper .orgs-data-table {
+  border: 1px solid var(--sa-line, #e2e8f0) !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  background: var(--sa-surface, #ffffff) !important;
+}
+
+html.is-instance-admin body.is-instance-admin .orgs-table-wrapper .orgs-data-table thead th {
+  padding: 0.85rem 1.25rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--sa-line, #e2e8f0) !important;
+  border-radius: 0 !important;
+  background: color-mix(in srgb, var(--sa-ink, #101b36) 3%, var(--sa-surface, #ffffff)) !important;
+  color: var(--sa-mute, #64748b) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+}
+
+html.is-instance-admin body.is-instance-admin .orgs-table-wrapper .orgs-data-table tbody td {
+  padding: 1rem 1.25rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--sa-line, #e2e8f0) 75%, transparent) !important;
+  font-family: var(--sans, inherit) !important;
+  font-size: 0.875rem !important;
+  font-weight: 400 !important;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  .orgs-table-wrapper
+  .orgs-data-table
+  tbody
+  tr:last-child
+  td {
+  border-bottom: 0 !important;
+}
+
+/* Bounded table viewport. Pagination is a sibling, so it stays outside the row scroll. */
+html.is-instance-admin
+  body.is-instance-admin
+  :is(
+    .org-structure-table-container,
+    .orgs-table-wrapper,
+    .handbook-table-card,
+    .calendar-table-card,
+    .admin-card.calendar-table-card
+  ):has(> table) {
+  max-height: min(36rem, calc(100svh - 16rem)) !important;
+  overflow: auto !important;
+  overscroll-behavior: contain;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  :is(
+    .org-structure-table-container,
+    .orgs-table-wrapper,
+    .handbook-table-card,
+    .calendar-table-card
+  )
+  > table {
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  :is(
+    .org-structure-table-container,
+    .orgs-table-wrapper,
+    .handbook-table-card,
+    .calendar-table-card
+  )
+  thead
+  th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: #f8fafc !important;
+  background-clip: padding-box;
+}
+
+.la-pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.la-page-btn,
+.la-pager > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line, #d9deee);
+  border-radius: 6px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #000f2d);
+  font-family: var(--sans, inherit);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.la-page-btn.is-active {
+  background: #1e3a52;
+  border-color: #1e3a52;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.la-page-btn:disabled,
+.la-pager > button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.la-page-btn:focus-visible,
+.la-pager > button:focus-visible {
+  outline: 2px solid var(--focus, #354796);
+  outline-offset: 2px;
+}
+
+.figma-modal.figma-modal-form:has(.figma-modal-footer) {
+  display: flex;
+  flex-direction: column;
+  max-height: min(88svh, 44rem);
+  overflow: hidden;
+}
+
+.figma-modal-form:has(.figma-modal-footer) > .figma-modal-header {
+  flex-shrink: 0;
+}
+
+.figma-modal-form:has(.figma-modal-footer) > .figma-modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.figma-modal-body:has(> .figma-modal-footer) {
+  overflow: auto;
+}
+
+fieldset.holiday-calendars-select-container {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.figma-modal-body > .figma-modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  margin-top: auto;
+  background: #ffffff;
+  padding-bottom: calc(0.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+.figma-branding-dashboard,
+.email-page-container,
+.google-auth-page-container {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100svh - 7.5rem);
+}
+
+.figma-branding-dashboard > .figma-branding-grid,
+.email-page-container > .email-settings-card,
+.google-auth-page-container > .google-auth-card {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.email-settings-card,
+.google-auth-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.email-settings-card > .email-form-stack,
+.google-auth-card > .google-auth-form-stack,
+.figma-branding-dashboard > .figma-branding-grid {
+  overflow: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.email-card-footer-bar,
+.google-auth-card-footer,
+.figma-branding-footer {
+  flex-shrink: 0;
+  position: static;
+  z-index: 2;
+  background: #ffffff;
+  margin-bottom: 0 !important;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+html.is-instance-admin body.is-instance-admin .la-table-foot {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--sa-line, #e2e8f0);
+  color: var(--sa-mute, #64748b);
+  font-size: 13px;
+}
+
+html.is-instance-admin
+  body.is-instance-admin
+  .la-pager
+  > button[aria-label^="Page"]:not(.is-active),
+html.is-instance-admin body.is-instance-admin .la-pager-ellipsis {
+  display: none !important;
 }

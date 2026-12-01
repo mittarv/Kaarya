@@ -11,7 +11,6 @@ import {
   Plus,
   Power,
   PowerOff,
-  Search,
   Trash2,
   Users,
 } from "lucide-react";
@@ -26,7 +25,9 @@ import ConfirmDialog from "./ConfirmDialog";
 import FormModal from "./FormModal";
 import LoadingMark from "./LoadingMark";
 import Select from "./Select";
+import PagedTable from "./PagedTable";
 import TablePagination from "./TablePagination";
+import SearchField from "./SearchField";
 
 const MAPPING_HISTORY_DAY_SPAN = 14;
 
@@ -406,7 +407,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     to: "",
     deviceId: "",
     q: "",
-    limit: 50,
+    limit: 10,
     page: 1,
   });
 
@@ -1241,122 +1242,129 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
           {noMachine ? (
             <NoMachinePrompt canAdd={canManage} onAdd={openAddMachine} />
           ) : (
-            <div className="data-table-wrap">
-              <table className="data-table la-table bio-device-table">
-                <thead>
-                  <tr>
-                    <th>Device Name</th>
-                    <th>Serial Number</th>
-                    <th>Location</th>
-                    <th>Status</th>
-                    <th>IP Address</th>
-                    <th>Last Heartbeat</th>
-                    <th>Last Punch</th>
-                    <th>Total Punches</th>
-                    {canManage && <th style={{ textAlign: "right" }}>Actions</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {devices.map((d) => {
-                    const online = isDeviceLive(d);
-                    const disabled = d.status === "disabled";
-                    return (
-                      <tr key={d.id}>
-                        <td>
-                          <strong>{d.name}</strong>
-                          {d.timezone && (
-                            <div className="muted" style={{ fontSize: "0.75rem" }}>
-                              {d.timezone}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
-                            {d.serialNumber}
-                          </code>
-                        </td>
-                        <td>{d.location || "—"}</td>
-                        <td>
-                          <span
-                            className={`la-status ${
-                              disabled ? "is-muted" : online ? "is-approved" : "is-rejected"
-                            }`}
-                          >
-                            {disabled ? "Disabled" : online ? "Online" : "Offline"}
-                          </span>
-                        </td>
-                        <td>
-                          <span style={{ fontSize: "0.85rem" }}>{d.ipAddress || "—"}</span>
-                        </td>
-                        <td>
-                          <span
-                            title={
-                              d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : undefined
-                            }
-                          >
-                            {formatRelativeTime(d.lastSeenAt)}
-                          </span>
-                        </td>
-                        <td>
-                          <span
-                            title={
-                              d.lastPunchAt ? new Date(d.lastPunchAt).toLocaleString() : undefined
-                            }
-                          >
-                            {formatRelativeTime(d.lastPunchAt)}
-                          </span>
-                        </td>
-                        <td>
-                          <strong>{d.totalPunches}</strong>
-                        </td>
-                        {canManage && (
-                          <td style={{ textAlign: "right" }}>
-                            <div className="bio-row-actions">
-                              <button
-                                type="button"
-                                className="bio-icon-btn"
-                                onClick={() => {
-                                  setEditingDevice({
-                                    id: d.id,
-                                    name: d.name,
-                                    location: d.location || "",
-                                    timezone: d.timezone || "Asia/Kolkata",
-                                  });
-                                  setEditDeviceOpen(true);
-                                }}
-                                title="Edit machine details"
-                              >
-                                <Edit2 size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="bio-icon-btn"
-                                onClick={() => void handleToggleDeviceStatus(d)}
-                                title={disabled ? "Enable machine" : "Disable machine"}
-                              >
-                                {disabled ? (
-                                  <Power size={14} color="#16a34a" />
-                                ) : (
-                                  <PowerOff size={14} color="#dc2626" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                className="bio-icon-btn"
-                                onClick={() => setDeviceToDelete(d)}
-                                title="Delete machine"
-                              >
-                                <Trash2 size={14} color="#dc2626" />
-                              </button>
-                            </div>
+            <PagedTable
+              items={devices}
+              resetKey={devices.length}
+              itemLabel="machines"
+              className="data-table-wrap"
+            >
+              {(pageRows) => (
+                <table className="data-table la-table bio-device-table">
+                  <thead>
+                    <tr>
+                      <th>Device Name</th>
+                      <th>Serial Number</th>
+                      <th>Location</th>
+                      <th>Status</th>
+                      <th>IP Address</th>
+                      <th>Last Heartbeat</th>
+                      <th>Last Punch</th>
+                      <th>Total Punches</th>
+                      {canManage && <th style={{ textAlign: "right" }}>Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageRows.map((d) => {
+                      const online = isDeviceLive(d);
+                      const disabled = d.status === "disabled";
+                      return (
+                        <tr key={d.id}>
+                          <td>
+                            <strong>{d.name}</strong>
+                            {d.timezone && (
+                              <div className="muted" style={{ fontSize: "0.75rem" }}>
+                                {d.timezone}
+                              </div>
+                            )}
                           </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          <td>
+                            <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                              {d.serialNumber}
+                            </code>
+                          </td>
+                          <td>{d.location || "—"}</td>
+                          <td>
+                            <span
+                              className={`la-status ${
+                                disabled ? "is-muted" : online ? "is-approved" : "is-rejected"
+                              }`}
+                            >
+                              {disabled ? "Disabled" : online ? "Online" : "Offline"}
+                            </span>
+                          </td>
+                          <td>
+                            <span style={{ fontSize: "0.85rem" }}>{d.ipAddress || "—"}</span>
+                          </td>
+                          <td>
+                            <span
+                              title={
+                                d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : undefined
+                              }
+                            >
+                              {formatRelativeTime(d.lastSeenAt)}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              title={
+                                d.lastPunchAt ? new Date(d.lastPunchAt).toLocaleString() : undefined
+                              }
+                            >
+                              {formatRelativeTime(d.lastPunchAt)}
+                            </span>
+                          </td>
+                          <td>
+                            <strong>{d.totalPunches}</strong>
+                          </td>
+                          {canManage && (
+                            <td style={{ textAlign: "right" }}>
+                              <div className="bio-row-actions">
+                                <button
+                                  type="button"
+                                  className="bio-icon-btn"
+                                  onClick={() => {
+                                    setEditingDevice({
+                                      id: d.id,
+                                      name: d.name,
+                                      location: d.location || "",
+                                      timezone: d.timezone || "Asia/Kolkata",
+                                    });
+                                    setEditDeviceOpen(true);
+                                  }}
+                                  title="Edit machine details"
+                                >
+                                  <Edit2 size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="bio-icon-btn"
+                                  onClick={() => void handleToggleDeviceStatus(d)}
+                                  title={disabled ? "Enable machine" : "Disable machine"}
+                                >
+                                  {disabled ? (
+                                    <Power size={14} color="#16a34a" />
+                                  ) : (
+                                    <PowerOff size={14} color="#dc2626" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="bio-icon-btn"
+                                  onClick={() => setDeviceToDelete(d)}
+                                  title="Delete machine"
+                                >
+                                  <Trash2 size={14} color="#dc2626" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </PagedTable>
           )}
         </div>
       )}
@@ -1378,16 +1386,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   gap: "0.75rem",
                 }}
               >
-                <div className="la-search-wrap" style={{ flex: "1 1 320px", maxWidth: "480px" }}>
-                  <Search size={16} className="la-search-icon" aria-hidden />
-                  <input
-                    type="search"
-                    className="input input-sm"
-                    placeholder="Search by employee name or machine user ID"
-                    value={mappingQuery}
-                    onChange={(e) => setMappingQuery(e.target.value)}
-                  />
-                </div>
+                <SearchField
+                  containerClassName="la-search-wrap"
+                  containerStyle={{ flex: "1 1 320px", maxWidth: "480px" }}
+                  type="search"
+                  className="input input-sm"
+                  placeholder="Search by employee name or machine user ID"
+                  value={mappingQuery}
+                  onChange={(e) => setMappingQuery(e.target.value)}
+
+                  aria-label="Search by employee name or machine user ID"
+                />
                 <div style={{ fontSize: "0.85rem", color: "var(--muted, #64748b)" }}>
                   Showing {filteredMappings.length} of {mappings.length} mapping(s)
                 </div>
@@ -1414,64 +1423,71 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   )}
                 </div>
               ) : (
-                <div className="data-table-wrap">
-                  <table className="data-table la-table bio-map-table">
-                    <thead>
-                      <tr>
-                        <th>Employee name</th>
-                        <th>Machine user ID</th>
-                        <th>Department</th>
-                        <th>Check-in</th>
-                        <th>Check-out</th>
-                        <th>Linked on</th>
-                        {canManage ? <th style={{ textAlign: "right" }}>Actions</th> : null}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredMappings.map((m) => {
-                        const session =
-                          latestSessionByMember.get(m.membershipId) ||
-                          latestSessionByMember.get(m.deviceUserId);
-                        return (
-                          <tr key={m.id}>
-                            <td>
-                              <strong>{m.employeeName}</strong>
-                            </td>
-                            <td>
-                              <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
-                                {m.deviceUserId}
-                              </code>
-                            </td>
-                            <td>{m.department || "—"}</td>
-                            <td>
-                              <PunchStamp value={session?.checkIn ?? null} />
-                            </td>
-                            <td>
-                              <PunchStamp value={session?.checkOut ?? null} />
-                            </td>
-                            <td>
-                              <PunchStamp value={m.createdAt} />
-                            </td>
-                            {canManage ? (
-                              <td style={{ textAlign: "right" }}>
-                                <div className="bio-row-actions">
-                                  <button
-                                    type="button"
-                                    className="bio-icon-btn"
-                                    onClick={() => setMappingToDelete(m)}
-                                    title="Remove mapping"
-                                  >
-                                    <Trash2 size={14} color="#dc2626" />
-                                  </button>
-                                </div>
+                <PagedTable
+                  items={filteredMappings}
+                  resetKey={mappingQuery}
+                  itemLabel="mappings"
+                  className="data-table-wrap"
+                >
+                  {(pageRows) => (
+                    <table className="data-table la-table bio-map-table">
+                      <thead>
+                        <tr>
+                          <th>Employee name</th>
+                          <th>Machine user ID</th>
+                          <th>Department</th>
+                          <th>Check-in</th>
+                          <th>Check-out</th>
+                          <th>Linked on</th>
+                          {canManage ? <th style={{ textAlign: "right" }}>Actions</th> : null}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRows.map((m) => {
+                          const session =
+                            latestSessionByMember.get(m.membershipId) ||
+                            latestSessionByMember.get(m.deviceUserId);
+                          return (
+                            <tr key={m.id}>
+                              <td>
+                                <strong>{m.employeeName}</strong>
                               </td>
-                            ) : null}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              <td>
+                                <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                                  {m.deviceUserId}
+                                </code>
+                              </td>
+                              <td>{m.department || "—"}</td>
+                              <td>
+                                <PunchStamp value={session?.checkIn ?? null} />
+                              </td>
+                              <td>
+                                <PunchStamp value={session?.checkOut ?? null} />
+                              </td>
+                              <td>
+                                <PunchStamp value={m.createdAt} />
+                              </td>
+                              {canManage ? (
+                                <td style={{ textAlign: "right" }}>
+                                  <div className="bio-row-actions">
+                                    <button
+                                      type="button"
+                                      className="bio-icon-btn"
+                                      onClick={() => setMappingToDelete(m)}
+                                      title="Remove mapping"
+                                    >
+                                      <Trash2 size={14} color="#dc2626" />
+                                    </button>
+                                  </div>
+                                </td>
+                              ) : null}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </PagedTable>
               )}
             </>
           )}
@@ -1494,16 +1510,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   gap: "0.75rem",
                 }}
               >
-                <div className="la-search-wrap" style={{ flex: "1 1 300px", maxWidth: "400px" }}>
-                  <Search size={16} className="la-search-icon" aria-hidden />
-                  <input
-                    type="search"
-                    className="input input-sm"
-                    placeholder="Search by machine user ID..."
-                    value={unmatchedQuery}
-                    onChange={(e) => setUnmatchedQuery(e.target.value)}
-                  />
-                </div>
+                <SearchField
+                  containerClassName="la-search-wrap"
+                  containerStyle={{ flex: "1 1 300px", maxWidth: "400px" }}
+                  type="search"
+                  className="input input-sm"
+                  placeholder="Search by machine user ID..."
+                  value={unmatchedQuery}
+                  onChange={(e) => setUnmatchedQuery(e.target.value)}
+
+                  aria-label="Search by machine user ID"
+                />
 
                 {canManage && unmatched.length > 0 && (
                   <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -1525,87 +1542,94 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   </p>
                 </div>
               ) : (
-                <div className="data-table-wrap">
-                  <table className="data-table la-table">
-                    <thead>
-                      <tr>
-                        {canManage && (
-                          <th style={{ width: "38px", textAlign: "center" }}>
-                            <input
-                              type="checkbox"
-                              checked={
-                                unmatched.length > 0 &&
-                                selectedUnmatchedIds.size === unmatched.length
-                              }
-                              onChange={toggleSelectAllUnmatched}
-                              aria-label="Select all unmatched machine IDs"
-                            />
-                          </th>
-                        )}
-                        <th>Machine User ID</th>
-                        <th>Punches Captured</th>
-                        <th>First Activity</th>
-                        <th>Last Activity</th>
-                        <th>Device Time (Last)</th>
-                        {canManage && <th style={{ textAlign: "right" }}>Resolution</th>}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredUnmatched.map((u) => {
-                        const isSelected = selectedUnmatchedIds.has(u.deviceUserId);
-                        return (
-                          <tr
-                            key={u.deviceUserId}
-                            style={{
-                              background: isSelected ? "rgba(37, 99, 235, 0.05)" : undefined,
-                            }}
-                          >
-                            {canManage && (
-                              <td style={{ textAlign: "center" }}>
-                                <input
-                                  type="checkbox"
-                                  checked={isSelected}
-                                  onChange={() => toggleSelectUnmatched(u.deviceUserId)}
-                                  aria-label={`Select ${u.deviceUserId}`}
-                                />
-                              </td>
-                            )}
-                            <td>
-                              <code
-                                style={{ fontSize: "0.9rem", fontWeight: 600, color: "#ef4444" }}
-                              >
-                                {u.deviceUserId}
-                              </code>
-                            </td>
-                            <td>
-                              <strong>{u.punchCount}</strong>
-                            </td>
-                            <td>{formatLocalDate(u.firstSeen)}</td>
-                            <td>{formatLocalDate(u.lastSeen)}</td>
-                            <td>
-                              <code style={{ fontSize: "0.85rem" }}>{u.lastDeviceLocalTime}</code>
-                            </td>
-                            {canManage && (
-                              <td style={{ textAlign: "right" }}>
-                                <Button
-                                  variant="primary"
-                                  onClick={() => {
-                                    setAssignTargetUserId(u.deviceUserId);
-                                    setAssignMembershipId("");
-                                    setAssignModalOpen(true);
-                                  }}
-                                  style={{ padding: "0.3rem 0.65rem", fontSize: "0.8rem" }}
+                <PagedTable
+                  items={filteredUnmatched}
+                  resetKey={unmatchedQuery}
+                  itemLabel="unmatched punches"
+                  className="data-table-wrap"
+                >
+                  {(pageRows) => (
+                    <table className="data-table la-table">
+                      <thead>
+                        <tr>
+                          {canManage && (
+                            <th style={{ width: "38px", textAlign: "center" }}>
+                              <input
+                                type="checkbox"
+                                checked={
+                                  unmatched.length > 0 &&
+                                  selectedUnmatchedIds.size === unmatched.length
+                                }
+                                onChange={toggleSelectAllUnmatched}
+                                aria-label="Select all unmatched machine IDs"
+                              />
+                            </th>
+                          )}
+                          <th>Machine User ID</th>
+                          <th>Punches Captured</th>
+                          <th>First Activity</th>
+                          <th>Last Activity</th>
+                          <th>Device Time (Last)</th>
+                          {canManage && <th style={{ textAlign: "right" }}>Resolution</th>}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRows.map((u) => {
+                          const isSelected = selectedUnmatchedIds.has(u.deviceUserId);
+                          return (
+                            <tr
+                              key={u.deviceUserId}
+                              style={{
+                                background: isSelected ? "rgba(37, 99, 235, 0.05)" : undefined,
+                              }}
+                            >
+                              {canManage && (
+                                <td style={{ textAlign: "center" }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => toggleSelectUnmatched(u.deviceUserId)}
+                                    aria-label={`Select ${u.deviceUserId}`}
+                                  />
+                                </td>
+                              )}
+                              <td>
+                                <code
+                                  style={{ fontSize: "0.9rem", fontWeight: 600, color: "#ef4444" }}
                                 >
-                                  Assign to Employee
-                                </Button>
+                                  {u.deviceUserId}
+                                </code>
                               </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              <td>
+                                <strong>{u.punchCount}</strong>
+                              </td>
+                              <td>{formatLocalDate(u.firstSeen)}</td>
+                              <td>{formatLocalDate(u.lastSeen)}</td>
+                              <td>
+                                <code style={{ fontSize: "0.85rem" }}>{u.lastDeviceLocalTime}</code>
+                              </td>
+                              {canManage && (
+                                <td style={{ textAlign: "right" }}>
+                                  <Button
+                                    variant="primary"
+                                    onClick={() => {
+                                      setAssignTargetUserId(u.deviceUserId);
+                                      setAssignMembershipId("");
+                                      setAssignModalOpen(true);
+                                    }}
+                                    style={{ padding: "0.3rem 0.65rem", fontSize: "0.8rem" }}
+                                  >
+                                    Assign to Employee
+                                  </Button>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </PagedTable>
               )}
             </>
           )}
@@ -1621,18 +1645,18 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
             <>
               {/* Punch Filters Bar */}
               <div className="la-filterbar la-filterbar-fields att-history-filters bio-punch-filters">
-                <label className="la-search">
-                  <Search size={14} aria-hidden />
-                  <span className="sr-only">Search punches</span>
-                  <input
-                    type="search"
-                    placeholder="Search punches..."
-                    value={punchFilters.q}
-                    onChange={(e) =>
-                      setPunchFilters((prev) => ({ ...prev, q: e.target.value, page: 1 }))
-                    }
-                  />
-                </label>
+                <SearchField
+                  containerClassName="la-search"
+
+                  type="search"
+                  placeholder="Search punches..."
+                  value={punchFilters.q}
+                  onChange={(e) =>
+                    setPunchFilters((prev) => ({ ...prev, q: e.target.value, page: 1 }))
+                  }
+
+                  aria-label="Search punches"
+                />
                 <Select
                   compact
                   className="bio-machine-select"

@@ -1,12 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import Button from "../../ui/Button";
+import TablePagination from "../../ui/TablePagination";
 import AdminModal from "../../ui/AdminModal";
 import ConfirmModal from "../../ui/ConfirmModal";
 import KebabMenu from "../../ui/KebabMenu";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import { usePlatform } from "../admin/PlatformContext";
-import { IconChevronLeft, IconChevronRight } from "../admin/icons";
 
 type HolidayType = "public" | "company" | "optional" | "mandatory" | "regional";
 
@@ -505,7 +505,7 @@ export default function CalendarSettingsPage() {
   const [calendarAttempted, setCalendarAttempted] = useState(false);
 
   const [calendarPage, setCalendarPage] = useState(1);
-  const CALENDARS_PER_PAGE = 6;
+  const CALENDARS_PER_PAGE = 10;
   const totalCalendarPages = Math.max(1, Math.ceil(calendars.length / CALENDARS_PER_PAGE));
   const safeCalendarPage = Math.min(Math.max(1, calendarPage), totalCalendarPages);
   const pagedCalendars = calendars.slice(
@@ -514,7 +514,7 @@ export default function CalendarSettingsPage() {
   );
 
   const [holidayPage, setHolidayPage] = useState(1);
-  const HOLIDAYS_PER_PAGE = 6;
+  const HOLIDAYS_PER_PAGE = 10;
   const holidaysList = detail?.holidays ?? [];
   const totalHolidayPages = Math.max(1, Math.ceil(holidaysList.length / HOLIDAYS_PER_PAGE));
   const safeHolidayPage = Math.min(Math.max(1, holidayPage), totalHolidayPages);
@@ -888,118 +888,88 @@ export default function CalendarSettingsPage() {
           ) : null}
 
           {!loading && calendars.length > 0 ? (
-            <div className="admin-card calendar-table-card">
-              <table className="calendar-table">
-                <thead>
-                  <tr>
-                    <th>Country</th>
-                    <th>Holidays</th>
-                    <th>Year</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pagedCalendars.map((row) => (
-                    <tr key={row.id}>
-                      <td className="calendar-country-cell">
-                        <span className="calendar-country-name">{calendarLabel(row)}</span>
-                      </td>
-                      <td className="calendar-holidays-cell">
-                        <span className="calendar-holidays-count">{row.holidayCount}</span>
-                      </td>
-                      <td className="calendar-year-cell">{row.year}</td>
-                      <td className="calendar-actions-cell">
-                        <KebabMenu
-                          label={`${calendarLabel(row)} actions`}
-                          items={[
-                            {
-                              label: "View",
-                              icon: <IconEye />,
-                              onClick: () => void openDetail(row.id),
-                            },
-                            {
-                              label: "Edit",
-                              icon: <IconPencil />,
-                              onClick: () => {
-                                setDetail(null);
-                                setDetailLoading(false);
-                                setEditingHoliday(null);
-                                setHolidayModal(null);
-                                setEditingCalendar(row);
-                                setCalendarForm({
-                                  name: row.name,
-                                  year: String(row.year),
-                                  country: row.country,
-                                });
-                                setConfirmCountryChange(false);
-                                setCalendarAttempted(false);
-                                setCalendarModal("edit");
-                              },
-                            },
-                            {
-                              label: `Copy to ${row.year + 1}`,
-                              icon: <IconCopy />,
-                              disabled: copyingId === row.id || row.year >= 2100,
-                              title:
-                                row.year >= 2100
-                                  ? "There is no later year this calendar can be copied into."
-                                  : undefined,
-                              onClick: () => void copyCalendar(row),
-                            },
-                            {
-                              label: "Delete",
-                              icon: <IconTrash />,
-                              danger: true,
-                              onClick: () => askDeleteCalendar(row),
-                            },
-                          ]}
-                        />
-                      </td>
+            <>
+              <div className="admin-card calendar-table-card">
+                <table className="calendar-table">
+                  <thead>
+                    <tr>
+                      <th>Country</th>
+                      <th>Holidays</th>
+                      <th>Year</th>
+                      <th>Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              {calendars.length > 6 ? (
-                <div className="orgs-table-footer">
-                  <div
-                    className="orgs-pagination"
-                    role="navigation"
-                    aria-label="Holiday calendars pagination"
-                  >
-                    <button
-                      type="button"
-                      className="orgs-page-btn"
-                      disabled={safeCalendarPage <= 1}
-                      onClick={() => setCalendarPage((p) => Math.max(1, p - 1))}
-                      aria-label="Previous page"
-                      title="Previous page"
-                    >
-                      <IconChevronLeft width={16} height={16} />
-                    </button>
-
-                    <button
-                      type="button"
-                      className="orgs-page-btn is-active"
-                      aria-label={`Page ${safeCalendarPage}`}
-                      aria-current="page"
-                    >
-                      {safeCalendarPage}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="orgs-page-btn"
-                      disabled={safeCalendarPage >= totalCalendarPages}
-                      onClick={() => setCalendarPage((p) => Math.min(totalCalendarPages, p + 1))}
-                      aria-label="Next page"
-                      title="Next page"
-                    >
-                      <IconChevronRight width={16} height={16} />
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
+                  </thead>
+                  <tbody>
+                    {pagedCalendars.map((row) => (
+                      <tr key={row.id}>
+                        <td className="calendar-country-cell">
+                          <span className="calendar-country-name">{calendarLabel(row)}</span>
+                        </td>
+                        <td className="calendar-holidays-cell">
+                          <span className="calendar-holidays-count">{row.holidayCount}</span>
+                        </td>
+                        <td className="calendar-year-cell">{row.year}</td>
+                        <td className="calendar-actions-cell">
+                          <KebabMenu
+                            label={`${calendarLabel(row)} actions`}
+                            items={[
+                              {
+                                label: "View",
+                                icon: <IconEye />,
+                                onClick: () => void openDetail(row.id),
+                              },
+                              {
+                                label: "Edit",
+                                icon: <IconPencil />,
+                                onClick: () => {
+                                  setDetail(null);
+                                  setDetailLoading(false);
+                                  setEditingHoliday(null);
+                                  setHolidayModal(null);
+                                  setEditingCalendar(row);
+                                  setCalendarForm({
+                                    name: row.name,
+                                    year: String(row.year),
+                                    country: row.country,
+                                  });
+                                  setConfirmCountryChange(false);
+                                  setCalendarAttempted(false);
+                                  setCalendarModal("edit");
+                                },
+                              },
+                              {
+                                label: `Copy to ${row.year + 1}`,
+                                icon: <IconCopy />,
+                                disabled: copyingId === row.id || row.year >= 2100,
+                                title:
+                                  row.year >= 2100
+                                    ? "There is no later year this calendar can be copied into."
+                                    : undefined,
+                                onClick: () => void copyCalendar(row),
+                              },
+                              {
+                                label: "Delete",
+                                icon: <IconTrash />,
+                                danger: true,
+                                onClick: () => askDeleteCalendar(row),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <TablePagination
+                page={safeCalendarPage}
+                pageSize={CALENDARS_PER_PAGE}
+                totalItems={calendars.length}
+                totalPages={totalCalendarPages}
+                onPageChange={setCalendarPage}
+                itemLabel="calendars"
+              />
+            </>
           ) : null}
         </div>
       )}
@@ -1107,49 +1077,19 @@ export default function CalendarSettingsPage() {
                     ))}
                   </tbody>
                 </table>
-                {holidaysList.length > 6 ? (
-                  <div className="orgs-table-footer">
-                    <div
-                      className="orgs-pagination"
-                      role="navigation"
-                      aria-label="Holidays pagination"
-                    >
-                      <button
-                        type="button"
-                        className="orgs-page-btn"
-                        disabled={safeHolidayPage <= 1}
-                        onClick={() => setHolidayPage((p) => Math.max(1, p - 1))}
-                        aria-label="Previous page"
-                        title="Previous page"
-                      >
-                        <IconChevronLeft width={16} height={16} />
-                      </button>
-
-                      <button
-                        type="button"
-                        className="orgs-page-btn is-active"
-                        aria-label={`Page ${safeHolidayPage}`}
-                        aria-current="page"
-                      >
-                        {safeHolidayPage}
-                      </button>
-
-                      <button
-                        type="button"
-                        className="orgs-page-btn"
-                        disabled={safeHolidayPage >= totalHolidayPages}
-                        onClick={() => setHolidayPage((p) => Math.min(totalHolidayPages, p + 1))}
-                        aria-label="Next page"
-                        title="Next page"
-                      >
-                        <IconChevronRight width={16} height={16} />
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
               </>
             )}
           </div>
+          {detail && holidaysList.length > 0 ? (
+            <TablePagination
+              page={safeHolidayPage}
+              pageSize={HOLIDAYS_PER_PAGE}
+              totalItems={holidaysList.length}
+              totalPages={totalHolidayPages}
+              onPageChange={setHolidayPage}
+              itemLabel="holidays"
+            />
+          ) : null}
         </div>
       ) : null}
 

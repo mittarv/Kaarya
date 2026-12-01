@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, getToken } from "../../lib/api";
+import { getPaginationBounds } from "../../lib/pagination-utils";
 import Button from "../../ui/Button";
+import TablePagination from "../../ui/TablePagination";
 import AdminModal from "../../ui/AdminModal";
 import ConfirmModal from "../../ui/ConfirmModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
@@ -87,6 +89,7 @@ export default function HandbookPoliciesPage() {
   const { setNotice, setError } = usePlatform();
   const [searchParams, setSearchParams] = useSearchParams();
   const [rows, setRows] = useState<HandbookPolicy[]>([]);
+  const [policyPage, setPolicyPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [showCreate, setShowCreate] = useState(searchParams.get("create") === "1");
@@ -372,6 +375,9 @@ export default function HandbookPoliciesPage() {
     }
   };
 
+  const policyBounds = getPaginationBounds(rows.length, policyPage, 10);
+  const pagedPolicies = rows.slice(policyBounds.startIndex, policyBounds.endIndex);
+
   return (
     <div className="admin-panel handbook-policies-page">
       <AdminPageHeader
@@ -421,7 +427,7 @@ export default function HandbookPoliciesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => {
+                  {pagedPolicies.map((row) => {
                     const selected = detail?.id === row.id;
                     const contentBits = [
                       row.currentVersion?.hasFile ? "File" : null,
@@ -498,6 +504,14 @@ export default function HandbookPoliciesPage() {
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              page={policyBounds.safePage}
+              pageSize={policyBounds.pageSize}
+              totalItems={rows.length}
+              totalPages={policyBounds.totalPages}
+              onPageChange={setPolicyPage}
+              itemLabel="policies"
+            />
 
             {detail ? (
               <aside className="handbook-detail-card" aria-label={`${detail.title} preview`}>
