@@ -35,6 +35,7 @@ import {
   DEFAULT_SAMPLE_CTC,
   fixedTemplateCtc,
   previewCompensation,
+  representativeVariableCtc,
   type PreviewLineInput,
   type PreviewResult,
 } from "../lib/salary-structure-preview";
@@ -49,16 +50,68 @@ export const effectiveSampleCtc = (value: string) => {
   return value.trim() !== "" && Number.isFinite(n) && n > 0 ? n : EXAMPLE_CTC;
 };
 
+const typedSampleCtc = (value: string) => {
+  const n = Number(value);
+  return value.trim() !== "" && Number.isFinite(n) && n > 0 ? n : null;
+};
+
 /**
- * Preview CTC for a template: the total of its fixed amounts when nothing
- * depends on CTC, otherwise the typed sample (or the example CTC).
+ * Preview CTC for a template: the total of its components when that total does
+ * not depend on CTC, otherwise the typed sample. The example CTC is only used
+ * when a caller still asks for it.
  */
-export const useCtcPreview = (sampleCtc: string, inputs: PreviewLineInput[]) =>
+export const useCtcPreview = (
+  sampleCtc: string,
+  inputs: PreviewLineInput[],
+  options?: { example?: boolean },
+) =>
   useMemo(() => {
     const fixedCtc = fixedTemplateCtc(inputs);
-    const ctc = fixedCtc ?? effectiveSampleCtc(sampleCtc);
-    return { fixedCtc, ctc, preview: previewCompensation(ctc, inputs) };
-  }, [sampleCtc, inputs]);
+    const typed = typedSampleCtc(sampleCtc);
+    const allowExample = options?.example !== false;
+    if (fixedCtc !== null) {
+      return {
+        fixedCtc,
+        ctc: fixedCtc,
+        scalesWithEmployee: false,
+        preview: previewCompensation(fixedCtc, inputs),
+      };
+    }
+    if (typed !== null) {
+      return {
+        fixedCtc: null,
+        ctc: typed,
+        scalesWithEmployee: false,
+        preview: previewCompensation(typed, inputs),
+      };
+    }
+    if (allowExample) {
+      return {
+        fixedCtc: null,
+        ctc: EXAMPLE_CTC,
+        scalesWithEmployee: false,
+        preview: previewCompensation(EXAMPLE_CTC, inputs),
+      };
+    }
+    const ctc = representativeVariableCtc(inputs);
+    const preview = !inputs.length
+      ? { ok: false as const, code: "empty", message: "Add at least one component." }
+      : ctc === null
+        ? previewCompensation(
+            Math.max(
+              1,
+              inputs.reduce((sum, line) => sum + (line.amount ?? 0), 0),
+            ),
+            inputs,
+          )
+        : previewCompensation(ctc, inputs);
+    return {
+      fixedCtc: null,
+      ctc: preview.ok ? (ctc ?? 0) : 0,
+      scalesWithEmployee: true,
+      preview,
+    };
+  }, [sampleCtc, inputs, options?.example]);
 
 export function SampleCtcCheck({
   currency,
@@ -69,6 +122,7 @@ export function SampleCtcCheck({
   onFillRemaining,
   showLines = false,
   showSampleInput = true,
+  scalesWithEmployee = false,
   loading = false,
 }: {
   currency: string;
@@ -79,6 +133,8 @@ export function SampleCtcCheck({
   onFillRemaining?: () => void;
   showLines?: boolean;
   showSampleInput?: boolean;
+  /** The template has no single annual total; amounts follow the employee's CTC. */
+  scalesWithEmployee?: boolean;
   loading?: boolean;
 }) {
   const inputId = useId();
@@ -93,7 +149,9 @@ export function SampleCtcCheck({
       <div className="sal-check-head">
         <h3>Preview</h3>
         {loading ? null : fixedCtc !== null ? (
-          <span className="sal-mode is-fixed">Based on fixed amounts</span>
+          <span className="sal-mode is-fixed">Based on selected components</span>
+        ) : scalesWithEmployee ? (
+          <span className="sal-mode">Set when you assign CTC</span>
         ) : preview.ok ? (
           <span className="sal-mode">Updates as you edit</span>
         ) : null}
@@ -101,10 +159,15 @@ export function SampleCtcCheck({
 
       {fixedCtc !== null && !loading ? (
         <div className="sal-fixed-ctc">
-          <span className="sal-label">Annual total from selected amounts</span>
+          <span className="sal-label">Annual total from selected components</span>
           <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
-          <p>This total is calculated from the fixed amounts in the selected components.</p>
+          <p>This total comes from the components in this template. It is not a sample salary.</p>
         </div>
+      ) : scalesWithEmployee && !loading ? (
+        <p className="sal-field-note">
+          This breakup is calculated from each employee&apos;s annual CTC when you assign the
+          template. There is no sample salary in this preview.
+        </p>
       ) : showSampleInput ? (
         <>
           <label className="sal-check-input" htmlFor={inputId}>
@@ -144,12 +207,7 @@ export function SampleCtcCheck({
             ))}
           </div>
         </>
-      ) : (
-        <p className="sal-field-note sal-example-note">
-          Example breakup using {formatAmount(sample, currency, { whole: true })} as the annual
-          salary budget. It updates from your selected components; this example is not saved.
-        </p>
-      )}
+      ) : null}
 
       {loading ? (
         <p className="sal-check-empty">Loading template…</p>
@@ -166,8 +224,10 @@ export function SampleCtcCheck({
             <div className="sal-status is-ok" role="status">
               <CheckCircle2 size={16} aria-hidden />
               <span>
-                {fixedCtc !== null ? (
-                  "Your selected fixed amounts add up to the full annual total."
+                {scalesWithEmployee ? (
+                  "This template fills each employee's CTC when you assign it."
+                ) : fixedCtc !== null ? (
+                  "These components add up to the annual total above."
                 ) : (
                   <>
                     For an annual salary budget of{" "}
@@ -175,6 +235,14 @@ export function SampleCtcCheck({
                     selected components add up to the full amount.
                   </>
                 )}
+              </span>
+            </div>
+          ) : scalesWithEmployee ? (
+            <div className="sal-status is-warn" role="status">
+              <Info size={16} aria-hidden />
+              <span>
+                These components do not add up to the employee&apos;s CTC. Add a balance component
+                before activating. You can still save the draft.
               </span>
             </div>
           ) : preview.status === "under" ? (
@@ -211,7 +279,7 @@ export function SampleCtcCheck({
             </button>
           ) : null}
 
-          {totals ? (
+          {scalesWithEmployee ? null : totals ? (
             <>
               <p className="sal-summary-note">
                 Annual total includes employee earnings and employer contributions. Take-home is
@@ -272,7 +340,7 @@ export function SampleCtcCheck({
             </>
           ) : null}
 
-          {totals?.periodic.length ? (
+          {!scalesWithEmployee && totals?.periodic.length ? (
             <div className="sal-periodic">
               <p>Paid separately, not included in the monthly figures:</p>
               <ul>
@@ -292,7 +360,7 @@ export function SampleCtcCheck({
             </div>
           ) : null}
 
-          {showLines ? (
+          {showLines && preview.ok && !scalesWithEmployee ? (
             <ul className="sal-check-lines">
               {preview.lines.map((line) => (
                 <li key={line.componentId}>
@@ -324,11 +392,13 @@ type Props = {
 export default function SalaryTemplateModal({ template, components, onClose, onSaved }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const countryList = useCountryCatalog();
-  const isActive = template?.status === "active";
 
   const [name, setName] = useState(template?.name ?? "");
   const [currency, setCurrency] = useState(template?.currency ?? "INR");
   const [sampleCtc, setSampleCtc] = useState("");
+  const [savedId, setSavedId] = useState<string | null>(template?.id ?? null);
+  const [status, setStatus] = useState(template?.status ?? "draft");
+  const isActive = status === "active";
   const [lines, setLines] = useState<FormTemplateLine[]>(() =>
     mapTemplateLinesToForm(template?.lines),
   );
@@ -353,7 +423,12 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
     lines.find((l) => l.componentId === componentId)?.componentName;
 
   const previewInputs = useMemo(() => linesToPreviewInputs(lines, components), [lines, components]);
-  const { fixedCtc, ctc: sample, preview } = useCtcPreview(sampleCtc, previewInputs);
+  const {
+    fixedCtc,
+    ctc: sample,
+    preview,
+    scalesWithEmployee,
+  } = useCtcPreview(sampleCtc, previewInputs, { example: false });
   const annualById = useMemo(() => {
     const map = new Map<string, number>();
     if (preview.ok) for (const line of preview.lines) map.set(line.componentId, line.annualAmount);
@@ -372,7 +447,6 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
   const blockers: string[] = [];
   if (!name.trim()) blockers.push("Give the template a name.");
   if (lines.length === 0) blockers.push("Add at least one component.");
-  else if (!preview.ok) blockers.push(preview.message);
   const canSave = blockers.length === 0;
 
   const updateLine = (index: number, patch: Partial<FormTemplateLine>) =>
@@ -476,35 +550,41 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
   const save = async (intent: "draft" | "activate" | "save") => {
     setTriedSave(true);
     if (!canSave) return;
-    if (intent === "activate" && !balanced) return;
+    if (intent === "activate" && (!balanced || sample <= 0)) return;
     setBusy(intent);
     try {
-      let id = template?.id;
-      if (!template) {
+      let id = savedId;
+      const validationCtc = sample > 0 ? sample : 100_000;
+      const body = {
+        ...payload(),
+        ...(isActive || intent === "activate" ? { sampleCtc: validationCtc } : {}),
+      };
+      if (!id) {
         const res = await api<{ success: true; data: SalaryTemplate }>(
           "/api/org/payroll/salary-templates",
           { method: "POST", body: JSON.stringify(payload()) },
         );
         id = res.data.id;
+        setSavedId(id);
       } else {
-        await api(`/api/org/payroll/salary-templates/${template.id}`, {
+        await api(`/api/org/payroll/salary-templates/${id}`, {
           method: "PUT",
-          body: JSON.stringify({ ...payload(), ...(isActive ? { sampleCtc: sample } : {}) }),
+          body: JSON.stringify(body),
         });
       }
       if (intent === "activate" && id && !isActive) {
         await api(`/api/org/payroll/salary-templates/${id}/activate`, {
           method: "POST",
-          body: JSON.stringify({ sampleCtc: sample }),
+          body: JSON.stringify({ sampleCtc: validationCtc }),
         });
+        setStatus("active");
         showSuccess("Template saved and activated. You can now assign it to employees.");
-      } else if (!template) {
-        showSuccess("Template saved as a draft. Activate it when you're ready to assign it.");
-      } else {
+      } else if (isActive) {
         showSuccess("Template updated.");
+      } else {
+        showSuccess("Template saved. Save & activate makes it ready to assign.");
       }
       await onSaved();
-      onClose();
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "Could not save template.");
     } finally {
@@ -513,9 +593,13 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
   };
 
   const activateHint = !preview.ok
-    ? "Fix the issue on the right to activate."
-    : preview.status !== "balanced"
-      ? "Components must add up to the full CTC to activate."
+    ? preview.code === "empty"
+      ? "Add at least one component before activating."
+      : "Fix the preview before activating."
+    : !balanced
+      ? scalesWithEmployee
+        ? "These components do not add up to the employee's CTC, so it cannot be activated yet."
+        : "Components must add up to the annual total before activating."
       : "";
 
   return (
@@ -576,7 +660,6 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                       label: `${option.label} (${option.value})`,
                     }))}
                     searchable
-                    matchTrigger
                     aria-label="Currency"
                   />
                 </label>
@@ -651,23 +734,17 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                         <span className="sal-label">
                           {entries.length ? "Add another" : "Add"} {info.label.toLowerCase()}
                         </span>
-                        <select
-                          className="salary-form-select"
+                        <Select
+                          aria-label={info.label}
+                          className="salary-shared-select"
                           value=""
-                          onChange={(e) => {
-                            const picked = catalogById.get(e.target.value);
+                          onChange={(nextValue) => {
+                            const picked = catalogById.get(nextValue);
                             if (picked) addComponent(picked);
                           }}
-                        >
-                          <option value="" disabled>
-                            Select {info.label.toLowerCase()}
-                          </option>
-                          {available.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </select>
+                          placeholder={`Select ${info.label.toLowerCase()}`}
+                          options={available.map((c) => ({ value: c.id, label: c.name }))}
+                        />
                       </label>
                     ) : entries.length === 0 ? null : (
                       <p className="sal-group-empty">
@@ -689,6 +766,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
               fixedCtc={fixedCtc}
               onFillRemaining={hasRemaining ? undefined : fillRemaining}
               showSampleInput={false}
+              scalesWithEmployee={scalesWithEmployee}
             />
           </aside>
         </div>
@@ -698,7 +776,9 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
             {triedSave && blockers.length ? (
               <span className="sal-foot-error">{blockers[0]}</span>
             ) : !isActive && activateHint && canSave ? (
-              <span>{activateHint} You can still save it as a draft.</span>
+              <span>{activateHint} Save keeps this draft open.</span>
+            ) : !isActive && balanced && canSave ? (
+              <span>Save keeps this draft open. Save &amp; activate makes it ready to assign.</span>
             ) : null}
           </div>
           <div className="salary-modal-actions">
@@ -792,44 +872,43 @@ function TemplateLineRow({
   return (
     <li className="sal-line">
       <div className="sal-line-fields">
-        <select
-          className="salary-form-select sal-line-component"
+        <Select
+          className="salary-shared-select sal-line-component"
           value={line.componentId}
           aria-label={`Component ${index + 1}`}
-          onChange={(e) => {
-            const picked = activeComponents.find((c) => c.id === e.target.value);
+          onChange={(nextValue) => {
+            const picked = activeComponents.find((c) => c.id === nextValue);
             onChange({
-              componentId: e.target.value,
+              componentId: nextValue,
               componentName: picked?.name,
               componentType: picked?.componentType,
               componentStatus: picked?.status,
             });
           }}
-        >
-          {currentMissing ? (
-            <option value={line.componentId}>
-              {line.componentName ?? "Inactive component"} (inactive)
-            </option>
-          ) : null}
-          {componentChoices.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            ...(currentMissing
+              ? [
+                  {
+                    value: line.componentId,
+                    label: `${line.componentName ?? "Inactive component"} (inactive)`,
+                  },
+                ]
+              : []),
+            ...componentChoices.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        />
 
-        <select
-          className="salary-form-select sal-line-method"
+        <Select
+          className="salary-shared-select sal-line-method"
           value={line.calculationMethod}
           aria-label={`How ${label} is calculated`}
-          onChange={(e) => onChange({ calculationMethod: e.target.value as CalcMethod })}
-        >
-          {METHOD_ORDER.map((method) => (
-            <option key={method} value={method} disabled={!methodAllowed(method)}>
-              {METHOD_INFO[method].label}
-            </option>
-          ))}
-        </select>
+          onChange={(nextValue) => onChange({ calculationMethod: nextValue as CalcMethod })}
+          options={METHOD_ORDER.map((method) => ({
+            value: method,
+            label: METHOD_INFO[method].label,
+            disabled: !methodAllowed(method),
+          }))}
+        />
 
         {line.calculationMethod === "percent_of_ctc" ||
         line.calculationMethod === "percent_of_component" ? (
@@ -850,19 +929,19 @@ function TemplateLineRow({
         ) : null}
 
         {line.calculationMethod === "percent_of_component" ? (
-          <select
-            className="salary-form-select sal-line-base"
+          <Select
+            className="salary-shared-select sal-line-base"
             value={line.referenceComponentId}
             aria-label={`${label} is a percentage of`}
-            onChange={(e) => onChange({ referenceComponentId: e.target.value })}
-          >
-            <option value="">of which component?</option>
-            {baseChoices.map((l) => (
-              <option key={l.componentId} value={l.componentId}>
-                of {nameOf(l.componentId)}
-              </option>
-            ))}
-          </select>
+            onChange={(nextValue) => onChange({ referenceComponentId: nextValue })}
+            options={[
+              { value: "", label: "of which component?" },
+              ...baseChoices.map((l) => ({
+                value: l.componentId,
+                label: `of ${nameOf(l.componentId)}`,
+              })),
+            ]}
+          />
         ) : null}
 
         {line.calculationMethod === "fixed" ? (
@@ -880,12 +959,12 @@ function TemplateLineRow({
                 onChange={(e) => onChange({ amount: e.target.value })}
               />
             </label>
-            <select
-              className="salary-form-select sal-line-basis"
+            <Select
+              className="salary-shared-select sal-line-basis"
               value={line.amountBasis ?? "year"}
               aria-label={`${label} amount period`}
-              onChange={(e) => {
-                const next = e.target.value as "year" | "month";
+              onChange={(nextValue) => {
+                const next = nextValue as "year" | "month";
                 const prev = line.amountBasis ?? "year";
                 const n = Number(line.amount);
                 if (Number.isFinite(n) && n > 0 && next !== prev) {
@@ -898,10 +977,11 @@ function TemplateLineRow({
                   onChange({ amountBasis: next });
                 }
               }}
-            >
-              <option value="year">per year</option>
-              <option value="month">per month</option>
-            </select>
+              options={[
+                { value: "year", label: "per year" },
+                { value: "month", label: "per month" },
+              ]}
+            />
           </div>
         ) : null}
 

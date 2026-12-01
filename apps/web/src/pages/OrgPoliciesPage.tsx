@@ -11,7 +11,6 @@ import {
   Clock3,
   Pencil,
   Plus,
-  Search,
   Trash2,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -25,6 +24,7 @@ import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import Select from "../ui/Select";
+import SearchField from "../ui/SearchField";
 
 type Tab = "leave" | "holidays" | "shifts";
 type PoliciesView =
@@ -53,6 +53,11 @@ type LeaveForm = {
   halfDayAllowed: boolean;
   compOff: boolean;
   compOffValidityDays: string;
+  resetEvery: "year" | "days";
+  resetEveryDays: string;
+  currentResetIntervalDays: number | null;
+  hasPendingReset: boolean;
+  pendingResetIntervalDays: number | null;
 };
 
 type ShiftForm = {
@@ -77,6 +82,11 @@ const emptyLeave = (): LeaveForm => ({
   halfDayAllowed: true,
   compOff: false,
   compOffValidityDays: "90",
+  resetEvery: "year",
+  resetEveryDays: "30",
+  currentResetIntervalDays: null,
+  hasPendingReset: false,
+  pendingResetIntervalDays: null,
 });
 
 const emptyShift = (): ShiftForm => ({
@@ -362,11 +372,21 @@ const formatHolidayName = (raw: string) => {
     .replace(/(^|[\s-])([a-z])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
 };
 
+const resetPhrase = (days: number | null) =>
+  days !== null && days > 0 ? `every ${days} days` : "each leave year";
+
+const shownResetDays = (row: LeaveType) => {
+  if (row.nextResetIntervalDays !== undefined && row.nextResetIntervalDays !== null) {
+    return row.nextResetIntervalDays === 0 ? null : row.nextResetIntervalDays;
+  }
+  return row.resetIntervalDays ?? null;
+};
+
 const allowanceLabel = (row: LeaveType) =>
   row.compOff
     ? `Comp off (valid ${row.compOffValidityDays ?? 90} days)`
     : row.annualAllowance > 0
-      ? `${row.annualAllowance} days`
+      ? `${row.annualAllowance} days · ${resetPhrase(row.resetIntervalDays ?? null)}`
       : !row.paid
         ? "0 days"
         : "—";
@@ -607,6 +627,15 @@ export default function OrgPoliciesPage({
       showError("Name and code are required.");
       return;
     }
+    let resetIntervalDays: number | null = null;
+    if (!leaveForm.compOff && leaveForm.resetEvery === "days") {
+      const days = Number.parseInt(leaveForm.resetEveryDays, 10);
+      if (!Number.isInteger(days) || days < 1 || days > 366) {
+        showError("Enter how many days each cycle lasts, from 1 to 366.");
+        return;
+      }
+      resetIntervalDays = days;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -627,6 +656,7 @@ export default function OrgPoliciesPage({
         compOffValidityDays: Number.parseInt(leaveForm.compOffValidityDays, 10) || 90,
         negativeBalanceAllowed: leaveForm.negativeBalanceAllowed,
         halfDayAllowed: leaveForm.halfDayAllowed,
+        resetIntervalDays: leaveForm.compOff ? null : resetIntervalDays,
       };
       const body = await api<{ success: true; data: LeaveType }>(
         editingLeaveId
@@ -669,6 +699,12 @@ export default function OrgPoliciesPage({
       halfDayAllowed: row.halfDayAllowed ?? true,
       compOff: row.compOff ?? false,
       compOffValidityDays: String(row.compOffValidityDays ?? 90),
+      resetEvery: shownResetDays(row) ? "days" : "year",
+      resetEveryDays: shownResetDays(row) ? String(shownResetDays(row)) : "30",
+      currentResetIntervalDays: row.resetIntervalDays ?? null,
+      hasPendingReset:
+        row.nextResetIntervalDays !== undefined && row.nextResetIntervalDays !== null,
+      pendingResetIntervalDays: row.nextResetIntervalDays ?? null,
     });
     setLeaveModal(true);
   };
@@ -1071,17 +1107,16 @@ export default function OrgPoliciesPage({
             {/* Tabs and Filters Row */}
             <div className="hol-filters-row">
               {/* Search-Input (Figma: Fixed 451px, Height: 38px, Radius: 8px, Border: 1px #E5E7EB, Gap: 8px) */}
-              <div className="hol-search-container">
-                <Search size={16} className="hol-figma-search-icon" aria-hidden />
-                <input
-                  type="text"
-                  placeholder="Search holidays"
-                  value={holidaySearch}
-                  onChange={(e) => setHolidaySearch(e.target.value)}
-                  className="hol-figma-search-input"
-                  aria-label="Search holidays"
-                />
-              </div>
+              <SearchField
+                containerClassName="hol-search-container"
+
+                type="text"
+                placeholder="Search holidays"
+                value={holidaySearch}
+                onChange={(e) => setHolidaySearch(e.target.value)}
+                className="hol-figma-search-input"
+                aria-label="Search holidays"
+              />
 
               <div className="hol-controls-right">
                 {/* Frame 427319924: Country group (Figma: Hug 205px, Height 38px, Gap 17px) */}
@@ -1111,7 +1146,6 @@ export default function OrgPoliciesPage({
                           ]
                     }
                     aria-label="Filter by country"
-                    matchTrigger
                   />
                 </div>
 
@@ -1129,7 +1163,6 @@ export default function OrgPoliciesPage({
                     }))}
                     leadingIcon={<CalendarDays size={14} className="hol-cal-icon" />}
                     aria-label="Filter by year"
-                    matchTrigger
                   />
                 </div>
 
@@ -1481,7 +1514,7 @@ export default function OrgPoliciesPage({
         <div className="leave-type-section">
           <div className="grid-2">
             <label>
-              Number of days (Annual allowance)
+              Days each cycle
               <input
                 type="number"
                 min={0}
@@ -1494,6 +1527,59 @@ export default function OrgPoliciesPage({
                 required={!leaveForm.compOff}
               />
             </label>
+            <label>
+              Resets every
+              <Select
+                id="leave-reset-every"
+                value={leaveForm.compOff ? "year" : leaveForm.resetEvery}
+                disabled={leaveForm.compOff}
+                onChange={(value) =>
+                  setLeaveForm((current) => ({
+                    ...current,
+                    resetEvery: value === "days" ? "days" : "year",
+                  }))
+                }
+                options={[
+                  { value: "year", label: "Each leave year" },
+                  { value: "days", label: "Every N days" },
+                ]}
+              />
+              <span className="field-help">
+                Unused days reset at the next cycle unless carry forward is on. For example, 12 days
+                every 30 days grants 12 days on the joining date and again 30 days later.
+              </span>
+              {leaveForm.hasPendingReset && !leaveForm.compOff ? (
+                <span className="field-help">
+                  Currently {resetPhrase(leaveForm.currentResetIntervalDays)}. Changes to{" "}
+                  {resetPhrase(
+                    leaveForm.pendingResetIntervalDays === 0
+                      ? null
+                      : leaveForm.pendingResetIntervalDays,
+                  )}{" "}
+                  at the next reset.
+                </span>
+              ) : null}
+            </label>
+          </div>
+          <div className="grid-2">
+            {leaveForm.resetEvery === "days" && !leaveForm.compOff ? (
+              <label>
+                Number of days
+                <input
+                  type="number"
+                  min={1}
+                  max={366}
+                  value={leaveForm.resetEveryDays}
+                  onChange={(event) =>
+                    setLeaveForm((current) => ({
+                      ...current,
+                      resetEveryDays: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+            ) : null}
             <label>
               Minimum notice (days in advance)
               <input
@@ -1564,7 +1650,7 @@ export default function OrgPoliciesPage({
                   setLeaveForm((current) => ({ ...current, carryForward: event.target.checked }))
                 }
               />
-              Allow carry forward to next year
+              Allow carry forward to the next cycle
             </label>
           )}
           {leaveForm.carryForward && !leaveForm.compOff ? (

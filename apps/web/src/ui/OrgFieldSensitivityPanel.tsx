@@ -1,3 +1,4 @@
+import Select from "./Select";
 import { useEffect, useState } from "react";
 import { Info, X } from "lucide-react";
 import { api } from "../lib/api";
@@ -376,42 +377,35 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                       />
                     </td>
                     <td className="col-level">
-                      <select
+                      <Select
                         className="settings-select"
                         value={row.sensitivityLevel}
                         disabled={!canManage || !isEditing || !row.sensitive}
-                        onChange={(event) =>
-                          setRow(row.key, { sensitivityLevel: event.target.value })
-                        }
+                        onChange={(nextValue) => setRow(row.key, { sensitivityLevel: nextValue })}
                         aria-label={`${row.label} sensitivity level`}
-                      >
-                        {LEVEL_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={LEVEL_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        }))}
+                      />
                     </td>
                     <td className="col-pattern">
-                      <select
+                      <Select
                         className="settings-select"
                         value={row.maskPattern}
                         disabled={!canManage || !isEditing || !row.sensitive}
-                        onChange={(event) =>
+                        onChange={(nextValue) =>
                           setRow(row.key, {
-                            maskPattern: event.target.value,
-                            maskFirstN:
-                              event.target.value === "firstN" ? (row.maskFirstN ?? 2) : null,
+                            maskPattern: nextValue,
+                            maskFirstN: nextValue === "firstN" ? (row.maskFirstN ?? 2) : null,
                           })
                         }
                         aria-label={`${row.label} mask pattern`}
-                      >
-                        {MASK_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={MASK_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        }))}
+                      />
                     </td>
                     <td className="col-firstn text-center">
                       <input

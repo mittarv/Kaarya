@@ -11,7 +11,6 @@ import {
   Plus,
   Power,
   PowerOff,
-  Search,
   Trash2,
   Users,
 } from "lucide-react";
@@ -28,6 +27,7 @@ import LoadingMark from "./LoadingMark";
 import Select from "./Select";
 import PagedTable from "./PagedTable";
 import TablePagination from "./TablePagination";
+import SearchField from "./SearchField";
 
 const MAPPING_HISTORY_DAY_SPAN = 14;
 
@@ -407,7 +407,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     to: "",
     deviceId: "",
     q: "",
-    limit: 50,
+    limit: 10,
     page: 1,
   });
 
@@ -1386,16 +1386,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   gap: "0.75rem",
                 }}
               >
-                <div className="la-search-wrap" style={{ flex: "1 1 320px", maxWidth: "480px" }}>
-                  <Search size={16} className="la-search-icon" aria-hidden />
-                  <input
-                    type="search"
-                    className="input input-sm"
-                    placeholder="Search by employee name or machine user ID"
-                    value={mappingQuery}
-                    onChange={(e) => setMappingQuery(e.target.value)}
-                  />
-                </div>
+                <SearchField
+                  containerClassName="la-search-wrap"
+                  containerStyle={{ flex: "1 1 320px", maxWidth: "480px" }}
+                  type="search"
+                  className="input input-sm"
+                  placeholder="Search by employee name or machine user ID"
+                  value={mappingQuery}
+                  onChange={(e) => setMappingQuery(e.target.value)}
+
+                  aria-label="Search by employee name or machine user ID"
+                />
                 <div style={{ fontSize: "0.85rem", color: "var(--muted, #64748b)" }}>
                   Showing {filteredMappings.length} of {mappings.length} mapping(s)
                 </div>
@@ -1509,16 +1510,17 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   gap: "0.75rem",
                 }}
               >
-                <div className="la-search-wrap" style={{ flex: "1 1 300px", maxWidth: "400px" }}>
-                  <Search size={16} className="la-search-icon" aria-hidden />
-                  <input
-                    type="search"
-                    className="input input-sm"
-                    placeholder="Search by machine user ID..."
-                    value={unmatchedQuery}
-                    onChange={(e) => setUnmatchedQuery(e.target.value)}
-                  />
-                </div>
+                <SearchField
+                  containerClassName="la-search-wrap"
+                  containerStyle={{ flex: "1 1 300px", maxWidth: "400px" }}
+                  type="search"
+                  className="input input-sm"
+                  placeholder="Search by machine user ID..."
+                  value={unmatchedQuery}
+                  onChange={(e) => setUnmatchedQuery(e.target.value)}
+
+                  aria-label="Search by machine user ID"
+                />
 
                 {canManage && unmatched.length > 0 && (
                   <div style={{ display: "flex", gap: "0.5rem" }}>
@@ -1643,21 +1645,20 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
             <>
               {/* Punch Filters Bar */}
               <div className="la-filterbar la-filterbar-fields att-history-filters bio-punch-filters">
-                <label className="la-search">
-                  <Search size={14} aria-hidden />
-                  <span className="sr-only">Search punches</span>
-                  <input
-                    type="search"
-                    placeholder="Search punches..."
-                    value={punchFilters.q}
-                    onChange={(e) =>
-                      setPunchFilters((prev) => ({ ...prev, q: e.target.value, page: 1 }))
-                    }
-                  />
-                </label>
+                <SearchField
+                  containerClassName="la-search"
+
+                  type="search"
+                  placeholder="Search punches..."
+                  value={punchFilters.q}
+                  onChange={(e) =>
+                    setPunchFilters((prev) => ({ ...prev, q: e.target.value, page: 1 }))
+                  }
+
+                  aria-label="Search punches"
+                />
                 <Select
                   compact
-                  matchTrigger
                   className="bio-machine-select"
                   aria-label="Machine"
                   value={punchFilters.deviceId || "all"}

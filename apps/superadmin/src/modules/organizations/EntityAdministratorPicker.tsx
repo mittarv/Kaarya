@@ -69,16 +69,22 @@ export default function EntityAdministratorPicker({
       setPanelStyle(null);
       return;
     }
+    const control = rootRef.current?.querySelector(".admin-combobox-control");
+    if (!control) return;
     const place = () => {
-      const control = rootRef.current?.querySelector(".admin-combobox-control");
-      if (!(control instanceof HTMLElement)) return;
       const rect = control.getBoundingClientRect();
-      setPanelStyle({ top: rect.bottom + 6, left: rect.left, width: rect.width });
+      const viewportWidth = document.documentElement.clientWidth;
+      const width = Math.min(rect.width, viewportWidth);
+      const left = Math.min(Math.max(0, rect.left), viewportWidth - width);
+      setPanelStyle({ top: rect.bottom + 6, left, width });
     };
     place();
+    const resizeObserver = new ResizeObserver(place);
+    resizeObserver.observe(control);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => {
+      resizeObserver.disconnect();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };

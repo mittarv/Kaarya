@@ -16,7 +16,7 @@ import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import LoadingMark from "../ui/LoadingMark";
 import LogoControl from "../ui/LogoControl";
-import Select, { GENDER_OPTIONS } from "../ui/Select";
+import Select, { genderOptionsFor } from "../ui/Select";
 import CountrySelect from "../ui/CountrySelect";
 import PhoneDialField from "../ui/PhoneDialField";
 
@@ -526,7 +526,7 @@ export default function OrgCompleteProfilePage({ orgName = "Kaarya" }: { orgName
                         set("gender", next);
                       }}
                       required
-                      options={GENDER_OPTIONS}
+                      options={genderOptionsFor(form.gender, meta?.profile?.gender, true)}
                     />
                     {fieldError("gender") ? (
                       <span className="field-error">{fieldError("gender")}</span>

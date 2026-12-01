@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Response } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
@@ -47,8 +47,18 @@ import {
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
 import { saveOrgLogoBuffer, saveOrgLogoFromDataUrl } from "../../lib/uploads.js";
 import { logger } from "../../lib/logger.js";
+import {
+  saveLeaveByEmailSettings,
+  safeLeaveByEmailSettings,
+} from "../leave/leave-by-email.service.js";
 
 const organizationRouter = Router();
+
+type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
+const runAsync =
+  (handler: AsyncRoute) => (req: AuthedRequest, res: Response, next: NextFunction) => {
+    void Promise.resolve(handler(req, res, next)).catch(next);
+  };
 
 const authFields = {
   googleLoginEnabled: z.boolean().optional(),
@@ -112,6 +122,22 @@ const updateAdminSchema = z.object({
 });
 
 const updateAuthSchema = z.object(authFields);
+
+const leaveByEmailSettingsSchema = z.object({
+  aliasAddress: z.string().trim().email().max(191),
+  host: z
+    .string()
+    .trim()
+    .min(1)
+    .max(253)
+    .regex(/^[a-zA-Z0-9.-]+$/),
+  port: z
+    .number()
+    .int()
+    .refine((value) => value === 993),
+  username: z.string().trim().min(1).max(191),
+  password: z.string().max(4096).optional().default(""),
+});
 
 const orgAttachmentInclude = {
   ...holidayCalendarAttachmentInclude,
@@ -543,6 +569,64 @@ organizationRouter.post(
   },
 );
 
+organizationRouter.get(
+  "/:id/leave-by-email/setup",
+  requireAuth,
+  requireSuperadmin,
+  requireInstancePanel("organizations"),
+  runAsync(async (req, res) => {
+    const organizationId = String(req.params.id);
+    const organization = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { id: true },
+    });
+    if (!organization) {
+      res.status(404).json({ success: false, message: "Entity not found." });
+      return;
+    }
+
+    const settings = await prisma.leaveByEmailSettings.findUnique({
+      where: { entityId: organizationId },
+    });
+    res.json({
+      success: true,
+      data: {
+        ...(settings
+          ? safeLeaveByEmailSettings(settings)
+          : { configured: false, isPasswordConfigured: false }),
+      },
+    });
+  }),
+);
+
+organizationRouter.put(
+  "/:id/leave-by-email/setup",
+  requireAuth,
+  requireSuperadmin,
+  requireInstancePanel("organizations"),
+  runAsync(async (req, res) => {
+    const organizationId = String(req.params.id);
+    const organization = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { id: true },
+    });
+    if (!organization) {
+      res.status(404).json({ success: false, message: "Entity not found." });
+      return;
+    }
+    const parsed = leaveByEmailSettingsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message ?? "Check the leave email mailbox settings.",
+      });
+      return;
+    }
+    const saved = await saveLeaveByEmailSettings(organizationId, parsed.data);
+    res.json({ success: true, data: safeLeaveByEmailSettings(saved) });
+  }),
+);
+
 organizationRouter.patch(
   "/:id/auth",
   requireAuth,
@@ -725,44 +809,31 @@ organizationRouter.patch(
         if (parsed.data.moduleIds !== undefined) {
           const selectedSet = new Set(parsed.data.moduleIds);
           const isTimeLeaveEnabled = selectedSet.has("time_leave");
-          for (const module of HRMS_MODULES) {
-            const isEnabled = module.core || selectedSet.has(module.id);
-            await tx.organizationModule.upsert({
-              where: {
-                organizationId_moduleId: {
-                  organizationId: existing.id,
-                  moduleId: module.id,
-                },
-              },
-              create: {
-                organizationId: existing.id,
-                moduleId: module.id,
-                enabled: isEnabled,
-                employeeAccess: module.employeeDefault,
-              },
-              update: {
-                enabled: isEnabled,
-              },
-            });
-          }
-          for (const legacyId of ["attendance", "leave"]) {
-            await tx.organizationModule.upsert({
-              where: {
-                organizationId_moduleId: {
-                  organizationId: existing.id,
-                  moduleId: legacyId,
-                },
-              },
-              create: {
-                organizationId: existing.id,
-                moduleId: legacyId,
-                enabled: isTimeLeaveEnabled,
-                employeeAccess: true,
-              },
-              update: {
-                enabled: isTimeLeaveEnabled,
-              },
-            });
+          const modules = [
+            ...HRMS_MODULES.map((module) => ({
+              organizationId: existing.id,
+              moduleId: module.id,
+              enabled: module.core || selectedSet.has(module.id),
+              employeeAccess: module.employeeDefault,
+            })),
+            ...["attendance", "leave"].map((moduleId) => ({
+              organizationId: existing.id,
+              moduleId,
+              enabled: isTimeLeaveEnabled,
+              employeeAccess: true,
+            })),
+          ];
+          await tx.organizationModule.createMany({ data: modules, skipDuplicates: true });
+          for (const enabled of [true, false]) {
+            const ids = modules
+              .filter((module) => module.enabled === enabled)
+              .map((module) => module.moduleId);
+            if (ids.length) {
+              await tx.organizationModule.updateMany({
+                where: { organizationId: existing.id, moduleId: { in: ids }, enabled: !enabled },
+                data: { enabled },
+              });
+            }
           }
           if (selectedSet.has("reimbursements")) {
             const source = parsed.data.reimbursementSource ?? "in_house";
@@ -1062,32 +1133,6 @@ organizationRouter.patch(
     }
 
     if (assignedUser) {
-      const namePatch = {
-        ...(parsed.data.firstName ? { firstName: parsed.data.firstName } : {}),
-        ...(parsed.data.lastName ? { lastName: parsed.data.lastName } : {}),
-        ...(nextEmail && nextEmail !== assignedUser.email ? { email: nextEmail } : {}),
-      };
-      if (nextEmail && nextEmail !== assignedUser.email) {
-        const taken = await prisma.user.findUnique({
-          where: { email: nextEmail },
-          select: { id: true },
-        });
-        if (taken && taken.id !== assignedUser.id) {
-          res.status(409).json({
-            success: false,
-            message: "That email is already in use by another account.",
-          });
-          return;
-        }
-      }
-      if (Object.keys(namePatch).length) {
-        assignedUser = await prisma.user.update({
-          where: { id: assignedUser.id },
-          data: namePatch,
-          select: adminUserSelect,
-        });
-      }
-
       if (parsed.data.addAdmin) {
         if (applyToAll) {
           res.status(400).json({
@@ -1104,9 +1149,11 @@ organizationRouter.patch(
           },
         });
         if (alreadyAdmin) {
+          const name =
+            `${assignedUser.firstName} ${assignedUser.lastName}`.trim() || assignedUser.email;
           res.status(409).json({
             success: false,
-            message: "That person is already an administrator for this entity.",
+            message: `${name} (${assignedUser.email}) is already an administrator for this entity.`,
           });
           return;
         }
@@ -1212,36 +1259,6 @@ organizationRouter.patch(
         message: transferring
           ? `${assignedUser.firstName} ${assignedUser.lastName} now administers ${scope}.`
           : `Administrator details updated for ${assignedUser.firstName} ${assignedUser.lastName}.`,
-      });
-      return;
-    }
-
-    if (currentAdmin && (parsed.data.firstName || parsed.data.lastName || nextEmail)) {
-      if (nextEmail && nextEmail !== currentAdmin.user.email) {
-        const taken = await prisma.user.findUnique({
-          where: { email: nextEmail },
-          select: { id: true },
-        });
-        if (taken) {
-          res.status(409).json({
-            success: false,
-            message: "That email is already in use by another account.",
-          });
-          return;
-        }
-      }
-      const updated = await prisma.user.update({
-        where: { id: currentAdmin.user.id },
-        data: {
-          ...(parsed.data.firstName ? { firstName: parsed.data.firstName } : {}),
-          ...(parsed.data.lastName ? { lastName: parsed.data.lastName } : {}),
-          ...(nextEmail ? { email: nextEmail } : {}),
-        },
-        select: adminUserSelect,
-      });
-      res.json({
-        success: true,
-        message: `Administrator details updated for ${updated.firstName} ${updated.lastName}.`,
       });
       return;
     }

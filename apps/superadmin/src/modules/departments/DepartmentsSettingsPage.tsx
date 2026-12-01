@@ -1,9 +1,9 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
-  IconCheck,
   IconDepartments,
   IconDotsVertical,
   IconFigmaEdit,
@@ -26,12 +26,6 @@ type InstanceDepartment = {
 
 type SortField = "name" | "status" | "createdAt";
 type SortDirection = "asc" | "desc";
-
-type ToastState = {
-  type: "success" | "error";
-  title: string;
-  subtitle?: string;
-};
 
 function formatCreatedDate(isoString?: string): string {
   if (!isoString) return "—";
@@ -70,7 +64,7 @@ export default function DepartmentsSettingsPage({
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 8;
+  const pageSize = 10;
 
   // Active popover action menu row id
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -79,12 +73,10 @@ export default function DepartmentsSettingsPage({
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addName, setAddName] = useState("");
   const [savingAdd, setSavingAdd] = useState(false);
-  const [addError, setAddError] = useState("");
 
   const [editRow, setEditRow] = useState<InstanceDepartment | null>(null);
   const [editName, setEditName] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
-  const [editError, setEditError] = useState("");
 
   const [deactivateRow, setDeactivateRow] = useState<InstanceDepartment | null>(null);
   const [statusUpdating, setStatusUpdating] = useState(false);
@@ -96,7 +88,7 @@ export default function DepartmentsSettingsPage({
   );
 
   // Floating Toast notification
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const { showSuccess, showError } = useAppSnackbar();
 
   const reload = useCallback(async () => {
     try {
@@ -128,13 +120,6 @@ export default function DepartmentsSettingsPage({
     window.addEventListener("mousedown", handleDocumentClick);
     return () => window.removeEventListener("mousedown", handleDocumentClick);
   }, [activeMenuId]);
-
-  // Auto-dismiss toast after 5 seconds
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   // Sorting handler
   const handleSort = (field: SortField) => {
@@ -180,7 +165,6 @@ export default function DepartmentsSettingsPage({
   // Modal open helpers
   const openAddModal = () => {
     setAddName("");
-    setAddError("");
     setActiveMenuId(null);
     setAddModalOpen(true);
   };
@@ -188,7 +172,6 @@ export default function DepartmentsSettingsPage({
   const openEditModal = (row: InstanceDepartment) => {
     setEditRow(row);
     setEditName(row.name);
-    setEditError("");
     setActiveMenuId(null);
   };
 
@@ -199,7 +182,6 @@ export default function DepartmentsSettingsPage({
     if (!trimmed || savingAdd) return;
 
     setSavingAdd(true);
-    setAddError("");
     try {
       const res = await api<{ success: true; message: string; data: InstanceDepartment }>(
         "/api/platform/departments",
@@ -210,13 +192,12 @@ export default function DepartmentsSettingsPage({
       );
       setRows((prev) => [...prev, res.data].toSorted((a, b) => a.name.localeCompare(b.name)));
       setAddModalOpen(false);
-      setToast({
-        type: "success",
-        title: "Department added successfully",
-        subtitle: `The ${res.data.name} department has been created.`,
-      });
+      showSuccess(
+        "Department added successfully",
+        `The ${res.data.name} department has been created.`,
+      );
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : "Could not create department.");
+      showError("Could not create department", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingAdd(false);
     }
@@ -230,7 +211,6 @@ export default function DepartmentsSettingsPage({
     if (!trimmed) return;
 
     setSavingEdit(true);
-    setEditError("");
     try {
       const res = await api<{ success: true; message: string; data: InstanceDepartment }>(
         `/api/platform/departments/${editRow.id}`,
@@ -245,13 +225,12 @@ export default function DepartmentsSettingsPage({
           .toSorted((a, b) => a.name.localeCompare(b.name)),
       );
       setEditRow(null);
-      setToast({
-        type: "success",
-        title: "Department updated successfully",
-        subtitle: `The department has been renamed to "${res.data.name}".`,
-      });
+      showSuccess(
+        "Department updated successfully",
+        `The department has been renamed to "${res.data.name}".`,
+      );
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Could not rename department.");
+      showError("Could not rename department", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingEdit(false);
     }
@@ -277,24 +256,21 @@ export default function DepartmentsSettingsPage({
       setDeactivateRow(null);
 
       if (nextStatus === "inactive") {
-        setToast({
-          type: "success",
-          title: "Department Deactivated successfully",
-          subtitle: `The ${depName} department has been deactivated .`,
-        });
+        showSuccess(
+          "Department Deactivated successfully",
+          `The ${depName} department has been deactivated .`,
+        );
       } else {
-        setToast({
-          type: "success",
-          title: "Department Activated successfully",
-          subtitle: `The ${depName} department has been activated .`,
-        });
+        showSuccess(
+          "Department Activated successfully",
+          `The ${depName} department has been activated .`,
+        );
       }
     } catch (err) {
-      setToast({
-        type: "error",
-        title: "Action failed",
-        subtitle: err instanceof Error ? err.message : "Could not update department status.",
-      });
+      showError(
+        "Action failed",
+        err instanceof Error ? err.message : "Could not update department status.",
+      );
       setDeactivateRow(null);
     } finally {
       setStatusUpdating(false);
@@ -314,11 +290,10 @@ export default function DepartmentsSettingsPage({
       });
       setRows((prev) => prev.filter((item) => item.id !== depId));
       setDeleteRow(null);
-      setToast({
-        type: "success",
-        title: "Department deleted successfully",
-        subtitle: `The ${depName} department has been permanently removed .`,
-      });
+      showSuccess(
+        "Department deleted successfully",
+        `The ${depName} department has been permanently removed .`,
+      );
     } catch (err) {
       setDeleteRow(null);
       if (err instanceof ApiError && err.code === "department_in_use") {
@@ -327,11 +302,10 @@ export default function DepartmentsSettingsPage({
           message: err.message,
         });
       } else {
-        setToast({
-          type: "error",
-          title: "Deletion failed",
-          subtitle: err instanceof Error ? err.message : "Could not delete department.",
-        });
+        showError(
+          "Deletion failed",
+          err instanceof Error ? err.message : "Could not delete department.",
+        );
       }
     } finally {
       setDeleting(false);
@@ -341,58 +315,6 @@ export default function DepartmentsSettingsPage({
   return (
     <div className="org-structure-departments-root">
       {/* Toast Notification Banner (Node 2429:10862 / 2429:9739) */}
-      {toast ? (
-        <div
-          className={`figma-toast-banner ${toast.type === "error" ? "is-error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="figma-toast-icon-wrap" aria-hidden="true">
-            {toast.type === "success" ? (
-              <IconCheck width={16} height={16} />
-            ) : (
-              <IconX width={16} height={16} />
-            )}
-          </div>
-          <div className="figma-toast-copy">
-            <div
-              className="figma-toast-title"
-              style={{
-                fontFamily: "var(--sans)",
-                fontWeight: 600,
-                fontSize: "14px",
-                lineHeight: "100%",
-                letterSpacing: "0%",
-              }}
-            >
-              {toast.title}
-            </div>
-            {toast.subtitle ? (
-              <div
-                className="figma-toast-subtext"
-                style={{
-                  fontFamily: "var(--sans)",
-                  fontWeight: 500,
-                  fontSize: "14px",
-                  lineHeight: "24px",
-                  letterSpacing: "0.5%",
-                }}
-              >
-                {toast.subtitle}
-              </div>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="figma-toast-close"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-          >
-            <IconX width={16} height={16} />
-          </button>
-        </div>
-      ) : null}
-
       {/* Toolbar: Search & Action Bar (Node 2429:8540) */}
       <div className="org-structure-toolbar">
         <div className="org-structure-search">
@@ -642,12 +564,9 @@ export default function DepartmentsSettingsPage({
                   value={addName}
                   onChange={(e) => {
                     setAddName(e.target.value);
-                    setAddError("");
                   }}
                 />
               </label>
-
-              {addError ? <p className="figma-form-error">{addError}</p> : null}
 
               <div className="figma-modal-footer">
                 <button
@@ -711,12 +630,9 @@ export default function DepartmentsSettingsPage({
                   value={editName}
                   onChange={(e) => {
                     setEditName(e.target.value);
-                    setEditError("");
                   }}
                 />
               </label>
-
-              {editError ? <p className="figma-form-error">{editError}</p> : null}
 
               <div className="figma-modal-footer">
                 <button

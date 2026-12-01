@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, ChevronDown, Download, Search, X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { readUser } from "../lib/auth";
@@ -9,6 +9,7 @@ import CsvExportDialog from "../ui/CsvExportDialog";
 import { shortDisplayName } from "../lib/display-name";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
+import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import Button from "../ui/Button";
 import TablePagination from "../ui/TablePagination";
@@ -76,62 +77,16 @@ function AuditDropdownFilter({
   allLabel: string;
   options: Array<{ value: string; label: string }>;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("mousedown", onClick);
-    return () => window.removeEventListener("mousedown", onClick);
-  }, [open]);
-
-  const selectedItem = options.find((o) => o.value === value);
-  const displayText = selectedItem ? selectedItem.label : "All";
-
   return (
-    <div className="audit-dropdown-field" ref={ref}>
+    <div className="audit-dropdown-field">
       <span className="audit-dropdown-label">{label}</span>
-      <button
-        type="button"
-        className="audit-dropdown-btn"
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <span>{displayText}</span>
-        <ChevronDown size={14} aria-hidden />
-      </button>
-      {open ? (
-        <div className="audit-dropdown-menu">
-          <button
-            type="button"
-            className={`audit-dropdown-item${value === "" ? " is-selected" : ""}`}
-            onClick={() => {
-              onChange("");
-              setOpen(false);
-            }}
-          >
-            {allLabel}
-          </button>
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              className={`audit-dropdown-item${value === opt.value ? " is-selected" : ""}`}
-              onClick={() => {
-                onChange(opt.value);
-                setOpen(false);
-              }}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <Select
+        compact
+        aria-label={label}
+        value={value}
+        onChange={onChange}
+        options={[{ value: "", label: allLabel }, ...options]}
+      />
     </div>
   );
 }
@@ -152,10 +107,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   const [action, setAction] = useState("");
   const [page, setPage] = useState(1);
   const [retentionYears, setRetentionYears] = useState(1);
-  const [retentionBanner, setRetentionBanner] = useState<{
-    years: number;
-    updatedAt: string;
-  } | null>(null);
   const [loading, setLoading] = useState(true);
   const activeRequestIdRef = useRef(0);
 
@@ -253,11 +204,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           body: JSON.stringify({ retentionYears }),
         },
       );
-      setRetentionBanner({
-        years: retentionYears,
-        updatedAt: formatAuditTimestamp(new Date().toISOString()),
-      });
-      showSuccess(body.message);
+      showSuccess("Retention policy updated", body.message);
       await load();
     } catch (err) {
       showError(mapError(err, "Could not update retention."));
@@ -278,27 +225,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
           of who changed what.
         </p>
       </header>
-
-      {retentionBanner ? (
-        <div className="audit-banner-success" role="alert">
-          <CheckCircle2 size={18} className="audit-banner-icon" aria-hidden />
-          <div className="audit-banner-content">
-            <strong>Retention Policy Updated</strong>
-            <p>
-              Audit logs will be retained for {retentionBanner.years} year
-              {retentionBanner.years === 1 ? "" : "s"}. Last Updated: {retentionBanner.updatedAt}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="audit-banner-close"
-            onClick={() => setRetentionBanner(null)}
-            aria-label="Dismiss banner"
-          >
-            <X size={16} />
-          </button>
-        </div>
-      ) : null}
 
       {canManage ? (
         <section className="card audit-retention-card">
@@ -334,19 +260,17 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         </div>
 
         <div className="audit-filter-bar">
-          <div className="audit-search-field">
-            <Search size={15} aria-hidden />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  void onSearch();
-                }
-              }}
-              placeholder="Search User,entity,description"
-            />
-          </div>
+          <SearchField
+            aria-label="Search audit logs"
+            placeholder="Search User,entity,description"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                void onSearch();
+              }
+            }}
+          />
 
           <AuditDropdownFilter
             label="MODULE"

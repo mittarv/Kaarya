@@ -17,7 +17,6 @@ import {
   Network,
   Plus,
   RefreshCw,
-  Search,
   Users,
   X,
   Zap,
@@ -31,6 +30,7 @@ import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import OrgChartCompactView from "../ui/OrgChartCompactView";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import SearchField from "../ui/SearchField";
 import {
   buildTreeMaps,
   expandPathToNode,
@@ -368,20 +368,19 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
   }, []);
 
   const setActiveCollapsed = viewMode === "compact" ? setCompactCollapsedIds : setCollapsedIds;
+  const activeCollapsed = viewMode === "compact" ? compactCollapsedIds : collapsedIds;
+  const expandableIds = (data?.nodes ?? [])
+    .filter((node) => node.directReportsCount > 0)
+    .map((node) => node.membershipId);
+  const chartCollapsed =
+    expandableIds.length > 0 && expandableIds.every((id) => activeCollapsed.has(id));
 
   const handleExpandAll = () => {
     setActiveCollapsed(new Set());
   };
 
   const handleCollapseAll = () => {
-    if (!data?.nodes) return;
-    const allParentIds = new Set<string>();
-    for (const node of data.nodes) {
-      if (node.directReportsCount > 0) {
-        allParentIds.add(node.membershipId);
-      }
-    }
-    setActiveCollapsed(allParentIds);
+    setActiveCollapsed(new Set(expandableIds));
   };
 
   // Canvas zoom & pan
@@ -525,15 +524,13 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
           {/* Search bar & Controls */}
           <div className="oc-actions-group">
             {/* Search Input */}
-            <div className="oc-search-box">
-              <Search size={16} className="oc-search-icon" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search name, ID, title..."
-                className="oc-search-input"
-              />
+            <SearchField
+              containerClassName="oc-search-box"
+              aria-label="Search organization chart"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search name, ID, title..."
+            >
               {searchQuery ? (
                 <button
                   type="button"
@@ -576,12 +573,11 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                   ))}
                 </div>
               ) : null}
-            </div>
+            </SearchField>
 
             {/* Inline Filter Dropdowns (single row, with chevron arrows) */}
             <Select
               compact
-              matchTrigger
               className="oc-inline-select"
               aria-label="Filter by department"
               value={selectedDeptFilter}
@@ -598,7 +594,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             {filterOptions.locations.length > 0 ? (
               <Select
                 compact
-                matchTrigger
                 className="oc-inline-select"
                 aria-label="Filter by location"
                 value={selectedLocationFilter}
@@ -613,7 +608,6 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
             {filterOptions.types.length > 0 ? (
               <Select
                 compact
-                matchTrigger
                 className="oc-inline-select"
                 aria-label="Filter by employment type"
                 value={selectedTypeFilter}
@@ -657,26 +651,16 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
       {/* Main Content Area */}
       <div style={{ flex: "1 1 auto", position: "relative", overflow: "hidden", display: "flex" }}>
-        {viewMode !== "department" ? (
+        {viewMode !== "department" && expandableIds.length > 0 ? (
           <div className="oc-chart-expand-bar">
             <button
               type="button"
-              onClick={handleExpandAll}
-              title="Expand all levels"
+              onClick={chartCollapsed ? handleExpandAll : handleCollapseAll}
+              title={chartCollapsed ? "Expand all levels" : "Collapse all levels"}
               className="oc-expand-btn"
+              aria-pressed={chartCollapsed}
             >
-              Expand
-            </button>
-            <span className="oc-expand-slash" aria-hidden>
-              /
-            </span>
-            <button
-              type="button"
-              onClick={handleCollapseAll}
-              title="Collapse all levels"
-              className="oc-expand-btn"
-            >
-              Collapse
+              {chartCollapsed ? "Expand" : "Collapse"}
             </button>
           </div>
         ) : null}

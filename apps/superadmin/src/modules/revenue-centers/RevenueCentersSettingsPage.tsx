@@ -1,10 +1,10 @@
+import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import {
   IconArrowUpDown,
   IconBuilding,
-  IconCheck,
   IconDotsVertical,
   IconFigmaEdit,
   IconFigmaTrash,
@@ -28,12 +28,6 @@ export type InstanceRevenueCenter = {
 type SortField = "name" | "code" | "entityCount" | "status";
 type SortDirection = "asc" | "desc";
 
-type ToastState = {
-  type: "success" | "error";
-  title: string;
-  subtitle?: string;
-};
-
 export default function RevenueCentersSettingsPage({
   _embedded = false,
 }: {
@@ -47,7 +41,7 @@ export default function RevenueCentersSettingsPage({
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 8;
+  const pageSize = 10;
 
   // Active kebab action popover menu id
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -80,14 +74,7 @@ export default function RevenueCentersSettingsPage({
   );
 
   // Toast Notification state
-  const [toast, setToast] = useState<ToastState | null>(null);
-
-  // Auto-dismiss floating toast after 5s
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+  const { showSuccess, showError } = useAppSnackbar();
 
   // Outside click listener for action kebab popover
   useEffect(() => {
@@ -247,13 +234,12 @@ export default function RevenueCentersSettingsPage({
 
       setAddModalOpen(false);
       await reload();
-      setToast({
-        type: "success",
-        title: "Revenue center added successfully",
-        subtitle: `The ${trimmedName} revenue center has been created on every entity.`,
-      });
+      showSuccess(
+        "Revenue center added successfully",
+        `The ${trimmedName} revenue center has been created on every entity.`,
+      );
     } catch (err) {
-      setAddError(err instanceof Error ? err.message : "Failed to add revenue center.");
+      showError("Failed to add revenue center", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingAdd(false);
     }
@@ -292,13 +278,12 @@ export default function RevenueCentersSettingsPage({
 
       setEditRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: "Revenue center updated successfully",
-        subtitle: `The ${trimmedName} revenue center has been updated on every entity.`,
-      });
+      showSuccess(
+        "Revenue center updated successfully",
+        `The ${trimmedName} revenue center has been updated on every entity.`,
+      );
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Failed to update revenue center.");
+      showError("Failed to update revenue center", err instanceof Error ? err.message : undefined);
     } finally {
       setSavingEdit(false);
     }
@@ -327,19 +312,17 @@ export default function RevenueCentersSettingsPage({
 
       setDeactivateRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: isCurrentlyActive
+      showSuccess(
+        isCurrentlyActive
           ? "Revenue center deactivated successfully"
           : "Revenue center activated successfully",
-        subtitle: `The ${centerName} revenue center has been ${isCurrentlyActive ? "deactivated" : "activated"}.`,
-      });
+        `The ${centerName} revenue center has been ${isCurrentlyActive ? "deactivated" : "activated"}.`,
+      );
     } catch (err) {
-      setToast({
-        type: "error",
-        title: "Status update failed",
-        subtitle: err instanceof Error ? err.message : "Could not update status.",
-      });
+      showError(
+        "Status update failed",
+        err instanceof Error ? err.message : "Could not update status.",
+      );
       setDeactivateRow(null);
     } finally {
       setStatusUpdating(false);
@@ -360,11 +343,10 @@ export default function RevenueCentersSettingsPage({
       );
       setDeleteRow(null);
       await reload();
-      setToast({
-        type: "success",
-        title: "Revenue center deleted successfully",
-        subtitle: `The ${targetName} revenue center has been removed from every entity.`,
-      });
+      showSuccess(
+        "Revenue center deleted successfully",
+        `The ${targetName} revenue center has been removed from every entity.`,
+      );
     } catch (err) {
       setDeleteRow(null);
       if (err instanceof ApiError && err.status === 409) {
@@ -373,11 +355,10 @@ export default function RevenueCentersSettingsPage({
           message: err.message || "Employees are still assigned to this revenue center.",
         });
       } else {
-        setToast({
-          type: "error",
-          title: "Delete failed",
-          subtitle: err instanceof Error ? err.message : "Could not delete revenue center.",
-        });
+        showError(
+          "Delete failed",
+          err instanceof Error ? err.message : "Could not delete revenue center.",
+        );
       }
     } finally {
       setDeleting(false);
@@ -387,30 +368,6 @@ export default function RevenueCentersSettingsPage({
   return (
     <div className="org-structure-departments-root">
       {/* Toast Notification Banner */}
-      {toast ? (
-        <div
-          className={`figma-toast-banner ${toast.type === "error" ? "is-error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="figma-toast-icon-wrap">
-            <IconCheck width={14} height={14} />
-          </div>
-          <div className="figma-toast-content">
-            <h4 className="figma-toast-title">{toast.title}</h4>
-            {toast.subtitle ? <p className="figma-toast-subtext">{toast.subtitle}</p> : null}
-          </div>
-          <button
-            type="button"
-            className="figma-toast-close"
-            onClick={() => setToast(null)}
-            aria-label="Close notification"
-          >
-            <IconX width={16} height={16} />
-          </button>
-        </div>
-      ) : null}
-
       {/* Toolbar: Search & Add Action */}
       <div className="org-structure-toolbar">
         <div className="org-structure-search">

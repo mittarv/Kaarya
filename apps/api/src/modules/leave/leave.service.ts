@@ -27,11 +27,14 @@ import {
 } from "./leave.constants.js";
 import {
   computeBalance,
+  cycleRuleFromType,
   cyclesMissingOpening,
-  leaveCycleFor,
+  effectiveIntervalDays,
+  leaveCycleForRule,
   type BalanceFigures,
   type CycleLedgerRow,
   type CyclePendingLeave,
+  type CycleRule,
   type LeaveCycle,
 } from "./leave-cycle.js";
 import {
@@ -165,6 +168,7 @@ export const holidayDatesInRange = async (
 export const requestDayBreakdown = async (
   organizationId: string,
   request: {
+    membershipId: string;
     startDate: Date;
     endDate: Date;
     startHalfDay: string | null;
@@ -187,7 +191,7 @@ export const requestDayBreakdown = async (
         },
       },
     }),
-    workingDaysForOrg(prisma, organizationId),
+    workingDaysForMember(prisma, organizationId, request.membershipId),
   ]);
   const holidays = new Map<string, string>();
   for (const row of calendars) {
@@ -225,6 +229,27 @@ export const workingDaysForOrg = async (db: Db, organizationId: string): Promise
   return [...DEFAULT_WORKING_DAYS];
 };
 
+/** Use the employee's assigned shift for leave day counts, falling back to the entity schedule. */
+export const workingDaysForMember = async (
+  db: Db,
+  organizationId: string,
+  membershipId: string,
+): Promise<number[]> => {
+  const member = await db.membership.findFirst({
+    where: { organizationId, id: membershipId },
+    select: { shiftType: { select: { workingDays: true, status: true } } },
+  });
+  const configured = member?.shiftType?.status === "active" ? member.shiftType.workingDays : null;
+  if (Array.isArray(configured)) {
+    const days = configured.filter(
+      (day): day is number =>
+        typeof day === "number" && Number.isInteger(day) && day >= 0 && day <= 6,
+    );
+    if (days.length) return days;
+  }
+  return workingDaysForOrg(db, organizationId);
+};
+
 export type BalanceLeaveType = {
   id: string;
   status: string;
@@ -232,6 +257,9 @@ export type BalanceLeaveType = {
   compOff: boolean;
   carryForward: boolean;
   maxCarryForward: number | null;
+  resetIntervalDays?: number | null;
+  nextResetIntervalDays?: number | null;
+  nextResetSetOn?: Date | string | null;
 };
 
 /** What a member's leave years hang on: joining date, exit date and today in the org's timezone. */
@@ -319,7 +347,7 @@ export const openingBalanceSourceId = (
 ) => `${membershipId}:${leaveTypeId}:${cycleStart}`;
 
 /**
- * Grant annualAllowance as an `opening` row for every leave year up to `cycle` that has none.
+ * Grant annualAllowance as an `opening` row for every cycle up to `cycle` that has none.
  * Idempotent via the unique (sourceType, sourceId, entryType) key. Returns the rows it added.
  */
 const ensureOpeningBalances = async (
@@ -331,6 +359,7 @@ const ensureOpeningBalances = async (
     context: CycleContext;
     cycle: LeaveCycle;
     rows: readonly LedgerRow[];
+    rule: CycleRule;
   },
 ): Promise<LedgerRow[]> => {
   const { leaveType } = args;
@@ -342,6 +371,7 @@ const ensureOpeningBalances = async (
     joinedOn: args.context.joinedOn,
     lastWorkingDay: args.context.lastWorkingDay,
     target: args.cycle,
+    rule: args.rule,
   });
   if (!missing.length) return [];
   const amount = formatUnits(parseUnits(leaveType.annualAllowance));
@@ -353,7 +383,7 @@ const ensureOpeningBalances = async (
     entryType: "opening" as const,
     sourceType: LEAVE_SOURCE_OPENING,
     sourceId: openingBalanceSourceId(args.membershipId, leaveType.id, cycle.start),
-    note: `Opening balance for leave year ${cycle.start} to ${cycle.end}`,
+    note: `Opening balance for ${cycle.start} to ${cycle.end}`,
     effectiveFrom: toDate(cycle.start),
     effectiveTo: toDate(cycle.end),
   }));
@@ -368,7 +398,10 @@ const ensureOpeningBalances = async (
   }));
 };
 
-export type LeaveBalanceSummary = BalanceFigures & { cycle: LeaveCycle | null };
+export type LeaveBalanceSummary = BalanceFigures & {
+  cycle: LeaveCycle | null;
+  resetIntervalDays: number | null;
+};
 
 const summarize = async (
   db: Db,
@@ -382,8 +415,9 @@ const summarize = async (
     pending: readonly PendingRow[];
   },
 ): Promise<LeaveBalanceSummary> => {
-  const cycle = leaveCycleFor(args.context.joinedOn, args.date);
-  const added = cycle ? await ensureOpeningBalances(db, { ...args, cycle }) : [];
+  const rule = cycleRuleFromType(args.leaveType);
+  const cycle = leaveCycleForRule(args.context.joinedOn, args.date, rule);
+  const added = cycle ? await ensureOpeningBalances(db, { ...args, cycle, rule }) : [];
   return {
     ...computeBalance({
       rows: [...args.rows, ...added],
@@ -393,8 +427,10 @@ const summarize = async (
       carryForward: args.leaveType.carryForward,
       maxCarryForward: args.leaveType.maxCarryForward,
       compOff: args.leaveType.compOff,
+      rule,
     }),
     cycle,
+    resetIntervalDays: cycle ? effectiveIntervalDays(args.context.joinedOn, args.date, rule) : null,
   };
 };
 
@@ -633,7 +669,7 @@ export const createRequest = withRequestIndex(
 
     const [excludeDates, workingDays] = await Promise.all([
       holidayDatesInRange(prisma, args.organizationId, args.startDate, args.endDate),
-      workingDaysForOrg(prisma, args.organizationId),
+      workingDaysForMember(prisma, args.organizationId, args.membershipId),
     ]);
     const dayCount = computeDayCount(
       {
@@ -1063,7 +1099,7 @@ export const cancelRequest = withRequestIndex(
     actorUserId: string;
     actorName: string | null;
     cancelReason?: string | null;
-    /** HR/admin may cancel someone else's started leave; nobody may withdraw their own. */
+    /** HR/admin may cancel someone else's leave after it has ended. */
     allowCancelStarted?: boolean;
     payroll?: PayrollWriteContext;
   }) => {
@@ -1079,9 +1115,17 @@ export const cancelRequest = withRequestIndex(
           throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
         }
 
-        const start = dateKey(existing.startDate);
-        if (start <= todayKey() && !args.allowCancelStarted) {
-          throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
+        if (!args.allowCancelStarted) {
+          const settings = await tx.leaveSettings.findUnique({
+            where: { entityId: args.organizationId },
+            select: { autoApproval: true },
+          });
+          if (settings ? settings.autoApproval : true) {
+            throw new HttpError(409, LEAVE_MESSAGES.notCancellableAutoApproval);
+          }
+          if (dateKey(existing.endDate) < todayKey()) {
+            throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
+          }
         }
 
         await assertPayrollUnlocked(
@@ -1276,6 +1320,9 @@ export const listBalances = async (organizationId: string, membershipId: string)
         compOff: true,
         carryForward: true,
         maxCarryForward: true,
+        resetIntervalDays: true,
+        nextResetIntervalDays: true,
+        nextResetSetOn: true,
       },
     }),
     loadCycleContext(prisma, organizationId, membershipId),
@@ -1383,7 +1430,7 @@ export const previewRequest = async (args: {
 
   const [excludeDates, workingDays] = await Promise.all([
     holidayDatesInRange(prisma, args.organizationId, args.startDate, args.endDate),
-    workingDaysForOrg(prisma, args.organizationId),
+    workingDaysForMember(prisma, args.organizationId, args.membershipId),
   ]);
   const dayCount = computeDayCount(
     {
@@ -1486,7 +1533,7 @@ export const listPendingApprovals = (args: {
       ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
     },
     include: requestInclude,
-    orderBy: [{ createdAt: "asc" }],
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 200,
   });
 

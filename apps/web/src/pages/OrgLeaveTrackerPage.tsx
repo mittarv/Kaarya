@@ -2,14 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import {
   CalendarClock,
   CalendarDays,
-  Check,
   Download,
-  Eye,
   Hourglass,
   ArrowUpDown,
-  Ban,
-  Pencil,
-  Search,
   SlidersHorizontal,
   UserRound,
   Users,
@@ -45,6 +40,8 @@ import LeaveRequestModal from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
+import RowActions from "../ui/RowActions";
 
 const LIST_LIMIT = 1000;
 const PAGE_SIZE = 10;
@@ -54,7 +51,11 @@ type Tile = "today" | "soon" | "pending" | "month";
 type LeaveSortColumn =
   "employee" | "department" | "leaveType" | "dates" | "days" | "status" | "applied";
 
-const LEAVE_PERIODS: Array<{ id: Extract<Period, "today" | "last7" | "month">; label: string }> = [
+const LEAVE_PERIODS: Array<{
+  id: Extract<Period, "any" | "today" | "last7" | "month">;
+  label: string;
+}> = [
+  { id: "any", label: "All" },
   { id: "today", label: "Today" },
   { id: "last7", label: "Last 7 days" },
   { id: "month", label: "This month" },
@@ -149,7 +150,7 @@ export default function OrgLeaveTrackerPage({
   const thisMonth = today.slice(0, 7);
   const defaultCustom = useMemo(() => ({ from: today, to: addDays(today, 30) }), [today]);
 
-  const [period, setPeriod] = useState<Period>("month");
+  const [period, setPeriod] = useState<Period>("any");
   const [custom, setCustom] = useState<DateRange>(defaultCustom);
   const [status, setStatus] = useState<StatusFilter>("all");
   const [leaveTypeId, setLeaveTypeId] = useState("");
@@ -384,12 +385,12 @@ export default function OrgLeaveTrackerPage({
   const currentPage = Math.min(page, pageCount);
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const hasFilters = Boolean(
-    tile || period !== "month" || status !== "all" || leaveTypeId || departmentId || query.trim(),
+    tile || period !== "any" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
 
   const clearFilters = () => {
     setTile(null);
-    setPeriod("month");
+    setPeriod("any");
     setCustom(defaultCustom);
     setStatus("all");
     setLeaveTypeId("");
@@ -590,106 +591,95 @@ export default function OrgLeaveTrackerPage({
           </div>
         </div>
 
-        <div className="la-filterbar">
-          <label className="la-search">
-            <Search size={14} aria-hidden />
-            <span className="sr-only">Search employees</span>
+        <div className="la-filterbar tracker-filter-toolbar">
+          <SearchField
+            containerClassName="la-search"
+
+            value={query}
+            placeholder="Search name, ID, department…"
+            onChange={(event) => setQuery(event.target.value)}
+
+            aria-label="Search employees"
+          />
+          <label className="la-field att-range-field">
+            <span>From</span>
             <input
-              value={query}
-              placeholder="Search name, ID, department…"
-              onChange={(event) => setQuery(event.target.value)}
+              type="date"
+              aria-label="From"
+              value={shownRange.from}
+              max={shownRange.to || undefined}
+              onChange={(event) => applyShownRange({ from: event.target.value, to: shownRange.to })}
             />
           </label>
-          <div className="lt-filter-controls">
-            <label className="la-field att-range-field">
-              <span>From</span>
-              <input
-                type="date"
-                aria-label="From"
-                value={shownRange.from}
-                max={shownRange.to || undefined}
-                onChange={(event) =>
-                  applyShownRange({ from: event.target.value, to: shownRange.to })
-                }
-              />
-            </label>
-            <label className="la-field att-range-field">
-              <span>To</span>
-              <input
-                type="date"
-                aria-label="To"
-                value={shownRange.to}
-                min={shownRange.from || undefined}
-                onChange={(event) =>
-                  applyShownRange({ from: shownRange.from, to: event.target.value })
-                }
-              />
-            </label>
-            <label className="la-select">
-              <span className="sr-only">Status</span>
-              <select
-                value={status}
-                onChange={(e) => {
-                  setTile(null);
-                  setStatus(e.target.value as StatusFilter);
-                }}
-              >
-                {STATUS_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.value === "all" || (status !== "all" && option.value !== status)
-                      ? option.label
-                      : `${option.label} (${statusCounts[option.value] ?? 0})`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="la-select">
-              <span className="sr-only">Leave type</span>
-              <Select
-                compact
-                aria-label="Leave type"
-                value={leaveTypeId}
-                placeholder="All leave types"
-                onChange={setLeaveTypeId}
-                options={[
-                  { value: "", label: "All leave types" },
-                  ...typeOrder.map(([id, name]) => ({ value: id, label: name })),
-                ]}
-              />
-            </label>
-            <label className="la-select">
-              <span className="sr-only">Department</span>
-              <Select
-                compact
-                aria-label="Department"
-                value={departmentId}
-                placeholder="All departments"
-                onChange={setDepartmentId}
-                options={[
-                  { value: "", label: "All departments" },
-                  ...departments.map(([id, name]) => ({ value: id, label: name })),
-                ]}
-              />
-            </label>
+          <label className="la-field att-range-field">
+            <span>To</span>
+            <input
+              type="date"
+              aria-label="To"
+              value={shownRange.to}
+              min={shownRange.from || undefined}
+              onChange={(event) =>
+                applyShownRange({ from: shownRange.from, to: event.target.value })
+              }
+            />
+          </label>
+          <div className="tracker-select-field">
+            <Select
+              compact
+              aria-label="Status"
+              value={status}
+              onChange={(value) => {
+                setTile(null);
+                setStatus(value as StatusFilter);
+              }}
+              options={STATUS_OPTIONS.map((option) => ({
+                value: option.value,
+                label:
+                  option.value === "all" || (status !== "all" && option.value !== status)
+                    ? option.label
+                    : `${option.label} (${statusCounts[option.value] ?? 0})`,
+              }))}
+            />
           </div>
-        </div>
-
-        {hasFilters ? (
-          <div className="lt-active-filters">
-            <span className="muted">
+          <div className="tracker-select-field">
+            <Select
+              compact
+              aria-label="Leave type"
+              value={leaveTypeId}
+              placeholder="All leave types"
+              onChange={setLeaveTypeId}
+              options={[
+                { value: "", label: "All leave types" },
+                ...typeOrder.map(([id, name]) => ({ value: id, label: name })),
+              ]}
+            />
+          </div>
+          <div className="tracker-select-field">
+            <Select
+              compact
+              aria-label="Department"
+              value={departmentId}
+              placeholder="All departments"
+              onChange={setDepartmentId}
+              options={[
+                { value: "", label: "All departments" },
+                ...departments.map(([id, name]) => ({ value: id, label: name })),
+              ]}
+            />
+          </div>
+          {hasFilters ? (
+            <div className="lt-filter-note">
               {tile ? (
-                <>
+                <span className="muted">
                   Showing <strong>{TILE_LABELS[tile].toLowerCase()}</strong>
-                </>
-              ) : (
-                "Filters applied"
-              )}
-            </span>
-            <button type="button" className="lt-clear" onClick={clearFilters}>
-              <X size={13} aria-hidden /> Clear filters
-            </button>
-          </div>
-        ) : null}
+                </span>
+              ) : null}
+              <button type="button" className="lt-clear" onClick={clearFilters}>
+                <X size={13} aria-hidden /> Clear filters
+              </button>
+            </div>
+          ) : null}
+        </div>
 
         {!rangeValid ? (
           <p className="muted la-empty">Choose a start date on or before the end date.</p>
@@ -778,77 +768,34 @@ export default function OrgLeaveTrackerPage({
                       <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
                       {canApprove || canEdit || canCancel ? (
                         <td className="lt-actions-col">
-                          <span className="lt-row-actions">
-                            {canApprove && row.status === "pending" ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="lt-icon-btn is-approve"
-                                  aria-label={`Approve leave for ${personName(row)}`}
-                                  title="Approve"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    setApproving(row);
-                                  }}
-                                >
-                                  <Check size={15} aria-hidden />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="lt-icon-btn is-reject"
-                                  aria-label={`Reject leave for ${personName(row)}`}
-                                  title="Reject"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    setSelected({ row, focusReject: true });
-                                  }}
-                                >
-                                  <X size={15} aria-hidden />
-                                </button>
-                              </>
-                            ) : null}
-                            {canEdit && row.status === "pending" ? (
-                              <button
-                                type="button"
-                                className="lt-icon-btn"
-                                aria-label={`Edit leave for ${personName(row)}`}
-                                title="Edit"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setEditingRow(row);
-                                }}
-                              >
-                                <Pencil size={15} aria-hidden />
-                              </button>
-                            ) : null}
-                            {canCancel &&
-                            (row.status === "pending" || row.status === "approved") ? (
-                              <button
-                                type="button"
-                                className="lt-icon-btn is-reject"
-                                aria-label={`Cancel leave for ${personName(row)}`}
-                                title="Cancel leave"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setCancellingRow(row);
-                                }}
-                              >
-                                <Ban size={15} aria-hidden />
-                              </button>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="lt-icon-btn"
-                              aria-label={`View leave for ${personName(row)}`}
-                              title="View"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                openRow(row);
-                              }}
-                            >
-                              <Eye size={15} aria-hidden />
-                            </button>
-                          </span>
+                          <RowActions
+                            subject={`leave for ${personName(row)}`}
+                            items={[
+                              { kind: "view", onSelect: () => openRow(row) },
+                              ...(canApprove && row.status === "pending"
+                                ? ([
+                                    { kind: "approve", onSelect: () => setApproving(row) },
+                                    {
+                                      kind: "reject",
+                                      onSelect: () => setSelected({ row, focusReject: true }),
+                                    },
+                                  ] as const)
+                                : []),
+                              ...(canEdit && row.status === "pending"
+                                ? ([{ kind: "edit", onSelect: () => setEditingRow(row) }] as const)
+                                : []),
+                              ...(canCancel &&
+                              (row.status === "pending" || row.status === "approved")
+                                ? ([
+                                    {
+                                      kind: "cancel",
+                                      label: "Cancel leave",
+                                      onSelect: () => setCancellingRow(row),
+                                    },
+                                  ] as const)
+                                : []),
+                            ]}
+                          />
                         </td>
                       ) : null}
                     </tr>

@@ -310,7 +310,7 @@ model Organization {
   reimbursementCategories            ReimbursementCategory[]
   reimbursementClaims                ReimbursementClaim[]
   reimbursementSettings              ReimbursementSettings?
-  externalReimbursementImports        ExternalReimbursementClaimImport[]
+  externalReimbursementImports       ExternalReimbursementClaimImport[]
   designations                       Designation[]
   roles                              OrgRole[]
   companies                          Company[]
@@ -321,6 +321,8 @@ model Organization {
   employeeIdentityDocuments          EmployeeIdentityDocument[]
   leaveTypes                         LeaveType[]
   leaveSettings                      LeaveSettings?
+  leaveByEmailSettings               LeaveByEmailSettings?
+  leaveByEmailMessages               LeaveByEmailMessage[]
   shiftTypes                         ShiftType[]
   employeeTypes                      EmployeeType[]
   leaveRequests                      LeaveRequest[]
@@ -1301,6 +1303,12 @@ model LeaveType {
   /// Days an approved comp off stays usable, counted from the day worked.
   compOffValidityDays    Int       @default(90)
   accrualFrequency       String?
+  /// Days in one balance cycle. Null grants the allowance once per leave year.
+  resetIntervalDays      Int?
+  /// Edit that has not started. Null means none. 0 means the next cycle is a leave year.
+  nextResetIntervalDays  Int?
+  /// Day that edit was saved. Each employee's next boundary is computed from this.
+  nextResetSetOn         DateTime? @db.Date
   effectiveOn            DateTime? @db.Date
   status                 String    @default("active")
   createdAt              DateTime  @default(now())
@@ -2227,17 +2235,61 @@ model LeaveSettings {
   @@map("hrms_ce_leave_settings")
 }
 
+/// Encrypted IMAP configuration used to create leave requests from an entity inbox.
+model LeaveByEmailSettings {
+  entityId           String    @id @map("entity_id")
+  aliasAddress       String    @map("alias_address") @db.VarChar(191)
+  imapHost           String    @map("imap_host") @db.VarChar(253)
+  imapPort           Int       @default(993) @map("imap_port")
+  imapUsername       String    @map("imap_username") @db.VarChar(191)
+  imapPasswordCipher String    @map("imap_password_cipher") @db.Text
+  imapUidValidity    Int?      @map("imap_uid_validity") @db.UnsignedInt
+  imapLastUid        Int       @default(0) @map("imap_last_uid") @db.UnsignedInt
+  syncClaimToken     String?   @map("sync_claim_token") @db.Char(36)
+  syncLockedUntil    DateTime? @map("sync_locked_until")
+  lastSyncAt         DateTime? @map("last_sync_at")
+  lastSyncStatus     String    @default("never") @map("last_sync_status") @db.VarChar(16)
+  lastSyncError      String?   @map("last_sync_error") @db.VarChar(500)
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@map("hrms_ce_leave_by_email_settings")
+}
+
+/// Message-ID keyed activity log; message bodies and credentials are never stored.
+model LeaveByEmailMessage {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  organizationId  String   @map("organization_id")
+  messageIdHash   String   @map("message_id_hash") @db.Char(64)
+  messageId       String?  @map("message_id") @db.Text
+  senderEmail     String   @map("sender_email") @db.VarChar(191)
+  startDate       DateTime @map("start_date") @db.Date
+  endDate         DateTime @map("end_date") @db.Date
+  result          String   @db.VarChar(16)
+  detail          String?  @db.VarChar(500)
+  leaveRequestIds Json?    @map("leave_request_ids")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, messageIdHash], map: "hrms_ce_leave_email_message_key")
+  @@index([organizationId, createdAt], map: "hrms_ce_leave_email_activity_idx")
+  @@map("hrms_ce_leave_by_email_messages")
+}
+
 /// HRMS-46 — entity-level reimbursement finance threshold (nullable = no 2nd-level approve).
 model ReimbursementSettings {
-  entityId         String   @id
-  financeThreshold Decimal? @db.Decimal(18, 2)
-  source           String   @default("in_house") @db.VarChar(20)
-  externalProvider String?  @db.VarChar(120)
-  externalApiUrl   String?  @db.VarChar(2048)
-  externalApiTokenCipher String? @db.Text
-  externalLastSync DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  entityId               String    @id
+  financeThreshold       Decimal?  @db.Decimal(18, 2)
+  source                 String    @default("in_house") @db.VarChar(20)
+  externalProvider       String?   @db.VarChar(120)
+  externalApiUrl         String?   @db.VarChar(2048)
+  externalApiTokenCipher String?   @db.Text
+  externalLastSync       DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
 
@@ -2295,11 +2347,11 @@ model ReimbursementClaim {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  entity          Organization                   @relation(fields: [entityId], references: [id], onDelete: Cascade)
-  membership      Membership                     @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  category        ReimbursementCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  resubmittedFrom ReimbursementClaim?            @relation("ClaimResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
-  resubmissions   ReimbursementClaim[]           @relation("ClaimResubmit")
+  entity          Organization                      @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  membership      Membership                        @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  category        ReimbursementCategory             @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  resubmittedFrom ReimbursementClaim?               @relation("ClaimResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
+  resubmissions   ReimbursementClaim[]              @relation("ClaimResubmit")
   events          ReimbursementClaimEvent[]
   attachments     ReimbursementClaimAttachment[]
   externalImport  ExternalReimbursementClaimImport?
@@ -2334,7 +2386,7 @@ model ExternalReimbursementClaimImport {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  entity Organization        @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  entity Organization       @relation(fields: [entityId], references: [id], onDelete: Cascade)
   claim  ReimbursementClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
 
   @@unique([entityId, externalId], map: "hrms_ce_reimb_external_entity_external_id")
@@ -2801,35 +2853,35 @@ model AttendancePunch {
 /// Employer-issued tax certificates (Form 16 today). draft → published → superseded,
 /// or withdrawn. Employees only ever see published rows.
 model TaxDocument {
-  id                  String    @id @default(uuid(7)) @db.Char(36)
-  organizationId      String
-  membershipId        String
+  id                String    @id @default(uuid(7)) @db.Char(36)
+  organizationId    String
+  membershipId      String
   /// form16_part_a | form16_part_b | form16_combined
-  documentType        String    @db.VarChar(32)
+  documentType      String    @db.VarChar(32)
   /// Indian financial year, e.g. "2025-26" (1 April 2025 – 31 March 2026).
-  financialYear       String    @db.VarChar(7)
-  version             Int
-  status              String    @db.VarChar(16)
+  financialYear     String    @db.VarChar(7)
+  version           Int
+  status            String    @db.VarChar(16)
   /// `published:<member>:<fy>:<type>` or `draft:<member>:<fy>:<type>` while live, and
   /// `retired:<id>` once superseded or withdrawn. MySQL has no partial indexes, so this
   /// column is what limits each slot to one published and one pending version.
-  slotKey             String    @db.VarChar(191)
-  fileName            String    @db.VarChar(255)
-  storageKey          String    @db.VarChar(191)
-  fileSize            Int
-  uploadBatchId       String?   @db.Char(36)
-  uploadedByUserId    String?
+  slotKey           String    @db.VarChar(191)
+  fileName          String    @db.VarChar(255)
+  storageKey        String    @db.VarChar(191)
+  fileSize          Int
+  uploadBatchId     String?   @db.Char(36)
+  uploadedByUserId  String?
   /// Why a revised version replaced the previous one.
-  reissueReason       String?   @db.VarChar(500)
-  publishedByUserId   String?
-  publishedAt         DateTime?
-  supersededById      String?   @db.Char(36)
-  supersededAt        DateTime?
-  withdrawnReason     String?   @db.VarChar(500)
-  withdrawnByUserId   String?
-  withdrawnAt         DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  reissueReason     String?   @db.VarChar(500)
+  publishedByUserId String?
+  publishedAt       DateTime?
+  supersededById    String?   @db.Char(36)
+  supersededAt      DateTime?
+  withdrawnReason   String?   @db.VarChar(500)
+  withdrawnByUserId String?
+  withdrawnAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership   Membership              @relation(fields: [membershipId], references: [id], onDelete: Cascade)
@@ -2845,18 +2897,18 @@ model TaxDocument {
 
 /// One bulk upload: files are matched to employees, reviewed, then saved as drafts.
 model TaxDocumentUploadBatch {
-  id               String    @id @default(uuid(7)) @db.Char(36)
+  id               String   @id @default(uuid(7)) @db.Char(36)
   organizationId   String
-  financialYear    String    @db.VarChar(7)
-  documentType     String    @db.VarChar(32)
+  financialYear    String   @db.VarChar(7)
+  documentType     String   @db.VarChar(32)
   uploadedByUserId String
-  totalFiles       Int       @default(0)
-  matchedFiles     Int       @default(0)
-  unmatchedFiles   Int       @default(0)
+  totalFiles       Int      @default(0)
+  matchedFiles     Int      @default(0)
+  unmatchedFiles   Int      @default(0)
   /// uploaded | confirmed | published | cancelled
-  status           String    @default("uploaded") @db.VarChar(16)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  status           String   @default("uploaded") @db.VarChar(16)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   files        TaxDocumentUploadFile[]
