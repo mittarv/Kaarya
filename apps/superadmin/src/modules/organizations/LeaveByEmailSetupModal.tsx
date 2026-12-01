@@ -4,16 +4,28 @@ import { api } from "../../lib/api";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
 
-type Receiver = { enabled: boolean; ready: boolean; hostname: string; port: number | null };
+type Mode = "group" | "mailbox";
+type Receiver = {
+  enabled: boolean;
+  ready: boolean;
+  hostname: string;
+  port: number | null;
+  inboundDomain: string;
+};
 type SetupResponse = {
   configured: boolean;
   sourceMode?: string;
   aliasAddress?: string;
-  receiver: Receiver;
+  inboundAddress?: string | null;
+  imapHost?: string;
+  imapPort?: number;
+  imapUsername?: string;
+  isPasswordConfigured?: boolean;
   lastSyncAt?: string | null;
   lastSyncStatus?: string;
+  lastSyncError?: string | null;
+  receiver: Receiver;
 };
-
 type Props = {
   organizationId: string;
   organizationName: string;
@@ -28,12 +40,16 @@ export default function LeaveByEmailSetupModal({
   onSaved,
 }: Props) {
   const { showError } = useAppSnackbar();
-  const [address, setAddress] = useState("");
   const [setup, setSetup] = useState<SetupResponse | null>(null);
+  const [mode, setMode] = useState<Mode>("group");
+  const [address, setAddress] = useState("");
+  const [host, setHost] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  const domain = address.trim().toLowerCase().split("@")[1] ?? "";
 
   useEffect(() => {
     let active = true;
@@ -43,7 +59,10 @@ export default function LeaveByEmailSetupModal({
       .then(({ data }) => {
         if (!active) return;
         setSetup(data);
-        setAddress(data.sourceMode === "smtp" ? (data.aliasAddress ?? "") : "");
+        setMode(data.sourceMode === "mailbox" ? "mailbox" : "group");
+        setAddress(data.aliasAddress ?? "");
+        setHost(data.imapHost ?? "");
+        setUsername(data.imapUsername ?? "");
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load setup.");
@@ -59,142 +78,255 @@ export default function LeaveByEmailSetupModal({
   const submit = async () => {
     setError("");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) {
-      setError("Enter a valid leave email address.");
+      setError("Enter the address employees will email.");
+      return;
+    }
+    if (mode === "mailbox" && (!host.trim() || !username.trim())) {
+      setError("Enter the IMAP server and mailbox login email.");
+      return;
+    }
+    if (mode === "mailbox" && !password && !setup?.isPasswordConfigured) {
+      setError("Enter the mailbox app password.");
       return;
     }
     setSaving(true);
     try {
-      await api(`/api/platform/organizations/${organizationId}/leave-by-email/setup`, {
-        method: "PUT",
-        body: JSON.stringify({ sourceMode: "smtp", aliasAddress: address.trim() }),
-      });
-      onSaved();
+      const { data } = await api<{ success: true; data: SetupResponse }>(
+        `/api/platform/organizations/${organizationId}/leave-by-email/setup`,
+        {
+          method: "PUT",
+          body: JSON.stringify(
+            mode === "group"
+              ? { sourceMode: "group", aliasAddress: address.trim() }
+              : {
+                  sourceMode: "mailbox",
+                  aliasAddress: address.trim(),
+                  host: host.trim(),
+                  port: 993,
+                  username: username.trim(),
+                  password,
+                },
+          ),
+        },
+      );
+      if (mode === "group") {
+        setSetup((current) => ({ ...data, receiver: current?.receiver ?? data.receiver }));
+        setSaved(true);
+      } else {
+        onSaved();
+      }
     } catch (cause) {
-      showError("Could not save leave address", cause instanceof Error ? cause.message : undefined);
+      showError(
+        "Could not save leave email setup",
+        cause instanceof Error ? cause.message : undefined,
+      );
     } finally {
       setSaving(false);
     }
   };
 
+  const inboundAddress = mode === "group" ? setup?.inboundAddress : null;
+  const receiverReady = Boolean(setup?.receiver.ready && setup.receiver.inboundDomain);
+  const publicReceiver = receiverReady && setup?.receiver.hostname !== "localhost";
+
   return (
     <AdminModal
       title="Set up Leave by email"
-      subtitle={`Give ${organizationName} one address for employee leave emails.`}
-      onClose={() => !saving && onClose()}
+      subtitle={`Choose how ${organizationName} sends leave emails to Kaarya.`}
+      onClose={() => !saving && (saved ? onSaved() : onClose())}
       size="md"
       footer={
         <>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
           <Button
             type="button"
-            className="admin-btn-primary"
-            onClick={() => void submit()}
-            disabled={loading || saving}
+            variant="ghost"
+            onClick={saved ? onSaved : onClose}
+            disabled={saving}
           >
-            {saving ? "Saving…" : "Save leave address"}
+            {saved ? "Done" : "Cancel"}
           </Button>
+          {!saved ? (
+            <Button
+              type="button"
+              className="admin-btn-primary"
+              onClick={() => void submit()}
+              disabled={loading || saving}
+            >
+              {saving
+                ? "Saving…"
+                : mode === "group"
+                  ? "Save and show Kaarya address"
+                  : "Check mailbox and save"}
+            </Button>
+          ) : null}
         </>
       }
     >
       {loading ? <p>Loading leave email setup…</p> : null}
-      {!loading && (
+      {!loading ? (
         <div className="reimbursement-setup-fields leave-email-setup">
-          {setup?.sourceMode && setup.sourceMode !== "smtp" && setup.aliasAddress ? (
-            <p className="leave-email-guide" role="status">
-              The earlier mailbox or group connection needs to be replaced. Save the address below
-              to use Kaarya’s direct mail receiver.
-            </p>
-          ) : null}
-          <section className="leave-email-guide" aria-labelledby="leave-email-setup-guide">
-            <h3 id="leave-email-setup-guide">How this works</h3>
-            <p>
-              Employees send a leave email to the address below. Kaarya receives it directly and
-              creates the leave request. No inbox password, group, or external email service is
-              needed.
-            </p>
-            <ol className="leave-email-guide-steps">
-              <li>
-                <strong>1. Choose an address</strong>
-                <span>
-                  Use a dedicated subdomain, for example <code>leave@leave.company.com</code>. This
-                  keeps the rest of your company’s email working as usual.
-                </span>
-              </li>
-              <li>
-                <strong>2. Point that subdomain to Kaarya</strong>
-                <span>
-                  Ask the person managing your DNS to add the MX record shown below. Kaarya’s mail
-                  receiver needs a public hostname and incoming SMTP port 25.
-                </span>
-              </li>
-              <li>
-                <strong>3. Send a test email</strong>
-                <span>
-                  Send from an active employee’s Kaarya work address. Check Leave &amp; Attendance →
-                  Leave by email for the result. The first test can take a few minutes while DNS
-                  changes take effect.
-                </span>
-              </li>
-            </ol>
-          </section>
+          <div
+            className="reimbursement-setup-options"
+            role="group"
+            aria-label="How Kaarya receives leave emails"
+          >
+            <button
+              type="button"
+              className={`reimbursement-setup-option${mode === "group" ? " is-selected" : ""}`}
+              onClick={() => {
+                setMode("group");
+                setSaved(false);
+              }}
+              aria-pressed={mode === "group"}
+            >
+              <span className="reimbursement-setup-option-title">Group email</span>
+              <span className="reimbursement-setup-option-copy">
+                Add Kaarya as a group member. No mailbox password.
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`reimbursement-setup-option${mode === "mailbox" ? " is-selected" : ""}`}
+              onClick={() => {
+                setMode("mailbox");
+                setSaved(false);
+              }}
+              aria-pressed={mode === "mailbox"}
+            >
+              <span className="reimbursement-setup-option-title">Mailbox or alias</span>
+              <span className="reimbursement-setup-option-copy">
+                Connect the inbox that receives leave mail.
+              </span>
+            </button>
+          </div>
           <label className="admin-field is-required">
             <span>Address employees send leave emails to</span>
             <input
               type="email"
               value={address}
               onChange={(event) => setAddress(event.target.value)}
-              placeholder="leave@leave.company.com"
+              placeholder="leave@company.com"
               autoComplete="off"
             />
-            <small>This address must be dedicated to leave mail. It does not need a mailbox.</small>
+            <small>
+              For a group, enter its existing address. Employees keep emailing this address.
+            </small>
           </label>
-          {domain && setup?.receiver.hostname ? (
-            <section className="leave-email-guide" aria-label="DNS record to add">
-              <h3>DNS record to add</h3>
-              <p>
-                Type: <strong>MX</strong> · Name: <code>{domain}</code> · Priority:{" "}
-                <strong>10</strong> · Destination: <code>{setup.receiver.hostname}</code>
-              </p>
-              <p>
-                The destination hostname also needs an A or AAAA record pointing to your Kaarya mail
-                server. Open incoming TCP port 25 on that server.{" "}
-                <strong>Never replace your company’s main email MX record.</strong> Use a dedicated
-                subdomain so normal staff email keeps working.
-              </p>
+          {mode === "group" ? (
+            <section className="leave-email-guide" aria-label="Connect a group">
+              <h3>Connect your group in three steps</h3>
+              <ol className="leave-email-guide-steps">
+                <li>
+                  <strong>1. Save the group address above</strong>
+                  <span>Kaarya will generate its own private receiving address.</span>
+                </li>
+                <li>
+                  <strong>2. Add Kaarya to the group</strong>
+                  <span>
+                    Open your group’s Members page, add the Kaarya address shown below, and choose
+                    “Each email” delivery. Existing group members still receive mail.
+                  </span>
+                </li>
+                <li>
+                  <strong>3. Send a real test email</strong>
+                  <span>
+                    Ask an active employee to email the group, then check Leave &amp; Attendance →
+                    Leave by email for the result.
+                  </span>
+                </li>
+              </ol>
+              {inboundAddress ? (
+                <div className="leave-email-guide-aside">
+                  <label className="admin-field">
+                    <span>Kaarya address to add as a group member</span>
+                    <input
+                      readOnly
+                      value={inboundAddress}
+                      onFocus={(event) => event.currentTarget.select()}
+                    />
+                  </label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => void navigator.clipboard.writeText(inboundAddress)}
+                  >
+                    Copy Kaarya address
+                  </Button>
+                </div>
+              ) : null}
+              {!setup?.receiver.inboundDomain ? (
+                <p role="status">
+                  The Kaarya server operator must configure an inbound mail domain before a group
+                  address can be generated.
+                </p>
+              ) : !publicReceiver ? (
+                <p role="status">
+                  This receiver is local or not ready for public mail. You can save the group, but
+                  Google cannot deliver to Kaarya until its public mail receiver is running.
+                </p>
+              ) : (
+                <p role="status">
+                  Kaarya’s mail receiver is running. The server operator must also point the inbound
+                  domain’s MX record to it and expose public port 25. Then send a test email.
+                </p>
+              )}
             </section>
-          ) : null}
-          {!setup?.receiver.enabled || !setup.receiver.hostname || !setup.receiver.ready ? (
-            <section className="leave-email-guide" role="status">
-              <h3>Mail receiver needs to be started</h3>
+          ) : (
+            <section className="leave-email-guide" aria-label="Connect a mailbox">
+              <h3>Connect the inbox that receives leave mail</h3>
               <p>
-                Ask your Kaarya server administrator to set LEAVE_EMAIL_SMTP_PORT and
-                LEAVE_EMAIL_SMTP_HOSTNAME, then restart the API. In production, they must also set
-                the TLS certificate and key file paths. You can save this address now, but emails
-                cannot arrive until the receiver is running. If those settings are already present,
-                check the API logs for a listener error.
+                The employee address above can be an alias. Enter the login for the real inbox that
+                receives its messages. Kaarya checks new mail each minute.
               </p>
+              <label className="admin-field is-required">
+                <span>IMAP server</span>
+                <input
+                  value={host}
+                  onChange={(event) => setHost(event.target.value)}
+                  placeholder="imap.company.com"
+                  autoComplete="off"
+                />
+              </label>
+              <label className="admin-field is-required">
+                <span>Mailbox login email</span>
+                <input
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="inbox@company.com"
+                  autoComplete="username"
+                />
+              </label>
+              <label className={`admin-field${setup?.isPasswordConfigured ? "" : " is-required"}`}>
+                <span>
+                  Mailbox app password{" "}
+                  {setup?.isPasswordConfigured ? "(leave blank to keep saved password)" : ""}
+                </span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+                <small>
+                  Use an app password for the mailbox, not for an alias. Kaarya stores it encrypted.
+                </small>
+              </label>
+              <p>IMAP uses encrypted port 993. Kaarya checks the connection before saving.</p>
             </section>
-          ) : setup.receiver.port !== 25 ? (
-            <p className="leave-email-guide" role="status">
-              Receiver port {setup.receiver.port} is for local testing. Public email delivery needs
-              TCP port 25 on the mail server.
-            </p>
-          ) : null}
+          )}
           <section className="leave-email-guide" aria-label="Example leave email">
-            <h3>Example for employees</h3>
+            <h3>Example email for employees</h3>
             <p>
               Subject: <code>Leave request</code>
               <br />
               Body: <code>Leave type: Casual Leave</code>
               <br />
-              <code>Dates: 01/12/2026 to 03/12/2026</code>
+              <code>Dates: tomorrow</code>
             </p>
             <p>
-              “Today” and “tomorrow” also work. Without a type, Kaarya uses Sick Leave. The
-              employee’s nonworking days are skipped. If balance runs out, remaining working days
-              become unpaid leave and leave administrators are notified.
+              If no type is given, Kaarya uses Sick Leave. Nonworking days are skipped. When leave
+              balance runs out, remaining days become unpaid leave and leave administrators are
+              notified.
             </p>
           </section>
           {error ? (
@@ -203,7 +335,7 @@ export default function LeaveByEmailSetupModal({
             </p>
           ) : null}
         </div>
-      )}
+      ) : null}
     </AdminModal>
   );
 }

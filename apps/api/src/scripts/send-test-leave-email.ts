@@ -1,8 +1,10 @@
 import nodemailer from "nodemailer";
 
-const [from, to] = process.argv.slice(2);
+const [from, to, receiver] = process.argv.slice(2);
 if (!from || !to) {
-  console.error("Usage: tsx src/scripts/send-test-leave-email.ts <employee-email> <leave-email>");
+  console.error(
+    "Usage: tsx src/scripts/send-test-leave-email.ts <employee-email> <group-email> [kaarya-receiving-email]",
+  );
   process.exit(1);
 }
 const port = Number(process.env.LEAVE_EMAIL_SMTP_PORT || 2525);
@@ -16,6 +18,7 @@ try {
   await transport.sendMail({
     from,
     to,
+    envelope: { from, to: receiver || to },
     subject: "Leave request",
     text: "Leave type: Sick Leave\nDates: tomorrow",
   });

@@ -187,7 +187,7 @@ export default function EntityModulesSelector({
       {pendingSelection ? (
         <AdminModal
           title="Before enabling Leave by email"
-          subtitle="Enabling the feature makes it available for this entity. A Superadmin then sets its leave email address and DNS record."
+          subtitle="After enabling, choose a group or mailbox and follow the setup steps."
           onClose={() => setPendingSelection(null)}
           size="md"
           footer={
@@ -210,22 +210,22 @@ export default function EntityModulesSelector({
         >
           <div className="entity-modules-subtitle leave-email-guide">
             <p>
-              Staff email a dedicated leave address. Kaarya receives the mail directly, identifies
-              the employee from their work email, and creates a leave request.
+              Employees email the group or mailbox you already use. Kaarya identifies the employee
+              from their work email and creates a leave request.
             </p>
             <ol className="leave-email-guide-steps">
               <li>
-                <strong>Choose a dedicated address</strong>
+                <strong>Choose how mail reaches Kaarya</strong>
                 <span>
-                  Use an address like leave@leave.yourcompany.com. It needs no new mailbox or
-                  password.
+                  For a group, add Kaarya’s generated address as a member. For a mailbox or alias,
+                  connect the inbox with an app password.
                 </span>
               </li>
               <li>
-                <strong>Then open Configure Leave by email</strong>
+                <strong>Open Configure Leave by email</strong>
                 <span>
-                  Save the address and give the shown MX record to whoever manages your DNS. The
-                  Kaarya server must accept incoming mail on port 25.
+                  The guide gives you the exact address to add to your group, or checks your mailbox
+                  connection before saving.
                 </span>
               </li>
               <li>
