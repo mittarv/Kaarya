@@ -3275,7 +3275,10 @@ export default function OrgLeaveOpsPage({
             required
             options={[
               { value: "", label: "Select…" },
-              ...leaveTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })),
+              ...balances.map((row) => ({
+                value: row.leaveTypeId,
+                label: `${row.leaveTypeName} (${row.leaveTypeCode})`,
+              })),
             ]}
           />
         </label>

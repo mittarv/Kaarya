@@ -15,3 +15,11 @@ export const resolveAllowanceOverrides = (rows: AllowanceOverride[]) => {
   }
   return values;
 };
+
+/** A policy is visible only when assigned, except comp off already earned by the member. */
+export const hasAvailableLeaveType = (
+  leaveTypeId: string,
+  compOff: boolean,
+  allowances: ReadonlyMap<string, number>,
+  earnedCompOffIds: ReadonlySet<string>,
+) => allowances.has(leaveTypeId) || (compOff && earnedCompOffIds.has(leaveTypeId));
