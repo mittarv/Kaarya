@@ -241,24 +241,6 @@ export default function PayslipView({
           ))}
         </dl>
 
-        <div className="payslip-days" aria-label="Pay period days">
-          <div>
-            <span>Days in month</span>
-            <strong>{slip.daysInPeriod}</strong>
-          </div>
-          <div>
-            <span>Days employed</span>
-            <strong>{formatDays(slip.employedDays)}</strong>
-          </div>
-          <div>
-            <span>Loss-of-pay days</span>
-            <strong>{formatDays(lopDays)}</strong>
-          </div>
-          <div>
-            <span>Paid days</span>
-            <strong>{formatDays(slip.paidDays)}</strong>
-          </div>
-        </div>
         <p className="payslip-footnote">
           Unpaid leave {formatDays(slip.unpaidLeaveDays)} day(s) · Extra loss of pay{" "}
           {formatDays(slip.manualLopDays)} day(s)
@@ -385,25 +367,6 @@ export default function PayslipView({
           </div>
         ))}
       </dl>
-
-      <div className="payslip-days">
-        <div>
-          <span>Days in month</span>
-          <strong>{slip.daysInPeriod}</strong>
-        </div>
-        <div>
-          <span>Days employed</span>
-          <strong>{formatDays(slip.employedDays)}</strong>
-        </div>
-        <div>
-          <span>Loss-of-pay days</span>
-          <strong>{formatDays(lopDays)}</strong>
-        </div>
-        <div>
-          <span>Paid days</span>
-          <strong>{formatDays(slip.paidDays)}</strong>
-        </div>
-      </div>
 
       <Lines
         title="Earnings"
