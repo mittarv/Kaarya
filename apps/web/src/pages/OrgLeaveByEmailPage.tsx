@@ -92,7 +92,7 @@ export default function OrgLeaveByEmailPage() {
                 <CheckCircle2 size={15} />
               )}
               {data.lastSyncStatus === "error"
-                ? `Last delivery failed · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
+                ? `Latest email needs attention · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
                 : data.lastSyncAt
                   ? `Last received · ${formatDmy(data.lastSyncAt)}`
                   : "Waiting for the first email"}
