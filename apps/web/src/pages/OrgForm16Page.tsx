@@ -303,6 +303,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
               options={data.financialYears}
               aria-label="Financial year"
               compact
+              matchTrigger
             />
           </div>
           {canManage ? (
@@ -389,6 +390,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
                 ]}
                 aria-label="Department"
                 compact
+                matchTrigger
               />
             </div>
           ) : null}
