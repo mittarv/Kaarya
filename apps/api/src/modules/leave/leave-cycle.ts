@@ -228,7 +228,11 @@ const firstCycle = (
   return first.start < target.start ? first : target;
 };
 
-/** Every cycle from the earliest ledger row up to and including `target`. */
+/**
+ * Every cycle from the earliest ledger row up to and including `target`.
+ * The walk stops only when the next cycle does not move forward, so a one-day
+ * reset still reaches a balance many years after the first opening.
+ */
 const cyclesThrough = (
   rows: readonly CycleLedgerRow[],
   joinedOn: string | null,
@@ -237,7 +241,7 @@ const cyclesThrough = (
 ) => {
   const out: LeaveCycle[] = [];
   let cycle = firstCycle(rows, joinedOn, target, rule);
-  while (cycle.start <= target.start && out.length < 4000) {
+  while (cycle.start <= target.start) {
     out.push(cycle);
     const next = nextCycle(joinedOn, cycle, rule);
     if (next.start <= cycle.start) break;
