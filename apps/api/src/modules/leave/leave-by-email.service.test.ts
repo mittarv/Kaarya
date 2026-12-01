@@ -4,6 +4,8 @@ const db = vi.hoisted(() => ({
   settings: vi.fn(),
   settingsUpdate: vi.fn(),
   leaveTypes: vi.fn(),
+  unpaidTypeFind: vi.fn(),
+  unpaidTypeUpsert: vi.fn(),
   activityFind: vi.fn(),
   activityCreate: vi.fn(),
   activityClaim: vi.fn(),
@@ -19,7 +21,11 @@ vi.mock("../../lib/prisma.js", () => {
     Prisma: { PrismaClientKnownRequestError: class extends Error {} },
     prisma: {
       leaveByEmailSettings: { findUnique: db.settings, update: db.settingsUpdate },
-      leaveType: { findMany: db.leaveTypes },
+      leaveType: {
+        findMany: db.leaveTypes,
+        findFirst: db.unpaidTypeFind,
+        upsert: db.unpaidTypeUpsert,
+      },
       leaveByEmailMessage: {
         findUnique: db.activityFind,
         create: db.activityCreate,
@@ -36,7 +42,16 @@ vi.mock("./leave.service.js", () => ({
   holidayDatesInRange: vi.fn(),
   workingDaysForMember: vi.fn(),
 }));
+vi.mock("../../lib/notification-recipients.js", () => ({
+  resolveSubjectAudience: vi.fn().mockResolvedValue([]),
+}));
+vi.mock("../notifications/notification.service.js", () => ({
+  notifySafely: vi.fn().mockResolvedValue(undefined),
+}));
 
+import { HttpError } from "../../lib/http.js";
+import { LEAVE_MESSAGES } from "./leave.constants.js";
+import { holidayDatesInRange, workingDaysForMember } from "./leave.service.js";
 import { receiveDirectLeaveEmail, saveLeaveByEmailSettings } from "./leave-by-email.service.js";
 
 const source = (
@@ -79,6 +94,46 @@ describe("direct leave email delivery", () => {
     db.members.mockResolvedValue([]);
     db.leaveRequests.mockResolvedValue([]);
     db.createRequest.mockResolvedValue({ id: "leave-req-1" });
+    db.unpaidTypeFind.mockResolvedValue(null);
+    db.unpaidTypeUpsert.mockResolvedValue({ id: "email-lop", paid: false });
+  });
+
+  it("records unassigned EMAIL_LOP only after the paid balance is exhausted", async () => {
+    db.leaveTypes.mockResolvedValue([
+      { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+    ]);
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    db.createRequest
+      .mockRejectedValueOnce(new HttpError(409, LEAVE_MESSAGES.insufficientBalance))
+      .mockRejectedValueOnce(new HttpError(409, LEAVE_MESSAGES.insufficientBalance))
+      .mockResolvedValueOnce({ id: "unpaid-request" });
+    vi.mocked(workingDaysForMember).mockResolvedValue([0, 1, 2, 3, 4, 5, 6]);
+    vi.mocked(holidayDatesInRange).mockResolvedValue(new Set());
+
+    await receiveDirectLeaveEmail({
+      organizationId: "entity-1",
+      source: source("OOO", "I am on sick leave tomorrow"),
+      receivedAt: new Date("2026-12-01T12:00:00Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledTimes(3);
+    expect(db.createRequest).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        leaveTypeId: "email-lop",
+        allowUnassignedUnpaid: true,
+      }),
+    );
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ result: "processed", leaveRequestIds: ["unpaid-request"] }),
+      }),
+    );
   });
 
   it("records non-leave group traffic as skipped instead of claiming success", async () => {
