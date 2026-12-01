@@ -65944,6 +65944,11 @@ html[data-theme="dark"] .mr-cat-tag {
   box-shadow: none !important;
 }
 
+.approvals-workspace .people-tabs-row.approvals-tabs .people-tab-pill:focus-visible {
+  outline: 2px solid var(--primary) !important;
+  outline-offset: -2px;
+}
+
 .approvals-other-queues h2 {
   margin: 0 0 0.75rem;
   font-size: 1rem;

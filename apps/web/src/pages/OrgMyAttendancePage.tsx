@@ -43,6 +43,7 @@ import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
 const ATTENDANCE_STATUSES = [
   "present",
   "late",
+  "absent",
   "on_leave",
   "weekly_off",
   "holiday",

@@ -380,6 +380,7 @@ export default function OrgHomePage() {
       "requests.types.manage",
       "reimbursement.claims.review",
       "exit.acknowledge",
+      "exit.view",
     );
   if (section === "approvals" && !canOpenApprovals) {
     return <Navigate to={navTo("")} replace />;
