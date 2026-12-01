@@ -786,10 +786,8 @@ export const leaveRequestCanWithdraw = (
   isoDay(leave.endDate) >= today;
 
 /** Employees can withdraw submitted or under-review reimbursement claims unless external reimbursement mode is enabled. */
-export const reimbursementClaimCanWithdraw = (
-  claim: { status: string },
-  externalSource: boolean,
-) => !externalSource && ["submitted", "under_review"].includes(claim.status);
+export const reimbursementClaimCanWithdraw = (claim: { status: string }, externalSource: boolean) =>
+  !externalSource && ["submitted", "under_review"].includes(claim.status);
 
 type UnifiedSourceType = UnifiedRequestItem["sourceType"];
 
