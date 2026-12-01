@@ -1,4 +1,4 @@
-import { ArrowUpDown, CalendarPlus, Search, Upload, UserPlus, X } from "lucide-react";
+import { ArrowUpDown, CalendarPlus, Upload, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -34,6 +34,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { membershipBySlug, SELECT_ENTITY_PATH, writeStoredOrganizationId } from "../lib/org-routes";
 import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
 import Button from "../ui/Button";
+import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OnboardAsEmployee from "../ui/OnboardAsEmployee";
@@ -1658,20 +1659,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
               >
                 {roster !== "onboarding" || onboardingTotal > 0 || Boolean(search) || canInvite ? (
                   <div className="people-directory-toolbar">
-                    <label className="people-search-pill">
-                      <Search size={16} strokeWidth={2} aria-hidden />
-                      <input
-                        type="text"
-                        role="searchbox"
-                        autoComplete="off"
-                        placeholder="Search employees"
-                        value={search}
-                        onChange={(event) => {
-                          setPage(1);
-                          setSearch(event.target.value);
-                        }}
-                      />
-                    </label>
+                    <SearchField
+                      aria-label="Search employees"
+                      placeholder="Search employees"
+                      autoComplete="off"
+                      value={search}
+                      onChange={(event) => {
+                        setPage(1);
+                        setSearch(event.target.value);
+                      }}
+                    />
                     {filterOptions && roster !== "onboarding" ? (
                       <>
                         <Select

@@ -1,3 +1,4 @@
+import Select from "../ui/Select";
 import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -1024,22 +1025,22 @@ export default function OrgProfilePage({
                     <label htmlFor="exit-reason" className="profile-exit-label">
                       Reason for Leaving <span className="profile-exit-req">*</span>
                     </label>
-                    <select
+                    <Select
                       id="exit-reason"
                       required
                       value={exitReason}
-                      onChange={(e) => setExitReason(e.target.value)}
-                      className="profile-exit-select"
-                    >
-                      <option value="">Select option...</option>
-                      <option value="Better Opportunity">Better Opportunity</option>
-                      <option value="Career Change">Career Change</option>
-                      <option value="Relocation">Relocation</option>
-                      <option value="Personal / Family Reasons">Personal / Family Reasons</option>
-                      <option value="Higher Education">Higher Education</option>
-                      <option value="Health Reasons">Health Reasons</option>
-                      <option value="Other">Other</option>
-                    </select>
+                      onChange={(nextValue) => setExitReason(nextValue)}
+                      options={[
+                        { value: "", label: "Select option..." },
+                        { value: "Better Opportunity", label: "Better Opportunity" },
+                        { value: "Career Change", label: "Career Change" },
+                        { value: "Relocation", label: "Relocation" },
+                        { value: "Personal / Family Reasons", label: "Personal / Family Reasons" },
+                        { value: "Higher Education", label: "Higher Education" },
+                        { value: "Health Reasons", label: "Health Reasons" },
+                        { value: "Other", label: "Other" },
+                      ]}
+                    />
                     <span className="profile-exit-help">
                       Please select the primary reason for leaving.
                     </span>

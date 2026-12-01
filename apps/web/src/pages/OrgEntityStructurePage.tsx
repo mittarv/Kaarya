@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDmy } from "../lib/dates";
-import { Link, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -11,7 +11,7 @@ import {
   ChevronRight,
   Layers,
   Network,
-  Pencil,
+  PencilLine,
   Plus,
   RefreshCw,
   Search,
@@ -26,10 +26,12 @@ import { api } from "../lib/api";
 import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
-import ConfirmDialog from "../ui/ConfirmDialog";
 import FieldLabel from "../ui/FieldLabel";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
+import SearchField from "../ui/SearchField";
+import TextInput from "../ui/TextInput";
+import RowActions from "../ui/RowActions";
 
 const canOpenOrganizationStructure = () => {
   const user = readUser();
@@ -53,6 +55,22 @@ function CatalogStatusNote({ tab }: { tab: "titles" | "departments" }) {
       Active or inactive applies to every entity. Change {label} in{" "}
       <a href={`/superadmin/platform/departments?tab=${tab}`}>Organization structure</a>.
     </p>
+  );
+}
+
+const catalogPath = (tab: EntityTabKey) => "/superadmin/platform/departments?tab=" + tab;
+
+function CatalogDeleteLink({ tab, name }: { tab: EntityTabKey; name: string }) {
+  return (
+    <a
+      className="entity-view-btn is-danger"
+      href={catalogPath(tab)}
+      title={`Open Organization Structure to delete ${name}`}
+      aria-label={`Manage deletion of ${name} in Organization Structure`}
+    >
+      <Trash2 size={14} aria-hidden="true" />
+      <span>Delete</span>
+    </a>
   );
 }
 
@@ -144,6 +162,18 @@ export type SortField =
 export type SortOrder = "asc" | "desc";
 export type StatusFilter = "all" | "active" | "inactive";
 
+const STATUS_FILTER_OPTIONS = [
+  { value: "all", label: "All Statuses" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
+
+const TYPE_FILTER_OPTIONS = [
+  { value: "all", label: "All types" },
+  { value: "default", label: "Default" },
+  { value: "custom", label: "Custom" },
+];
+
 const PAGE_SIZE = 10;
 
 const formatCreatedDate = (value?: string | null): string => formatDmy(value);
@@ -162,6 +192,8 @@ export default function OrgEntityStructurePage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const { orgSlug = "" } = useParams<{ orgSlug: string }>();
+  const navigate = useNavigate();
+  const canManageCatalog = canOpenOrganizationStructure();
   const canManageStructure = permissions.includes("structure.manage");
   const canViewStructure = canManageStructure || permissions.includes("structure.view");
   const canManageCostCenters = permissions.includes("cost_center.manage");
@@ -254,7 +286,6 @@ export default function OrgEntityStructurePage({
   const [viewingRow, setViewingRow] = useState<EntityRow | null>(null);
   const [editingRow, setEditingRow] = useState<EntityRow | null>(null);
   const [creating, setCreating] = useState(false);
-  const [deletingRow, setDeletingRow] = useState<EntityRow | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
 
   // Department Details Drilldown State (Screenshot 1)
@@ -335,11 +366,7 @@ export default function OrgEntityStructurePage({
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       const el = e.target instanceof Element ? e.target : (e.target as Node)?.parentElement;
-      if (
-        el?.closest(
-          ".entity-menu-wrap, .entity-action-popover, .job-titles-actions-wrap, .entity-actions-wrap",
-        )
-      ) {
+      if (el?.closest(".entity-menu-wrap, .entity-action-popover")) {
         return;
       }
       setActiveMenuId(null);
@@ -583,9 +610,15 @@ export default function OrgEntityStructurePage({
         };
       });
 
-      // Filter locally if API endpoint does not filter on status or search query params
       let filtered = mappedRows;
       if (activeTab === "employeeTypes") {
+        // The employee types endpoint returns the full list. Filter before paginating.
+        const query = debouncedSearch.trim().toLowerCase();
+        if (query) {
+          filtered = filtered.filter(({ name, code, description }) =>
+            [name, code, description].some((value) => value?.toLowerCase().includes(query)),
+          );
+        }
         if (typeKindFilter === "default") {
           filtered = filtered.filter((r) => Boolean(r.raw.isDefault));
         } else if (typeKindFilter === "custom") {
@@ -953,25 +986,6 @@ export default function OrgEntityStructurePage({
       onChanged?.();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to update status.");
-    } finally {
-      setActionBusy(false);
-    }
-  };
-
-  // Confirm delete
-  const handleDeleteConfirm = async () => {
-    if (!deletingRow) return;
-    setActionBusy(true);
-    try {
-      await api(`${currentTabConfig.endpoint}/${deletingRow.id}`, {
-        method: "DELETE",
-      });
-      showSuccess(`${currentTabConfig.singular} deleted successfully.`);
-      setDeletingRow(null);
-      void fetchData();
-      onChanged?.();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Failed to delete record.");
     } finally {
       setActionBusy(false);
     }
@@ -1431,16 +1445,16 @@ export default function OrgEntityStructurePage({
           <div className="job-titles-sidebar-header">
             <h3>Select Department</h3>
           </div>
-          <div className="job-titles-dept-search">
-            <Search size={15} className="job-titles-dept-search-icon" aria-hidden="true" />
-            <input
-              type="text"
-              placeholder="Search departments..."
-              value={deptSearchQuery}
-              onChange={(e) => setDeptSearchQuery(e.target.value)}
-              className="job-titles-dept-search-input"
-            />
-          </div>
+          <SearchField
+            containerClassName="job-titles-dept-search"
+
+            type="text"
+            placeholder="Search departments..."
+            value={deptSearchQuery}
+            onChange={(e) => setDeptSearchQuery(e.target.value)}
+
+            aria-label="Search departments"
+          />
           <div className="job-titles-dept-list" role="list">
             <button
               type="button"
@@ -1527,24 +1541,35 @@ export default function OrgEntityStructurePage({
 
             {/* Right: Statuses filter & + Add job title button */}
             <div className="job-titles-header-actions">
+              <SearchField
+                containerClassName="job-titles-search-wrap"
+
+                type="text"
+                placeholder="Search job titles..."
+                value={jobTitleSearchQuery}
+                onChange={(e) => {
+                  setJobTitleSearchQuery(e.target.value);
+                  setJobTitlePage(1);
+                }}
+
+                aria-label="Search job titles"
+              />
               <div className="entity-status-select-wrap">
                 <label htmlFor="job-title-status-filter" className="entity-status-label">
                   Statuses
                 </label>
-                <select
+                <Select
                   id="job-title-status-filter"
+                  aria-label="Statuses"
+                  compact
                   className="entity-status-select"
                   value={jobTitleStatusFilter}
-                  onChange={(e) => {
-                    const next = e.target.value as StatusFilter;
-                    setJobTitleStatusFilter(next);
+                  options={STATUS_FILTER_OPTIONS}
+                  onChange={(value) => {
+                    setJobTitleStatusFilter(value as StatusFilter);
                     setJobTitlePage(1);
                   }}
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+                />
               </div>
 
               {/* + Add job title button */}
@@ -1576,24 +1601,9 @@ export default function OrgEntityStructurePage({
             </div>
           </div>
 
-          {/* Search bar */}
-          <div className="job-titles-search-wrap">
-            <Search size={16} className="job-titles-search-icon" aria-hidden="true" />
-            <input
-              type="text"
-              placeholder="Search job titles..."
-              value={jobTitleSearchQuery}
-              onChange={(e) => {
-                setJobTitleSearchQuery(e.target.value);
-                setJobTitlePage(1);
-              }}
-              className="job-titles-search-input"
-            />
-          </div>
-
           {/* Job Titles Table */}
           <div className="job-titles-table-wrap">
-            <table className="job-titles-table">
+            <table className="job-titles-table" aria-label="Job titles table">
               <thead>
                 <tr>
                   <th className="th-num">#</th>
@@ -1616,19 +1626,27 @@ export default function OrgEntityStructurePage({
                     </div>
                   </th>
                   {/* Actions column */}
-                  {canManageCurrentTab && <th className="th-actions">Actions</th>}
+                  {(canManageCurrentTab || canManageCatalog) && (
+                    <th className="th-actions">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {jobTitlesLoading ? (
                   <tr>
-                    <td colSpan={canManageCurrentTab ? 5 : 4} className="table-empty-cell">
+                    <td
+                      colSpan={canManageCurrentTab || canManageCatalog ? 5 : 4}
+                      className="table-empty-cell"
+                    >
                       <LoadingMark label="Loading job titles…" />
                     </td>
                   </tr>
                 ) : paginatedJobTitles.length === 0 ? (
                   <tr>
-                    <td colSpan={canManageCurrentTab ? 5 : 4} className="table-empty-cell">
+                    <td
+                      colSpan={canManageCurrentTab || canManageCatalog ? 5 : 4}
+                      className="table-empty-cell"
+                    >
                       No job titles found.
                     </td>
                   </tr>
@@ -1654,28 +1672,29 @@ export default function OrgEntityStructurePage({
                         </td>
                         <td className="td-created">{formatCreatedDate(title.createdAt)}</td>
                         {/* Actions cell */}
-                        {canManageCurrentTab && (
+                        {(canManageCurrentTab || canManageCatalog) && (
                           <td className="td-actions" onClick={(e) => e.stopPropagation()}>
-                            <div className="job-titles-actions-wrap">
-                              <button
-                                type="button"
-                                className="job-titles-edit-link"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  openEditJobTitleModal(title);
-                                }}
-                                title={`Edit ${title.name}`}
-                              >
-                                Edit
-                              </button>
-                              <Link
-                                to={orgPath(orgSlug, `access?jobRole=${title.id}`)}
-                                className="job-titles-edit-link"
-                              >
-                                Access
-                              </Link>
-                            </div>
+                            <RowActions
+                              subject={title.name}
+                              items={[
+                                ...(canManageCurrentTab
+                                  ? ([
+                                      {
+                                        kind: "edit",
+                                        onSelect: () => openEditJobTitleModal(title),
+                                      },
+                                      {
+                                        kind: "access",
+                                        onSelect: () =>
+                                          navigate(orgPath(orgSlug, "access?jobRole=" + title.id)),
+                                      },
+                                    ] as const)
+                                  : []),
+                                ...(canManageCatalog
+                                  ? ([{ kind: "delete", href: catalogPath("titles") }] as const)
+                                  : []),
+                              ]}
+                            />
                           </td>
                         )}
                       </tr>
@@ -1734,9 +1753,12 @@ export default function OrgEntityStructurePage({
                     className="dept-action-btn"
                     onClick={() => openEditModal(selectedDepartment)}
                   >
-                    <Pencil size={15} aria-hidden="true" />
+                    <PencilLine size={15} aria-hidden="true" />
                     <span>Edit Department</span>
                   </button>
+                  {canManageCatalog && (
+                    <CatalogDeleteLink tab="departments" name={selectedDepartment.name} />
+                  )}
                 </div>
               )}
           </div>
@@ -1923,17 +1945,15 @@ export default function OrgEntityStructurePage({
               {showFilterBar ? (
                 <div className="entity-filter-bar">
                   {/* Left: Search input with search icon & dynamic placeholder */}
-                  <div className="entity-search-box">
-                    <Search size={18} className="entity-search-icon" aria-hidden="true" />
-                    <input
-                      type="text"
-                      className="entity-search-input"
-                      placeholder={currentTabConfig.searchPlaceholder}
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      aria-label={currentTabConfig.searchPlaceholder}
-                    />
-                  </div>
+                  <SearchField
+                    containerClassName="entity-search-box"
+
+                    type="text"
+                    placeholder={currentTabConfig.searchPlaceholder}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    aria-label={currentTabConfig.searchPlaceholder}
+                  />
 
                   {/* Right: Statuses/Types dropdown filter & Create button */}
                   <div className="entity-filter-controls">
@@ -1942,38 +1962,36 @@ export default function OrgEntityStructurePage({
                         <label htmlFor="entity-type-kind-filter" className="entity-status-label">
                           Type
                         </label>
-                        <select
+                        <Select
                           id="entity-type-kind-filter"
+                          aria-label="Type"
+                          compact
                           className="entity-status-select"
                           value={typeKindFilter}
-                          onChange={(e) => {
-                            setTypeKindFilter(e.target.value as "all" | "default" | "custom");
+                          options={TYPE_FILTER_OPTIONS}
+                          onChange={(value) => {
+                            setTypeKindFilter(value as typeof typeKindFilter);
                             setPage(1);
                           }}
-                        >
-                          <option value="all">All types</option>
-                          <option value="default">Default</option>
-                          <option value="custom">Custom</option>
-                        </select>
+                        />
                       </div>
                     ) : (
                       <div className="entity-status-select-wrap">
                         <label htmlFor="entity-status-filter" className="entity-status-label">
                           Statuses
                         </label>
-                        <select
+                        <Select
                           id="entity-status-filter"
+                          aria-label="Statuses"
+                          compact
                           className="entity-status-select"
                           value={statusFilter}
-                          onChange={(e) => {
-                            setStatusFilter(e.target.value as StatusFilter);
+                          options={STATUS_FILTER_OPTIONS}
+                          onChange={(value) => {
+                            setStatusFilter(value as StatusFilter);
                             setPage(1);
                           }}
-                        >
-                          <option value="all">All Statuses</option>
-                          <option value="active">Active</option>
-                          <option value="inactive">Inactive</option>
-                        </select>
+                        />
                       </div>
                     )}
 
@@ -2024,7 +2042,10 @@ export default function OrgEntityStructurePage({
                   </div>
                 ) : hasRows && rows ? (
                   <div className="entity-table-wrap">
-                    <table className="entity-table" aria-label={`${currentTabConfig.label} table`}>
+                    <table
+                      className="entity-table entity-catalog-table"
+                      aria-label={`${currentTabConfig.label} table`}
+                    >
                       <thead>
                         {activeTab === "departments" && (
                           <tr>
@@ -2264,7 +2285,9 @@ export default function OrgEntityStructurePage({
                                     <span className="is-muted-cell">—</span>
                                   )}
                                 </td>
-                                <td className="is-muted-cell">{row.description || "—"}</td>
+                                <td className="is-muted-cell entity-description-cell">
+                                  {row.description || "—"}
+                                </td>
                               </>
                             )}
 
@@ -2365,56 +2388,26 @@ export default function OrgEntityStructurePage({
                               </>
                             )}
 
-                            {/* Actions: Inline View (blue), Edit (black), Deactivate/Reactivate, Delete (red) */}
                             <td
                               className="entity-actions-cell th-col-actions"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <div className="entity-actions-wrap">
-                                <button
-                                  type="button"
-                                  className="entity-view-btn view-action"
-                                  onClick={() => handleViewRow(row)}
-                                  title={`View ${row.name} details`}
-                                >
-                                  View
-                                </button>
-
-                                {canManageCurrentTab ? (
-                                  <>
-                                    {!(
-                                      activeTab === "departments" &&
-                                      (row.raw.instanceManaged || row.raw.instanceDepartmentId)
-                                    ) && (
-                                      <button
-                                        type="button"
-                                        className="entity-view-btn is-edit"
-                                        onClick={() => openEditModal(row)}
-                                        title={`Edit ${row.name}`}
-                                      >
-                                        <Pencil size={14} aria-hidden="true" />
-                                        <span>Edit</span>
-                                      </button>
-                                    )}
-
-                                    {activeTab !== "costCenters" &&
-                                      activeTab !== "revenueCenters" &&
-                                      (activeTab !== "departments" ||
-                                        (!row.raw.instanceManaged &&
-                                          !row.raw.instanceDepartmentId)) && (
-                                        <button
-                                          type="button"
-                                          className="entity-view-btn is-danger"
-                                          onClick={() => setDeletingRow(row)}
-                                          title={`Delete ${row.name}`}
-                                        >
-                                          <Trash2 size={14} aria-hidden="true" />
-                                          <span>Delete</span>
-                                        </button>
-                                      )}
-                                  </>
-                                ) : null}
-                              </div>
+                              <RowActions
+                                subject={row.name}
+                                items={[
+                                  { kind: "view", onSelect: () => handleViewRow(row) },
+                                  ...(canManageCurrentTab &&
+                                  (activeTab !== "departments" ||
+                                    (!row.raw.instanceManaged && !row.raw.instanceDepartmentId))
+                                    ? ([
+                                        { kind: "edit", onSelect: () => openEditModal(row) },
+                                      ] as const)
+                                    : []),
+                                  ...(canManageCatalog
+                                    ? ([{ kind: "delete", href: catalogPath(activeTab) }] as const)
+                                    : []),
+                                ]}
+                              />
                             </td>
                           </tr>
                         ))}
@@ -2479,11 +2472,14 @@ export default function OrgEntityStructurePage({
                   </div>
                 )}
                 <div className="field-group">
-                  <FieldLabel required>Department Name</FieldLabel>
-                  <input
+                  <FieldLabel required htmlFor="form-edit-dept-name">
+                    Department Name
+                  </FieldLabel>
+                  <TextInput
                     id="form-edit-dept-name"
+                    invalid={Boolean(deptNameError)}
+                    aria-describedby="form-edit-dept-name-description"
                     type="text"
-                    className={`text-input${deptNameError ? " has-error" : ""}`}
                     value={formName}
                     onChange={(e) => {
                       setFormName(e.target.value);
@@ -2493,12 +2489,16 @@ export default function OrgEntityStructurePage({
                     placeholder="Enter department name"
                   />
                   {deptNameError ? (
-                    <p className="field-error-text" role="alert">
+                    <p
+                      id="form-edit-dept-name-description"
+                      className="field-error-text"
+                      role="alert"
+                    >
                       <AlertCircle size={13} />
                       <span>{deptNameError}</span>
                     </p>
                   ) : (
-                    <p className="field-help-text">
+                    <p id="form-edit-dept-name-description" className="field-help-text">
                       Department name must be unique within the organization.
                     </p>
                   )}
@@ -2671,11 +2671,14 @@ export default function OrgEntityStructurePage({
                 )}
 
                 <div className="field-group">
-                  <FieldLabel required>Job Titles</FieldLabel>
-                  <input
+                  <FieldLabel required htmlFor="form-job-title-name">
+                    Job Titles
+                  </FieldLabel>
+                  <TextInput
                     id="form-job-title-name"
+                    invalid={Boolean(jobTitleNameError)}
+                    aria-describedby="form-job-title-name-description"
                     type="text"
-                    className={`text-input${jobTitleNameError ? " has-error" : ""}`}
                     value={jobTitleFormName}
                     onChange={(e) => {
                       setJobTitleFormName(e.target.value);
@@ -2685,12 +2688,16 @@ export default function OrgEntityStructurePage({
                     placeholder="e.g. Software Engineer"
                   />
                   {jobTitleNameError ? (
-                    <p className="field-error-text" role="alert">
+                    <p
+                      id="form-job-title-name-description"
+                      className="field-error-text"
+                      role="alert"
+                    >
                       <AlertCircle size={13} />
                       <span>{jobTitleNameError}</span>
                     </p>
                   ) : (
-                    <p className="field-help-text">
+                    <p id="form-job-title-name-description" className="field-help-text">
                       Use clear and commonly used title(e.g, Software Engineer).
                     </p>
                   )}
@@ -2892,6 +2899,7 @@ export default function OrgEntityStructurePage({
             </div>
 
             <footer className="entity-modal-footer">
+              {canManageCatalog && <CatalogDeleteLink tab={activeTab} name={viewingRow.name} />}
               {canManageCurrentTab ? (
                 <button
                   type="button"
@@ -2902,7 +2910,7 @@ export default function OrgEntityStructurePage({
                     openEditModal(row);
                   }}
                 >
-                  <Pencil size={14} aria-hidden="true" />
+                  <PencilLine size={14} aria-hidden="true" />
                   <span>Edit</span>
                 </button>
               ) : null}
@@ -2946,11 +2954,15 @@ export default function OrgEntityStructurePage({
                   </div>
                 )}
                 <div className="field-group">
-                  <FieldLabel required>{currentTabConfig.singular} Name</FieldLabel>
-                  <input
+                  <FieldLabel required htmlFor="form-entity-name">
+                    {currentTabConfig.singular} Name
+                  </FieldLabel>
+                  <TextInput
                     id="form-entity-name"
                     type="text"
-                    className={`text-input${entityNameError ? " has-error" : ""}`}
+                    required
+                    invalid={Boolean(entityNameError)}
+                    aria-describedby={entityNameError ? "form-entity-name-error" : undefined}
                     value={formName}
                     onChange={(e) => {
                       setFormName(e.target.value);
@@ -2968,7 +2980,7 @@ export default function OrgEntityStructurePage({
                     }`}
                   />
                   {entityNameError && (
-                    <p className="field-error-text" role="alert">
+                    <p id="form-entity-name-error" className="field-error-text" role="alert">
                       <AlertCircle size={13} />
                       <span>{entityNameError}</span>
                     </p>
@@ -2978,11 +2990,12 @@ export default function OrgEntityStructurePage({
                 {activeTab === "levels" ? (
                   <div className="field-row">
                     <div className="field-group">
-                      <FieldLabel required>Code</FieldLabel>
-                      <input
+                      <FieldLabel required htmlFor="form-level-code">
+                        Code
+                      </FieldLabel>
+                      <TextInput
                         id="form-level-code"
                         type="text"
-                        className="text-input"
                         value={formCode}
                         onChange={(e) => setFormCode(e.target.value)}
                         placeholder="e.g. L1"
@@ -2990,12 +3003,13 @@ export default function OrgEntityStructurePage({
                       />
                     </div>
                     <div className="field-group">
-                      <FieldLabel required>Rank</FieldLabel>
-                      <input
+                      <FieldLabel required htmlFor="form-level-rank">
+                        Rank
+                      </FieldLabel>
+                      <TextInput
                         id="form-level-rank"
                         type="number"
                         min="1"
-                        className="text-input"
                         value={String(formExtra.rank || 1)}
                         onChange={(e) =>
                           setFormExtra((prev) => ({ ...prev, rank: Number(e.target.value) }))
@@ -3009,11 +3023,10 @@ export default function OrgEntityStructurePage({
                 {activeTab === "employeeTypes" ? (
                   <>
                     <div className="field-group">
-                      <FieldLabel>Code</FieldLabel>
-                      <input
+                      <FieldLabel htmlFor="form-type-code">Code</FieldLabel>
+                      <TextInput
                         id="form-type-code"
                         type="text"
-                        className="text-input"
                         value={formCode}
                         onChange={(e) => setFormCode(e.target.value)}
                         placeholder="e.g. FT"
@@ -3038,11 +3051,12 @@ export default function OrgEntityStructurePage({
                   <>
                     <div className="field-row">
                       <div className="field-group">
-                        <FieldLabel required>Code</FieldLabel>
-                        <input
+                        <FieldLabel required htmlFor="form-center-code">
+                          Code
+                        </FieldLabel>
+                        <TextInput
                           id="form-center-code"
                           type="text"
-                          className="text-input"
                           value={formCode}
                           onChange={(e) => setFormCode(e.target.value)}
                           placeholder="e.g. CC-01"
@@ -3050,13 +3064,12 @@ export default function OrgEntityStructurePage({
                         />
                       </div>
                       <div className="field-group">
-                        <FieldLabel>
+                        <FieldLabel htmlFor="form-center-budget">
                           {activeTab === "costCenters" ? "Budget Amount" : "Target Amount"}
                         </FieldLabel>
-                        <input
+                        <TextInput
                           id="form-center-budget"
                           type="text"
-                          className="text-input"
                           value={String(formExtra.budgetAmount || "")}
                           onChange={(e) =>
                             setFormExtra((prev) => ({ ...prev, budgetAmount: e.target.value }))
@@ -3098,7 +3111,7 @@ export default function OrgEntityStructurePage({
                 )}
 
                 <div className="field-group">
-                  <FieldLabel>Description</FieldLabel>
+                  <FieldLabel htmlFor="form-entity-desc">Description</FieldLabel>
                   <textarea
                     id="form-entity-desc"
                     className="text-input"
@@ -3130,18 +3143,6 @@ export default function OrgEntityStructurePage({
           </div>
         </div>
       ) : null}
-
-      {/* Delete Confirmation Modal */}
-      <ConfirmDialog
-        open={Boolean(deletingRow)}
-        title={`Delete ${currentTabConfig.singular}`}
-        description={`Are you sure you want to delete "${deletingRow?.name}"? This action cannot be undone.`}
-        confirmLabel={actionBusy ? "Deleting…" : "Delete"}
-        danger
-        busy={actionBusy}
-        onConfirm={() => void handleDeleteConfirm()}
-        onClose={() => setDeletingRow(null)}
-      />
     </div>
   );
 }

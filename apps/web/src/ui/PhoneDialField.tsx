@@ -1,8 +1,9 @@
 import { COUNTRY_DIAL_CODES, splitPhone } from "../lib/country-options";
+import Select from "./Select";
 
-const DIAL_CHOICES = [...new Set(Object.values(COUNTRY_DIAL_CODES))].toSorted((a, b) =>
-  a.localeCompare(b, undefined, { numeric: true }),
-);
+const DIAL_CHOICES = [...new Set(Object.values(COUNTRY_DIAL_CODES))]
+  .toSorted((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  .map((dial) => ({ value: dial, label: dial }));
 
 export default function PhoneDialField({
   value,
@@ -35,18 +36,16 @@ export default function PhoneDialField({
 
   return (
     <div className={`phone-dial-field${className ? ` ${className}` : ""}`}>
-      <select
+      <Select
+        className="phone-dial-select"
         aria-label="Country code"
         value={parsed.dial}
+        displayLabel={parsed.dial}
         disabled={disabled}
-        onChange={(event) => emit(event.target.value, parsed.national)}
-      >
-        {DIAL_CHOICES.map((dial) => (
-          <option key={dial} value={dial}>
-            {dial}
-          </option>
-        ))}
-      </select>
+        onChange={(dial) => emit(dial, parsed.national)}
+        options={DIAL_CHOICES}
+        menuMinWidth={144}
+      />
       <input
         id={id}
         type="tel"

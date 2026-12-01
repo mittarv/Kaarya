@@ -11,7 +11,6 @@ import {
   Clock3,
   Pencil,
   Plus,
-  Search,
   Trash2,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -25,6 +24,7 @@ import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import Select from "../ui/Select";
+import SearchField from "../ui/SearchField";
 
 type Tab = "leave" | "holidays" | "shifts";
 type PoliciesView =
@@ -1084,17 +1084,16 @@ export default function OrgPoliciesPage({
             {/* Tabs and Filters Row */}
             <div className="hol-filters-row">
               {/* Search-Input (Figma: Fixed 451px, Height: 38px, Radius: 8px, Border: 1px #E5E7EB, Gap: 8px) */}
-              <div className="hol-search-container">
-                <Search size={16} className="hol-figma-search-icon" aria-hidden />
-                <input
-                  type="text"
-                  placeholder="Search holidays"
-                  value={holidaySearch}
-                  onChange={(e) => setHolidaySearch(e.target.value)}
-                  className="hol-figma-search-input"
-                  aria-label="Search holidays"
-                />
-              </div>
+              <SearchField
+                containerClassName="hol-search-container"
+
+                type="text"
+                placeholder="Search holidays"
+                value={holidaySearch}
+                onChange={(e) => setHolidaySearch(e.target.value)}
+                className="hol-figma-search-input"
+                aria-label="Search holidays"
+              />
 
               <div className="hol-controls-right">
                 {/* Frame 427319924: Country group (Figma: Hug 205px, Height 38px, Gap 17px) */}

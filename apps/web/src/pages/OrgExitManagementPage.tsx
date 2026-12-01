@@ -11,7 +11,6 @@ import {
   LogIn,
   Plus,
   Save,
-  Search,
   SlidersHorizontal,
   Trash2,
   UserMinus,
@@ -46,6 +45,7 @@ import FieldLabel from "../ui/FieldLabel";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
+import SearchField from "../ui/SearchField";
 
 type Tab = "cases" | "offboarding" | "offboarded" | "fields" | "notice" | "clearance";
 type PeopleExitRoster = "offboarding" | "offboarded";
@@ -961,16 +961,17 @@ export default function OrgExitManagementPage({
       {tab === "cases" && (
         <>
           <div className="people-directory-toolbar exit-cases-toolbar">
-            <label className="people-search-field">
-              <Search size={12} strokeWidth={2} aria-hidden />
-              <input
-                className="people-filter-control"
-                type="search"
-                placeholder="Search by name, email, or employee ID"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </label>
+            <SearchField
+              containerClassName="people-search-field"
+
+              className="people-filter-control"
+              type="search"
+              placeholder="Search by name, email, or employee ID"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+
+              aria-label="Search by name, email, or employee ID"
+            />
             <Select
               className="people-filter-control"
               value={statusFilter}
@@ -1898,22 +1899,20 @@ export default function OrgExitManagementPage({
                             placeholder={`Enter ${f.label.toLowerCase()}...`}
                           />
                         ) : f.fieldType === "dropdown" ? (
-                          <select
+                          <Select
+                            aria-label={f.label}
                             value={typeof val === "string" ? val : ""}
-                            onChange={(e) =>
+                            onChange={(nextValue) =>
                               setOffboardFieldValues((prev) => ({
                                 ...prev,
-                                [f.key]: e.target.value,
+                                [f.key]: nextValue,
                               }))
                             }
-                          >
-                            <option value="">Select...</option>
-                            {(f.options || []).map((opt) => (
-                              <option key={opt} value={opt}>
-                                {opt}
-                              </option>
-                            ))}
-                          </select>
+                            options={[
+                              { value: "", label: "Select..." },
+                              ...(f.options || []).map((opt) => ({ value: opt, label: opt })),
+                            ]}
+                          />
                         ) : f.fieldType === "checkbox" ? (
                           <label className="offboard-initiate-checkbox">
                             <input
@@ -1971,16 +1970,17 @@ export default function OrgExitManagementPage({
       {(tab === "offboarding" || tab === "offboarded") && (
         <>
           <div className="people-directory-toolbar exit-cases-toolbar">
-            <label className="people-search-field">
-              <Search size={12} strokeWidth={2} aria-hidden />
-              <input
-                className="people-filter-control"
-                type="search"
-                placeholder="Search by name, email, or employee ID"
-                value={rosterSearch}
-                onChange={(e) => setRosterSearch(e.target.value)}
-              />
-            </label>
+            <SearchField
+              containerClassName="people-search-field"
+
+              className="people-filter-control"
+              type="search"
+              placeholder="Search by name, email, or employee ID"
+              value={rosterSearch}
+              onChange={(e) => setRosterSearch(e.target.value)}
+
+              aria-label="Search by name, email, or employee ID"
+            />
             {canCreateOffboard ? (
               <Button
                 type="button"
@@ -2361,18 +2361,19 @@ export default function OrgExitManagementPage({
               {!editingFieldId && (
                 <div className="doc-modal-field">
                   <span className="doc-modal-label">Field Type *</span>
-                  <select
-                    className="doc-modal-input"
+                  <Select
+                    aria-label="Field type"
                     value={fieldType}
-                    onChange={(e) => setFieldType(e.target.value as ExitFieldType)}
-                  >
-                    <option value="text">Single Line Text</option>
-                    <option value="textarea">Multi-line Text</option>
-                    <option value="date">Date</option>
-                    <option value="dropdown">Dropdown Options</option>
-                    <option value="checkbox">Checkbox (Yes / No)</option>
-                    <option value="number">Number</option>
-                  </select>
+                    onChange={(nextValue) => setFieldType(nextValue as ExitFieldType)}
+                    options={[
+                      { value: "text", label: "Single Line Text" },
+                      { value: "textarea", label: "Multi-line Text" },
+                      { value: "date", label: "Date" },
+                      { value: "dropdown", label: "Dropdown Options" },
+                      { value: "checkbox", label: "Checkbox (Yes / No)" },
+                      { value: "number", label: "Number" },
+                    ]}
+                  />
                 </div>
               )}
 
@@ -2394,28 +2395,30 @@ export default function OrgExitManagementPage({
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.85rem" }}>
                 <div className="doc-modal-field">
                   <span className="doc-modal-label">Applies To *</span>
-                  <select
-                    className="doc-modal-input"
+                  <Select
+                    aria-label="Applies to"
                     value={fieldAppliesTo}
-                    onChange={(e) => setFieldAppliesTo(e.target.value as ExitFieldAppliesTo)}
-                  >
-                    <option value="both">Both (Voluntary &amp; Offboarding)</option>
-                    <option value="voluntary">Voluntary Exit Only</option>
-                    <option value="offboarding">Offboarding Only</option>
-                  </select>
+                    onChange={(nextValue) => setFieldAppliesTo(nextValue as ExitFieldAppliesTo)}
+                    options={[
+                      { value: "both", label: "Both (Voluntary & Offboarding)" },
+                      { value: "voluntary", label: "Voluntary Exit Only" },
+                      { value: "offboarding", label: "Offboarding Only" },
+                    ]}
+                  />
                 </div>
 
                 <div className="doc-modal-field">
                   <span className="doc-modal-label">Visibility Scope *</span>
-                  <select
-                    className="doc-modal-input"
+                  <Select
+                    aria-label="Visibility scope"
                     value={fieldVisibility}
-                    onChange={(e) => setFieldVisibility(e.target.value as ExitFieldVisibility)}
-                  >
-                    <option value="both">Employee &amp; Operations</option>
-                    <option value="employee">Employee Only</option>
-                    <option value="operations">Operations &amp; HR Only</option>
-                  </select>
+                    onChange={(nextValue) => setFieldVisibility(nextValue as ExitFieldVisibility)}
+                    options={[
+                      { value: "both", label: "Employee & Operations" },
+                      { value: "employee", label: "Employee Only" },
+                      { value: "operations", label: "Operations & HR Only" },
+                    ]}
+                  />
                 </div>
               </div>
 
