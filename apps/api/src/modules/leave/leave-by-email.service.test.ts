@@ -37,7 +37,7 @@ vi.mock("./leave.service.js", () => ({
   workingDaysForMember: vi.fn(),
 }));
 
-import { receiveDirectLeaveEmail } from "./leave-by-email.service.js";
+import { receiveDirectLeaveEmail, saveLeaveByEmailSettings } from "./leave-by-email.service.js";
 
 const source = (
   subject: string,
@@ -276,5 +276,19 @@ describe("direct leave email delivery", () => {
         data: expect.objectContaining({ result: "processed" }),
       }),
     );
+  });
+
+  it("returns an actionable 400 error when saving group mode without an inbound domain", async () => {
+    db.settings.mockResolvedValue(null);
+    await expect(
+      saveLeaveByEmailSettings("entity-1", {
+        sourceMode: "group",
+        aliasAddress: "leave@example.com",
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message:
+        "The Kaarya mail receiver domain is not configured yet. Ask the instance operator to set LEAVE_EMAIL_INBOUND_DOMAIN.",
+    });
   });
 });
