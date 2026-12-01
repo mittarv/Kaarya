@@ -2300,8 +2300,7 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
           },
         },
       },
-      // The open queue is worked oldest first; decided history reads newest first.
-      orderBy: [{ createdAt: !params.status || params.status === "open" ? "asc" : "desc" }],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
       take: limit,
     }),

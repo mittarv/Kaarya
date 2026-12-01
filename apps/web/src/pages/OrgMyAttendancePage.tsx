@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
-  attendanceWorkedMinutes,
+  formatAttendanceHours,
   openAttendanceSegment,
   todayInTimeZone,
 } from "../lib/attendance-time";
@@ -74,14 +74,6 @@ const formatPendingLeaveRange = (from: string, to: string) => {
 const formatTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
   return new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-};
-
-const formatHours = (record: AttendanceRecord | null, nowMs: number) => {
-  const mins = attendanceWorkedMinutes(record, nowMs);
-  if (mins === null) return "—";
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return `${h}h ${m}m`;
 };
 
 const statusLabel = (status: string) => {
@@ -739,7 +731,7 @@ export default function OrgMyAttendancePage({
                 <div className="att-glance-copy">
                   <span className="att-glance-label">Total hours</span>
                   <strong className="att-glance-value">
-                    {formatHours(todayRecord, now.getTime())}
+                    {formatAttendanceHours(todayRecord, now.getTime())}
                   </strong>
                 </div>
               </article>
@@ -1142,7 +1134,10 @@ export default function OrgMyAttendancePage({
                   }}
                   options={[
                     { value: "", label: "Status: All" },
-                    ...ATTENDANCE_STATUSES.map((value) => ({ value, label: statusLabel(value) })),
+                    ...ATTENDANCE_STATUSES.map((value) => ({
+                      value,
+                      label: `Status: ${statusLabel(value) || "Absent"}`,
+                    })),
                   ]}
                 />
               </div>
@@ -1180,7 +1175,7 @@ export default function OrgMyAttendancePage({
                           <td className="att-td-date">{formatWorkDate(row.workDate)}</td>
                           <td>{formatTime(row.checkIn)}</td>
                           <td>{formatTime(row.checkOut)}</td>
-                          <td>{formatHours(row, now.getTime())}</td>
+                          <td>{formatAttendanceHours(row, now.getTime())}</td>
                           <td>
                             {statusLabel(row.status) ? (
                               <span className={`att-badge-pill ${statusClass}`}>
