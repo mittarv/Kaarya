@@ -1600,14 +1600,14 @@ export default function EditOrganizationModal({
                 setShowReimbursementSetup(true);
               } else {
                 showSuccess(
-                  "Leave email setup saved",
-                  "Follow the connection steps, then send a test email.",
+                  "Leave by email connected",
+                  "The mailbox is configured and ready to use.",
                 );
               }
             } else {
               showSuccess(
-                "Leave email setup saved",
-                "Follow the connection steps, then send a test email.",
+                "Leave by email connected",
+                "The mailbox is configured and ready to use.",
               );
             }
             setShowLeaveByEmailSetup(false);

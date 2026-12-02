@@ -51,7 +51,6 @@ import {
   saveLeaveByEmailSettings,
   safeLeaveByEmailSettings,
 } from "../leave/leave-by-email.service.js";
-import { isLeaveEmailSmtpReady } from "../leave/leave-by-email.smtp.js";
 
 const organizationRouter = Router();
 
@@ -124,33 +123,26 @@ const updateAdminSchema = z.object({
 
 const updateAuthSchema = z.object(authFields);
 
-const leaveByEmailSettingsSchema = z.discriminatedUnion("sourceMode", [
-  z.object({
-    sourceMode: z.literal("group"),
-    aliasAddress: z.string().trim().email().max(191),
-  }),
-  z.object({
-    sourceMode: z.literal("mailbox"),
-    aliasAddress: z.string().trim().email().max(191),
-    host: z
-      .string()
-      .trim()
-      .min(1)
-      .max(253)
-      .regex(/^[a-zA-Z0-9.-]+$/),
-    port: z.literal(993),
-    username: z.string().trim().min(1).max(191),
-    folder: z
-      .string()
-      .trim()
-      .min(1)
-      .max(191)
-      .refine((value) => !/[\r\n\0]/.test(value), "Enter a valid mailbox folder name.")
-      .optional()
-      .default("INBOX"),
-    password: z.string().max(4096).optional().default(""),
-  }),
-]);
+const leaveByEmailSettingsSchema = z.object({
+  aliasAddress: z.string().trim().email().max(191),
+  host: z
+    .string()
+    .trim()
+    .min(1)
+    .max(253)
+    .regex(/^[a-zA-Z0-9.-]+$/),
+  port: z.literal(993),
+  username: z.string().trim().min(1).max(191),
+  folder: z
+    .string()
+    .trim()
+    .min(1)
+    .max(191)
+    .refine((value) => !/[\r\n\0]/.test(value), "Enter a valid mailbox folder name.")
+    .optional()
+    .default("INBOX"),
+  password: z.string().max(4096).optional().default(""),
+});
 
 const orgAttachmentInclude = {
   ...holidayCalendarAttachmentInclude,
@@ -603,18 +595,9 @@ organizationRouter.get(
     });
     res.json({
       success: true,
-      data: {
-        ...(settings
-          ? safeLeaveByEmailSettings(settings)
-          : { configured: false, sourceMode: "group", isPasswordConfigured: false }),
-        receiver: {
-          enabled: Boolean(env.LEAVE_EMAIL_SMTP_PORT),
-          ready: isLeaveEmailSmtpReady(),
-          hostname: env.LEAVE_EMAIL_SMTP_HOSTNAME || "",
-          port: env.LEAVE_EMAIL_SMTP_PORT ?? null,
-          inboundDomain: env.LEAVE_EMAIL_INBOUND_DOMAIN || "",
-        },
-      },
+      data: settings
+        ? safeLeaveByEmailSettings(settings)
+        : { configured: false, isPasswordConfigured: false },
     });
   }),
 );
