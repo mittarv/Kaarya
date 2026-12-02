@@ -562,6 +562,73 @@ describe("employee-requests.service", () => {
       expect(res.items).toHaveLength(1);
       expect(res.items[0].sourceType).toBe("service_request");
     });
+
+    it("maps TaxDocumentRequest open, fulfilled, and withdrawn statuses accurately", async () => {
+      mocks.mockPrisma.taxDocumentRequest.findMany.mockResolvedValueOnce([
+        {
+          id: "tdr-open",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          financialYear: "2025-26",
+          status: "open",
+          note: null,
+          requestedAt: new Date("2026-11-30T10:00:00.000Z"),
+          fulfilledAt: null,
+          createdAt: new Date("2026-11-30T10:00:00.000Z"),
+          updatedAt: new Date("2026-11-30T10:00:00.000Z"),
+        },
+        {
+          id: "tdr-wdr",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          financialYear: "2024-25",
+          status: "withdrawn",
+          note: null,
+          requestedAt: new Date("2026-11-29T10:00:00.000Z"),
+          fulfilledAt: null,
+          createdAt: new Date("2026-11-29T10:00:00.000Z"),
+          updatedAt: new Date("2026-11-29T11:00:00.000Z"),
+        },
+        {
+          id: "tdr-ful",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          financialYear: "2023-24",
+          status: "fulfilled",
+          note: null,
+          requestedAt: new Date("2026-11-28T10:00:00.000Z"),
+          fulfilledAt: new Date("2026-11-28T12:00:00.000Z"),
+          createdAt: new Date("2026-11-28T10:00:00.000Z"),
+          updatedAt: new Date("2026-11-28T12:00:00.000Z"),
+        },
+      ]);
+
+      const res = await getUnifiedMyRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+      });
+
+      const byId = new Map(res.items.map((item) => [item.sourceId, item]));
+      expect(byId.get("tdr-open")).toMatchObject({
+        sourceType: "form16",
+        commonStatus: "pending",
+        displayStatus: "Pending",
+        canWithdraw: true,
+      });
+      expect(byId.get("tdr-wdr")).toMatchObject({
+        sourceType: "form16",
+        commonStatus: "withdrawn",
+        displayStatus: "Withdrawn",
+        canWithdraw: false,
+      });
+      expect(byId.get("tdr-ful")).toMatchObject({
+        sourceType: "form16",
+        commonStatus: "approved",
+        displayStatus: "Approved · Fulfilled",
+        canWithdraw: false,
+      });
+      expect(res.counts.withdrawn).toBe(1);
+    });
   });
 
   describe("withCommonStatus", () => {

@@ -219,6 +219,19 @@ describe("my-requests withdraw helpers", () => {
     assert.equal(cfg.init.body, JSON.stringify({}));
   });
 
+  it("routes form16 withdraw to the employee self-service Form 16 endpoint", () => {
+    const cfg = getWithdrawRequestConfig("tax-req-123", "form16");
+    assert.equal(cfg.path, "/api/org/me/form16/requests/tax-req-123/withdraw");
+    assert.equal(cfg.init.method, "POST");
+    assert.equal(cfg.init.body, JSON.stringify({}));
+  });
+
+  it("keeps generic service_request withdraw routed to my-requests endpoint", () => {
+    const cfg = getWithdrawRequestConfig("req-123", "service_request");
+    assert.equal(cfg.path, "/api/org/my-requests/req-123/withdraw");
+    assert.equal(cfg.init.method, "POST");
+  });
+
   it("executes withdrawal, calls onSuccess to refresh list, and resets loading state", async () => {
     const calls: Array<{ path: string; init?: RequestInit }> = [];
     const loadingStates: boolean[] = [];

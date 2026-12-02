@@ -113,6 +113,15 @@ export const getWithdrawRequestConfig = (
       },
     };
   }
+  if (sourceType === "form16") {
+    return {
+      path: `/api/org/me/form16/requests/${id}/withdraw`,
+      init: {
+        method: "POST",
+        body: JSON.stringify({}),
+      },
+    };
+  }
   return {
     path: `/api/org/my-requests/${id}/withdraw`,
     init: { method: "POST" },
