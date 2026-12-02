@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, it } from "node:test";
 import {
   PROFILE_INPUT_CLASS,
+  adminEmployeeNavGroups,
   profileNavGroups,
   revealAccessibleName,
   SENSITIVE_INSET_CLASS,
@@ -12,8 +13,10 @@ import {
 } from "../lib/employee-profile-sections.ts";
 import {
   EmployeeProfileField,
+  EmployeeProfileHero,
   EmployeeProfileNav,
   NonEmployeeOnboardingCard,
+  ProfilePanelHead,
   showNonEmployeeOnboarding,
 } from "./EmployeeProfileChrome.tsx";
 import {
@@ -260,5 +263,73 @@ describe("document load error handling and cached profile sections", () => {
       }),
     );
     assert.equal(html.includes("98765 43210"), false);
+  });
+
+  it("renders the unified Figma hero, 5 admin tabs, and Edit action on Job Details", () => {
+    const heroHtml = renderToStaticMarkup(
+      createElement(EmployeeProfileHero, {
+        firstName: "Pavan",
+        lastName: "Daravath",
+        email: "pavan@example.com",
+        displayName: "Pavan Daravath",
+        jobTitle: "Software Engineer",
+        employmentStatus: "active",
+        employeeNumber: "23",
+        departmentName: "SOFTWARE",
+        workLocation: null,
+        employmentType: "Intern",
+        reportsToName: null,
+        completionSections: [
+          { label: "Job Details", complete: true },
+          { label: "Personal Details", complete: false },
+        ],
+        completedSectionCount: 1,
+        remainingCount: 1,
+        completionPercent: 50,
+      }),
+    );
+    assert.match(heroHtml, /Pavan Daravath/);
+    assert.match(heroHtml, /employee-preview-bar/);
+    assert.match(heroHtml, /50%/);
+
+    const navHtml = renderToStaticMarkup(
+      createElement(EmployeeProfileNav, {
+        groups: adminEmployeeNavGroups(false),
+        activeId: "job",
+        variant: "horizontal",
+      }),
+    );
+    assert.match(navHtml, /Job Details/);
+    assert.match(navHtml, /Personal Details/);
+    assert.match(navHtml, /Identity Details/);
+    assert.match(navHtml, /Bank &amp; Statutory/);
+    assert.match(navHtml, /Payslips/);
+    assert.equal(navHtml.includes("Other Documents"), false);
+    assert.equal(navHtml.includes("Custom fields"), false);
+
+    const headHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "job",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(headHtml, /profile-panel-btn-edit/);
+    assert.match(headHtml, />Edit</);
+
+    const employeeJobHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "job",
+        canEdit: false,
+        editing: false,
+        saving: false,
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.equal(employeeJobHeadHtml, "");
   });
 });
