@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
-import { authenticate } from "mailauth";
 import { SMTPServer, type SMTPServerSession } from "smtp-server";
 import { env } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
+import { verifyLeaveEmailAuth } from "./leave-by-email.auth.js";
 import { receiveDirectLeaveEmail } from "./leave-by-email.service.js";
 
 const MAX_MESSAGE_BYTES = 1024 * 1024;
@@ -22,25 +22,16 @@ const isLocalTest = (session: SMTPServerSession) =>
 const authenticatedSender = async (source: Buffer, session: SMTPServerSession) => {
   if (isLocalTest(session)) return true;
   if (!isIP(session.remoteAddress)) return false;
-  const result = await authenticate(source, {
+  const auth = await verifyLeaveEmailAuth(source, {
     ip: session.remoteAddress,
     helo: session.hostNameAppearsAs,
     sender: session.envelope.mailFrom ? session.envelope.mailFrom.address : "",
     mta: env.LEAVE_EMAIL_SMTP_HOSTNAME,
-    disableBimi: true,
   });
-  if (
-    ["temperror", "temperr"].includes(result.dmarc ? result.dmarc.status.result : "") ||
-    ["temperror", "temperr"].includes(result.spf ? result.spf.status.result : "")
-  ) {
+  if (auth.temporaryError) {
     throw smtpError(451, "Sender authentication temporarily unavailable.");
   }
-  return (
-    (result.dmarc && result.dmarc.status.result === "pass") ||
-    result.dkim.results.some(
-      (signature) => signature.status.result === "pass" && Boolean(signature.status.aligned),
-    )
-  );
+  return auth.ok;
 };
 
 const configuredEntity = async (address: string) => {
