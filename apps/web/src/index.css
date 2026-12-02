@@ -49882,8 +49882,19 @@ html[data-theme="dark"] .employee-profile-panel .identity-documents-row {
 
 .employee-profile-panel-actions {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   flex-shrink: 0;
   gap: 0.5rem;
+}
+
+.employee-status-badge.profile-pending-section-badge {
+  text-transform: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.75rem;
+  white-space: nowrap;
 }
 
 .employee-profile-scroll {

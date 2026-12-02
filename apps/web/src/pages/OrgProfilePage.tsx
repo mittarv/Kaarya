@@ -11,6 +11,7 @@ import { orgPath } from "../lib/paths";
 import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
+  pendingApprovalPillsForSection,
   profileNavGroups,
   sectionFormKeys,
   validateProfileSection,
@@ -65,6 +66,11 @@ type SelfProfile = PersonRecord & {
     section: string;
     createdAt: string;
   } | null;
+  pendingProfileChanges?: Array<{
+    id: string;
+    section: string;
+    createdAt: string;
+  }>;
 };
 
 const addNoticeDays = (iso: string, days: number) => {
@@ -720,6 +726,10 @@ export default function OrgProfilePage({
   const sectionTitle =
     groups.flatMap((group) => group.items).find((item) => item.id === activeSection)?.label ||
     "Job Details";
+  const sectionPendingBadges = pendingApprovalPillsForSection(
+    meta.pendingProfileChanges ?? (meta.pendingProfileChange ? [meta.pendingProfileChange] : []),
+    activeSection,
+  );
   const completionSections = employeeCompletionSections(meta);
   const completedSectionCount = completionSections.filter((row) => row.complete).length;
   const remainingCount = Math.max(completionSections.length - completedSectionCount, 0);
@@ -805,6 +815,7 @@ export default function OrgProfilePage({
                 canEdit={canEditActive}
                 editing={editing}
                 saving={saving}
+                pendingBadges={sectionPendingBadges}
                 onStartEdit={startEdit}
                 onCancel={onCancel}
               />
@@ -820,6 +831,7 @@ export default function OrgProfilePage({
                       canEdit={canEditActive}
                       editing={editing}
                       saving={saving}
+                      pendingBadges={sectionPendingBadges}
                       onStartEdit={startEdit}
                       onCancel={onCancel}
                     />

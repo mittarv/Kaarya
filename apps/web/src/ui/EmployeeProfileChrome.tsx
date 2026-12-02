@@ -331,6 +331,7 @@ export function ProfilePanelHead({
   canEdit,
   editing,
   saving,
+  pendingBadges,
   onStartEdit,
   onCancel,
 }: {
@@ -338,6 +339,7 @@ export function ProfilePanelHead({
   canEdit: boolean;
   editing: boolean;
   saving: boolean;
+  pendingBadges?: ReadonlyArray<{ key: string; label: string; description?: string }>;
   onStartEdit: () => void;
   onCancel: () => void;
 }) {
@@ -355,11 +357,23 @@ export function ProfilePanelHead({
               : activeSection === "payslips"
                 ? "Payslips"
                 : null;
-  if (!heading && !canEdit) return null;
+  if (!heading && !canEdit && !pendingBadges?.length) return null;
   return (
     <div className="employee-profile-panel-head">
       {heading ? <h2>{heading}</h2> : <div />}
       <div className="employee-profile-panel-actions">
+        {!editing && pendingBadges?.length
+          ? pendingBadges.map((badge) => (
+              <span
+                key={badge.key}
+                className="employee-status-badge is-progress profile-pending-section-badge"
+                role="status"
+                title={badge.description}
+              >
+                {badge.label}
+              </span>
+            ))
+          : null}
         {canEdit && !editing ? (
           <button type="button" className="profile-panel-btn-edit" onClick={onStartEdit}>
             <Pencil size={15} aria-hidden />
