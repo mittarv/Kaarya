@@ -103,18 +103,26 @@ export default function SearchableSelect({
     const place = () => {
       const rect = control.getBoundingClientRect();
       const gap = 6;
-      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - gap - 12);
-      const spaceAbove = Math.max(0, rect.top - gap - 12);
-      const openAbove = placement === "auto" && spaceBelow < 180 && spaceAbove > spaceBelow;
+      const viewportHeight = window.innerHeight;
+      const margin = 12;
+      const belowTop = Math.min(viewportHeight - margin, Math.max(margin, rect.bottom + gap));
+      const aboveBottom = Math.min(
+        viewportHeight - margin,
+        Math.max(margin, viewportHeight - rect.top + gap),
+      );
+      const spaceBelow = Math.max(0, viewportHeight - margin - belowTop);
+      const spaceAbove = Math.max(0, viewportHeight - margin - aboveBottom);
+      const openAbove =
+        spaceBelow < (placement === "bottom" ? 120 : 180) && spaceAbove > spaceBelow;
       const availableSpace = openAbove ? spaceAbove : spaceBelow;
-      const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
+      const maxHeight = Math.min(MENU_MAX_HEIGHT, availableSpace);
       const viewportWidth = document.documentElement.clientWidth;
       const width = Math.min(rect.width, viewportWidth);
       const left = Math.min(Math.max(0, rect.left), viewportWidth - width);
       setPanelStyle({
         position: "fixed",
-        top: openAbove ? "auto" : rect.bottom + gap,
-        bottom: openAbove ? window.innerHeight - rect.top + gap : "auto",
+        top: openAbove ? "auto" : belowTop,
+        bottom: openAbove ? aboveBottom : "auto",
         left,
         width,
         maxHeight,
