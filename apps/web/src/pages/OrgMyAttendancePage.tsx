@@ -1,5 +1,6 @@
 import Select from "../ui/Select";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   CalendarOff,
   ChevronLeft,
@@ -200,12 +201,10 @@ const upsertRecord = (rows: AttendanceRecord[], next: AttendanceRecord) => {
 export default function OrgMyAttendancePage({
   permissions,
   isEmployed = true,
-  initialPane = "attendance",
 }: {
   permissions: string[];
   onOpenLeave?: () => void;
   isEmployed?: boolean;
-  initialPane?: "attendance" | "requests";
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const _canRequestCorrection = Boolean(isEmployed);
@@ -216,7 +215,15 @@ export default function OrgMyAttendancePage({
     permissions.includes("leave.approve");
   const user = readUser();
   const firstName = user?.firstName?.trim() || "there";
-  const [applyOpen, setApplyOpen] = useState(initialPane === "requests" && canLeave);
+  const [applyOpen, setApplyOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("apply") !== "1") return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("apply");
+    setSearchParams(nextParams, { replace: true });
+    setApplyOpen(true);
+  }, [searchParams, setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [calBusy, setCalBusy] = useState(false);
   const [calendarRecords, setCalendarRecords] = useState<AttendanceRecord[]>([]);
@@ -1130,14 +1137,15 @@ export default function OrgMyAttendancePage({
                   aria-label="Status"
                   className="att-filter-select"
                   value={filters.status}
+                  displayLabel={`Status: ${filters.status ? statusLabel(filters.status) || "Absent" : "All"}`}
                   onChange={(next) => {
                     setFilters((current) => ({ ...current, status: next }));
                   }}
                   options={[
-                    { value: "", label: "Status: All" },
+                    { value: "", label: "All" },
                     ...ATTENDANCE_STATUSES.map((value) => ({
                       value,
-                      label: `Status: ${statusLabel(value) || "Absent"}`,
+                      label: statusLabel(value) || "Absent",
                     })),
                   ]}
                 />
