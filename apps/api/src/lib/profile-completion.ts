@@ -1,10 +1,6 @@
 export const EMPLOYEE_PROFILE_REQUIRED = [
   "phone",
   "dateOfBirth",
-  "gender",
-  "addressLine1",
-  "city",
-  "country",
   "emergencyContactName",
   "emergencyContactPhone",
 ] as const;
@@ -14,10 +10,6 @@ export type EmployeeProfileFieldKey = (typeof EMPLOYEE_PROFILE_REQUIRED)[number]
 export const EMPLOYEE_PROFILE_FIELD_LABELS: Record<EmployeeProfileFieldKey, string> = {
   phone: "Phone",
   dateOfBirth: "Date of birth",
-  gender: "Gender",
-  addressLine1: "Address",
-  city: "City",
-  country: "Country",
   emergencyContactName: "Contact person",
   emergencyContactPhone: "Contact person's mobile",
 };
@@ -86,10 +78,6 @@ export const calculateProfileCompletionPercent = (record: {
     [
       record.user?.phone,
       profile.dateOfBirth,
-      profile.gender,
-      profile.addressLine1,
-      profile.city,
-      profile.country,
       profile.emergencyContactName,
       profile.emergencyContactPhone,
     ],

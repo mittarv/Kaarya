@@ -43,10 +43,6 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
   const personal = sectionProgress(
     person.phone ?? person.profile?.phone,
     person.profile?.dateOfBirth,
-    person.profile?.gender,
-    person.profile?.addressLine1,
-    person.profile?.city,
-    person.profile?.country,
     person.profile?.emergencyContactName,
     person.profile?.emergencyContactPhone,
   );

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { badRequest, HttpError, notFound } from "./errors.js";
 import { getBlobStorage } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
 import { prisma } from "./prisma.js";
@@ -101,6 +102,29 @@ export const HIDDEN_FROM_OTHER_DOCUMENTS = new Set([
 export const isRequiredDocumentType = (type: string) =>
   (REQUIRED_EMPLOYEE_DOCUMENT_TYPES as readonly string[]).includes(type);
 
+const assertValidDocumentUpload = (mimeType: string, buffer: Buffer) => {
+  const mime = mimeType.toLowerCase();
+  if (!allowedDocumentMime(mime)) {
+    throw badRequest("Document must be a PDF, DOCX, JPG, or PNG.");
+  }
+  if (buffer.length < minDocumentBytes || buffer.length > maxDocumentBytes) {
+    throw badRequest(`Document must be ${documentSizeRangeLabel}.`);
+  }
+  return mime;
+};
+
+/** Writes known domain HTTP errors; callers rethrow infrastructure failures to errorHandler. */
+export const handleDocumentWriteError = (
+  res: { status: (code: number) => { json: (body: unknown) => unknown } },
+  error: unknown,
+) => {
+  if (error instanceof HttpError) {
+    res.status(error.status).json({ success: false, message: error.message });
+    return true;
+  }
+  return false;
+};
+
 export const saveEmployeeDocument = withRequestIndex(
   "document",
   async (input: {
@@ -116,13 +140,7 @@ export const saveEmployeeDocument = withRequestIndex(
     verificationStatus?: string;
     rejectionReason?: string | null;
   }) => {
-    const mime = input.mimeType.toLowerCase();
-    if (!allowedDocumentMime(mime)) {
-      throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
-    }
-    if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
-      throw new Error(`Document must be ${documentSizeRangeLabel}.`);
-    }
+    const mime = assertValidDocumentUpload(input.mimeType, input.buffer);
     const ext = DOC_TYPES[mime]!;
     const storageKey = `${randomUUID()}.${ext}`;
     const objectKey = employeeDocumentObjectKey(
@@ -175,15 +193,9 @@ export const replaceEmployeeDocumentFile = withRequestIndex(
       },
     });
     if (!row) {
-      throw new Error("Document not found.");
+      throw notFound("Document not found.");
     }
-    const mime = input.mimeType.toLowerCase();
-    if (!allowedDocumentMime(mime)) {
-      throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
-    }
-    if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
-      throw new Error(`Document must be ${documentSizeRangeLabel}.`);
-    }
+    const mime = assertValidDocumentUpload(input.mimeType, input.buffer);
     const ext = DOC_TYPES[mime]!;
     const newStorageKey = `${randomUUID()}.${ext}`;
     const newObjectKey = employeeDocumentObjectKey(
@@ -272,13 +284,7 @@ export const supersedeEmployeeDocument = withRequestIndex(
     buffer: Buffer;
     expiresOn?: Date | null;
   }) => {
-    const mime = input.mimeType.toLowerCase();
-    if (!allowedDocumentMime(mime)) {
-      throw new Error("Document must be a PDF, DOCX, JPG, or PNG.");
-    }
-    if (input.buffer.length < minDocumentBytes || input.buffer.length > maxDocumentBytes) {
-      throw new Error(`Document must be ${documentSizeRangeLabel}.`);
-    }
+    const mime = assertValidDocumentUpload(input.mimeType, input.buffer);
     const ext = DOC_TYPES[mime]!;
     const storageKey = `${randomUUID()}.${ext}`;
     const objectKey = employeeDocumentObjectKey(

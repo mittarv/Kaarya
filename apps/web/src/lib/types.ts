@@ -403,6 +403,7 @@ export type PersonRecord = {
   maskedFields?: string[];
   updatedAt?: string | null;
   canRevealSensitive?: boolean;
+  canEdit?: boolean;
   lastWorkingDay?: string | null;
   offboardNote?: string | null;
 };

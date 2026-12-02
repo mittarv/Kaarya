@@ -2,7 +2,7 @@ import Select from "../ui/Select";
 import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Eye, FileText, Info, Paperclip, Send, Trash2, X, Pencil } from "lucide-react";
+import { Eye, FileText, Info, Paperclip, Send, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -23,8 +23,11 @@ import {
 } from "../lib/employee-profile-edit";
 import { validateMobileNumber, validatePostalCode } from "../lib/profile-contact";
 import {
+  EmployeeProfileHero,
   EmployeeProfileNav,
   NonEmployeeOnboardingCard,
+  ProfilePanelHead,
+  ProfileSaveConfirmModal,
   showNonEmployeeOnboarding,
 } from "../ui/EmployeeProfileChrome";
 import EmployeeProfileFields, { type ProfileEditor } from "../ui/EmployeeProfileFields";
@@ -34,36 +37,11 @@ import { useCountryCatalog } from "../lib/useCountryCatalog";
 import type { EmployeeDocument, EmployeeDocumentType, ExitCase, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
 import Callout from "../ui/Callout";
+import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
-import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
+import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments from "../ui/OrgNamedDocuments";
-import { PersonAvatar } from "../ui/PersonAvatar";
 import { fieldIsMasked } from "../ui/SensitiveField";
-
-const PROFILE_MODAL_FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-const keepProfileModalFocusInside = (event: KeyboardEvent, container: HTMLElement | null) => {
-  if (!container) return;
-  const items = [...container.querySelectorAll<HTMLElement>(PROFILE_MODAL_FOCUSABLE)].filter(
-    (el) => el.getClientRects().length > 0,
-  );
-  if (items.length === 0) {
-    event.preventDefault();
-    return;
-  }
-  const first = items[0];
-  const last = items[items.length - 1];
-  const active = document.activeElement;
-  const outside = !container.contains(active);
-  if (event.shiftKey && (active === first || outside)) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && (active === last || outside)) {
-    event.preventDefault();
-    first.focus();
-  }
-};
 
 type ProfilePermissions = {
   canEditJob: boolean;
@@ -141,46 +119,15 @@ export default function OrgProfilePage({
   isEmployed?: boolean;
   canManageOnboarding?: boolean;
 }) {
-  const { showError, showSuccess } = useAppSnackbar();
+  const { showError, showSuccess, clear } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
-  const saveModalRef = useRef<HTMLDivElement>(null);
-  const saveModalOpenerRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!showSaveConfirmModal) return;
-    saveModalOpenerRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = saveModalRef.current;
-    const focusTarget =
-      dialog?.querySelector<HTMLElement>(
-        "button:not([disabled]).profile-save-modal-btn-confirm, button:not([disabled])",
-      ) ?? dialog;
-    focusTarget?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) {
-        event.preventDefault();
-        setShowSaveConfirmModal(false);
-        return;
-      }
-      if (event.key === "Tab") {
-        keepProfileModalFocusInside(event, saveModalRef.current);
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      if (saveModalOpenerRef.current?.isConnected) {
-        saveModalOpenerRef.current.focus();
-      }
-    };
-  }, [showSaveConfirmModal, saving]);
   const [form, setForm] = useState<Record<string, string>>({});
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<SelfProfile | null>(null);
+  const [identityDocuments, setIdentityDocuments] = useState<IdentityDocument[] | null>(null);
+  const [profileDocuments, setProfileDocuments] = useState<EmployeeDocument[] | null>(null);
   const [section, setSection] = useState<ProfileSectionId>("job");
   const [editingSection, setEditingSection] = useState<ProfileSectionId | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<ProfileSectionId | null>(null);
@@ -213,15 +160,20 @@ export default function OrgProfilePage({
       setActiveExitCase(null);
       return;
     }
-    void api<{ success: true; data: ExitCase[] }>("/api/org/exit/cases?mine=true")
+    const controller = new AbortController();
+    void api<{ success: true; data: ExitCase[] }>("/api/org/exit/cases?mine=true", {
+      signal: controller.signal,
+    })
       .then((res) => {
+        if (controller.signal.aborted) return;
         const cases = res.data || [];
         const current = cases.find((c) => c.status !== "closed") || null;
         setActiveExitCase(current);
       })
       .catch(() => {
-        // Silently ignore if not authorized or not available
+        // Silently ignore if not authorized or aborted
       });
+    return () => controller.abort();
   }, [isEmployed]);
 
   const openExitModal = async () => {
@@ -375,6 +327,7 @@ export default function OrgProfilePage({
       esicNumber: data.profile.esicNumber || "",
     };
     setMeta(data);
+    setProfileDocuments(data.documents ?? null);
     setForm(next);
     setSnapshot(next);
     setSameAsResidential(permanentMatchesResidential(next));
@@ -391,6 +344,7 @@ export default function OrgProfilePage({
       identityDocumentType: data.profile.identityDocumentType || "",
       identityIssuingCountry: data.profile.identityIssuingCountry || "",
       identityExpiresOn: data.profile.identityExpiresOn?.slice(0, 10) || "",
+      identityVerificationStatus: data.profile.identityVerificationStatus || "",
       governmentId: data.profile.governmentId || "",
     };
     setMeta(data);
@@ -399,10 +353,25 @@ export default function OrgProfilePage({
   };
 
   useEffect(() => {
-    void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
-      .then((body) => applyProfile(body.data))
-      .catch((err) => showError(err instanceof Error ? err.message : "Could not load profile."))
-      .finally(() => setLoading(false));
+    const controller = new AbortController();
+    void api<{ success: true; data: SelfProfile }>("/api/org/me/profile", {
+      signal: controller.signal,
+    })
+      .then((body) => {
+        if (!controller.signal.aborted) {
+          applyProfile(body.data);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || isAbortError(err)) return;
+        showError(err instanceof Error ? err.message : "Could not load profile.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
   }, [showError]);
 
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
@@ -440,17 +409,33 @@ export default function OrgProfilePage({
   const validateCurrentSection = (): boolean => {
     if (!editingSection || editingSection === "job" || editingSection === "documents") return false;
     if (editingSection === "personal") {
+      if (!form.firstName?.trim()) {
+        showError("Enter your first name.");
+        return false;
+      }
+      if (!form.lastName?.trim()) {
+        showError("Enter your last name.");
+        return false;
+      }
       const phoneError = validateMobileNumber(form.phone, countries, form.country);
       if (phoneError) {
         showError(phoneError);
         return false;
       }
-      if (form.alternatePhone) {
+      if (!form.dateOfBirth?.trim()) {
+        showError("Enter your date of birth.");
+        return false;
+      }
+      if (form.alternatePhone?.trim()) {
         const alternateError = validateMobileNumber(form.alternatePhone, countries, form.country);
         if (alternateError) {
           showError(`Alternate phone: ${alternateError}`);
           return false;
         }
+      }
+      if (!form.emergencyContactName?.trim()) {
+        showError("Enter an emergency contact name.");
+        return false;
       }
       const emergencyPhoneError = validateMobileNumber(
         form.emergencyContactPhone,
@@ -526,7 +511,7 @@ export default function OrgProfilePage({
               preferredName: form.preferredName || null,
               alternatePhone: form.alternatePhone || null,
               dateOfBirth: form.dateOfBirth,
-              gender: form.gender,
+              gender: form.gender || null,
               nationality: form.nationality || null,
               maritalStatus: form.maritalStatus || null,
               personalEmail: form.personalEmail || null,
@@ -534,7 +519,7 @@ export default function OrgProfilePage({
               emergencyContactName: form.emergencyContactName,
               emergencyContactPhone: form.emergencyContactPhone,
               emergencyContactRelation: form.emergencyContactRelation || null,
-              addressLine1: form.addressLine1,
+              addressLine1: form.addressLine1 || null,
               permanentAddressLine1: form.permanentAddressLine1 || null,
               permanentAddressLine2: form.permanentAddressLine2 || null,
               permanentCity: form.permanentCity || null,
@@ -542,10 +527,10 @@ export default function OrgProfilePage({
               permanentPostalCode: form.permanentPostalCode || null,
               permanentCountry: form.permanentCountry || null,
               addressLine2: form.addressLine2 || null,
-              city: form.city,
+              city: form.city || null,
               state: form.state || null,
               postalCode: form.postalCode || null,
-              country: form.country,
+              country: form.country || null,
             };
     setSaving(true);
     try {
@@ -628,6 +613,7 @@ export default function OrgProfilePage({
       setConfirmTarget(id as ProfileSectionId);
       return;
     }
+    clear();
     setSection(id as ProfileSectionId);
     setEditingSection(null);
     setRevealedFields(new Set());
@@ -638,6 +624,7 @@ export default function OrgProfilePage({
 
   const discardAndLeave = () => {
     restoreSnapshot();
+    clear();
     setEditingSection(null);
     setShowSaveConfirmModal(false);
     const target = confirmTarget;
@@ -674,14 +661,6 @@ export default function OrgProfilePage({
   const displayName =
     personDisplayName(meta.firstName, meta.lastName, orgName, meta.email) || meta.email;
   const jobTitle = meta.designation?.name || meta.roleName || roleName || "No job title";
-  const employmentType =
-    meta.employmentType && !["user", "employee"].includes(meta.employmentType.toLowerCase())
-      ? meta.employmentType
-      : "Not provided";
-  const isOffboarding = meta.employmentStatus === "offboarding";
-  const isOffboarded =
-    meta.employmentStatus === "offboarded" || meta.employmentStatus === "deactivated";
-  const isActive = meta.employmentStatus === "active";
   const canEditPersonal = Boolean(meta.permissions?.canEditPersonal);
   const canEditIdentity = Boolean(meta.permissions?.canEditIdentity);
   const canEditBank = Boolean(meta.permissions?.canEditBank);
@@ -752,118 +731,24 @@ export default function OrgProfilePage({
         </Callout>
       ) : null}
 
-      <div className="employee-hero-card">
-        <div className="employee-hero-main">
-          <div className="employee-hero-left">
-            <div className="employee-avatar-wrapper">
-              <PersonAvatar
-                firstName={meta.firstName}
-                lastName={meta.lastName}
-                email={meta.email}
-                avatarUrl={meta.avatarUrl}
-                size="lg"
-              />
-              {isActive ? (
-                <span className="employee-avatar-dot" title="Active" aria-label="Active" />
-              ) : null}
-            </div>
-            <div className="employee-hero-identity">
-              <div className="employee-hero-name-row">
-                <h1 className="employee-hero-name" title={displayName}>
-                  {displayName}
-                </h1>
-                <span
-                  className={`employee-status-badge ${
-                    isActive
-                      ? "is-active"
-                      : isOffboarding
-                        ? "is-progress"
-                        : isOffboarded
-                          ? "is-offboarded"
-                          : "is-neutral"
-                  }`}
-                >
-                  {isActive
-                    ? "Active"
-                    : isOffboarding
-                      ? "Offboarding"
-                      : isOffboarded
-                        ? "Offboarded"
-                        : meta.employmentStatus || "Active"}
-                </span>
-              </div>
-              <p className="employee-hero-job-title">{jobTitle}</p>
-              <div className="employee-preview-bar">
-                <div className="preview-bar-cell">
-                  <span className="preview-bar-label">Employee ID</span>
-                  <span className="preview-bar-val">{meta.employeeNumber || "Not Provided"}</span>
-                </div>
-                <div className="preview-bar-cell">
-                  <span className="preview-bar-label">Department</span>
-                  <span className="preview-bar-val">{meta.department?.name || "Not Provided"}</span>
-                </div>
-                <div className="preview-bar-cell">
-                  <span className="preview-bar-label">Work Location</span>
-                  <span className="preview-bar-val">
-                    {meta.primaryWorkLocation || meta.workLocation || "Not Provided"}
-                  </span>
-                </div>
-                <div className="preview-bar-cell">
-                  <span className="preview-bar-label">Type</span>
-                  <span className="preview-bar-val">
-                    {employmentType === "Not provided" ? "Not Provided" : employmentType}
-                  </span>
-                </div>
-                <div className="preview-bar-cell">
-                  <span className="preview-bar-label">Reports To</span>
-                  <span className="preview-bar-val">{meta.reportsTo?.name || "Not Provided"}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="employee-hero-right">
-            <div
-              className="employee-progress-ring-box"
-              style={{
-                background: `conic-gradient(var(--primary) ${completionPercent * 3.6}deg, var(--line) 0deg)`,
-              }}
-            >
-              <div className="employee-progress-ring-inner">
-                <span className="ring-percent">{completionPercent}%</span>
-              </div>
-            </div>
-            <div className="employee-progress-text-block">
-              <div className="progress-header-line">
-                <strong>Profile completion</strong>
-                {remainingCount > 0 ? (
-                  <span className="progress-left-pill">• {remainingCount} left</span>
-                ) : (
-                  <span className="progress-done-pill">Complete</span>
-                )}
-              </div>
-              <div className="progress-count-sub">
-                <strong>{completedSectionCount}</strong> of {completionSections.length} sections
-                complete
-              </div>
-              <div className="progress-stepper" aria-hidden>
-                {completionSections.map((sec) => (
-                  <span
-                    key={sec.label}
-                    className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
-                    title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
-                  />
-                ))}
-              </div>
-              <p className="progress-footnote">
-                {completionPercent < 100
-                  ? "Complete your profile to finish onboarding."
-                  : "All profile sections complete"}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <EmployeeProfileHero
+        firstName={meta.firstName}
+        lastName={meta.lastName}
+        email={meta.email}
+        avatarUrl={meta.avatarUrl}
+        displayName={displayName}
+        jobTitle={jobTitle}
+        employmentStatus={meta.employmentStatus}
+        employeeNumber={meta.employeeNumber}
+        departmentName={meta.department?.name}
+        workLocation={meta.primaryWorkLocation || meta.workLocation}
+        employmentType={meta.employmentType}
+        reportsToName={meta.reportsTo?.name}
+        completionSections={completionSections}
+        completedSectionCount={completedSectionCount}
+        remainingCount={remainingCount}
+        completionPercent={completionPercent}
+      />
 
       <div className="profile-tabs-card">
         <EmployeeProfileNav
@@ -886,41 +771,14 @@ export default function OrgProfilePage({
               void onSave(event);
             }}
           >
-            {activeSection === "identity" || activeSection === "bank" || canEditActive ? (
-              <div className="employee-profile-panel-head">
-                {activeSection === "identity" ? (
-                  <h2>Identity Details</h2>
-                ) : activeSection === "bank" ? (
-                  <h2>Bank &amp; Statutory</h2>
-                ) : (
-                  <div />
-                )}
-                <div className="employee-profile-panel-actions">
-                  {canEditActive && !editing ? (
-                    <button type="button" className="profile-panel-btn-edit" onClick={startEdit}>
-                      <Pencil size={15} aria-hidden />
-                      <span>Edit</span>
-                    </button>
-                  ) : null}
-                  {canEditActive && editing ? (
-                    <>
-                      <button
-                        type="button"
-                        className="profile-panel-btn-edit"
-                        onClick={onCancel}
-                        disabled={saving}
-                      >
-                        <Pencil size={15} aria-hidden />
-                        <span>Edit</span>
-                      </button>
-                      <button type="submit" className="profile-panel-btn-save" disabled={saving}>
-                        {saving ? "Saving…" : "Save Changes"}
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
+            <ProfilePanelHead
+              activeSection={activeSection}
+              canEdit={canEditActive}
+              editing={editing}
+              saving={saving}
+              onStartEdit={startEdit}
+              onCancel={onCancel}
+            />
             <div className="employee-profile-scroll">
               <EmployeeProfileFields section={activeSection} editor={editor} />
               {activeSection === "identity" ? (
@@ -928,6 +786,8 @@ export default function OrgProfilePage({
                   endpoint="/api/org/me/profile/identity-documents"
                   canEdit={canEditIdentity}
                   editing={editing}
+                  initialRows={identityDocuments}
+                  onLoaded={setIdentityDocuments}
                   profileValues={{
                     documentType: form.identityDocumentType,
                     documentNumber: form.governmentId,
@@ -944,6 +804,8 @@ export default function OrgProfilePage({
                     canEdit={canEditBank || canEditStatutory}
                     documentType="bank_statutory"
                     includeTypes={["bank_statutory", "tax_form"]}
+                    initialDocuments={profileDocuments}
+                    onLoaded={setProfileDocuments}
                     title="Related Documents"
                     hint="Add bank or social security documents with a name and a file."
                   />
@@ -1272,61 +1134,12 @@ export default function OrgProfilePage({
         </div>
       ) : null}
 
-      {showSaveConfirmModal ? (
-        <div
-          className="profile-save-modal-overlay"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !saving) setShowSaveConfirmModal(false);
-          }}
-        >
-          <div
-            ref={saveModalRef}
-            className="profile-save-modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="profile-save-confirm-title"
-            tabIndex={-1}
-          >
-            <button
-              type="button"
-              className="profile-save-modal-close"
-              aria-label="Close"
-              onClick={() => setShowSaveConfirmModal(false)}
-              disabled={saving}
-            >
-              <X size={18} />
-            </button>
-
-            <div className="profile-save-modal-badge" aria-hidden>
-              <Info size={22} />
-            </div>
-
-            <h3 id="profile-save-confirm-title" className="profile-save-modal-title">
-              Are you sure you want to save changes
-            </h3>
-
-            <div className="profile-save-modal-actions">
-              <button
-                type="button"
-                className="profile-save-modal-btn-cancel"
-                onClick={() => setShowSaveConfirmModal(false)}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="profile-save-modal-btn-confirm"
-                onClick={() => void executeSave()}
-                disabled={saving}
-              >
-                {saving ? "Saving…" : "Save changes"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <ProfileSaveConfirmModal
+        open={showSaveConfirmModal}
+        saving={saving}
+        onClose={() => setShowSaveConfirmModal(false)}
+        onConfirm={() => void executeSave()}
+      />
     </div>
   );
 }

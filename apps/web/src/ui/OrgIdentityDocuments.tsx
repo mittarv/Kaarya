@@ -1,14 +1,15 @@
 import { Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { IDENTITY_DOCUMENT_OPTIONS, identityExpiryRule } from "../lib/profile-display";
 import Button from "./Button";
 import CountrySelect from "./CountrySelect";
+import { DocumentLoadError, isAbortError, loadErrorMessage } from "./DocumentLoadError";
 import FilePicker from "./FilePicker";
 import Select from "./Select";
 
-type IdentityDocument = {
+export type IdentityDocument = {
   id: string;
   documentType: string;
   documentTypeLabel: string;
@@ -30,17 +31,22 @@ export default function OrgIdentityDocuments({
   canEdit,
   editing = true,
   profileValues,
+  initialRows,
+  onLoaded,
   onChanged,
 }: {
   endpoint: string;
   canEdit: boolean;
   editing?: boolean;
   profileValues?: IdentityProfileValues;
+  initialRows?: IdentityDocument[] | null;
+  onLoaded?: (rows: IdentityDocument[]) => void;
   onChanged?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const [rows, setRows] = useState<IdentityDocument[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useState<IdentityDocument[]>(() => initialRows ?? []);
+  const [loading, setLoading] = useState(() => !Array.isArray(initialRows));
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [documentType, setDocumentType] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [issuingCountry, setIssuingCountry] = useState("");
@@ -48,21 +54,55 @@ export default function OrgIdentityDocuments({
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const expiry = identityExpiryRule(documentType);
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
+  const retryAbortRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const body = await api<{ success: true; data: IdentityDocument[] }>(endpoint);
-      setRows(body.data || []);
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Could not load identity documents.");
-    } finally {
-      setLoading(false);
-    }
-  }, [endpoint, showError]);
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      let activeSignal = signal;
+      if (!activeSignal) {
+        retryAbortRef.current?.abort();
+        const controller = new AbortController();
+        retryAbortRef.current = controller;
+        activeSignal = controller.signal;
+      }
+      setLoadError(null);
+      setLoading(true);
+      try {
+        const body = await api<{ success: true; data: IdentityDocument[] }>(endpoint, {
+          signal: activeSignal,
+        });
+        if (activeSignal.aborted) return;
+        const nextRows = body.data || [];
+        setRows(nextRows);
+        onLoadedRef.current?.(nextRows);
+      } catch (error) {
+        if (activeSignal.aborted || isAbortError(error)) return;
+        setLoadError(loadErrorMessage(error, "Could not load identity documents."));
+      } finally {
+        if (!activeSignal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [endpoint],
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (Array.isArray(initialRows)) {
+      setRows(initialRows);
+      setLoading(false);
+      setLoadError(null);
+      return;
+    }
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => {
+      controller.abort();
+      retryAbortRef.current?.abort();
+    };
+  }, [initialRows, load]);
 
   const add = async () => {
     const docType = profileValues ? profileValues.documentType || "" : documentType;
@@ -130,7 +170,11 @@ export default function OrgIdentityDocuments({
   const remove = async (id: string) => {
     try {
       await api(`${endpoint}/${id}`, { method: "DELETE" });
-      setRows((current) => current.filter((row) => row.id !== id));
+      setRows((current) => {
+        const next = current.filter((row) => row.id !== id);
+        onLoadedRef.current?.(next);
+        return next;
+      });
       onChanged?.();
     } catch (error) {
       showError(error instanceof Error ? error.message : "Could not remove identity document.");
@@ -140,6 +184,9 @@ export default function OrgIdentityDocuments({
   return (
     <div className="identity-documents">
       {loading ? <p className="hint">Loading identity documents…</p> : null}
+      {!loading && loadError ? (
+        <DocumentLoadError message={loadError} onRetry={() => void load()} />
+      ) : null}
       {rows.map((row) => (
         <div key={row.id} className="identity-documents-row">
           <div>
@@ -157,7 +204,7 @@ export default function OrgIdentityDocuments({
           ) : null}
         </div>
       ))}
-      {!loading && rows.length === 0 && !editing ? (
+      {!loading && !loadError && rows.length === 0 && !editing ? (
         <p className="hint">No identity documents uploaded yet.</p>
       ) : null}
       {canEdit && editing ? (

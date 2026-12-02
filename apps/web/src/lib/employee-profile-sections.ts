@@ -254,6 +254,19 @@ export const profileNavGroups = (input: {
   return groups;
 };
 
+/** Admin employee profile shows 5 horizontal sections (no Other Documents or Custom fields). */
+export const adminEmployeeNavGroups = (pending: boolean) =>
+  profileNavGroups({
+    pending,
+    hasCustomFields: false,
+    canViewPayslips: !pending,
+  })
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.id !== "documents" && item.id !== "custom"),
+    }))
+    .filter((group) => group.items.length > 0);
+
 export const sectionFieldLabels = (
   id: ProfileSectionId,
   options: { pending?: boolean; canAssignLegalEntity?: boolean } = {},
