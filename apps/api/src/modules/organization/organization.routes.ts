@@ -140,6 +140,14 @@ const leaveByEmailSettingsSchema = z.discriminatedUnion("sourceMode", [
       .regex(/^[a-zA-Z0-9.-]+$/),
     port: z.literal(993),
     username: z.string().trim().min(1).max(191),
+    folder: z
+      .string()
+      .trim()
+      .min(1)
+      .max(191)
+      .refine((value) => !/[\r\n\0]/.test(value), "Enter a valid mailbox folder name.")
+      .optional()
+      .default("INBOX"),
     password: z.string().max(4096).optional().default(""),
   }),
 ]);

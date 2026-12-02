@@ -15,6 +15,7 @@ import {
   type EmailLeaveType,
 } from "./leave-by-email.parser.js";
 import { createLeaveImapClient, type LeaveMailboxConfig } from "./leave-by-email.imap.js";
+import { verifyLeaveEmailAuth } from "./leave-by-email.auth.js";
 
 const POLL_INTERVAL_MS = 60_000;
 const SYNC_LOCK_MS = 120_000;
@@ -190,6 +191,7 @@ export const safeLeaveByEmailSettings = (row: {
   imapHost: string;
   imapPort: number;
   imapUsername: string;
+  imapFolder?: string;
   imapPasswordCipher: string;
   lastSyncAt: Date | null;
   lastSyncStatus: string;
@@ -203,6 +205,7 @@ export const safeLeaveByEmailSettings = (row: {
   imapHost: row.sourceMode === "mailbox" ? row.imapHost : "",
   imapPort: row.sourceMode === "mailbox" ? row.imapPort : 993,
   imapUsername: row.sourceMode === "mailbox" ? row.imapUsername : "",
+  imapFolder: row.sourceMode === "mailbox" ? row.imapFolder || "INBOX" : "INBOX",
   isPasswordConfigured: row.sourceMode === "mailbox" && Boolean(row.imapPasswordCipher),
   lastSyncAt: row.lastSyncAt,
   lastSyncStatus: row.lastSyncStatus,
@@ -246,6 +249,7 @@ export const saveLeaveByEmailSettings = async (
         inboundAddress,
         imapHost: "",
         imapUsername: "",
+        imapFolder: "INBOX",
         imapPasswordCipher: "",
         inboundTokenHash: null,
         lastSyncStatus: "never",
@@ -256,6 +260,7 @@ export const saveLeaveByEmailSettings = async (
         inboundAddress,
         imapHost: "",
         imapUsername: "",
+        imapFolder: "INBOX",
         imapPasswordCipher: "",
         inboundTokenHash: null,
         imapUidValidity: null,
@@ -264,6 +269,7 @@ export const saveLeaveByEmailSettings = async (
       },
     });
   }
+  const folder = input.folder?.trim() || "INBOX";
   const canReuseSavedPassword =
     existing?.sourceMode === "mailbox" &&
     input.host === existing.imapHost &&
@@ -274,10 +280,10 @@ export const saveLeaveByEmailSettings = async (
   if (!password) throw new HttpError(400, "Enter the mailbox app password to connect.");
   let mailbox: { uidValidity: number; lastUid: number };
   try {
-    const client = await createLeaveImapClient({ ...input, password });
+    const client = await createLeaveImapClient({ ...input, folder, password });
     try {
       await client.connect();
-      const info = await client.mailboxOpen("INBOX");
+      const info = await client.mailboxOpen(folder);
       mailbox = { uidValidity: Number(info.uidValidity), lastUid: Math.max(0, info.uidNext - 1) };
     } finally {
       if (client.usable) await client.logout().catch(() => undefined);
@@ -285,7 +291,7 @@ export const saveLeaveByEmailSettings = async (
   } catch {
     throw new HttpError(
       400,
-      "Could not connect to the mailbox. Check IMAP access, server, username, and app password.",
+      "Could not connect to the mailbox. Check IMAP access, server, username, folder, and app password.",
     );
   }
   const sameMailbox = Boolean(
@@ -293,6 +299,7 @@ export const saveLeaveByEmailSettings = async (
     existing.imapHost.toLowerCase() === input.host.trim().toLowerCase() &&
     existing.imapPort === input.port &&
     existing.imapUsername.toLowerCase() === input.username.trim().toLowerCase() &&
+    (existing.imapFolder || "INBOX") === folder &&
     existing.imapUidValidity === mailbox.uidValidity,
   );
   return prisma.leaveByEmailSettings.upsert({
@@ -305,6 +312,7 @@ export const saveLeaveByEmailSettings = async (
       imapHost: input.host.trim(),
       imapPort: input.port,
       imapUsername: input.username.trim(),
+      imapFolder: folder,
       imapPasswordCipher: encryptSecret(password),
       inboundTokenHash: null,
       imapUidValidity: mailbox.uidValidity,
@@ -320,6 +328,7 @@ export const saveLeaveByEmailSettings = async (
       imapHost: input.host.trim(),
       imapPort: input.port,
       imapUsername: input.username.trim(),
+      imapFolder: folder,
       imapPasswordCipher: encryptSecret(password),
       inboundTokenHash: null,
       imapUidValidity: sameMailbox ? existing!.imapUidValidity : mailbox.uidValidity,
@@ -391,6 +400,8 @@ const processMessage = async (args: {
   aliasAddress: string;
   inboundAddress?: string | null;
   requireLeaveSignal?: boolean;
+  verifyAuth?: boolean;
+  ignoreUnmatchedRecipient?: boolean;
   leaveTypes: EmailLeaveType[];
   uidValidity: number;
   uid: number;
@@ -406,6 +417,17 @@ const processMessage = async (args: {
   const recipients = recipientFields.flatMap((field) =>
     field.value.map((address) => normalizeEmail(address.address ?? "")),
   );
+  const allowedRecipients = [args.aliasAddress, args.inboundAddress]
+    .filter((address): address is string => Boolean(address))
+    .map(normalizeEmail);
+  const recipientMatched = recipients.some((recipient) => allowedRecipients.includes(recipient));
+  if (!recipientMatched && args.ignoreUnmatchedRecipient) {
+    return "ignored" as const;
+  }
+  const auth = args.verifyAuth ? await verifyLeaveEmailAuth(args.source) : null;
+  if (auth?.temporaryError) {
+    throw new Error("Sender email authentication is temporarily unavailable.");
+  }
   const html = typeof parsed.html === "string" ? cleanHtml(parsed.html) : "";
   const body = [parsed.text ?? "", html].join("\n");
   const content = [parsed.subject ?? "", body].join("\n");
@@ -440,11 +462,16 @@ const processMessage = async (args: {
   };
 
   try {
-    const allowedRecipients = [args.aliasAddress, args.inboundAddress]
-      .filter((address): address is string => Boolean(address))
-      .map(normalizeEmail);
-    if (!recipients.some((recipient) => allowedRecipients.includes(recipient))) {
+    if (!recipientMatched) {
       await finish("skipped", "This email was not addressed to the configured leave address.");
+      return "skipped" as const;
+    }
+    if (!parsed.from?.value[0]?.address) {
+      await finish("skipped", "The sender address is missing.");
+      return "skipped" as const;
+    }
+    if (auth && !auth.ok) {
+      await finish("skipped", "This email did not pass sender authentication (DKIM/DMARC).");
       return "skipped" as const;
     }
     if (
@@ -457,10 +484,6 @@ const processMessage = async (args: {
       })
     ) {
       await finish("skipped", "The message did not identify a leave request.");
-      return "skipped" as const;
-    }
-    if (!parsed.from?.value[0]?.address) {
-      await finish("skipped", "The sender address is missing.");
       return "skipped" as const;
     }
     if (messageRangeDays(dates.startDate, dates.endDate) > MAX_RANGE_DAYS) {
@@ -763,6 +786,7 @@ const pollMailbox = async (settings: {
   imapHost: string;
   imapPort: number;
   imapUsername: string;
+  imapFolder?: string;
   imapPasswordCipher: string;
   imapUidValidity: number | null;
   imapLastUid: number;
@@ -772,16 +796,18 @@ const pollMailbox = async (settings: {
   const token = await claimSync(settings.entityId);
   if (!token) return;
 
+  const folder = settings.imapFolder?.trim() || "INBOX";
   let client: Awaited<ReturnType<typeof createLeaveImapClient>> | null = null;
   try {
     client = await createLeaveImapClient({
       host: settings.imapHost,
       port: settings.imapPort,
       username: settings.imapUsername,
+      folder,
       password: decryptSecret(settings.imapPasswordCipher),
     });
     await client.connect();
-    const lock = await client.getMailboxLock("INBOX");
+    const lock = await client.getMailboxLock(folder);
     try {
       const mailbox = client.mailbox;
       if (!mailbox) throw new Error("The inbox could not be opened.");
@@ -832,6 +858,8 @@ const pollMailbox = async (settings: {
           organizationId: settings.entityId,
           timezone: settings.entity.timezone || "UTC",
           aliasAddress: settings.aliasAddress,
+          verifyAuth: true,
+          ignoreUnmatchedRecipient: true,
           leaveTypes,
           uidValidity,
           uid: message.uid,
