@@ -36,6 +36,8 @@ export type EmployeeProfileCompletionRecord = {
 const hasValue = (value: string | null | undefined) =>
   typeof value === "string" ? value.trim().length > 0 : Boolean(value);
 
+const firstFilled = (...values: Array<string | null | undefined>) => values.find(hasValue);
+
 const sectionProgress = (...values: Array<string | null | undefined>) => {
   const filled = values.filter(hasValue).length;
   const total = values.length;
@@ -56,13 +58,13 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
 
   const job = sectionProgress(
     person.employeeNumber,
-    person.departmentId ?? person.department?.name,
-    person.designationId ?? person.designation?.name ?? person.roleName,
+    firstFilled(person.departmentId, person.department?.name),
+    firstFilled(person.designationId, person.designation?.name, person.roleName),
     meaningfulType,
   );
 
   const personal = sectionProgress(
-    person.phone ?? person.profile?.phone,
+    firstFilled(person.phone, person.profile?.phone),
     person.profile?.dateOfBirth,
     person.profile?.emergencyContactName,
     person.profile?.emergencyContactPhone,
@@ -76,10 +78,7 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
 
   const bank = sectionProgress(
     person.profile?.bankAccountHolderName,
-    person.profile?.bankName,
-    person.profile?.bankAccountType,
     person.profile?.bankAccountNumber,
-    person.profile?.taxIdentifier,
   );
 
   return [

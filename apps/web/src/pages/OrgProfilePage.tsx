@@ -2,7 +2,7 @@ import Select from "../ui/Select";
 import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Eye, FileText, Info, Paperclip, Send, Trash2, X } from "lucide-react";
+import { FileText, Send, X } from "lucide-react";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -13,6 +13,7 @@ import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
   profileNavGroups,
   sectionFormKeys,
+  validateProfileSection,
   type ProfileSectionId,
 } from "../lib/employee-profile-sections";
 import {
@@ -36,11 +37,11 @@ import { identityExpiryRule } from "../lib/profile-display";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import type { EmployeeDocument, EmployeeDocumentType, ExitCase, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
-import Callout from "../ui/Callout";
 import { isAbortError } from "../ui/DocumentLoadError";
+import FilePicker from "../ui/FilePicker";
 import LoadingMark from "../ui/LoadingMark";
 import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
-import OrgNamedDocuments from "../ui/OrgNamedDocuments";
+import OrgNamedDocuments, { type OrgNamedDocumentsHandle } from "../ui/OrgNamedDocuments";
 import { fieldIsMasked } from "../ui/SensitiveField";
 
 type ProfilePermissions = {
@@ -128,6 +129,7 @@ export default function OrgProfilePage({
   const [meta, setMeta] = useState<SelfProfile | null>(null);
   const [identityDocuments, setIdentityDocuments] = useState<IdentityDocument[] | null>(null);
   const [profileDocuments, setProfileDocuments] = useState<EmployeeDocument[] | null>(null);
+  const namedDocsRef = useRef<OrgNamedDocumentsHandle>(null);
   const [section, setSection] = useState<ProfileSectionId>("job");
   const [editingSection, setEditingSection] = useState<ProfileSectionId | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<ProfileSectionId | null>(null);
@@ -452,6 +454,24 @@ export default function OrgProfilePage({
         return false;
       }
     }
+    if (editingSection === "identity" || editingSection === "bank") {
+      const problem = validateProfileSection(editingSection, form, snapshot, {
+        pending: false,
+        isAdmin: false,
+        joiningDateRequired: false,
+      });
+      if (problem) {
+        showError(problem);
+        return false;
+      }
+      if (editingSection === "bank") {
+        const docsProblem = namedDocsRef.current?.validateRequired();
+        if (docsProblem) {
+          showError(docsProblem);
+          return false;
+        }
+      }
+    }
     return true;
   };
 
@@ -467,6 +487,18 @@ export default function OrgProfilePage({
 
   const executeSave = async () => {
     if (!editingSection || editingSection === "job" || editingSection === "documents") return;
+    if (editingSection === "bank" && namedDocsRef.current?.hasPendingFiles()) {
+      setSaving(true);
+      try {
+        const uploaded = await namedDocsRef.current.uploadPending();
+        if (!uploaded) {
+          setShowSaveConfirmModal(false);
+          return;
+        }
+      } finally {
+        setSaving(false);
+      }
+    }
     const fieldValue = (formKey: string, maskedKey: string) => {
       if (fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
         return undefined;
@@ -724,13 +756,6 @@ export default function OrgProfilePage({
 
   return (
     <div className="org-stack employee-view-page profile-page">
-      {meta.pendingProfileChange ? (
-        <Callout tone="info" title="Update pending approval">
-          Your {meta.pendingProfileChange.section} update is pending approval. The current profile
-          stays unchanged until an administrator approves it.
-        </Callout>
-      ) : null}
-
       <EmployeeProfileHero
         firstName={meta.firstName}
         lastName={meta.lastName}
@@ -760,7 +785,10 @@ export default function OrgProfilePage({
       </div>
 
       <div className="employee-profile-layout is-horizontal">
-        <section className="employee-profile-panel" aria-label={sectionTitle}>
+        <section
+          className={`employee-profile-panel${activeSection === "bank" ? " is-bank-layout" : ""}`}
+          aria-label={sectionTitle}
+        >
           <form
             className={editing ? "is-editing" : undefined}
             onSubmit={(event) => {
@@ -771,16 +799,33 @@ export default function OrgProfilePage({
               void onSave(event);
             }}
           >
-            <ProfilePanelHead
-              activeSection={activeSection}
-              canEdit={canEditActive}
-              editing={editing}
-              saving={saving}
-              onStartEdit={startEdit}
-              onCancel={onCancel}
-            />
+            {activeSection !== "bank" ? (
+              <ProfilePanelHead
+                activeSection={activeSection}
+                canEdit={canEditActive}
+                editing={editing}
+                saving={saving}
+                onStartEdit={startEdit}
+                onCancel={onCancel}
+              />
+            ) : null}
             <div className="employee-profile-scroll">
-              <EmployeeProfileFields section={activeSection} editor={editor} />
+              <EmployeeProfileFields
+                section={activeSection}
+                editor={editor}
+                panelHead={
+                  activeSection === "bank" ? (
+                    <ProfilePanelHead
+                      activeSection={activeSection}
+                      canEdit={canEditActive}
+                      editing={editing}
+                      saving={saving}
+                      onStartEdit={startEdit}
+                      onCancel={onCancel}
+                    />
+                  ) : undefined
+                }
+              />
               {activeSection === "identity" ? (
                 <OrgIdentityDocuments
                   endpoint="/api/org/me/profile/identity-documents"
@@ -798,16 +843,21 @@ export default function OrgProfilePage({
                 />
               ) : null}
               {activeSection === "bank" ? (
-                <div className="employee-profile-documents">
+                <div className="employee-profile-documents employee-profile-subcard">
                   <OrgNamedDocuments
+                    ref={namedDocsRef}
                     endpoint="/api/org/me/profile/documents"
                     canEdit={canEditBank || canEditStatutory}
+                    editing={editing}
                     documentType="bank_statutory"
                     includeTypes={["bank_statutory", "tax_form"]}
                     initialDocuments={profileDocuments}
                     onLoaded={setProfileDocuments}
                     title="Related Documents"
-                    hint="Add bank or social security documents with a name and a file."
+                    quickDocuments={[
+                      { title: "Aadhaar", required: true },
+                      { title: "PAN", required: true },
+                    ]}
                   />
                 </div>
               ) : null}
@@ -1027,59 +1077,20 @@ export default function OrgProfilePage({
                         <label htmlFor="exit-resignation-letter" className="profile-exit-label">
                           Resignation Letter / Supporting Document
                         </label>
-                        <div className="myreim-upload-box">
-                          {resignationFile ? (
-                            <div className="myreim-file-chosen">
-                              <Paperclip size={15} aria-hidden />
-                              <span className="myreim-filename" title={resignationFile.name}>
-                                {resignationFile.name}
-                              </span>
-                              <button
-                                type="button"
-                                className="myreim-link-btn"
-                                onClick={() => {
-                                  const url = URL.createObjectURL(resignationFile);
-                                  window.open(url, "_blank", "noopener");
-                                  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-                                }}
-                              >
-                                <Eye size={14} aria-hidden /> Preview
-                              </button>
-                              <button
-                                type="button"
-                                className="myreim-link-btn is-danger"
-                                onClick={() => setResignationFile(null)}
-                              >
-                                <Trash2 size={14} aria-hidden /> Delete
-                              </button>
-                            </div>
-                          ) : (
-                            <label className="myreim-choose-btn" htmlFor="exit-resignation-letter">
-                              <Paperclip size={15} aria-hidden />
-                              Choose file
-                              <input
-                                id="exit-resignation-letter"
-                                type="file"
-                                hidden
-                                accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0] ?? null;
-                                  if (file && file.size > 10 * 1024 * 1024) {
-                                    showError("File must be 10 MB or smaller.");
-                                    e.target.value = "";
-                                    return;
-                                  }
-                                  setResignationFile(file);
-                                  e.target.value = "";
-                                }}
-                              />
-                            </label>
-                          )}
-                          <span className="myreim-upload-right">
-                            <Info size={14} aria-hidden />
-                            Optional · PDF, DOCX, JPG, PNG · Max 10 MB
-                          </span>
-                        </div>
+                        <FilePicker
+                          id="exit-resignation-letter"
+                          accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
+                          file={resignationFile}
+                          onChange={(file) => {
+                            if (file && file.size > 10 * 1024 * 1024) {
+                              showError("File must be 10 MB or smaller.");
+                              return;
+                            }
+                            setResignationFile(file);
+                          }}
+                          label="Choose file"
+                          hint="Optional · PDF, DOCX, JPG, PNG · Max 10 MB"
+                        />
                       </div>
 
                       <div className="profile-exit-modal-actions">

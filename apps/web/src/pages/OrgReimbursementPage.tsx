@@ -1134,6 +1134,7 @@ export default function OrgReimbursementPage({
                     title="Enter threshold amount"
                     inputMode="decimal"
                     readOnly={!thresholdEditing}
+                    tabIndex={!thresholdEditing ? -1 : undefined}
                     aria-readonly={!thresholdEditing}
                   />
                 </div>

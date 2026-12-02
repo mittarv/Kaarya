@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
-import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
+import { isEmployeeSelfProfileComplete } from "../../lib/profile-completion.js";
 import {
   deleteEmployeeDocumentFile,
   handleDocumentWriteError,
@@ -95,12 +95,9 @@ export const refreshIdentityProfileComplete = async (membershipId: string) => {
     prisma.user.findUnique({ where: { id: membership.userId }, select: { phone: true } }),
     prisma.employeeIdentityDocument.count({ where: { membershipId } }),
   ]);
-  const hasIdentity =
-    identityCount > 0 ||
-    Boolean(profileRow?.identityDocumentType?.trim() && profileRow?.governmentId?.trim());
   const profileComplete =
     membership.roleSlug === "org_admin" ||
-    (isEmployeeProfileComplete({
+    isEmployeeSelfProfileComplete({
       phone: userRow?.phone,
       dateOfBirth: profileRow?.dateOfBirth,
       gender: profileRow?.gender,
@@ -109,9 +106,11 @@ export const refreshIdentityProfileComplete = async (membershipId: string) => {
       country: profileRow?.country,
       emergencyContactName: profileRow?.emergencyContactName,
       emergencyContactPhone: profileRow?.emergencyContactPhone,
-    }) &&
-      Boolean(profileRow?.taxIdentifier?.trim()) &&
-      hasIdentity);
+      taxIdentifier: profileRow?.taxIdentifier,
+      identityDocumentType: profileRow?.identityDocumentType,
+      governmentId: profileRow?.governmentId,
+      identityDocumentCount: identityCount,
+    });
   await prisma.membership.update({
     where: { id: membershipId },
     data: { profileComplete },

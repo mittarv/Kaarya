@@ -630,6 +630,15 @@ employeesRouter.get(
         employeeNumber: draft.employeeNumber || null,
         department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
         profileCompletion: calculateProfileCompletionPercent({
+          employeeNumber: draft.employeeNumber,
+          departmentId: draft.departmentId,
+          department:
+            draft.departmentId && departmentNames.get(draft.departmentId)
+              ? { name: departmentNames.get(draft.departmentId)! }
+              : null,
+          designationId: draft.designationId,
+          roleName: roleLabel(invite.roleSlug),
+          employmentType: draft.employmentType,
           user: { phone: draft.phone },
           profile: draft.profile,
           documentsCount: 0,
@@ -674,6 +683,13 @@ employeesRouter.get(
           ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
           : null,
         profileCompletion: calculateProfileCompletionPercent({
+          employeeNumber: membership.employeeNumber,
+          departmentId: membership.departmentId,
+          department: membership.department,
+          designationId: membership.designationId,
+          designation: membership.designation,
+          roleName: membership.designation?.name || roleLabel(membership.roleSlug),
+          employmentType: membership.employmentType,
           user: membership.user,
           profile: membership.profile,
           documentsCount: membership._count?.documents ?? 0,
@@ -2179,17 +2195,6 @@ employeesRouter.patch(
         });
         return;
       }
-    }
-
-    if (
-      req.body &&
-      typeof req.body === "object" &&
-      Object.hasOwn(req.body, "taxIdentifier") &&
-      !String(parsed.data.taxIdentifier ?? "").trim() &&
-      membership.profile?.taxIdentifier?.trim()
-    ) {
-      res.status(400).json({ success: false, message: "PAN cannot be removed once it is saved." });
-      return;
     }
 
     const access = await ensureMemberAccessible(req, res, membership, "people.edit");

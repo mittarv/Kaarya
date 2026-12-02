@@ -18,6 +18,22 @@ const MENU_MAX_HEIGHT = 320;
 const OPTION_HEIGHT = 41;
 const SEARCH_THRESHOLD = 8;
 
+export type SelectHighlightSource = "keyboard" | "pointer" | "reset";
+
+export const shouldScrollSelectHighlight = (source: SelectHighlightSource) => source !== "pointer";
+
+export const computeSelectScrollTop = (
+  scrollTop: number,
+  clientHeight: number,
+  targetTop: number,
+  targetHeight: number,
+) => {
+  const bottom = targetTop + targetHeight;
+  if (targetTop < scrollTop) return targetTop;
+  if (bottom > scrollTop + clientHeight) return bottom - clientHeight;
+  return scrollTop;
+};
+
 export type SelectOption = {
   value: string;
   label: string;
@@ -148,13 +164,24 @@ export default function Select({
     () => visible.flatMap((option, index) => (option.disabled ? [] : [index])),
     [visible],
   );
+  const highlightSourceRef = useRef<SelectHighlightSource>("reset");
+  const latestOptionsRef = useRef({ visible, enabledIndices, value });
+  latestOptionsRef.current = { visible, enabledIndices, value };
+
+  const updateHighlight = (
+    next: number | ((previous: number) => number),
+    source: SelectHighlightSource,
+  ) => {
+    highlightSourceRef.current = source;
+    setHighlightedIndex(next);
+  };
 
   const moveHighlight = (step: 1 | -1) => {
-    setHighlightedIndex((previous) => {
+    updateHighlight((previous) => {
       const current = enabledIndices.indexOf(previous);
       if (current < 0) return (step === 1 ? enabledIndices[0] : enabledIndices.at(-1)) ?? -1;
       return enabledIndices[(current + step + enabledIndices.length) % enabledIndices.length];
-    });
+    }, "keyboard");
   };
 
   const closeMenu = (restoreFocus = false) => {
@@ -178,6 +205,7 @@ export default function Select({
   useEffect(() => {
     if (!open) {
       setQuery("");
+      highlightSourceRef.current = "reset";
       setHighlightedIndex(-1);
       setMenuStyle((prev) => ({ ...prev, visibility: "hidden" }));
       return;
@@ -186,11 +214,16 @@ export default function Select({
 
   useEffect(() => {
     if (!open) return;
+    const {
+      visible: currentVisible,
+      enabledIndices: currentEnabled,
+      value: currentValue,
+    } = latestOptionsRef.current;
     const selectedIdx = query.trim()
       ? -1
-      : visible.findIndex((option) => option.value === value && !option.disabled);
-    setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : (enabledIndices[0] ?? -1));
-  }, [open, query, visible, enabledIndices, value]);
+      : currentVisible.findIndex((option) => option.value === currentValue && !option.disabled);
+    updateHighlight(selectedIdx >= 0 ? selectedIdx : (currentEnabled[0] ?? -1), "reset");
+  }, [open, query]);
 
   useEffect(() => {
     if (!open) return;
@@ -303,18 +336,24 @@ export default function Select({
 
   useLayoutEffect(() => {
     if (!open || highlightedIndex < 0) return;
+    if (!shouldScrollSelectHighlight(highlightSourceRef.current)) return;
     const list = listRef.current;
     if (!list) return;
     const target = list.querySelector<HTMLButtonElement>(
       `button[data-index="${highlightedIndex}"]`,
     );
     if (!target) return;
-    const top = target.offsetTop;
-    const bottom = top + target.offsetHeight;
-    if (top < list.scrollTop) {
-      list.scrollTop = top;
-    } else if (bottom > list.scrollTop + list.clientHeight) {
-      list.scrollTop = bottom - list.clientHeight;
+    const listRect = list.getBoundingClientRect();
+    const targetRect = target.getBoundingClientRect();
+    const targetTop = list.scrollTop + (targetRect.top - listRect.top);
+    const nextScrollTop = computeSelectScrollTop(
+      list.scrollTop,
+      list.clientHeight,
+      targetTop,
+      targetRect.height,
+    );
+    if (nextScrollTop !== list.scrollTop) {
+      list.scrollTop = nextScrollTop;
     }
   }, [open, highlightedIndex, query]);
 
@@ -355,12 +394,12 @@ export default function Select({
       }
       if (event.key === "Home") {
         event.preventDefault();
-        setHighlightedIndex(enabledIndices[0] ?? -1);
+        updateHighlight(enabledIndices[0] ?? -1, "keyboard");
         return;
       }
       if (event.key === "End") {
         event.preventDefault();
-        setHighlightedIndex(enabledIndices.at(-1) ?? -1);
+        updateHighlight(enabledIndices.at(-1) ?? -1, "keyboard");
         return;
       }
       if (event.key === "Enter") {
@@ -387,7 +426,7 @@ export default function Select({
           const activePos = matches.findIndex(({ idx }) => idx === highlightedIndex);
           const next = matches[(activePos + 1) % matches.length];
           if (next) {
-            setHighlightedIndex(next.idx);
+            updateHighlight(next.idx, "keyboard");
           }
         }
       }
@@ -410,10 +449,10 @@ export default function Select({
       moveHighlight(-1);
     } else if (event.key === "Home") {
       event.preventDefault();
-      setHighlightedIndex(enabledIndices[0] ?? -1);
+      updateHighlight(enabledIndices[0] ?? -1, "keyboard");
     } else if (event.key === "End") {
       event.preventDefault();
-      setHighlightedIndex(enabledIndices.at(-1) ?? -1);
+      updateHighlight(enabledIndices.at(-1) ?? -1, "keyboard");
     } else if (event.key === "Enter") {
       event.preventDefault();
       const chosen = visible[highlightedIndex] ?? visible[enabledIndices[0]];
@@ -486,12 +525,14 @@ export default function Select({
         setQuery("");
         setOpen(true);
       } else if (visible.length > 0) {
-        setHighlightedIndex((prev) =>
-          event.key === "ArrowDown"
-            ? (prev + 1) % visible.length
-            : prev <= 0
-              ? visible.length - 1
-              : prev - 1,
+        updateHighlight(
+          (prev) =>
+            event.key === "ArrowDown"
+              ? (prev + 1) % visible.length
+              : prev <= 0
+                ? visible.length - 1
+                : prev - 1,
+          "keyboard",
         );
       }
     } else if (event.key === "Enter") {
@@ -729,7 +770,9 @@ export default function Select({
                             .filter(Boolean)
                             .join(" ")}
                           onMouseEnter={() => {
-                            if (!option.disabled) setHighlightedIndex(index);
+                            if (!option.disabled && highlightedIndex !== index) {
+                              updateHighlight(index, "pointer");
+                            }
                           }}
                           onClick={() => pick(option.value)}
                         >
