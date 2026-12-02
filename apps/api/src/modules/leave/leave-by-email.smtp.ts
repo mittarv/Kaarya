@@ -8,12 +8,36 @@ import { prisma } from "../../lib/prisma.js";
 import { receiveDirectLeaveEmail } from "./leave-by-email.service.js";
 
 const MAX_MESSAGE_BYTES = 1024 * 1024;
+const RATE_WINDOW_MS = 60_000;
+const MAX_MESSAGES_PER_ENTITY_PER_WINDOW = 30;
+const MAX_RATE_BUCKETS = 5_000;
+const MAX_CONNECTIONS_PER_IP = 10;
+const entityRateWindows = new Map<string, { startedAt: number; count: number }>();
+const activeConnectionsByIp = new Map<string, number>();
+const admittedSessions = new WeakSet<SMTPServerSession>();
 let receiver: SMTPServer | null = null;
 let receiverReady = false;
 export const isLeaveEmailSmtpReady = () => receiverReady;
 
 const smtpError = (code: number, message: string) =>
   Object.assign(new Error(message), { responseCode: code });
+
+const withinEntityRateLimit = (entityId: string, now = Date.now()) => {
+  if (entityRateWindows.size >= MAX_RATE_BUCKETS) {
+    for (const [id, bucket] of entityRateWindows) {
+      if (bucket.startedAt + RATE_WINDOW_MS <= now) entityRateWindows.delete(id);
+    }
+  }
+  const current = entityRateWindows.get(entityId);
+  if (!current || current.startedAt + RATE_WINDOW_MS <= now) {
+    if (entityRateWindows.size >= MAX_RATE_BUCKETS) return false;
+    entityRateWindows.set(entityId, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (current.count >= MAX_MESSAGES_PER_ENTITY_PER_WINDOW) return false;
+  current.count += 1;
+  return true;
+};
 
 const isLocalTest = (session: SMTPServerSession) =>
   env.NODE_ENV !== "production" &&
@@ -77,7 +101,26 @@ export const startLeaveEmailSmtp = () => {
     ...(keyPath && certPath ? { key: readFileSync(keyPath), cert: readFileSync(certPath) } : {}),
     size: MAX_MESSAGE_BYTES,
     maxClients: 30,
-    socketTimeout: 120_000,
+    socketTimeout: 60_000,
+    onConnect(session, callback) {
+      const ip = session.remoteAddress;
+      const active = activeConnectionsByIp.get(ip) ?? 0;
+      if (active >= MAX_CONNECTIONS_PER_IP) {
+        callback(smtpError(421, "Too many connections from this mail server. Please retry."));
+        return;
+      }
+      activeConnectionsByIp.set(ip, active + 1);
+      admittedSessions.add(session);
+      callback();
+    },
+    onClose(session) {
+      if (admittedSessions.delete(session)) {
+        const ip = session.remoteAddress;
+        const active = activeConnectionsByIp.get(ip) ?? 0;
+        if (active <= 1) activeConnectionsByIp.delete(ip);
+        else activeConnectionsByIp.set(ip, active - 1);
+      }
+    },
     onRcptTo(address, session, callback) {
       if (session.envelope.rcptTo.length) {
         callback(smtpError(452, "Only one recipient is allowed per message."));
@@ -110,6 +153,10 @@ export const startLeaveEmailSmtp = () => {
         const source = Buffer.concat(chunks);
         if (!(await authenticatedSender(source, session))) {
           callback(smtpError(550, "Sender email authentication failed."));
+          return;
+        }
+        if (!withinEntityRateLimit(entity.entityId)) {
+          callback(smtpError(451, "Too many leave emails were received. Please retry shortly."));
           return;
         }
         const received = await receiveDirectLeaveEmail({
