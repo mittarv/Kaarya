@@ -306,20 +306,15 @@ biometricRouter.post(
     const parsed = registerDeviceSchema.parse(req.body);
 
     const existing = await prisma.biometricDevice.findUnique({
-      where: { serialNumber: parsed.serialNumber },
+      where: {
+        organizationId_serialNumber: { organizationId, serialNumber: parsed.serialNumber },
+      },
     });
 
     if (existing) {
-      if (existing.organizationId === organizationId) {
-        res.status(409).json({
-          success: false,
-          message: "A device with this serial number is already registered in this organization.",
-        });
-        return;
-      }
       res.status(409).json({
         success: false,
-        message: "This serial number is already registered to another organization.",
+        message: "A device with this serial number is already registered in this organization.",
       });
       return;
     }
