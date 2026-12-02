@@ -1191,6 +1191,7 @@ export default function OrgReimbursementPage({
                   aria-label="Reimbursement source"
                   value={reimbursementSource}
                   disabled={!savedSettings || savingSettings || syncingExternal}
+                  matchTrigger
                   onChange={(nextValue) => setReimbursementSource(nextValue as ReimbursementSource)}
                   options={[
                     { value: "in_house", label: "In-house (Kaarya)" },

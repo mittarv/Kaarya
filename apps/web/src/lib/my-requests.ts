@@ -84,3 +84,70 @@ export const computeRequestCounts = (items: UnifiedMyRequestItem[]) => {
     withdrawn: items.filter((i) => i.commonStatus === "withdrawn").length,
   };
 };
+
+export const getWithdrawRequestConfig = (
+  id: string,
+  sourceType?: string,
+): { path: string; init: RequestInit } => {
+  if (sourceType === "leave") {
+    return {
+      path: `/api/org/leave/requests/${id}/cancel`,
+      init: {
+        method: "POST",
+        body: JSON.stringify({ cancelReason: "Withdrawn by employee" }),
+      },
+    };
+  }
+  if (sourceType === "comp_off") {
+    return {
+      path: `/api/org/leave/comp-off/requests/${id}/cancel`,
+      init: { method: "POST" },
+    };
+  }
+  if (sourceType === "reimbursement") {
+    return {
+      path: `/api/org/me/reimbursement-claims/${id}/withdraw`,
+      init: {
+        method: "POST",
+        body: JSON.stringify({}),
+      },
+    };
+  }
+  if (sourceType === "form16") {
+    return {
+      path: `/api/org/me/form16/requests/${id}/withdraw`,
+      init: {
+        method: "POST",
+        body: JSON.stringify({}),
+      },
+    };
+  }
+  return {
+    path: `/api/org/my-requests/${id}/withdraw`,
+    init: { method: "POST" },
+  };
+};
+
+export const executeWithdrawRequest = async (opts: {
+  id: string;
+  sourceType?: string;
+  isWithdrawing: boolean;
+  setWithdrawing: (value: boolean) => void;
+  callApi?: typeof api;
+  onSuccess: () => void;
+  onError: (message: string) => void;
+}): Promise<boolean> => {
+  if (opts.isWithdrawing) return false;
+  opts.setWithdrawing(true);
+  try {
+    const { path, init } = getWithdrawRequestConfig(opts.id, opts.sourceType);
+    await (opts.callApi ?? api)(path, init);
+    opts.onSuccess();
+    return true;
+  } catch (err: unknown) {
+    opts.onError(err instanceof Error ? err.message : "Failed to withdraw request.");
+    return false;
+  } finally {
+    opts.setWithdrawing(false);
+  }
+};

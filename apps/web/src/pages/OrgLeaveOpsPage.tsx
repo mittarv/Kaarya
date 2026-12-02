@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
+import { activeMembership, readUser } from "../lib/auth";
 import { readStoredOrganizationId } from "../lib/org-routes";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -569,6 +570,7 @@ export default function OrgLeaveOpsPage({
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const currentMembershipId = activeMembership(readUser())?.membershipId ?? null;
 
   const canCreate = isEmployed && permissions.includes("leave.create");
   const canApproveLeave = leaveEnabled && permissions.includes("leave.approve");
@@ -2074,6 +2076,9 @@ export default function OrgLeaveOpsPage({
                           {paginatedLeave.map((row) => {
                             const dept = getEmployeeDepartment(row.membershipId, row.membership);
                             const isPending = row.status === "pending";
+                            const isOwnRequest = Boolean(
+                              currentMembershipId && row.membershipId === currentMembershipId,
+                            );
                             return (
                               <tr key={row.id}>
                                 <td>
@@ -2098,7 +2103,7 @@ export default function OrgLeaveOpsPage({
                                   </span>
                                 </td>
                                 <td>
-                                  {isPending ? (
+                                  {isPending && !isOwnRequest ? (
                                     <div className="la-action-buttons">
                                       <button
                                         type="button"
@@ -2757,6 +2762,14 @@ export default function OrgLeaveOpsPage({
                   <span>Decision note</span>
                   <strong>{viewingLeave.decisionNote.trim()}</strong>
                 </div>
+              ) : null}
+              {viewingLeave.status === "pending" &&
+              currentMembershipId &&
+              viewingLeave.membershipId === currentMembershipId ? (
+                <p className="muted lt-note" role="status">
+                  You cannot approve or reject your own leave request. This request must be reviewed
+                  by the Super Admin or another authorized approver.
+                </p>
               ) : null}
             </div>
             <div className="la-leave-view-actions">

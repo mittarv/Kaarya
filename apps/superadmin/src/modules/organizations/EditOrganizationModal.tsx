@@ -1605,13 +1605,13 @@ export default function EditOrganizationModal({
                 setShowReimbursementSetup(true);
               } else {
                 showSuccess(
-                  "Leave by email setup saved",
+                  "Leave email setup saved",
                   "Follow the connection steps, then send a test email.",
                 );
               }
             } else {
               showSuccess(
-                "Leave by email setup saved",
+                "Leave email setup saved",
                 "Follow the connection steps, then send a test email.",
               );
             }

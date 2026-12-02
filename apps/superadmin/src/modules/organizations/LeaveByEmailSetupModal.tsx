@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAppSnackbar } from "@hrms/snackbar";
 import { api } from "../../lib/api";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
@@ -38,6 +39,7 @@ export default function LeaveByEmailSetupModal({
   onClose,
   onSaved,
 }: Props) {
+  const { showError } = useAppSnackbar();
   const [setup, setSetup] = useState<SetupResponse | null>(null);
   const [mode, setMode] = useState<Mode>("group");
   const [address, setAddress] = useState("");
@@ -120,7 +122,10 @@ export default function LeaveByEmailSetupModal({
         onSaved();
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save leave email setup.");
+      showError(
+        "Could not save leave email setup",
+        cause instanceof Error ? cause.message : undefined,
+      );
     } finally {
       setSaving(false);
     }

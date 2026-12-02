@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { downloadFromApi, formatMoney, STATUS_LABEL, type PayslipStatus } from "../lib/payroll";
 import Button from "./Button";
+import { isAbortError } from "./DocumentLoadError";
 import LoadingMark from "./LoadingMark";
 import PagedTable from "./PagedTable";
 
@@ -41,24 +42,31 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
   const [fromMonth, setFromMonth] = useState(defaultStartOfYear);
   const [toMonth, setToMonth] = useState(defaultCurrentMonth);
 
-  const loadPayslips = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api<{
-        success: true;
-        data: { years: number[]; payslips: EmployeePayslipRow[] };
-      }>(`/api/org/payroll/employees/${membershipId}/payslips`);
-      setPayslips(res.data.payslips);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load employee payslips.");
-    } finally {
-      setLoading(false);
-    }
-  }, [membershipId]);
+  const loadPayslips = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await api<{
+          success: true;
+          data: { years: number[]; payslips: EmployeePayslipRow[] };
+        }>(`/api/org/payroll/employees/${membershipId}/payslips`, { signal });
+        if (signal?.aborted) return;
+        setPayslips(res.data.payslips);
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) return;
+        setError(err instanceof Error ? err.message : "Could not load employee payslips.");
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [membershipId],
+  );
 
   useEffect(() => {
-    void loadPayslips();
+    const controller = new AbortController();
+    void loadPayslips(controller.signal);
+    return () => controller.abort();
   }, [loadPayslips]);
 
   const downloadSingle = async (slip: EmployeePayslipRow) => {
@@ -105,8 +113,8 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
 
   if (error) {
     return (
-      <div className="payrun-empty" style={{ padding: "32px", textAlign: "center" }}>
-        <AlertCircle size={24} style={{ color: "var(--danger, #ef4444)", margin: "0 auto 8px" }} />
+      <div className="payrun-empty employee-payslips-empty">
+        <AlertCircle size={24} className="employee-payslips-error-icon" />
         <p>{error}</p>
         <Button variant="ghost" onClick={() => void loadPayslips()}>
           <RefreshCw size={14} /> Retry
@@ -116,68 +124,30 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
   }
 
   return (
-    <div className="employee-payslips-view" style={{ padding: "8px 0" }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: "12px",
-          marginBottom: "16px",
-          padding: "16px",
-          borderRadius: "8px",
-          backgroundColor: "var(--bg-subtle, #f8fafc)",
-          border: "1px solid var(--line, #e2e8f0)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              fontSize: "0.875rem",
-              fontWeight: 500,
-            }}
-          >
+    <div className="employee-payslips-view">
+      <div className="employee-payslips-toolbar">
+        <div className="employee-payslips-filters">
+          <label className="employee-payslips-field">
             <span>From:</span>
             <input
               type="month"
+              className="employee-payslips-input"
               value={fromMonth}
               onChange={(e) => setFromMonth(e.target.value)}
-              style={{
-                padding: "6px 10px",
-                borderRadius: "6px",
-                border: "1px solid var(--line, #cbd5e1)",
-                fontSize: "0.875rem",
-              }}
             />
           </label>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-              fontSize: "0.875rem",
-              fontWeight: 500,
-            }}
-          >
+          <label className="employee-payslips-field">
             <span>To:</span>
             <input
               type="month"
+              className="employee-payslips-input"
               value={toMonth}
               onChange={(e) => setToMonth(e.target.value)}
-              style={{
-                padding: "6px 10px",
-                borderRadius: "6px",
-                border: "1px solid var(--line, #cbd5e1)",
-                fontSize: "0.875rem",
-              }}
             />
           </label>
         </div>
         <Button
+          className="employee-payslips-download-btn"
           onClick={() => void downloadZip()}
           disabled={downloading === "bulk" || payslips.length === 0}
         >
@@ -187,12 +157,10 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
       </div>
 
       {payslips.length === 0 ? (
-        <div className="payrun-empty" style={{ padding: "40px", textAlign: "center" }}>
-          <FileText size={32} style={{ color: "#94a3b8", margin: "0 auto 8px" }} />
+        <div className="payrun-empty employee-payslips-empty">
+          <FileText size={32} className="employee-payslips-empty-icon" />
           <h3>No payslips available</h3>
-          <p style={{ color: "#64748b", fontSize: "0.875rem" }}>
-            This employee does not have any finalized or published payslips yet.
-          </p>
+          <p>This employee does not have any finalized or published payslips yet.</p>
         </div>
       ) : (
         <PagedTable

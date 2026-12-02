@@ -3,6 +3,7 @@ import { writeAuditLog } from "../../lib/audit.js";
 import { allowedDocumentMime, supersedeEmployeeDocument } from "../../lib/employee-documents.js";
 import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
+import { todayInTimeZone } from "../../lib/date-only.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { employeeRequestAttachmentObjectKey } from "../../lib/storage/document-keys.js";
 import { permissionsForMember } from "../../lib/job-role-access.js";
@@ -774,16 +775,21 @@ export const withCommonStatus = (common: CommonRequestStatus, display: string) =
 };
 
 const isoDay = (value: Date) => value.toISOString().slice(0, 10);
+const DEFAULT_LEAVE_TIMEZONE = "Asia/Kolkata";
 
-/** Employees can withdraw pending or approved leave through its last day, and only when auto-approval is off. */
+/** Employees can withdraw pending or approved leave only before its start date, and only when auto-approval is off. */
 export const leaveRequestCanWithdraw = (
-  leave: { status: string; endDate: Date },
+  leave: { status: string; startDate: Date },
   autoApproval: boolean,
-  today: string = isoDay(new Date()),
+  today: string = todayInTimeZone(DEFAULT_LEAVE_TIMEZONE),
 ) =>
   !autoApproval &&
   (leave.status === "pending" || leave.status === "approved") &&
-  isoDay(leave.endDate) >= today;
+  isoDay(leave.startDate) > today;
+
+/** Employees can withdraw submitted or under-review reimbursement claims unless external reimbursement mode is enabled. */
+export const reimbursementClaimCanWithdraw = (claim: { status: string }, externalSource: boolean) =>
+  !externalSource && ["submitted", "under_review"].includes(claim.status);
 
 type UnifiedSourceType = UnifiedRequestItem["sourceType"];
 
@@ -852,13 +858,21 @@ export const collectUnifiedRequests = async (
       });
 
   let leaveAutoApproval = true;
+  let leaveToday = todayInTimeZone(DEFAULT_LEAVE_TIMEZONE);
   if (leaves.length > 0) {
     try {
-      const settings = await db.leaveSettings.findUnique({
-        where: { entityId: organizationId },
-        select: { autoApproval: true },
-      });
+      const [settings, organization] = await Promise.all([
+        db.leaveSettings.findUnique({
+          where: { entityId: organizationId },
+          select: { autoApproval: true },
+        }),
+        db.organization.findUnique({
+          where: { id: organizationId },
+          select: { timezone: true },
+        }),
+      ]);
       leaveAutoApproval = settings ? settings.autoApproval : true;
+      leaveToday = todayInTimeZone(organization?.timezone?.trim() || DEFAULT_LEAVE_TIMEZONE);
     } catch {
       leaveAutoApproval = true;
     }
@@ -917,6 +931,19 @@ export const collectUnifiedRequests = async (
         where: { entityId: organizationId, ...scoped("reimbursement") },
         orderBy: { createdAt: "desc" },
       });
+
+  let reimbursementExternal = false;
+  if (reimbursements.length > 0) {
+    try {
+      const settings = await db.reimbursementSettings.findUnique({
+        where: { entityId: organizationId },
+        select: { source: true },
+      });
+      reimbursementExternal = settings?.source === "external";
+    } catch {
+      reimbursementExternal = false;
+    }
+  }
 
   // 8. Resignation / Exit case
   const exitCases = skip("resignation")
@@ -996,7 +1023,7 @@ export const collectUnifiedRequests = async (
         : null,
       details: lv.reason,
       decisionReason: lv.decisionNote,
-      canWithdraw: leaveRequestCanWithdraw(lv, leaveAutoApproval),
+      canWithdraw: leaveRequestCanWithdraw(lv, leaveAutoApproval, leaveToday),
       hasResponseDocument: false,
       link: "time-leave?pane=requests",
     });
@@ -1187,7 +1214,7 @@ export const collectUnifiedRequests = async (
       updatedAt: rmb.updatedAt.toISOString(),
       details: rmb.description,
       decisionReason: rmb.reviewerComment,
-      canWithdraw: ["submitted", "draft"].includes(rmb.status),
+      canWithdraw: reimbursementClaimCanWithdraw(rmb, reimbursementExternal),
       hasResponseDocument: false,
       link: "my-reimbursement",
     });
@@ -1225,7 +1252,12 @@ export const collectUnifiedRequests = async (
 
   // Map Tax document requests
   for (const tdr of taxDocRequests) {
-    const commonStatus: CommonRequestStatus = tdr.status === "fulfilled" ? "approved" : "pending";
+    const commonStatus: CommonRequestStatus =
+      tdr.status === "fulfilled"
+        ? "approved"
+        : tdr.status === "withdrawn"
+          ? "withdrawn"
+          : "pending";
     allItems.push({
       id: `tax_${tdr.id}`,
       sourceType: "form16",
@@ -1237,7 +1269,12 @@ export const collectUnifiedRequests = async (
       requestTypeLabel: `Form 16 Request (FY ${tdr.financialYear})`,
       commonStatus,
       nativeStatus: tdr.status,
-      displayStatus: tdr.status === "fulfilled" ? "Approved · Fulfilled" : "Pending",
+      displayStatus:
+        tdr.status === "fulfilled"
+          ? "Approved · Fulfilled"
+          : tdr.status === "withdrawn"
+            ? "Withdrawn"
+            : "Pending",
       submittedAt: tdr.requestedAt.toISOString(),
       updatedAt: tdr.updatedAt.toISOString(),
       details: tdr.note,

@@ -42,6 +42,7 @@ import {
   EMPLOYEE_DOCUMENT_TYPES,
   documentTypeHasExpiry,
   documentTypeKeys,
+  handleDocumentWriteError,
   isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
@@ -629,7 +630,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       documents: documents.map(serializeEmployeeDocument),
       documentTypes: EMPLOYEE_DOCUMENT_TYPES,
       permissions: {
-        canEditJob: grants(req, "people.edit"),
+        canEditJob: false,
         canEditPersonal: grants(req, "profile.edit"),
         canEditIdentity: grants(req, "profile.edit"),
         canEditBank: grants(req, "profile.edit"),
@@ -649,7 +650,13 @@ export const employeeSelfProfileSchema = z
     lastName: z.string().trim().min(1).max(191).optional(),
     phone: z.string().trim().min(1).max(191).optional(),
     dateOfBirth: z.string().trim().min(1).optional(),
-    gender: optionalText,
+    gender: z
+      .string()
+      .trim()
+      .max(64)
+      .optional()
+      .nullable()
+      .transform((value) => (value ? value : null)),
     nationality: optionalText,
     maritalStatus: optionalText,
     personalEmail: optionalText,
@@ -1268,10 +1275,10 @@ workspaceRouter.post(
         data: serializeEmployeeDocument(row),
       });
     } catch (err) {
-      res.status(400).json({
-        success: false,
-        message: err instanceof Error ? err.message : "Could not upload document.",
-      });
+      if (handleDocumentWriteError(res, err)) {
+        return;
+      }
+      throw err;
     }
   },
 );
@@ -1626,10 +1633,10 @@ workspaceRouter.post(
         data: serializeEmployeeDocument(updated),
       });
     } catch (err) {
-      res.status(400).json({
-        success: false,
-        message: err instanceof Error ? err.message : "Could not replace document file.",
-      });
+      if (handleDocumentWriteError(res, err)) {
+        return;
+      }
+      throw err;
     }
   },
 );

@@ -146,6 +146,12 @@ const mocks = vi.hoisted(() => {
     leaveRequest: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    leaveSettings: {
+      findUnique: vi.fn().mockResolvedValue({ autoApproval: false }),
+    },
+    organization: {
+      findUnique: vi.fn().mockResolvedValue({ timezone: "Asia/Kolkata" }),
+    },
     compOffRequest: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -162,6 +168,9 @@ const mocks = vi.hoisted(() => {
     },
     reimbursementClaim: {
       findMany: vi.fn().mockResolvedValue([]),
+    },
+    reimbursementSettings: {
+      findUnique: vi.fn().mockResolvedValue(null),
     },
     exitCase: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -263,6 +272,8 @@ import {
   releaseStaleServiceRequestAssignments,
   withCommonStatus,
   leaveRequestCanWithdraw,
+  reimbursementClaimCanWithdraw,
+  collectUnifiedRequests,
 } from "./employee-requests.service.js";
 import { notifyEmployeeRequestComment } from "../notifications/events/employee-requests.js";
 import type { ServiceRequestReviewer } from "./request-review-access.js";
@@ -551,6 +562,73 @@ describe("employee-requests.service", () => {
       expect(res.items).toHaveLength(1);
       expect(res.items[0].sourceType).toBe("service_request");
     });
+
+    it("maps TaxDocumentRequest open, fulfilled, and withdrawn statuses accurately", async () => {
+      mocks.mockPrisma.taxDocumentRequest.findMany.mockResolvedValueOnce([
+        {
+          id: "tdr-open",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          financialYear: "2025-26",
+          status: "open",
+          note: null,
+          requestedAt: new Date("2026-11-30T10:00:00.000Z"),
+          fulfilledAt: null,
+          createdAt: new Date("2026-11-30T10:00:00.000Z"),
+          updatedAt: new Date("2026-11-30T10:00:00.000Z"),
+        },
+        {
+          id: "tdr-wdr",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          financialYear: "2024-25",
+          status: "withdrawn",
+          note: null,
+          requestedAt: new Date("2026-11-29T10:00:00.000Z"),
+          fulfilledAt: null,
+          createdAt: new Date("2026-11-29T10:00:00.000Z"),
+          updatedAt: new Date("2026-11-29T11:00:00.000Z"),
+        },
+        {
+          id: "tdr-ful",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          financialYear: "2023-24",
+          status: "fulfilled",
+          note: null,
+          requestedAt: new Date("2026-11-28T10:00:00.000Z"),
+          fulfilledAt: new Date("2026-11-28T12:00:00.000Z"),
+          createdAt: new Date("2026-11-28T10:00:00.000Z"),
+          updatedAt: new Date("2026-11-28T12:00:00.000Z"),
+        },
+      ]);
+
+      const res = await getUnifiedMyRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+      });
+
+      const byId = new Map(res.items.map((item) => [item.sourceId, item]));
+      expect(byId.get("tdr-open")).toMatchObject({
+        sourceType: "form16",
+        commonStatus: "pending",
+        displayStatus: "Pending",
+        canWithdraw: true,
+      });
+      expect(byId.get("tdr-wdr")).toMatchObject({
+        sourceType: "form16",
+        commonStatus: "withdrawn",
+        displayStatus: "Withdrawn",
+        canWithdraw: false,
+      });
+      expect(byId.get("tdr-ful")).toMatchObject({
+        sourceType: "form16",
+        commonStatus: "approved",
+        displayStatus: "Approved · Fulfilled",
+        canWithdraw: false,
+      });
+      expect(res.counts.withdrawn).toBe(1);
+    });
   });
 
   describe("withCommonStatus", () => {
@@ -564,52 +642,193 @@ describe("employee-requests.service", () => {
   });
 
   describe("leaveRequestCanWithdraw", () => {
-    const end = new Date("2026-11-26T00:00:00.000Z");
-    const later = new Date("2026-12-01T00:00:00.000Z");
+    const start = new Date("2026-12-04T00:00:00.000Z");
 
-    it("allows a pending leave through its last day when auto-approval is off", () => {
+    it("allows pending and approved leave only before its start date when auto-approval is off", () => {
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "pending", startDate: start }, false, "2026-12-02"),
       ).toBe(true);
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-24"),
+        leaveRequestCanWithdraw({ status: "pending", startDate: start }, false, "2026-12-03"),
       ).toBe(true);
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-25"),
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, false, "2026-12-02"),
       ).toBe(true);
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-26"),
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, false, "2026-12-03"),
       ).toBe(true);
     });
 
-    it("hides withdraw once the leave has ended", () => {
+    it("blocks withdrawal on and after the leave start date, including multi-day leave", () => {
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-27"),
+        leaveRequestCanWithdraw({ status: "pending", startDate: start }, false, "2026-12-04"),
+      ).toBe(false);
+      expect(
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, false, "2026-12-04"),
+      ).toBe(false);
+      expect(
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, false, "2026-12-05"),
+      ).toBe(false);
+      expect(
+        leaveRequestCanWithdraw(
+          { status: "approved", startDate: new Date("2026-12-03T00:00:00.000Z") },
+          false,
+          "2026-12-03",
+        ),
       ).toBe(false);
     });
 
     it("hides withdraw while leave auto-approval is on", () => {
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: later }, true, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "pending", startDate: start }, true, "2026-12-02"),
       ).toBe(false);
       expect(
-        leaveRequestCanWithdraw({ status: "approved", endDate: later }, true, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, true, "2026-12-02"),
       ).toBe(false);
-    });
-
-    it("allows approved leave through its last day when auto-approval is off", () => {
-      expect(
-        leaveRequestCanWithdraw({ status: "approved", endDate: later }, false, "2026-11-23"),
-      ).toBe(true);
     });
 
     it("hides withdraw after the leave is rejected or cancelled", () => {
       expect(
-        leaveRequestCanWithdraw({ status: "rejected", endDate: later }, false, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "rejected", startDate: start }, false, "2026-12-02"),
       ).toBe(false);
       expect(
-        leaveRequestCanWithdraw({ status: "cancelled", endDate: later }, false, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "cancelled", startDate: start }, false, "2026-12-02"),
       ).toBe(false);
+    });
+
+    it("uses organization timezone and system clock in collectUnifiedRequests", async () => {
+      const leaveRow = {
+        id: "lv-tz-1",
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        leaveTypeId: "lt-1",
+        leaveType: { name: "Casual" },
+        startDate: new Date("2026-12-04T00:00:00.000Z"),
+        endDate: new Date("2026-12-06T00:00:00.000Z"),
+        dayCount: "3.00",
+        status: "approved",
+        reason: "Trip",
+        approvedBy: null,
+        decisionNote: null,
+        createdAt: new Date("2026-12-01T10:00:00.000Z"),
+        updatedAt: new Date("2026-12-02T10:00:00.000Z"),
+      };
+
+      const checkAt = async (isoUtc: string, timezone: string) => {
+        vi.setSystemTime(new Date(isoUtc));
+        mocks.mockPrisma.leaveRequest.findMany.mockResolvedValueOnce([leaveRow]);
+        mocks.mockPrisma.leaveSettings.findUnique.mockResolvedValueOnce({ autoApproval: false });
+        mocks.mockPrisma.organization.findUnique.mockResolvedValueOnce({ timezone });
+
+        const items = await collectUnifiedRequests({
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          sourceIds: { leave: ["lv-tz-1"] },
+        });
+        return items[0]?.canWithdraw;
+      };
+
+      vi.useFakeTimers();
+      try {
+        // Asia/Kolkata: 2026-12-03 23:30 IST (before startDate) -> true
+        expect(await checkAt("2026-12-03T18:00:00.000Z", "Asia/Kolkata")).toBe(true);
+        expect(mocks.mockPrisma.organization.findUnique).toHaveBeenCalledWith({
+          where: { id: "org-1" },
+          select: { timezone: true },
+        });
+
+        // Asia/Kolkata: 2026-12-04 00:00 IST (startDate midnight boundary) -> false
+        expect(await checkAt("2026-12-03T18:30:00.000Z", "Asia/Kolkata")).toBe(false);
+
+        // Asia/Kolkata: 2026-12-05 15:30 IST (during multi-day leave) -> false
+        expect(await checkAt("2026-12-05T10:00:00.000Z", "Asia/Kolkata")).toBe(false);
+
+        // UTC at same instant as IST midnight: 2026-12-03 18:30 UTC (still Dec 3) -> true
+        expect(await checkAt("2026-12-03T18:30:00.000Z", "UTC")).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("reimbursementClaimCanWithdraw", () => {
+    it("allows submitted and under_review claims when external source is off", () => {
+      expect(reimbursementClaimCanWithdraw({ status: "submitted" }, false)).toBe(true);
+      expect(reimbursementClaimCanWithdraw({ status: "under_review" }, false)).toBe(true);
+    });
+
+    it("hides withdraw for draft, approved, rejected, and withdrawn claims", () => {
+      expect(reimbursementClaimCanWithdraw({ status: "draft" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "approved" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "partially_approved" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "ready_for_payout" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "queued" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "paid" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "payment_failed" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "rejected" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "withdrawn" }, false)).toBe(false);
+    });
+
+    it("hides withdraw for all statuses when external provider mode is enabled", () => {
+      expect(reimbursementClaimCanWithdraw({ status: "submitted" }, true)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "under_review" }, true)).toBe(false);
+    });
+
+    it("applies eligibility and external-provider restriction in collectUnifiedRequests", async () => {
+      const now = new Date("2026-11-28T10:00:00.000Z");
+      const makeClaim = (id: string, status: string) => ({
+        id,
+        entityId: "org-1",
+        membershipId: "mem-1",
+        title: `Claim ${status}`,
+        description: "Travel",
+        status,
+        reviewerComment: null,
+        submittedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      mocks.mockPrisma.reimbursementClaim.findMany.mockResolvedValueOnce([
+        makeClaim("c-sub", "submitted"),
+        makeClaim("c-rev", "under_review"),
+        makeClaim("c-dft", "draft"),
+        makeClaim("c-app", "approved"),
+        makeClaim("c-rej", "rejected"),
+        makeClaim("c-wdr", "withdrawn"),
+      ]);
+      mocks.mockPrisma.reimbursementSettings.findUnique.mockResolvedValueOnce({
+        source: "internal",
+      });
+
+      const items = await collectUnifiedRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        sourceIds: { reimbursement: ["c-sub", "c-rev", "c-dft", "c-app", "c-rej", "c-wdr"] },
+      });
+
+      const byId = new Map(items.map((item) => [item.sourceId, item]));
+      expect(byId.get("c-sub")?.canWithdraw).toBe(true);
+      expect(byId.get("c-rev")?.canWithdraw).toBe(true);
+      expect(byId.get("c-dft")?.canWithdraw).toBe(false);
+      expect(byId.get("c-app")?.canWithdraw).toBe(false);
+      expect(byId.get("c-rej")?.canWithdraw).toBe(false);
+      expect(byId.get("c-wdr")?.canWithdraw).toBe(false);
+
+      mocks.mockPrisma.reimbursementClaim.findMany.mockResolvedValueOnce([
+        makeClaim("c-sub", "submitted"),
+        makeClaim("c-rev", "under_review"),
+      ]);
+      mocks.mockPrisma.reimbursementSettings.findUnique.mockResolvedValueOnce({
+        source: "external",
+      });
+
+      const externalItems = await collectUnifiedRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        sourceIds: { reimbursement: ["c-sub", "c-rev"] },
+      });
+      expect(externalItems.every((item) => item.canWithdraw === false)).toBe(true);
     });
   });
 

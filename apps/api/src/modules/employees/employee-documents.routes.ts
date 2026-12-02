@@ -5,6 +5,7 @@ import {
   deleteEmployeeDocumentFile,
   documentTypeHasExpiry,
   documentTypeKeys,
+  handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
   isRequiredDocumentType,
   normalizeDocumentMeta,
@@ -218,10 +219,10 @@ router.post(
         data: serializeEmployeeDocument(row),
       });
     } catch (err) {
-      res.status(400).json({
-        success: false,
-        message: err instanceof Error ? err.message : "Could not upload document.",
-      });
+      if (handleDocumentWriteError(res, err)) {
+        return;
+      }
+      throw err;
     }
   },
 );
@@ -493,10 +494,10 @@ router.post(
         data: serializeEmployeeDocument(updated),
       });
     } catch (err) {
-      res.status(400).json({
-        success: false,
-        message: err instanceof Error ? err.message : "Could not replace document.",
-      });
+      if (handleDocumentWriteError(res, err)) {
+        return;
+      }
+      throw err;
     }
   },
 );

@@ -851,6 +851,7 @@ export const createRequest = withRequestIndex(
           approverName: "Auto-approval",
           decisionNote: "Auto-approved",
           notify: false,
+          isAutoApproval: true,
         });
       } catch (error) {
         const current = await prisma.leaveRequest.findUnique({
@@ -910,6 +911,7 @@ export const approveRequest = withRequestIndex(
     approverName: string | null;
     decisionNote?: string | null;
     notify?: boolean;
+    isAutoApproval?: boolean;
   }) => {
     return prisma
       .$transaction(async (tx) => {
@@ -919,6 +921,9 @@ export const approveRequest = withRequestIndex(
             organizationId: args.organizationId,
             status: "pending",
           },
+          include: {
+            membership: { select: { userId: true } },
+          },
         });
         if (!pending) {
           const existing = await tx.leaveRequest.findFirst({
@@ -927,6 +932,13 @@ export const approveRequest = withRequestIndex(
           });
           if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
           throw new HttpError(409, LEAVE_MESSAGES.notPending);
+        }
+        if (
+          !args.isAutoApproval &&
+          ((args.approverMembershipId && pending.membershipId === args.approverMembershipId) ||
+            pending.membership?.userId === args.approverUserId)
+        ) {
+          throw new HttpError(403, LEAVE_MESSAGES.selfDecisionForbidden);
         }
 
         await assertPayrollUnlocked(
@@ -1128,9 +1140,36 @@ export const rejectRequest = withRequestIndex(
   }) => {
     return prisma
       .$transaction(async (tx) => {
-        const updated = await tx.leaveRequest.updateMany({
+        const pending = await tx.leaveRequest.findFirst({
           where: {
             id: args.requestId,
+            organizationId: args.organizationId,
+            status: "pending",
+          },
+          select: {
+            id: true,
+            membershipId: true,
+            membership: { select: { userId: true } },
+          },
+        });
+        if (!pending) {
+          const existing = await tx.leaveRequest.findFirst({
+            where: { id: args.requestId, organizationId: args.organizationId },
+            select: { id: true },
+          });
+          if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
+          throw new HttpError(409, LEAVE_MESSAGES.notPending);
+        }
+        if (
+          (args.approverMembershipId && pending.membershipId === args.approverMembershipId) ||
+          pending.membership?.userId === args.approverUserId
+        ) {
+          throw new HttpError(403, LEAVE_MESSAGES.selfDecisionForbidden);
+        }
+
+        const updated = await tx.leaveRequest.updateMany({
+          where: {
+            id: pending.id,
             organizationId: args.organizationId,
             status: "pending",
           },
@@ -1142,11 +1181,6 @@ export const rejectRequest = withRequestIndex(
           },
         });
         if (updated.count !== 1) {
-          const existing = await tx.leaveRequest.findFirst({
-            where: { id: args.requestId, organizationId: args.organizationId },
-            select: { id: true },
-          });
-          if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
           throw new HttpError(409, LEAVE_MESSAGES.notPending);
         }
 
@@ -1205,14 +1239,21 @@ export const cancelRequest = withRequestIndex(
         }
 
         if (!args.allowCancelStarted) {
-          const settings = await tx.leaveSettings.findUnique({
-            where: { entityId: args.organizationId },
-            select: { autoApproval: true },
-          });
+          const [settings, organization] = await Promise.all([
+            tx.leaveSettings.findUnique({
+              where: { entityId: args.organizationId },
+              select: { autoApproval: true },
+            }),
+            tx.organization.findFirst({
+              where: { id: args.organizationId },
+              select: { timezone: true },
+            }),
+          ]);
           if (settings ? settings.autoApproval : true) {
             throw new HttpError(409, LEAVE_MESSAGES.notCancellableAutoApproval);
           }
-          if (dateKey(existing.endDate) < todayKey()) {
+          const orgToday = todayInTimeZone(organization?.timezone?.trim() || DEFAULT_TIMEZONE);
+          if (dateKey(existing.startDate) <= orgToday) {
             throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
           }
         }

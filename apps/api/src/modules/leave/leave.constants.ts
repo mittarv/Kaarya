@@ -27,13 +27,14 @@ export const LEAVE_MESSAGES = {
   notPending: "Only pending requests can be approved or rejected.",
   notCancellable: "This request cannot be cancelled.",
   notCancellableStarted:
-    "Leave cannot be withdrawn after it has ended. Ask HR if you need a correction.",
+    "Leave cannot be withdrawn on or after its start date. Ask HR if you need a correction.",
   notCancellableAutoApproval: "Leave cannot be withdrawn while auto-approval is on.",
   amountRequired: "Adjustment amount is required.",
   amountZero: "Enter an amount other than 0.",
   beforeJoining: "Leave cannot start before the employee's joining date.",
   noteRequired: "A note is required for balance adjustments.",
   rejectNoteRequired: "A reason is required when rejecting leave.",
+  selfDecisionForbidden: "You cannot approve or reject your own leave request.",
   carryForwardExceedsAllowance: "Max carry forward cannot exceed the annual allowance.",
 } as const;
 

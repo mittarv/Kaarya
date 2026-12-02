@@ -14,6 +14,7 @@ vi.mock("../../lib/prisma.js", () => ({
       findFirst: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
       updateMany: vi.fn(),
       findFirstOrThrow: vi.fn(),
     },
@@ -21,6 +22,10 @@ vi.mock("../../lib/prisma.js", () => ({
     organizationHolidayCalendar: { findMany: vi.fn() },
     shiftType: { findMany: vi.fn(), findFirst: vi.fn() },
     compOffCredit: { findMany: vi.fn().mockResolvedValue([]) },
+    compOffUsage: {
+      findMany: vi.fn().mockResolvedValue([]),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     organization: { findFirst: vi.fn().mockResolvedValue({ timezone: "Asia/Kolkata" }) },
     attendanceRecord: { findMany: vi.fn().mockResolvedValue([]), update: vi.fn(), create: vi.fn() },
     attendanceSegment: { findMany: vi.fn().mockResolvedValue([]) },
@@ -45,11 +50,27 @@ vi.mock("../notifications/events/leave.js", () => ({
   notifyLeaveRecorded: vi.fn(),
   notifyLeaveSubmitted: vi.fn(),
 }));
+vi.mock("../employees/request-index.js", () => ({
+  withRequestIndex: (_source: string, fn: unknown) => fn,
+}));
 
 import { prisma } from "../../lib/prisma.js";
+import { writeAuditLog } from "../../lib/audit.js";
+import { assertPayrollUnlockedForDates } from "../../lib/payroll-lock.js";
 import { recomputeAttendanceRange } from "../attendance/attendance-day-engine.js";
-import { notifyLeaveAutoApproved, notifyLeaveSubmitted } from "../notifications/events/leave.js";
-import { createRequest, getLeaveSettings, updateLeaveSettings } from "./leave.service.js";
+import {
+  notifyLeaveAutoApproved,
+  notifyLeaveDecision,
+  notifyLeaveSubmitted,
+} from "../notifications/events/leave.js";
+import {
+  approveRequest,
+  cancelRequest,
+  createRequest,
+  getLeaveSettings,
+  rejectRequest,
+  updateLeaveSettings,
+} from "./leave.service.js";
 import { serializeLeaveSettings } from "./serialize-leave.js";
 
 const db = vi.mocked(prisma, { deep: true });
@@ -361,5 +382,340 @@ describe("leave auto-approval in createRequest", () => {
 
     expect(row.status).toBe("approved");
     expect(notifyLeaveAutoApproved).toHaveBeenCalled();
+  });
+});
+
+describe("cancelRequest start-date and timezone eligibility", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useRealTimers();
+    db.leaveSettings.findUnique.mockResolvedValue({ autoApproval: false } as never);
+    db.organization.findFirst.mockResolvedValue({ timezone: "Asia/Kolkata" } as never);
+  });
+
+  const makeLeave = (start: string, end: string, status = "approved") => ({
+    id: "leave-1",
+    organizationId: "org-1",
+    membershipId: "m1",
+    leaveTypeId: "leave-casual",
+    startDate: new Date(`${start}T00:00:00.000Z`),
+    endDate: new Date(`${end}T00:00:00.000Z`),
+    dayCount: "1.00",
+    status,
+    leaveType: { id: "leave-casual", name: "Casual" },
+    membership: {
+      id: "m1",
+      user: { firstName: "Ada", lastName: "Lovelace", email: "ada@test.com" },
+    },
+  });
+
+  it("allows an employee to withdraw approved leave one day before startDate", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T10:00:00.000Z"));
+
+    const existing = makeLeave("2026-12-04", "2026-12-06", "approved");
+    db.leaveRequest.findFirst.mockResolvedValue(existing as never);
+    db.leaveRequest.update.mockResolvedValue({ ...existing, status: "cancelled" } as never);
+
+    const updated = await cancelRequest({
+      organizationId: "org-1",
+      requestId: "leave-1",
+      actorMembershipId: "m1",
+      actorUserId: "u1",
+      actorName: "Ada Lovelace",
+      allowCancelStarted: false,
+    });
+
+    expect(updated.status).toBe("cancelled");
+    expect(db.leaveBalanceLedger.create).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("rejects employee withdrawal with 409 on the startDate and during multi-day leave", async () => {
+    vi.useFakeTimers();
+    for (const isoNow of ["2026-12-04T06:00:00.000Z", "2026-12-05T06:00:00.000Z"]) {
+      vi.setSystemTime(new Date(isoNow));
+      db.leaveRequest.findFirst.mockResolvedValue(makeLeave("2026-12-04", "2026-12-06") as never);
+
+      await expect(
+        cancelRequest({
+          organizationId: "org-1",
+          requestId: "leave-1",
+          actorMembershipId: "m1",
+          actorUserId: "u1",
+          actorName: "Ada Lovelace",
+          allowCancelStarted: false,
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+    }
+    vi.useRealTimers();
+  });
+
+  it("uses the organization timezone at midnight boundaries (IST vs UTC)", async () => {
+    vi.useFakeTimers();
+    // 2026-12-03 19:00:00Z is already 2026-12-04 00:30:00 in Asia/Kolkata
+    vi.setSystemTime(new Date("2026-12-03T19:00:00.000Z"));
+    db.leaveRequest.findFirst.mockResolvedValue(makeLeave("2026-12-04", "2026-12-04") as never);
+
+    await expect(
+      cancelRequest({
+        organizationId: "org-1",
+        requestId: "leave-1",
+        actorMembershipId: "m1",
+        actorUserId: "u1",
+        actorName: "Ada Lovelace",
+        allowCancelStarted: false,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // In America/Toronto (UTC-5), 2026-12-03T19:00:00Z is still 2026-12-03 14:00:00
+    db.organization.findFirst.mockResolvedValueOnce({ timezone: "America/Toronto" } as never);
+    const existing = makeLeave("2026-12-04", "2026-12-04");
+    db.leaveRequest.findFirst.mockResolvedValueOnce(existing as never);
+    db.leaveRequest.update.mockResolvedValueOnce({ ...existing, status: "cancelled" } as never);
+
+    const updated = await cancelRequest({
+      organizationId: "org-1",
+      requestId: "leave-1",
+      actorMembershipId: "m1",
+      actorUserId: "u1",
+      actorName: "Ada Lovelace",
+      allowCancelStarted: false,
+    });
+    expect(updated.status).toBe("cancelled");
+    vi.useRealTimers();
+  });
+
+  it("preserves HR/manager cancellation when allowCancelStarted is true and preserves payroll lock", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-05T10:00:00.000Z"));
+    const existing = makeLeave("2026-12-04", "2026-12-06");
+    db.leaveRequest.findFirst.mockResolvedValue(existing as never);
+    db.leaveRequest.update.mockResolvedValue({ ...existing, status: "cancelled" } as never);
+
+    const updated = await cancelRequest({
+      organizationId: "org-1",
+      requestId: "leave-1",
+      actorMembershipId: "m-hr",
+      actorUserId: "u-hr",
+      actorName: "HR Admin",
+      allowCancelStarted: true,
+    });
+    expect(updated.status).toBe("cancelled");
+
+    vi.mocked(assertPayrollUnlockedForDates).mockRejectedValueOnce(
+      Object.assign(new Error("Locked"), { status: 409 }),
+    );
+    await expect(
+      cancelRequest({
+        organizationId: "org-1",
+        requestId: "leave-1",
+        actorMembershipId: "m-hr",
+        actorUserId: "u-hr",
+        actorName: "HR Admin",
+        allowCancelStarted: true,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    vi.useRealTimers();
+  });
+});
+
+describe("self-approval and self-rejection protection", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const makePending = (membershipId = "m-hr-1") => ({
+    id: "leave-self-1",
+    organizationId: "org-1",
+    membershipId,
+    leaveTypeId: "lt-1",
+    startDate: new Date("2026-12-10T00:00:00.000Z"),
+    endDate: new Date("2026-12-10T00:00:00.000Z"),
+    startHalfDay: null,
+    endHalfDay: null,
+    dayCount: "1.00",
+    status: "pending",
+    reason: "Personal",
+  });
+
+  it("blocks self-approval with 403 and triggers no side effects", async () => {
+    db.leaveRequest.findFirst.mockResolvedValueOnce(makePending("m-hr-1") as never);
+
+    await expect(
+      approveRequest({
+        organizationId: "org-1",
+        requestId: "leave-self-1",
+        approverMembershipId: "m-hr-1",
+        approverUserId: "u-hr-1",
+        approverName: "HR Manager",
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(db.leaveRequest.updateMany).not.toHaveBeenCalled();
+    expect(db.leaveBalanceLedger.create).not.toHaveBeenCalled();
+    expect(writeAuditLog).not.toHaveBeenCalled();
+    expect(recomputeAttendanceRange).not.toHaveBeenCalled();
+    expect(notifyLeaveDecision).not.toHaveBeenCalled();
+  });
+
+  it("blocks self-rejection with 403 and triggers no side effects", async () => {
+    db.leaveRequest.findFirst.mockResolvedValueOnce({
+      id: "leave-self-1",
+      membershipId: "m-hr-1",
+    } as never);
+
+    await expect(
+      rejectRequest({
+        organizationId: "org-1",
+        requestId: "leave-self-1",
+        approverMembershipId: "m-hr-1",
+        approverUserId: "u-hr-1",
+        approverName: "HR Manager",
+        decisionNote: "Self reject",
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(db.leaveRequest.updateMany).not.toHaveBeenCalled();
+    expect(writeAuditLog).not.toHaveBeenCalled();
+    expect(notifyLeaveDecision).not.toHaveBeenCalled();
+  });
+
+  it("allows another authorized approver or Super Admin (null membershipId) to approve", async () => {
+    const pending = makePending("m-hr-1");
+    db.leaveRequest.findFirst.mockResolvedValueOnce(pending as never);
+    db.leaveType.findFirst.mockResolvedValueOnce({
+      id: "lt-1",
+      organizationId: "org-1",
+      compOff: false,
+      negativeBalanceAllowed: true,
+      annualAllowance: "12.00",
+      maxCarryForward: "0.00",
+      accrualType: "upfront",
+      cycleStartMonth: 1,
+    } as never);
+    db.leaveBalanceLedger.findMany.mockResolvedValueOnce([] as never);
+    db.leaveRequest.updateMany.mockResolvedValueOnce({ count: 1 } as never);
+    db.leaveBalanceLedger.create.mockResolvedValueOnce({} as never);
+    db.leaveRequest.findFirstOrThrow.mockResolvedValueOnce({
+      ...pending,
+      status: "approved",
+      approvedByMembershipId: null,
+    } as never);
+
+    const approved = await approveRequest({
+      organizationId: "org-1",
+      requestId: "leave-self-1",
+      approverMembershipId: null,
+      approverUserId: "u-superadmin",
+      approverName: "Super Admin",
+    });
+
+    expect(approved.status).toBe("approved");
+    expect(db.leaveRequest.updateMany).toHaveBeenCalledTimes(1);
+    expect(notifyLeaveDecision).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows another authorized approver to reject", async () => {
+    const pending = makePending("m-hr-1");
+    db.leaveRequest.findFirst.mockResolvedValueOnce({
+      id: pending.id,
+      membershipId: pending.membershipId,
+    } as never);
+    db.leaveRequest.updateMany.mockResolvedValueOnce({ count: 1 } as never);
+    db.leaveRequest.findFirstOrThrow.mockResolvedValueOnce({
+      ...pending,
+      status: "rejected",
+      approvedByMembershipId: "m-hr-2",
+    } as never);
+
+    const rejected = await rejectRequest({
+      organizationId: "org-1",
+      requestId: "leave-self-1",
+      approverMembershipId: "m-hr-2",
+      approverUserId: "u-hr-2",
+      approverName: "Other HR",
+      decisionNote: "Team coverage needed",
+    });
+
+    expect(rejected.status).toBe("rejected");
+    expect(db.leaveRequest.updateMany).toHaveBeenCalledTimes(1);
+    expect(notifyLeaveDecision).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks human-initiated decision with null approverMembershipId when userId matches requester", async () => {
+    db.leaveRequest.findFirst.mockResolvedValueOnce({
+      ...makePending("m-hr-1"),
+      membership: { userId: "u-hr-1" },
+    } as never);
+
+    await expect(
+      approveRequest({
+        organizationId: "org-1",
+        requestId: "leave-self-1",
+        approverMembershipId: null,
+        approverUserId: "u-hr-1",
+        approverName: "Super Admin",
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    db.leaveRequest.findFirst.mockResolvedValueOnce({
+      id: "leave-self-1",
+      membershipId: "m-hr-1",
+      membership: { userId: "u-hr-1" },
+    } as never);
+
+    await expect(
+      rejectRequest({
+        organizationId: "org-1",
+        requestId: "leave-self-1",
+        approverMembershipId: null,
+        approverUserId: "u-hr-1",
+        approverName: "Super Admin",
+        decisionNote: "Self reject",
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+
+    expect(db.leaveRequest.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("allows system-driven automatic approval with null approverMembershipId even when actorUserId matches requester", async () => {
+    const pending = {
+      ...makePending("m-hr-1"),
+      membership: { userId: "u-hr-1" },
+    };
+    db.leaveRequest.findFirst.mockResolvedValueOnce(pending as never);
+    db.leaveType.findFirst.mockResolvedValueOnce({
+      id: "lt-1",
+      organizationId: "org-1",
+      compOff: false,
+      negativeBalanceAllowed: true,
+      annualAllowance: "12.00",
+      maxCarryForward: "0.00",
+      accrualType: "upfront",
+      cycleStartMonth: 1,
+    } as never);
+    db.leaveBalanceLedger.findMany.mockResolvedValueOnce([] as never);
+    db.leaveRequest.updateMany.mockResolvedValueOnce({ count: 1 } as never);
+    db.leaveBalanceLedger.create.mockResolvedValueOnce({} as never);
+    db.leaveRequest.findFirstOrThrow.mockResolvedValueOnce({
+      ...pending,
+      status: "approved",
+      approvedByMembershipId: null,
+    } as never);
+
+    const approved = await approveRequest({
+      organizationId: "org-1",
+      requestId: "leave-self-1",
+      approverMembershipId: null,
+      approverUserId: "u-hr-1",
+      approverName: "Auto-approval",
+      decisionNote: "Auto-approved",
+      notify: false,
+      isAutoApproval: true,
+    });
+
+    expect(approved.status).toBe("approved");
+    expect(db.leaveRequest.updateMany).toHaveBeenCalledTimes(1);
   });
 });
