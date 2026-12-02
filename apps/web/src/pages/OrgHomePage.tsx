@@ -1,4 +1,4 @@
-import { ArrowUpDown, CalendarPlus, Upload, UserPlus, X } from "lucide-react";
+import { ArrowUpDown, CalendarPlus, RotateCcw, Upload, UserPlus, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
@@ -1717,20 +1717,23 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                               .map((row) => ({ value: row.id, label: row.name })),
                           ]}
                         />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="people-directory-reset"
-                          onClick={() => {
-                            setSearch("");
-                            setFilterDepartmentId("");
-                            setFilterDesignationId("");
-                            setPage(1);
-                          }}
-                        >
-                          Reset filters
-                        </Button>
                       </>
+                    ) : null}
+                    {search.trim() || filterDepartmentId || filterDesignationId ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="people-directory-reset"
+                        onClick={() => {
+                          setSearch("");
+                          setFilterDepartmentId("");
+                          setFilterDesignationId("");
+                          setPage(1);
+                        }}
+                      >
+                        <RotateCcw size={15} aria-hidden />
+                        Reset filters
+                      </Button>
                     ) : null}
                     {filtersError && !options ? (
                       <Button

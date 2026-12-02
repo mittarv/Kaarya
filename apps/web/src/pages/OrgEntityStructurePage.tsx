@@ -1868,15 +1868,15 @@ export default function OrgEntityStructurePage({
                 View departments, job titles, and employment details used to manage and onboard
                 employees. The organization superadmin maintains these lists.
               </p>
-              {canManageCatalog && (
-                <a
-                  className="entity-secondary-btn structure-manage-link"
-                  href="/superadmin/platform/departments"
-                >
-                  Manage in Organization structure
-                </a>
-              )}
             </div>
+            {canManageCatalog && (
+              <a
+                className="entity-secondary-btn structure-manage-link"
+                href="/superadmin/platform/departments"
+              >
+                Manage in Organization structure
+              </a>
+            )}
           </header>
 
           {/* Top Tab Bar: Departments, Job titles, Levels, Employee types, Cost centers, Revenue centers */}
@@ -1906,6 +1906,14 @@ export default function OrgEntityStructurePage({
               {/* Search & Filter Bar - only rendered when details exist or search/filter is active */}
               {showFilterBar ? (
                 <div className="entity-filter-bar">
+                  <SearchField
+                    containerClassName="entity-search-box"
+                    type="text"
+                    placeholder={currentTabConfig.searchPlaceholder}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    aria-label={currentTabConfig.searchPlaceholder}
+                  />
                   {/* Status or type filter and primary action */}
                   <div className="entity-filter-controls">
                     {activeTab === "employeeTypes" ? (
@@ -1946,15 +1954,6 @@ export default function OrgEntityStructurePage({
                       </div>
                     )}
                   </div>
-
-                  <SearchField
-                    containerClassName="entity-search-box"
-                    type="text"
-                    placeholder={currentTabConfig.searchPlaceholder}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    aria-label={currentTabConfig.searchPlaceholder}
-                  />
                 </div>
               ) : null}
 

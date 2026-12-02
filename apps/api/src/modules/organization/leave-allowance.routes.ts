@@ -26,6 +26,129 @@ const scopeExists = async (kind: ScopeKind, id: string, organizationId: string) 
       )
     : Boolean(await prisma.employeeType.findFirst({ where: { id, organizationId } }));
 
+// The Leave Type form edits the employee-type side of the same overrides used by
+// Employee Types. Job-title overrides are deliberately left alone.
+router.get(
+  "/employee-types",
+  requireAuth,
+  requireAnyPermission("leave.edit", "policies.configure", "structure.manage"),
+  run(async (req, res) => {
+    const organizationId = req.organizationId!;
+    const leaveTypeId = typeof req.query.leaveTypeId === "string" ? req.query.leaveTypeId : null;
+    if (
+      leaveTypeId &&
+      !(await prisma.leaveType.findFirst({ where: { id: leaveTypeId, organizationId } }))
+    ) {
+      res.status(404).json({ success: false, message: "Leave type not found." });
+      return;
+    }
+    const [types, overrides] = await Promise.all([
+      prisma.employeeType.findMany({
+        where: { organizationId, NOT: { name: { in: ["User", "user", "Employee", "employee"] } } },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, code: true },
+      }),
+      leaveTypeId
+        ? prisma.leaveAllowanceOverride.findMany({
+            where: { organizationId, scopeKind: "employee-type", leaveTypeId },
+            select: { scopeId: true, days: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    res.json({ success: true, data: { types, overrides } });
+  }),
+);
+
+router.put(
+  "/leave-type/:id/employee-types",
+  requireAuth,
+  requireAnyPermission("leave.edit", "policies.configure", "structure.manage"),
+  run(async (req, res) => {
+    const organizationId = req.organizationId!;
+    const leaveTypeId = String(req.params.id);
+    const leaveType = await prisma.leaveType.findFirst({
+      where: { id: leaveTypeId, organizationId },
+    });
+    if (!leaveType) {
+      res.status(404).json({ success: false, message: "Leave type not found." });
+      return;
+    }
+    const rows: unknown = req.body?.overrides;
+    if (
+      !Array.isArray(rows) ||
+      rows.length > 100 ||
+      rows.some(
+        (row) =>
+          !row ||
+          typeof row.employeeTypeId !== "string" ||
+          !Number.isInteger(row.days) ||
+          row.days < 0 ||
+          row.days > 366,
+      )
+    ) {
+      res
+        .status(400)
+        .json({ success: false, message: "Enter 0 to 366 days for each selected employee type." });
+      return;
+    }
+    const overrides = rows as Array<{ employeeTypeId: string; days: number }>;
+    const ids = overrides.map((row) => row.employeeTypeId);
+    if (leaveType.compOff && ids.length) {
+      res.status(400).json({
+        success: false,
+        message: "Comp off uses earned credits, not assigned leave days.",
+      });
+      return;
+    }
+    if (new Set(ids).size !== ids.length) {
+      res.status(400).json({ success: false, message: "Each employee type may appear only once." });
+      return;
+    }
+    const validCount = await prisma.employeeType.count({
+      where: { organizationId, id: { in: ids } },
+    });
+    if (validCount !== ids.length) {
+      res
+        .status(400)
+        .json({ success: false, message: "Select employee types from this organization." });
+      return;
+    }
+    await prisma.$transaction(async (tx) => {
+      const previous = await tx.leaveAllowanceOverride.findMany({
+        where: { organizationId, scopeKind: "employee-type", leaveTypeId },
+        select: { scopeId: true, days: true },
+      });
+      await tx.leaveAllowanceOverride.deleteMany({
+        where: { organizationId, scopeKind: "employee-type", leaveTypeId },
+      });
+      if (overrides.length) {
+        await tx.leaveAllowanceOverride.createMany({
+          data: overrides.map((row) => ({
+            organizationId,
+            scopeKind: "employee-type",
+            scopeId: row.employeeTypeId,
+            leaveTypeId,
+            days: row.days,
+          })),
+        });
+      }
+      await writeAuditLog(tx, {
+        organizationId,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "UPDATE",
+        entityType: "leave_allowance_override",
+        entityId: leaveTypeId,
+        feature: "leave",
+        description: "Updated employee-type leave days for a leave type.",
+        previousValues: { overrides: previous },
+        updatedValues: { overrides },
+      });
+    });
+    res.json({ success: true, data: { overrides } });
+  }),
+);
+
 router.get(
   "/:kind/:id",
   requireAuth,
