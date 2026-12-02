@@ -1,6 +1,5 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { simpleParser } from "mailparser";
-import { env } from "../../config/env.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { decryptSecret, encryptSecret } from "../../lib/crypto.js";
 import { logger } from "../../lib/logger.js";
@@ -91,9 +90,7 @@ const alertLeaveExhausted = async (args: {
   });
 };
 
-export type LeaveByEmailCredentials =
-  | (LeaveMailboxConfig & { sourceMode: "mailbox"; aliasAddress: string })
-  | { sourceMode: "group"; aliasAddress: string };
+export type LeaveByEmailCredentials = LeaveMailboxConfig & { aliasAddress: string };
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 const dateToKey = (value: Date) => value.toISOString().slice(0, 10);
@@ -153,41 +150,8 @@ const cleanHtml = (value: string) =>
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'");
 
-const hasLeaveSignal = (args: {
-  body: string;
-  content: string;
-  leaveTypes: EmailLeaveType[];
-  hasExplicitOrRelativeDates: boolean;
-}) => {
-  if (/^\s*(?:leave\s*type|dates)\s*:/im.test(args.body)) return true;
-  if (
-    /\b(ooo|out of office|leave|time off|absence|absent|away|pto|vacation|sick|unwell|not feeling well|day off|days off|off work|half[- ]day)\b/i.test(
-      args.content,
-    )
-  ) {
-    return true;
-  }
-  if (
-    /\b(?:i(?:'m| am| will be|'ll be|ll be)|will be|taking|take|going)\s+(?:out|off)\b/i.test(
-      args.content,
-    ) ||
-    /\b(?:out|off)\s+(?:today|tomorrow|on|from)\b/i.test(args.content) ||
-    /\b(?:today|tomorrow)\s+off\b/i.test(args.content)
-  ) {
-    return true;
-  }
-  const typeMatch = resolveEmailLeaveType(args.content, args.leaveTypes);
-  return (
-    args.hasExplicitOrRelativeDates &&
-    ((typeMatch.status === "selected" && !typeMatch.usedFallback) ||
-      typeMatch.status === "inactive")
-  );
-};
-
 export const safeLeaveByEmailSettings = (row: {
-  sourceMode: string;
   aliasAddress: string;
-  inboundAddress: string | null;
   imapHost: string;
   imapPort: number;
   imapUsername: string;
@@ -197,16 +161,15 @@ export const safeLeaveByEmailSettings = (row: {
   lastSyncStatus: string;
   lastSyncError: string | null;
 }) => ({
-  configured:
-    row.sourceMode === "mailbox" || (row.sourceMode === "group" && Boolean(row.inboundAddress)),
-  sourceMode: row.sourceMode,
+  configured: Boolean(
+    row.aliasAddress && row.imapHost && row.imapUsername && row.imapPasswordCipher,
+  ),
   aliasAddress: row.aliasAddress,
-  inboundAddress: row.sourceMode === "group" ? row.inboundAddress : null,
-  imapHost: row.sourceMode === "mailbox" ? row.imapHost : "",
-  imapPort: row.sourceMode === "mailbox" ? row.imapPort : 993,
-  imapUsername: row.sourceMode === "mailbox" ? row.imapUsername : "",
-  imapFolder: row.sourceMode === "mailbox" ? row.imapFolder || "INBOX" : "INBOX",
-  isPasswordConfigured: row.sourceMode === "mailbox" && Boolean(row.imapPasswordCipher),
+  imapHost: row.imapHost,
+  imapPort: row.imapPort,
+  imapUsername: row.imapUsername,
+  imapFolder: row.imapFolder || "INBOX",
+  isPasswordConfigured: Boolean(row.imapPasswordCipher),
   lastSyncAt: row.lastSyncAt,
   lastSyncStatus: row.lastSyncStatus,
   lastSyncError: row.lastSyncError,
@@ -220,63 +183,14 @@ export const saveLeaveByEmailSettings = async (
   const existing = await prisma.leaveByEmailSettings.findUnique({
     where: { entityId: organizationId },
   });
-  if (input.sourceMode === "group") {
-    const domain = env.LEAVE_EMAIL_INBOUND_DOMAIN?.trim().toLowerCase();
-    if (!domain || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
-      throw new HttpError(
-        400,
-        "The Kaarya mail receiver domain is not configured yet. Ask the instance operator to set LEAVE_EMAIL_INBOUND_DOMAIN.",
-      );
-    }
-    const other = await prisma.leaveByEmailSettings.findFirst({
-      where: { sourceMode: "group", aliasAddress, entityId: { not: organizationId } },
-      select: { entityId: true },
-    });
-    if (other)
-      throw new HttpError(409, "This group address is already connected to another entity.");
-    const inboundAddress =
-      existing?.sourceMode === "group" && existing.inboundAddress?.endsWith(`@${domain}`)
-        ? existing.inboundAddress
-        : `${randomBytes(18).toString("hex")}@${domain}`;
-    const sameReceiver =
-      existing?.sourceMode === "group" && existing.inboundAddress === inboundAddress;
-    return prisma.leaveByEmailSettings.upsert({
-      where: { entityId: organizationId },
-      create: {
-        entityId: organizationId,
-        sourceMode: "group",
-        aliasAddress,
-        inboundAddress,
-        imapHost: "",
-        imapUsername: "",
-        imapFolder: "INBOX",
-        imapPasswordCipher: "",
-        inboundTokenHash: null,
-        lastSyncStatus: "never",
-      },
-      update: {
-        sourceMode: "group",
-        aliasAddress,
-        inboundAddress,
-        imapHost: "",
-        imapUsername: "",
-        imapFolder: "INBOX",
-        imapPasswordCipher: "",
-        inboundTokenHash: null,
-        imapUidValidity: null,
-        imapLastUid: 0,
-        ...(sameReceiver ? {} : { lastSyncStatus: "never", lastSyncAt: null, lastSyncError: null }),
-      },
-    });
-  }
   const folder = input.folder?.trim() || "INBOX";
   const canReuseSavedPassword =
-    existing?.sourceMode === "mailbox" &&
-    input.host === existing.imapHost &&
-    input.port === existing.imapPort &&
-    input.username === existing.imapUsername;
+    Boolean(existing?.imapPasswordCipher) &&
+    input.host === existing?.imapHost &&
+    input.port === existing?.imapPort &&
+    input.username === existing?.imapUsername;
   const password =
-    input.password || (canReuseSavedPassword ? decryptSecret(existing.imapPasswordCipher) : "");
+    input.password || (canReuseSavedPassword ? decryptSecret(existing!.imapPasswordCipher) : "");
   if (!password) throw new HttpError(400, "Enter the mailbox app password to connect.");
   let mailbox: { uidValidity: number; lastUid: number };
   try {
@@ -306,15 +220,12 @@ export const saveLeaveByEmailSettings = async (
     where: { entityId: organizationId },
     create: {
       entityId: organizationId,
-      sourceMode: "mailbox",
       aliasAddress,
-      inboundAddress: null,
       imapHost: input.host.trim(),
       imapPort: input.port,
       imapUsername: input.username.trim(),
       imapFolder: folder,
       imapPasswordCipher: encryptSecret(password),
-      inboundTokenHash: null,
       imapUidValidity: mailbox.uidValidity,
       imapLastUid: mailbox.lastUid,
       lastSyncStatus: "success",
@@ -322,15 +233,12 @@ export const saveLeaveByEmailSettings = async (
       lastSyncError: null,
     },
     update: {
-      sourceMode: "mailbox",
       aliasAddress,
-      inboundAddress: null,
       imapHost: input.host.trim(),
       imapPort: input.port,
       imapUsername: input.username.trim(),
       imapFolder: folder,
       imapPasswordCipher: encryptSecret(password),
-      inboundTokenHash: null,
       imapUidValidity: sameMailbox ? existing!.imapUidValidity : mailbox.uidValidity,
       imapLastUid: sameMailbox ? existing!.imapLastUid : mailbox.lastUid,
       lastSyncStatus: "success",
@@ -394,12 +302,10 @@ const createActivity = async (args: {
   }
 };
 
-const processMessage = async (args: {
+export const processLeaveEmailMessage = async (args: {
   organizationId: string;
   timezone: string;
   aliasAddress: string;
-  inboundAddress?: string | null;
-  requireLeaveSignal?: boolean;
   verifyAuth?: boolean;
   ignoreUnmatchedRecipient?: boolean;
   leaveTypes: EmailLeaveType[];
@@ -417,10 +323,8 @@ const processMessage = async (args: {
   const recipients = recipientFields.flatMap((field) =>
     field.value.map((address) => normalizeEmail(address.address ?? "")),
   );
-  const allowedRecipients = [args.aliasAddress, args.inboundAddress]
-    .filter((address): address is string => Boolean(address))
-    .map(normalizeEmail);
-  const recipientMatched = recipients.some((recipient) => allowedRecipients.includes(recipient));
+  const targetAddress = normalizeEmail(args.aliasAddress);
+  const recipientMatched = recipients.includes(targetAddress);
   if (!recipientMatched && args.ignoreUnmatchedRecipient) {
     return "ignored" as const;
   }
@@ -472,18 +376,6 @@ const processMessage = async (args: {
     }
     if (auth && !auth.ok) {
       await finish("skipped", "This email did not pass sender authentication (DKIM/DMARC).");
-      return "skipped" as const;
-    }
-    if (
-      args.requireLeaveSignal &&
-      !hasLeaveSignal({
-        body,
-        content,
-        leaveTypes: args.leaveTypes,
-        hasExplicitOrRelativeDates: !dates.usedTodayFallback,
-      })
-    ) {
-      await finish("skipped", "The message did not identify a leave request.");
       return "skipped" as const;
     }
     if (messageRangeDays(dates.startDate, dates.endDate) > MAX_RANGE_DAYS) {
@@ -696,72 +588,6 @@ const processMessage = async (args: {
   }
 };
 
-/** The SMTP listener accepts one entity's address at RCPT TO before calling this. */
-export const receiveDirectLeaveEmail = async (args: {
-  organizationId: string;
-  source: Buffer;
-  receivedAt?: Date;
-}) => {
-  const settings = await prisma.leaveByEmailSettings.findUnique({
-    where: { entityId: args.organizationId },
-    include: {
-      entity: {
-        select: {
-          timezone: true,
-          modules: { where: { moduleId: "leave_by_email" }, select: { enabled: true } },
-        },
-      },
-    },
-  });
-  if (
-    !settings ||
-    !["group", "smtp"].includes(settings.sourceMode) ||
-    !settings.entity.modules.some((module) => module.enabled)
-  )
-    return false;
-  const leaveTypes = await prisma.leaveType.findMany({
-    where: { organizationId: args.organizationId },
-    select: { id: true, name: true, status: true, compOff: true, code: true },
-  });
-  try {
-    const result = await processMessage({
-      organizationId: args.organizationId,
-      timezone: settings.entity.timezone || "UTC",
-      aliasAddress: settings.aliasAddress,
-      inboundAddress: settings.sourceMode === "group" ? settings.inboundAddress : null,
-      requireLeaveSignal: settings.sourceMode === "group",
-      leaveTypes,
-      uidValidity: 0,
-      uid: 0,
-      source: args.source,
-      receivedAt: args.receivedAt ?? new Date(),
-    });
-    if (result !== "duplicate") {
-      await prisma.leaveByEmailSettings.update({
-        where: { entityId: args.organizationId },
-        data: {
-          lastSyncAt: new Date(),
-          lastSyncStatus: result === "processed" ? "success" : "error",
-          lastSyncError:
-            result === "processed"
-              ? null
-              : "No leave was created from the latest email. Review recent email activity.",
-        },
-      });
-    }
-  } catch (error) {
-    await prisma.leaveByEmailSettings.update({
-      where: { entityId: args.organizationId },
-      data: {
-        lastSyncAt: new Date(),
-        lastSyncStatus: "error",
-        lastSyncError: "A temporary processing error occurred. The sending mail server will retry.",
-      },
-    });
-    throw error;
-  }
-  return true;
-};
 const claimSync = async (entityId: string) => {
   const token = randomUUID();
   const count = await prisma.$executeRaw`
@@ -854,7 +680,7 @@ const pollMailbox = async (settings: {
         if (!message.source) {
           throw new Error("The mailbox did not return an email message.");
         }
-        const result = await processMessage({
+        const result = await processLeaveEmailMessage({
           organizationId: settings.entityId,
           timezone: settings.entity.timezone || "UTC",
           aliasAddress: settings.aliasAddress,
@@ -912,7 +738,8 @@ export const pollLeaveByEmailInboxes = async () => {
   try {
     const settings = await prisma.leaveByEmailSettings.findMany({
       where: {
-        sourceMode: "mailbox",
+        imapHost: { not: "" },
+        imapPasswordCipher: { not: "" },
         entity: { modules: { some: { moduleId: "leave_by_email", enabled: true } } },
       },
       include: {

@@ -2257,12 +2257,9 @@ model LeaveSettings {
   @@map("hrms_ce_leave_settings")
 }
 
-/// Direct SMTP leave address per entity. Legacy IMAP fields remain for safe data migration.
+/// Encrypted IMAP configuration used to create leave requests from an entity mailbox, alias, or group-member inbox.
 model LeaveByEmailSettings {
   entityId           String    @id @map("entity_id")
-  sourceMode         String    @default("group") @map("source_mode") @db.VarChar(16)
-  inboundTokenHash   String?   @map("inbound_token_hash") @db.Char(64)
-  inboundAddress     String?   @unique(map: "hrms_ce_leave_by_email_settings_inbound_address_key") @map("inbound_address") @db.VarChar(191)
   aliasAddress       String    @map("alias_address") @db.VarChar(191)
   imapHost           String    @map("imap_host") @db.VarChar(253)
   imapPort           Int       @default(993) @map("imap_port")
@@ -2281,7 +2278,6 @@ model LeaveByEmailSettings {
 
   entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
 
-  @@index([sourceMode, aliasAddress], map: "hrms_ce_leave_by_email_settings_source_mode_alias_address_idx")
   @@map("hrms_ce_leave_by_email_settings")
 }
 

@@ -15,7 +15,7 @@ describe("verifyLeaveEmailAuth", () => {
     vi.clearAllMocks();
   });
 
-  it("passes when DMARC passes in IMAP mode (without smtpContext)", async () => {
+  it("passes when DMARC passes", async () => {
     mailauthMocks.authenticate.mockResolvedValue({
       dmarc: { status: { result: "pass" } },
       spf: { status: { result: "temperror" } },
@@ -28,7 +28,7 @@ describe("verifyLeaveEmailAuth", () => {
     });
   });
 
-  it("ignores SPF temperror when smtpContext is omitted (IMAP mode)", async () => {
+  it("ignores SPF temperror and passes on aligned DKIM", async () => {
     mailauthMocks.authenticate.mockResolvedValue({
       dmarc: { status: { result: "none" } },
       spf: { status: { result: "temperror" } },
@@ -36,18 +36,6 @@ describe("verifyLeaveEmailAuth", () => {
     });
 
     await expect(verifyLeaveEmailAuth(Buffer.from("raw"))).resolves.toEqual({ ok: true });
-  });
-
-  it("returns temporaryError when SPF temperror occurs with smtpContext", async () => {
-    mailauthMocks.authenticate.mockResolvedValue({
-      dmarc: { status: { result: "none" } },
-      spf: { status: { result: "temperror" } },
-      dkim: { results: [] },
-    });
-
-    await expect(
-      verifyLeaveEmailAuth(Buffer.from("raw"), { ip: "198.51.100.10", sender: "a@example.com" }),
-    ).resolves.toEqual({ ok: false, temporaryError: true });
   });
 
   it("returns temporaryError when DKIM or DMARC returns temperror", async () => {

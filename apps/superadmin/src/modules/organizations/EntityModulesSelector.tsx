@@ -187,7 +187,7 @@ export default function EntityModulesSelector({
       {pendingSelection ? (
         <AdminModal
           title="Before enabling Leave by email"
-          subtitle="After enabling, choose a group or mailbox and follow the setup steps."
+          subtitle="After enabling, connect the mailbox (or group-member inbox) that receives leave requests."
           onClose={() => setPendingSelection(null)}
           size="md"
           footer={
@@ -210,32 +210,33 @@ export default function EntityModulesSelector({
         >
           <div className="entity-modules-subtitle leave-email-guide">
             <p>
-              Employees email the group or mailbox you already use. Kaarya identifies the employee
-              from their work email and creates a leave request.
+              Employees email your leave address or Google Group. Kaarya checks the connected
+              mailbox every minute, verifies the sender, and creates the leave request.
             </p>
             <ol className="leave-email-guide-steps">
               <li>
-                <strong>Choose how mail reaches Kaarya</strong>
+                <strong>Use an existing mailbox + App Password</strong>
                 <span>
-                  For a group, add Kaarya’s generated address as a member. For a mailbox or alias,
-                  connect the inbox with an app password.
+                  If employees email a Google Group (like <code>leaves@company.com</code>), make
+                  sure an existing inbox (or HR group) receives a copy, then generate an App
+                  Password for that inbox. No DNS or server changes are needed.
                 </span>
               </li>
               <li>
                 <strong>Open Configure Leave by email</strong>
                 <span>
-                  The guide gives you the exact address to add to your group, or checks your mailbox
-                  connection before saving.
+                  Enter the address employees write to, the IMAP server (e.g.{" "}
+                  <code>imap.gmail.com</code>), mailbox login, optional folder/label, and App
+                  Password. Kaarya tests the connection before saving.
                 </span>
               </li>
               <li>
-                <strong>Leave type comes from the email</strong>
+                <strong>Share the format with employees</strong>
                 <span>
-                  Show employees this format: subject “Leave request”; body “Leave type: Casual
-                  Leave” and “Dates: 01/12/2026 to 10/12/2026”. “Dates: today” and “Dates: tomorrow”
-                  also work. The sender must match an employee’s work email. If no type is named,
-                  Kaarya uses an active Sick Leave type. Weekly offs follow each employee’s assigned
-                  shift.
+                  Subject <code>Leave request</code>; body <code>Leave type: Casual Leave</code> and{" "}
+                  <code>Dates: 01/12/2026 to 10/12/2026</code> (<code>today</code> /{" "}
+                  <code>tomorrow</code> also work). Sender must match the employee’s work email. If
+                  no type is named, Sick Leave is used.
                 </span>
               </li>
             </ol>
