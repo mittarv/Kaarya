@@ -896,6 +896,16 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     phone: membership.user.phone,
     profile: membership.profile,
   });
+  const personalProfileAlreadyComplete = isEmployeeProfileComplete({
+    phone: membership.user.phone,
+    dateOfBirth: current?.dateOfBirth,
+    gender: current?.gender,
+    addressLine1: current?.addressLine1,
+    city: current?.city,
+    country: current?.country,
+    emergencyContactName: current?.emergencyContactName,
+    emergencyContactPhone: current?.emergencyContactPhone,
+  });
 
   const queueProfileChange = async (changeSection: string, payload: Prisma.InputJsonValue) => {
     const existingPending = await prisma.profileChangeRequest.findFirst({
@@ -957,7 +967,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
 
   if (
     membership.roleSlug !== "org_admin" &&
-    (section === "personal" ||
+    ((section === "personal" && personalProfileAlreadyComplete) ||
       section === "identity" ||
       section === "bank" ||
       section === "statutory")

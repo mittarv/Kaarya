@@ -2716,20 +2716,22 @@ employeesRouter.post(
           tx.user.findUnique({ where: { id: membership.userId } }),
           tx.employeeIdentityDocument.count({ where: { membershipId: membership.id } }),
         ]);
-        const profileComplete = isEmployeeSelfProfileComplete({
-          phone: userRow?.phone,
-          dateOfBirth: profileRow?.dateOfBirth,
-          gender: profileRow?.gender,
-          addressLine1: profileRow?.addressLine1,
-          city: profileRow?.city,
-          country: profileRow?.country,
-          emergencyContactName: profileRow?.emergencyContactName,
-          emergencyContactPhone: profileRow?.emergencyContactPhone,
-          taxIdentifier: profileRow?.taxIdentifier,
-          identityDocumentType: profileRow?.identityDocumentType,
-          governmentId: profileRow?.governmentId,
-          identityDocumentCount: identityCount,
-        });
+        const profileComplete =
+          membership.roleSlug === "org_admin" ||
+          isEmployeeSelfProfileComplete({
+            phone: userRow?.phone,
+            dateOfBirth: profileRow?.dateOfBirth,
+            gender: profileRow?.gender,
+            addressLine1: profileRow?.addressLine1,
+            city: profileRow?.city,
+            country: profileRow?.country,
+            emergencyContactName: profileRow?.emergencyContactName,
+            emergencyContactPhone: profileRow?.emergencyContactPhone,
+            taxIdentifier: profileRow?.taxIdentifier,
+            identityDocumentType: profileRow?.identityDocumentType,
+            governmentId: profileRow?.governmentId,
+            identityDocumentCount: identityCount,
+          });
         await tx.membership.update({
           where: { id: membership.id },
           data: { profileComplete },

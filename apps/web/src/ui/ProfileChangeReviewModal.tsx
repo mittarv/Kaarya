@@ -409,6 +409,7 @@ export function ProfileChangeReviewModal({
     hasBank ||
     hasStatutory ||
     hasIdentity ||
+    clearedFields.length > 0 ||
     otherEntries.length > 0;
 
   const sectionDisplayName =
