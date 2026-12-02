@@ -453,7 +453,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         where: {
           entityId: req.organizationId!,
           membershipId: parsed.data.membershipId,
-          status: { in: ["current", "scheduled"] },
+          status: { in: ["current", "scheduled", "historical"] },
         },
         orderBy: { effectiveFrom: "asc" },
       });
@@ -461,8 +461,14 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
       const plan = planCompensationRevision(
         versions.map((row) => ({
           id: row.id,
-          status: row.status === "scheduled" ? "scheduled" : "current",
+          status:
+            row.status === "scheduled"
+              ? "scheduled"
+              : row.status === "historical"
+                ? "historical"
+                : "current",
           effectiveFrom: row.effectiveFrom,
+          effectiveTo: row.effectiveTo,
         })),
         effectiveFrom,
         today,
@@ -530,7 +536,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
           annualCtc: parsed.data.annualCtc,
           currency: template.currency,
           effectiveFrom,
-          effectiveTo: null,
+          effectiveTo: plan.newEffectiveTo ?? null,
           status: plan.status,
           changeReason: parsed.data.changeReason ?? null,
           createdByUserId: req.user!.id,

@@ -319,6 +319,7 @@ describe("template-validation", () => {
 
   it("treats unknown pay frequencies as monthly", () => {
     expect(asPayFrequency("yearly")).toBe("yearly");
+    expect(asPayFrequency("once")).toBe("once");
     expect(asPayFrequency("half_yearly")).toBe("half_yearly");
     expect(asPayFrequency("weekly")).toBe("monthly");
     expect(asPayFrequency(null)).toBe("monthly");

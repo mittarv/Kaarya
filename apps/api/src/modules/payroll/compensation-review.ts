@@ -21,18 +21,21 @@ export const reviewCompensation = (annualCtc: number, lines: CalcLineInput[]): C
 
 import { addDays } from "./payroll.helpers.js";
 
-export type OpenCompensationVersion = {
+export type CompensationVersion = {
   id: string;
-  status: "current" | "scheduled";
+  status: "current" | "scheduled" | "historical";
   effectiveFrom: Date;
+  effectiveTo?: Date | null;
 };
 
 export type RevisionPlan =
   | { ok: false; code: "effective_date_invalid"; message: string }
   | {
       ok: true;
-      status: "current" | "scheduled";
+      status: "current" | "scheduled" | "historical";
       supersedesId: string | null;
+      /** A backdated version stops before the next existing version starts. */
+      newEffectiveTo?: Date;
       /** Close current immediately (status → historical). */
       closeCurrentId: string | null;
       /**
@@ -51,16 +54,44 @@ export type RevisionPlan =
  * Callers must apply this inside a transaction so concurrent revisions see locked rows.
  */
 export const planCompensationRevision = (
-  versions: OpenCompensationVersion[],
+  versions: CompensationVersion[],
   effectiveFrom: Date,
   today: Date,
 ): RevisionPlan => {
   const current = versions.find((row) => row.status === "current") ?? null;
-  if (current && effectiveFrom.getTime() <= current.effectiveFrom.getTime()) {
+  if (
+    versions.some(
+      (row) =>
+        row.status !== "scheduled" && row.effectiveFrom.getTime() === effectiveFrom.getTime(),
+    )
+  ) {
     return {
       ok: false,
       code: "effective_date_invalid",
-      message: "Effective date must be after the current version start date.",
+      message: "A CTC version already starts on this date. Choose a different date.",
+    };
+  }
+
+  if (current && effectiveFrom.getTime() < current.effectiveFrom.getTime()) {
+    const timeline = versions
+      .filter((row) => row.status !== "scheduled")
+      .toSorted((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime());
+    const previous = timeline.findLast(
+      (row) => row.effectiveFrom.getTime() < effectiveFrom.getTime(),
+    );
+    const next = timeline.find((row) => row.effectiveFrom.getTime() > effectiveFrom.getTime());
+    const overlapsPrevious =
+      previous &&
+      (!previous.effectiveTo || previous.effectiveTo.getTime() >= effectiveFrom.getTime());
+    return {
+      ok: true,
+      status: "historical",
+      supersedesId: previous?.id ?? null,
+      closeCurrentId: null,
+      boundPreviousId: overlapsPrevious ? previous.id : null,
+      boundPreviousEffectiveTo: overlapsPrevious ? addDays(effectiveFrom, -1) : null,
+      newEffectiveTo: next ? addDays(next.effectiveFrom, -1) : undefined,
+      removeScheduledIds: [],
     };
   }
 
