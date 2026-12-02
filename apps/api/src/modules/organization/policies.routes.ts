@@ -77,6 +77,71 @@ const shiftSchema = z.object({
   status: statusSchema.optional(),
 });
 
+const IDENTICAL_SHIFT_TIMES_MESSAGE = "Start time and end time cannot be the same.";
+const DUPLICATE_SHIFT_TIMINGS_MESSAGE =
+  "A shift with these timings already exists. Please choose different shift timings.";
+const DUPLICATE_SHIFT_NAME_MESSAGE = "A shift with this name already exists.";
+const DUPLICATE_SHIFT_CODE_MESSAGE = "A shift with this code already exists.";
+
+const shiftUniqueConstraintMessage = (error: unknown): string | null => {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+    return null;
+  }
+  const target = Array.isArray(error.meta?.target)
+    ? error.meta.target.join(",")
+    : String(error.meta?.target ?? "");
+  if (target.includes("code")) return DUPLICATE_SHIFT_CODE_MESSAGE;
+  if (target.includes("name")) return DUPLICATE_SHIFT_NAME_MESSAGE;
+  return DUPLICATE_SHIFT_NAME_MESSAGE;
+};
+
+const validateShiftPayload = async (input: {
+  organizationId: string;
+  name?: string;
+  code?: string;
+  startTime: string;
+  endTime: string;
+  excludeId?: string;
+}): Promise<{ status: number; message: string } | null> => {
+  if (input.startTime === input.endTime) {
+    return { status: 400, message: IDENTICAL_SHIFT_TIMES_MESSAGE };
+  }
+  const notSelf = input.excludeId ? { id: { not: input.excludeId } } : {};
+  if (input.name !== undefined) {
+    const duplicateName = await prisma.shiftType.findFirst({
+      where: {
+        organizationId: input.organizationId,
+        nameKey: normalizeNameKey(input.name),
+        ...notSelf,
+      },
+      select: { id: true },
+    });
+    if (duplicateName) return { status: 409, message: DUPLICATE_SHIFT_NAME_MESSAGE };
+  }
+  if (input.code !== undefined) {
+    const duplicateCode = await prisma.shiftType.findFirst({
+      where: {
+        organizationId: input.organizationId,
+        code: input.code.toUpperCase(),
+        ...notSelf,
+      },
+      select: { id: true },
+    });
+    if (duplicateCode) return { status: 409, message: DUPLICATE_SHIFT_CODE_MESSAGE };
+  }
+  const duplicateTiming = await prisma.shiftType.findFirst({
+    where: {
+      organizationId: input.organizationId,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      ...notSelf,
+    },
+    select: { id: true },
+  });
+  if (duplicateTiming) return { status: 409, message: DUPLICATE_SHIFT_TIMINGS_MESSAGE };
+  return null;
+};
+
 const serializeLeaveType = (row: {
   id: string;
   name: string;
@@ -507,25 +572,46 @@ router.post("/shift-types", ...shiftAdmin, async (req: AuthedRequest, res) => {
       .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
     return;
   }
-  const row = await prisma.shiftType.create({
-    data: {
-      organizationId: req.organizationId!,
-      name: parsed.data.name,
-      nameKey: normalizeNameKey(parsed.data.name),
-      code: parsed.data.code.toUpperCase(),
-      startTime: parsed.data.startTime,
-      endTime: parsed.data.endTime,
-      workingDays: parsed.data.workingDays as unknown as Prisma.InputJsonValue,
-      breakMinutes: parsed.data.breakMinutes,
-      lateMarkRule: parsed.data.lateMarkRule
-        ? (parsed.data.lateMarkRule as unknown as Prisma.InputJsonValue)
-        : Prisma.JsonNull,
-      overtimeRule: parsed.data.overtimeRule
-        ? (parsed.data.overtimeRule as unknown as Prisma.InputJsonValue)
-        : Prisma.JsonNull,
-      status: parsed.data.status ?? "active",
-    },
+  const validationError = await validateShiftPayload({
+    organizationId: req.organizationId!,
+    name: parsed.data.name,
+    code: parsed.data.code,
+    startTime: parsed.data.startTime,
+    endTime: parsed.data.endTime,
   });
+  if (validationError) {
+    res.status(validationError.status).json({ success: false, message: validationError.message });
+    return;
+  }
+  let row;
+  try {
+    row = await prisma.shiftType.create({
+      data: {
+        organizationId: req.organizationId!,
+        name: parsed.data.name,
+        nameKey: normalizeNameKey(parsed.data.name),
+        code: parsed.data.code.toUpperCase(),
+        startTime: parsed.data.startTime,
+        endTime: parsed.data.endTime,
+        workingDays: parsed.data.workingDays as unknown as Prisma.InputJsonValue,
+        breakMinutes: parsed.data.breakMinutes,
+        lateMarkRule: parsed.data.lateMarkRule
+          ? (parsed.data.lateMarkRule as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+        overtimeRule: parsed.data.overtimeRule
+          ? (parsed.data.overtimeRule as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+        status: parsed.data.status ?? "active",
+      },
+    });
+  } catch (error) {
+    const conflictMessage = shiftUniqueConstraintMessage(error);
+    if (conflictMessage) {
+      res.status(409).json({ success: false, message: conflictMessage });
+      return;
+    }
+    throw error;
+  }
   await writeAuditLog(prisma, {
     organizationId: req.organizationId!,
     actorUserId: req.user!.id,
@@ -554,6 +640,18 @@ router.patch("/shift-types/:id", ...shiftAdmin, async (req: AuthedRequest, res) 
     res.status(404).json({ success: false, message: "Shift type not found." });
     return;
   }
+  const validationError = await validateShiftPayload({
+    organizationId: req.organizationId!,
+    name: parsed.data.name,
+    code: parsed.data.code,
+    startTime: parsed.data.startTime ?? existing.startTime,
+    endTime: parsed.data.endTime ?? existing.endTime,
+    excludeId: existing.id,
+  });
+  if (validationError) {
+    res.status(validationError.status).json({ success: false, message: validationError.message });
+    return;
+  }
   const data: Prisma.ShiftTypeUpdateInput = {};
   if (parsed.data.name) {
     data.name = parsed.data.name;
@@ -577,7 +675,17 @@ router.patch("/shift-types/:id", ...shiftAdmin, async (req: AuthedRequest, res) 
       : Prisma.JsonNull;
   }
   if (parsed.data.status) data.status = parsed.data.status;
-  const row = await prisma.shiftType.update({ where: { id: existing.id }, data });
+  let row;
+  try {
+    row = await prisma.shiftType.update({ where: { id: existing.id }, data });
+  } catch (error) {
+    const conflictMessage = shiftUniqueConstraintMessage(error);
+    if (conflictMessage) {
+      res.status(409).json({ success: false, message: conflictMessage });
+      return;
+    }
+    throw error;
+  }
   const diff = snapshotDiff(serializeShiftType(existing), serializeShiftType(row));
   if (diff.changedFields.length) {
     await writeAuditLog(prisma, {
