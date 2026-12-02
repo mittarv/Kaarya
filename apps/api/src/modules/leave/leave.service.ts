@@ -1116,14 +1116,21 @@ export const cancelRequest = withRequestIndex(
         }
 
         if (!args.allowCancelStarted) {
-          const settings = await tx.leaveSettings.findUnique({
-            where: { entityId: args.organizationId },
-            select: { autoApproval: true },
-          });
+          const [settings, organization] = await Promise.all([
+            tx.leaveSettings.findUnique({
+              where: { entityId: args.organizationId },
+              select: { autoApproval: true },
+            }),
+            tx.organization.findFirst({
+              where: { id: args.organizationId },
+              select: { timezone: true },
+            }),
+          ]);
           if (settings ? settings.autoApproval : true) {
             throw new HttpError(409, LEAVE_MESSAGES.notCancellableAutoApproval);
           }
-          if (dateKey(existing.endDate) < todayKey()) {
+          const orgToday = todayInTimeZone(organization?.timezone?.trim() || DEFAULT_TIMEZONE);
+          if (dateKey(existing.startDate) <= orgToday) {
             throw new HttpError(409, LEAVE_MESSAGES.notCancellableStarted);
           }
         }
