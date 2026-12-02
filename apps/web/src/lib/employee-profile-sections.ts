@@ -463,3 +463,30 @@ export const formatMissingRequiredDocumentsError = (missing: readonly string[]) 
   }
   return `Upload ${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]} in Related Documents before saving.`;
 };
+
+export type NamedUploadQueueItem<T = File> =
+  | { kind: "quick"; slotTitle: string; title: string; file: T }
+  | { kind: "other"; title: string; file: T };
+
+/**
+ * Runs a document upload queue sequentially and invokes `onItemUploaded` as soon as
+ * each individual upload completes so retries after a partial failure never re-post
+ * files that already succeeded.
+ */
+export const runDocumentUploadQueue = async <T>(
+  queue: ReadonlyArray<NamedUploadQueueItem<T>>,
+  uploadItem: (item: NamedUploadQueueItem<T>) => Promise<void>,
+  onItemUploaded: (item: NamedUploadQueueItem<T>) => void,
+): Promise<{ uploadedCount: number; error: unknown | null }> => {
+  let uploadedCount = 0;
+  for (const item of queue) {
+    try {
+      await uploadItem(item);
+      uploadedCount += 1;
+      onItemUploaded(item);
+    } catch (error) {
+      return { uploadedCount, error };
+    }
+  }
+  return { uploadedCount, error: null };
+};
