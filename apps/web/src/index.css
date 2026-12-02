@@ -58923,35 +58923,39 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 
 .reim-review-table {
   width: 100%;
-  min-width: 74rem;
+  min-width: 80rem;
   table-layout: fixed;
 }
 
 .reim-review-table th,
 .reim-review-table td {
-  padding: 0.75rem 0.65rem;
+  padding: 0.75rem 0.75rem;
   vertical-align: middle;
 }
 
+.reim-review-table thead th {
+  white-space: nowrap;
+}
+
 .reim-review-col-title {
-  width: 17%;
+  width: 13%;
 }
 
 .reim-review-col-emp {
-  width: 15%;
+  width: 14%;
 }
 
 .reim-review-col-date {
-  width: 9%;
+  width: 10%;
   white-space: nowrap;
 }
 
 .reim-review-col-type {
-  width: 12%;
+  width: 10%;
 }
 
 .reim-review-col-reason {
-  width: 19%;
+  width: 15%;
 }
 
 .reim-review-col-amount {
@@ -58960,18 +58964,21 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 }
 
 .reim-review-col-attach {
-  width: 6%;
+  width: 10%;
   text-align: center;
+  white-space: nowrap;
 }
 
 .reim-review-col-status {
-  width: 7%;
+  width: 10%;
   text-align: center;
+  white-space: nowrap;
 }
 
 .reim-review-col-actions {
-  width: 6%;
+  width: 9%;
   text-align: center;
+  white-space: nowrap;
 }
 
 .reim-review-title-text,
@@ -58993,7 +59000,12 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 }
 
 .reim-review-table .reim-actions-row {
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  vertical-align: middle;
 }
 
 /* Keep dashboard announcements and punch status aligned beneath the welcome. */
@@ -59082,8 +59094,8 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 @media (max-width: 620px) {
   .reim-review-table th,
   .reim-review-table td {
-    padding: 0.55rem 0.35rem;
-    font-size: 0.72rem;
+    padding: 0.6rem 0.55rem;
+    font-size: 0.78rem;
   }
 
   .people-invite-modal {
@@ -75622,4 +75634,47 @@ body:has(.workspace) .people-directory .data-table-wrap {
 :is(.row-action-button, .row-action-menu-item):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+
+/* Pending Review table: keep headers single-line, align headers with cells, and keep action buttons side-by-side. */
+body:has(.workspace) div.reim-table-wrap.reim-review-table-wrap {
+  max-width: 100% !important;
+  overflow-x: auto !important;
+}
+
+body:has(.workspace) table.reim-table.reim-review-table {
+  width: 100% !important;
+  min-width: 80rem !important;
+  max-width: none !important;
+  table-layout: fixed !important;
+}
+
+body:has(.workspace) table.reim-table.reim-review-table thead th {
+  padding: 14px 12px !important;
+  white-space: nowrap !important;
+  vertical-align: middle !important;
+}
+
+body:has(.workspace) table.reim-table.reim-review-table tbody td {
+  padding: 14px 12px !important;
+  vertical-align: middle !important;
+}
+
+body:has(.workspace)
+  table.reim-table.reim-review-table
+  thead
+  th:is(.reim-review-col-attach, .reim-review-col-status, .reim-review-col-actions),
+body:has(.workspace)
+  table.reim-table.reim-review-table
+  tbody
+  td:is(.reim-review-col-attach, .reim-review-col-status, .reim-review-col-actions) {
+  text-align: center !important;
+}
+
+body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0.5rem !important;
 }
