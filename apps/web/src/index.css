@@ -11629,6 +11629,21 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   box-sizing: border-box;
 }
 
+.people-directory-toolbar .people-directory-reset {
+  flex: 0 0 auto;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.people-directory-toolbar .people-directory-reset:hover:not(:disabled),
+.people-directory-toolbar .people-directory-reset:focus-visible {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+
 .people-toolbar-actions {
   display: inline-flex;
   align-items: center;
@@ -14019,6 +14034,11 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
   font-size: 0.875rem;
   line-height: 1.25rem;
   color: var(--muted);
+}
+
+.structure-manage-link {
+  justify-self: start;
+  text-decoration: none;
 }
 
 .structure-page .card.structure-card {
@@ -75413,17 +75433,20 @@ body:has(.workspace) .data-table-wrap.att-history-table-wrap {
 }
 
 .my-att-history-filters {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
 }
 
 .my-att-history-filters > .att-filter-pill-field {
-  flex: 0 1 10.25rem;
+  flex: 0 0 10.25rem;
   min-width: min(100%, 10.25rem);
 }
 
 .my-att-history-filters > .att-filter-select {
-  flex: 0 1 10.5rem;
+  flex: 0 0 10.5rem;
   min-width: min(100%, 10.5rem);
 }
 

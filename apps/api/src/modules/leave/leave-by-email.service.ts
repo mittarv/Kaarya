@@ -610,7 +610,11 @@ const processMessage = async (args: {
               // eslint-disable-next-line no-await-in-loop
               const unpaidType = await unpaidLeaveType(args.organizationId);
               // eslint-disable-next-line no-await-in-loop
-              const unpaid = await createRequest({ ...singleDay, leaveTypeId: unpaidType.id });
+              const unpaid = await createRequest({
+                ...singleDay,
+                leaveTypeId: unpaidType.id,
+                allowUnassignedUnpaid: true,
+              });
               createdIds.push(unpaid.id);
               unpaidDays += 1;
               totalUnpaidDays += 1;

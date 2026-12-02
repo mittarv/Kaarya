@@ -53,7 +53,7 @@ import {
   restoreCompOffCredits,
 } from "./comp-off.service.js";
 import { withRequestIndex } from "../employees/request-index.js";
-import { resolveAllowanceOverrides } from "./leave-allowance.js";
+import { hasAvailableLeaveType, resolveAllowanceOverrides } from "./leave-allowance.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -301,7 +301,7 @@ export const loadCycleContext = async (
   };
 };
 
-/** Job title wins over employee type; an unset value keeps the leave type default. */
+/** Only explicitly assigned types are available; job title wins over employee type. */
 const effectiveAllowances = async (
   db: Db,
   organizationId: string,
@@ -535,7 +535,7 @@ export const balanceSummary = async (
     membershipId: args.membershipId,
     leaveType: {
       ...args.leaveType,
-      annualAllowance: allowances.get(args.leaveType.id) ?? args.leaveType.annualAllowance,
+      annualAllowance: allowances.get(args.leaveType.id) ?? 0,
     },
     context,
     date: args.date ?? balanceDate(context),
@@ -675,6 +675,8 @@ export const createRequest = withRequestIndex(
     allowSubmissionDuringPayrollLock?: boolean;
     /** HR recording leave after the fact is not bound by the employee's advance-notice rule. */
     skipNoticeCheck?: boolean;
+    /** Internal Leave-by-Email fallback may record unpaid leave without an assignment. */
+    allowUnassignedUnpaid?: boolean;
     skipAutoApproval?: boolean;
     notify?: boolean;
     payroll?: PayrollWriteContext;
@@ -714,6 +716,17 @@ export const createRequest = withRequestIndex(
     }
     if (leaveType.status !== "active") {
       throw new HttpError(409, LEAVE_MESSAGES.leaveTypeInactive);
+    }
+    if (
+      !leaveType.compOff &&
+      !(args.allowUnassignedUnpaid && !leaveType.paid && leaveType.negativeBalanceAllowed)
+    ) {
+      const allowances = await effectiveAllowances(prisma, args.organizationId, context, [
+        leaveType.id,
+      ]);
+      if (!allowances.has(leaveType.id)) {
+        throw new HttpError(409, "This leave type is not assigned to this employee.");
+      }
     }
     if (isMaternityLeaveType(leaveType)) {
       const profile = await prisma.employeeProfile.findUnique({
@@ -1379,7 +1392,7 @@ const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string |
 const isFemaleGender = (gender: string | null | undefined) =>
   (gender ?? "").trim().toLowerCase() === "female";
 
-/** Every leave type's balance for the leave year containing today (or the last working day). */
+/** Assigned leave types' balances for the current leave year, plus earned comp off. */
 export const listBalances = async (organizationId: string, membershipId: string) => {
   const [allLeaveTypes, context, profile] = await Promise.all([
     prisma.leaveType.findMany({
@@ -1420,10 +1433,14 @@ export const listBalances = async (organizationId: string, membershipId: string)
     loadPending(prisma, organizationId, membershipId, ids),
     effectiveAllowances(prisma, organizationId, context, ids),
   ]);
+  const earnedCompOffIds = new Set(rows.map((row) => row.leaveTypeId));
+  const availableTypes = leaveTypes.filter((leaveType) =>
+    hasAvailableLeaveType(leaveType.id, leaveType.compOff, allowances, earnedCompOffIds),
+  );
   return Promise.all(
-    leaveTypes.map(async (leaveType) => {
+    availableTypes.map(async (leaveType) => {
       const effectiveType = Object.assign({}, leaveType, {
-        annualAllowance: allowances.get(leaveType.id) ?? leaveType.annualAllowance,
+        annualAllowance: allowances.get(leaveType.id) ?? 0,
       });
       const { cycle, ...summary } = await summarize(prisma, {
         organizationId,
@@ -1475,6 +1492,14 @@ export const previewRequest = async (args: {
   const beforeJoining = context.joinedOn !== null && args.startDate < context.joinedOn;
   const issues: string[] = [];
   if (leaveType.status !== "active") issues.push(LEAVE_MESSAGES.leaveTypeInactive);
+  if (!leaveType.compOff) {
+    const allowances = await effectiveAllowances(prisma, args.organizationId, context, [
+      leaveType.id,
+    ]);
+    if (!allowances.has(leaveType.id)) {
+      issues.push("This leave type is not assigned to this employee.");
+    }
+  }
   if (isMaternityLeaveType(leaveType)) {
     const profile = await prisma.employeeProfile.findUnique({
       where: { membershipId: args.membershipId },
