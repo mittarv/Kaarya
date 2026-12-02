@@ -49,7 +49,7 @@ import AwardCategoryBadge from "../ui/AwardCategoryBadge";
 type Tab = "winners" | "nominations" | "voting" | "awards" | "received";
 type WinnersView = "grid" | "list";
 
-function WinnersTabIcon({ size = 18 }: { size?: number }) {
+export function WinnersTabIcon({ size = 18 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -71,7 +71,7 @@ function WinnersTabIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-function NominationsTabIcon({ size = 18 }: { size?: number }) {
+export function NominationsTabIcon({ size = 18 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -92,7 +92,7 @@ function NominationsTabIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-function VotingTabIcon({ size = 18 }: { size?: number }) {
+export function VotingTabIcon({ size = 18 }: { size?: number }) {
   return (
     <svg
       width={size}
