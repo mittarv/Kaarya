@@ -379,6 +379,11 @@ router.post(
       res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
       return;
     }
+    const approverId = actorMembershipId(req);
+    if (approverId && existing.membershipId === approverId) {
+      res.status(403).json({ success: false, message: LEAVE_MESSAGES.selfDecisionForbidden });
+      return;
+    }
     const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
     if (membershipIds && !membershipIds.includes(existing.membershipId)) {
       res.status(403).json({ success: false, message: "Outside your approval scope." });
@@ -387,7 +392,7 @@ router.post(
     const row = await leaveService.approveRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
-      approverMembershipId: actorMembershipId(req),
+      approverMembershipId: approverId,
       approverUserId: req.user!.id,
       approverName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
@@ -417,6 +422,11 @@ router.post(
       res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
       return;
     }
+    const approverId = actorMembershipId(req);
+    if (approverId && existing.membershipId === approverId) {
+      res.status(403).json({ success: false, message: LEAVE_MESSAGES.selfDecisionForbidden });
+      return;
+    }
     const { membershipIds } = await membershipIdsForScope(req, "leave.approve");
     if (membershipIds && !membershipIds.includes(existing.membershipId)) {
       res.status(403).json({ success: false, message: "Outside your approval scope." });
@@ -425,7 +435,7 @@ router.post(
     const row = await leaveService.rejectRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
-      approverMembershipId: actorMembershipId(req),
+      approverMembershipId: approverId,
       approverUserId: req.user!.id,
       approverName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
