@@ -2278,6 +2278,7 @@ model LeaveByEmailSettings {
   imapHost           String    @map("imap_host") @db.VarChar(253)
   imapPort           Int       @default(993) @map("imap_port")
   imapUsername       String    @map("imap_username") @db.VarChar(191)
+  imapFolder         String    @default("INBOX") @map("imap_folder") @db.VarChar(191)
   imapPasswordCipher String    @map("imap_password_cipher") @db.Text
   imapUidValidity    Int?      @map("imap_uid_validity") @db.UnsignedInt
   imapLastUid        Int       @default(0) @map("imap_last_uid") @db.UnsignedInt

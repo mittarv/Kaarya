@@ -1,19 +1,29 @@
 # Leave by email
 
-Kaarya supports two ways to receive leave mail. Employees always write to the entity's existing leave address. The entity Superadmin selects the connection method under **Entities → Configure Leave by email**.
+Kaarya supports two ways to receive leave mail. Employees always write to the entity's existing leave address (company email, alias, or Google Group). The entity Superadmin selects the connection method under **Entities → Configure Leave by email**.
 
-## Group email (no mailbox password)
+## Mailbox or alias (IMAP — recommended for self-hosters)
+
+Works on any deployment (Docker Compose, VPS, Cloud Run, Kubernetes behind HTTP Ingress) using standard outbound IMAP over TLS (port 993) — no public port 25, no extra LoadBalancer, no DNS MX changes, and no inbound mail domain needed.
+
+1. Select **Mailbox or alias**, enter the address employees email (for example `leave@company.com` or a Google Group like `test@company.com`), the mailbox's public IMAP hostname (for example `imap.gmail.com`), its login email, its app password, and optionally a dedicated **Folder or label** (defaults to `INBOX`, useful when sharing an existing inbox with other mail).
+2. If employees email a **Google Group**, add that existing inbox as a member of the group with **Each email** delivery, **Author's address** as the default sender, and keep subject prefixes and group footers turned off so the sender's DKIM signature remains intact. Existing group members continue receiving copies as usual.
+3. Kaarya tests the IMAP connection before saving, stores the password encrypted, checks for new messages every minute, verifies sender authentication (DMARC or aligned DKIM), and silently skips mail in that folder not addressed to the configured leave address.
+
+## Direct group SMTP (optional operator-hosted inbound)
 
 1. The instance operator configures Kaarya's inbound mail domain once (below).
-2. The entity Superadmin selects **Group email**, enters the group address (for example `test@company.com`), and saves.
-3. Kaarya displays a private address such as `a1b2…@inbound.kaarya.example`. Copy it into the group's **Members** list. Set delivery to **Each email** and the default sender to **Author's address**, so Kaarya can identify the employee. If the group blocks external members, its Google Workspace or Microsoft 365 administrator must allow this recipient or route a copy to it.
+2. The entity Superadmin selects **Direct group SMTP**, enters the group address (for example `test@company.com`), and saves.
+3. Kaarya displays a private address such as `a1b2…@inbound.kaarya.example`. Copy it into the group's **Members** list. Set delivery to **Each email** and the default sender to **Author's address**, so Kaarya can identify the employee. Keep subject prefixes and group footers off so DKIM stays intact. If the group blocks external members, its Google Workspace or Microsoft 365 administrator must allow this recipient or route a copy to it.
 4. An active employee emails the group from the work email on their Kaarya profile. Existing group members still receive the message. Kaarya receives its copy and creates the request. Check **Leave & Attendance → Leave by email → Recent email activity**.
 
 The private address is generated in Kaarya code and stored against one entity. It is not a Gmail user or a new paid mailbox. Keep it within the group settings. The domain's MX points to Kaarya, not to the company's mail server. **Do not change the company's main MX records.**
 
-## Mailbox or alias (IMAP)
+### Receiver security limits
 
-Select **Mailbox or alias** and enter the address employees email, the real inbox's public IMAP hostname, its login email, and its app password. An alias must deliver into that inbox. Kaarya tests the connection before saving, stores the password encrypted, and checks for new messages each minute. IMAP TLS port 993 is required. No Kaarya inbound domain is needed for this option.
+The SMTP listener is an inbound-only receiver, not a general mail relay. It accepts one recipient per message, and that recipient must be a saved leave address for an entity with Leave by email enabled. Both the SMTP receiver and the IMAP poller accept messages only when DMARC passes or a passing DKIM signature aligns with the sender domain; local authentication bypass is available only outside production for loopback SMTP tests. SMTP messages are limited to 1 MiB. Each API process also limits SMTP connections to 30 total and 10 per source IP, closes idle connections after 60 seconds, and accepts at most 30 authenticated messages per entity per minute. Excess mail receives a temporary SMTP response so the sender can retry.
+
+These in-process rate limits reset when the API restarts and apply separately to each API replica. They are defense in depth, not a distributed quota; retain infrastructure-level connection and abuse monitoring when running multiple replicas.
 
 ## One-time instance operator setup for group email
 

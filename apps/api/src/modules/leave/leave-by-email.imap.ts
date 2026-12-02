@@ -8,6 +8,7 @@ export type LeaveMailboxConfig = {
   port: number;
   username: string;
   password: string;
+  folder?: string;
 };
 
 const lookupAll = (host: string) =>
@@ -116,11 +117,11 @@ export const testLeaveMailboxConnection = async (config: LeaveMailboxConfig) => 
   const client = await createLeaveImapClient(config);
   try {
     await client.connect();
-    const mailbox = await client.mailboxOpen("INBOX");
+    const info = await client.mailboxOpen(config.folder?.trim() || "INBOX");
     return {
-      mailboxName: mailbox.path,
-      uidValidity: Number(mailbox.uidValidity),
-      lastUid: Math.max(0, mailbox.uidNext - 1),
+      mailboxName: info.path,
+      uidValidity: Number(info.uidValidity),
+      lastUid: Math.max(0, info.uidNext - 1),
     };
   } finally {
     if (client.usable) await client.logout().catch(() => undefined);

@@ -20,6 +20,7 @@ type SetupResponse = {
   imapHost?: string;
   imapPort?: number;
   imapUsername?: string;
+  imapFolder?: string;
   isPasswordConfigured?: boolean;
   lastSyncAt?: string | null;
   lastSyncStatus?: string;
@@ -41,10 +42,11 @@ export default function LeaveByEmailSetupModal({
 }: Props) {
   const { showError } = useAppSnackbar();
   const [setup, setSetup] = useState<SetupResponse | null>(null);
-  const [mode, setMode] = useState<Mode>("group");
+  const [mode, setMode] = useState<Mode>("mailbox");
   const [address, setAddress] = useState("");
   const [host, setHost] = useState("");
   const [username, setUsername] = useState("");
+  const [folder, setFolder] = useState("INBOX");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -59,10 +61,11 @@ export default function LeaveByEmailSetupModal({
       .then(({ data }) => {
         if (!active) return;
         setSetup(data);
-        setMode(data.sourceMode === "mailbox" ? "mailbox" : "group");
+        setMode(data.sourceMode === "group" && data.configured ? "group" : "mailbox");
         setAddress(data.aliasAddress ?? "");
         setHost(data.imapHost ?? "");
         setUsername(data.imapUsername ?? "");
+        setFolder(data.imapFolder || "INBOX");
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load setup.");
@@ -110,6 +113,7 @@ export default function LeaveByEmailSetupModal({
                   host: host.trim(),
                   port: 993,
                   username: username.trim(),
+                  folder: folder.trim() || "INBOX",
                   password,
                 },
           ),
@@ -179,21 +183,6 @@ export default function LeaveByEmailSetupModal({
           >
             <button
               type="button"
-              className={`reimbursement-setup-option${mode === "group" ? " is-selected" : ""}`}
-              onClick={() => {
-                setMode("group");
-                setSaved(false);
-                setError("");
-              }}
-              aria-pressed={mode === "group"}
-            >
-              <span className="reimbursement-setup-option-title">Group email</span>
-              <span className="reimbursement-setup-option-copy">
-                Add Kaarya as a group member. No mailbox password.
-              </span>
-            </button>
-            <button
-              type="button"
               className={`reimbursement-setup-option${mode === "mailbox" ? " is-selected" : ""}`}
               onClick={() => {
                 setMode("mailbox");
@@ -204,7 +193,23 @@ export default function LeaveByEmailSetupModal({
             >
               <span className="reimbursement-setup-option-title">Mailbox or alias</span>
               <span className="reimbursement-setup-option-copy">
-                Connect the inbox that receives leave mail.
+                Easiest for self-hosted: works with aliases or Google Groups via IMAP (no DNS or
+                port 25).
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`reimbursement-setup-option${mode === "group" ? " is-selected" : ""}`}
+              onClick={() => {
+                setMode("group");
+                setSaved(false);
+                setError("");
+              }}
+              aria-pressed={mode === "group"}
+            >
+              <span className="reimbursement-setup-option-title">Direct group SMTP</span>
+              <span className="reimbursement-setup-option-copy">
+                Operator-hosted SMTP receiver (requires public port 25 and MX DNS).
               </span>
             </button>
           </div>
@@ -283,17 +288,19 @@ export default function LeaveByEmailSetupModal({
             </section>
           ) : (
             <section className="leave-email-guide" aria-label="Connect a mailbox">
-              <h3>Connect the inbox that receives leave mail</h3>
+              <h3>Connect an inbox (works for aliases or Google Groups)</h3>
               <p>
-                The employee address above can be an alias. Enter the login for the real inbox that
-                receives its messages. Kaarya checks new mail each minute.
+                Zero DNS or port 25 setup needed. For an alias, enter the real inbox that receives
+                its messages. For a Google Group, add this inbox as a group member with{" "}
+                <strong>Each email</strong> delivery and <strong>Author’s address</strong> sender
+                (keep subject prefix and group footer off so DKIM verification passes).
               </p>
               <label className="admin-field is-required">
                 <span>IMAP server</span>
                 <input
                   value={host}
                   onChange={(event) => setHost(event.target.value)}
-                  placeholder="imap.company.com"
+                  placeholder="imap.gmail.com"
                   autoComplete="off"
                 />
               </label>
@@ -305,6 +312,19 @@ export default function LeaveByEmailSetupModal({
                   placeholder="inbox@company.com"
                   autoComplete="username"
                 />
+              </label>
+              <label className="admin-field">
+                <span>Folder or label (optional)</span>
+                <input
+                  value={folder}
+                  onChange={(event) => setFolder(event.target.value)}
+                  placeholder="INBOX"
+                  autoComplete="off"
+                />
+                <small>
+                  Leave as INBOX, or enter a dedicated folder/Gmail label (for example{" "}
+                  <code>Leave</code>) when reusing an existing inbox.
+                </small>
               </label>
               <label className={`admin-field${setup?.isPasswordConfigured ? "" : " is-required"}`}>
                 <span>
@@ -318,7 +338,8 @@ export default function LeaveByEmailSetupModal({
                   autoComplete="new-password"
                 />
                 <small>
-                  Use an app password for the mailbox, not for an alias. Kaarya stores it encrypted.
+                  Use an app password for the mailbox, not for an alias. Kaarya stores it encrypted
+                  and verifies DKIM/DMARC before applying leave.
                 </small>
               </label>
               <p>IMAP uses encrypted port 993. Kaarya checks the connection before saving.</p>
