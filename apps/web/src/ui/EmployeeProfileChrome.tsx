@@ -328,13 +328,17 @@ export function ProfilePanelHead({
   onCancel: () => void;
 }) {
   const heading =
-    activeSection === "identity"
-      ? "Identity Details"
-      : activeSection === "bank"
-        ? "Bank & Statutory"
-        : activeSection === "payslips"
-          ? "Payslips"
-          : null;
+    activeSection === "job"
+      ? "Job Details"
+      : activeSection === "personal"
+        ? "Personal Details"
+        : activeSection === "identity"
+          ? "Identity Details"
+          : activeSection === "bank"
+            ? "Bank & Statutory"
+            : activeSection === "payslips"
+              ? "Payslips"
+              : null;
   if (!heading && !canEdit) return null;
   return (
     <div className="employee-profile-panel-head">

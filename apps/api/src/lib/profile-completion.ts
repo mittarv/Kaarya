@@ -94,19 +94,14 @@ export const calculateProfileCompletionPercent = (record: {
       profile.emergencyContactName,
       profile.emergencyContactPhone,
     ],
-    [
-      profile.identityDocumentType,
-      profile.identityIssuingCountry,
-      profile.identityVerificationStatus,
-    ],
+    [profile.identityDocumentType, profile.governmentId, profile.identityIssuingCountry],
     [
       profile.bankAccountHolderName,
       profile.bankName,
       profile.bankAccountType,
-      profile.bankVerificationStatus,
       profile.bankAccountNumber,
+      profile.taxIdentifier,
     ],
-    [profile.governmentId, profile.taxIdentifier],
     [hasDocuments ? "uploaded" : undefined],
   ];
   return Math.round(
