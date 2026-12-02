@@ -12811,6 +12811,11 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
   color: var(--muted);
 }
 
+.structure-manage-link {
+  justify-self: start;
+  text-decoration: none;
+}
+
 .structure-page .card.structure-card {
   display: flex;
   flex-direction: column;
