@@ -10419,6 +10419,21 @@ html[data-theme="dark"] .entity-profile-page .company-save-btn:hover {
   box-sizing: border-box;
 }
 
+.people-directory-toolbar .people-directory-reset {
+  flex: 0 0 auto;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.people-directory-toolbar .people-directory-reset:hover:not(:disabled),
+.people-directory-toolbar .people-directory-reset:focus-visible {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+
 .people-toolbar-actions {
   display: inline-flex;
   align-items: center;
@@ -12792,6 +12807,7 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
   display: grid;
   gap: 0.5rem;
   min-width: 0;
+  flex: 1;
 }
 
 .structure-hero-copy h1 {
@@ -12809,6 +12825,12 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
   font-size: 0.875rem;
   line-height: 1.25rem;
   color: var(--muted);
+}
+
+.structure-manage-link {
+  flex-shrink: 0;
+  margin-left: auto;
+  text-decoration: none;
 }
 
 .structure-page .card.structure-card {
@@ -31791,14 +31813,14 @@ html[data-theme="dark"] .access-config legend {
 /* Search & Filter Bar */
 .entity-filter-bar {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  align-items: center;
+  justify-content: space-between;
   gap: 1rem;
 }
 
 .entity-search-box {
   position: relative;
-  flex: 0 0 auto;
+  flex: 1 1 32rem;
   width: min(100%, 32rem);
   max-width: 32rem;
   display: flex;
@@ -31809,6 +31831,7 @@ html[data-theme="dark"] .access-config legend {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  margin-left: auto;
   flex-wrap: wrap;
   gap: 0.875rem;
 }
@@ -56760,13 +56783,79 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
 
 .leave-type-modal {
   width: min(42rem, calc(100vw - 2rem));
+  height: min(90dvh, 46rem);
   max-height: min(90dvh, 46rem);
   box-sizing: border-box;
 }
 
 .leave-type-modal .policy-form-fields {
   gap: 1rem;
+  overflow-y: auto;
+  min-height: 0;
   overscroll-behavior: contain;
+}
+
+.leave-type-applicability h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.leave-type-applicability p {
+  margin: 0.3rem 0 0;
+}
+
+.leave-type-employee-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.leave-type-employee-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.leave-type-employee-row .checkbox-row {
+  min-width: 0;
+}
+
+.leave-type-employee-days {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.leave-type-employee-days input {
+  width: 5rem;
+}
+
+@media (max-width: 700px) {
+  .structure-hero {
+    flex-wrap: wrap;
+  }
+
+  .structure-manage-link {
+    margin-left: 3rem;
+  }
+
+  .entity-filter-bar {
+    flex-wrap: wrap;
+  }
+
+  .entity-search-box {
+    max-width: none;
+  }
+
+  .entity-filter-controls {
+    width: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
 }
 
 .leave-type-section,
@@ -60233,6 +60322,15 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   width: 1%;
   white-space: nowrap;
   padding-right: 1rem;
+}
+
+.my-payslips-table.data-table thead th.num {
+  text-align: right;
+}
+
+.my-payslips-table.data-table th.payrun-col-published,
+.my-payslips-table.data-table td.payrun-col-published {
+  text-align: left;
 }
 
 .payrun-table.data-table .payrun-col-actions,
@@ -74044,17 +74142,20 @@ body:has(.workspace) .data-table-wrap.att-history-table-wrap {
 }
 
 .my-att-history-filters {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
 }
 
 .my-att-history-filters > .att-filter-pill-field {
-  flex: 0 1 10.25rem;
+  flex: 0 0 10.25rem;
   min-width: min(100%, 10.25rem);
 }
 
 .my-att-history-filters > .att-filter-select {
-  flex: 0 1 10.5rem;
+  flex: 0 0 10.5rem;
   min-width: min(100%, 10.5rem);
 }
 

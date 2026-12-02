@@ -110,6 +110,12 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
+    const resetGoogleOnReturn = () => setGoogleBusy(false);
+    window.addEventListener("pageshow", resetGoogleOnReturn);
+    return () => window.removeEventListener("pageshow", resetGoogleOnReturn);
+  }, []);
+
+  useEffect(() => {
     if (!otpMeta) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);

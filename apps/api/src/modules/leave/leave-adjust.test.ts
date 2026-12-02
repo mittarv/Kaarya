@@ -4,6 +4,8 @@ vi.mock("../../lib/prisma.js", () => ({
   Prisma: { PrismaClientKnownRequestError: class extends Error {} },
   prisma: {
     membership: { findFirst: vi.fn() },
+    employeeType: { findFirst: vi.fn() },
+    leaveAllowanceOverride: { findMany: vi.fn() },
     leaveType: { findFirst: vi.fn() },
     leaveBalanceLedger: { findMany: vi.fn(), createMany: vi.fn(), create: vi.fn() },
     leaveRequest: { findMany: vi.fn() },
@@ -50,6 +52,7 @@ const member = (joinedOn = "2024-08-10") => ({
   employmentStatus: "active",
   joinedOn: new Date(`${joinedOn}T00:00:00.000Z`),
   lastWorkingDay: null,
+  employmentType: "Full-time",
   organization: { timezone: "Asia/Kolkata" },
 });
 
@@ -64,6 +67,10 @@ const adjust = (amount: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   db.membership.findFirst.mockResolvedValue(member() as never);
+  db.employeeType.findFirst.mockResolvedValue({ id: "type-full-time" } as never);
+  db.leaveAllowanceOverride.findMany.mockResolvedValue([
+    { leaveTypeId: "sick", scopeKind: "employee-type", days: 15 },
+  ] as never);
   db.leaveType.findFirst.mockResolvedValue(sickLeave as never);
   db.leaveBalanceLedger.findMany.mockResolvedValue([]);
   db.leaveBalanceLedger.createMany.mockResolvedValue({ count: 1 });

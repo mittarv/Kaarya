@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Ban,
@@ -58,6 +58,15 @@ type LeaveForm = {
   currentResetIntervalDays: number | null;
   hasPendingReset: boolean;
   pendingResetIntervalDays: number | null;
+};
+
+type LeaveEmployeeType = { id: string; name: string; code: string | null };
+type LeaveEmployeeTypeResponse = {
+  success: true;
+  data: {
+    types: LeaveEmployeeType[];
+    overrides: Array<{ scopeId: string; days: number }>;
+  };
 };
 
 type ShiftForm = {
@@ -470,6 +479,11 @@ export default function OrgPoliciesPage({
   const [shiftModal, setShiftModal] = useState(false);
   const [editingShiftId, setEditingShiftId] = useState<string | null>(null);
   const [leaveForm, setLeaveForm] = useState<LeaveForm>(emptyLeave);
+  const [leaveEmployeeTypes, setLeaveEmployeeTypes] = useState<LeaveEmployeeType[]>([]);
+  const [employeeTypeDays, setEmployeeTypeDays] = useState<Record<string, string>>({});
+  const [allowancesLoading, setAllowancesLoading] = useState(false);
+  const [allowancesError, setAllowancesError] = useState(false);
+  const allowanceRequest = useRef(0);
   const [shiftForm, setShiftForm] = useState<ShiftForm>(emptyShift);
   const [saving, setSaving] = useState(false);
   const [pendingDeleteLeave, setPendingDeleteLeave] = useState<LeaveType | null>(null);
@@ -616,13 +630,45 @@ export default function OrgPoliciesPage({
     }
   };
 
+  const loadEmployeeTypeDays = async (leaveTypeId?: string) => {
+    const request = ++allowanceRequest.current;
+    setAllowancesLoading(true);
+    setAllowancesError(false);
+    try {
+      const result = await api<LeaveEmployeeTypeResponse>(
+        `/api/org/leave-allowances/employee-types${leaveTypeId ? `?leaveTypeId=${encodeURIComponent(leaveTypeId)}` : ""}`,
+      );
+      if (request !== allowanceRequest.current) return;
+      setLeaveEmployeeTypes(result.data.types);
+      setEmployeeTypeDays(
+        Object.fromEntries(result.data.overrides.map((row) => [row.scopeId, String(row.days)])),
+      );
+    } catch (err) {
+      if (request !== allowanceRequest.current) return;
+      setAllowancesError(true);
+      showError(err instanceof Error ? err.message : "Could not load employee types.");
+    } finally {
+      if (request === allowanceRequest.current) setAllowancesLoading(false);
+    }
+  };
+
   const openCreateLeave = () => {
     setLeaveForm(emptyLeave());
     setEditingLeaveId(null);
     setLeaveModal(true);
+    void loadEmployeeTypeDays();
   };
 
   const saveLeaveType = async () => {
+    if (allowancesLoading || allowancesError) {
+      showError("Load employee types before saving this leave type.");
+      return;
+    }
+    const selectedDays = leaveForm.compOff ? [] : Object.entries(employeeTypeDays);
+    if (selectedDays.some(([, value]) => !/^\d+$/.test(value) || Number(value) > 366)) {
+      showError("Enter 0 to 366 days for each selected employee type.");
+      return;
+    }
     if (!leaveForm.name.trim() || !leaveForm.code.trim()) {
       showError("Name and code are required.");
       return;
@@ -637,6 +683,7 @@ export default function OrgPoliciesPage({
       resetIntervalDays = days;
     }
     setSaving(true);
+    let policySaved = false;
     try {
       const payload = {
         name: leaveForm.name.trim(),
@@ -667,18 +714,34 @@ export default function OrgPoliciesPage({
           body: JSON.stringify(payload),
         },
       );
+      policySaved = true;
+      if (!editingLeaveId) setEditingLeaveId(body.data.id);
       setLeaveTypes((rows) => {
         const next = editingLeaveId
           ? rows.map((item) => (item.id === editingLeaveId ? body.data : item))
           : [...rows, body.data];
         return next.toSorted((a, b) => a.name.localeCompare(b.name));
       });
+      await api(`/api/org/leave-allowances/leave-type/${body.data.id}/employee-types`, {
+        method: "PUT",
+        body: JSON.stringify({
+          overrides: selectedDays.map(([employeeTypeId, days]) => ({
+            employeeTypeId,
+            days: Number(days),
+          })),
+        }),
+      });
       setLeaveModal(false);
       setEditingLeaveId(null);
       setLeaveForm(emptyLeave());
       showSuccess(editingLeaveId ? "Leave type updated." : "Leave type created.");
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not save leave type.");
+      const message = err instanceof Error ? err.message : "Could not save leave type.";
+      showError(
+        policySaved
+          ? `Leave type saved, but employee-type days were not: ${message} Retry Save.`
+          : message,
+      );
     } finally {
       setSaving(false);
     }
@@ -707,6 +770,7 @@ export default function OrgPoliciesPage({
       pendingResetIntervalDays: row.nextResetIntervalDays ?? null,
     });
     setLeaveModal(true);
+    void loadEmployeeTypeDays(row.id);
   };
 
   const deleteLeaveType = async () => {
@@ -1007,7 +1071,7 @@ export default function OrgPoliciesPage({
                         <th>Leave type</th>
                         <th>Code</th>
                         <th>Paid / Unpaid</th>
-                        <th className="is-numeric">Allowance</th>
+                        <th className="is-numeric">Policy days</th>
                         <th className="is-numeric">Min. notice</th>
                         <th className="is-numeric">Carry-forward</th>
                         <th>Status</th>
@@ -1463,6 +1527,7 @@ export default function OrgPoliciesPage({
         submitLabel={editingLeaveId ? "Save leave type" : "Create leave type"}
         onClose={() => {
           if (!saving) {
+            allowanceRequest.current += 1;
             setLeaveModal(false);
             setEditingLeaveId(null);
           }
@@ -1515,7 +1580,7 @@ export default function OrgPoliciesPage({
         <div className="leave-type-section">
           <div className="grid-2">
             <label>
-              Days each cycle
+              Policy days each cycle
               <input
                 type="number"
                 min={0}
@@ -1527,6 +1592,10 @@ export default function OrgPoliciesPage({
                 }
                 required={!leaveForm.compOff}
               />
+              <span className="field-help">
+                Employee balances use the days assigned under Employee Types or Job Titles. This
+                policy value does not grant leave by itself.
+              </span>
             </label>
             <label>
               Resets every
@@ -1595,6 +1664,79 @@ export default function OrgPoliciesPage({
               />
             </label>
           </div>
+        </div>
+        <div className="leave-type-section leave-type-applicability">
+          <div>
+            <h3>Applicable employee types</h3>
+            <p className="field-help">
+              Select the employee types that receive this leave and set their days per cycle. Job
+              title leave days can still override these values.
+            </p>
+          </div>
+          {leaveForm.compOff ? (
+            <p className="field-help">
+              Comp off is earned from approved requests; it has no assigned days.
+            </p>
+          ) : allowancesLoading ? (
+            <p className="field-help" role="status">
+              Loading employee types…
+            </p>
+          ) : allowancesError ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => void loadEmployeeTypeDays(editingLeaveId ?? undefined)}
+            >
+              Retry loading employee types
+            </Button>
+          ) : leaveEmployeeTypes.length === 0 ? (
+            <p className="field-help">No employee types are available for this organization.</p>
+          ) : (
+            <div className="leave-type-employee-list">
+              {leaveEmployeeTypes.map((type) => {
+                const selected = Object.hasOwn(employeeTypeDays, type.id);
+                return (
+                  <div className="leave-type-employee-row" key={type.id}>
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(event) =>
+                          setEmployeeTypeDays((current) => {
+                            const next = { ...current };
+                            if (event.target.checked) next[type.id] = "0";
+                            else delete next[type.id];
+                            return next;
+                          })
+                        }
+                      />
+                      <span>{type.name}</span>
+                    </label>
+                    {selected ? (
+                      <label className="leave-type-employee-days">
+                        <span>Days</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={366}
+                          step={1}
+                          value={employeeTypeDays[type.id] ?? ""}
+                          onChange={(event) =>
+                            setEmployeeTypeDays((current) => ({
+                              ...current,
+                              [type.id]: event.target.value,
+                            }))
+                          }
+                          aria-label={`${type.name} leave days`}
+                          required
+                        />
+                      </label>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
         <div className="leave-type-choices">
           <label className="checkbox-row">

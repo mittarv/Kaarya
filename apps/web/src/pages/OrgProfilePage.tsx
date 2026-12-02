@@ -440,6 +440,19 @@ export default function OrgProfilePage({
   const validateCurrentSection = (): boolean => {
     if (!editingSection || editingSection === "job" || editingSection === "documents") return false;
     if (editingSection === "personal") {
+      const requiredFields = [
+        ["firstName", "First name"],
+        ["lastName", "Last name"],
+        ["phone", "Phone"],
+        ["dateOfBirth", "Date of birth"],
+        ["emergencyContactName", "Emergency contact name"],
+        ["emergencyContactPhone", "Emergency contact phone"],
+      ] as const;
+      const missing = requiredFields.find(([key]) => !form[key]?.trim());
+      if (missing) {
+        showError(`${missing[1]} is required.`);
+        return false;
+      }
       const phoneError = validateMobileNumber(form.phone, countries, form.country);
       if (phoneError) {
         showError(phoneError);

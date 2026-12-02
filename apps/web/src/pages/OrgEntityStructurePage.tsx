@@ -13,8 +13,6 @@ import {
   ChevronRight,
   Layers,
   Network,
-  PencilLine,
-  Plus,
   RefreshCw,
   Search,
   Trash2,
@@ -58,22 +56,6 @@ function CatalogStatusNote({ tab }: { tab: "titles" | "departments" }) {
       Active or inactive applies to every entity. Change {label} in{" "}
       <a href={`/superadmin/platform/departments?tab=${tab}`}>Organization structure</a>.
     </p>
-  );
-}
-
-const catalogPath = (tab: EntityTabKey) => "/superadmin/platform/departments?tab=" + tab;
-
-function CatalogDeleteLink({ tab, name }: { tab: EntityTabKey; name: string }) {
-  return (
-    <a
-      className="entity-view-btn is-danger"
-      href={catalogPath(tab)}
-      title={`Open Organization Structure to delete ${name}`}
-      aria-label={`Manage deletion of ${name} in Organization Structure`}
-    >
-      <Trash2 size={14} aria-hidden="true" />
-      <span>Delete</span>
-    </a>
   );
 }
 
@@ -235,28 +217,8 @@ export default function OrgEntityStructurePage({
   );
   const [centerOwners, setCenterOwners] = useState<Array<{ id: string; name: string }>>([]);
 
-  // Can the user manage the currently active tab?
-  const canManageCurrentTab = useMemo(() => {
-    if (activeTab === "costCenters") {
-      return canManageCostCenters;
-    }
-    if (activeTab === "revenueCenters") {
-      return canManageRevenueCenters;
-    }
-    return canManageStructure;
-  }, [activeTab, canManageCostCenters, canManageRevenueCenters, canManageStructure]);
-
-  // Department creation is platform-managed; job titles require at least 1 department
-  const canAddCurrentEntity = useMemo(() => {
-    if (!canManageCurrentTab) return false;
-    if (activeTab === "departments") {
-      return false;
-    }
-    if (activeTab === "titles") {
-      return departmentOptions.length > 0;
-    }
-    return true;
-  }, [canManageCurrentTab, activeTab, departmentOptions.length]);
+  // Catalog writes belong to Organization structure, even for users with manage permissions here.
+  const canManageCurrentTab = false;
 
   // Search & Filter State
   const [search, setSearch] = useState("");
@@ -330,47 +292,40 @@ export default function OrgEntityStructurePage({
   const [allowanceValues, setAllowanceValues] = useState<Record<string, string>>({});
   const [allowanceLoading, setAllowanceLoading] = useState(false);
   const [allowanceReady, setAllowanceReady] = useState(false);
+  const [allowanceTarget, setAllowanceTarget] = useState<{
+    kind: "job-title" | "employee-type";
+    id: string;
+    name: string;
+  } | null>(null);
+  const [allowanceError, setAllowanceError] = useState("");
   const [pendingEmployeeTypeId, setPendingEmployeeTypeId] = useState<string | null>(null);
-  const allowanceLoadId = useRef(0);
-
-  const loadAllowances = async (kind: "job-title" | "employee-type", id?: string) => {
-    const loadId = ++allowanceLoadId.current;
+  const openAllowances = async (target: NonNullable<typeof allowanceTarget>) => {
+    setAllowanceTarget(target);
     setAllowanceTypes([]);
     setAllowanceValues({});
-    setAllowanceLoading(true);
     setAllowanceReady(false);
+    setAllowanceLoading(true);
+    setAllowanceError("");
     try {
-      if (id) {
-        const result = await api<{
-          data: { types: AllowanceType[]; overrides: Array<{ leaveTypeId: string; days: number }> };
-        }>(`/api/org/leave-allowances/${kind}/${id}`);
-        if (loadId !== allowanceLoadId.current) return;
-        setAllowanceTypes(result.data.types);
-        const visibleTypeIds = new Set(result.data.types.map((type) => type.id));
-        setAllowanceValues(
-          Object.fromEntries(
-            result.data.overrides
-              .filter((row) => visibleTypeIds.has(row.leaveTypeId))
-              .map((row) => [row.leaveTypeId, String(row.days)]),
-          ),
-        );
-      } else {
-        const result = await api<{
-          data: Array<AllowanceType & { status: string; compOff: boolean }>;
-        }>("/api/org/policies/leave-types");
-        if (loadId !== allowanceLoadId.current) return;
-        setAllowanceTypes(result.data.filter((type) => type.status === "active" && !type.compOff));
-      }
+      const response = await api<{
+        data: {
+          types: AllowanceType[];
+          overrides: Array<{ leaveTypeId: string; days: number }>;
+        };
+      }>(`/api/org/leave-allowances/${target.kind}/${target.id}`);
+      setAllowanceTypes(response.data.types);
+      setAllowanceValues(
+        Object.fromEntries(
+          response.data.overrides.map(({ leaveTypeId, days }) => [leaveTypeId, String(days)]),
+        ),
+      );
       setAllowanceReady(true);
-    } catch (loadError) {
-      if (loadId === allowanceLoadId.current) {
-        showError(loadError instanceof Error ? loadError.message : "Could not load leave types.");
-      }
+    } catch (err) {
+      setAllowanceError(err instanceof Error ? err.message : "Could not load leave days.");
     } finally {
-      if (loadId === allowanceLoadId.current) setAllowanceLoading(false);
+      setAllowanceLoading(false);
     }
   };
-
   const saveAllowances = async (kind: "job-title" | "employee-type", id: string) => {
     if (!allowanceReady) throw new Error("Leave types are still loading. Please try again.");
     const overrides = Object.entries(allowanceValues)
@@ -405,7 +360,7 @@ export default function OrgEntityStructurePage({
   const [deptSidebarPage, setDeptSidebarPage] = useState(1);
   const deptSidebarPageSize = 5;
   const [jobTitleModalOpen, setJobTitleModalOpen] = useState(false);
-  const [jobTitleModalMode, setJobTitleModalMode] = useState<"create" | "edit">("create");
+  const [jobTitleModalMode] = useState<"create" | "edit">("create");
   const [editingJobTitle, setEditingJobTitle] = useState<EntityRow | null>(null);
   const [pendingJobTitleId, setPendingJobTitleId] = useState<string | null>(null);
   const [deactivatingJobTitle, setDeactivatingJobTitle] = useState<EntityRow | null>(null);
@@ -807,45 +762,6 @@ export default function OrgEntityStructurePage({
     }
   };
 
-  // Open Create Modal
-  const openCreateModal = () => {
-    if (activeTab === "employeeTypes") void loadAllowances("employee-type");
-    setPendingEmployeeTypeId(null);
-    setFormName("");
-    setFormCode("");
-    setFormDescription("");
-    setFormStatus("active");
-    setFormExtra({
-      departmentId: departmentOptions[0]?.id || "",
-      rank: 1,
-      isDefault: false,
-    });
-    setDeptModalError(null);
-    setDeptNameError(null);
-    setEntityModalError(null);
-    setEntityNameError(null);
-    setCreating(true);
-    setEditingRow(null);
-  };
-
-  // Open Edit Modal
-  const openEditModal = (row: EntityRow) => {
-    if (activeTab === "employeeTypes") void loadAllowances("employee-type", row.id);
-    setPendingEmployeeTypeId(null);
-    setFormName(row.name);
-    setFormCode(row.code || "");
-    setFormDescription(row.description || "");
-    setFormStatus(row.status);
-    setFormExtra({ ...row.raw });
-    setDeptModalError(null);
-    setDeptNameError(null);
-    setEntityModalError(null);
-    setEntityNameError(null);
-    setEditingRow(row);
-    setCreating(false);
-    setActiveMenuId(null);
-  };
-
   // Save changes (Create or Edit)
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1128,11 +1044,8 @@ export default function OrgEntityStructurePage({
     (activeTab === "employeeTypes" ? typeKindFilter !== "all" : statusFilter !== "all");
   const isTitlesWithoutDepartments = activeTab === "titles" && departmentOptions.length === 0;
 
-  // Only show the search/filter bar when there are actual records in the tab,
-  // or when the user is actively searching/filtering (to allow adjusting/clearing),
-  // and not when blocked by "titles without departments".
-  const showFilterBar =
-    !loading && (hasRows || isSearchingOrFiltering) && !isTitlesWithoutDepartments;
+  // Search and status remain available even when a catalog list is empty.
+  const showFilterBar = !loading && !isTitlesWithoutDepartments;
 
   const isFilteredEmpty = !loading && !error && !hasRows && isSearchingOrFiltering;
 
@@ -1170,30 +1083,12 @@ export default function OrgEntityStructurePage({
 
   const getEmptyStateDescription = () => {
     if (isTitlesWithoutDepartments) {
-      return "Job titles belong to a department. Your platform administrator has not added departments yet — ask them to create departments in platform settings, then return here to add titles.";
+      return "Job titles belong to departments. The organization superadmin maintains both lists in Organization structure.";
     }
     if (isFilteredEmpty) {
       return "Try adjusting your search terms or status filters.";
     }
-    if (!canManageCurrentTab) {
-      return `No ${currentTabConfig.label.toLowerCase()} have been added to your organization yet.`;
-    }
-    switch (activeTab) {
-      case "titles":
-        return `You have ${departmentOptions.length} department${departmentOptions.length === 1 ? "" : "s"}, but no job titles yet. Add job titles under your departments, then configure their access before inviting team members.`;
-      case "departments":
-        return "Your platform administrator has not added departments yet. Job titles and assignments need departments before you can use them here.";
-      case "levels":
-        return "Create levels with a name, unique code (e.g. JNR, MID, SNR), and rank to define hierarchy order.";
-      case "employeeTypes":
-        return "Create an employee type to standardize roles across your entity.";
-      case "costCenters":
-        return "Create cost centers to tag payroll and reporting by business unit.";
-      case "revenueCenters":
-        return "Create revenue centers to attribute income and manage team budgets.";
-      default:
-        return `Get started by adding your first ${currentTabConfig.singular.toLowerCase()}.`;
-    }
+    return `The organization superadmin maintains ${currentTabConfig.label.toLowerCase()} in Organization structure.`;
   };
 
   const renderEmptyStateAction = () => {
@@ -1220,26 +1115,6 @@ export default function OrgEntityStructurePage({
           }}
         >
           Clear filters
-        </button>
-      );
-    }
-    if (!canManageCurrentTab) {
-      return null;
-    }
-    if (activeTab === "departments" && !canAddCurrentEntity) {
-      return <p className="hint">Departments are managed by platform administrators.</p>;
-    }
-    if (canAddCurrentEntity) {
-      const actionLabel =
-        activeTab === "titles"
-          ? "Add first job title"
-          : activeTab === "departments"
-            ? "Add first department"
-            : `Add ${currentTabConfig.singular.toLowerCase()}`;
-      return (
-        <button type="button" className="entity-add-btn" onClick={openCreateModal}>
-          <Plus size={16} aria-hidden="true" />
-          <span>{actionLabel}</span>
         </button>
       );
     }
@@ -1459,28 +1334,6 @@ export default function OrgEntityStructurePage({
     setJobTitlePage(1);
   };
 
-  const openEditJobTitleModal = (title: EntityRow) => {
-    void loadAllowances("job-title", title.id);
-    setPendingJobTitleId(null);
-    setJobTitleModalMode("edit");
-    setEditingJobTitle(title);
-    setJobTitleFormName(title.name);
-    setJobTitleModalError(null);
-    setJobTitleNameError(null);
-    setJobTitleDeptError(null);
-    const deptId = (title.raw.departmentId as string) || (title.raw.department as any)?.id || "";
-    setJobTitleFormDeptId(
-      deptId ||
-        (selectedJobTitleDeptId !== "ALL" && selectedJobTitleDeptId
-          ? selectedJobTitleDeptId
-          : "") ||
-        (effectiveDepartmentOptions[0]?.id ?? ""),
-    );
-    setJobTitleFormLevel("L-1");
-    setJobTitleFormWorkArrangement("On-site");
-    setJobTitleModalOpen(true);
-  };
-
   const handleSaveJobTitle = async (e: React.FormEvent) => {
     e.preventDefault();
     setJobTitleModalError(null);
@@ -1686,7 +1539,7 @@ export default function OrgEntityStructurePage({
               </p>
             </div>
 
-            {/* Status filter and primary action */}
+            {/* Status filter */}
             <div className="job-titles-header-actions">
               <div className="entity-status-select-wrap">
                 <label htmlFor="job-title-status-filter" className="entity-status-label">
@@ -1705,35 +1558,6 @@ export default function OrgEntityStructurePage({
                   }}
                 />
               </div>
-
-              {/* + Add job title button */}
-              {canManageCurrentTab && (
-                <button
-                  type="button"
-                  className="entity-add-btn"
-                  onClick={() => {
-                    setJobTitleModalMode("create");
-                    setEditingJobTitle(null);
-                    setPendingJobTitleId(null);
-                    setJobTitleFormName("");
-                    setJobTitleModalError(null);
-                    setJobTitleNameError(null);
-                    setJobTitleDeptError(null);
-                    setJobTitleFormDeptId(
-                      selectedJobTitleDeptId !== "ALL" && selectedJobTitleDeptId
-                        ? selectedJobTitleDeptId
-                        : (effectiveDepartmentOptions[0]?.id ?? ""),
-                    );
-                    setJobTitleFormLevel("L-1");
-                    setJobTitleFormWorkArrangement("On-site");
-                    void loadAllowances("job-title");
-                    setJobTitleModalOpen(true);
-                  }}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  <span>Add job title</span>
-                </button>
-              )}
             </div>
           </div>
 
@@ -1774,28 +1598,22 @@ export default function OrgEntityStructurePage({
                     </div>
                   </th>
                   {/* Actions column */}
-                  {(canManageCurrentTab || canManageCatalog) && (
-                    <th className="th-actions">Actions</th>
-                  )}
+                  {canManageStructure && <th className="th-actions">Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {jobTitlesLoading ? (
                   <tr>
-                    <td
-                      colSpan={canManageCurrentTab || canManageCatalog ? 5 : 4}
-                      className="table-empty-cell"
-                    >
+                    <td colSpan={canManageStructure ? 5 : 4} className="table-empty-cell">
                       <LoadingMark label="Loading job titles…" />
                     </td>
                   </tr>
                 ) : paginatedJobTitles.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={canManageCurrentTab || canManageCatalog ? 5 : 4}
-                      className="table-empty-cell"
-                    >
-                      No job titles found.
+                    <td colSpan={canManageStructure ? 5 : 4} className="table-empty-cell">
+                      {jobTitleSearchQuery.trim() || jobTitleStatusFilter !== "all"
+                        ? "No job titles match your search or status filter."
+                        : "The organization superadmin maintains job titles in Organization structure."}
                     </td>
                   </tr>
                 ) : (
@@ -1820,27 +1638,25 @@ export default function OrgEntityStructurePage({
                         </td>
                         <td className="td-created">{formatCreatedDate(title.createdAt)}</td>
                         {/* Actions cell */}
-                        {(canManageCurrentTab || canManageCatalog) && (
+                        {canManageStructure && (
                           <td className="td-actions" onClick={(e) => e.stopPropagation()}>
                             <RowActions
                               subject={title.name}
                               items={[
-                                ...(canManageCurrentTab
-                                  ? ([
-                                      {
-                                        kind: "edit",
-                                        onSelect: () => openEditJobTitleModal(title),
-                                      },
-                                      {
-                                        kind: "access",
-                                        onSelect: () =>
-                                          navigate(orgPath(orgSlug, "access?jobRole=" + title.id)),
-                                      },
-                                    ] as const)
-                                  : []),
-                                ...(canManageCatalog
-                                  ? ([{ kind: "delete", href: catalogPath("titles") }] as const)
-                                  : []),
+                                {
+                                  kind: "access",
+                                  onSelect: () =>
+                                    navigate(orgPath(orgSlug, "access?jobRole=" + title.id)),
+                                },
+                                {
+                                  kind: "leave",
+                                  onSelect: () =>
+                                    void openAllowances({
+                                      kind: "job-title",
+                                      id: title.id,
+                                      name: title.name,
+                                    }),
+                                },
                               ]}
                             />
                           </td>
@@ -1892,21 +1708,6 @@ export default function OrgEntityStructurePage({
               <h2>{selectedDepartment.name}</h2>
               <p>View department details and the employees in this department.</p>
             </div>
-            {canManageCurrentTab && (
-              <div className="dept-detail-header-actions">
-                <button
-                  type="button"
-                  className="dept-action-btn"
-                  onClick={() => openEditModal(selectedDepartment)}
-                >
-                  <PencilLine size={15} aria-hidden="true" />
-                  <span>Edit Department</span>
-                </button>
-                {canManageCatalog && (
-                  <CatalogDeleteLink tab="departments" name={selectedDepartment.name} />
-                )}
-              </div>
-            )}
           </div>
 
           <div className="dept-summary-card">
@@ -2064,10 +1865,18 @@ export default function OrgEntityStructurePage({
             <div className="structure-hero-copy">
               <h1>Entity structure</h1>
               <p>
-                Define departments, job titles, and employment details used to manage and onboard
-                employees.
+                View departments, job titles, and employment details used to manage and onboard
+                employees. The organization superadmin maintains these lists.
               </p>
             </div>
+            {canManageCatalog && (
+              <a
+                className="entity-secondary-btn structure-manage-link"
+                href="/superadmin/platform/departments"
+              >
+                Manage in Organization structure
+              </a>
+            )}
           </header>
 
           {/* Top Tab Bar: Departments, Job titles, Levels, Employee types, Cost centers, Revenue centers */}
@@ -2097,6 +1906,14 @@ export default function OrgEntityStructurePage({
               {/* Search & Filter Bar - only rendered when details exist or search/filter is active */}
               {showFilterBar ? (
                 <div className="entity-filter-bar">
+                  <SearchField
+                    containerClassName="entity-search-box"
+                    type="text"
+                    placeholder={currentTabConfig.searchPlaceholder}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    aria-label={currentTabConfig.searchPlaceholder}
+                  />
                   {/* Status or type filter and primary action */}
                   <div className="entity-filter-controls">
                     {activeTab === "employeeTypes" ? (
@@ -2136,36 +1953,7 @@ export default function OrgEntityStructurePage({
                         />
                       </div>
                     )}
-
-                    {canAddCurrentEntity ? (
-                      <button
-                        type="button"
-                        className="entity-add-btn"
-                        onClick={openCreateModal}
-                        title={
-                          activeTab === "departments"
-                            ? "Create Department"
-                            : `Add ${currentTabConfig.singular}`
-                        }
-                      >
-                        <Plus size={16} aria-hidden="true" />
-                        <span>
-                          {activeTab === "departments"
-                            ? "Create Department"
-                            : `Add ${currentTabConfig.singular}`}
-                        </span>
-                      </button>
-                    ) : null}
                   </div>
-
-                  <SearchField
-                    containerClassName="entity-search-box"
-                    type="text"
-                    placeholder={currentTabConfig.searchPlaceholder}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    aria-label={currentTabConfig.searchPlaceholder}
-                  />
                 </div>
               ) : null}
 
@@ -2547,13 +2335,18 @@ export default function OrgEntityStructurePage({
                                 subject={row.name}
                                 items={[
                                   { kind: "view", onSelect: () => handleViewRow(row) },
-                                  ...(canManageCurrentTab
-                                    ? ([
-                                        { kind: "edit", onSelect: () => openEditModal(row) },
-                                      ] as const)
-                                    : []),
-                                  ...(canManageCatalog
-                                    ? ([{ kind: "delete", href: catalogPath(activeTab) }] as const)
+                                  ...(activeTab === "employeeTypes" && canManageStructure
+                                    ? [
+                                        {
+                                          kind: "leave" as const,
+                                          onSelect: () =>
+                                            void openAllowances({
+                                              kind: "employee-type",
+                                              id: row.id,
+                                              name: row.name,
+                                            }),
+                                        },
+                                      ]
                                     : []),
                                 ]}
                               />
@@ -2961,6 +2754,7 @@ export default function OrgEntityStructurePage({
                   />
                 </div>
                 <LeaveAllowanceFields
+                  scopeKind="job-title"
                   types={allowanceTypes}
                   values={allowanceValues}
                   loading={allowanceLoading}
@@ -3109,25 +2903,92 @@ export default function OrgEntityStructurePage({
             </div>
 
             <footer className="entity-modal-footer">
-              {canManageCatalog && <CatalogDeleteLink tab={activeTab} name={viewingRow.name} />}
-              {canManageCurrentTab ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    const row = viewingRow;
-                    setViewingRow(null);
-                    openEditModal(row);
-                  }}
-                >
-                  <PencilLine size={14} aria-hidden="true" />
-                  <span>Edit</span>
-                </button>
-              ) : null}
               <button type="button" className="btn btn-primary" onClick={() => setViewingRow(null)}>
                 Close
               </button>
             </footer>
+          </div>
+        </div>
+      ) : null}
+
+      {allowanceTarget ? (
+        <div
+          className="entity-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="leave-days-title"
+        >
+          <div className="entity-modal-card">
+            <header className="entity-modal-header">
+              <div>
+                <span className="entity-modal-tag">
+                  {allowanceTarget.kind === "job-title" ? "Job title" : "Employee type"}
+                </span>
+                <h2 id="leave-days-title">Leave days · {allowanceTarget.name}</h2>
+              </div>
+              <button
+                type="button"
+                className="entity-modal-close-btn"
+                aria-label="Close leave days"
+                disabled={actionBusy}
+                onClick={() => setAllowanceTarget(null)}
+              >
+                <X size={20} />
+              </button>
+            </header>
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!allowanceReady || actionBusy) return;
+                setActionBusy(true);
+                setAllowanceError("");
+                try {
+                  await saveAllowances(allowanceTarget.kind, allowanceTarget.id);
+                  showSuccess("Leave days updated.");
+                  setAllowanceTarget(null);
+                } catch (err) {
+                  setAllowanceError(
+                    err instanceof Error ? err.message : "Could not save leave days.",
+                  );
+                } finally {
+                  setActionBusy(false);
+                }
+              }}
+            >
+              <div className="entity-modal-body">
+                {allowanceError ? (
+                  <p role="alert" className="field-error">
+                    {allowanceError}
+                  </p>
+                ) : null}
+                <LeaveAllowanceFields
+                  scopeKind={allowanceTarget.kind}
+                  types={allowanceTypes}
+                  values={allowanceValues}
+                  loading={allowanceLoading}
+                  onChange={(id, value) =>
+                    setAllowanceValues((previous) => ({ ...previous, [id]: value }))
+                  }
+                />
+              </div>
+              <footer className="entity-modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={actionBusy}
+                  onClick={() => setAllowanceTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={allowanceLoading || !allowanceReady || actionBusy}
+                >
+                  {actionBusy ? "Saving…" : "Save leave days"}
+                </button>
+              </footer>
+            </form>
           </div>
         </div>
       ) : null}
@@ -3271,6 +3132,7 @@ export default function OrgEntityStructurePage({
                       </p>
                     ) : null}
                     <LeaveAllowanceFields
+                      scopeKind="employee-type"
                       types={allowanceTypes}
                       values={allowanceValues}
                       loading={allowanceLoading}

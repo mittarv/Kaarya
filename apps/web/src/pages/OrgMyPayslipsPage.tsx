@@ -287,7 +287,7 @@ export default function OrgMyPayslipsPage() {
           className="payrun-table-wrap"
         >
           {(rows) => (
-            <table className="payrun-table data-table">
+            <table className="payrun-table data-table my-payslips-table">
               <thead>
                 <tr>
                   <th>Month</th>
