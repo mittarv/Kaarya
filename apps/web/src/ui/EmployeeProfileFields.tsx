@@ -565,7 +565,6 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           editor={editor}
           label="Gender"
           formKey="gender"
-          required
           placeholder="Select"
           options={genderOptionsFor(
             editor.form.gender,
@@ -606,7 +605,6 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           editor={editor}
           label="Address Line 1"
           formKey="addressLine1"
-          required
           maskedKey="profile.addressLine1"
         />
         <ProfileText
@@ -615,13 +613,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           formKey="addressLine2"
           maskedKey="profile.addressLine2"
         />
-        <ProfileText
-          editor={editor}
-          label="City"
-          formKey="city"
-          maskedKey="profile.city"
-          required
-        />
+        <ProfileText editor={editor} label="City" formKey="city" maskedKey="profile.city" />
         <ProfileText editor={editor} label="State" formKey="state" maskedKey="profile.state" />
         <ProfileText
           editor={editor}
@@ -630,7 +622,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           maskedKey="profile.postalCode"
         />
         {editor.editing ? (
-          <EmployeeProfileField label="Country" required>
+          <EmployeeProfileField label="Country">
             <CountrySelect
               value={editor.form.country ?? ""}
               onChange={(next) => editor.set("country", next)}

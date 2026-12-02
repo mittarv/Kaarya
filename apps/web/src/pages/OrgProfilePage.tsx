@@ -445,10 +445,6 @@ export default function OrgProfilePage({
         ["lastName", "Last name"],
         ["phone", "Phone"],
         ["dateOfBirth", "Date of birth"],
-        ["gender", "Gender"],
-        ["addressLine1", "Residential address line 1"],
-        ["city", "Residential city"],
-        ["country", "Residential country"],
         ["emergencyContactName", "Emergency contact name"],
         ["emergencyContactPhone", "Emergency contact phone"],
       ] as const;
