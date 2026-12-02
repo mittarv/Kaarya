@@ -696,6 +696,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           label="Name"
           formKey="emergencyContactName"
           maskedKey="profile.emergencyContactName"
+          required
         />
         <ProfileText editor={editor} label="Relationship" formKey="emergencyContactRelation" />
         <ProfileText
@@ -703,6 +704,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           label="Phone"
           formKey="emergencyContactPhone"
           maskedKey="profile.emergencyContactPhone"
+          required
         />
       </div>
     </>
