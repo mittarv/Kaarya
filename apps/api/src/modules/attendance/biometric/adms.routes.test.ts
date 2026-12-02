@@ -4,6 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { mockBiometricService } = vi.hoisted(() => {
   const mockBiometricService = {
     getDeviceBySerialNumber: vi.fn(),
+    getActiveDevicesBySerialNumber: vi
+      .fn()
+      .mockResolvedValue([{ id: "dev-1", organizationId: "org-1", timezone: "Asia/Kolkata" }]),
     recordDeviceHeartbeat: vi.fn().mockResolvedValue(undefined),
     recordRawPunches: vi.fn().mockResolvedValue({ insertedCount: 1 }),
     processPendingPunches: vi.fn().mockResolvedValue({ processed: 1 }),
@@ -234,6 +237,36 @@ describe("adms.routes gatekeeping", () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe("OK: 1\n");
       expect(mockBiometricService.recordRawPunches).toHaveBeenCalled();
+    });
+
+    it("sends a shared serial's upload to both organization registrations", async () => {
+      const devices = [
+        { id: "dev-1", organizationId: "org-1", timezone: "Asia/Kolkata" },
+        { id: "dev-2", organizationId: "org-2", timezone: "Asia/Kolkata" },
+      ];
+      mockBiometricService.getDeviceBySerialNumber.mockResolvedValue({
+        ...devices[0],
+        status: "online",
+        organization: { modules: [{ enabled: true }] },
+      });
+      mockBiometricService.getActiveDevicesBySerialNumber.mockResolvedValue(devices);
+      const handler = handlerFor(admsRouter, "POST", "/cdata");
+      const req = {
+        query: { SN: "SN-1", table: "ATTLOG" },
+        body: "101\t2026-11-02 09:00:00\t0\t1\t0",
+        headers: {},
+        socket: {},
+      } as unknown as Request;
+      const res = makeRes();
+
+      await handler(req, res as unknown as Response);
+
+      expect(res.statusCode).toBe(200);
+      expect(mockBiometricService.recordRawPunches).toHaveBeenCalledWith(
+        devices,
+        expect.arrayContaining([expect.objectContaining({ deviceUserId: "101" })]),
+        null,
+      );
     });
   });
 
