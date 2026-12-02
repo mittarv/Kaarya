@@ -18,6 +18,7 @@ import { readUser } from "../lib/auth";
 import { formatDmy } from "../lib/dates";
 import { membershipBySlug } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { formatShiftTime, validateShiftFormInput } from "../lib/shift-time";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
 import PagedTable from "../ui/PagedTable";
@@ -845,6 +846,11 @@ export default function OrgPoliciesPage({
       showError("Select at least one working day.");
       return;
     }
+    const shiftValidationError = validateShiftFormInput(shifts, shiftForm, editingShiftId);
+    if (shiftValidationError) {
+      showError(shiftValidationError);
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -1460,7 +1466,7 @@ export default function OrgPoliciesPage({
                         <td className="is-strong">{row.name}</td>
                         <td className="is-muted-cell">{row.code}</td>
                         <td className="is-muted-cell">
-                          {row.startTime} – {row.endTime}
+                          {formatShiftTime(row.startTime)} – {formatShiftTime(row.endTime)}
                         </td>
                         <td>{formatWorkingDays(row.workingDays)}</td>
                         <td className="is-numeric is-muted-cell">{row.breakMinutes} min</td>
