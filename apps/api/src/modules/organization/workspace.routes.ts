@@ -609,7 +609,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       documents: documents.map(serializeEmployeeDocument),
       documentTypes: EMPLOYEE_DOCUMENT_TYPES,
       permissions: {
-        canEditJob: grants(req, "people.edit"),
+        canEditJob: false,
         canEditPersonal: grants(req, "profile.edit"),
         canEditIdentity: grants(req, "profile.edit"),
         canEditBank: grants(req, "profile.edit"),
