@@ -13,8 +13,22 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { PROFILE_INPUT_CLASS } from "../lib/employee-profile-sections";
 import FieldLabel from "./FieldLabel";
 import { PersonAvatar } from "./PersonAvatar";
+
+/** Non-interactive profile input used when a field is viewed read-only. */
+export function ReadOnlyProfileInput({ label, value }: { label: string; value: string }) {
+  return (
+    <input
+      className={PROFILE_INPUT_CLASS}
+      readOnly
+      tabIndex={-1}
+      value={value}
+      aria-label={label}
+    />
+  );
+}
 
 export function EmployeeProfileField({
   label,
@@ -335,10 +349,12 @@ export function ProfilePanelHead({
         : activeSection === "identity"
           ? "Identity Details"
           : activeSection === "bank"
-            ? "Bank & Statutory"
-            : activeSection === "payslips"
-              ? "Payslips"
-              : null;
+            ? "Bank Details"
+            : activeSection === "custom"
+              ? "Custom fields"
+              : activeSection === "payslips"
+                ? "Payslips"
+                : null;
   if (!heading && !canEdit) return null;
   return (
     <div className="employee-profile-panel-head">

@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import {
   adminEmployeeNavGroups,
   buildSectionPatch,
+  formatMissingRequiredDocumentsError,
   isWorkEmailEditable,
+  missingRequiredDocuments,
   profileNavGroups,
   sectionFieldLabels,
   validateProfileSection,
@@ -155,24 +157,60 @@ describe("employee profile sections", () => {
     assert.deepEqual(custom.customFields, { note: "ok" });
   });
 
-  it("rejects a cleared PAN and a missing joining date", () => {
+  it("allows clearing or short optional PAN on bank save while enforcing mandatory bank fields", () => {
     assert.equal(
       validateProfileSection(
         "bank",
-        { taxIdentifier: "" },
+        { bankAccountHolderName: "Ada", bankAccountNumber: "123456", taxIdentifier: "" },
         { taxIdentifier: "ABCDE1234F" },
         { pending: false, isAdmin: false, joiningDateRequired: false },
       ),
-      "PAN cannot be removed once it is saved.",
+      null,
     );
     assert.equal(
       validateProfileSection(
         "bank",
-        { taxIdentifier: "" },
-        { taxIdentifier: "AB*****4F" },
+        { bankAccountHolderName: "Ada", bankAccountNumber: "123456", taxIdentifier: "   " },
+        {},
         { pending: false, isAdmin: false, joiningDateRequired: false },
       ),
-      "PAN cannot be removed once it is saved.",
+      null,
+    );
+    assert.equal(
+      validateProfileSection(
+        "bank",
+        { bankAccountHolderName: "Ada", bankAccountNumber: "123456", taxIdentifier: "1234" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      null,
+    );
+    assert.equal(
+      validateProfileSection(
+        "bank",
+        { bankAccountHolderName: "", bankAccountNumber: "123456", taxIdentifier: "" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      "Account holder name is required.",
+    );
+    assert.equal(
+      validateProfileSection(
+        "bank",
+        { bankAccountHolderName: "Ada", bankAccountNumber: "", taxIdentifier: "" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      "Account number is required.",
+    );
+    assert.equal(
+      validateProfileSection(
+        "bank",
+        { bankAccountHolderName: "Ada", bankAccountNumber: "123456", taxIdentifier: "" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      null,
     );
     assert.equal(
       validateProfileSection(
@@ -182,6 +220,95 @@ describe("employee profile sections", () => {
         { pending: false, isAdmin: false, joiningDateRequired: true },
       ),
       "Joining date is required.",
+    );
+    assert.equal(
+      validateProfileSection(
+        "identity",
+        { identityDocumentType: "", governmentId: "123", identityIssuingCountry: "IN" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      "Document type is required.",
+    );
+    assert.equal(
+      validateProfileSection(
+        "identity",
+        { identityDocumentType: "aadhaar", governmentId: "", identityIssuingCountry: "IN" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      "Document number is required.",
+    );
+    assert.equal(
+      validateProfileSection(
+        "identity",
+        { identityDocumentType: "aadhaar", governmentId: "123456789", identityIssuingCountry: "" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      "Issuing country is required.",
+    );
+    assert.equal(
+      validateProfileSection(
+        "identity",
+        {
+          identityDocumentType: "aadhaar",
+          governmentId: "123456789",
+          identityIssuingCountry: "IN",
+        },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      null,
+    );
+  });
+
+  it("enforces mandatory Aadhaar and PAN related documents on bank save", () => {
+    assert.deepEqual(missingRequiredDocuments([], ["Aadhaar", "PAN"]), ["Aadhaar", "PAN"]);
+    assert.equal(
+      formatMissingRequiredDocumentsError(missingRequiredDocuments([], ["Aadhaar", "PAN"])),
+      "Upload Aadhaar and PAN in Related Documents before saving.",
+    );
+
+    assert.equal(
+      formatMissingRequiredDocumentsError(
+        missingRequiredDocuments(
+          [{ title: "Aadhaar", documentType: "bank_statutory" }],
+          ["Aadhaar", "PAN"],
+        ),
+      ),
+      "Upload PAN in Related Documents before saving.",
+    );
+
+    assert.equal(
+      formatMissingRequiredDocumentsError(
+        missingRequiredDocuments([{ title: "Aadhaar", documentType: "other" }], ["Aadhaar", "PAN"]),
+      ),
+      "Upload Aadhaar and PAN in Related Documents before saving.",
+    );
+
+    assert.equal(
+      formatMissingRequiredDocumentsError(
+        missingRequiredDocuments(
+          [{ title: "Aadhaar", documentType: "bank_statutory" }],
+          ["Aadhaar", "PAN"],
+          ["PAN"],
+        ),
+      ),
+      null,
+    );
+
+    assert.equal(
+      formatMissingRequiredDocumentsError(
+        missingRequiredDocuments(
+          [
+            { title: "aadhaar card", documentType: "bank_statutory" },
+            { title: "PAN", documentType: "tax_form" },
+          ],
+          ["Aadhaar", "PAN"],
+        ),
+      ),
+      null,
     );
   });
 });

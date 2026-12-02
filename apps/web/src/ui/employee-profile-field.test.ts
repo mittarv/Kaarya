@@ -17,6 +17,7 @@ import {
   EmployeeProfileNav,
   NonEmployeeOnboardingCard,
   ProfilePanelHead,
+  ReadOnlyProfileInput,
   showNonEmployeeOnboarding,
 } from "./EmployeeProfileChrome.tsx";
 import {
@@ -24,9 +25,12 @@ import {
   filterNamedDocuments,
   isAbortError,
   loadErrorMessage,
+  namedDocumentsViewState,
 } from "./DocumentLoadError.tsx";
 import PhoneDialField from "./PhoneDialField.tsx";
-import Select from "./Select.tsx";
+import Select, { computeSelectScrollTop, shouldScrollSelectHighlight } from "./Select.tsx";
+import FilePicker from "./FilePicker.tsx";
+import FieldLabel from "./FieldLabel.tsx";
 import { GENDER_LABELS, genderOptionsFor, maritalOptionsFor } from "../lib/profile-display.ts";
 
 describe("employee profile field markup", () => {
@@ -345,5 +349,159 @@ describe("document load error handling and cached profile sections", () => {
     );
     assert.match(personalHeadHtml, /<h2>Personal Details<\/h2>/);
     assert.match(personalHeadHtml, /profile-panel-btn-edit/);
+
+    const identityHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "identity",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(identityHeadHtml, /<h2>Identity Details<\/h2>/);
+
+    const customHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "custom",
+        canEdit: false,
+        editing: false,
+        saving: false,
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(customHeadHtml, /<h2>Custom fields<\/h2>/);
+
+    const bankHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "bank",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(bankHeadHtml, /<h2>Bank Details<\/h2>/);
+    assert.match(bankHeadHtml, /profile-panel-btn-edit/);
+  });
+
+  it("marks ReadOnlyProfileInput non-focusable while preserving PROFILE_INPUT_CLASS and readOnly", () => {
+    const html = renderToStaticMarkup(
+      createElement(EmployeeProfileField, { label: "First Name", required: true }, [
+        createElement(ReadOnlyProfileInput, {
+          key: "firstName",
+          label: "First Name",
+          value: "Pavan",
+        }),
+      ]),
+    );
+    assert.match(html, new RegExp(`class="${PROFILE_INPUT_CLASS}"`));
+    assert.match(html, /readOnly=""/);
+    assert.match(html, /tabindex="-1"/);
+    assert.match(html, /value="Pavan"/);
+    assert.match(html, /aria-label="First Name"/);
+  });
+
+  it("renders reusable FilePicker as a single upload box and inline required FieldLabel", () => {
+    const pickerHtml = renderToStaticMarkup(
+      createElement(FilePicker, {
+        id: "exit-resignation-letter",
+        accept: ".pdf,.docx",
+        file: null,
+        onChange: () => {},
+        label: "Choose file",
+        hint: "Optional · PDF, DOCX, JPG, PNG · Max 10 MB",
+      }),
+    );
+    assert.match(pickerHtml, /class="file-picker"/);
+    assert.match(pickerHtml, /id="exit-resignation-letter"/);
+    assert.match(pickerHtml, /class="file-picker-target"/);
+    assert.match(pickerHtml, /Choose file/);
+    assert.equal(pickerHtml.includes("myreim-upload-box"), false);
+    assert.equal(pickerHtml.includes("myreim-choose-btn"), false);
+
+    const labelHtml = renderToStaticMarkup(
+      createElement(FieldLabel, { htmlFor: "exit-lwd", required: true }, "Notice start date"),
+    );
+    assert.match(labelHtml, /<label class="field-label" for="exit-lwd">/);
+    assert.match(labelHtml, /Notice start date<span class="req" aria-hidden="true">\*<\/span>/);
+  });
+
+  it("keeps Related Documents UI visible in view mode while locking edits and Remove until Edit mode", () => {
+    assert.deepEqual(
+      namedDocumentsViewState({
+        canEdit: true,
+        editing: false,
+        hasQuickDocuments: true,
+      }),
+      {
+        showUploadControls: true,
+        allowUpload: false,
+        allowDelete: false,
+        resolvedHint: "",
+      },
+    );
+    assert.deepEqual(
+      namedDocumentsViewState({
+        canEdit: true,
+        editing: true,
+        hasQuickDocuments: true,
+      }),
+      {
+        showUploadControls: true,
+        allowUpload: true,
+        allowDelete: true,
+        resolvedHint: "",
+      },
+    );
+    assert.deepEqual(
+      namedDocumentsViewState({
+        canEdit: false,
+        editing: true,
+        hasQuickDocuments: false,
+      }),
+      {
+        showUploadControls: false,
+        allowUpload: false,
+        allowDelete: false,
+        resolvedHint: "Add a document name and upload the file.",
+      },
+    );
+
+    const disabledPickerHtml = renderToStaticMarkup(
+      createElement(FilePicker, {
+        accept: ".pdf",
+        file: null,
+        onChange: () => {},
+        label: "Upload Document",
+        disabled: true,
+      }),
+    );
+    assert.match(disabledPickerHtml, /file-picker is-disabled/);
+    assert.match(disabledPickerHtml, /disabled=""/);
+    assert.match(disabledPickerHtml, /tabindex="-1"/);
+
+    const dialHtml = renderToStaticMarkup(
+      createElement(PhoneDialField, {
+        value: "+971 501234567",
+        onChange: () => {},
+        "aria-label": "Phone",
+      }),
+    );
+    assert.match(dialHtml, />\+971</);
+    assert.match(dialHtml, /value="501234567"/);
+  });
+
+  it("never auto-scrolls Select menus on pointer hover while keeping keyboard scrolling accurate", () => {
+    assert.equal(shouldScrollSelectHighlight("pointer"), false);
+    assert.equal(shouldScrollSelectHighlight("keyboard"), true);
+    assert.equal(shouldScrollSelectHighlight("reset"), true);
+
+    assert.equal(computeSelectScrollTop(40, 200, 100, 41), 40);
+    assert.equal(computeSelectScrollTop(80, 200, 40, 41), 40);
+    assert.equal(computeSelectScrollTop(40, 200, 220, 41), 61);
   });
 });

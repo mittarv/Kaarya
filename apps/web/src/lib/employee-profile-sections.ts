@@ -349,15 +349,14 @@ export const validateProfileSection = (
   if (id === "personal") {
     if (!form.firstName?.trim()) return "First name is required.";
   }
+  if (id === "identity") {
+    if (!form.identityDocumentType?.trim()) return "Document type is required.";
+    if (!form.governmentId?.trim()) return "Document number is required.";
+    if (!form.identityIssuingCountry?.trim()) return "Issuing country is required.";
+  }
   if (id === "bank") {
-    const next = form.taxIdentifier?.trim() ?? "";
-    const previous = snapshot.taxIdentifier?.trim() ?? "";
-    if (previous && !next) {
-      return "PAN cannot be removed once it is saved.";
-    }
-    if (next && !next.includes("*") && next.length < 5) {
-      return "PAN must be at least 5 characters.";
-    }
+    if (!form.bankAccountHolderName?.trim()) return "Account holder name is required.";
+    if (!form.bankAccountNumber?.trim()) return "Account number is required.";
   }
   return null;
 };
@@ -431,4 +430,36 @@ export const buildSectionPatch = (
   }
 
   return body;
+};
+
+const REQUIRED_BANK_DOC_TYPES = new Set(["bank_statutory", "tax_form"]);
+
+const matchesRequiredTitle = (candidate: string | null | undefined, requiredTitle: string) => {
+  const normCandidate = (candidate ?? "").trim().toLowerCase();
+  const normRequired = requiredTitle.trim().toLowerCase();
+  if (!normCandidate || !normRequired) return false;
+  return normCandidate === normRequired || normCandidate.startsWith(`${normRequired} `);
+};
+
+export const missingRequiredDocuments = (
+  documents: ReadonlyArray<{ title?: string | null; documentType?: string | null }>,
+  requiredTitles: readonly string[],
+  stagedTitles: readonly string[] = [],
+) =>
+  requiredTitles.filter((title) => {
+    const uploaded = documents.some(
+      (doc) =>
+        (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
+        matchesRequiredTitle(doc.title, title),
+    );
+    const staged = stagedTitles.some((stagedTitle) => matchesRequiredTitle(stagedTitle, title));
+    return !uploaded && !staged;
+  });
+
+export const formatMissingRequiredDocumentsError = (missing: readonly string[]) => {
+  if (missing.length === 0) return null;
+  if (missing.length === 1) {
+    return `Upload ${missing[0]} in Related Documents before saving.`;
+  }
+  return `Upload ${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]} in Related Documents before saving.`;
 };

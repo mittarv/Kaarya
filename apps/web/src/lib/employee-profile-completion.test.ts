@@ -69,5 +69,40 @@ describe("employee profile completion", () => {
         ["Bank & Statutory", true],
       ],
     );
+
+    const bankOnlyMandatory = employeeCompletionSections({
+      profile: {
+        bankAccountHolderName: "Anita",
+        bankAccountNumber: "1234567890",
+      },
+    });
+    const bankSection = bankOnlyMandatory.find((section) => section.label === "Bank & Statutory");
+    assert.ok(bankSection);
+    assert.equal(bankSection.complete, true);
+
+    const fallbackSections = employeeCompletionSections({
+      employeeNumber: "23",
+      departmentId: "",
+      department: { name: "SOFTWARE" },
+      designationId: "",
+      roleName: "A1",
+      employmentType: "Intern",
+      phone: "",
+      profile: {
+        phone: "+91 7032276031",
+        dateOfBirth: "2000-01-01",
+        emergencyContactName: "Anita",
+        emergencyContactPhone: "+91 9000012345",
+      },
+    });
+    assert.deepEqual(
+      fallbackSections.map((section) => [section.label, section.complete]),
+      [
+        ["Job Details", true],
+        ["Personal Details", true],
+        ["Identity Details", false],
+        ["Bank & Statutory", false],
+      ],
+    );
   });
 });
