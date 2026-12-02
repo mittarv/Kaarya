@@ -21,6 +21,7 @@ type Props = {
 };
 
 const FREQUENCY_TAG: Record<string, string> = {
+  once: "Only once",
   quarterly: "Quarterly",
   half_yearly: "Half-yearly",
   yearly: "Yearly",
