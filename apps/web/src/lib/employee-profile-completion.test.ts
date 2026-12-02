@@ -8,10 +8,6 @@ describe("employee profile completion", () => {
       phone: "9876543210",
       profile: {
         dateOfBirth: "1995-01-05",
-        gender: "male",
-        addressLine1: "12 Banjara Hills",
-        city: "Hyderabad",
-        country: "IN",
         emergencyContactName: "Anita",
         emergencyContactPhone: "9000012345",
       },
@@ -20,8 +16,8 @@ describe("employee profile completion", () => {
     const personal = sections.find((section) => section.label === "Personal Details");
 
     assert.ok(personal);
-    assert.equal(personal.total, 8);
-    assert.equal(personal.filled, 8);
+    assert.equal(personal.total, 4);
+    assert.equal(personal.filled, 4);
     assert.equal(personal.complete, true);
   });
 
@@ -30,10 +26,6 @@ describe("employee profile completion", () => {
       phone: "**********",
       profile: {
         dateOfBirth: "**********",
-        gender: "male",
-        addressLine1: "***********",
-        city: "Hyderabad",
-        country: "IN",
         emergencyContactName: "Anita",
         emergencyContactPhone: "**********",
       },
@@ -42,7 +34,7 @@ describe("employee profile completion", () => {
     const personal = sections.find((section) => section.label === "Personal Details");
 
     assert.ok(personal);
-    assert.equal(personal.filled, 8);
+    assert.equal(personal.filled, 4);
     assert.equal(personal.complete, true);
   });
 

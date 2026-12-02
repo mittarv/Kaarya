@@ -30,6 +30,7 @@ import {
 import {
   ensureMemberAccessible,
   loadDirectoryViewer,
+  memberInDirectoryScope,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
 import { loadPendingInvitePage } from "../../lib/pending-invite-page.js";
@@ -2068,6 +2069,20 @@ employeesRouter.get(
         loadCurrentLegalEntity(req.organizationId!, membership.id),
       ]);
     const canRevealSensitive = (req.permissions || []).includes("people.reveal_sensitive");
+    let canEditRecord = false;
+    if ((req.permissions || []).includes("people.edit")) {
+      const editScope = await resolvePermissionScope(
+        req.organizationId!,
+        access.viewer,
+        "people.edit",
+      );
+      canEditRecord = await memberInDirectoryScope(req.organizationId!, editScope, access.viewer, {
+        membershipId: membership.id,
+        userId: membership.userId,
+        departmentId: membership.departmentId,
+        reportsToMembershipId: membership.reportsToMembershipId,
+      });
+    }
     const plain = seesSensitiveValuesPlain({
       viewerUserId: req.user?.id,
       subjectUserId: membership.userId,
@@ -2105,6 +2120,7 @@ employeesRouter.get(
         ...centers,
         currentLegalEntity,
         canRevealSensitive,
+        canEdit: canEditRecord,
       },
     });
   },

@@ -29,7 +29,7 @@ export default function PhoneInput({
   onChange,
   countries,
   country = "IN",
-  placeholder = "98765 43210",
+  placeholder = "",
   required = false,
   disabled = false,
   autoComplete = "tel",

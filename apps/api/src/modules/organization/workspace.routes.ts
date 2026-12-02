@@ -41,6 +41,7 @@ import {
   EMPLOYEE_DOCUMENT_TYPES,
   documentTypeHasExpiry,
   documentTypeKeys,
+  handleDocumentWriteError,
   isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
@@ -608,7 +609,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       documents: documents.map(serializeEmployeeDocument),
       documentTypes: EMPLOYEE_DOCUMENT_TYPES,
       permissions: {
-        canEditJob: grants(req, "people.edit"),
+        canEditJob: false,
         canEditPersonal: grants(req, "profile.edit"),
         canEditIdentity: grants(req, "profile.edit"),
         canEditBank: grants(req, "profile.edit"),
@@ -621,14 +622,20 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
 });
 
 const requiredPersonal = z.string().trim().min(1).max(191);
-const employeeSelfProfileSchema = z
+export const employeeSelfProfileSchema = z
   .object({
     section: z.enum(["personal", "identity", "bank", "statutory", "job"]).optional(),
     firstName: z.string().trim().min(1).max(191).optional(),
     lastName: z.string().trim().min(1).max(191).optional(),
     phone: z.string().trim().min(1).max(191).optional(),
     dateOfBirth: z.string().trim().min(1).optional(),
-    gender: z.string().trim().min(1).max(64).optional(),
+    gender: z
+      .string()
+      .trim()
+      .max(64)
+      .optional()
+      .nullable()
+      .transform((value) => (value ? value : null)),
     nationality: optionalText,
     maritalStatus: optionalText,
     personalEmail: optionalText,
@@ -638,12 +645,12 @@ const employeeSelfProfileSchema = z
     emergencyContactName: z.string().trim().min(1).max(191).optional(),
     emergencyContactPhone: z.string().trim().min(1).max(191).optional(),
     emergencyContactRelation: optionalText,
-    addressLine1: z.string().trim().min(1).max(191).optional(),
+    addressLine1: optionalText,
     addressLine2: optionalText,
-    city: z.string().trim().min(1).max(191).optional(),
+    city: optionalText,
     state: optionalText,
     postalCode: optionalText,
-    country: z.string().trim().min(1).max(191).optional(),
+    country: optionalText,
     permanentAddressLine1: optionalText,
     permanentAddressLine2: optionalText,
     permanentCity: optionalText,
@@ -684,12 +691,8 @@ const employeeSelfProfileSchema = z
     const required = [
       "phone",
       "dateOfBirth",
-      "gender",
       "emergencyContactName",
       "emergencyContactPhone",
-      "addressLine1",
-      "city",
-      "country",
     ] as const;
     for (const field of required) {
       const value = data[field];
@@ -812,7 +815,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
 
   const personalUpdate = {
     dateOfBirth,
-    gender: values.gender,
+    gender: values.gender ?? null,
     nationality: values.nationality ?? null,
     maritalStatus: values.maritalStatus ?? null,
     personalEmail: values.personalEmail ?? null,
@@ -822,12 +825,12 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     emergencyContactName: values.emergencyContactName,
     emergencyContactPhone: values.emergencyContactPhone,
     emergencyContactRelation: values.emergencyContactRelation ?? null,
-    addressLine1: values.addressLine1,
+    addressLine1: values.addressLine1 ?? null,
     addressLine2: values.addressLine2 ?? null,
-    city: values.city,
+    city: values.city ?? null,
     state: values.state ?? null,
     postalCode: values.postalCode ?? null,
-    country: values.country,
+    country: values.country ?? null,
     permanentAddressLine1: values.permanentAddressLine1 ?? null,
     permanentAddressLine2: values.permanentAddressLine2 ?? null,
     permanentCity: values.permanentCity ?? null,
@@ -1280,10 +1283,10 @@ workspaceRouter.post(
         data: serializeEmployeeDocument(row),
       });
     } catch (err) {
-      res.status(400).json({
-        success: false,
-        message: err instanceof Error ? err.message : "Could not upload document.",
-      });
+      if (handleDocumentWriteError(res, err)) {
+        return;
+      }
+      throw err;
     }
   },
 );
@@ -1638,10 +1641,10 @@ workspaceRouter.post(
         data: serializeEmployeeDocument(updated),
       });
     } catch (err) {
-      res.status(400).json({
-        success: false,
-        message: err instanceof Error ? err.message : "Could not replace document file.",
-      });
+      if (handleDocumentWriteError(res, err)) {
+        return;
+      }
+      throw err;
     }
   },
 );

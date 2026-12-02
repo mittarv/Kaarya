@@ -1,28 +1,32 @@
-import { ArrowLeft, PencilLine, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
-import { submitHandler } from "../lib/catalog";
 import { personDisplayName } from "../lib/display-name";
-import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
+import type {
+  EmployeeDocument,
+  FieldSensitivityPolicy,
+  PeopleOptions,
+  PersonRecord,
+} from "../lib/types";
 import Button from "../ui/Button";
+import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
-import OrgIdentityDocuments from "../ui/OrgIdentityDocuments";
+import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments from "../ui/OrgNamedDocuments";
 import OrgEmployeeCenterCard from "../ui/OrgEmployeeCenterCard";
 import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
-import { PersonAvatar } from "../ui/PersonAvatar";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
+  adminEmployeeNavGroups,
   buildSectionPatch,
   isSectionEditable,
-  profileNavGroups,
   sectionFormKeys,
   toDateOnly,
   validateProfileSection,
@@ -34,7 +38,12 @@ import {
   restoreSection,
   sectionIsDirty,
 } from "../lib/employee-profile-edit";
-import { EmployeeProfileNav } from "../ui/EmployeeProfileChrome";
+import {
+  EmployeeProfileHero,
+  EmployeeProfileNav,
+  ProfilePanelHead,
+  ProfileSaveConfirmModal,
+} from "../ui/EmployeeProfileChrome";
 import EmployeeProfileFields, { type ProfileEditor } from "../ui/EmployeeProfileFields";
 import { sensitiveEditSurvivesHide } from "../ui/sensitive-field-display";
 
@@ -42,6 +51,7 @@ type Props = {
   personId?: string;
   inviteId?: string;
   permissions: string[];
+  readOnly?: boolean;
   /** When set, Back/Close returns here instead of navigating as a full page. */
   onClose?: () => void;
 };
@@ -128,19 +138,30 @@ function formFrom(person: PersonRecord): Record<string, string> {
   };
 }
 
-export default function OrgEmployeePage({ personId, inviteId, permissions, onClose }: Props) {
-  const { showError, showSuccess } = useAppSnackbar();
+export default function OrgEmployeePage({
+  personId,
+  inviteId,
+  permissions,
+  readOnly = false,
+  onClose,
+}: Props) {
+  const { showError, showSuccess, clear } = useAppSnackbar();
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
-  const canEdit = permissions.includes("people.edit");
-  const canOffboard = permissions.includes("exit.create_offboarding");
-  const canAssignLegalEntity =
-    permissions.includes("legal_entity.manage") || permissions.includes("people.edit");
   const [person, setPerson] = useState<PersonRecord | null>(null);
+  const canEdit = !readOnly && permissions.includes("people.edit") && (person?.canEdit ?? true);
+  const canOffboard = !readOnly && permissions.includes("exit.create_offboarding");
+  const canAssignLegalEntity =
+    !readOnly &&
+    (person?.canEdit ?? true) &&
+    (permissions.includes("legal_entity.manage") || permissions.includes("people.edit"));
   const [options, setOptions] = useState<PeopleOptions | null>(null);
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
+  const [identityDocuments, setIdentityDocuments] = useState<IdentityDocument[] | null>(null);
+  const [personDocuments, setPersonDocuments] = useState<EmployeeDocument[] | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
   const [sameAsResidential, setSameAsResidential] = useState(false);
   const [snapshot, setSnapshot] = useState<Record<string, string>>({});
@@ -158,11 +179,12 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const pending = Boolean(inviteId || person?.pending);
   const joiningDateRequired = !pending && person?.isEmployed !== false;
 
-  const load = async () => {
+  const load = async (signal?: AbortSignal) => {
     const [personBody, optionsBody] = await Promise.all([
-      api<{ success: true; data: PersonRecord }>(path),
-      api<{ success: true; data: PeopleOptions }>("/api/org/employees/options"),
+      api<{ success: true; data: PersonRecord }>(path, { signal }),
+      api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
     ]);
+    if (signal?.aborted) return;
     setPerson(personBody.data);
     const next = formFrom(personBody.data);
     setForm(next);
@@ -175,10 +197,29 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     setOptions(optionsBody.data);
   };
 
+  const refreshIdentitySection = async () => {
+    const personBody = await api<{ success: true; data: PersonRecord }>(path);
+    setPerson(personBody.data);
+    const identityFields = {
+      identityDocumentType: blank(personBody.data.profile.identityDocumentType),
+      identityIssuingCountry: blank(personBody.data.profile.identityIssuingCountry),
+      identityExpiresOn: dateInputValue(personBody.data.profile.identityExpiresOn),
+      identityVerificationStatus: blank(personBody.data.profile.identityVerificationStatus),
+      governmentId: blank(personBody.data.profile.governmentId),
+    };
+    setForm((current) => ({ ...current, ...identityFields }));
+    setSnapshot((current) => ({ ...current, ...identityFields }));
+  };
+
   useEffect(() => {
-    void load().catch((err) =>
-      showError(err instanceof Error ? err.message : "Could not load this person."),
-    );
+    setIdentityDocuments(null);
+    setPersonDocuments(null);
+    const controller = new AbortController();
+    void load(controller.signal).catch((err) => {
+      if (controller.signal.aborted || isAbortError(err)) return;
+      showError(err instanceof Error ? err.message : "Could not load this person.");
+    });
+    return () => controller.abort();
   }, [personId, inviteId, showError]);
 
   useEffect(() => {
@@ -186,23 +227,27 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       setSensitivityPolicies([]);
       return;
     }
+    const controller = new AbortController();
     void api<{ success: true; data: { policies: FieldSensitivityPolicy[] } }>(
       "/api/org/field-sensitivity",
+      { signal: controller.signal },
     )
-      .then((body) => setSensitivityPolicies(body.data.policies))
-      .catch(() => setSensitivityPolicies([]));
+      .then((body) => {
+        if (!controller.signal.aborted) setSensitivityPolicies(body.data.policies);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSensitivityPolicies([]);
+      });
+    return () => controller.abort();
   }, [pending, personId]);
 
   const masked = person?.maskedFields;
   const canReveal = person?.canRevealSensitive ?? permissions.includes("people.reveal_sensitive");
-  const hasCustomFields =
-    sensitivityPolicies.some((row) => row.custom) ||
-    Object.keys(person?.customFields ?? {}).length > 0;
   const canViewPayslips =
     !pending &&
     Boolean(person?.membershipId) &&
     (permissions.includes("payroll.view") || permissions.includes("payroll.export"));
-  const groups = profileNavGroups({ pending, hasCustomFields, canViewPayslips });
+  const groups = adminEmployeeNavGroups(pending);
   const visibleIds = groups.flatMap((group) => group.items.map((item) => item.id));
   const activeSection = visibleIds.includes(section) ? section : "job";
 
@@ -275,6 +320,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   const onCancel = () => {
     if (!editingSection) {
       setConfirmTarget(null);
+      setShowSaveConfirmModal(false);
       return;
     }
     const restored = cancelSectionEdit(
@@ -287,6 +333,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     setEditingSection(null);
     resetReveal();
     setConfirmTarget(null);
+    setShowSaveConfirmModal(false);
   };
 
   const discardAndLeave = () => {
@@ -294,8 +341,10 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     const restored = restoreSection(keys, form, snapshot);
     setForm(restored);
     setSameAsResidential(permanentMatchesResidential(snapshot));
+    clear();
     setEditingSection(null);
     resetReveal();
+    setShowSaveConfirmModal(false);
     const target = confirmTarget;
     setConfirmTarget(null);
     if (target === "close") onClose?.();
@@ -323,9 +372,11 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       setConfirmTarget(id as ProfileSectionId);
       return;
     }
+    clear();
     setSection(id as ProfileSectionId);
     setEditingSection(null);
     resetReveal();
+    setShowSaveConfirmModal(false);
   };
 
   const startEdit = () => {
@@ -333,14 +384,23 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
     setEditingSection(activeSection);
   };
 
-  const onSave = submitHandler(async () => {
-    if (!person || !editingSection || editingSection === "documents") return;
+  const handleSaveSubmit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!person || !editingSection || editingSection === "documents" || saving) return;
     const problem = validateProfileSection(editingSection, form, snapshot, {
       pending,
       isAdmin: person.roleSlug === "org_admin",
       joiningDateRequired,
     });
-    if (problem) throw new Error(problem);
+    if (problem) {
+      showError(problem);
+      return;
+    }
+    setShowSaveConfirmModal(true);
+  };
+
+  const executeSave = async () => {
+    if (!person || !editingSection || editingSection === "documents") return;
     setSaving(true);
     try {
       const body = await api<{ success: true; message: string; data: PersonRecord }>(path, {
@@ -381,11 +441,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       setSameAsResidential(permanentMatchesResidential(next));
       setEditingSection(null);
       resetReveal();
+      setShowSaveConfirmModal(false);
       showSuccess(body.message);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not save changes.");
     } finally {
       setSaving(false);
     }
-  }, showError);
+  };
 
   if (!person) {
     return <LoadingMark label={pending ? "Loading invite" : "Loading person"} />;
@@ -400,10 +463,6 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
       readUser()?.memberships?.[0]?.organization.name,
       person.email,
     ) || person.email;
-  const isOffboarding = person.employmentStatus === "offboarding";
-  const isOffboarded =
-    person.employmentStatus === "offboarded" || person.employmentStatus === "deactivated";
-  const isActive = person.employmentStatus === "active";
   const completionSections = employeeCompletionSections(person);
   const completedSectionCount = completionSections.filter((row) => row.complete).length;
   const completionPercent = completionSections.length
@@ -477,7 +536,7 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
   };
 
   return (
-    <div className="org-stack employee-view-page">
+    <div className="org-stack employee-view-page profile-page">
       <div className="employee-view-topbar">
         {onClose ? (
           <button
@@ -493,6 +552,38 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
             <ArrowLeft size={16} strokeWidth={2.2} aria-hidden />
           </Link>
         )}
+        <div className="employee-hero-actions">
+          {pending && canManageInvite ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={inviteBusy || !form.email}
+                onClick={() => void onResendInvite()}
+              >
+                {inviteBusy ? "Sending…" : "Resend invitation"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={inviteBusy}
+                onClick={() => setConfirmCancelInvite(true)}
+              >
+                Cancel invitation
+              </Button>
+            </>
+          ) : null}
+          {onClose ? (
+            <button
+              type="button"
+              className="workspace-icon-btn profile-modal-close"
+              aria-label="Close"
+              onClick={requestClose}
+            >
+              <X size={18} strokeWidth={2.2} aria-hidden />
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {pending ? (
@@ -507,247 +598,140 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
         </section>
       ) : null}
 
-      <div className="employee-hero-card">
-        <div className="employee-hero-left">
-          <div className="employee-avatar-wrapper">
-            <PersonAvatar
-              firstName={person.firstName}
-              lastName={person.lastName}
-              email={person.email}
-              avatarUrl={person.avatarUrl}
-              size="lg"
-            />
-            {isActive && !pending ? (
-              <span className="employee-avatar-dot" title="Active" aria-label="Active" />
-            ) : null}
-          </div>
-          <div className="employee-hero-identity">
-            <div className="employee-hero-name-row">
-              <h1 className="employee-hero-name" title={displayName}>
-                {displayName}
-              </h1>
-              <span
-                className={`employee-status-badge ${
-                  pending
-                    ? "is-neutral"
-                    : isActive
-                      ? "is-active"
-                      : isOffboarding
-                        ? "is-progress"
-                        : isOffboarded
-                          ? "is-offboarded"
-                          : "is-neutral"
-                }`}
-              >
-                {pending
-                  ? "Pending"
-                  : isActive
-                    ? "Active"
-                    : isOffboarding
-                      ? "Offboarding"
-                      : isOffboarded
-                        ? "Offboarded"
-                        : person.employmentStatus || "Active"}
-              </span>
-            </div>
-            <p className="employee-hero-job-title">
-              {person.designation?.name || person.roleName || "No job title"}
-            </p>
-            <div className="employee-preview-bar">
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Employee ID</span>
-                <span className="preview-bar-val">{person.employeeNumber || "Not provided"}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Department</span>
-                <span className="preview-bar-val">{person.department?.name || "Not provided"}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Work Location</span>
-                <span className="preview-bar-val">
-                  {person.primaryWorkLocation || person.workLocation || "Not provided"}
-                </span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Type</span>
-                <span className="preview-bar-val">{person.employmentType || "Not provided"}</span>
-              </div>
-              <div className="preview-bar-divider" />
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Reports to</span>
-                <span className="preview-bar-val">{person.reportsTo?.name || "Not provided"}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+      <EmployeeProfileHero
+        firstName={person.firstName}
+        lastName={person.lastName}
+        email={person.email}
+        avatarUrl={person.avatarUrl}
+        displayName={displayName}
+        jobTitle={person.designation?.name || person.roleName || "No job title"}
+        pending={pending}
+        employmentStatus={person.employmentStatus}
+        employeeNumber={person.employeeNumber}
+        departmentName={person.department?.name}
+        workLocation={person.primaryWorkLocation || person.workLocation}
+        employmentType={person.employmentType}
+        reportsToName={person.reportsTo?.name}
+        completionSections={completionSections}
+        completedSectionCount={completedSectionCount}
+        remainingCount={remainingCount}
+        completionPercent={completionPercent}
+      />
 
-        <div className="employee-hero-right">
-          <div
-            className="employee-progress-ring-box"
-            style={{
-              background: `conic-gradient(var(--primary, #0ea5e9) ${completionPercent * 3.6}deg, color-mix(in srgb, var(--line) 75%, transparent) 0deg)`,
-            }}
-          >
-            <div className="employee-progress-ring-inner">
-              <span className="ring-percent">{completionPercent}%</span>
-            </div>
-          </div>
-          <div className="employee-progress-text-block">
-            <div className="progress-header-line">
-              <strong>Profile completion</strong>
-              {remainingCount > 0 ? (
-                <span className="progress-left-pill">• {remainingCount} left</span>
-              ) : (
-                <span className="progress-done-pill">• Complete</span>
-              )}
-            </div>
-            <div className="progress-count-sub">
-              <strong>{completedSectionCount}</strong> of {completionSections.length} sections
-              completed
-            </div>
-            <div className="progress-stepper" aria-hidden>
-              {completionSections.map((sec) => (
-                <span
-                  key={sec.label}
-                  className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
-                  title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
-                />
-              ))}
-            </div>
-            <p className="progress-footnote">
-              {completionPercent < 100
-                ? "Complete your profile to finish onboarding."
-                : "All profile sections complete."}
-            </p>
-          </div>
-          <div className="employee-hero-actions">
-            {pending && canManageInvite ? (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={inviteBusy || !form.email}
-                  onClick={() => void onResendInvite()}
-                >
-                  {inviteBusy ? "Sending…" : "Resend invitation"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={inviteBusy}
-                  onClick={() => setConfirmCancelInvite(true)}
-                >
-                  Cancel invitation
-                </Button>
-              </>
-            ) : null}
-            {onClose ? (
-              <button
-                type="button"
-                className="workspace-icon-btn profile-modal-close"
-                aria-label="Close"
-                onClick={requestClose}
-              >
-                <X size={18} strokeWidth={2.2} aria-hidden />
-              </button>
-            ) : null}
-          </div>
-        </div>
+      <div className="profile-tabs-card">
+        <EmployeeProfileNav
+          groups={groups}
+          activeId={activeSection}
+          onSelect={requestSection}
+          variant="horizontal"
+        />
       </div>
 
-      <div className="employee-profile-layout">
-        <EmployeeProfileNav groups={groups} activeId={activeSection} onSelect={requestSection} />
+      <div className="employee-profile-layout is-horizontal">
         <section className="employee-profile-panel" aria-label={sectionTitle}>
-          <form
-            className={editing ? "is-editing" : undefined}
-            onSubmit={(event) => {
-              if (!editing) {
-                event.preventDefault();
-                return;
-              }
-              void onSave(event);
-            }}
-          >
-            <div className="employee-profile-panel-head">
-              <h2>{sectionTitle}</h2>
-              <div className="employee-profile-panel-actions">
-                {showSectionEdit && !editing ? (
-                  <Button type="button" variant="ghost" className="btn-sm" onClick={startEdit}>
-                    <PencilLine size={16} className="employee-profile-edit-icon" aria-hidden />
-                    Edit
-                  </Button>
+          {activeSection === "payslips" && !pending && person.membershipId ? (
+            <>
+              <ProfilePanelHead
+                activeSection={activeSection}
+                canEdit={false}
+                editing={false}
+                saving={false}
+                onStartEdit={startEdit}
+                onCancel={onCancel}
+              />
+              <div className="employee-profile-scroll">
+                {canViewPayslips ? (
+                  <OrgEmployeePayslips
+                    membershipId={person.membershipId}
+                    employeeNumber={person.employeeNumber}
+                    employeeName={displayName}
+                  />
+                ) : (
+                  <p className="hint">
+                    You do not have permission to view payslips for this employee.
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <form
+              className={editing ? "is-editing" : undefined}
+              onSubmit={(event) => {
+                if (!editing) {
+                  event.preventDefault();
+                  return;
+                }
+                handleSaveSubmit(event);
+              }}
+            >
+              <ProfilePanelHead
+                activeSection={activeSection}
+                canEdit={showSectionEdit}
+                editing={editing}
+                saving={saving}
+                onStartEdit={startEdit}
+                onCancel={onCancel}
+              />
+              <div className="employee-profile-scroll">
+                <EmployeeProfileFields section={activeSection} editor={editor} />
+                {activeSection === "identity" && !pending && personId ? (
+                  <OrgIdentityDocuments
+                    endpoint={`/api/org/employees/${person.id}/identity-documents`}
+                    canEdit={canEdit && permissions.includes("documents.upload")}
+                    editing={editing}
+                    initialRows={identityDocuments}
+                    onLoaded={setIdentityDocuments}
+                    profileValues={{
+                      documentType: form.identityDocumentType,
+                      documentNumber: form.governmentId,
+                      issuingCountry: form.identityIssuingCountry,
+                      expiresOn: form.identityExpiresOn,
+                    }}
+                    onChanged={() => void refreshIdentitySection()}
+                  />
+                ) : null}
+                {activeSection === "bank" && !pending && personId ? (
+                  <div className="employee-profile-documents">
+                    <OrgNamedDocuments
+                      endpoint={`/api/org/employees/${personId}/documents`}
+                      canEdit={canEdit && !pending}
+                      canView={permissions.includes("documents.read")}
+                      canUpload={canEdit && !pending && permissions.includes("documents.upload")}
+                      canDelete={canEdit && !pending && permissions.includes("documents.delete")}
+                      documentType="bank_statutory"
+                      includeTypes={["bank_statutory", "tax_form"]}
+                      initialDocuments={personDocuments}
+                      onLoaded={setPersonDocuments}
+                      title="Related Documents"
+                      hint="Add bank or social security documents with a name and a file."
+                    />
+                  </div>
                 ) : null}
               </div>
-            </div>
-            <div className="employee-profile-scroll">
-              <EmployeeProfileFields section={activeSection} editor={editor} />
-            </div>
-            {editing ? (
-              <div className="form-save-actions employee-form-actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="btn-sm"
-                  onClick={onCancel}
-                  disabled={saving}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" className="btn-sm" disabled={saving}>
-                  {saving ? "Saving…" : "Save Changes"}
-                </Button>
-              </div>
-            ) : null}
-          </form>
+              {editing ? (
+                <div className="form-save-actions employee-form-actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="btn-sm"
+                    onClick={onCancel}
+                    disabled={saving}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" className="btn-sm" disabled={saving}>
+                    {saving ? "Saving…" : "Save Changes"}
+                  </Button>
+                </div>
+              ) : null}
+            </form>
+          )}
           {activeSection === "job" && !pending && person.membershipId ? (
             <OrgEmployeeCenterCard
               membershipId={person.membershipId}
               joiningDate={person.joinedOn}
               permissions={permissions}
               canEdit={canEdit}
-            />
-          ) : null}
-          {activeSection === "identity" && !pending && personId ? (
-            <OrgIdentityDocuments
-              endpoint={`/api/org/employees/${person.id}/identity-documents`}
-              canEdit={canEdit && permissions.includes("documents.upload")}
-              onChanged={() => void load()}
-            />
-          ) : null}
-          {activeSection === "bank" && !pending && personId ? (
-            <div className="employee-profile-documents">
-              <OrgNamedDocuments
-                endpoint={`/api/org/employees/${personId}/documents`}
-                canEdit={canEdit && !pending}
-                canView={permissions.includes("documents.read")}
-                canUpload={permissions.includes("documents.upload")}
-                canDelete={permissions.includes("documents.delete")}
-                documentType="bank_statutory"
-                includeTypes={["bank_statutory", "tax_form"]}
-                title="Related Documents"
-                hint="Add bank or social security documents with a name and a file."
-              />
-            </div>
-          ) : null}
-          {activeSection === "documents" && !pending && personId ? (
-            <OrgNamedDocuments
-              endpoint={`/api/org/employees/${personId}/documents`}
-              canEdit={canEdit}
-              canView={permissions.includes("documents.read")}
-              canUpload={permissions.includes("documents.upload")}
-              canDelete={permissions.includes("documents.delete")}
-              title="Related Documents"
-              hint="Add other documents with a name and a file. Identity, bank, and social security files stay in their own groups."
-            />
-          ) : null}
-          {activeSection === "payslips" && !pending && person.membershipId ? (
-            <OrgEmployeePayslips
-              membershipId={person.membershipId}
-              employeeNumber={person.employeeNumber}
-              employeeName={displayName}
             />
           ) : null}
         </section>
@@ -802,6 +786,14 @@ export default function OrgEmployeePage({ personId, inviteId, permissions, onClo
           </div>
         </div>
       ) : null}
+
+      <ProfileSaveConfirmModal
+        open={showSaveConfirmModal}
+        saving={saving}
+        titleId="employee-save-confirm-title"
+        onClose={() => setShowSaveConfirmModal(false)}
+        onConfirm={() => void executeSave()}
+      />
     </div>
   );
 }

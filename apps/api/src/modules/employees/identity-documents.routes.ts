@@ -3,6 +3,7 @@ import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { isEmployeeProfileComplete } from "../../lib/profile-completion.js";
 import {
   deleteEmployeeDocumentFile,
+  handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
   saveEmployeeDocument,
   serializeEmployeeDocument,
@@ -334,10 +335,10 @@ router.post(
         await prisma.employeeDocument.delete({ where: { id: file.id } }).catch(() => undefined);
         void reindexRequestSource(req.organizationId!, "document", file.id);
       }
-      res.status(400).json({
-        success: false,
-        message: error instanceof Error ? error.message : "Could not save identity document.",
-      });
+      if (handleDocumentWriteError(res, error)) {
+        return;
+      }
+      throw error;
     }
   },
 );

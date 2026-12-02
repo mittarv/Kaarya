@@ -1,16 +1,20 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   Briefcase,
   FileText,
   IdCard,
+  Info,
   Landmark,
+  Pencil,
   Receipt,
   Sliders,
   User,
   UserPlus,
+  X,
 } from "lucide-react";
 import FieldLabel from "./FieldLabel";
+import { PersonAvatar } from "./PersonAvatar";
 
 export function EmployeeProfileField({
   label,
@@ -116,6 +120,357 @@ export function NonEmployeeOnboardingCard({ to }: { to: string }) {
         <UserPlus size={15} aria-hidden />
         <span>Onboarding</span>
       </Link>
+    </div>
+  );
+}
+
+const PROFILE_MODAL_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const keepModalFocusInside = (event: KeyboardEvent, container: HTMLElement | null) => {
+  if (!container) return;
+  const items = [...container.querySelectorAll<HTMLElement>(PROFILE_MODAL_FOCUSABLE)].filter(
+    (el) => el.getClientRects().length > 0,
+  );
+  if (items.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  const outside = !container.contains(active);
+  if (event.shiftKey && (active === first || outside)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || outside)) {
+    event.preventDefault();
+    first.focus();
+  }
+};
+
+/** Shared Figma profile hero banner with 5-cell summary and completion ring. */
+export function EmployeeProfileHero({
+  firstName,
+  lastName,
+  email,
+  avatarUrl,
+  displayName,
+  jobTitle,
+  pending = false,
+  employmentStatus,
+  employeeNumber,
+  departmentName,
+  workLocation,
+  employmentType,
+  reportsToName,
+  completionSections,
+  completedSectionCount,
+  remainingCount,
+  completionPercent,
+}: {
+  firstName?: string | null;
+  lastName?: string | null;
+  email: string;
+  avatarUrl?: string | null;
+  displayName: string;
+  jobTitle: string;
+  pending?: boolean;
+  employmentStatus?: string | null;
+  employeeNumber?: string | null;
+  departmentName?: string | null;
+  workLocation?: string | null;
+  employmentType?: string | null;
+  reportsToName?: string | null;
+  completionSections: ReadonlyArray<{ label: string; complete: boolean }>;
+  completedSectionCount: number;
+  remainingCount: number;
+  completionPercent: number;
+}) {
+  const isOffboarding = employmentStatus === "offboarding";
+  const isOffboarded = employmentStatus === "offboarded" || employmentStatus === "deactivated";
+  const isActive = employmentStatus === "active";
+  const typeValue =
+    employmentType && !["user", "employee"].includes(employmentType.toLowerCase())
+      ? employmentType
+      : "Not Provided";
+
+  return (
+    <div className="employee-hero-card">
+      <div className="employee-hero-main">
+        <div className="employee-hero-left">
+          <div className="employee-avatar-wrapper">
+            <PersonAvatar
+              firstName={firstName}
+              lastName={lastName}
+              email={email}
+              avatarUrl={avatarUrl}
+              size="lg"
+            />
+            {isActive && !pending ? (
+              <span className="employee-avatar-dot" title="Active" aria-label="Active" />
+            ) : null}
+          </div>
+          <div className="employee-hero-identity">
+            <div className="employee-hero-name-row">
+              <h1 className="employee-hero-name" title={displayName}>
+                {displayName}
+              </h1>
+              <span
+                className={`employee-status-badge ${
+                  pending
+                    ? "is-neutral"
+                    : isActive
+                      ? "is-active"
+                      : isOffboarding
+                        ? "is-progress"
+                        : isOffboarded
+                          ? "is-offboarded"
+                          : "is-neutral"
+                }`}
+              >
+                {pending
+                  ? "Pending"
+                  : isActive
+                    ? "Active"
+                    : isOffboarding
+                      ? "Offboarding"
+                      : isOffboarded
+                        ? "Offboarded"
+                        : employmentStatus || "Active"}
+              </span>
+            </div>
+            <p className="employee-hero-job-title">{jobTitle}</p>
+            <div className="employee-preview-bar">
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Employee ID</span>
+                <span className="preview-bar-val">{employeeNumber || "Not Provided"}</span>
+              </div>
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Department</span>
+                <span className="preview-bar-val">{departmentName || "Not Provided"}</span>
+              </div>
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Work Location</span>
+                <span className="preview-bar-val">{workLocation || "Not Provided"}</span>
+              </div>
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Type</span>
+                <span className="preview-bar-val">{typeValue}</span>
+              </div>
+              <div className="preview-bar-cell">
+                <span className="preview-bar-label">Reports To</span>
+                <span className="preview-bar-val">{reportsToName || "Not Provided"}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="employee-hero-right">
+          <div
+            className="employee-progress-ring-box"
+            style={{
+              background: `conic-gradient(var(--primary) ${completionPercent * 3.6}deg, var(--line) 0deg)`,
+            }}
+          >
+            <div className="employee-progress-ring-inner">
+              <span className="ring-percent">{completionPercent}%</span>
+            </div>
+          </div>
+          <div className="employee-progress-text-block">
+            <div className="progress-header-line">
+              <strong>Profile completion</strong>
+              {remainingCount > 0 ? (
+                <span className="progress-left-pill">• {remainingCount} left</span>
+              ) : (
+                <span className="progress-done-pill">Complete</span>
+              )}
+            </div>
+            <div className="progress-count-sub">
+              <strong>{completedSectionCount}</strong> of {completionSections.length} sections
+              complete
+            </div>
+            <div className="progress-stepper" aria-hidden>
+              {completionSections.map((sec) => (
+                <span
+                  key={sec.label}
+                  className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
+                  title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
+                />
+              ))}
+            </div>
+            <p className="progress-footnote">
+              {completionPercent < 100
+                ? "Complete your profile to finish onboarding."
+                : "All profile sections complete"}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Shared section panel header with Edit / Save Changes actions. */
+export function ProfilePanelHead({
+  activeSection,
+  canEdit,
+  editing,
+  saving,
+  onStartEdit,
+  onCancel,
+}: {
+  activeSection: string;
+  canEdit: boolean;
+  editing: boolean;
+  saving: boolean;
+  onStartEdit: () => void;
+  onCancel: () => void;
+}) {
+  const heading =
+    activeSection === "identity"
+      ? "Identity Details"
+      : activeSection === "bank"
+        ? "Bank & Statutory"
+        : activeSection === "payslips"
+          ? "Payslips"
+          : null;
+  if (!heading && !canEdit) return null;
+  return (
+    <div className="employee-profile-panel-head">
+      {heading ? <h2>{heading}</h2> : <div />}
+      <div className="employee-profile-panel-actions">
+        {canEdit && !editing ? (
+          <button type="button" className="profile-panel-btn-edit" onClick={onStartEdit}>
+            <Pencil size={15} aria-hidden />
+            <span>Edit</span>
+          </button>
+        ) : null}
+        {canEdit && editing ? (
+          <>
+            <button
+              type="button"
+              className="profile-panel-btn-edit"
+              onClick={onCancel}
+              disabled={saving}
+            >
+              <span>Cancel</span>
+            </button>
+            <button type="submit" className="profile-panel-btn-save" disabled={saving}>
+              {saving ? "Saving…" : "Save Changes"}
+            </button>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Shared confirmation dialog shown before saving profile updates. */
+export function ProfileSaveConfirmModal({
+  open,
+  saving,
+  titleId = "profile-save-confirm-title",
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  saving: boolean;
+  titleId?: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const modalRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    openerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = modalRef.current;
+    const focusTarget =
+      dialog?.querySelector<HTMLElement>(
+        "button:not([disabled]).profile-save-modal-btn-confirm, button:not([disabled])",
+      ) ?? dialog;
+    focusTarget?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key === "Tab") {
+        keepModalFocusInside(event, modalRef.current);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (openerRef.current?.isConnected) {
+        openerRef.current.focus();
+      }
+    };
+  }, [open, saving]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="profile-save-modal-overlay"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) onClose();
+      }}
+    >
+      <div
+        ref={modalRef}
+        className="profile-save-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+      >
+        <button
+          type="button"
+          className="profile-save-modal-close"
+          aria-label="Close"
+          onClick={onClose}
+          disabled={saving}
+        >
+          <X size={18} />
+        </button>
+
+        <div className="profile-save-modal-badge" aria-hidden>
+          <Info size={22} />
+        </div>
+
+        <h3 id={titleId} className="profile-save-modal-title">
+          Are you sure you want to save changes
+        </h3>
+
+        <div className="profile-save-modal-actions">
+          <button
+            type="button"
+            className="profile-save-modal-btn-cancel"
+            onClick={onClose}
+            disabled={saving}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="profile-save-modal-btn-confirm"
+            onClick={onConfirm}
+            disabled={saving}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

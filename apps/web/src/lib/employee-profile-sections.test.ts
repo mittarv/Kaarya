@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  adminEmployeeNavGroups,
   buildSectionPatch,
   isWorkEmailEditable,
   profileNavGroups,
@@ -69,6 +70,17 @@ describe("employee profile sections", () => {
     const invite = profileNavGroups({ pending: true, hasCustomFields: true });
     assert.deepEqual(
       invite.flatMap((group) => group.items.map((item) => item.id)),
+      ["job"],
+    );
+
+    const adminEmployed = adminEmployeeNavGroups(false);
+    assert.deepEqual(
+      adminEmployed.flatMap((group) => group.items.map((item) => item.id)),
+      ["job", "personal", "identity", "bank", "payslips"],
+    );
+    const adminInvite = adminEmployeeNavGroups(true);
+    assert.deepEqual(
+      adminInvite.flatMap((group) => group.items.map((item) => item.id)),
       ["job"],
     );
     assert.deepEqual(sectionFieldLabels("job", { pending: true }), [
