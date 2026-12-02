@@ -104,6 +104,12 @@ export default function OrgIdentityDocuments({
     };
   }, [initialRows, load]);
 
+  useEffect(() => {
+    if (!editing) {
+      setFile(null);
+    }
+  }, [editing]);
+
   const add = async () => {
     const docType = profileValues ? profileValues.documentType || "" : documentType;
     const docNumber = profileValues ? profileValues.documentNumber || "" : documentNumber;
@@ -196,7 +202,7 @@ export default function OrgIdentityDocuments({
             <p>Expiry : {row.expiresOn || "Not provided"}</p>
             <p>File : {row.file?.fileName || "Not uploaded"}</p>
           </div>
-          {canEdit ? (
+          {canEdit && editing ? (
             <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
               <Trash2 size={14} aria-hidden />
               <span>Remove</span>

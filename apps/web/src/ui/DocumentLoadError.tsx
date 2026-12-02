@@ -25,6 +25,24 @@ export const filterNamedDocuments = <T extends { documentType: string }>(
       : !HIDDEN_NAMED_DOCUMENT_TYPES.has(row.documentType),
   );
 
+export const namedDocumentsViewState = (input: {
+  canEdit: boolean;
+  editing: boolean;
+  canUpload?: boolean;
+  canDelete?: boolean;
+  hint?: string;
+  hasQuickDocuments?: boolean;
+}) => {
+  const showUploadControls = input.canUpload ?? input.canEdit;
+  return {
+    showUploadControls,
+    allowUpload: input.editing && showUploadControls,
+    allowDelete: input.editing && (input.canDelete ?? input.canEdit),
+    resolvedHint:
+      input.hint ?? (input.hasQuickDocuments ? "" : "Add a document name and upload the file."),
+  };
+};
+
 /** Inline error banner with retry so passive list failures stay scoped to their section. */
 export function DocumentLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (

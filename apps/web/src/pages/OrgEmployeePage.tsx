@@ -17,7 +17,7 @@ import Button from "../ui/Button";
 import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
 import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
-import OrgNamedDocuments from "../ui/OrgNamedDocuments";
+import OrgNamedDocuments, { type OrgNamedDocumentsHandle } from "../ui/OrgNamedDocuments";
 import OrgEmployeeCenterCard from "../ui/OrgEmployeeCenterCard";
 import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
@@ -160,6 +160,7 @@ export default function OrgEmployeePage({
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
   const [identityDocuments, setIdentityDocuments] = useState<IdentityDocument[] | null>(null);
   const [personDocuments, setPersonDocuments] = useState<EmployeeDocument[] | null>(null);
+  const namedDocsRef = useRef<OrgNamedDocumentsHandle>(null);
   const [saving, setSaving] = useState(false);
   const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -396,6 +397,13 @@ export default function OrgEmployeePage({
       showError(problem);
       return;
     }
+    if (editingSection === "bank") {
+      const docsProblem = namedDocsRef.current?.validateRequired();
+      if (docsProblem) {
+        showError(docsProblem);
+        return;
+      }
+    }
     setShowSaveConfirmModal(true);
   };
 
@@ -403,6 +411,13 @@ export default function OrgEmployeePage({
     if (!person || !editingSection || editingSection === "documents") return;
     setSaving(true);
     try {
+      if (editingSection === "bank" && namedDocsRef.current?.hasPendingFiles()) {
+        const uploaded = await namedDocsRef.current.uploadPending();
+        if (!uploaded) {
+          setShowSaveConfirmModal(false);
+          return;
+        }
+      }
       const body = await api<{ success: true; message: string; data: PersonRecord }>(path, {
         method: "PATCH",
         body: JSON.stringify(
@@ -628,7 +643,10 @@ export default function OrgEmployeePage({
       </div>
 
       <div className="employee-profile-layout is-horizontal">
-        <section className="employee-profile-panel" aria-label={sectionTitle}>
+        <section
+          className={`employee-profile-panel${activeSection === "bank" ? " is-bank-layout" : ""}`}
+          aria-label={sectionTitle}
+        >
           {activeSection === "payslips" && !pending && person.membershipId ? (
             <>
               <ProfilePanelHead
@@ -664,16 +682,33 @@ export default function OrgEmployeePage({
                 handleSaveSubmit(event);
               }}
             >
-              <ProfilePanelHead
-                activeSection={activeSection}
-                canEdit={showSectionEdit}
-                editing={editing}
-                saving={saving}
-                onStartEdit={startEdit}
-                onCancel={onCancel}
-              />
+              {activeSection !== "bank" ? (
+                <ProfilePanelHead
+                  activeSection={activeSection}
+                  canEdit={showSectionEdit}
+                  editing={editing}
+                  saving={saving}
+                  onStartEdit={startEdit}
+                  onCancel={onCancel}
+                />
+              ) : null}
               <div className="employee-profile-scroll">
-                <EmployeeProfileFields section={activeSection} editor={editor} />
+                <EmployeeProfileFields
+                  section={activeSection}
+                  editor={editor}
+                  panelHead={
+                    activeSection === "bank" ? (
+                      <ProfilePanelHead
+                        activeSection={activeSection}
+                        canEdit={showSectionEdit}
+                        editing={editing}
+                        saving={saving}
+                        onStartEdit={startEdit}
+                        onCancel={onCancel}
+                      />
+                    ) : undefined
+                  }
+                />
                 {activeSection === "identity" && !pending && personId ? (
                   <OrgIdentityDocuments
                     endpoint={`/api/org/employees/${person.id}/identity-documents`}
@@ -691,10 +726,12 @@ export default function OrgEmployeePage({
                   />
                 ) : null}
                 {activeSection === "bank" && !pending && personId ? (
-                  <div className="employee-profile-documents">
+                  <div className="employee-profile-documents employee-profile-subcard">
                     <OrgNamedDocuments
+                      ref={namedDocsRef}
                       endpoint={`/api/org/employees/${personId}/documents`}
                       canEdit={canEdit && !pending}
+                      editing={editing}
                       canView={permissions.includes("documents.read")}
                       canUpload={canEdit && !pending && permissions.includes("documents.upload")}
                       canDelete={canEdit && !pending && permissions.includes("documents.delete")}
@@ -703,7 +740,10 @@ export default function OrgEmployeePage({
                       initialDocuments={personDocuments}
                       onLoaded={setPersonDocuments}
                       title="Related Documents"
-                      hint="Add bank or social security documents with a name and a file."
+                      quickDocuments={[
+                        { title: "Aadhaar", required: true },
+                        { title: "PAN", required: true },
+                      ]}
                     />
                   </div>
                 ) : null}
