@@ -1,10 +1,11 @@
 import { usePlatform } from "../admin/PlatformContext";
-import { IconArrowUpRight, IconChevronDown, IconSearch, IconX } from "../admin/icons";
+import { IconArrowUpRight, IconSearch, IconX } from "../admin/icons";
 import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import { api } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
+import SearchableSelect from "../../ui/SearchableSelect";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -673,38 +674,30 @@ export default function OrganizationsPage() {
               {/* Holiday Calendars Filter */}
               <div className="orgs-filter-item">
                 <span className="orgs-filter-label">Holiday Calendars</span>
-                <div className="orgs-select-wrap">
-                  <select
-                    value={calendarFilter}
-                    onChange={(e) => setCalendarFilter(e.target.value)}
-                    className="orgs-filter-select"
-                  >
-                    <option value="all">All Holiday Calendars</option>
-                    {availableCalendars.map((cal) => (
-                      <option key={cal} value={cal}>
-                        {cal}
-                      </option>
-                    ))}
-                  </select>
-                  <IconChevronDown className="orgs-select-chevron" width={14} height={14} />
-                </div>
+                <SearchableSelect
+                  variant="dropdown"
+                  value={calendarFilter}
+                  onChange={setCalendarFilter}
+                  options={[
+                    { value: "all", label: "All Holiday Calendars" },
+                    ...availableCalendars.map((cal) => ({ value: cal, label: cal })),
+                  ]}
+                />
               </div>
 
               {/* Status Filter */}
               <div className="orgs-filter-item">
                 <span className="orgs-filter-label">Status</span>
-                <div className="orgs-select-wrap">
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="orgs-filter-select"
-                  >
-                    <option value="all">All Status</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="SUSPENDED">Suspended</option>
-                  </select>
-                  <IconChevronDown className="orgs-select-chevron" width={14} height={14} />
-                </div>
+                <SearchableSelect
+                  variant="dropdown"
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  options={[
+                    { value: "all", label: "All Status" },
+                    { value: "ACTIVE", label: "Active" },
+                    { value: "SUSPENDED", label: "Suspended" },
+                  ]}
+                />
               </div>
             </div>
           </div>

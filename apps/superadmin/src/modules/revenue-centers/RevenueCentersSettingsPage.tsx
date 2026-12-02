@@ -2,6 +2,8 @@ import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
+import StructureActionPopover from "../../ui/StructureActionPopover";
+import SearchableSelect from "../../ui/SearchableSelect";
 import {
   IconArrowUpDown,
   IconBuilding,
@@ -531,11 +533,7 @@ export default function RevenueCentersSettingsPage({
                       </button>
 
                       {isMenuOpen ? (
-                        <div
-                          className="dept-action-popover"
-                          role="menu"
-                          onMouseDown={(e) => e.stopPropagation()}
-                        >
+                        <StructureActionPopover label={`Actions for ${row.name}`}>
                           <button
                             type="button"
                             className="dept-popover-item"
@@ -569,7 +567,7 @@ export default function RevenueCentersSettingsPage({
                             <IconFigmaTrash width={16} height={16} />
                             <span>Delete</span>
                           </button>
-                        </div>
+                        </StructureActionPopover>
                       ) : null}
                     </td>
                   </tr>
@@ -646,14 +644,17 @@ export default function RevenueCentersSettingsPage({
 
               <label className="figma-modal-field">
                 <span>Status</span>
-                <select
+                <SearchableSelect
+                  variant="dropdown"
+                  placement="bottom"
                   value={addStatus}
-                  onChange={(e) => setAddStatus(e.target.value as "active" | "inactive")}
+                  onChange={(value) => setAddStatus(value as "active" | "inactive")}
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "inactive", label: "Inactive" },
+                  ]}
                   disabled={savingAdd}
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+                />
               </label>
 
               <div className="figma-modal-footer">
@@ -734,14 +735,17 @@ export default function RevenueCentersSettingsPage({
 
               <label className="figma-modal-field">
                 <span>Status</span>
-                <select
+                <SearchableSelect
+                  variant="dropdown"
+                  placement="bottom"
                   value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as "active" | "inactive")}
+                  onChange={(value) => setEditStatus(value as "active" | "inactive")}
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "inactive", label: "Inactive" },
+                  ]}
                   disabled={savingEdit}
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+                />
               </label>
 
               <div className="figma-modal-footer">

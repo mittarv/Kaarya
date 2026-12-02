@@ -6,14 +6,8 @@ import { readUser } from "../../lib/auth";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
-import {
-  IconChevronDown,
-  IconChevronRight,
-  IconInfo,
-  IconSearch,
-  IconTrash,
-  IconX,
-} from "../admin/icons";
+import SearchableSelect from "../../ui/SearchableSelect";
+import { IconChevronRight, IconInfo, IconSearch, IconTrash, IconX } from "../admin/icons";
 import type { AdminSectionId } from "../admin/nav";
 import { usePlatform } from "../admin/PlatformContext";
 import { initials } from "../admin/utils";
@@ -413,21 +407,17 @@ export default function UamPage() {
                 <div className="uam-role-box">
                   <label htmlFor="uam-role-select">Role</label>
                   <div className="uam-role-select-wrap">
-                    <select
+                    <SearchableSelect
+                      variant="dropdown"
                       id="uam-role-select"
                       value={selectedRole}
-                      onChange={(e) => handleRoleChange(e.target.value)}
+                      onChange={handleRoleChange}
+                      options={[
+                        { value: "Admin", label: "Admin" },
+                        { value: "Custom", label: "Custom" },
+                        { value: "No Access", label: "No Access" },
+                      ]}
                       disabled={accessFieldsLocked}
-                    >
-                      <option value="Admin">Admin</option>
-                      <option value="Custom">Custom</option>
-                      <option value="No Access">No Access</option>
-                    </select>
-                    <IconChevronDown
-                      width={14}
-                      height={14}
-                      className="uam-role-chevron"
-                      aria-hidden="true"
                     />
                   </div>
                 </div>

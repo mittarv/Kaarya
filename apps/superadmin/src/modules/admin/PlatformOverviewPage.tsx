@@ -3,16 +3,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
 import { isPlaceholderOrganizationName } from "../../lib/organization-name";
-import {
-  IconBuilding,
-  IconChevronDown,
-  IconChevronRight,
-  IconCircle,
-  IconSearch,
-  IconUsers,
-} from "./icons";
+import { IconBuilding, IconChevronRight, IconCircle, IconSearch, IconUsers } from "./icons";
 import { usePlatform } from "./PlatformContext";
 import { buildEntitiesList } from "../../lib/overview-entity-analytics";
+import SearchableSelect from "../../ui/SearchableSelect";
 
 type OverviewRange = "7d" | "30d" | "year";
 
@@ -366,40 +360,26 @@ export default function PlatformOverviewPage() {
               <div className="figma-chart-filters">
                 <div className="figma-filter-group">
                   <span className="figma-filter-label">Time period</span>
-                  <div className="figma-select-wrapper">
-                    <select
-                      id="figma-range-select"
-                      value={range}
-                      onChange={(e) => setRange(e.target.value as OverviewRange)}
-                      className="figma-select"
-                    >
-                      {RANGE_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <IconChevronDown className="figma-select-chevron" width={12} height={12} />
-                  </div>
+                  <SearchableSelect
+                    variant="dropdown"
+                    id="figma-range-select"
+                    value={range}
+                    onChange={(value) => setRange(value as OverviewRange)}
+                    options={RANGE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+                  />
                 </div>
                 <div className="figma-filter-group">
                   <span className="figma-filter-label">Entities</span>
-                  <div className="figma-select-wrapper">
-                    <select
-                      id="figma-entity-select"
-                      value={chartEntity}
-                      onChange={(e) => setChartEntity(e.target.value)}
-                      className="figma-select"
-                    >
-                      <option value="all">All Entities</option>
-                      {orgs.map((org) => (
-                        <option key={org.id} value={org.id}>
-                          {org.name}
-                        </option>
-                      ))}
-                    </select>
-                    <IconChevronDown className="figma-select-chevron" width={12} height={12} />
-                  </div>
+                  <SearchableSelect
+                    variant="dropdown"
+                    id="figma-entity-select"
+                    value={chartEntity}
+                    onChange={setChartEntity}
+                    options={[
+                      { value: "all", label: "All Entities" },
+                      ...orgs.map((org) => ({ value: org.id, label: org.name })),
+                    ]}
+                  />
                 </div>
               </div>
             </div>
