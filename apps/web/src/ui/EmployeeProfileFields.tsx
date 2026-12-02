@@ -565,6 +565,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           editor={editor}
           label="Gender"
           formKey="gender"
+          required
           placeholder="Select"
           options={genderOptionsFor(
             editor.form.gender,
@@ -605,6 +606,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           editor={editor}
           label="Address Line 1"
           formKey="addressLine1"
+          required
           maskedKey="profile.addressLine1"
         />
         <ProfileText
@@ -613,7 +615,13 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           formKey="addressLine2"
           maskedKey="profile.addressLine2"
         />
-        <ProfileText editor={editor} label="City" formKey="city" maskedKey="profile.city" />
+        <ProfileText
+          editor={editor}
+          label="City"
+          formKey="city"
+          maskedKey="profile.city"
+          required
+        />
         <ProfileText editor={editor} label="State" formKey="state" maskedKey="profile.state" />
         <ProfileText
           editor={editor}
@@ -622,7 +630,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           maskedKey="profile.postalCode"
         />
         {editor.editing ? (
-          <EmployeeProfileField label="Country">
+          <EmployeeProfileField label="Country" required>
             <CountrySelect
               value={editor.form.country ?? ""}
               onChange={(next) => editor.set("country", next)}
@@ -695,6 +703,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           editor={editor}
           label="Name"
           formKey="emergencyContactName"
+          required
           maskedKey="profile.emergencyContactName"
         />
         <ProfileText editor={editor} label="Relationship" formKey="emergencyContactRelation" />
@@ -702,6 +711,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           editor={editor}
           label="Phone"
           formKey="emergencyContactPhone"
+          required
           maskedKey="profile.emergencyContactPhone"
         />
       </div>

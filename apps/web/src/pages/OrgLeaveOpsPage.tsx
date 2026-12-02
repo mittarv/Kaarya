@@ -617,7 +617,7 @@ export default function OrgLeaveOpsPage({
   };
   const [form, setForm] = useState<RequestForm>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
@@ -1021,6 +1021,9 @@ export default function OrgLeaveOpsPage({
   useEffect(() => {
     if (!canCreate || loading) return;
     if (searchParams.get("action") === "request") {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("action");
+      setSearchParams(nextParams, { replace: true });
       setForm(emptyForm());
       setApplyModal(true);
     }
@@ -1031,7 +1034,7 @@ export default function OrgLeaveOpsPage({
           ?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
-  }, [canCreate, loading, searchParams]);
+  }, [canCreate, loading, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (applyOpen === undefined) return;

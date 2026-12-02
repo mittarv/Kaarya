@@ -121,22 +121,6 @@ const handleBulkDownload = async (req: AuthedRequest, res: Response) => {
     )
   ).map(sanitizeSelfSlip);
 
-  if (slips.length === 1) {
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user?.id ?? null,
-      actorName: actorDisplayName(req.user),
-      action: "EXPORT",
-      module: "payroll",
-      feature: "my_payslips",
-      entityType: "payslip",
-      entityId: slips[0].id,
-      description: `Downloaded own payslip for ${slips[0].period.label}.`,
-    });
-    await sendPayslipPdf(res, slips[0]);
-    return;
-  }
-
   await writeAuditLog(prisma, {
     organizationId: req.organizationId!,
     actorUserId: req.user?.id ?? null,

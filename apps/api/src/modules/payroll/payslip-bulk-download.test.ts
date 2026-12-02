@@ -105,6 +105,31 @@ describe("payslip-bulk-download", () => {
   });
 
   describe("streamPayslipsZip", () => {
+    it("returns a zip even when the range contains one payslip", async () => {
+      const headers: Record<string, string> = {};
+      const chunks: Buffer[] = [];
+      const passThrough = new PassThrough();
+      passThrough.on("data", (chunk: Buffer) => chunks.push(chunk));
+      const fakeRes = Object.assign(passThrough, {
+        setHeader: (name: string, value: string) => {
+          headers[name] = value;
+        },
+        status: () => fakeRes,
+        json: () => fakeRes,
+        headersSent: false,
+      }) as unknown as Response;
+
+      await streamPayslipsZip({
+        res: fakeRes,
+        zipFileName: "my_payslips_2026-10_to_2026-10.zip",
+        slips: [makeFakePayslip()],
+      });
+
+      expect(headers["Content-Type"]).toBe("application/zip");
+      expect(headers["Content-Disposition"]).toContain(".zip");
+      expect(Buffer.concat(chunks).subarray(0, 2).toString()).toBe("PK");
+    });
+
     it("streams a valid zip archive with the expected headers and entries", async () => {
       const headers: Record<string, string> = {};
       const chunks: Buffer[] = [];
