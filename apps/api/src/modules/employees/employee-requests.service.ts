@@ -1252,7 +1252,12 @@ export const collectUnifiedRequests = async (
 
   // Map Tax document requests
   for (const tdr of taxDocRequests) {
-    const commonStatus: CommonRequestStatus = tdr.status === "fulfilled" ? "approved" : "pending";
+    const commonStatus: CommonRequestStatus =
+      tdr.status === "fulfilled"
+        ? "approved"
+        : tdr.status === "withdrawn"
+          ? "withdrawn"
+          : "pending";
     allItems.push({
       id: `tax_${tdr.id}`,
       sourceType: "form16",
@@ -1264,7 +1269,12 @@ export const collectUnifiedRequests = async (
       requestTypeLabel: `Form 16 Request (FY ${tdr.financialYear})`,
       commonStatus,
       nativeStatus: tdr.status,
-      displayStatus: tdr.status === "fulfilled" ? "Approved · Fulfilled" : "Pending",
+      displayStatus:
+        tdr.status === "fulfilled"
+          ? "Approved · Fulfilled"
+          : tdr.status === "withdrawn"
+            ? "Withdrawn"
+            : "Pending",
       submittedAt: tdr.requestedAt.toISOString(),
       updatedAt: tdr.updatedAt.toISOString(),
       details: tdr.note,
