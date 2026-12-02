@@ -17,7 +17,6 @@ type ActivityItem = {
 type SettingsResponse = {
   configured: boolean;
   aliasAddress?: string;
-  sourceMode?: "group" | "mailbox" | "smtp";
   lastSyncAt?: string | null;
   lastSyncStatus?: "never" | "success" | "error";
   lastSyncError?: string | null;
@@ -86,16 +85,16 @@ export default function OrgLeaveByEmailPage() {
           <div className="leave-email-actions">
             <strong>{data.aliasAddress}</strong>
             <span className={`leave-email-sync-status is-${data.lastSyncStatus ?? "never"}`}>
-              {data.lastSyncStatus === "error" || data.lastSyncStatus === "never" ? (
+              {data.lastSyncStatus === "error" ? (
                 <CircleAlert size={15} />
               ) : (
                 <CheckCircle2 size={15} />
               )}
               {data.lastSyncStatus === "error"
-                ? `Latest email needs attention · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
+                ? `Last sync failed · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
                 : data.lastSyncAt
-                  ? `Last received · ${formatDmy(data.lastSyncAt)}`
-                  : "Waiting for the first email"}
+                  ? `Last checked · ${formatDmy(data.lastSyncAt)}`
+                  : "Waiting for first mailbox check"}
             </span>
           </div>
         ) : (
