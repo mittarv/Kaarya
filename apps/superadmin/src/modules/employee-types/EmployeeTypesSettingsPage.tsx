@@ -2,6 +2,7 @@ import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
+import StructureActionPopover from "../../ui/StructureActionPopover";
 import {
   IconArrowUpDown,
   IconDotsVertical,
@@ -479,13 +480,7 @@ export default function EmployeeTypesSettingsPage({
                       </button>
 
                       {isMenuOpen ? (
-                        <div
-                          className="dept-action-popover"
-                          role="menu"
-                          aria-label={`Actions for ${row.name}`}
-                          onClick={(e) => e.stopPropagation()}
-                          onMouseDown={(e) => e.stopPropagation()}
-                        >
+                        <StructureActionPopover label={`Actions for ${row.name}`}>
                           <button
                             type="button"
                             className="dept-popover-item"
@@ -507,7 +502,7 @@ export default function EmployeeTypesSettingsPage({
                             <IconFigmaTrash width={16} height={16} />
                             <span>Delete</span>
                           </button>
-                        </div>
+                        </StructureActionPopover>
                       ) : null}
                     </td>
                   </tr>
