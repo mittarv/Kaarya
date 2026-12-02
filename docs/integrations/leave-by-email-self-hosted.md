@@ -6,9 +6,11 @@ Kaarya supports two ways to receive leave mail. Employees always write to the en
 
 Works on any deployment (Docker Compose, VPS, Cloud Run, Kubernetes behind HTTP Ingress) using standard outbound IMAP over TLS (port 993) — no public port 25, no extra LoadBalancer, no DNS MX changes, and no inbound mail domain needed.
 
-1. Select **Mailbox or alias**, enter the address employees email (for example `leave@company.com` or a Google Group like `test@company.com`), the mailbox's public IMAP hostname (for example `imap.gmail.com`), its login email, its app password, and optionally a dedicated **Folder or label** (defaults to `INBOX`, useful when sharing an existing inbox with other mail).
-2. If employees email a **Google Group**, add that existing inbox as a member of the group with **Each email** delivery, **Author's address** as the default sender, and keep subject prefixes and group footers turned off so the sender's DKIM signature remains intact. Existing group members continue receiving copies as usual.
-3. Kaarya tests the IMAP connection before saving, stores the password encrypted, checks for new messages every minute, verifies sender authentication (DMARC or aligned DKIM), and silently skips mail in that folder not addressed to the configured leave address.
+1. Turn on 2-Step Verification on the mailbox Kaarya will read and create an App Password (for Gmail / Google Workspace, use IMAP server `imap.gmail.com`).
+2. Select **Mailbox or alias (IMAP)**, enter the address employees email (for example `leaves@company.com` or an alias), the IMAP server (`imap.gmail.com`), the mailbox login email, its app password, and optionally a dedicated **Folder or label** (defaults to `INBOX`, useful when sharing an existing inbox with other mail).
+3. If employees email a **Google Group**, add that mailbox (or a member group it belongs to, such as `hr@company.com` inside `leaves@company.com`) as a member of the leave group with **Each email** delivery and **Author's address** as the default sender. Keep **Subject prefix** and **Email footer** turned off on the group(s) so the sender's DKIM signature remains intact; for nested groups, allow the leave group to post to the member group. Existing group members continue receiving copies as usual.
+4. _(Optional)_ In Gmail/Outlook, create a filter (`To: leaves@company.com` → Apply label `Leave`) and enter `Leave` in **Folder or label**. When testing with Google Groups, send the test email from a **different** active employee account (Google Groups does not deliver your own sent email back to your inbox).
+5. Kaarya tests the IMAP connection before saving, stores the password encrypted, checks for new messages every minute, verifies sender authentication (DMARC or aligned DKIM), and silently skips mail in that folder not addressed to the configured leave address.
 
 ## Direct group SMTP (optional operator-hosted inbound)
 
