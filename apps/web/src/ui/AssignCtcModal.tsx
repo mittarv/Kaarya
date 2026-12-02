@@ -174,24 +174,27 @@ export default function AssignCtcModal({
     if (preview.status !== "ok") return;
     setBusy(true);
     try {
-      const res = await api<{ success: true; warning?: { message: string } }>(
-        "/api/org/payroll/compensations",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            membershipId,
-            templateId,
-            annualCtc,
-            effectiveFrom,
-            changeReason: reason.trim() || null,
-            confirm: true,
-          }),
-        },
-      );
+      const res = await api<{
+        success: true;
+        data: { status: "current" | "historical" | "scheduled" };
+        warning?: { message: string };
+      }>("/api/org/payroll/compensations", {
+        method: "POST",
+        body: JSON.stringify({
+          membershipId,
+          templateId,
+          annualCtc,
+          effectiveFrom,
+          changeReason: reason.trim() || null,
+          confirm: true,
+        }),
+      });
       const saved =
-        effectiveFrom > today
-          ? `CTC scheduled for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`
-          : `CTC saved for ${employee?.name ?? "the employee"}.`;
+        res.data.status === "historical"
+          ? `Backdated CTC saved for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}. Later CTC versions remain unchanged.`
+          : res.data.status === "scheduled"
+            ? `CTC scheduled for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`
+            : `CTC saved for ${employee?.name ?? "the employee"}.`;
       showSuccess(res.warning ? `${saved} ${res.warning.message}` : saved);
       await onAssigned();
       onClose();
@@ -416,7 +419,7 @@ export default function AssignCtcModal({
                   <h3>Starting from</h3>
                   <p>
                     Payroll uses this CTC from this date.
-                    {current ? " Their current CTC stays in history." : ""}
+                    {current ? " Existing CTC versions remain in the salary timeline." : ""}
                   </p>
                 </div>
               </div>
@@ -448,6 +451,11 @@ export default function AssignCtcModal({
               {effectiveFrom > today ? (
                 <p className="sal-field-note">
                   Scheduled: it starts on {formatDisplayDate(effectiveFrom)}.
+                </p>
+              ) : current && effectiveFrom < current.effectiveFrom ? (
+                <p className="sal-field-note">
+                  This backdated CTC fills salary history until the next existing version. Later CTC
+                  versions stay in place.
                 </p>
               ) : null}
             </section>

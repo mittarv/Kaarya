@@ -10,6 +10,7 @@ import identityDocumentsRouter from "../employees/identity-documents.routes.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import {
   isEmployeeProfileComplete,
+  isEmployeeSelfProfileComplete,
   missingEmployeeProfileFieldLabels,
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles, type Permission } from "../../lib/permissions.js";
@@ -548,6 +549,26 @@ export const selfProfileSnapshot = (input: {
   };
 };
 
+export const changedSelfProfileFields = (
+  before: Record<string, unknown>,
+  update: Record<string, unknown>,
+): Record<string, unknown> => {
+  const rawUpdate = JSON.parse(JSON.stringify(update)) as Record<string, unknown>;
+  const changed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rawUpdate)) {
+    if (key === "identityVerificationStatus" || key === "bankVerificationStatus") continue;
+    const oldValue = before[key];
+    let previous = oldValue === undefined || oldValue === null ? "" : String(oldValue).trim();
+    let next = value === undefined || value === null ? "" : String(value).trim();
+    if (key === "dateOfBirth" || key === "identityExpiresOn") {
+      if (previous.includes("T")) previous = previous.slice(0, 10);
+      if (next.includes("T")) next = next.slice(0, 10);
+    }
+    if (previous !== next) changed[key] = value;
+  }
+  return changed;
+};
+
 workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) => {
   if (rejectWithoutMembership(req, res)) return;
   const membership = await prisma.membership.findUnique({
@@ -853,19 +874,11 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     pfNumber: values.pfNumber,
     esicNumber: values.esicNumber,
   });
-  const statutoryTouched = Object.keys(statutoryUpdate).length > 0;
-  const queueStatutory =
-    statutoryTouched &&
-    membership.profileComplete &&
-    membership.roleSlug !== "org_admin" &&
-    (section === "statutory" || section === "bank");
   const sectionUpdate =
     section === "identity"
       ? identityUpdate
       : section === "bank"
-        ? queueStatutory
-          ? bankUpdate
-          : { ...bankUpdate, ...statutoryUpdate }
+        ? { ...bankUpdate, ...statutoryUpdate }
         : section === "statutory"
           ? statutoryUpdate
           : personalUpdate;
@@ -936,25 +949,19 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   };
 
   if (
-    membership.profileComplete &&
     membership.roleSlug !== "org_admin" &&
-    (section === "personal" || section === "statutory")
+    (section === "personal" ||
+      section === "identity" ||
+      section === "bank" ||
+      section === "statutory")
   ) {
-    const rawUpdate = JSON.parse(JSON.stringify(sectionUpdate)) as Record<string, unknown>;
-    const beforeMap = before as Record<string, unknown>;
-    const onlyChanged: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(rawUpdate)) {
-      const bVal = beforeMap[key];
-      let normB = bVal === undefined || bVal === null ? "" : String(bVal).trim();
-      let normV = value === undefined || value === null ? "" : String(value).trim();
-      if (key === "dateOfBirth" || key === "identityExpiresOn") {
-        if (normB.includes("T")) normB = normB.slice(0, 10);
-        if (normV.includes("T")) normV = normV.slice(0, 10);
-      }
-      if (normB !== normV) {
-        onlyChanged[key] = value;
-      }
-    }
+    const reviewUpdate = {
+      ...sectionUpdate,
+      ...(section === "personal"
+        ? { firstName: values.firstName, lastName: values.lastName, phone: values.phone }
+        : {}),
+    };
+    const onlyChanged = changedSelfProfileFields(before, reviewUpdate);
     if (Object.keys(onlyChanged).length === 0) {
       res.json({
         success: true,
@@ -977,27 +984,6 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       data: { pendingApproval: true },
     });
     return;
-  }
-
-  if (section === "bank" && queueStatutory) {
-    const rawStatUpdate = JSON.parse(JSON.stringify(statutoryUpdate)) as Record<string, unknown>;
-    const beforeMap = before as Record<string, unknown>;
-    const onlyChangedStat: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(rawStatUpdate)) {
-      const bVal = beforeMap[key];
-      let normB = bVal === undefined || bVal === null ? "" : String(bVal).trim();
-      let normV = value === undefined || value === null ? "" : String(value).trim();
-      if (key === "dateOfBirth" || key === "identityExpiresOn") {
-        if (normB.includes("T")) normB = normB.slice(0, 10);
-        if (normV.includes("T")) normV = normV.slice(0, 10);
-      }
-      if (normB !== normV) {
-        onlyChangedStat[key] = value;
-      }
-    }
-    if (Object.keys(onlyChangedStat).length > 0) {
-      await queueProfileChange("statutory", onlyChangedStat as Prisma.InputJsonValue);
-    }
   }
 
   await prisma.$transaction(async (tx) => {
@@ -1026,12 +1012,9 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     const identityCount = await tx.employeeIdentityDocument.count({
       where: { membershipId: membership.id },
     });
-    const hasIdentity =
-      identityCount > 0 ||
-      Boolean(profileRow?.identityDocumentType?.trim() && profileRow?.governmentId?.trim());
     const profileComplete =
       membership.roleSlug === "org_admin" ||
-      (isEmployeeProfileComplete({
+      isEmployeeSelfProfileComplete({
         phone: userRow?.phone,
         dateOfBirth: profileRow?.dateOfBirth,
         gender: profileRow?.gender,
@@ -1040,9 +1023,11 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         country: profileRow?.country,
         emergencyContactName: profileRow?.emergencyContactName,
         emergencyContactPhone: profileRow?.emergencyContactPhone,
-      }) &&
-        Boolean(profileRow?.taxIdentifier?.trim()) &&
-        hasIdentity);
+        taxIdentifier: profileRow?.taxIdentifier,
+        identityDocumentType: profileRow?.identityDocumentType,
+        governmentId: profileRow?.governmentId,
+        identityDocumentCount: identityCount,
+      });
     await tx.membership.update({
       where: { id: membership.id },
       data: { profileComplete },
@@ -1075,10 +1060,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
 
   res.json({
     success: true,
-    message:
-      section === "bank" && queueStatutory
-        ? "Bank details saved. Social security changes were submitted for approval."
-        : "Profile saved.",
+    message: "Profile saved.",
     data: {
       profileComplete: fresh?.profileComplete ?? membership.profileComplete,
       firstName: fresh?.user.firstName,

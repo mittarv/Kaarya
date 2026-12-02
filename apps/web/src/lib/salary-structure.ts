@@ -10,7 +10,7 @@ export type CalcMethod =
   | "remaining_of_gross"
   | "custom_formula";
 export type ComponentAppliesIn = "structure" | "payroll";
-export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly";
+export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly" | "once";
 
 export type SalaryComponent = {
   id: string;
@@ -216,6 +216,7 @@ export const PAY_FREQUENCY_INFO: Record<
   quarterly: { label: "Every quarter", per: "a quarter", perYear: 4 },
   half_yearly: { label: "Every 6 months", per: "every 6 months", perYear: 2 },
   yearly: { label: "Once a year", per: "a year", perYear: 1 },
+  once: { label: "Only once", per: "once", perYear: 1 },
 };
 
 export const PAY_FREQUENCY_ORDER: PayFrequency[] = [
@@ -223,10 +224,13 @@ export const PAY_FREQUENCY_ORDER: PayFrequency[] = [
   "quarterly",
   "half_yearly",
   "yearly",
+  "once",
 ];
 
 export const asPayFrequency = (value: string | null | undefined): PayFrequency =>
-  value === "quarterly" || value === "half_yearly" || value === "yearly" ? value : "monthly";
+  value === "quarterly" || value === "half_yearly" || value === "yearly" || value === "once"
+    ? value
+    : "monthly";
 
 export const METHOD_ORDER: CalcMethod[] = [
   "percent_of_ctc",

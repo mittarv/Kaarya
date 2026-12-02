@@ -80,7 +80,8 @@ export function isFieldModified(
   proposedVal: unknown,
   currentProfile?: Record<string, unknown> | null,
 ): boolean {
-  if (!hasValue(proposedVal)) return false;
+  if (proposedVal === undefined) return false;
+  if (!hasValue(proposedVal)) return Boolean(currentProfile && hasValue(currentProfile[key]));
   if (!currentProfile) return true;
   const currentVal = currentProfile[key];
   if (currentVal === undefined || currentVal === null || currentVal === "") {
@@ -139,6 +140,8 @@ export function getProfileChangeSummary(
     "emergencyContactAddress",
   ].some(isMod);
   const hasPersonal = [
+    "firstName",
+    "lastName",
     "dateOfBirth",
     "gender",
     "maritalStatus",
@@ -297,6 +300,8 @@ export function ProfileChangeReviewModal({
   const isMod = (k: string) => isFieldModified(k, payload[k], request.currentProfile);
 
   const personalKeys = [
+    "firstName",
+    "lastName",
     "dateOfBirth",
     "gender",
     "maritalStatus",
@@ -347,23 +352,25 @@ export function ProfileChangeReviewModal({
   const identityFields = identityKeys.filter(isMod).length;
 
   const hasAddress = showOnlyModified
-    ? addressFields > 0
+    ? addressKeys.some((k) => isMod(k) && hasValue(payload[k]))
     : addressKeys.some((k) => hasValue(payload[k]));
   const hasPermanent = showOnlyModified
-    ? permanentFields > 0
+    ? permanentKeys.some((k) => isMod(k) && hasValue(payload[k]))
     : permanentKeys.some((k) => hasValue(payload[k]));
   const hasEmergency = showOnlyModified
-    ? emergencyFields > 0
+    ? emergencyKeys.some((k) => isMod(k) && hasValue(payload[k]))
     : emergencyKeys.some((k) => hasValue(payload[k]));
   const hasPersonal = showOnlyModified
-    ? personalFields > 0
+    ? personalKeys.some((k) => isMod(k) && hasValue(payload[k]))
     : personalKeys.some((k) => hasValue(payload[k]));
-  const hasBank = showOnlyModified ? bankFields > 0 : bankKeys.some((k) => hasValue(payload[k]));
+  const hasBank = showOnlyModified
+    ? bankKeys.some((k) => isMod(k) && hasValue(payload[k]))
+    : bankKeys.some((k) => hasValue(payload[k]));
   const hasStatutory = showOnlyModified
-    ? statutoryFields > 0
+    ? statutoryKeys.some((k) => isMod(k) && hasValue(payload[k]))
     : statutoryKeys.some((k) => hasValue(payload[k]));
   const hasIdentity = showOnlyModified
-    ? identityFields > 0
+    ? identityKeys.some((k) => isMod(k) && hasValue(payload[k]))
     : identityKeys.some((k) => hasValue(payload[k]));
 
   const recognizedKeys = new Set([
@@ -375,6 +382,7 @@ export function ProfileChangeReviewModal({
     ...statutoryKeys,
     ...identityKeys,
   ]);
+  const clearedFields = [...recognizedKeys].filter((key) => isMod(key) && !hasValue(payload[key]));
 
   const otherEntries = Object.entries(payload).filter(
     ([k, v]) => !recognizedKeys.has(k) && (showOnlyModified ? isMod(k) : hasValue(v)),
@@ -409,7 +417,7 @@ export function ProfileChangeReviewModal({
       : request.section === "statutory"
         ? "Statutory & Tax"
         : request.section === "bank"
-          ? "Bank Details"
+          ? "Bank & Statutory"
           : request.section === "identity"
             ? "Identity Proof"
             : capitalizeFirst(request.section);
@@ -546,6 +554,26 @@ export function ProfileChangeReviewModal({
                 </div>
               ) : null}
 
+              {clearedFields.length > 0 && (
+                <div className="profile-review-card">
+                  <div className="profile-review-card-head">
+                    <h3 className="profile-review-group-title">Fields to clear</h3>
+                    <span className="profile-review-count-badge">
+                      {clearedFields.length} updated
+                    </span>
+                  </div>
+                  <div className="profile-review-grid">
+                    {clearedFields.map((key) => (
+                      <ModifiedFieldItem
+                        key={key}
+                        label={humanizeKey(key)}
+                        value="Clear current value"
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {!hasAnyChanges && (
                 <div
                   className="profile-review-card"
@@ -566,6 +594,20 @@ export function ProfileChangeReviewModal({
                     <span className="profile-review-count-badge">{personalFields} updated</span>
                   </div>
                   <div className="profile-review-grid">
+                    {(!showOnlyModified || isMod("firstName")) && hasValue(payload.firstName) && (
+                      <ModifiedFieldItem
+                        label="First Name"
+                        value={String(payload.firstName)}
+                        isModified={isMod("firstName")}
+                      />
+                    )}
+                    {(!showOnlyModified || isMod("lastName")) && hasValue(payload.lastName) && (
+                      <ModifiedFieldItem
+                        label="Last Name"
+                        value={String(payload.lastName)}
+                        isModified={isMod("lastName")}
+                      />
+                    )}
                     {(!showOnlyModified || isMod("dateOfBirth")) &&
                       hasValue(payload.dateOfBirth) && (
                         <ModifiedFieldItem

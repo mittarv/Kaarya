@@ -18,7 +18,7 @@ export const CALCULATION_METHODS = [
 export type CalculationMethod = (typeof CALCULATION_METHODS)[number];
 
 /** How often a component is paid out. Amounts are always stored per year. */
-export const PAY_FREQUENCIES = ["monthly", "quarterly", "half_yearly", "yearly"] as const;
+export const PAY_FREQUENCIES = ["monthly", "quarterly", "half_yearly", "yearly", "once"] as const;
 export type PayFrequency = (typeof PAY_FREQUENCIES)[number];
 
 export const asPayFrequency = (value: string | null | undefined): PayFrequency =>

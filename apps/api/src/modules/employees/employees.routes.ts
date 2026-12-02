@@ -6,6 +6,7 @@ import { resolveMemberTools } from "../../lib/member-tools.js";
 import {
   calculateProfileCompletionPercent,
   isEmployeeProfileComplete,
+  isEmployeeSelfProfileComplete,
   PROFILE_COMPLETION_SELECT,
 } from "../../lib/profile-completion.js";
 import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
@@ -120,10 +121,11 @@ employeesRouter.use(requireAuth, requireOrgMember, requireModuleEnabled("employe
  */
 const PROFILE_CHANGE_SECTION_FIELDS: Record<
   string,
-  { phone?: true; dates: readonly string[]; text: readonly string[] }
+  { phone?: true; userText?: readonly string[]; dates: readonly string[]; text: readonly string[] }
 > = {
   personal: {
     phone: true,
+    userText: ["firstName", "lastName"],
     dates: ["dateOfBirth"],
     text: [
       "gender",
@@ -164,6 +166,10 @@ const PROFILE_CHANGE_SECTION_FIELDS: Record<
       "bankBranch",
       "bankAccountType",
       "bankAccountNumber",
+      "taxIdentifier",
+      "uan",
+      "pfNumber",
+      "esicNumber",
     ],
   },
   statutory: {
@@ -2631,6 +2637,10 @@ employeesRouter.post(
     const profileData: Record<string, unknown> = {};
     if (payload && fields) {
       for (const field of fields.dates) {
+        if (payload[field] === null) {
+          profileData[field] = null;
+          continue;
+        }
         if (!payload[field]) continue;
         const d = new Date(String(payload[field]));
         if (!Number.isNaN(d.getTime())) profileData[field] = d;
@@ -2643,20 +2653,70 @@ employeesRouter.post(
     }
     const phone =
       payload && fields?.phone && typeof payload.phone === "string" ? payload.phone : undefined;
+    const userData: Record<string, string> = {};
+    if (payload && fields?.userText) {
+      for (const field of fields.userText) {
+        if (typeof payload[field] === "string" && payload[field].trim()) {
+          userData[field] = payload[field].trim();
+        }
+      }
+    }
+    if (payload && (request.section === "identity" || request.section === "bank")) {
+      Object.assign(
+        profileData,
+        verificationResetsForNumberChange({
+          current: membership.profile,
+          next: profileData as {
+            governmentId?: string | null;
+            identityDocumentType?: string | null;
+            bankAccountNumber?: string | null;
+            bankCode?: string | null;
+          },
+        }),
+      );
+    }
     const decided = await prisma.$transaction(async (tx) => {
       const claimed = await tx.profileChangeRequest.updateMany({
         where: { id: request.id, status: "pending" },
         data: { status: decision, decidedAt: new Date(), decisionReason: reason || null },
       });
       if (claimed.count === 0) return false;
-      if (phone !== undefined) {
-        await tx.user.update({ where: { id: membership.userId }, data: { phone } });
+      if (phone !== undefined || Object.keys(userData).length > 0) {
+        await tx.user.update({
+          where: { id: membership.userId },
+          data: { ...(phone !== undefined ? { phone } : {}), ...userData },
+        });
       }
       if (Object.keys(profileData).length > 0) {
         await tx.employeeProfile.upsert({
           where: { membershipId: membership.id },
           create: { membershipId: membership.id, ...profileData },
           update: profileData,
+        });
+      }
+      if (decision === "approved") {
+        const [profileRow, userRow, identityCount] = await Promise.all([
+          tx.employeeProfile.findUnique({ where: { membershipId: membership.id } }),
+          tx.user.findUnique({ where: { id: membership.userId } }),
+          tx.employeeIdentityDocument.count({ where: { membershipId: membership.id } }),
+        ]);
+        const profileComplete = isEmployeeSelfProfileComplete({
+          phone: userRow?.phone,
+          dateOfBirth: profileRow?.dateOfBirth,
+          gender: profileRow?.gender,
+          addressLine1: profileRow?.addressLine1,
+          city: profileRow?.city,
+          country: profileRow?.country,
+          emergencyContactName: profileRow?.emergencyContactName,
+          emergencyContactPhone: profileRow?.emergencyContactPhone,
+          taxIdentifier: profileRow?.taxIdentifier,
+          identityDocumentType: profileRow?.identityDocumentType,
+          governmentId: profileRow?.governmentId,
+          identityDocumentCount: identityCount,
+        });
+        await tx.membership.update({
+          where: { id: membership.id },
+          data: { profileComplete },
         });
       }
       return true;
@@ -2678,7 +2738,10 @@ employeesRouter.post(
       description: `${decision === "approved" ? "Approved" : "Rejected"} ${request.section} change for ${
         `${membership.user.firstName} ${membership.user.lastName}`.trim() || membership.user.email
       }.`,
-      changedFields: Object.keys(profileData).concat(phone !== undefined ? ["phone"] : []),
+      changedFields: Object.keys(profileData).concat(
+        phone !== undefined ? ["phone"] : [],
+        Object.keys(userData),
+      ),
       metadata: { membershipId: membership.id, section: request.section, decision, reason },
     });
     notifyProfileChangeDecided(
