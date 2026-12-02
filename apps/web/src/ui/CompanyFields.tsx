@@ -292,6 +292,7 @@ export default function CompanyFields({
                   onChange={(e) => set({ website: e.target.value })}
                   placeholder="https://"
                   readOnly={readOnly}
+                  tabIndex={readOnly ? -1 : undefined}
                 />
               </label>
               <label>
@@ -303,6 +304,7 @@ export default function CompanyFields({
                   inputMode="tel"
                   autoComplete="tel"
                   readOnly={readOnly}
+                  tabIndex={readOnly ? -1 : undefined}
                 />
               </label>
             </div>
@@ -406,6 +408,7 @@ export default function CompanyFields({
                   }}
                   placeholder="e.g. Mumbai"
                   readOnly={locationReadOnly}
+                  tabIndex={locationReadOnly ? -1 : undefined}
                 />
               </label>
               <label>
@@ -417,6 +420,7 @@ export default function CompanyFields({
                   }}
                   placeholder="e.g. 400001"
                   readOnly={locationReadOnly}
+                  tabIndex={locationReadOnly ? -1 : undefined}
                 />
               </label>
             </div>
@@ -430,6 +434,7 @@ export default function CompanyFields({
                   }}
                   placeholder="Street address, building, suite"
                   readOnly={locationReadOnly}
+                  tabIndex={locationReadOnly ? -1 : undefined}
                 />
               </label>
               <label>
@@ -441,6 +446,7 @@ export default function CompanyFields({
                   }}
                   placeholder="Apartment, suite, unit (optional)"
                   readOnly={locationReadOnly}
+                  tabIndex={locationReadOnly ? -1 : undefined}
                 />
               </label>
             </div>
@@ -498,6 +504,7 @@ export default function CompanyFields({
                   onChange={(e) => set({ taxId: e.target.value })}
                   placeholder="Optional"
                   readOnly={readOnly}
+                  tabIndex={readOnly ? -1 : undefined}
                 />
               </label>
             </div>

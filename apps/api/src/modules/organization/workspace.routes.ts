@@ -604,7 +604,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     emergencyContactName: membership.profile?.emergencyContactName,
     emergencyContactPhone: membership.profile?.emergencyContactPhone,
   });
-  const pendingProfileChange = await prisma.profileChangeRequest.findFirst({
+  const pendingProfileChanges = await prisma.profileChangeRequest.findMany({
     where: { membershipId: membership.id, status: "pending" },
     select: { id: true, section: true, createdAt: true },
     orderBy: { createdAt: "desc" },
@@ -613,7 +613,8 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     success: true,
     data: {
       ...record,
-      pendingProfileChange,
+      pendingProfileChange: pendingProfileChanges[0] ?? null,
+      pendingProfileChanges,
       ...centers,
       isEmployed: membership.isEmployed !== false,
       profile: {
@@ -688,7 +689,9 @@ export const employeeSelfProfileSchema = z
     bankBranch: optionalText,
     bankAccountType: optionalText,
     bankAccountNumber: optionalText,
-    taxIdentifier: optionalText,
+    taxIdentifier: optionalText.transform((value) =>
+      value === undefined ? undefined : value ? value : null,
+    ),
     uan: optionalText,
     pfNumber: optionalText,
     esicNumber: optionalText,
@@ -696,15 +699,23 @@ export const employeeSelfProfileSchema = z
     employmentType: optionalText,
   })
   .superRefine((data, ctx) => {
-    if (
-      data.section === "statutory" ||
-      (data.section === "bank" && data.taxIdentifier !== undefined)
-    ) {
-      const pan = data.taxIdentifier?.trim() ?? "";
-      if (pan.length < 5) {
-        ctx.addIssue({ code: "custom", path: ["taxIdentifier"], message: "PAN is required." });
+    if (data.section === "statutory") return;
+    if (data.section === "bank") {
+      if (data.bankAccountHolderName !== undefined && !data.bankAccountHolderName?.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["bankAccountHolderName"],
+          message: "Account holder name is required.",
+        });
       }
-      if (data.section === "statutory") return;
+      if (data.bankAccountNumber !== undefined && !data.bankAccountNumber?.trim()) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["bankAccountNumber"],
+          message: "Account number is required.",
+        });
+      }
+      return;
     }
     if ((data.section ?? "personal") !== "personal") {
       return;
