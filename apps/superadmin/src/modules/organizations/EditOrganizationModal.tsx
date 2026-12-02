@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
+import SearchableSelect from "../../ui/SearchableSelect";
 import { readLogoFile } from "../../lib/org";
 import type { HrmsModule } from "../../lib/types";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
@@ -16,7 +17,6 @@ import LeaveByEmailSetupModal from "./LeaveByEmailSetupModal";
 import {
   IconArrowLeft,
   IconCalendars,
-  IconChevronDown,
   IconEmail,
   IconFolder,
   IconKey,
@@ -780,26 +780,23 @@ export default function EditOrganizationModal({
                     Country
                   </label>
                   <div className="entity-details-select-wrap">
-                    <select
+                    <SearchableSelect
+                      variant="dropdown"
+                      placement="bottom"
                       id="entity-country-select"
-                      className={`entity-details-select ${isEditing ? "is-editing" : ""}`}
                       value={country}
                       disabled={!isEditing}
-                      onChange={(e) => setCountry(e.target.value)}
-                    >
-                      <option value="India">India</option>
-                      <option value="Canada">Canada</option>
-                      <option value="United States">United States</option>
-                      <option value="United Kingdom">United Kingdom</option>
-                      <option value="Australia">Australia</option>
-                      <option value="Germany">Germany</option>
-                      <option value="Singapore">Singapore</option>
-                      <option value="United Arab Emirates">United Arab Emirates</option>
-                    </select>
-                    <IconChevronDown
-                      className="entity-details-select-chevron"
-                      width={16}
-                      height={16}
+                      onChange={setCountry}
+                      options={[
+                        "India",
+                        "Canada",
+                        "United States",
+                        "United Kingdom",
+                        "Australia",
+                        "Germany",
+                        "Singapore",
+                        "United Arab Emirates",
+                      ].map((name) => ({ value: name, label: name }))}
                     />
                   </div>
                   <p className="entity-details-helper-text">
