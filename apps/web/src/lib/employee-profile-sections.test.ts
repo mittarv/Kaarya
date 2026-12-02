@@ -6,6 +6,7 @@ import {
   formatMissingRequiredDocumentsError,
   isWorkEmailEditable,
   missingRequiredDocuments,
+  pendingApprovalPillsForSection,
   profileNavGroups,
   runDocumentUploadQueue,
   sectionFieldLabels,
@@ -378,5 +379,32 @@ describe("employee profile sections", () => {
     assert.equal(otherFile, null);
     assert.equal(otherName, "");
     assert.deepEqual(posted, ["Aadhaar", "PAN", "PAN", "Form 16"]);
+  });
+
+  it("shows pending approval pills only for the related section", () => {
+    const pendingChanges = [
+      { id: "req-1", section: "personal" },
+      { id: "req-2", section: "bank" },
+      { id: "req-3", section: "statutory" },
+    ];
+
+    assert.deepEqual(
+      pendingApprovalPillsForSection(pendingChanges, "job").map((badge) => badge.label),
+      [],
+    );
+    assert.deepEqual(
+      pendingApprovalPillsForSection(pendingChanges, "personal").map((badge) => badge.label),
+      ["Personal update pending"],
+    );
+    assert.deepEqual(
+      pendingApprovalPillsForSection(pendingChanges, "bank").map((badge) => badge.label),
+      ["Bank update pending", "Statutory update pending"],
+    );
+    assert.deepEqual(
+      pendingApprovalPillsForSection([{ id: "req-4", section: "identity" }], "identity").map(
+        (badge) => badge.label,
+      ),
+      ["Identity update pending"],
+    );
   });
 });

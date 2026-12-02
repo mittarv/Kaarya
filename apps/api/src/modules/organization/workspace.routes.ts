@@ -604,7 +604,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     emergencyContactName: membership.profile?.emergencyContactName,
     emergencyContactPhone: membership.profile?.emergencyContactPhone,
   });
-  const pendingProfileChange = await prisma.profileChangeRequest.findFirst({
+  const pendingProfileChanges = await prisma.profileChangeRequest.findMany({
     where: { membershipId: membership.id, status: "pending" },
     select: { id: true, section: true, createdAt: true },
     orderBy: { createdAt: "desc" },
@@ -613,7 +613,8 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     success: true,
     data: {
       ...record,
-      pendingProfileChange,
+      pendingProfileChange: pendingProfileChanges[0] ?? null,
+      pendingProfileChanges,
       ...centers,
       isEmployed: membership.isEmployed !== false,
       profile: {

@@ -490,3 +490,45 @@ export const runDocumentUploadQueue = async <T>(
   }
   return { uploadedCount, error: null };
 };
+
+export type PendingApprovalBadge = {
+  key: string;
+  label: string;
+  description: string;
+};
+
+const SECTION_PENDING_BADGE_MAP: Record<
+  string,
+  { tabSection: "personal" | "identity" | "bank"; label: string }
+> = {
+  personal: { tabSection: "personal", label: "Personal update pending" },
+  identity: { tabSection: "identity", label: "Identity update pending" },
+  bank: { tabSection: "bank", label: "Bank update pending" },
+  statutory: { tabSection: "bank", label: "Statutory update pending" },
+};
+
+/**
+ * Returns section-scoped pending-approval pills shown beside the Edit button for
+ * the active section header so users can see which pending update applies there.
+ */
+export const pendingApprovalPillsForSection = (
+  pendingChanges: ReadonlyArray<{ id?: string; section?: string | null }> | null | undefined,
+  activeSection: string,
+): PendingApprovalBadge[] => {
+  if (!pendingChanges?.length) return [];
+  const seenSections = new Set<string>();
+  const badges: PendingApprovalBadge[] = [];
+  for (const item of pendingChanges) {
+    const section = item.section?.trim();
+    if (!section || seenSections.has(section)) continue;
+    const mapped = SECTION_PENDING_BADGE_MAP[section];
+    if (!mapped || mapped.tabSection !== activeSection) continue;
+    seenSections.add(section);
+    badges.push({
+      key: item.id ? `${section}:${item.id}` : section,
+      label: mapped.label,
+      description: `Your ${section} update is pending admin approval. Current saved values stay unchanged until approved.`,
+    });
+  }
+  return badges;
+};
