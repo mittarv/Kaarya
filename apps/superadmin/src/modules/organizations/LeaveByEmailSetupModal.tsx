@@ -191,10 +191,10 @@ export default function LeaveByEmailSetupModal({
               }}
               aria-pressed={mode === "mailbox"}
             >
-              <span className="reimbursement-setup-option-title">Mailbox or alias</span>
+              <span className="reimbursement-setup-option-title">Mailbox or alias (IMAP)</span>
               <span className="reimbursement-setup-option-copy">
-                Easiest for self-hosted: works with aliases or Google Groups via IMAP (no DNS or
-                port 25).
+                Easiest for self-hosted: read an existing mailbox, alias, or Google Group via an app
+                password (no DNS or port 25 needed).
               </span>
             </button>
             <button
@@ -209,7 +209,8 @@ export default function LeaveByEmailSetupModal({
             >
               <span className="reimbursement-setup-option-title">Direct group SMTP</span>
               <span className="reimbursement-setup-option-copy">
-                Operator-hosted SMTP receiver (requires public port 25 and MX DNS).
+                Connect a Google or Microsoft 365 Group with no mailbox password (requires server
+                inbound port 25 and MX DNS).
               </span>
             </button>
           </div>
@@ -238,8 +239,9 @@ export default function LeaveByEmailSetupModal({
                   <strong>2. Add Kaarya to the group</strong>
                   <span>
                     Open your group’s Members page, add the Kaarya address shown below, and choose
-                    “Each email” delivery. Keep the group’s sender setting on “Author’s address” so
-                    Kaarya can identify the employee. Existing group members still receive mail.
+                    “Each email” delivery. Keep the group’s sender setting on “Author’s address” and
+                    turn off subject prefixes and email footers so DKIM passes and Kaarya can
+                    identify the employee. Existing group members still receive mail.
                   </span>
                 </li>
                 <li>
@@ -288,13 +290,45 @@ export default function LeaveByEmailSetupModal({
             </section>
           ) : (
             <section className="leave-email-guide" aria-label="Connect a mailbox">
-              <h3>Connect an inbox (works for aliases or Google Groups)</h3>
-              <p>
-                Zero DNS or port 25 setup needed. For an alias, enter the real inbox that receives
-                its messages. For a Google Group, add this inbox as a group member with{" "}
-                <strong>Each email</strong> delivery and <strong>Author’s address</strong> sender
-                (keep subject prefix and group footer off so DKIM verification passes).
-              </p>
+              <h3>Setup guide: connect an inbox (aliases or Google Groups)</h3>
+              <ol className="leave-email-guide-steps">
+                <li>
+                  <strong>1. Create an App Password on the mailbox</strong>
+                  <span>
+                    On Google Workspace or Gmail, enable 2-Step Verification and generate a
+                    16-character App Password. Use <code>imap.gmail.com</code> as the IMAP server.
+                  </span>
+                </li>
+                <li>
+                  <strong>2. If using a Google Group (for example leaves@company.com)</strong>
+                  <span>
+                    Add the mailbox (or an HR member group it belongs to) as a member of the leave
+                    group with <strong>Each email</strong> delivery and{" "}
+                    <strong>Author’s address</strong> as default sender. Turn{" "}
+                    <strong>Subject prefix</strong> and <strong>Email footer</strong> off on the
+                    group(s) so DKIM passes. If using a nested group (like HR inside Leaves), allow
+                    the leave group to post to the nested group.
+                  </span>
+                </li>
+                <li>
+                  <strong>3. Optional: filter into a dedicated folder or Gmail label</strong>
+                  <span>
+                    If this mailbox also gets regular email, add a rule (for example{" "}
+                    <code>To: leaves@company.com</code> → Apply label <code>Leave</code>) and enter
+                    that name in <strong>Folder or label</strong> below. Otherwise keep{" "}
+                    <code>INBOX</code> — Kaarya skips unrelated emails.
+                  </span>
+                </li>
+                <li>
+                  <strong>4. Save and test from another employee account</strong>
+                  <span>
+                    Click <strong>Check mailbox and save</strong>, then ask a{" "}
+                    <strong>different</strong> active employee to send a test email (Google Groups
+                    does not deliver your own sent email back to your inbox). Check{" "}
+                    <strong>Leave &amp; Attendance → Leave by email</strong> after ~60 seconds.
+                  </span>
+                </li>
+              </ol>
               <label className="admin-field is-required">
                 <span>IMAP server</span>
                 <input
