@@ -64,6 +64,41 @@ const ok = (input: PayslipCalcInput) => {
 const amountOf = (result: ReturnType<typeof ok>, label: string) =>
   result.items.find((item) => item.label === label)?.amount;
 
+describe("one-time earnings", () => {
+  const bonusSlice = standard({
+    lines: [...standard().lines, line("Signing bonus", "earning", 24_000, "once")],
+  });
+
+  it("pays the full amount in the first eligible payroll, including a partial joining month", () => {
+    const result = ok(base({ joinedOn: "2026-09-15", slices: [bonusSlice] }));
+    expect(amountOf(result, "Signing bonus")).toBe(24_000);
+    expect(result.items.find((item) => item.label === "Signing bonus")?.payFrequency).toBe("once");
+  });
+
+  it("does not repeat after a settled payslip paid that component", () => {
+    const result = ok(
+      base({
+        month: 10,
+        slices: [bonusSlice],
+        paidOnceComponentIds: new Set(["Signing bonus"]),
+      }),
+    );
+    expect(amountOf(result, "Signing bonus")).toBeUndefined();
+  });
+
+  it("pays only the newest one-time amount when salary changes within the month", () => {
+    const older = { ...bonusSlice, effectiveTo: "2026-09-14" };
+    const newer = standard({
+      compensationId: "v2",
+      effectiveFrom: "2026-09-15",
+      lines: [...standard().lines, line("Signing bonus", "earning", 30_000, "once")],
+    });
+    const result = ok(base({ slices: [older, newer] }));
+    expect(amountOf(result, "Signing bonus")).toBe(30_000);
+    expect(result.items.filter((item) => item.label === "Signing bonus")).toHaveLength(1);
+  });
+});
+
 describe("payroll period helpers", () => {
   it("uses calendar days, including leap February", () => {
     expect(payrollPeriod(2026, 2)).toEqual({ start: "2026-02-01", end: "2026-02-28", days: 28 });

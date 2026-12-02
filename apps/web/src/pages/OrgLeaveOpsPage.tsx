@@ -455,7 +455,9 @@ function PendingProfileChangesTable({
                       ? "Statutory / Tax"
                       : row.section === "identity"
                         ? "Identity Details"
-                        : row.section;
+                        : row.section === "bank"
+                          ? "Bank & Statutory"
+                          : row.section;
                 return (
                   <tr key={row.id}>
                     <td>

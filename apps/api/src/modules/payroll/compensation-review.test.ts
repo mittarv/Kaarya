@@ -92,6 +92,20 @@ describe("planCompensationRevision", () => {
     expect(plan.boundPreviousEffectiveTo).toEqual(day("2026-11-30"));
   });
 
+  it("still replaces a scheduled CTC on its effective date", () => {
+    const plan = planCompensationRevision(
+      [
+        { id: "current", status: "current", effectiveFrom: day("2026-01-01") },
+        { id: "scheduled", status: "scheduled", effectiveFrom: day("2026-12-01") },
+      ],
+      day("2026-12-01"),
+      day("2026-09-16"),
+    );
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.removeScheduledIds).toEqual(["scheduled"]);
+  });
+
   it("ends the latest scheduled version, not the current one, when stacking a later raise", () => {
     const plan = planCompensationRevision(
       [
@@ -154,10 +168,58 @@ describe("planCompensationRevision", () => {
     expect(first.closeCurrentId).toBe(staleOverlap.closeCurrentId);
   });
 
-  it("rejects a revision whose effective date is not after the open current", () => {
+  it("inserts a backdated revision before the current CTC without changing the current period", () => {
     const plan = planCompensationRevision(
       [{ id: "v2", status: "current", effectiveFrom: day("2026-06-01") }],
       day("2026-05-01"),
+      day("2026-09-16"),
+    );
+    expect(plan).toEqual({
+      ok: true,
+      status: "historical",
+      supersedesId: null,
+      closeCurrentId: null,
+      boundPreviousId: null,
+      boundPreviousEffectiveTo: null,
+      newEffectiveTo: day("2026-05-31"),
+      removeScheduledIds: [],
+    });
+  });
+
+  it("splits an earlier historical CTC and keeps later versions", () => {
+    const plan = planCompensationRevision(
+      [
+        {
+          id: "v1",
+          status: "historical",
+          effectiveFrom: day("2026-01-01"),
+          effectiveTo: day("2026-05-31"),
+        },
+        { id: "v2", status: "current", effectiveFrom: day("2026-06-01") },
+        { id: "v3", status: "scheduled", effectiveFrom: day("2026-12-01") },
+      ],
+      day("2026-04-15"),
+      day("2026-09-16"),
+    );
+    expect(plan).toEqual({
+      ok: true,
+      status: "historical",
+      supersedesId: "v1",
+      closeCurrentId: null,
+      boundPreviousId: "v1",
+      boundPreviousEffectiveTo: day("2026-04-14"),
+      newEffectiveTo: day("2026-05-31"),
+      removeScheduledIds: [],
+    });
+  });
+
+  it("rejects a duplicate historical start date", () => {
+    const plan = planCompensationRevision(
+      [
+        { id: "v1", status: "historical", effectiveFrom: day("2026-01-01") },
+        { id: "v2", status: "current", effectiveFrom: day("2026-06-01") },
+      ],
+      day("2026-01-01"),
       day("2026-09-16"),
     );
     expect(plan.ok).toBe(false);
