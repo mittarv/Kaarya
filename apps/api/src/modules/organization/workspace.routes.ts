@@ -621,7 +621,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
 });
 
 const requiredPersonal = z.string().trim().min(1).max(191);
-const employeeSelfProfileSchema = z
+export const employeeSelfProfileSchema = z
   .object({
     section: z.enum(["personal", "identity", "bank", "statutory", "job"]).optional(),
     firstName: z.string().trim().min(1).max(191).optional(),
