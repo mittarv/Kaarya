@@ -259,18 +259,31 @@ describe("biometric.service", () => {
 
   describe("getDeviceBySerialNumber", () => {
     it("looks up device with trimmed serial number", async () => {
-      (prisma.biometricDevice.findUnique as any).mockResolvedValue({
-        id: "dev-1",
-        serialNumber: "CQZ7232860416",
-        timezone: "Asia/Kolkata",
-      });
+      (prisma.biometricDevice.findMany as any).mockResolvedValue([
+        {
+          id: "dev-1",
+          serialNumber: "CQZ7232860416",
+          timezone: "Asia/Kolkata",
+          status: "online",
+          organization: { modules: [{ enabled: true }] },
+        },
+      ]);
 
       const device = await getDeviceBySerialNumber("  CQZ7232860416  ");
-      expect(prisma.biometricDevice.findUnique).toHaveBeenCalledWith({
+      expect(prisma.biometricDevice.findMany).toHaveBeenCalledWith({
         where: { serialNumber: "CQZ7232860416" },
+        orderBy: { createdAt: "asc" },
         include: expect.any(Object),
       });
       expect(device?.id).toBe("dev-1");
+    });
+
+    it("uses an enabled organization when another registration is disabled", async () => {
+      (prisma.biometricDevice.findMany as any).mockResolvedValue([
+        { id: "dev-1", status: "disabled", organization: { modules: [{ enabled: true }] } },
+        { id: "dev-2", status: "online", organization: { modules: [{ enabled: true }] } },
+      ]);
+      expect((await getDeviceBySerialNumber("SN-1"))?.id).toBe("dev-2");
     });
   });
 
@@ -323,6 +336,40 @@ describe("biometric.service", () => {
       const result = await recordRawPunches(device, punches, "1794567890");
       expect(result.insertedCount).toBe(1);
       expect(prisma.$transaction).toHaveBeenCalled();
+    });
+
+    it("stores one upload under each organization registration before committing", async () => {
+      const upsert = vi.fn().mockResolvedValue({ id: "punch-1" });
+      const update = vi.fn().mockResolvedValue({});
+      (prisma.$transaction as any).mockImplementation((callback: (tx: any) => Promise<any>) =>
+        callback({ biometricPunch: { upsert }, biometricDevice: { update } }),
+      );
+      const devices = [
+        { id: "dev-1", organizationId: "org-1", timezone: "Asia/Kolkata" },
+        { id: "dev-2", organizationId: "org-2", timezone: "Asia/Kolkata" },
+      ];
+      const punches = [
+        {
+          deviceUserId: "101",
+          deviceLocalTime: "2026-11-02 09:00:00",
+          punchedAt: new Date("2026-11-02T03:30:00Z"),
+          inOutMode: 0,
+          verifyMode: 1,
+          workCode: "0",
+          rawLine: "101\t2026-11-02 09:00:00\t0\t1\t0",
+        },
+      ];
+
+      await expect(recordRawPunches(devices, punches, "stamp-1")).resolves.toEqual({
+        insertedCount: 2,
+        totalReceived: 2,
+      });
+      expect(upsert.mock.calls.map(([arg]) => arg.create.organizationId)).toEqual([
+        "org-1",
+        "org-2",
+      ]);
+      expect(upsert.mock.calls.map(([arg]) => arg.create.deviceId)).toEqual(["dev-1", "dev-2"]);
+      expect(update).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -1219,6 +1266,9 @@ describe("biometric.service", () => {
 
   describe("takePendingDeviceCommands", () => {
     beforeEach(() => {
+      (prisma.biometricDevice.findMany as any).mockResolvedValue([
+        { id: "dev-1", organizationId: "org-1", status: "online" },
+      ]);
       (prisma.$transaction as any).mockImplementation((callback: (tx: any) => Promise<any>) =>
         callback({
           $queryRaw: vi.fn().mockResolvedValue([]),
@@ -1228,21 +1278,11 @@ describe("biometric.service", () => {
     });
 
     it("returns OK when there is nothing pending", async () => {
-      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
-        id: "dev-1",
-        organizationId: "org-1",
-        status: "online",
-      });
       (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([]);
       await expect(takePendingDeviceCommands("SN-1")).resolves.toBe("OK\n");
     });
 
     it("marks pending commands sent and returns wire format", async () => {
-      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
-        id: "dev-1",
-        organizationId: "org-1",
-        status: "online",
-      });
       (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([
         {
           id: "cmd-1",
@@ -1270,11 +1310,6 @@ describe("biometric.service", () => {
     });
 
     it("re-delivers unacked sent commands so dropped polls are retried", async () => {
-      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
-        id: "dev-1",
-        organizationId: "org-1",
-        status: "online",
-      });
       (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([
         {
           id: "cmd-2",
@@ -1286,6 +1321,20 @@ describe("biometric.service", () => {
 
       const body = await takePendingDeviceCommands("SN-1");
       expect(body).toBe("C:8:DATA UPDATE USERINFO PIN=245FSP\tName=Ada\tPri=0\n");
+    });
+
+    it("polls pending commands for every organization using the serial", async () => {
+      (prisma.biometricDevice.findMany as any).mockResolvedValue([
+        { id: "dev-1", organizationId: "org-1" },
+        { id: "dev-2", organizationId: "org-2" },
+      ]);
+      (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([]);
+      await takePendingDeviceCommands("SN-1");
+      expect(prisma.biometricDeviceCommand.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ deviceId: { in: ["dev-1", "dev-2"] } }),
+        }),
+      );
     });
   });
 });
