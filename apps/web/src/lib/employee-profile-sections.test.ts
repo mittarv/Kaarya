@@ -7,8 +7,10 @@ import {
   isWorkEmailEditable,
   missingRequiredDocuments,
   profileNavGroups,
+  runDocumentUploadQueue,
   sectionFieldLabels,
   validateProfileSection,
+  type NamedUploadQueueItem,
 } from "./employee-profile-sections.ts";
 
 const saveContext = {
@@ -310,5 +312,71 @@ describe("employee profile sections", () => {
       ),
       null,
     );
+  });
+
+  it("clears only succeeded items on partial upload failure so retries do not duplicate uploads", async () => {
+    let quickFiles: Record<string, string | null> = {
+      Aadhaar: "aadhaar.pdf",
+      PAN: "pan.pdf",
+    };
+    let otherName = "Form 16";
+    let otherFile: string | null = "form16.pdf";
+    const posted: string[] = [];
+
+    const buildQueue = (): Array<NamedUploadQueueItem<string>> => {
+      const queue: Array<NamedUploadQueueItem<string>> = [];
+      for (const slotTitle of ["Aadhaar", "PAN"]) {
+        const file = quickFiles[slotTitle];
+        if (file) queue.push({ kind: "quick", slotTitle, title: slotTitle, file });
+      }
+      if (otherFile) {
+        queue.push({ kind: "other", title: otherName, file: otherFile });
+      }
+      return queue;
+    };
+
+    const markUploaded = (item: NamedUploadQueueItem<string>) => {
+      if (item.kind === "quick") {
+        const next = { ...quickFiles };
+        delete next[item.slotTitle];
+        quickFiles = next;
+      } else {
+        otherName = "";
+        otherFile = null;
+      }
+    };
+
+    let shouldFailPan = true;
+    const firstAttempt = await runDocumentUploadQueue(
+      buildQueue(),
+      async (item) => {
+        posted.push(item.title);
+        if (item.title === "PAN" && shouldFailPan) {
+          throw new Error("Upload failed");
+        }
+      },
+      markUploaded,
+    );
+
+    assert.equal(firstAttempt.uploadedCount, 1);
+    assert.ok(firstAttempt.error instanceof Error);
+    assert.deepEqual(quickFiles, { PAN: "pan.pdf" });
+    assert.equal(otherFile, "form16.pdf");
+
+    shouldFailPan = false;
+    const retryAttempt = await runDocumentUploadQueue(
+      buildQueue(),
+      async (item) => {
+        posted.push(item.title);
+      },
+      markUploaded,
+    );
+
+    assert.equal(retryAttempt.uploadedCount, 2);
+    assert.equal(retryAttempt.error, null);
+    assert.deepEqual(quickFiles, {});
+    assert.equal(otherFile, null);
+    assert.equal(otherName, "");
+    assert.deepEqual(posted, ["Aadhaar", "PAN", "PAN", "Form 16"]);
   });
 });

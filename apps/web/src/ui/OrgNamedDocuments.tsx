@@ -5,6 +5,8 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   formatMissingRequiredDocumentsError,
   missingRequiredDocuments,
+  runDocumentUploadQueue,
+  type NamedUploadQueueItem,
 } from "../lib/employee-profile-sections";
 import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
@@ -172,13 +174,13 @@ const OrgNamedDocuments = forwardRef<
   const upload = async (): Promise<boolean> => {
     if (!allowUpload) return false;
     const titleValue = name.trim();
-    const queue: Array<{ file: File; title: string }> = [];
+    const queue: Array<NamedUploadQueueItem<File>> = [];
 
     if (quickDocuments?.length) {
       for (const slot of quickDocuments) {
         const picked = quickFiles[slot.title];
         if (picked) {
-          queue.push({ file: picked, title: slot.title });
+          queue.push({ kind: "quick", slotTitle: slot.title, file: picked, title: slot.title });
         }
       }
       if (file || titleValue) {
@@ -190,7 +192,7 @@ const OrgNamedDocuments = forwardRef<
           showError("Choose a file to upload.");
           return false;
         }
-        queue.push({ file, title: titleValue });
+        queue.push({ kind: "other", file, title: titleValue });
       }
       if (!queue.length) {
         showError("Choose a file to upload.");
@@ -205,23 +207,41 @@ const OrgNamedDocuments = forwardRef<
         showError("Choose a file to upload.");
         return false;
       }
-      queue.push({ file, title: titleValue });
+      queue.push({ kind: "other", file, title: titleValue });
     }
 
     setUploading(true);
     try {
-      for (const item of queue) {
-        await postDocument(item.file, item.title);
+      // Clear each staged item immediately after its upload succeeds so retrying after
+      // a partial failure never posts already-uploaded documents a second time.
+      const result = await runDocumentUploadQueue(
+        queue,
+        (item) => postDocument(item.file, item.title),
+        (item) => {
+          if (item.kind === "quick") {
+            setQuickFiles((prev) => {
+              if (!prev[item.slotTitle]) return prev;
+              const next = { ...prev };
+              delete next[item.slotTitle];
+              return next;
+            });
+          } else {
+            setName("");
+            setFile(null);
+          }
+        },
+      );
+      if (result.uploadedCount > 0) {
+        await load();
       }
-      setName("");
-      setFile(null);
-      setQuickFiles({});
+      if (result.error) {
+        showError(
+          result.error instanceof Error ? result.error.message : "Could not upload document.",
+        );
+        return false;
+      }
       showSuccess(queue.length > 1 ? "Documents uploaded." : "Document uploaded.");
-      await load();
       return true;
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Could not upload document.");
-      return false;
     } finally {
       setUploading(false);
     }
