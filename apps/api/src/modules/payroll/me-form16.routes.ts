@@ -9,6 +9,7 @@ import { requireAuth, requirePermission, type AuthedRequest } from "../../middle
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { notifyForm16Requested } from "../notifications/events/form16.js";
 import { personName } from "../notifications/events/format.js";
+import { reindexRequestSource } from "../employees/request-index.js";
 import {
   FORM16_DOCUMENT_TYPES,
   FORM16_TYPE_LABEL,
@@ -229,6 +230,60 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
   res.status(201).json({
     success: true,
     data: { status: request.status, requestedAt: request.requestedAt, alreadyRequested: false },
+  });
+});
+
+/** Withdraws an employee's open Form 16 request. */
+router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) => {
+  if (!requireMembership(req, res)) return;
+  const organizationId = req.organizationId!;
+  const membershipId = req.membershipId!;
+  const id = String(req.params.id ?? "");
+
+  const existing = await prisma.taxDocumentRequest.findFirst({
+    where: { id, organizationId, membershipId },
+  });
+  if (!existing) {
+    throw new HttpError(404, "NOT_FOUND", "Form 16 request not found.");
+  }
+  if (existing.status !== "open") {
+    throw new HttpError(
+      409,
+      "form16_request_not_open",
+      "Only open Form 16 requests can be withdrawn.",
+    );
+  }
+
+  const claimed = await prisma.taxDocumentRequest.updateMany({
+    where: { id: existing.id, organizationId, membershipId, status: "open" },
+    data: { status: "withdrawn" },
+  });
+  if (claimed.count === 0) {
+    throw new HttpError(
+      409,
+      "form16_request_not_open",
+      "Only open Form 16 requests can be withdrawn.",
+    );
+  }
+
+  await writeAuditLog(prisma, {
+    organizationId,
+    actorUserId: req.user?.id ?? null,
+    actorName: actorDisplayName(req.user),
+    action: "UPDATE",
+    module: "payroll",
+    feature: "form16",
+    entityType: "tax_document_request",
+    entityId: existing.id,
+    description: `Withdrew Form 16 request for ${financialYearLabel(existing.financialYear)}.`,
+  });
+
+  void reindexRequestSource(organizationId, "form16", existing.id);
+
+  res.json({
+    success: true,
+    message: "Form 16 request has been withdrawn.",
+    data: { id: existing.id, status: "withdrawn" },
   });
 });
 
