@@ -1225,6 +1225,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           type !== "earning" && isRemainingMethod(f.calculationMethod)
                             ? "fixed"
                             : f.calculationMethod,
+                        payFrequency:
+                          type !== "earning" && f.payFrequency === "once"
+                            ? "monthly"
+                            : f.payFrequency,
                       }));
                     }}
                   />
@@ -1236,7 +1240,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <Select
                     value={componentForm.payFrequency}
                     aria-label="Paid"
-                    options={PAY_FREQUENCY_ORDER.map((frequency) => ({
+                    options={PAY_FREQUENCY_ORDER.filter(
+                      (frequency) =>
+                        componentForm.componentType === "earning" || frequency !== "once",
+                    ).map((frequency) => ({
                       value: frequency,
                       label: PAY_FREQUENCY_INFO[frequency].label,
                     }))}
@@ -1246,8 +1253,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   />
                 </div>
                 <p className="sal-field-note sal-field-wide">
-                  Amounts are always entered per year. "Paid" only sets how often the employee
-                  receives it, for example a bonus paid once a year.
+                  Amounts are entered per year. "Only once" pays the full amount in the first
+                  eligible payroll and does not repeat for that employee and component.
                 </p>
               </div>
 
