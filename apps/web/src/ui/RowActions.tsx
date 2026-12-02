@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   Ban,
+  CalendarDays,
   Check,
   CircleCheck,
   Ellipsis,
@@ -22,6 +23,7 @@ const actions = {
   reject: { label: "Reject", Icon: X, tone: "danger" },
   cancel: { label: "Cancel", Icon: Ban, tone: "danger" },
   access: { label: "Access", Icon: Shield, tone: "primary" },
+  leave: { label: "Leave days", Icon: CalendarDays, tone: "primary" },
 };
 
 export type RowAction = {
