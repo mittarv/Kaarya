@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Ban, Check, ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
 import { api } from "../lib/api";
+import { activeMembership, readUser } from "../lib/auth";
 import PagedTable from "./PagedTable";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { attendanceStatusLabel } from "../lib/regularization";
@@ -356,9 +357,14 @@ export default function LeaveRequestModal({
     };
   }, [membershipId, month, reloadKey]);
 
+  const currentMembershipId = activeMembership(readUser())?.membershipId ?? null;
+  const isOwnRequest = Boolean(currentMembershipId && row.membershipId === currentMembershipId);
+  const pendingForMe = canApprove && row.status === "pending" && !isOwnRequest;
+  const selfDecisionBlocked = canApprove && row.status === "pending" && isOwnRequest;
+
   useEffect(() => {
-    if (focusReject && row.status === "pending") noteRef.current?.focus();
-  }, [focusReject, row.status, request.id]);
+    if (focusReject && pendingForMe) noteRef.current?.focus();
+  }, [focusReject, pendingForMe, request.id]);
 
   const dayLeaves = useMemo(() => {
     if (!picked) return [];
@@ -395,7 +401,6 @@ export default function LeaveRequestModal({
     }
   };
 
-  const pendingForMe = canApprove && row.status === "pending";
   const firstName = row.membership?.firstName || personName(row);
   const department = row.membership?.departmentName;
   const pickedRecord = picked
@@ -622,6 +627,7 @@ export default function LeaveRequestModal({
         </div>
 
         {pendingForMe ||
+        selfDecisionBlocked ||
         (canEdit && row.status === "pending") ||
         (canCancel && (row.status === "pending" || row.status === "approved")) ? (
           <footer className="lt-modal-foot">
@@ -666,6 +672,11 @@ export default function LeaveRequestModal({
                     </Button>
                   </div>
                 </div>
+              ) : selfDecisionBlocked ? (
+                <p className="muted lt-note" role="status">
+                  You cannot approve or reject your own leave request. This request must be reviewed
+                  by the Super Admin or another authorized approver.
+                </p>
               ) : null}
               {(canEdit && row.status === "pending") ||
               (canCancel && (row.status === "pending" || row.status === "approved")) ? (
