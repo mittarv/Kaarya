@@ -3,7 +3,8 @@ import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
-import { IconChevronDown, IconEye, IconEyeOff, IconInfo, IconSend } from "../admin/icons";
+import SearchableSelect from "../../ui/SearchableSelect";
+import { IconEye, IconEyeOff, IconInfo, IconSend } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { SmtpForm } from "../admin/utils";
 
@@ -222,17 +223,17 @@ export default function EmailSettingsPage() {
                 Encryption <span className="email-star">*</span>
               </label>
               <div className="email-select-wrap">
-                <select
-                  className="email-input-field email-select-field"
+                <SearchableSelect
+                  variant="dropdown"
                   value={draft.encryption}
-                  onChange={(e) => setField({ encryption: e.target.value })}
+                  onChange={(value) => setField({ encryption: value })}
+                  options={[
+                    { value: "STARTTLS", label: "STARTTLS" },
+                    { value: "TLS", label: "TLS" },
+                    { value: "None", label: "None" },
+                  ]}
                   disabled={fieldsLocked}
-                >
-                  <option value="STARTTLS">STARTTLS</option>
-                  <option value="TLS">TLS</option>
-                  <option value="None">None</option>
-                </select>
-                <IconChevronDown width={15} height={15} className="email-select-chevron" />
+                />
               </div>
             </div>
             <div className="email-form-col">
