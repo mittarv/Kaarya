@@ -18068,7 +18068,7 @@ html[data-theme="dark"] .overview-action-desc {
   line-height: 1.45;
 }
 
-.custom-select-trigger > span:first-child {
+.custom-select-trigger > span:not(.custom-select-leading):not(.custom-select-chevron) {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -18077,6 +18077,12 @@ html[data-theme="dark"] .overview-action-desc {
   line-height: 1.45;
   padding-top: 1px;
   padding-bottom: 2px;
+}
+
+.custom-select-trigger > .custom-select-leading {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
 }
 
 .custom-select-trigger:disabled {
@@ -18113,7 +18119,7 @@ html[data-theme="dark"] .overview-action-desc {
 
 .custom-select.is-compact .custom-select-trigger {
   min-height: 2.4rem;
-  padding: 0.4rem 1.05rem 0.4rem 0.75rem;
+  padding: 0.4rem 2.3rem 0.4rem 0.75rem;
   font-size: 0.88rem;
   line-height: 1.45;
 }
@@ -37203,7 +37209,9 @@ html[data-theme="dark"] .compl-form-group .custom-select-trigger,
 }
 
 .salary-filter-select {
-  min-width: min(100%, 9rem);
+  flex: 0 0 11.5rem;
+  min-width: min(100%, 11.5rem);
+  max-width: 100%;
 }
 
 .salary-btn-guide {

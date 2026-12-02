@@ -403,6 +403,10 @@ export const SECTION_FIELD_KEYS: Record<string, string[]> = {
     "bankAccountType",
     "bankVerificationStatus",
     "bankAccountNumber",
+    "taxIdentifier",
+    "uan",
+    "pfNumber",
+    "esicNumber",
   ],
   statutory: ["taxIdentifier", "uan", "pfNumber", "esicNumber"],
 };

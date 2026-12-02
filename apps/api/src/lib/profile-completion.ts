@@ -39,6 +39,19 @@ export const missingEmployeeProfileFieldLabels = (input: EmployeeProfileFields) 
 export const isEmployeeProfileComplete = (input: EmployeeProfileFields) =>
   missingEmployeeProfileFields(input).length === 0;
 
+export const isEmployeeSelfProfileComplete = (
+  input: EmployeeProfileFields & {
+    taxIdentifier?: string | null;
+    identityDocumentType?: string | null;
+    governmentId?: string | null;
+    identityDocumentCount: number;
+  },
+) =>
+  isEmployeeProfileComplete(input) &&
+  Boolean(input.taxIdentifier?.trim()) &&
+  (input.identityDocumentCount > 0 ||
+    Boolean(input.identityDocumentType?.trim() && input.governmentId?.trim()));
+
 export const PROFILE_COMPLETION_SELECT = {
   dateOfBirth: true,
   gender: true,
