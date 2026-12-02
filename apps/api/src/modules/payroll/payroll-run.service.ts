@@ -390,6 +390,7 @@ export const calculateRun = async (
     publishedEarlier,
     arrearsElsewhere,
     payrollOnlyComponents,
+    paidOnceItems,
   ] = await Promise.all([
     tx.employeeCompensation.findMany({
       where: {
@@ -489,6 +490,19 @@ export const calculateRun = async (
       },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
+    tx.payslipItem.findMany({
+      where: {
+        source: "structure",
+        section: "earning",
+        payFrequency: "once",
+        payslip: {
+          entityId: run.entityId,
+          membershipId: { in: targetIds },
+          status: { in: ["finalized", "published"] },
+        },
+      },
+      select: { componentId: true, payslip: { select: { membershipId: true } } },
+    }),
   ]);
 
   const groupBy = <T extends { membershipId: string }>(rows: T[]) => {
@@ -504,6 +518,13 @@ export const calculateRun = async (
   const leavesByMember = groupBy(leaves);
   const claimsByMember = groupBy(claims);
   const publishedByMember = groupBy(publishedEarlier);
+  const paidOnceByMember = new Map<string, Set<string>>();
+  for (const item of paidOnceItems) {
+    if (!item.componentId) continue;
+    const paid = paidOnceByMember.get(item.payslip.membershipId) ?? new Set<string>();
+    paid.add(item.componentId);
+    paidOnceByMember.set(item.payslip.membershipId, paid);
+  }
   const adjustmentsBySlip = new Map<string, typeof adjustments>();
   for (const row of adjustments) {
     const list = adjustmentsBySlip.get(row.payslipId) ?? [];
@@ -634,6 +655,7 @@ export const calculateRun = async (
       unpaidLeave,
       manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
       payrollDeductions,
+      paidOnceComponentIds: paidOnceByMember.get(member.id),
       adjustments: slipAdjustments
         .filter((row) => (decimalToNumber(row.amount) ?? 0) > 0)
         .map((row) => ({

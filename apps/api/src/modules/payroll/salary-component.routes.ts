@@ -53,6 +53,13 @@ const componentSchema = z
     description: z.string().trim().max(500).optional().nullable(),
   })
   .superRefine((value, ctx) => {
+    if (value.payFrequency === "once" && value.componentType !== "earning") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Only earning components can be paid once.",
+        path: ["payFrequency"],
+      });
+    }
     if (value.appliesIn === "payroll" && value.componentType !== "deduction") {
       ctx.addIssue({
         code: "custom",

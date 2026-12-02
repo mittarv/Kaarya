@@ -11,6 +11,7 @@ import { roundMoney } from "./calculation-engine.js";
  *   fiscal-year bucket, prorated by days employed in that bucket. Loss of pay does not
  *   reduce them. A leaver is paid the share accrued so far in their final month.
  * - Employer contributions are listed but are not part of net pay.
+ * - One-time earnings pay their full amount on the first eligible payslip only.
  */
 
 export const PAY_FREQUENCY_MONTHS = {
@@ -20,10 +21,13 @@ export const PAY_FREQUENCY_MONTHS = {
   yearly: 12,
 } as const;
 
-export type PayFrequency = keyof typeof PAY_FREQUENCY_MONTHS;
+export type RecurringPayFrequency = keyof typeof PAY_FREQUENCY_MONTHS;
+export type PayFrequency = RecurringPayFrequency | "once";
 
 export const asPayFrequency = (value: string | null | undefined): PayFrequency =>
-  value === "quarterly" || value === "half_yearly" || value === "yearly" ? value : "monthly";
+  value === "quarterly" || value === "half_yearly" || value === "yearly" || value === "once"
+    ? value
+    : "monthly";
 
 export type StructureComponentType = "earning" | "deduction" | "employer_contribution";
 
@@ -93,6 +97,8 @@ export type PayslipCalcInput = {
   reimbursements: PayslipReimbursementInput[];
   /** PT/TDS-style deductions that are not part of the CTC structure. */
   payrollDeductions?: PayslipPayrollDeductionInput[];
+  /** Settled payslips that already paid these one-time components. */
+  paidOnceComponentIds?: ReadonlySet<string>;
 };
 
 export const PAYSLIP_SECTIONS = [
@@ -166,7 +172,7 @@ export const payrollPeriod = (year: number, month: number) => ({
 
 /** Months a component waits between payouts, counted from the fiscal year start. */
 export const isPayoutMonth = (
-  frequency: PayFrequency,
+  frequency: RecurringPayFrequency,
   month: number,
   fiscalYearStartMonth: number,
 ) => {
@@ -176,7 +182,7 @@ export const isPayoutMonth = (
 };
 
 /** The months a periodic payout covers, ending with the payroll month. */
-export const payoutWindow = (frequency: PayFrequency, year: number, month: number) => {
+export const payoutWindow = (frequency: RecurringPayFrequency, year: number, month: number) => {
   const span = PAY_FREQUENCY_MONTHS[frequency];
   const first = new Date(Date.UTC(year, month - span, 1));
   return {
@@ -187,7 +193,7 @@ export const payoutWindow = (frequency: PayFrequency, year: number, month: numbe
 
 /** The fiscal-year bucket of a periodic component that contains the payroll month. */
 export const payoutBucket = (
-  frequency: PayFrequency,
+  frequency: RecurringPayFrequency,
   year: number,
   month: number,
   fiscalYearStartMonth: number,
@@ -378,6 +384,21 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       const rate = line.annualAmount / 12;
       accumulate(slice, line, "monthly", rate, (rate * paid) / period.days);
       if (line.componentType === "earning") lopAmount += (rate * lost) / period.days;
+    }
+  }
+
+  const paidOnce = new Set(input.paidOnceComponentIds);
+  for (const slice of newestFirst) {
+    if (!daysBySlice.get(slice.compensationId)?.covered) continue;
+    for (const line of slice.lines) {
+      if (
+        line.componentType !== "earning" ||
+        asPayFrequency(line.payFrequency) !== "once" ||
+        paidOnce.has(line.componentId)
+      )
+        continue;
+      accumulate(slice, line, "once", line.annualAmount, line.annualAmount);
+      paidOnce.add(line.componentId);
     }
   }
 
