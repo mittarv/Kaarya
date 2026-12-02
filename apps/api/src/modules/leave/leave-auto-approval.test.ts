@@ -14,6 +14,7 @@ vi.mock("../../lib/prisma.js", () => ({
       findFirst: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
       updateMany: vi.fn(),
       findFirstOrThrow: vi.fn(),
     },
@@ -21,6 +22,10 @@ vi.mock("../../lib/prisma.js", () => ({
     organizationHolidayCalendar: { findMany: vi.fn() },
     shiftType: { findMany: vi.fn(), findFirst: vi.fn() },
     compOffCredit: { findMany: vi.fn().mockResolvedValue([]) },
+    compOffUsage: {
+      findMany: vi.fn().mockResolvedValue([]),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     organization: { findFirst: vi.fn().mockResolvedValue({ timezone: "Asia/Kolkata" }) },
     attendanceRecord: { findMany: vi.fn().mockResolvedValue([]), update: vi.fn(), create: vi.fn() },
     attendanceSegment: { findMany: vi.fn().mockResolvedValue([]) },
@@ -45,11 +50,20 @@ vi.mock("../notifications/events/leave.js", () => ({
   notifyLeaveRecorded: vi.fn(),
   notifyLeaveSubmitted: vi.fn(),
 }));
+vi.mock("../employees/request-index.js", () => ({
+  withRequestIndex: (_source: string, fn: unknown) => fn,
+}));
 
 import { prisma } from "../../lib/prisma.js";
+import { assertPayrollUnlockedForDates } from "../../lib/payroll-lock.js";
 import { recomputeAttendanceRange } from "../attendance/attendance-day-engine.js";
 import { notifyLeaveAutoApproved, notifyLeaveSubmitted } from "../notifications/events/leave.js";
-import { createRequest, getLeaveSettings, updateLeaveSettings } from "./leave.service.js";
+import {
+  cancelRequest,
+  createRequest,
+  getLeaveSettings,
+  updateLeaveSettings,
+} from "./leave.service.js";
 import { serializeLeaveSettings } from "./serialize-leave.js";
 
 const db = vi.mocked(prisma, { deep: true });
@@ -361,5 +375,140 @@ describe("leave auto-approval in createRequest", () => {
 
     expect(row.status).toBe("approved");
     expect(notifyLeaveAutoApproved).toHaveBeenCalled();
+  });
+});
+
+describe("cancelRequest start-date and timezone eligibility", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useRealTimers();
+    db.leaveSettings.findUnique.mockResolvedValue({ autoApproval: false } as never);
+    db.organization.findFirst.mockResolvedValue({ timezone: "Asia/Kolkata" } as never);
+  });
+
+  const makeLeave = (start: string, end: string, status = "approved") => ({
+    id: "leave-1",
+    organizationId: "org-1",
+    membershipId: "m1",
+    leaveTypeId: "leave-casual",
+    startDate: new Date(`${start}T00:00:00.000Z`),
+    endDate: new Date(`${end}T00:00:00.000Z`),
+    dayCount: "1.00",
+    status,
+    leaveType: { id: "leave-casual", name: "Casual" },
+    membership: {
+      id: "m1",
+      user: { firstName: "Ada", lastName: "Lovelace", email: "ada@test.com" },
+    },
+  });
+
+  it("allows an employee to withdraw approved leave one day before startDate", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T10:00:00.000Z"));
+
+    const existing = makeLeave("2026-12-04", "2026-12-06", "approved");
+    db.leaveRequest.findFirst.mockResolvedValue(existing as never);
+    db.leaveRequest.update.mockResolvedValue({ ...existing, status: "cancelled" } as never);
+
+    const updated = await cancelRequest({
+      organizationId: "org-1",
+      requestId: "leave-1",
+      actorMembershipId: "m1",
+      actorUserId: "u1",
+      actorName: "Ada Lovelace",
+      allowCancelStarted: false,
+    });
+
+    expect(updated.status).toBe("cancelled");
+    expect(db.leaveBalanceLedger.create).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("rejects employee withdrawal with 409 on the startDate and during multi-day leave", async () => {
+    vi.useFakeTimers();
+    for (const isoNow of ["2026-12-04T06:00:00.000Z", "2026-12-05T06:00:00.000Z"]) {
+      vi.setSystemTime(new Date(isoNow));
+      db.leaveRequest.findFirst.mockResolvedValue(makeLeave("2026-12-04", "2026-12-06") as never);
+
+      await expect(
+        cancelRequest({
+          organizationId: "org-1",
+          requestId: "leave-1",
+          actorMembershipId: "m1",
+          actorUserId: "u1",
+          actorName: "Ada Lovelace",
+          allowCancelStarted: false,
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+    }
+    vi.useRealTimers();
+  });
+
+  it("uses the organization timezone at midnight boundaries (IST vs UTC)", async () => {
+    vi.useFakeTimers();
+    // 2026-12-03 19:00:00Z is already 2026-12-04 00:30:00 in Asia/Kolkata
+    vi.setSystemTime(new Date("2026-12-03T19:00:00.000Z"));
+    db.leaveRequest.findFirst.mockResolvedValue(makeLeave("2026-12-04", "2026-12-04") as never);
+
+    await expect(
+      cancelRequest({
+        organizationId: "org-1",
+        requestId: "leave-1",
+        actorMembershipId: "m1",
+        actorUserId: "u1",
+        actorName: "Ada Lovelace",
+        allowCancelStarted: false,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // In America/Toronto (UTC-5), 2026-12-03T19:00:00Z is still 2026-12-03 14:00:00
+    db.organization.findFirst.mockResolvedValueOnce({ timezone: "America/Toronto" } as never);
+    const existing = makeLeave("2026-12-04", "2026-12-04");
+    db.leaveRequest.findFirst.mockResolvedValueOnce(existing as never);
+    db.leaveRequest.update.mockResolvedValueOnce({ ...existing, status: "cancelled" } as never);
+
+    const updated = await cancelRequest({
+      organizationId: "org-1",
+      requestId: "leave-1",
+      actorMembershipId: "m1",
+      actorUserId: "u1",
+      actorName: "Ada Lovelace",
+      allowCancelStarted: false,
+    });
+    expect(updated.status).toBe("cancelled");
+    vi.useRealTimers();
+  });
+
+  it("preserves HR/manager cancellation when allowCancelStarted is true and preserves payroll lock", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-05T10:00:00.000Z"));
+    const existing = makeLeave("2026-12-04", "2026-12-06");
+    db.leaveRequest.findFirst.mockResolvedValue(existing as never);
+    db.leaveRequest.update.mockResolvedValue({ ...existing, status: "cancelled" } as never);
+
+    const updated = await cancelRequest({
+      organizationId: "org-1",
+      requestId: "leave-1",
+      actorMembershipId: "m-hr",
+      actorUserId: "u-hr",
+      actorName: "HR Admin",
+      allowCancelStarted: true,
+    });
+    expect(updated.status).toBe("cancelled");
+
+    vi.mocked(assertPayrollUnlockedForDates).mockRejectedValueOnce(
+      Object.assign(new Error("Locked"), { status: 409 }),
+    );
+    await expect(
+      cancelRequest({
+        organizationId: "org-1",
+        requestId: "leave-1",
+        actorMembershipId: "m-hr",
+        actorUserId: "u-hr",
+        actorName: "HR Admin",
+        allowCancelStarted: true,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    vi.useRealTimers();
   });
 });
