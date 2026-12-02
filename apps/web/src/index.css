@@ -26922,6 +26922,8 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   flex-direction: column;
   gap: 0.65rem;
   min-width: 0;
+  container-type: inline-size;
+  container-name: att-main;
 }
 
 .att-middle-grid.is-with-roster {
@@ -27409,6 +27411,21 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   align-items: start;
 }
 
+.att-middle-grid > * {
+  min-width: 0;
+}
+
+@container att-main (max-width: 42rem) {
+  .att-middle-grid,
+  .att-middle-grid.is-with-roster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .att-pending-card .att-table-container {
+    max-height: 18rem;
+  }
+}
+
 .att-card-box {
   background: #ffffff;
   border: 1px solid #eef2f6;
@@ -27417,6 +27434,8 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 /* Calendar Card */
@@ -27424,6 +27443,8 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   margin-bottom: 0.35rem;
 }
 
@@ -27437,6 +27458,7 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   display: flex;
   align-items: baseline;
   gap: 0.45rem;
+  min-width: 0;
 }
 
 .att-cal-month-name {
@@ -27503,18 +27525,21 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 
 .att-cal-grid-new {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.45rem;
+  min-width: 0;
   margin-bottom: 0.85rem;
   padding: 0.7rem;
   border-radius: 0.85rem;
   background: #f4f6fb;
+  box-sizing: border-box;
 }
 
 .att-cal-dow {
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 0;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -27531,6 +27556,7 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   align-items: center;
   justify-content: center;
   width: 100%;
+  min-width: 0;
   min-height: 2.35rem;
   border: 1px solid #e4e9f2;
   border-radius: 0.55rem;
@@ -58195,15 +58221,20 @@ html[data-theme="dark"] .workspace-nav-foot .workspace-signout:focus-visible {
   overflow-x: auto;
 }
 
-.att-pending-card .att-custom-table {
-  min-width: 0;
-  max-width: 100%;
+body:has(.workspace) .att-pending-card .att-custom-table {
+  width: 100% !important;
+  min-width: 0 !important;
   font-size: 0.82rem;
 }
 
-.att-pending-card .att-custom-table th,
-.att-pending-card .att-custom-table td {
-  padding-inline: 0.55rem;
+body:has(.workspace) .att-pending-card .att-custom-table thead th {
+  padding: 0.65rem 0.75rem !important;
+  white-space: nowrap !important;
+}
+
+body:has(.workspace) .att-pending-card .att-custom-table tbody td {
+  padding: 0.7rem 0.75rem !important;
+  vertical-align: middle !important;
 }
 
 .hol-search-icon {
