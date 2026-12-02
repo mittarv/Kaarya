@@ -288,11 +288,44 @@ export default function OrgEntityStructurePage({
   const [formDescription, setFormDescription] = useState("");
   const [formStatus, setFormStatus] = useState<"active" | "inactive">("active");
   const [formExtra, setFormExtra] = useState<Record<string, unknown>>({});
-  const [allowanceTypes] = useState<AllowanceType[]>([]);
+  const [allowanceTypes, setAllowanceTypes] = useState<AllowanceType[]>([]);
   const [allowanceValues, setAllowanceValues] = useState<Record<string, string>>({});
-  const [allowanceLoading] = useState(false);
-  const [allowanceReady] = useState(false);
+  const [allowanceLoading, setAllowanceLoading] = useState(false);
+  const [allowanceReady, setAllowanceReady] = useState(false);
+  const [allowanceTarget, setAllowanceTarget] = useState<{
+    kind: "job-title" | "employee-type";
+    id: string;
+    name: string;
+  } | null>(null);
+  const [allowanceError, setAllowanceError] = useState("");
   const [pendingEmployeeTypeId, setPendingEmployeeTypeId] = useState<string | null>(null);
+  const openAllowances = async (target: NonNullable<typeof allowanceTarget>) => {
+    setAllowanceTarget(target);
+    setAllowanceTypes([]);
+    setAllowanceValues({});
+    setAllowanceReady(false);
+    setAllowanceLoading(true);
+    setAllowanceError("");
+    try {
+      const response = await api<{
+        data: {
+          types: AllowanceType[];
+          overrides: Array<{ leaveTypeId: string; days: number }>;
+        };
+      }>(`/api/org/leave-allowances/${target.kind}/${target.id}`);
+      setAllowanceTypes(response.data.types);
+      setAllowanceValues(
+        Object.fromEntries(
+          response.data.overrides.map(({ leaveTypeId, days }) => [leaveTypeId, String(days)]),
+        ),
+      );
+      setAllowanceReady(true);
+    } catch (err) {
+      setAllowanceError(err instanceof Error ? err.message : "Could not load leave days.");
+    } finally {
+      setAllowanceLoading(false);
+    }
+  };
   const saveAllowances = async (kind: "job-title" | "employee-type", id: string) => {
     if (!allowanceReady) throw new Error("Leave types are still loading. Please try again.");
     const overrides = Object.entries(allowanceValues)
@@ -1615,6 +1648,15 @@ export default function OrgEntityStructurePage({
                                   onSelect: () =>
                                     navigate(orgPath(orgSlug, "access?jobRole=" + title.id)),
                                 },
+                                {
+                                  kind: "leave",
+                                  onSelect: () =>
+                                    void openAllowances({
+                                      kind: "job-title",
+                                      id: title.id,
+                                      name: title.name,
+                                    }),
+                                },
                               ]}
                             />
                           </td>
@@ -2292,7 +2334,22 @@ export default function OrgEntityStructurePage({
                             >
                               <RowActions
                                 subject={row.name}
-                                items={[{ kind: "view", onSelect: () => handleViewRow(row) }]}
+                                items={[
+                                  { kind: "view", onSelect: () => handleViewRow(row) },
+                                  ...(activeTab === "employeeTypes" && canManageStructure
+                                    ? [
+                                        {
+                                          kind: "leave" as const,
+                                          onSelect: () =>
+                                            void openAllowances({
+                                              kind: "employee-type",
+                                              id: row.id,
+                                              name: row.name,
+                                            }),
+                                        },
+                                      ]
+                                    : []),
+                                ]}
                               />
                             </td>
                           </tr>
@@ -2851,6 +2908,88 @@ export default function OrgEntityStructurePage({
                 Close
               </button>
             </footer>
+          </div>
+        </div>
+      ) : null}
+
+      {allowanceTarget ? (
+        <div
+          className="entity-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="leave-days-title"
+        >
+          <div className="entity-modal-card">
+            <header className="entity-modal-header">
+              <div>
+                <span className="entity-modal-tag">
+                  {allowanceTarget.kind === "job-title" ? "Job title" : "Employee type"}
+                </span>
+                <h2 id="leave-days-title">Leave days · {allowanceTarget.name}</h2>
+              </div>
+              <button
+                type="button"
+                className="entity-modal-close-btn"
+                aria-label="Close leave days"
+                disabled={actionBusy}
+                onClick={() => setAllowanceTarget(null)}
+              >
+                <X size={20} />
+              </button>
+            </header>
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!allowanceReady || actionBusy) return;
+                setActionBusy(true);
+                setAllowanceError("");
+                try {
+                  await saveAllowances(allowanceTarget.kind, allowanceTarget.id);
+                  showSuccess("Leave days updated.");
+                  setAllowanceTarget(null);
+                } catch (err) {
+                  setAllowanceError(
+                    err instanceof Error ? err.message : "Could not save leave days.",
+                  );
+                } finally {
+                  setActionBusy(false);
+                }
+              }}
+            >
+              <div className="entity-modal-body">
+                {allowanceError ? (
+                  <p role="alert" className="field-error">
+                    {allowanceError}
+                  </p>
+                ) : null}
+                <LeaveAllowanceFields
+                  scopeKind={allowanceTarget.kind}
+                  types={allowanceTypes}
+                  values={allowanceValues}
+                  loading={allowanceLoading}
+                  onChange={(id, value) =>
+                    setAllowanceValues((previous) => ({ ...previous, [id]: value }))
+                  }
+                />
+              </div>
+              <footer className="entity-modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={actionBusy}
+                  onClick={() => setAllowanceTarget(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={allowanceLoading || !allowanceReady || actionBusy}
+                >
+                  {actionBusy ? "Saving…" : "Save leave days"}
+                </button>
+              </footer>
+            </form>
           </div>
         </div>
       ) : null}
