@@ -26931,17 +26931,6 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   align-items: stretch;
 }
 
-@container att-main (max-width: 42rem) {
-  .att-middle-grid,
-  .att-middle-grid.is-with-roster {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .att-pending-card .att-table-container {
-    max-height: 18rem;
-  }
-}
-
 @media (min-width: 721px) {
   .att-middle-grid.is-with-roster .att-roster-side {
     min-height: 0;
@@ -27424,6 +27413,17 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 
 .att-middle-grid > * {
   min-width: 0;
+}
+
+@container att-main (max-width: 42rem) {
+  .att-middle-grid,
+  .att-middle-grid.is-with-roster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .att-pending-card .att-table-container {
+    max-height: 18rem;
+  }
 }
 
 .att-card-box {
