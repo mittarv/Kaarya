@@ -132,8 +132,9 @@ export function pairDailyEventsIntoSegments(
  */
 export async function getDeviceBySerialNumber(serialNumber: string) {
   const cleanSn = serialNumber.trim();
-  return prisma.biometricDevice.findUnique({
+  const devices = await prisma.biometricDevice.findMany({
     where: { serialNumber: cleanSn },
+    orderBy: { createdAt: "asc" },
     include: {
       organization: {
         select: {
@@ -147,6 +148,23 @@ export async function getDeviceBySerialNumber(serialNumber: string) {
         },
       },
     },
+  });
+  return (
+    devices.find((device) => device.status !== "disabled" && device.organization.modules.length) ??
+    devices[0] ??
+    null
+  );
+}
+
+/** All enabled organization registrations that should receive this machine's punches. */
+export async function getActiveDevicesBySerialNumber(serialNumber: string) {
+  return prisma.biometricDevice.findMany({
+    where: {
+      serialNumber: serialNumber.trim(),
+      status: { not: "disabled" },
+      organization: { modules: { some: { moduleId: "biometric_essl", enabled: true } } },
+    },
+    orderBy: { createdAt: "asc" },
   });
 }
 
@@ -181,59 +199,64 @@ export async function recordDeviceHeartbeat(
  * Guarantees all-or-nothing durable persistence before stamp is advanced.
  */
 export async function recordRawPunches(
-  device: { id: string; organizationId: string; timezone: string },
+  device:
+    | { id: string; organizationId: string; timezone: string }
+    | Array<{ id: string; organizationId: string; timezone: string }>,
   punches: ParsedAdmsPunch[],
   incomingStamp?: string | null,
 ) {
   if (!punches.length) return { insertedCount: 0, totalReceived: 0 };
+  const devices = Array.isArray(device) ? device : [device];
 
   return prisma.$transaction(async (tx) => {
     let insertedCount = 0;
     let lastPunchAt: Date | null = null;
 
-    for (const punch of punches) {
-      const dedupeKey = `${device.id}:${punch.deviceUserId}:${punch.deviceLocalTime}`;
-      await tx.biometricPunch.upsert({
-        where: { dedupeKey },
-        create: {
-          organizationId: device.organizationId,
-          deviceId: device.id,
-          deviceUserId: punch.deviceUserId,
-          punchedAt: punch.punchedAt,
-          deviceLocalTime: punch.deviceLocalTime,
-          inOutMode: punch.inOutMode,
-          verifyMode: punch.verifyMode,
-          workCode: punch.workCode,
-          status: "pending",
-          rawLine: punch.rawLine,
-          dedupeKey,
-        },
-        update: {}, // Ignore if already stored
-      });
-      insertedCount++;
-      if (!lastPunchAt || punch.punchedAt > lastPunchAt) {
-        lastPunchAt = punch.punchedAt;
+    for (const registeredDevice of devices) {
+      for (const punch of punches) {
+        const dedupeKey = `${registeredDevice.id}:${punch.deviceUserId}:${punch.deviceLocalTime}`;
+        await tx.biometricPunch.upsert({
+          where: { dedupeKey },
+          create: {
+            organizationId: registeredDevice.organizationId,
+            deviceId: registeredDevice.id,
+            deviceUserId: punch.deviceUserId,
+            punchedAt: punch.punchedAt,
+            deviceLocalTime: punch.deviceLocalTime,
+            inOutMode: punch.inOutMode,
+            verifyMode: punch.verifyMode,
+            workCode: punch.workCode,
+            status: "pending",
+            rawLine: punch.rawLine,
+            dedupeKey,
+          },
+          update: {}, // Ignore if already stored
+        });
+        insertedCount++;
+        if (!lastPunchAt || punch.punchedAt > lastPunchAt) {
+          lastPunchAt = punch.punchedAt;
+        }
       }
+
+      const nextStamp =
+        incomingStamp && incomingStamp.trim()
+          ? incomingStamp.trim()
+          : lastPunchAt
+            ? String(lastPunchAt.getTime())
+            : null;
+
+      await tx.biometricDevice.update({
+        where: { id: registeredDevice.id },
+        data: {
+          ...(lastPunchAt ? { lastPunchAt } : {}),
+          lastSeenAt: new Date(),
+          status: "online",
+          ...(nextStamp ? { attlogStamp: nextStamp } : {}),
+        },
+      });
     }
 
-    const nextStamp =
-      incomingStamp && incomingStamp.trim()
-        ? incomingStamp.trim()
-        : lastPunchAt
-          ? String(lastPunchAt.getTime())
-          : null;
-
-    await tx.biometricDevice.update({
-      where: { id: device.id },
-      data: {
-        ...(lastPunchAt ? { lastPunchAt } : {}),
-        lastSeenAt: new Date(),
-        status: "online",
-        ...(nextStamp ? { attlogStamp: nextStamp } : {}),
-      },
-    });
-
-    return { insertedCount, totalReceived: punches.length };
+    return { insertedCount, totalReceived: punches.length * devices.length };
   });
 }
 
@@ -927,24 +950,19 @@ export async function takePendingDeviceCommands(serialNumber: string): Promise<s
   const sn = serialNumber.trim();
   if (!sn) return "OK\n";
 
-  const device = await prisma.biometricDevice.findFirst({
-    where: { serialNumber: sn },
-    select: { id: true, organizationId: true, status: true },
-  });
-  if (!device || device.status === "disabled") {
-    return "OK\n";
-  }
+  const devices = await getActiveDevicesBySerialNumber(sn);
+  if (!devices.length) return "OK\n";
+  const deviceIds = devices.map((device) => device.id);
 
   const now = new Date();
   // Serialize polls for one device and give an unacked command a short retry
   // window. This prevents overlapping polls from returning the same command.
   const retryBefore = new Date(now.getTime() - 30_000);
   const pending = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM hrms_ce_biometric_devices WHERE id = ${device.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM hrms_ce_biometric_devices WHERE serialNumber = ${sn} ORDER BY id FOR UPDATE`;
     const commands = await tx.biometricDeviceCommand.findMany({
       where: {
-        organizationId: device.organizationId,
-        deviceId: device.id,
+        deviceId: { in: deviceIds },
         OR: [{ status: "pending" }, { status: "sent", sentAt: { lt: retryBefore } }],
       },
       orderBy: { cmdSeq: "asc" },
@@ -955,7 +973,7 @@ export async function takePendingDeviceCommands(serialNumber: string): Promise<s
     if (commands.length > 0) {
       await tx.biometricDeviceCommand.updateMany({
         where: {
-          organizationId: device.organizationId,
+          deviceId: { in: deviceIds },
           id: { in: commands.map((command) => command.id) },
           status: { in: ["pending", "sent"] },
         },
@@ -980,19 +998,12 @@ export async function acknowledgeDeviceCommands(
   const sn = serialNumber.trim();
   if (!sn) return;
 
-  const device = await prisma.biometricDevice.findFirst({
-    where: { serialNumber: sn },
-    select: { id: true, organizationId: true },
-  });
-  if (!device) return;
-
   const now = new Date();
   for (const ack of acks) {
     const status = ack.returnCode === 0 ? "acked" : "failed";
     await prisma.biometricDeviceCommand.updateMany({
       where: {
-        organizationId: device.organizationId,
-        deviceId: device.id,
+        device: { serialNumber: sn },
         cmdSeq: ack.cmdSeq,
         status: { in: ["pending", "sent"] },
       },
