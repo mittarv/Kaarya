@@ -629,7 +629,13 @@ export const employeeSelfProfileSchema = z
     lastName: z.string().trim().min(1).max(191).optional(),
     phone: z.string().trim().min(1).max(191).optional(),
     dateOfBirth: z.string().trim().min(1).optional(),
-    gender: z.string().trim().max(64).optional().nullable(),
+    gender: z
+      .string()
+      .trim()
+      .max(64)
+      .optional()
+      .nullable()
+      .transform((value) => (value ? value : null)),
     nationality: optionalText,
     maritalStatus: optionalText,
     personalEmail: optionalText,

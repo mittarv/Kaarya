@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { employeeSelfProfileSchema } from "./workspace.routes.js";
+import {
+  isEmployeeProfileComplete,
+  missingEmployeeProfileFields,
+} from "../../lib/profile-completion.js";
 
 describe("employeeSelfProfileSchema personal section", () => {
-  it("accepts saving personal details with only mandatory starred fields filled", () => {
+  it("accepts saving personal details with only mandatory starred fields filled and normalizes empty gender", () => {
     const parsed = employeeSelfProfileSchema.safeParse({
       section: "personal",
       firstName: "Pavan",
       lastName: "Daravath",
       phone: "+91 9123456789",
       dateOfBirth: "2005-01-01",
-      gender: null,
+      gender: "   ",
       addressLine1: null,
       city: null,
       country: null,
@@ -18,6 +22,25 @@ describe("employeeSelfProfileSchema personal section", () => {
       emergencyContactRelation: null,
     });
     expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.gender).toBeNull();
+    }
+    expect(
+      missingEmployeeProfileFields({
+        phone: "+91 9123456789",
+        dateOfBirth: "2005-01-01",
+        emergencyContactName: "Ravi",
+        emergencyContactPhone: "+91 9876543210",
+      }),
+    ).toEqual([]);
+    expect(
+      isEmployeeProfileComplete({
+        phone: "+91 9123456789",
+        dateOfBirth: "2005-01-01",
+        emergencyContactName: "Ravi",
+        emergencyContactPhone: "+91 9876543210",
+      }),
+    ).toBe(true);
   });
 
   it("still rejects missing mandatory phone, dateOfBirth, or emergency contact fields on personal save", () => {

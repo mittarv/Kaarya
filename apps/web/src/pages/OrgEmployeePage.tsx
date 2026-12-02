@@ -696,8 +696,8 @@ export default function OrgEmployeePage({
                       endpoint={`/api/org/employees/${personId}/documents`}
                       canEdit={canEdit && !pending}
                       canView={permissions.includes("documents.read")}
-                      canUpload={permissions.includes("documents.upload")}
-                      canDelete={permissions.includes("documents.delete")}
+                      canUpload={canEdit && !pending && permissions.includes("documents.upload")}
+                      canDelete={canEdit && !pending && permissions.includes("documents.delete")}
                       documentType="bank_statutory"
                       includeTypes={["bank_statutory", "tax_form"]}
                       initialDocuments={personDocuments}

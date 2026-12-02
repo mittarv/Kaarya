@@ -354,8 +354,7 @@ export function ProfilePanelHead({
               onClick={onCancel}
               disabled={saving}
             >
-              <Pencil size={15} aria-hidden />
-              <span>Edit</span>
+              <span>Cancel</span>
             </button>
             <button type="submit" className="profile-panel-btn-save" disabled={saving}>
               {saving ? "Saving…" : "Save Changes"}
