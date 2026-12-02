@@ -12359,7 +12359,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-sidebar-collapse-btn {
   position: absolute;
-  top: 50%;
+  top: 34px;
   right: 0;
   z-index: 6;
   display: inline-flex;
@@ -12416,6 +12416,87 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .instance-admin.figma-shell.is-sidebar-collapsed .figma-group-card-container {
   margin-inline: 0;
   padding: 4px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-trigger,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-item {
+  min-height: 40px;
+  padding: 8px;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-group-icon,
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-icon {
+  color: #fff;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed .figma-card-submenu-item.is-active {
+  background: rgb(255 255 255 / 18%) !important;
+}
+
+.instance-admin.figma-shell.is-sidebar-collapsed
+  .figma-card-submenu-item.is-active
+  .figma-card-submenu-icon {
+  color: #fff !important;
+}
+
+.figma-dashboard-grid {
+  align-items: stretch;
+}
+
+.figma-dashboard-grid .figma-col-left,
+.figma-dashboard-grid .figma-col-right {
+  min-width: 0;
+}
+
+.figma-dashboard-grid .figma-chart-card {
+  flex: 1;
+}
+
+.figma-chart-filters .searchable-select,
+.orgs-dropdown-group .searchable-select {
+  min-width: 136px;
+}
+
+.figma-chart-filters .searchable-select-control,
+.orgs-dropdown-group .searchable-select-control {
+  min-height: 42px;
+  border-radius: 8px;
+}
+
+.searchable-select-combobox.is-dropdown .searchable-select-control {
+  padding-left: 0.75rem;
+}
+
+.searchable-select-combobox.is-dropdown .searchable-select-control input {
+  padding-right: 1.75rem;
+  cursor: pointer;
+}
+
+.searchable-select-dropdown-chevron {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #64748b;
+  pointer-events: none;
+}
+
+.orgs-entity-title {
+  max-width: 100%;
+}
+
+.orgs-entity-name-row:hover .orgs-entity-title,
+.orgs-entity-name-row:focus-within .orgs-entity-title {
+  overflow-x: auto !important;
+  text-overflow: clip !important;
+  scrollbar-width: thin;
 }
 
 /* ==========================================================================
@@ -17449,6 +17530,206 @@ fieldset.holiday-calendars-select-container {
   margin-top: auto;
   background: #ffffff;
   padding-bottom: calc(0.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Branding draft preview stays independent from the saved application theme. */
+.figma-branding-preview {
+  width: min(100%, 560px) !important;
+  min-width: 0 !important;
+  max-width: 560px !important;
+  flex: 1 1 480px !important;
+}
+.figma-brand-preview-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.figma-brand-preview-heading span {
+  border-radius: 99px;
+  padding: 5px 9px;
+  background: #e7ecfb;
+  color: #4054aa;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.figma-brand-preview-app {
+  display: grid;
+  grid-template-columns: minmax(100px, 27%) 1fr;
+  min-height: 410px;
+  border: 1px solid #dae0eb;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.figma-brand-preview-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 8px;
+  color: #fff;
+  min-width: 0;
+}
+.figma-brand-preview-nav strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.figma-brand-preview-nav small {
+  margin-bottom: 15px;
+  opacity: 0.8;
+}
+.figma-brand-preview-nav span {
+  padding: 9px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.figma-brand-preview-nav .is-current {
+  background: rgb(255 255 255 / 22%);
+  font-weight: 700;
+}
+.figma-brand-preview-content {
+  min-width: 0;
+  padding: 12px;
+  color: #111a30;
+}
+.figma-brand-preview-toolbar {
+  text-align: right;
+  border-bottom: 1px solid #e3e8f0;
+  padding: 0 0 8px;
+  font-size: 11px;
+}
+.figma-brand-preview-content h3 {
+  margin: 14px 0 3px;
+  font-size: 16px;
+}
+.figma-brand-preview-content p {
+  margin: 0;
+  font-size: 11px;
+  color: #66748c;
+}
+.figma-brand-preview-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 15px 0;
+}
+.figma-brand-preview-stats div {
+  background: #fff;
+  border: 1px solid #e3e8f0;
+  border-radius: 8px;
+  padding: 10px;
+}
+.figma-brand-preview-stats small {
+  display: block;
+  color: #66748c;
+  font-size: 10px;
+  margin-bottom: 6px;
+}
+.figma-brand-preview-stats strong {
+  font-size: 20px;
+}
+.figma-brand-preview-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+  font-size: 10px;
+}
+.figma-brand-preview-filters span {
+  min-width: 0;
+  border: 1px solid #cfd8e9;
+  background: #fff;
+  border-radius: 6px;
+  padding: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.figma-brand-preview-filters span:first-child {
+  flex: 1;
+}
+.figma-brand-preview-filters b {
+  border-radius: 6px;
+  padding: 7px;
+  color: #fff;
+  white-space: nowrap;
+}
+.figma-brand-preview-table {
+  background: #fff;
+  border: 1px solid #dfe5ef;
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 10px;
+}
+.figma-brand-preview-table > div {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 0.7fr;
+  gap: 4px;
+  align-items: center;
+  padding: 9px 7px;
+  border-top: 1px solid #e8edf5;
+}
+.figma-brand-preview-table > div:first-child {
+  background: #f4f6fa;
+  border-top: 0;
+  color: #596986;
+}
+.figma-brand-preview-status {
+  border-radius: 99px;
+  padding: 4px;
+  text-align: center;
+}
+.figma-branding-input:disabled,
+.figma-color-hex-input:disabled {
+  opacity: 1;
+  cursor: default !important;
+}
+.figma-palette-card:disabled,
+.figma-color-box.is-readonly,
+.figma-color-box.is-readonly .figma-color-swatch {
+  cursor: default !important;
+}
+.figma-palette-card:disabled:hover:not(.is-selected) {
+  background: #fff !important;
+  border-color: #d1d9e5 !important;
+}
+@media (max-width: 1100px) {
+  .figma-branding-grid {
+    flex-direction: column !important;
+  }
+  .figma-branding-preview {
+    max-width: none !important;
+    width: 100% !important;
+  }
+}
+
+/* Keep focus rings and the last field clear of the sticky actions. */
+.figma-modal-form:has(.figma-modal-footer) > .figma-modal-body {
+  padding: 4px 4px 16px;
+}
+.figma-modal-body > .figma-modal-footer {
+  margin-top: 18px;
+  padding-top: 12px;
+}
+.figma-modal-field .searchable-select-control {
+  min-height: 44px;
+  border-radius: 8px;
+}
+.uam-role-select-wrap .searchable-select-control {
+  min-height: 41px;
+  border-radius: 9px;
+}
+.email-select-wrap .searchable-select,
+.entity-details-select-wrap .searchable-select,
+.org-calendar-add .searchable-select {
+  width: 100%;
+}
+.email-select-wrap .searchable-select-control,
+.entity-details-select-wrap .searchable-select-control,
+.org-calendar-add .searchable-select-control {
+  min-height: 42px;
+  border-radius: 8px;
 }
 
 .figma-branding-dashboard,

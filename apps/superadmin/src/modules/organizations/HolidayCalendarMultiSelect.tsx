@@ -253,11 +253,12 @@ export default function HolidayCalendarMultiSelect({
       {!loading && !loadError ? (
         <label className="admin-field org-calendar-add">
           <span>Add calendar</span>
-          <select
-            className="sa-select"
+          <SearchableSelect
+            variant="dropdown"
+            placement="bottom"
             value=""
-            onChange={(event) => {
-              const id = event.target.value;
+            placeholder="Choose a calendar"
+            onChange={(id) => {
               if (!id) return;
               if (id === "__create__") {
                 setCreating(true);
@@ -267,15 +268,14 @@ export default function HolidayCalendarMultiSelect({
               setCreating(false);
               onChange([...selectedIds, id]);
             }}
-          >
-            <option value="">Choose a calendar</option>
-            {availableToAdd.map((calendar) => (
-              <option key={calendar.id} value={calendar.id}>
-                {calendar.name} · {calendar.country} · {calendar.year}
-              </option>
-            ))}
-            <option value="__create__">Add new calendar</option>
-          </select>
+            options={[
+              ...availableToAdd.map((calendar) => ({
+                value: calendar.id,
+                label: `${calendar.name} · ${calendar.country} · ${calendar.year}`,
+              })),
+              { value: "__create__", label: "Add new calendar" },
+            ]}
+          />
         </label>
       ) : null}
       {creating ? (
@@ -311,19 +311,13 @@ export default function HolidayCalendarMultiSelect({
           </label>
           <label className="admin-field">
             <span>Year</span>
-            <select
-              className="sa-select"
+            <SearchableSelect
+              variant="dropdown"
+              placement="bottom"
               value={draft.year}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, year: event.target.value }))
-              }
-            >
-              {yearOptions.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
+              onChange={(year) => setDraft((current) => ({ ...current, year }))}
+              options={yearOptions.map((year) => ({ value: year, label: year }))}
+            />
           </label>
           {createError ? (
             <p className="org-edit-note org-calendar-create-error" role="alert">
