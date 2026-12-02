@@ -146,6 +146,12 @@ const mocks = vi.hoisted(() => {
     leaveRequest: {
       findMany: vi.fn().mockResolvedValue([]),
     },
+    leaveSettings: {
+      findUnique: vi.fn().mockResolvedValue({ autoApproval: false }),
+    },
+    organization: {
+      findUnique: vi.fn().mockResolvedValue({ timezone: "Asia/Kolkata" }),
+    },
     compOffRequest: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -569,52 +575,112 @@ describe("employee-requests.service", () => {
   });
 
   describe("leaveRequestCanWithdraw", () => {
-    const end = new Date("2026-11-26T00:00:00.000Z");
-    const later = new Date("2026-12-01T00:00:00.000Z");
+    const start = new Date("2026-12-04T00:00:00.000Z");
 
-    it("allows a pending leave through its last day when auto-approval is off", () => {
+    it("allows pending and approved leave only before its start date when auto-approval is off", () => {
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "pending", startDate: start }, false, "2026-12-02"),
       ).toBe(true);
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-24"),
+        leaveRequestCanWithdraw({ status: "pending", startDate: start }, false, "2026-12-03"),
       ).toBe(true);
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-25"),
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, false, "2026-12-02"),
       ).toBe(true);
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-26"),
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, false, "2026-12-03"),
       ).toBe(true);
     });
 
-    it("hides withdraw once the leave has ended", () => {
+    it("blocks withdrawal on and after the leave start date, including multi-day leave", () => {
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: end }, false, "2026-11-27"),
+        leaveRequestCanWithdraw({ status: "pending", startDate: start }, false, "2026-12-04"),
+      ).toBe(false);
+      expect(
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, false, "2026-12-04"),
+      ).toBe(false);
+      expect(
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, false, "2026-12-05"),
+      ).toBe(false);
+      expect(
+        leaveRequestCanWithdraw(
+          { status: "approved", startDate: new Date("2026-12-03T00:00:00.000Z") },
+          false,
+          "2026-12-03",
+        ),
       ).toBe(false);
     });
 
     it("hides withdraw while leave auto-approval is on", () => {
       expect(
-        leaveRequestCanWithdraw({ status: "pending", endDate: later }, true, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "pending", startDate: start }, true, "2026-12-02"),
       ).toBe(false);
       expect(
-        leaveRequestCanWithdraw({ status: "approved", endDate: later }, true, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "approved", startDate: start }, true, "2026-12-02"),
       ).toBe(false);
-    });
-
-    it("allows approved leave through its last day when auto-approval is off", () => {
-      expect(
-        leaveRequestCanWithdraw({ status: "approved", endDate: later }, false, "2026-11-23"),
-      ).toBe(true);
     });
 
     it("hides withdraw after the leave is rejected or cancelled", () => {
       expect(
-        leaveRequestCanWithdraw({ status: "rejected", endDate: later }, false, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "rejected", startDate: start }, false, "2026-12-02"),
       ).toBe(false);
       expect(
-        leaveRequestCanWithdraw({ status: "cancelled", endDate: later }, false, "2026-11-23"),
+        leaveRequestCanWithdraw({ status: "cancelled", startDate: start }, false, "2026-12-02"),
       ).toBe(false);
+    });
+
+    it("uses organization timezone and system clock in collectUnifiedRequests", async () => {
+      const leaveRow = {
+        id: "lv-tz-1",
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        leaveTypeId: "lt-1",
+        leaveType: { name: "Casual" },
+        startDate: new Date("2026-12-04T00:00:00.000Z"),
+        endDate: new Date("2026-12-06T00:00:00.000Z"),
+        dayCount: "3.00",
+        status: "approved",
+        reason: "Trip",
+        approvedBy: null,
+        decisionNote: null,
+        createdAt: new Date("2026-12-01T10:00:00.000Z"),
+        updatedAt: new Date("2026-12-02T10:00:00.000Z"),
+      };
+
+      const checkAt = async (isoUtc: string, timezone: string) => {
+        vi.setSystemTime(new Date(isoUtc));
+        mocks.mockPrisma.leaveRequest.findMany.mockResolvedValueOnce([leaveRow]);
+        mocks.mockPrisma.leaveSettings.findUnique.mockResolvedValueOnce({ autoApproval: false });
+        mocks.mockPrisma.organization.findUnique.mockResolvedValueOnce({ timezone });
+
+        const items = await collectUnifiedRequests({
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          sourceIds: { leave: ["lv-tz-1"] },
+        });
+        return items[0]?.canWithdraw;
+      };
+
+      vi.useFakeTimers();
+      try {
+        // Asia/Kolkata: 2026-12-03 23:30 IST (before startDate) -> true
+        expect(await checkAt("2026-12-03T18:00:00.000Z", "Asia/Kolkata")).toBe(true);
+        expect(mocks.mockPrisma.organization.findUnique).toHaveBeenCalledWith({
+          where: { id: "org-1" },
+          select: { timezone: true },
+        });
+
+        // Asia/Kolkata: 2026-12-04 00:00 IST (startDate midnight boundary) -> false
+        expect(await checkAt("2026-12-03T18:30:00.000Z", "Asia/Kolkata")).toBe(false);
+
+        // Asia/Kolkata: 2026-12-05 15:30 IST (during multi-day leave) -> false
+        expect(await checkAt("2026-12-05T10:00:00.000Z", "Asia/Kolkata")).toBe(false);
+
+        // UTC at same instant as IST midnight: 2026-12-03 18:30 UTC (still Dec 3) -> true
+        expect(await checkAt("2026-12-03T18:30:00.000Z", "UTC")).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
