@@ -456,7 +456,9 @@ export default function OrgHomePage() {
       modules={workspace.modules}
       orgBase={navTo("")}
       profilePath={
-        membership?.accessMode === "organization_superadmin" ? undefined : navTo("profile")
+        membership?.accessMode === "organization_superadmin" && workspace.isEmployed === false
+          ? undefined
+          : navTo("profile")
       }
       onNavigate={allowNav}
     >
@@ -726,6 +728,7 @@ export default function OrgHomePage() {
             personId={personId}
             inviteId={inviteId}
             permissions={permissions}
+            readOnly={new URLSearchParams(location.search).get("view") === "directory"}
             onClose={() => {
               const directory = new URLSearchParams(location.search).get("view") === "directory";
               navigate(directory ? `${navTo("people")}?view=directory` : navTo("people"));

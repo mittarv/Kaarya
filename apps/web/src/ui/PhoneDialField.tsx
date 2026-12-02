@@ -11,7 +11,7 @@ export default function PhoneDialField({
   disabled = false,
   required = false,
   suggestedDial,
-  placeholder = "98765 43210",
+  placeholder = "",
   className = "",
   id,
   "aria-label": ariaLabel,

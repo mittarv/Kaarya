@@ -1,18 +1,16 @@
 import { Trash2, Upload } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
+import {
+  DocumentLoadError,
+  filterNamedDocuments,
+  isAbortError,
+  loadErrorMessage,
+} from "./DocumentLoadError";
 import FilePicker from "./FilePicker";
-
-const HIDDEN_TYPES = new Set([
-  "id_proof",
-  "address_proof",
-  "identity_document",
-  "bank_statutory",
-  "tax_form",
-]);
 
 export default function OrgNamedDocuments({
   endpoint,
@@ -22,6 +20,8 @@ export default function OrgNamedDocuments({
   canView = true,
   documentType = "other",
   includeTypes,
+  initialDocuments,
+  onLoaded,
   title,
   hint = "Add a document name and upload the file.",
 }: {
@@ -32,44 +32,93 @@ export default function OrgNamedDocuments({
   canView?: boolean;
   documentType?: string;
   includeTypes?: string[];
+  initialDocuments?: EmployeeDocument[] | null;
+  onLoaded?: (documents: EmployeeDocument[]) => void;
   title?: string;
   hint?: string;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const [documents, setDocuments] = useState<EmployeeDocument[]>([]);
-  const [loading, setLoading] = useState(true);
+  const includeKey = includeTypes?.join("|");
+  const filterDocuments = useCallback(
+    (rows: EmployeeDocument[]) => filterNamedDocuments(rows, includeTypes),
+    [includeKey],
+  );
+  const [documents, setDocuments] = useState<EmployeeDocument[]>(() =>
+    canView && Array.isArray(initialDocuments) ? filterDocuments(initialDocuments) : [],
+  );
+  const [loading, setLoading] = useState(() => canView && !Array.isArray(initialDocuments));
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const allowUpload = canUpload ?? canEdit;
   const allowDelete = canDelete ?? canEdit;
+  const rawDocumentsRef = useRef<EmployeeDocument[]>(initialDocuments ?? []);
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
+  const retryAbortRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!canView) {
+        rawDocumentsRef.current = [];
+        setDocuments([]);
+        setLoadError(null);
+        setLoading(false);
+        return;
+      }
+      let activeSignal = signal;
+      if (!activeSignal) {
+        retryAbortRef.current?.abort();
+        const controller = new AbortController();
+        retryAbortRef.current = controller;
+        activeSignal = controller.signal;
+      }
+      setLoadError(null);
+      setLoading(true);
+      try {
+        const body = await api<{ success: true; data: EmployeeDocument[] }>(endpoint, {
+          signal: activeSignal,
+        });
+        if (activeSignal.aborted) return;
+        const rows = body.data || [];
+        rawDocumentsRef.current = rows;
+        setDocuments(filterDocuments(rows));
+        onLoadedRef.current?.(rows);
+      } catch (error) {
+        if (activeSignal.aborted || isAbortError(error)) return;
+        setLoadError(loadErrorMessage(error, "Could not load documents."));
+      } finally {
+        if (!activeSignal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [canView, endpoint, filterDocuments],
+  );
+
+  useEffect(() => {
     if (!canView) {
+      rawDocumentsRef.current = [];
       setDocuments([]);
+      setLoadError(null);
       setLoading(false);
       return;
     }
-    try {
-      const body = await api<{ success: true; data: EmployeeDocument[] }>(endpoint);
-      const rows = body.data || [];
-      setDocuments(
-        rows.filter((row) =>
-          includeTypes
-            ? includeTypes.includes(row.documentType)
-            : !HIDDEN_TYPES.has(row.documentType),
-        ),
-      );
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Could not load documents.");
-    } finally {
+    if (Array.isArray(initialDocuments)) {
+      rawDocumentsRef.current = initialDocuments;
+      setDocuments(filterDocuments(initialDocuments));
+      setLoadError(null);
       setLoading(false);
+      return;
     }
-  }, [endpoint, includeTypes?.join("|"), showError]);
-
-  useEffect(() => {
-    void load();
-  }, [load, canView]);
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => {
+      controller.abort();
+      retryAbortRef.current?.abort();
+    };
+  }, [canView, filterDocuments, initialDocuments, load]);
 
   const upload = async () => {
     const titleValue = name.trim();
@@ -102,7 +151,10 @@ export default function OrgNamedDocuments({
   const remove = async (id: string) => {
     try {
       await api(`${endpoint}/${id}`, { method: "DELETE" });
+      const nextRaw = rawDocumentsRef.current.filter((row) => row.id !== id);
+      rawDocumentsRef.current = nextRaw;
       setDocuments((current) => current.filter((row) => row.id !== id));
+      onLoadedRef.current?.(nextRaw);
     } catch (error) {
       showError(error instanceof Error ? error.message : "Could not remove document.");
     }
@@ -119,6 +171,9 @@ export default function OrgNamedDocuments({
         </div>
       ) : null}
       {loading ? <p className="hint">Loading documents…</p> : null}
+      {!loading && loadError ? (
+        <DocumentLoadError message={loadError} onRetry={() => void load()} />
+      ) : null}
       {documents.map((row) => (
         <div key={row.id} className="named-documents-row">
           <span className="named-documents-row-copy">
@@ -132,7 +187,9 @@ export default function OrgNamedDocuments({
           ) : null}
         </div>
       ))}
-      {!loading && documents.length === 0 ? <p className="hint">No documents yet.</p> : null}
+      {!loading && !loadError && documents.length === 0 ? (
+        <p className="hint">No documents yet.</p>
+      ) : null}
       {allowUpload ? (
         <div className="named-documents-form">
           <label className="named-documents-field">

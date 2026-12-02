@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, it } from "node:test";
 import {
   PROFILE_INPUT_CLASS,
+  adminEmployeeNavGroups,
   profileNavGroups,
   revealAccessibleName,
   SENSITIVE_INSET_CLASS,
@@ -12,10 +13,19 @@ import {
 } from "../lib/employee-profile-sections.ts";
 import {
   EmployeeProfileField,
+  EmployeeProfileHero,
   EmployeeProfileNav,
   NonEmployeeOnboardingCard,
+  ProfilePanelHead,
   showNonEmployeeOnboarding,
 } from "./EmployeeProfileChrome.tsx";
+import {
+  DocumentLoadError,
+  filterNamedDocuments,
+  isAbortError,
+  loadErrorMessage,
+} from "./DocumentLoadError.tsx";
+import PhoneDialField from "./PhoneDialField.tsx";
 import Select from "./Select.tsx";
 import { GENDER_LABELS, genderOptionsFor, maritalOptionsFor } from "../lib/profile-display.ts";
 
@@ -202,5 +212,124 @@ describe("non-employee admin onboarding action", () => {
     assert.match(html, /Onboarding/);
     assert.match(html, /href="\/org\/acme\/people\?roster=onboarding"/);
     assert.match(html, /Invite people into the entity/);
+  });
+});
+
+describe("document load error handling and cached profile sections", () => {
+  it("distinguishes AbortError from real load errors and renders inline retry UI", () => {
+    const aborted = new DOMException("Aborted", "AbortError");
+    assert.equal(isAbortError(aborted), true);
+    assert.equal(isAbortError(new Error("Something went wrong. Please try again.")), false);
+    assert.equal(
+      loadErrorMessage(new Error("Could not load identity documents."), "Fallback"),
+      "Could not load identity documents.",
+    );
+    assert.equal(loadErrorMessage(null, "Fallback"), "Fallback");
+
+    const html = renderToStaticMarkup(
+      createElement(DocumentLoadError, {
+        message: "Could not load identity documents.",
+        onRetry: () => {},
+      }),
+    );
+    assert.match(html, /role="alert"/);
+    assert.match(html, /Could not load identity documents\./);
+    assert.match(html, /Retry/);
+  });
+
+  it("filters bank & statutory documents vs default other documents without cross-section leakage", () => {
+    const docs = [
+      { id: "doc-1", documentType: "bank_statutory" },
+      { id: "doc-2", documentType: "tax_form" },
+      { id: "doc-3", documentType: "identity_document" },
+      { id: "doc-4", documentType: "other" },
+    ];
+    assert.deepEqual(
+      filterNamedDocuments(docs, ["bank_statutory", "tax_form"]).map((row) => row.id),
+      ["doc-1", "doc-2"],
+    );
+    assert.deepEqual(
+      filterNamedDocuments(docs).map((row) => row.id),
+      ["doc-4"],
+    );
+  });
+
+  it("does not show the 98765 43210 placeholder in PhoneDialField by default", () => {
+    const html = renderToStaticMarkup(
+      createElement(PhoneDialField, {
+        value: "",
+        onChange: () => {},
+        "aria-label": "Phone",
+      }),
+    );
+    assert.equal(html.includes("98765 43210"), false);
+  });
+
+  it("renders the unified Figma hero, 5 admin tabs, and Edit action on Job Details", () => {
+    const heroHtml = renderToStaticMarkup(
+      createElement(EmployeeProfileHero, {
+        firstName: "Pavan",
+        lastName: "Daravath",
+        email: "pavan@example.com",
+        displayName: "Pavan Daravath",
+        jobTitle: "Software Engineer",
+        employmentStatus: "active",
+        employeeNumber: "23",
+        departmentName: "SOFTWARE",
+        workLocation: null,
+        employmentType: "Intern",
+        reportsToName: null,
+        completionSections: [
+          { label: "Job Details", complete: true },
+          { label: "Personal Details", complete: false },
+        ],
+        completedSectionCount: 1,
+        remainingCount: 1,
+        completionPercent: 50,
+      }),
+    );
+    assert.match(heroHtml, /Pavan Daravath/);
+    assert.match(heroHtml, /employee-preview-bar/);
+    assert.match(heroHtml, /50%/);
+
+    const navHtml = renderToStaticMarkup(
+      createElement(EmployeeProfileNav, {
+        groups: adminEmployeeNavGroups(false),
+        activeId: "job",
+        variant: "horizontal",
+      }),
+    );
+    assert.match(navHtml, /Job Details/);
+    assert.match(navHtml, /Personal Details/);
+    assert.match(navHtml, /Identity Details/);
+    assert.match(navHtml, /Bank &amp; Statutory/);
+    assert.match(navHtml, /Payslips/);
+    assert.equal(navHtml.includes("Other Documents"), false);
+    assert.equal(navHtml.includes("Custom fields"), false);
+
+    const headHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "job",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(headHtml, /profile-panel-btn-edit/);
+    assert.match(headHtml, />Edit</);
+
+    const employeeJobHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "job",
+        canEdit: false,
+        editing: false,
+        saving: false,
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.equal(employeeJobHeadHtml, "");
   });
 });
