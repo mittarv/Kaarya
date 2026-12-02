@@ -25,6 +25,10 @@ type TruncatedTextPopoverProps = {
   text: string;
   className?: string;
   maxLines?: number;
+  singleLine?: boolean;
+  title?: string;
+  boundsSelector?: string;
+  placementPreference?: "auto" | "vertical";
 };
 
 const VIEWPORT_GUTTER = 12;
@@ -34,8 +38,13 @@ export default function TruncatedTextPopover({
   text,
   className = "",
   maxLines = 2,
+  singleLine = false,
+  title,
+  boundsSelector,
+  placementPreference = "auto",
 }: TruncatedTextPopoverProps) {
-  const previewRef = useRef<HTMLParagraphElement>(null);
+  const wrapperRef = useRef<HTMLSpanElement>(null);
+  const previewRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,16 +61,22 @@ export default function TruncatedTextPopover({
 
   const measureOverflow = useCallback(() => {
     const preview = previewRef.current;
+    const wrapper = wrapperRef.current;
     if (!preview) return;
+    if (singleLine && wrapper) {
+      setIsOverflowing(preview.scrollWidth > wrapper.clientWidth + 1);
+      return;
+    }
     const nextOverflowing =
       preview.scrollHeight > preview.clientHeight + 1 ||
       preview.scrollWidth > preview.clientWidth + 1;
     setIsOverflowing(nextOverflowing);
-  }, []);
+  }, [singleLine]);
 
   const measureEllipsisPosition = useCallback(() => {
+    if (singleLine) return;
     const preview = previewRef.current;
-    const wrapper = preview?.parentElement;
+    const wrapper = wrapperRef.current;
     if (!preview || !wrapper) return;
 
     const textNode = Array.from(preview.childNodes).find(
@@ -90,7 +105,7 @@ export default function TruncatedTextPopover({
 
     const maxLeft = Math.max(0, wrapper.clientWidth - (triggerRef.current?.offsetWidth ?? 24));
     setEllipsisPosition({ left: Math.min(Math.max(0, left), maxLeft), top: Math.max(0, top) });
-  }, []);
+  }, [singleLine]);
 
   useEffect(() => {
     if (!isOverflowing) setOpen(false);
@@ -99,6 +114,7 @@ export default function TruncatedTextPopover({
   useLayoutEffect(() => {
     measureOverflow();
     const preview = previewRef.current;
+    const wrapper = wrapperRef.current;
     if (!preview) return;
     if (isOverflowing) measureEllipsisPosition();
 
@@ -109,6 +125,7 @@ export default function TruncatedTextPopover({
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(refreshMeasurements);
     observer?.observe(preview);
+    if (wrapper) observer?.observe(wrapper);
     window.addEventListener("resize", refreshMeasurements);
     return () => {
       observer?.disconnect();
@@ -123,10 +140,24 @@ export default function TruncatedTextPopover({
 
     const anchor = trigger.getBoundingClientRect();
     const popup = popover.getBoundingClientRect();
+    const bounds = boundsSelector
+      ? trigger.closest(boundsSelector)?.getBoundingClientRect()
+      : undefined;
+    const minLeft = Math.max(VIEWPORT_GUTTER, (bounds?.left ?? 0) + VIEWPORT_GUTTER);
+    const maxRight = Math.min(
+      window.innerWidth - VIEWPORT_GUTTER,
+      (bounds?.right ?? window.innerWidth) - VIEWPORT_GUTTER,
+    );
+    const minTop = Math.max(VIEWPORT_GUTTER, (bounds?.top ?? 0) + VIEWPORT_GUTTER);
+    const maxBottom = Math.min(
+      window.innerHeight - VIEWPORT_GUTTER,
+      (bounds?.bottom ?? window.innerHeight) - VIEWPORT_GUTTER,
+    );
+
     const rightLeft = anchor.right + POPOVER_GAP;
     const leftLeft = anchor.left - popup.width - POPOVER_GAP;
-    const rightFits = rightLeft + popup.width <= window.innerWidth - VIEWPORT_GUTTER;
-    const leftFits = leftLeft >= VIEWPORT_GUTTER;
+    const rightFits = placementPreference === "auto" && rightLeft + popup.width <= maxRight;
+    const leftFits = placementPreference === "auto" && leftLeft >= minLeft;
     let left: number;
     let top: number;
     let placement: PreviewPosition["placement"];
@@ -140,31 +171,23 @@ export default function TruncatedTextPopover({
       top = anchor.top + (anchor.height - popup.height) / 2;
       placement = "left";
     } else {
-      left = Math.min(
-        Math.max(anchor.right - popup.width, VIEWPORT_GUTTER),
-        window.innerWidth - popup.width - VIEWPORT_GUTTER,
-      );
+      const maxLeft = Math.max(minLeft, maxRight - popup.width);
+      left = Math.min(Math.max(anchor.right - popup.width, minLeft), maxLeft);
       const belowTop = anchor.bottom + POPOVER_GAP;
       const aboveTop = anchor.top - popup.height - POPOVER_GAP;
-      if (belowTop + popup.height <= window.innerHeight - VIEWPORT_GUTTER) {
+      if (belowTop + popup.height <= maxBottom) {
         top = belowTop;
         placement = "below";
-      } else if (aboveTop >= VIEWPORT_GUTTER) {
+      } else if (aboveTop >= minTop) {
         top = aboveTop;
         placement = "above";
       } else {
-        top = Math.min(
-          Math.max(belowTop, VIEWPORT_GUTTER),
-          window.innerHeight - popup.height - VIEWPORT_GUTTER,
-        );
+        top = Math.min(Math.max(belowTop, minTop), Math.max(minTop, maxBottom - popup.height));
         placement = "below";
       }
     }
 
-    top = Math.min(
-      Math.max(top, VIEWPORT_GUTTER),
-      Math.max(VIEWPORT_GUTTER, window.innerHeight - popup.height - VIEWPORT_GUTTER),
-    );
+    top = Math.min(Math.max(top, minTop), Math.max(minTop, maxBottom - popup.height));
     const verticalArrow = placement === "left" || placement === "right";
     const arrowOffset = Math.min(
       Math.max(
@@ -176,7 +199,7 @@ export default function TruncatedTextPopover({
       Math.max(14, (verticalArrow ? popup.height : popup.width) - 14),
     );
     setPosition({ left, top, placement, arrowOffset });
-  }, []);
+  }, [boundsSelector, placementPreference]);
 
   useLayoutEffect(() => {
     if (!open || !isOverflowing) return;
@@ -206,8 +229,19 @@ export default function TruncatedTextPopover({
         setOpen(false);
       }
     };
+    const dismissEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+      }
+    };
     document.addEventListener("pointerdown", dismissOutside);
-    return () => document.removeEventListener("pointerdown", dismissOutside);
+    window.addEventListener("keydown", dismissEscape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      window.removeEventListener("keydown", dismissEscape, true);
+    };
   }, [open]);
 
   const cancelClose = () => {
@@ -228,22 +262,23 @@ export default function TruncatedTextPopover({
   );
 
   return (
-    <div
-      className={`rr-truncated-preview${isOverflowing ? " is-truncated" : ""} ${className}`.trim()}
+    <span
+      ref={wrapperRef}
+      className={`rr-truncated-preview${singleLine ? " is-single-line" : ""}${isOverflowing ? " is-truncated" : ""} ${className}`.trim()}
     >
-      <p
+      <span
         ref={previewRef}
         className="rr-truncated-preview-trigger"
-        style={{ WebkitLineClamp: maxLines }}
+        style={singleLine ? undefined : { WebkitLineClamp: maxLines }}
       >
         {text}
-      </p>
+      </span>
       {isOverflowing ? (
         <button
           ref={triggerRef}
           type="button"
           className="rr-truncated-preview-more"
-          style={ellipsisPosition}
+          style={singleLine ? undefined : ellipsisPosition}
           aria-label="Show full text"
           aria-expanded={open}
           aria-describedby={open ? tooltipId : undefined}
@@ -260,9 +295,6 @@ export default function TruncatedTextPopover({
           }}
           onBlur={closeSoon}
           onClick={() => setOpen(true)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") setOpen(false);
-          }}
         >
           ...
         </button>
@@ -285,11 +317,12 @@ export default function TruncatedTextPopover({
               onPointerEnter={cancelClose}
               onPointerLeave={closeSoon}
             >
-              {text}
+              {title ? <strong className="rr-truncated-preview-title">{title}</strong> : null}
+              <span className="rr-truncated-preview-body">{text}</span>
             </div>,
             document.body,
           )
         : null}
-    </div>
+    </span>
   );
 }
