@@ -34,6 +34,7 @@ export const LEAVE_MESSAGES = {
   beforeJoining: "Leave cannot start before the employee's joining date.",
   noteRequired: "A note is required for balance adjustments.",
   rejectNoteRequired: "A reason is required when rejecting leave.",
+  selfDecisionForbidden: "You cannot approve or reject your own leave request.",
   carryForwardExceedsAllowance: "Max carry forward cannot exceed the annual allowance.",
 } as const;
 
