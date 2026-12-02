@@ -349,15 +349,14 @@ export const validateProfileSection = (
   if (id === "personal") {
     if (!form.firstName?.trim()) return "First name is required.";
   }
+  if (id === "identity") {
+    if (!form.identityDocumentType?.trim()) return "Document type is required.";
+    if (!form.governmentId?.trim()) return "Document number is required.";
+    if (!form.identityIssuingCountry?.trim()) return "Issuing country is required.";
+  }
   if (id === "bank") {
-    const next = form.taxIdentifier?.trim() ?? "";
-    const previous = snapshot.taxIdentifier?.trim() ?? "";
-    if (previous && !next) {
-      return "PAN cannot be removed once it is saved.";
-    }
-    if (next && !next.includes("*") && next.length < 5) {
-      return "PAN must be at least 5 characters.";
-    }
+    if (!form.bankAccountHolderName?.trim()) return "Account holder name is required.";
+    if (!form.bankAccountNumber?.trim()) return "Account number is required.";
   }
   return null;
 };
@@ -431,4 +430,105 @@ export const buildSectionPatch = (
   }
 
   return body;
+};
+
+const REQUIRED_BANK_DOC_TYPES = new Set(["bank_statutory", "tax_form"]);
+
+const matchesRequiredTitle = (candidate: string | null | undefined, requiredTitle: string) => {
+  const normCandidate = (candidate ?? "").trim().toLowerCase();
+  const normRequired = requiredTitle.trim().toLowerCase();
+  if (!normCandidate || !normRequired) return false;
+  return normCandidate === normRequired || normCandidate.startsWith(`${normRequired} `);
+};
+
+export const missingRequiredDocuments = (
+  documents: ReadonlyArray<{ title?: string | null; documentType?: string | null }>,
+  requiredTitles: readonly string[],
+  stagedTitles: readonly string[] = [],
+) =>
+  requiredTitles.filter((title) => {
+    const uploaded = documents.some(
+      (doc) =>
+        (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
+        matchesRequiredTitle(doc.title, title),
+    );
+    const staged = stagedTitles.some((stagedTitle) => matchesRequiredTitle(stagedTitle, title));
+    return !uploaded && !staged;
+  });
+
+export const formatMissingRequiredDocumentsError = (missing: readonly string[]) => {
+  if (missing.length === 0) return null;
+  if (missing.length === 1) {
+    return `Upload ${missing[0]} in Related Documents before saving.`;
+  }
+  return `Upload ${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]} in Related Documents before saving.`;
+};
+
+export type NamedUploadQueueItem<T = File> =
+  | { kind: "quick"; slotTitle: string; title: string; file: T }
+  | { kind: "other"; title: string; file: T };
+
+/**
+ * Runs a document upload queue sequentially and invokes `onItemUploaded` as soon as
+ * each individual upload completes so retries after a partial failure never re-post
+ * files that already succeeded.
+ */
+export const runDocumentUploadQueue = async <T>(
+  queue: ReadonlyArray<NamedUploadQueueItem<T>>,
+  uploadItem: (item: NamedUploadQueueItem<T>) => Promise<void>,
+  onItemUploaded: (item: NamedUploadQueueItem<T>) => void,
+): Promise<{ uploadedCount: number; error: unknown | null }> => {
+  let uploadedCount = 0;
+  for (const item of queue) {
+    try {
+      await uploadItem(item);
+      uploadedCount += 1;
+      onItemUploaded(item);
+    } catch (error) {
+      return { uploadedCount, error };
+    }
+  }
+  return { uploadedCount, error: null };
+};
+
+export type PendingApprovalBadge = {
+  key: string;
+  label: string;
+  description: string;
+};
+
+const SECTION_PENDING_BADGE_MAP: Record<
+  string,
+  { tabSection: "personal" | "identity" | "bank"; label: string }
+> = {
+  personal: { tabSection: "personal", label: "Personal update pending" },
+  identity: { tabSection: "identity", label: "Identity update pending" },
+  bank: { tabSection: "bank", label: "Bank update pending" },
+  statutory: { tabSection: "bank", label: "Statutory update pending" },
+};
+
+/**
+ * Returns section-scoped pending-approval pills shown beside the Edit button for
+ * the active section header so users can see which pending update applies there.
+ */
+export const pendingApprovalPillsForSection = (
+  pendingChanges: ReadonlyArray<{ id?: string; section?: string | null }> | null | undefined,
+  activeSection: string,
+): PendingApprovalBadge[] => {
+  if (!pendingChanges?.length) return [];
+  const seenSections = new Set<string>();
+  const badges: PendingApprovalBadge[] = [];
+  for (const item of pendingChanges) {
+    const section = item.section?.trim();
+    if (!section || seenSections.has(section)) continue;
+    const mapped = SECTION_PENDING_BADGE_MAP[section];
+    if (!mapped || mapped.tabSection !== activeSection) continue;
+    seenSections.add(section);
+    badges.push({
+      key: item.id ? `${section}:${item.id}` : section,
+      label: mapped.label,
+      description: `Your ${section} update is pending admin approval. Current saved values stay unchanged until approved.`,
+    });
+  }
+  return badges;
 };

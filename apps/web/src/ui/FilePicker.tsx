@@ -7,17 +7,22 @@ export default function FilePicker({
   onChange,
   label = "Choose file",
   hint = "PDF, Word, JPG or PNG",
+  id,
+  disabled = false,
 }: {
   accept: string;
   file: File | null;
   onChange: (file: File | null) => void;
   label?: string;
   hint?: string;
+  id?: string;
+  disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
   const pick = (next: File | null) => {
+    if (disabled) return;
     onChange(next);
     if (inputRef.current) {
       inputRef.current.value = "";
@@ -27,6 +32,7 @@ export default function FilePicker({
   const onDrop = (event: DragEvent<HTMLButtonElement>) => {
     event.preventDefault();
     setOver(false);
+    if (disabled) return;
     const next = event.dataTransfer.files?.[0] ?? null;
     if (next) {
       pick(next);
@@ -34,21 +40,29 @@ export default function FilePicker({
   };
 
   return (
-    <div className={`file-picker${over ? " is-over" : ""}${file ? " has-file" : ""}`}>
+    <div
+      className={`file-picker${over ? " is-over" : ""}${file ? " has-file" : ""}${disabled ? " is-disabled" : ""}`}
+    >
       <input
         ref={inputRef}
         type="file"
         accept={accept}
         hidden
+        disabled={disabled}
         onChange={(event) => pick(event.target.files?.[0] ?? null)}
       />
       <button
+        id={id}
         type="button"
         className="file-picker-target"
-        onClick={() => inputRef.current?.click()}
+        disabled={disabled}
+        tabIndex={disabled ? -1 : undefined}
+        onClick={() => {
+          if (!disabled) inputRef.current?.click();
+        }}
         onDragOver={(event) => {
           event.preventDefault();
-          setOver(true);
+          if (!disabled) setOver(true);
         }}
         onDragLeave={() => setOver(false)}
         onDrop={onDrop}

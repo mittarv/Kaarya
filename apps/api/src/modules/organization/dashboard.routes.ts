@@ -445,6 +445,10 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             joinedOn: true,
             createdAt: true,
             roleSlug: true,
+            employeeNumber: true,
+            departmentId: true,
+            designationId: true,
+            employmentType: true,
             user: { select: { id: true, firstName: true, lastName: true, phone: true } },
             department: { select: { name: true } },
             designation: { select: { name: true } },
@@ -521,6 +525,13 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
     ...onboardingMembers.map((membership) => {
       const documentsCount = membership._count.documents;
       const progress = calculateProfileCompletionPercent({
+        employeeNumber: membership.employeeNumber,
+        departmentId: membership.departmentId,
+        department: membership.department,
+        designationId: membership.designationId,
+        designation: membership.designation,
+        roleName: membership.designation?.name || roleLabel(membership.roleSlug),
+        employmentType: membership.employmentType,
         user: membership.user,
         profile: membership.profile,
         documentsCount,
@@ -539,7 +550,18 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       };
     }),
     ...inviteDrafts.map(({ invite, draft }) => {
+      const departmentName =
+        (draft.departmentId && departmentNameById.get(draft.departmentId)) || null;
+      const designationName =
+        (draft.designationId && designationNameById.get(draft.designationId)) || null;
       const progress = calculateProfileCompletionPercent({
+        employeeNumber: draft.employeeNumber,
+        departmentId: draft.departmentId,
+        department: departmentName ? { name: departmentName } : null,
+        designationId: draft.designationId,
+        designation: designationName ? { name: designationName } : null,
+        roleName: designationName || roleLabel(invite.roleSlug),
+        employmentType: draft.employmentType,
         user: { phone: draft.phone },
         profile: draft.profile,
         documentsCount: 0,
@@ -548,10 +570,8 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       return {
         id: invite.id,
         name: personName(draft.firstName, draft.lastName, invite.email),
-        role:
-          (draft.designationId && designationNameById.get(draft.designationId)) ||
-          roleLabel(invite.roleSlug),
-        department: (draft.departmentId && departmentNameById.get(draft.departmentId)) || null,
+        role: designationName || roleLabel(invite.roleSlug),
+        department: departmentName,
         date: invite.createdAt.toISOString(),
         progress: status.progress,
         status: status.label,
