@@ -86,10 +86,17 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   const response = await fetch(path, { ...init, headers });
-  const body = (await response.json()) as T | ApiErrorBody;
+  const body = (await response.json().catch(() => null)) as T | ApiErrorBody | null;
   if (!response.ok) {
-    const errorBody = body as ApiErrorBody;
-    throw new ApiError(errorBody.message || "Request failed.", response.status, errorBody.code);
+    const errorBody = body as ApiErrorBody | null;
+    throw new ApiError(
+      errorBody?.message || "The API is unavailable. Please try again shortly.",
+      response.status,
+      errorBody?.code,
+    );
+  }
+  if (!body && response.status !== 204) {
+    throw new ApiError("The API returned an invalid response. Please try again.", response.status);
   }
   return body as T;
 }

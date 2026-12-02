@@ -9,7 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { IconSearch } from "../modules/admin/icons";
+import { IconChevronDown, IconSearch } from "../modules/admin/icons";
 
 const MENU_MAX_HEIGHT = 320;
 
@@ -25,6 +25,8 @@ type Props = {
   itemLabel?: string;
   disabled?: boolean;
   id?: string;
+  variant?: "search" | "dropdown";
+  placement?: "auto" | "bottom";
 };
 
 export default function SearchableSelect({
@@ -37,6 +39,8 @@ export default function SearchableSelect({
   itemLabel = "options",
   disabled = false,
   id,
+  variant = "search",
+  placement = "auto",
 }: Props) {
   const generatedId = useId();
   const fieldId = id || generatedId;
@@ -99,18 +103,26 @@ export default function SearchableSelect({
     const place = () => {
       const rect = control.getBoundingClientRect();
       const gap = 6;
-      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - gap - 12);
-      const spaceAbove = Math.max(0, rect.top - gap - 12);
-      const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+      const viewportHeight = window.innerHeight;
+      const margin = 12;
+      const belowTop = Math.min(viewportHeight - margin, Math.max(margin, rect.bottom + gap));
+      const aboveBottom = Math.min(
+        viewportHeight - margin,
+        Math.max(margin, viewportHeight - rect.top + gap),
+      );
+      const spaceBelow = Math.max(0, viewportHeight - margin - belowTop);
+      const spaceAbove = Math.max(0, viewportHeight - margin - aboveBottom);
+      const openAbove =
+        spaceBelow < (placement === "bottom" ? 120 : 180) && spaceAbove > spaceBelow;
       const availableSpace = openAbove ? spaceAbove : spaceBelow;
-      const maxHeight = Math.max(120, Math.min(MENU_MAX_HEIGHT, availableSpace));
+      const maxHeight = Math.min(MENU_MAX_HEIGHT, availableSpace);
       const viewportWidth = document.documentElement.clientWidth;
       const width = Math.min(rect.width, viewportWidth);
       const left = Math.min(Math.max(0, rect.left), viewportWidth - width);
       setPanelStyle({
         position: "fixed",
-        top: openAbove ? "auto" : rect.bottom + gap,
-        bottom: openAbove ? window.innerHeight - rect.top + gap : "auto",
+        top: openAbove ? "auto" : belowTop,
+        bottom: openAbove ? aboveBottom : "auto",
         left,
         width,
         maxHeight,
@@ -133,7 +145,7 @@ export default function SearchableSelect({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, visible.length]);
+  }, [open, visible.length, placement]);
 
   useLayoutEffect(() => {
     if (!open || highlightedIndex < 0) return;
@@ -219,11 +231,20 @@ export default function SearchableSelect({
 
   return (
     <div
-      className={`searchable-select searchable-select-combobox${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}
+      className={`searchable-select searchable-select-combobox${variant === "dropdown" ? " is-dropdown" : ""}${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}
       ref={rootRef}
     >
       <div className="searchable-select-control">
-        <IconSearch className="searchable-select-leading" aria-hidden />
+        {variant === "dropdown" ? (
+          <IconChevronDown
+            className="searchable-select-dropdown-chevron"
+            width={16}
+            height={16}
+            aria-hidden
+          />
+        ) : (
+          <IconSearch className="searchable-select-leading" aria-hidden />
+        )}
         <input
           ref={inputRef}
           id={fieldId}
@@ -249,7 +270,7 @@ export default function SearchableSelect({
             }
           }}
         />
-        {selected && !open && value ? (
+        {variant === "search" && selected && !open && value ? (
           <button
             type="button"
             className="searchable-select-clear"
