@@ -24,6 +24,7 @@ import type { AttendanceRecord, LeaveBalance, LeaveRequest } from "../lib/types"
 import Button from "./Button";
 import { PersonAvatar } from "./PersonAvatar";
 import RecordLeaveModal from "./RecordLeaveModal";
+import TruncatedTextPopover from "./TruncatedTextPopover";
 
 const HISTORY_LIMIT = 100;
 
@@ -468,12 +469,20 @@ export default function LeaveRequestModal({
                   <dt>Balance at submit</dt>
                   <dd>{formatDays(row.balanceAtSubmit)}</dd>
                 </div>
-                <div>
+                <div className="lt-fact-full">
                   <dt>Reason</dt>
-                  <dd>{row.reason?.trim() || "No reason given"}</dd>
+                  <dd>
+                    <TruncatedTextPopover
+                      text={row.reason?.trim() || "No reason given"}
+                      singleLine
+                      title="Reason for leave"
+                      boundsSelector=".lt-modal"
+                      placementPreference="vertical"
+                    />
+                  </dd>
                 </div>
                 {row.decisionNote ? (
-                  <div>
+                  <div className="lt-fact-full">
                     <dt>Decision note</dt>
                     <dd>{row.decisionNote}</dd>
                   </div>
@@ -605,7 +614,15 @@ export default function LeaveRequestModal({
                             {statusLabel(item.status)}
                           </span>{" "}
                           {item.leaveType?.name ?? "Leave"}
-                          <small>{item.reason?.trim() || "No remark"}</small>
+                          <small>
+                            <TruncatedTextPopover
+                              text={item.reason?.trim() || "No remark"}
+                              singleLine
+                              title="Reason for leave"
+                              boundsSelector=".lt-modal"
+                              placementPreference="vertical"
+                            />
+                          </small>
                         </dd>
                       </div>
                     ))
