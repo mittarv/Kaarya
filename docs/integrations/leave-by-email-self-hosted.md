@@ -11,6 +11,12 @@ Kaarya supports two ways to receive leave mail. Employees always write to the en
 
 The private address is generated in Kaarya code and stored against one entity. It is not a Gmail user or a new paid mailbox. Keep it within the group settings. The domain's MX points to Kaarya, not to the company's mail server. **Do not change the company's main MX records.**
 
+### Receiver security limits
+
+The SMTP listener is an inbound-only receiver, not a general mail relay. It accepts one recipient per message, and that recipient must be a saved leave address for an entity with Leave by email enabled. It accepts messages only when DMARC passes or a passing DKIM signature aligns with the sender domain; local authentication bypass is available only outside production for loopback tests. Messages are limited to 1 MiB. Each API process also limits SMTP connections to 30 total and 10 per source IP, closes idle connections after 60 seconds, and accepts at most 30 authenticated messages per entity per minute. Excess mail receives a temporary SMTP response so the sender can retry.
+
+These in-process rate limits reset when the API restarts and apply separately to each API replica. They are defense in depth, not a distributed quota; retain infrastructure-level connection and abuse monitoring when running multiple replicas.
+
 ## Mailbox or alias (IMAP)
 
 Select **Mailbox or alias** and enter the address employees email, the real inbox's public IMAP hostname, its login email, and its app password. An alias must deliver into that inbox. Kaarya tests the connection before saving, stores the password encrypted, and checks for new messages each minute. IMAP TLS port 993 is required. No Kaarya inbound domain is needed for this option.
