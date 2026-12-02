@@ -1007,7 +1007,7 @@ export default function OrgPoliciesPage({
                         <th>Leave type</th>
                         <th>Code</th>
                         <th>Paid / Unpaid</th>
-                        <th className="is-numeric">Allowance</th>
+                        <th className="is-numeric">Policy days</th>
                         <th className="is-numeric">Min. notice</th>
                         <th className="is-numeric">Carry-forward</th>
                         <th>Status</th>
@@ -1515,7 +1515,7 @@ export default function OrgPoliciesPage({
         <div className="leave-type-section">
           <div className="grid-2">
             <label>
-              Days each cycle
+              Policy days each cycle
               <input
                 type="number"
                 min={0}
@@ -1527,6 +1527,10 @@ export default function OrgPoliciesPage({
                 }
                 required={!leaveForm.compOff}
               />
+              <span className="field-help">
+                Employee balances use the days assigned under Employee Types or Job Titles. This
+                policy value does not grant leave by itself.
+              </span>
             </label>
             <label>
               Resets every

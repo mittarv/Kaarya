@@ -5,6 +5,8 @@ vi.mock("../../lib/prisma.js", () => ({
   prisma: {
     leaveSettings: { findUnique: vi.fn(), upsert: vi.fn() },
     membership: { findFirst: vi.fn(), findUnique: vi.fn() },
+    employeeType: { findFirst: vi.fn() },
+    leaveAllowanceOverride: { findMany: vi.fn() },
     leaveType: { findFirst: vi.fn() },
     leaveBalanceLedger: { findMany: vi.fn(), createMany: vi.fn(), create: vi.fn() },
     leaveRequest: {
@@ -113,6 +115,7 @@ describe("leave auto-approval in createRequest", () => {
     employmentStatus: "active",
     joinedOn: new Date("2024-01-01T00:00:00.000Z"),
     lastWorkingDay: null,
+    employmentType: "Full-time",
     organization: { timezone: "Asia/Kolkata" },
   };
 
@@ -134,12 +137,43 @@ describe("leave auto-approval in createRequest", () => {
     vi.clearAllMocks();
     db.membership.findFirst.mockResolvedValue(member as never);
     db.membership.findUnique.mockResolvedValue(member as never);
+    db.employeeType.findFirst.mockResolvedValue({ id: "type-full-time" } as never);
+    db.leaveAllowanceOverride.findMany.mockResolvedValue([
+      { leaveTypeId: "leave-casual", scopeKind: "employee-type", days: 12 },
+    ] as never);
     db.leaveType.findFirst.mockResolvedValue(casualLeave as never);
     db.leaveBalanceLedger.findMany.mockResolvedValue([]);
     db.leaveRequest.findMany.mockResolvedValue([]);
     db.organizationHolidayCalendar.findMany.mockResolvedValue([]);
     db.shiftType.findMany.mockResolvedValue([]);
     db.shiftType.findFirst.mockResolvedValue(null as never);
+  });
+
+  it("rejects an unassigned paid type even with the internal unpaid flag", async () => {
+    db.leaveAllowanceOverride.findMany.mockResolvedValue([]);
+
+    await expect(
+      createRequest({
+        organizationId: "org-1",
+        actorMembershipId: "m1",
+        actorUserId: "u1",
+        actorName: "Test User",
+        membershipId: "m1",
+        leaveTypeId: "leave-casual",
+        startDate: "2026-11-10",
+        endDate: "2026-11-10",
+        startHalfDay: null,
+        endHalfDay: null,
+        dayCount: "1.00",
+        reason: "Family event",
+        allowPastDates: true,
+        allowUnassignedUnpaid: true,
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "This leave type is not assigned to this employee.",
+    });
+    expect(db.leaveRequest.create).not.toHaveBeenCalled();
   });
 
   it("submits request as pending when autoApproval is false", async () => {
