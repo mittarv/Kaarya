@@ -330,6 +330,20 @@ describe("document load error handling and cached profile sections", () => {
         onCancel: () => {},
       }),
     );
-    assert.equal(employeeJobHeadHtml, "");
+    assert.match(employeeJobHeadHtml, /<h2>Job Details<\/h2>/);
+    assert.equal(employeeJobHeadHtml.includes("profile-panel-btn-edit"), false);
+
+    const personalHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "personal",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(personalHeadHtml, /<h2>Personal Details<\/h2>/);
+    assert.match(personalHeadHtml, /profile-panel-btn-edit/);
   });
 });
