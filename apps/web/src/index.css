@@ -52770,6 +52770,7 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-card {
+  min-width: 0;
   padding: 0.85rem 0.95rem;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -52829,6 +52830,7 @@ button.lt-cal-cell:focus-visible {
 .lt-day-detail dl > div {
   display: grid;
   gap: 0.15rem;
+  min-width: 0;
 }
 
 .lt-day-detail dt {
@@ -52838,12 +52840,14 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-day-detail dd {
+  min-width: 0;
   margin: 0;
   color: var(--text);
 }
 
 .lt-day-detail dd small {
   display: block;
+  min-width: 0;
   margin-top: 0.2rem;
   color: var(--muted);
   font-size: 0.82rem;
@@ -52906,9 +52910,14 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-facts > div {
+  min-width: 0;
   padding: 0.5rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 10px;
+}
+
+.lt-facts > div.lt-fact-full {
+  grid-column: 1 / -1;
 }
 
 .lt-facts dt {
@@ -52920,10 +52929,17 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-facts dd {
+  min-width: 0;
   margin: 0.25rem 0 0;
   color: var(--text);
   font-size: 0.9rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lt-facts > div.lt-fact-full dd {
+  white-space: pre-wrap;
 }
 
 .lt-facts dd small {
@@ -75557,9 +75573,15 @@ html[data-theme="dark"] .profile-page .employee-profile-panel select {
 
 /* Reusable, responsive full-text preview for long descriptions. */
 .rr-truncated-preview {
+  display: block;
   position: relative;
   width: 100%;
   min-width: 0;
+}
+
+.rr-truncated-preview.is-single-line {
+  display: flex;
+  align-items: baseline;
 }
 
 .rr-truncated-preview-trigger {
@@ -75578,6 +75600,50 @@ html[data-theme="dark"] .profile-page .employee-profile-panel select {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.rr-truncated-preview.is-single-line .rr-truncated-preview-trigger {
+  display: block;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+.rr-truncated-preview-more {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.rr-truncated-preview-more:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.rr-truncated-preview-title {
+  display: block;
+  margin: 0 0 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rr-truncated-preview-body {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .rr-truncated-preview.is-truncated .rr-truncated-preview-trigger {
