@@ -1742,7 +1742,7 @@ export default function OrgLeaveOpsPage({
                       className="btn-secondary"
                       onClick={() => setApprovalPane("exit")}
                     >
-                      Voluntary exit ({voluntaryExits.length})
+                      Voluntary Exit ({voluntaryExits.length})
                     </button>
                   ) : null}
                   {canReviewDocuments ? (

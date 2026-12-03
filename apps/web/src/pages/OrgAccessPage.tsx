@@ -38,7 +38,7 @@ const FEATURE_LABELS: Record<string, string> = {
   team_attendance: "Attendance Tracking",
   approvals: "Approvals",
   knowledge_base: "Entity Policies",
-  exit_management: "Exit & Resignation",
+  exit_management: "Exit Management",
   rewards_admin: "Rewards & Recognition",
   salary_structure: "Salary Structure",
   reimbursement: "Reimbursement",
@@ -60,7 +60,7 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   approvals:
     "Review pending leave requests, attendance regularizations, and employee document verifications.",
   knowledge_base: "Publish policy documents, handbook guidelines, and track compliance.",
-  exit_management: "Handle employee resignations, offboarding pipelines, and asset clearances.",
+  exit_management: "Manage voluntary exits, offboarding, and asset clearance.",
   rewards_admin:
     "Run the monthly nominations and voting cycle, review citations, and announce winners.",
   salary_structure: "Configure salary grade templates, allowances, and CTC components.",
@@ -371,15 +371,19 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   // Exit & Resignation
   "exit.view": {
     label: "View Exit Pipeline",
-    description: "View employee resignation requests and active offboarding cases",
+    description: "View voluntary exit requests and active offboarding cases",
   },
   "exit.acknowledge": {
-    label: "Acknowledge Resignation",
-    description: "Accept, negotiate, or decline employee voluntary resignation requests",
+    label: "Acknowledge Voluntary Exit",
+    description: "Review and acknowledge voluntary exit requests",
   },
   "exit.create_offboarding": {
     label: "Initiate Offboarding",
     description: "Start offboarding and clearance workflows for an employee",
+  },
+  "exit.bypass_offboarding": {
+    label: "Offboard Immediately",
+    description: "Close an exit case immediately and mark the employee as exited.",
   },
   "exit.manage_pipeline": {
     label: "Manage Clearance Tasks",
