@@ -27,6 +27,10 @@ type Props = {
   id?: string;
   variant?: "search" | "dropdown";
   placement?: "auto" | "bottom";
+  minPanelWidth?: number;
+  showOptionValue?: boolean;
+  searchable?: boolean;
+  "aria-describedby"?: string;
 };
 
 export default function SearchableSelect({
@@ -41,9 +45,14 @@ export default function SearchableSelect({
   id,
   variant = "search",
   placement = "auto",
+  minPanelWidth = 0,
+  showOptionValue = true,
+  searchable = true,
+  "aria-describedby": descriptionId,
 }: Props) {
   const generatedId = useId();
   const fieldId = id || generatedId;
+  const isDropdown = variant === "dropdown" || !searchable;
   const listId = `${fieldId}-list`;
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -117,7 +126,7 @@ export default function SearchableSelect({
       const availableSpace = openAbove ? spaceAbove : spaceBelow;
       const maxHeight = Math.min(MENU_MAX_HEIGHT, availableSpace);
       const viewportWidth = document.documentElement.clientWidth;
-      const width = Math.min(rect.width, viewportWidth);
+      const width = Math.min(Math.max(rect.width, minPanelWidth), viewportWidth);
       const left = Math.min(Math.max(0, rect.left), viewportWidth - width);
       setPanelStyle({
         position: "fixed",
@@ -145,7 +154,7 @@ export default function SearchableSelect({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, visible.length, placement]);
+  }, [open, visible.length, placement, minPanelWidth]);
 
   useLayoutEffect(() => {
     if (!open || highlightedIndex < 0) return;
@@ -169,7 +178,7 @@ export default function SearchableSelect({
     setQuery("");
   };
 
-  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement | HTMLButtonElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
       setOpen(false);
@@ -209,7 +218,7 @@ export default function SearchableSelect({
       if (visible.length > 0) setHighlightedIndex(visible.length - 1);
       return;
     }
-    if (event.key === "Enter" && open) {
+    if (open && (event.key === "Enter" || (!searchable && event.key === " "))) {
       event.preventDefault();
       const chosen = (highlightedIndex >= 0 ? visible[highlightedIndex] : undefined) || visible[0];
       if (chosen) {
@@ -229,13 +238,24 @@ export default function SearchableSelect({
       ? `${fieldId}-opt-${highlightedIndex}`
       : undefined;
 
+  const triggerProps = {
+    id: fieldId,
+    role: "combobox" as const,
+    "aria-expanded": open,
+    "aria-controls": listId,
+    "aria-activedescendant": activeOptionId,
+    "aria-describedby": descriptionId,
+    disabled,
+    onKeyDown: handleKeyDown,
+  };
+
   return (
     <div
-      className={`searchable-select searchable-select-combobox${variant === "dropdown" ? " is-dropdown" : ""}${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}
+      className={`searchable-select searchable-select-combobox${isDropdown ? " is-dropdown" : ""}${searchable ? "" : " is-selection-only"}${open ? " is-open" : ""}${disabled ? " is-disabled" : ""}`}
       ref={rootRef}
     >
       <div className="searchable-select-control">
-        {variant === "dropdown" ? (
+        {isDropdown ? (
           <IconChevronDown
             className="searchable-select-dropdown-chevron"
             width={16}
@@ -245,32 +265,41 @@ export default function SearchableSelect({
         ) : (
           <IconSearch className="searchable-select-leading" aria-hidden />
         )}
-        <input
-          ref={inputRef}
-          id={fieldId}
-          type="text"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={activeOptionId}
-          disabled={disabled}
-          placeholder={open ? searchPlaceholder : placeholder}
-          value={inputValue}
-          onKeyDown={handleKeyDown}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => {
-            if (disabled) return;
-            setOpen(true);
-            if (selected) {
-              setQuery("");
-            }
-          }}
-        />
-        {variant === "search" && selected && !open && value ? (
+        {searchable ? (
+          <input
+            {...triggerProps}
+            ref={inputRef}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            aria-autocomplete="list"
+            placeholder={open ? searchPlaceholder : placeholder}
+            value={inputValue}
+            onClick={() => setOpen(true)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpen(true);
+            }}
+            onFocus={() => {
+              if (disabled) return;
+              setOpen(true);
+              if (selected) {
+                setQuery("");
+              }
+            }}
+          />
+        ) : (
+          <button
+            {...triggerProps}
+            type="button"
+            className="searchable-select-trigger"
+            aria-haspopup="listbox"
+            onClick={() => setOpen((wasOpen) => !wasOpen)}
+          >
+            {selected?.label ?? placeholder}
+          </button>
+        )}
+        {searchable && variant === "search" && selected && !open && value ? (
           <button
             type="button"
             className="searchable-select-clear"
@@ -298,18 +327,19 @@ export default function SearchableSelect({
               style={panelStyle}
               onMouseDown={(event) => event.stopPropagation()}
             >
-              {query.trim() ? (
-                <p className="searchable-select-meta">
-                  {visible.length ? `${visible.length} ${itemLabel}` : emptyMessage}
-                </p>
-              ) : (
-                <p className="searchable-select-meta">
-                  <span>Type to filter</span>
-                  <span>
-                    {options.length} {itemLabel}
-                  </span>
-                </p>
-              )}
+              {searchable &&
+                (query.trim() ? (
+                  <p className="searchable-select-meta">
+                    {visible.length ? `${visible.length} ${itemLabel}` : emptyMessage}
+                  </p>
+                ) : (
+                  <p className="searchable-select-meta">
+                    <span>Type to filter</span>
+                    <span>
+                      {options.length} {itemLabel}
+                    </span>
+                  </p>
+                ))}
               <ul ref={listRef}>
                 {visible.length ? (
                   visible.map((option, index) => {
@@ -335,7 +365,9 @@ export default function SearchableSelect({
                           onClick={() => pick(option.value)}
                         >
                           <span>{option.label}</span>
-                          {option.value ? <small>{option.value}</small> : null}
+                          {showOptionValue && option.value ? (
+                            <small title={option.value}>{option.value}</small>
+                          ) : null}
                         </button>
                       </li>
                     );
