@@ -10,8 +10,10 @@ import {
 } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  Calendar,
   Check,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Grid2X2,
   Info,
@@ -27,6 +29,7 @@ import {
   awardLabel,
   citationCheck,
   formatDate,
+  formatDateTime,
   phaseSteps,
   timeLeft,
   type MyRewardsDashboard,
@@ -34,7 +37,7 @@ import {
   type RewardCandidate,
   type RewardCycle,
   type RewardPerson,
-  voteUnchanged,
+  type RewardPhase,
 } from "../lib/rewards";
 import Button from "../ui/Button";
 import PagedTable from "../ui/PagedTable";
@@ -217,15 +220,43 @@ function RewardSpot({
   );
 }
 
+const nominationsEmptyCopy = (
+  phase: RewardPhase | null,
+): { title: string; description: string } => {
+  if (phase === "nomination") {
+    return {
+      title: "You haven't nominated anyone yet.",
+      description: "Take a moment to recognize a colleague who went above and beyond.",
+    };
+  }
+  if (phase === "review") {
+    return {
+      title: "Nominations are under review.",
+      description: "Submitted nominations are currently being reviewed.",
+    };
+  }
+  if (phase === "voting" || phase === "closed") {
+    return {
+      title: "Nominations are closed.",
+      description: "The nomination period has ended for this cycle.",
+    };
+  }
+  return {
+    title: "Nominations are not open.",
+    description: "You can nominate a colleague once the next nomination phase begins.",
+  };
+};
+
 function NominationsEmptyState({
-  year,
+  phase,
   canNominate,
   onNominate,
 }: {
-  year: number;
+  phase: RewardPhase | null;
   canNominate: boolean;
   onNominate: () => void;
 }) {
+  const copy = nominationsEmptyCopy(phase);
   return (
     <div
       className={`rr-spot rr-nominations-empty-state${canNominate ? " has-action" : ""}`}
@@ -233,11 +264,8 @@ function NominationsEmptyState({
     >
       <img src="/rewards-nominate.png" alt="" width="280" height="161" />
       <div className="rr-spot-copy">
-        <p className="rr-spot-title">You didn’t nominate anyone in {year}.</p>
-        <p className="rr-empty-detail">
-          Take a moment to recognize a colleague who went above and beyond. It takes a minute and
-          means a lot.
-        </p>
+        <p className="rr-spot-title">{copy.title}</p>
+        <p className="rr-empty-detail">{copy.description}</p>
       </div>
       {canNominate ? (
         <div className="rr-spot-action">
@@ -683,10 +711,15 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
         (a.cycle.periodYear * 12 + a.cycle.periodMonth),
     )[0];
 
+  const isEmptyNominationsTab =
+    tab === "nominations" && (!data.nominations.length || previewEmptyNominations);
+
   return (
     <div className="rr-page">
       <RewardsHeader
-        showNominate={Boolean(current?.cycle.phase === "nomination" && data.eligible)}
+        showNominate={Boolean(
+          current?.cycle.phase === "nomination" && data.eligible && !isEmptyNominationsTab,
+        )}
         onNominate={() => setNominateOpen(true)}
       />
 
@@ -756,7 +789,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
                   className={winnersView === "grid" ? "is-active" : ""}
                   onClick={() => setWinnersView("grid")}
                 >
-                  <Grid2X2 size={16} aria-hidden />
+                  <Grid2X2 size={18} aria-hidden />
                 </button>
                 <button
                   type="button"
@@ -765,7 +798,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
                   className={winnersView === "list" ? "is-active" : ""}
                   onClick={() => setWinnersView("list")}
                 >
-                  <List size={17} aria-hidden />
+                  <List size={18} aria-hidden />
                 </button>
               </div>
             ) : null}
@@ -798,6 +831,7 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
           {!loading && tab === "nominations" ? (
             <NominationsTab
               data={data}
+              phase={current && current.cycle.periodYear === data.year ? current.cycle.phase : null}
               canNominate={Boolean(data.eligible && current?.cycle.phase === "nomination")}
               previewEmpty={previewEmptyNominations}
               onNominate={() => setNominateOpen(true)}
@@ -851,7 +885,8 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
             ? `Your nomination of ${withdrawing.nominee?.name ?? "this colleague"} will be withdrawn. You can nominate them again while nominations are open.`
             : undefined
         }
-        confirmLabel="Withdraw"
+        confirmLabel="Yes"
+        cancelLabel="No"
         danger
         busy={withdrawBusy}
         onClose={() => (withdrawBusy ? undefined : setWithdrawing(null))}
@@ -1004,13 +1039,9 @@ function CurrentCycleCard({
         <div className="rr-current-body">
           {cycle.phase === "voting" ? (
             <>
-              {current.myVote && current.myVote.onBallot ? (
-                <p className="rr-voted">
-                  <CheckCircle2 size={16} aria-hidden /> Your {voteNoun}:{" "}
-                  <strong>{current.myVote.nominee?.name ?? "a nominee"}</strong>. You can change it
-                  until voting closes.
-                </p>
-              ) : null}
+              <p className="rr-cycle-footnote">
+                You can change your selections until voting closes.
+              </p>
               {current.myVote && !current.myVote.onBallot ? (
                 <p className="rr-note" role="note">
                   <Info size={16} aria-hidden /> Your vote no longer counts. Pick again.
@@ -1152,6 +1183,8 @@ function WinnersTab({
   const filterLabel = filters.find((row) => row.key === awardFilter)?.label ?? "winners";
 
   const expandedMonth = filteredMonths.find((month) => month.cycle.id === expandedCycleId) ?? null;
+  const selectedWinnerRef = useRef(selectedWinner);
+  selectedWinnerRef.current = selectedWinner;
   const closeExpandedMonth = useCallback(() => {
     setSelectedWinner(null);
     setExpandedCycleId(null);
@@ -1165,7 +1198,7 @@ function WinnersTab({
   useEffect(() => {
     if (!expandedMonth) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeExpandedMonth();
+      if (event.key === "Escape" && !selectedWinnerRef.current) closeExpandedMonth();
     };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -1186,21 +1219,24 @@ function WinnersTab({
 
   return (
     <div className={`rr-winners-content is-${view}`}>
-      <label className="rr-winners-award-filter">
-        <span>Award category</span>
-        <select
-          aria-label="Filter winners by award category"
-          value={awardFilter}
-          onChange={(event) => setAwardFilter(event.currentTarget.value)}
-        >
-          <option value="all">All winners</option>
-          {filters.map((award) => (
-            <option key={award.key} value={award.key}>
-              {award.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="rr-winners-filter-bar">
+        <label className="rr-winners-award-filter">
+          <span>Award category</span>
+          <Select
+            aria-label="Filter winners by award category"
+            matchTrigger
+            value={awardFilter}
+            onChange={setAwardFilter}
+            options={[
+              { value: "all", label: "All winners" },
+              ...filters.map((award) => ({
+                value: award.key,
+                label: award.label,
+              })),
+            ]}
+          />
+        </label>
+      </div>
 
       {filteredMonths.length ? (
         view === "grid" ? (
@@ -1273,7 +1309,13 @@ function WinnersTab({
         ? createPortal(
             <div
               className="rr-view-all-backdrop rr-page"
-              onClick={closeExpandedMonth}
+              onClick={() => {
+                if (selectedWinner) {
+                  setSelectedWinner(null);
+                } else {
+                  closeExpandedMonth();
+                }
+              }}
               role="presentation"
             >
               <section
@@ -1299,7 +1341,7 @@ function WinnersTab({
                     onClick={closeExpandedMonth}
                     aria-label="Close winners"
                   >
-                    <X size={20} aria-hidden />
+                    <X size={24} aria-hidden />
                   </button>
                 </header>
                 <ul className="rr-winner-list is-grid rr-view-all-winners-grid">
@@ -1315,6 +1357,15 @@ function WinnersTab({
                     />
                   ))}
                 </ul>
+                <footer className="rr-view-all-footer">
+                  <button
+                    type="button"
+                    className="rr-view-all-footer-close"
+                    onClick={closeExpandedMonth}
+                  >
+                    Close
+                  </button>
+                </footer>
               </section>
             </div>,
             document.body,
@@ -2121,6 +2172,7 @@ function NominationCitation({ text }: { text: string }) {
 
 function NominationsTab({
   data,
+  phase,
   canNominate,
   previewEmpty,
   onNominate,
@@ -2128,6 +2180,7 @@ function NominationsTab({
   onWithdraw,
 }: {
   data: MyRewardsDashboard;
+  phase: RewardPhase | null;
   canNominate: boolean;
   previewEmpty: boolean;
   onNominate: () => void;
@@ -2136,7 +2189,7 @@ function NominationsTab({
 }) {
   if (!data.nominations.length || previewEmpty) {
     return (
-      <NominationsEmptyState year={data.year} canNominate={canNominate} onNominate={onNominate} />
+      <NominationsEmptyState phase={phase} canNominate={canNominate} onNominate={onNominate} />
     );
   }
   return (
@@ -2376,7 +2429,7 @@ function NominateModal({
       onSubmit={submit}
     >
       {!editing ? (
-        <label className="field">
+        <div className="field">
           <span>Colleague</span>
           {candidatesError ? (
             <span className="field-error" role="alert">
@@ -2389,12 +2442,12 @@ function NominateModal({
           ) : (
             <Select
               searchInTrigger
+              matchTrigger
               aria-label="Colleague"
               value={nomineeId}
               onChange={setNomineeId}
               placeholder={available.length ? "Search Colleague" : "Nobody left to nominate"}
               disabled={!available.length}
-              boundarySelector=".rr-nomination-modal"
               menuClassName="rr-nomination-colleague-menu"
               options={available.map((row) => ({
                 value: row.id,
@@ -2409,7 +2462,7 @@ function NominateModal({
               nominated them this month. Edit those from Nominations.
             </small>
           ) : null}
-        </label>
+        </div>
       ) : null}
       <label className="field">
         <span>Citation</span>
@@ -2446,22 +2499,39 @@ function BallotPanel({
   const { showError } = useAppSnackbar();
   const [ballot, setBallot] = useState<RewardBallot | null>(null);
   const [error, setError] = useState("");
-  const [choice, setChoice] = useState("");
+  const [validationError, setValidationError] = useState("");
+  const [activeCategory, setActiveCategory] = useState("");
+  const [selections, setSelections] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [readyToPick, setReadyToPick] = useState(false);
-  const [editingVote, setEditingVote] = useState(false);
 
   const load = useCallback(async (category?: string) => {
     setError("");
+    setValidationError("");
     try {
       const query = category ? `?category=${encodeURIComponent(category)}` : "";
       const body = await api<{ success: true; data: RewardBallot }>(
         `/api/org/me/rewards/ballot${query}`,
       );
-      setBallot(body.data);
-      setChoice("");
-      setReadyToPick((already) => already || Boolean(body.data.myVote));
-      setEditingVote(false);
+      const data = body.data;
+      setBallot(data);
+      const initialSelections: Record<string, string> = {};
+      for (const vote of data.myVotes ?? []) {
+        if (vote.onBallot) {
+          initialSelections[vote.category] = vote.nomineeMembershipId;
+        }
+      }
+      if (!data.myVotes?.length && data.myVote?.onBallot) {
+        initialSelections[data.myVote.category] = data.myVote.nomineeMembershipId;
+      }
+      setSelections(initialSelections);
+      setActiveCategory((current) => current || data.category);
+      setReadyToPick(
+        (already) =>
+          already ||
+          Boolean(data.myVote) ||
+          Boolean(data.myVotes && data.myVotes.some((vote) => vote.onBallot)),
+      );
     } catch (err) {
       setError(errorText(err, "Could not load the ballot."));
     }
@@ -2470,53 +2540,126 @@ function BallotPanel({
   useEffect(() => {
     if (!open) return;
     setBallot(null);
+    setSelections({});
+    setActiveCategory("");
+    setValidationError("");
     setReadyToPick(false);
     void load();
   }, [open, load]);
 
-  const leadership = ballot?.category === "leadership_choice";
-  const votingOpen = ballot?.cycle?.phase === "voting";
-  const counted = Boolean(ballot?.myVote?.onBallot);
-  const submittedNominee = ballot?.myVote?.onBallot
-    ? ballot.nominees.find((nominee) => nominee.membershipId === ballot.myVote?.nomineeMembershipId)
-    : undefined;
-  const showSubmittedSummary = Boolean(submittedNominee && !editingVote);
+  const eligibleCategories = useMemo(() => {
+    if (!ballot) return [];
+    return [
+      { key: ballot.defaultCategory, label: awardLabel(ballot.defaultCategory) },
+      ...ballot.categories.map((category) => ({ key: category.key, label: category.label })),
+    ];
+  }, [ballot]);
 
-  const cast = async () => {
-    if (busy || !choice || !votingOpen) return;
-    if (voteUnchanged(ballot, choice)) return;
+  const currentCategory =
+    activeCategory && eligibleCategories.some((row) => row.key === activeCategory)
+      ? activeCategory
+      : (ballot?.category ?? "");
+  const currentIndex = Math.max(
+    0,
+    eligibleCategories.findIndex((row) => row.key === currentCategory),
+  );
+  const currentCategoryLabel =
+    eligibleCategories[currentIndex]?.label ?? (currentCategory ? awardLabel(currentCategory) : "");
+  const totalCategories = eligibleCategories.length;
+  const completedCount = eligibleCategories.filter((row) => Boolean(selections[row.key])).length;
+  const progressPercent =
+    totalCategories > 0 ? Math.min(100, Math.round((completedCount / totalCategories) * 100)) : 0;
+
+  const savedVotesByCategory = useMemo(() => {
+    const map = new Map<string, { nomineeMembershipId: string; onBallot: boolean }>();
+    for (const vote of ballot?.myVotes ?? []) {
+      map.set(vote.category, {
+        nomineeMembershipId: vote.nomineeMembershipId,
+        onBallot: vote.onBallot,
+      });
+    }
+    if (!ballot?.myVotes?.length && ballot?.myVote) {
+      map.set(ballot.myVote.category, {
+        nomineeMembershipId: ballot.myVote.nomineeMembershipId,
+        onBallot: ballot.myVote.onBallot,
+      });
+    }
+    return map;
+  }, [ballot]);
+
+  const currentSaved = savedVotesByCategory.get(currentCategory) ?? null;
+  const isCurrentCategorySaved = Boolean(currentSaved?.onBallot);
+  const choice = selections[currentCategory] ?? "";
+
+  const leadership = currentCategory === "leadership_choice";
+  const votingOpen = ballot?.cycle?.phase === "voting";
+
+  const setChoiceForCurrent = (nomineeMembershipId: string) => {
+    if (!currentCategory) return;
+    setValidationError("");
+    setSelections((prev) => {
+      const next = { ...prev };
+      if (!nomineeMembershipId) {
+        delete next[currentCategory];
+      } else {
+        next[currentCategory] = nomineeMembershipId;
+      }
+      return next;
+    });
+  };
+
+  const allUnchanged =
+    totalCategories > 0 &&
+    eligibleCategories.every((row) => {
+      const saved = savedVotesByCategory.get(row.key);
+      return Boolean(saved?.onBallot && saved.nomineeMembershipId === selections[row.key]);
+    });
+
+  const submitAllVotes = async () => {
+    if (busy || !votingOpen || !ballot) return;
+    const missing = eligibleCategories.filter((row) => !selections[row.key]);
+    if (missing.length) {
+      const message = `Please select a nominee for: ${missing.map((row) => row.label).join(", ")}.`;
+      setValidationError(message);
+      showError(message);
+      return;
+    }
+    if (allUnchanged) {
+      showError("Your votes are already submitted.");
+      return;
+    }
+    setValidationError("");
     setBusy(true);
     try {
-      await api("/api/org/me/rewards/vote", {
-        method: "PUT",
-        body: JSON.stringify({ nomineeMembershipId: choice, category: ballot?.category }),
+      await api("/api/org/me/rewards/ballot/submit", {
+        method: "POST",
+        body: JSON.stringify({
+          votes: eligibleCategories.map((row) => ({
+            category: row.key,
+            nomineeMembershipId: selections[row.key],
+          })),
+        }),
       });
-      await onChanged(
-        counted
-          ? "Your vote was changed."
-          : leadership
-            ? "Your Leadership Choice pick was saved."
-            : "Your vote was saved.",
-      );
-      setEditingVote(false);
-      await load(ballot?.category);
+      await onChanged("Your votes have been submitted.");
+      await load(currentCategory);
     } catch (err) {
-      showError(errorText(err, "Could not save your vote."));
-      await load(ballot?.category);
+      const message = errorText(err, "Could not submit your votes.");
+      setValidationError(message);
+      showError(message);
     } finally {
       setBusy(false);
     }
   };
 
   const removeVote = async () => {
-    if (busy) return;
+    if (busy || !currentCategory) return;
     setBusy(true);
+    setValidationError("");
     try {
-      const query = ballot?.category ? `?category=${encodeURIComponent(ballot.category)}` : "";
+      const query = `?category=${encodeURIComponent(currentCategory)}`;
       await api(`/api/org/me/rewards/vote${query}`, { method: "DELETE" });
-      await onChanged("Your vote was removed.");
-      setEditingVote(false);
-      await load(ballot?.category);
+      await onChanged(`Your vote for ${currentCategoryLabel} was removed.`);
+      await load(currentCategory);
     } catch (err) {
       showError(errorText(err, "Could not remove your vote."));
     } finally {
@@ -2524,17 +2667,33 @@ function BallotPanel({
     }
   };
 
-  const submitLabel = counted ? "Change vote" : leadership ? "Save pick" : "Cast your vote";
-  const votingSoon =
-    Boolean(ballot) &&
-    (!ballot?.cycle || ballot.cycle.phase === "nomination" || ballot.cycle.phase === "review");
+  const phase = ballot?.cycle?.phase ?? null;
+  const votingNotStarted =
+    Boolean(ballot) && (!phase || phase === "nomination" || phase === "review");
+  const votingClosedEmpty =
+    Boolean(ballot) && !ballot?.myVote && (phase === "closed" || phase === "announced");
 
-  if (ballot && (votingSoon || previewEmpty)) {
+  if (ballot && (votingNotStarted || votingClosedEmpty || previewEmpty)) {
+    const emptyCopy =
+      phase === "closed"
+        ? {
+            title: "Voting is closed",
+            detail: "The voting period has ended for this cycle.",
+          }
+        : phase === "announced"
+          ? {
+              title: "Winners announced",
+              detail: "Voting has ended and winners have been announced for this cycle.",
+            }
+          : {
+              title: "Voting is not open yet",
+              detail: "You can cast your vote once the voting phase begins.",
+            };
     return (
       <RewardSpot
         src="/rewards-voting-soon.png"
-        title="Voting will begin soon"
-        detail={"You can cast your vote after the finalists are announced.\nStay tuned!"}
+        title={emptyCopy.title}
+        detail={emptyCopy.detail}
         className="rr-voting-soon-empty"
       />
     );
@@ -2546,11 +2705,15 @@ function BallotPanel({
     ballot.nominees.length &&
     !readyToPick &&
     !ballot.myVote &&
+    !(ballot.myVotes && ballot.myVotes.some((vote) => vote.onBallot)) &&
     !ballot.otherCategoryVote
   ) {
     return (
       <RewardSpot
         src="/rewards-cast-vote.png"
+        title="Voting is now open!"
+        detail="Cast your vote and recognize a colleague who went above and beyond. Make your vote count!"
+        className="rr-voting-open-prompt"
         action={
           <Button type="button" className="rr-cast-btn" onClick={() => setReadyToPick(true)}>
             {leadership ? "Make your pick" : "Cast your vote"}
@@ -2562,51 +2725,122 @@ function BallotPanel({
 
   return (
     <div className="rr-voting-panel">
-      {ballot?.cycle ? (
-        <p className="rr-voting-intro">
-          {showSubmittedSummary
-            ? "Your vote this month"
-            : `${ballot.cycle.label} · ${
-                leadership
-                  ? "Pick one nominee."
-                  : "One vote per category. You can change it until voting closes."
-              }`}
-        </p>
-      ) : null}
       {error ? (
         <div className="rr-error is-inline" role="alert">
           <p>{error}</p>
-          <Button type="button" variant="ghost" onClick={() => void load(ballot?.category)}>
+          <Button type="button" variant="ghost" onClick={() => void load(currentCategory)}>
             Retry
           </Button>
         </div>
       ) : null}
       {!ballot && !error ? <LoadingMark label="Loading ballot" /> : null}
-      {ballot && ballot.categories.length ? (
-        <label className="field rr-ballot-category">
-          <span>Award category</span>
-          <Select
-            aria-label="Award category"
-            value={ballot.category}
-            disabled={busy}
-            onChange={(nextValue) => void load(nextValue)}
-            options={[
-              { value: ballot.defaultCategory, label: awardLabel(ballot.defaultCategory) },
-              ...ballot.categories.map((category) => ({
-                value: category.key,
-                label: category.label,
-              })),
-            ]}
-          />
-        </label>
+      {ballot && votingOpen ? (
+        <section className="rr-voting-hero">
+          <div className="rr-voting-hero-lead">
+            <span className="rr-voting-hero-icon" aria-hidden="true">
+              <Vote size={20} strokeWidth={1.8} />
+            </span>
+            <div>
+              <h2>Cast your votes</h2>
+              <p>Choose one nominee in each award category to complete your ballot.</p>
+            </div>
+          </div>
+          <div className="rr-voting-hero-divider" aria-hidden="true" />
+          <div className="rr-voting-hero-progress">
+            <span className="rr-voting-hero-progress-label">
+              {completedCount} of {totalCategories}{" "}
+              {totalCategories === 1 ? "category" : "categories"} completed
+            </span>
+            <div
+              className="rr-voting-progress-track"
+              role="progressbar"
+              aria-label="Ballot completion progress"
+              aria-valuemin={0}
+              aria-valuemax={totalCategories}
+              aria-valuenow={completedCount}
+            >
+              <div className="rr-voting-progress-fill" style={{ width: `${progressPercent}%` }} />
+            </div>
+          </div>
+        </section>
+      ) : null}
+      {ballot && votingOpen && totalCategories > 0 ? (
+        <div className="rr-voting-category-section">
+          <span className="rr-voting-category-label">Award category</span>
+          <div className="rr-voting-category-bar">
+            <div className="rr-voting-category-select-group">
+              <div className="rr-ballot-category">
+                <Select
+                  aria-label="Award category"
+                  value={currentCategory}
+                  disabled={busy}
+                  onChange={(nextValue) => setActiveCategory(nextValue)}
+                  options={eligibleCategories.map((category) => ({
+                    value: category.key,
+                    label: category.label,
+                  }))}
+                  renderLabel={(option) => {
+                    const isCompleted = Boolean(selections[option.value]);
+                    return (
+                      <span className="rr-cat-option-label">
+                        {isCompleted ? (
+                          <CheckCircle2 size={16} className="rr-cat-check" aria-hidden="true" />
+                        ) : null}
+                        <span>{option.label}</span>
+                      </span>
+                    );
+                  }}
+                />
+              </div>
+              {isCurrentCategorySaved ? (
+                <span className="rr-voted-pill">
+                  <CheckCircle2 size={14} aria-hidden="true" />
+                  <span>Voted</span>
+                </span>
+              ) : null}
+            </div>
+            {totalCategories > 1 ? (
+              <div className="rr-voting-nav">
+                <button
+                  type="button"
+                  className="rr-voting-nav-btn"
+                  aria-label="Previous award category"
+                  disabled={busy || currentIndex <= 0}
+                  onClick={() => {
+                    const prev = eligibleCategories[currentIndex - 1];
+                    if (prev) setActiveCategory(prev.key);
+                  }}
+                >
+                  <ChevronLeft size={16} aria-hidden="true" />
+                </button>
+                <span className="rr-voting-nav-count">
+                  {currentIndex + 1} of {totalCategories}
+                </span>
+                <button
+                  type="button"
+                  className="rr-voting-nav-btn"
+                  aria-label="Next award category"
+                  disabled={busy || currentIndex >= totalCategories - 1}
+                  onClick={() => {
+                    const next = eligibleCategories[currentIndex + 1];
+                    if (next) setActiveCategory(next.key);
+                  }}
+                >
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
       ) : null}
       {ballot && !votingOpen ? <p className="rr-muted">Voting is not open right now.</p> : null}
-      {ballot && votingOpen && ballot.myVote && !ballot.myVote.onBallot ? (
+      {ballot && votingOpen && currentSaved && !currentSaved.onBallot ? (
         <p className="rr-note" role="note">
-          <Info size={16} aria-hidden /> Your vote no longer counts. Pick again.
+          <Info size={16} aria-hidden /> Your vote in {currentCategoryLabel} no longer counts. Pick
+          again.
         </p>
       ) : null}
-      {ballot && votingOpen && !ballot.myVote && ballot.otherCategoryVote ? (
+      {ballot && votingOpen && !currentSaved && ballot.otherCategoryVote ? (
         <p className="rr-note" role="note">
           <Info size={16} aria-hidden /> Your earlier vote no longer counts. Vote again.
         </p>
@@ -2618,95 +2852,77 @@ function BallotPanel({
           detail="Check back after nominations are reviewed."
         />
       ) : null}
-      {showSubmittedSummary && submittedNominee ? (
+      {ballot && votingOpen && ballot.nominees.length ? (
         <fieldset className="rr-ballot-list" disabled={busy}>
-          <legend className="rr-sr">Your submitted vote</legend>
-          <label className="rr-ballot-item is-selected">
-            <input
-              type="radio"
-              name="rr-vote"
-              value={submittedNominee.membershipId}
-              checked
-              aria-label="Your selected nominee"
-              onChange={() => undefined}
-            />
-            <span className="rr-ballot-body">
-              <RewardPersonChip person={submittedNominee.person} />
-              <CitationText text={submittedNominee.citation} />
-            </span>
-          </label>
+          <legend className="rr-sr">Nominees for {currentCategoryLabel}</legend>
+          {ballot.nominees.map((nominee) => {
+            const selected = choice === nominee.membershipId;
+            return (
+              <label
+                key={nominee.membershipId}
+                className={`rr-ballot-item${selected ? " is-selected" : ""}${nominee.isSelf ? " is-self" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name={`rr-vote-${currentCategory}`}
+                  value={nominee.membershipId}
+                  checked={selected}
+                  disabled={nominee.isSelf}
+                  onChange={() => setChoiceForCurrent(nominee.membershipId)}
+                />
+                <span className="rr-ballot-body">
+                  <RewardPersonChip
+                    person={nominee.person}
+                    note={nominee.isSelf ? "That's you. You can't vote for yourself." : undefined}
+                  />
+                  <CitationText text={nominee.citation} />
+                </span>
+              </label>
+            );
+          })}
         </fieldset>
       ) : null}
-      {ballot && votingOpen && ballot.nominees.length && (!counted || editingVote) ? (
-        <fieldset className="rr-ballot-list" disabled={busy}>
-          <legend className="rr-sr">Nominees</legend>
-          {ballot.nominees.map((nominee) => (
-            <label
-              key={nominee.membershipId}
-              className={`rr-ballot-item${choice === nominee.membershipId ? " is-selected" : ""}${nominee.isSelf ? " is-self" : ""}`}
-            >
-              <input
-                type="radio"
-                name="rr-vote"
-                value={nominee.membershipId}
-                checked={choice === nominee.membershipId}
-                disabled={nominee.isSelf}
-                onChange={() => setChoice(nominee.membershipId)}
-              />
-              <span className="rr-ballot-body">
-                <RewardPersonChip
-                  person={nominee.person}
-                  note={nominee.isSelf ? "That's you. You can't vote for yourself." : undefined}
-                />
-                <CitationText text={nominee.citation} />
-              </span>
-            </label>
-          ))}
-        </fieldset>
+      {validationError ? (
+        <p className="field-error rr-voting-validation-error" role="alert">
+          {validationError}
+        </p>
       ) : null}
       {votingOpen && ballot?.nominees.length ? (
-        <div className="rr-row-actions">
-          {ballot.myVote ? (
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => void removeVote()}>
-              Remove my vote
-            </Button>
-          ) : null}
-          {counted && !editingVote ? (
+        <div className="rr-voting-footer">
+          <div className="rr-voting-deadline-pill">
+            <Calendar size={16} aria-hidden="true" />
+            <span>
+              Voting closes <strong>{formatDateTime(ballot.cycle?.votingClosesAt)}</strong>
+            </span>
+          </div>
+          <div className="rr-voting-footer-actions">
+            {isCurrentCategorySaved ? (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void removeVote()}
+              >
+                Remove vote
+              </Button>
+            ) : choice ? (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setChoiceForCurrent("")}
+              >
+                Clear selection
+              </Button>
+            ) : null}
             <Button
               type="button"
-              disabled={busy}
-              onClick={() => {
-                setChoice("");
-                setEditingVote(true);
-              }}
+              disabled={busy || allUnchanged}
+              onClick={() => void submitAllVotes()}
             >
-              Change vote
+              Submit my votes
             </Button>
-          ) : (
-            <>
-              {counted ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    setChoice(ballot.myVote!.nomineeMembershipId);
-                    setEditingVote(false);
-                  }}
-                >
-                  Cancel
-                </Button>
-              ) : null}
-              {choice ? (
-                <Button type="button" variant="ghost" disabled={busy} onClick={() => setChoice("")}>
-                  Clear selection
-                </Button>
-              ) : null}
-              <Button type="button" disabled={busy || !choice} onClick={() => void cast()}>
-                {counted && editingVote ? "Save changes" : submitLabel}
-              </Button>
-            </>
-          )}
+          </div>
         </div>
       ) : null}
     </div>
