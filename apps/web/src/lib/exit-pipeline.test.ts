@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ExitPipeline from "../ui/ExitPipeline";
+import type { ExitCase } from "./types";
 import { exitStageState } from "./exit-pipeline";
 
 test("recognizes older notice statuses even if the stored notice flag is false", () => {
@@ -29,4 +33,43 @@ test("bypass displays completed and skipped stages separately", () => {
   assert.equal(exitStageState(data, "settlement"), "Skipped");
   assert.equal(exitStageState(data, "closed"), "Completed");
   assert.equal(exitStageState({ ...data, noticeApplicable: false }, "notice"), "Not Applicable");
+});
+
+test("the pipeline enables review of skipped earlier notice and disables future stages", () => {
+  const exitCase: ExitCase = {
+    id: "exit",
+    organizationId: "org",
+    membershipId: "employee",
+    exitType: "voluntary",
+    status: "clearance",
+    noticeApplicable: true,
+    noticeDays: 30,
+    bypassedStages: ["notice"],
+    lastWorkingDay: null,
+    initiatedByMembershipId: null,
+    createdAt: "",
+    updatedAt: "",
+  };
+
+  const render = (status: ExitCase["status"]) =>
+    renderToStaticMarkup(
+      createElement(ExitPipeline, {
+        exitCase: { ...exitCase, status },
+        onSelectStage: () => {},
+      }),
+    );
+  const findButton = (markup: string, label: string) => {
+    const button = markup
+      .match(/<button\b[^>]*>.*?<\/button>/g)
+      ?.find((tile) => tile.includes(label));
+    assert.ok(button, `Missing ${label} stage button`);
+    return button;
+  };
+
+  const clearance = render("clearance");
+  const notice = findButton(clearance, "Notice Period");
+  assert.match(notice, />Skipped</);
+  assert.doesNotMatch(notice, /\bdisabled=/);
+  assert.match(findButton(clearance, "Settlement"), /\bdisabled=/);
+  assert.match(findButton(render("acknowledged"), "Notice Period"), /\bdisabled=/);
 });
