@@ -17,7 +17,6 @@ type SetupStatus = {
 export default function LoginPage() {
   const navigate = useNavigate();
   const { showError, clear } = useAppSnackbar();
-  const [organizationName, setOrganizationName] = useState("Organization Admin");
   const [busy, setBusy] = useState(false);
   const [googleReady, setGoogleReady] = useState(true);
 
@@ -34,9 +33,6 @@ export default function LoginPage() {
           return;
         }
         void applyPublicBranding(body.data.colorScheme ?? null);
-        if (body.data.organizationName?.trim()) {
-          setOrganizationName(body.data.organizationName.trim());
-        }
         setGoogleReady(body.data.googleConfigured !== false);
       })
       .catch(() => {
@@ -57,16 +53,23 @@ export default function LoginPage() {
   };
 
   return (
-    <>
-      <AuthScreen
-        title="Manage your Kaarya platform"
-        subtitle="Sign in with Google as an organization administrator."
-        productLabel={organizationName}
-      >
-        <div className="auth-screen-fields">
-          <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />
-        </div>
-      </AuthScreen>
-    </>
+    <AuthScreen
+      title={
+        <>
+          <span className="auth-hero-welcome">Manage your</span>
+          <span className="auth-hero-brand">Kaarya platform</span>
+        </>
+      }
+      subtitle="Sign in with your Google account to manage your organization."
+    >
+      <div className="auth-screen-fields">
+        <GoogleButton
+          label="Continue with Google"
+          onClick={() => void onGoogle()}
+          busy={busy}
+          disabled={!googleReady}
+        />
+      </div>
+    </AuthScreen>
   );
 }

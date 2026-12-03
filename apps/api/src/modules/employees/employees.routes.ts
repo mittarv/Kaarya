@@ -89,6 +89,7 @@ import { sendMail, missingSmtpMessage } from "../notifications/mailer.js";
 import { notifyUser } from "../notifications/in-app.js";
 import { notifyProfileChangeDecided } from "../notifications/events/profile-changes.js";
 import {
+  DRAFT_PROFILE_TEXT_KEYS,
   nextEmployeeNumber,
   parseDraft,
   provisionMembership,
@@ -630,6 +631,15 @@ employeesRouter.get(
         employeeNumber: draft.employeeNumber || null,
         department: (draft.departmentId && departmentNames.get(draft.departmentId)) || null,
         profileCompletion: calculateProfileCompletionPercent({
+          employeeNumber: draft.employeeNumber,
+          departmentId: draft.departmentId,
+          department:
+            draft.departmentId && departmentNames.get(draft.departmentId)
+              ? { name: departmentNames.get(draft.departmentId)! }
+              : null,
+          designationId: draft.designationId,
+          roleName: roleLabel(invite.roleSlug),
+          employmentType: draft.employmentType,
           user: { phone: draft.phone },
           profile: draft.profile,
           documentsCount: 0,
@@ -674,6 +684,13 @@ employeesRouter.get(
           ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
           : null,
         profileCompletion: calculateProfileCompletionPercent({
+          employeeNumber: membership.employeeNumber,
+          departmentId: membership.departmentId,
+          department: membership.department,
+          designationId: membership.designationId,
+          designation: membership.designation,
+          roleName: membership.designation?.name || roleLabel(membership.roleSlug),
+          employmentType: membership.employmentType,
           user: membership.user,
           profile: membership.profile,
           documentsCount: membership._count?.documents ?? 0,
@@ -1389,6 +1406,13 @@ employeesRouter.patch(
       res.status(400).json({ success: false, message: structure.message });
       return;
     }
+    const nextProfile: NonNullable<InviteDraft["profile"]> = { ...current.profile };
+    for (const key of DRAFT_PROFILE_TEXT_KEYS) {
+      const value = parsed.data[key];
+      if (value !== undefined) {
+        nextProfile[key] = value;
+      }
+    }
     const next: InviteDraft = {
       ...current,
       firstName: parsed.data.firstName === undefined ? current.firstName : parsed.data.firstName,
@@ -1419,57 +1443,7 @@ employeesRouter.patch(
       joinedOn: parsed.data.joinedOn === undefined ? current.joinedOn : parsed.data.joinedOn,
       workLocation:
         parsed.data.workLocation === undefined ? current.workLocation : parsed.data.workLocation,
-      profile: {
-        ...current.profile,
-        dateOfBirth:
-          parsed.data.dateOfBirth === undefined
-            ? current.profile?.dateOfBirth
-            : parsed.data.dateOfBirth,
-        gender: parsed.data.gender === undefined ? current.profile?.gender : parsed.data.gender,
-        nationality:
-          parsed.data.nationality === undefined
-            ? current.profile?.nationality
-            : parsed.data.nationality,
-        maritalStatus:
-          parsed.data.maritalStatus === undefined
-            ? current.profile?.maritalStatus
-            : parsed.data.maritalStatus,
-        personalEmail:
-          parsed.data.personalEmail === undefined
-            ? current.profile?.personalEmail
-            : parsed.data.personalEmail,
-        bloodGroup:
-          parsed.data.bloodGroup === undefined
-            ? current.profile?.bloodGroup
-            : parsed.data.bloodGroup,
-        emergencyContactName:
-          parsed.data.emergencyContactName === undefined
-            ? current.profile?.emergencyContactName
-            : parsed.data.emergencyContactName,
-        emergencyContactPhone:
-          parsed.data.emergencyContactPhone === undefined
-            ? current.profile?.emergencyContactPhone
-            : parsed.data.emergencyContactPhone,
-        emergencyContactRelation:
-          parsed.data.emergencyContactRelation === undefined
-            ? current.profile?.emergencyContactRelation
-            : parsed.data.emergencyContactRelation,
-        addressLine1:
-          parsed.data.addressLine1 === undefined
-            ? current.profile?.addressLine1
-            : parsed.data.addressLine1,
-        addressLine2:
-          parsed.data.addressLine2 === undefined
-            ? current.profile?.addressLine2
-            : parsed.data.addressLine2,
-        city: parsed.data.city === undefined ? current.profile?.city : parsed.data.city,
-        state: parsed.data.state === undefined ? current.profile?.state : parsed.data.state,
-        postalCode:
-          parsed.data.postalCode === undefined
-            ? current.profile?.postalCode
-            : parsed.data.postalCode,
-        country: parsed.data.country === undefined ? current.profile?.country : parsed.data.country,
-      },
+      profile: nextProfile,
       tools: current.tools,
     };
 
@@ -2179,17 +2153,6 @@ employeesRouter.patch(
         });
         return;
       }
-    }
-
-    if (
-      req.body &&
-      typeof req.body === "object" &&
-      Object.hasOwn(req.body, "taxIdentifier") &&
-      !String(parsed.data.taxIdentifier ?? "").trim() &&
-      membership.profile?.taxIdentifier?.trim()
-    ) {
-      res.status(400).json({ success: false, message: "PAN cannot be removed once it is saved." });
-      return;
     }
 
     const access = await ensureMemberAccessible(req, res, membership, "people.edit");

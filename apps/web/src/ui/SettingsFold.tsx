@@ -15,6 +15,8 @@ type Props = {
   /** Nested inside another card — drops outer card chrome. */
   nested?: boolean;
   actions?: ReactNode;
+  /** Render header actions even when the fold is collapsed. */
+  alwaysShowActions?: boolean;
 };
 
 export default function SettingsFold({
@@ -29,6 +31,7 @@ export default function SettingsFold({
   openWhen = false,
   nested = false,
   actions,
+  alwaysShowActions = false,
 }: Props) {
   const [open, setOpen] = useState(defaultOpen || openWhen);
   const toggle = () => setOpen((current) => !current);
@@ -70,7 +73,9 @@ export default function SettingsFold({
               ) : null}
             </span>
           </button>
-          {open && actions ? <div className="settings-fold-head-actions">{actions}</div> : null}
+          {(open || alwaysShowActions) && actions ? (
+            <div className="settings-fold-head-actions">{actions}</div>
+          ) : null}
           {badge ? <div className="settings-fold-badge-wrap">{badge}</div> : null}
           <button
             type="button"

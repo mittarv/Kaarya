@@ -7,6 +7,7 @@ import {
 } from "./adms.protocol.js";
 import {
   acknowledgeDeviceCommands,
+  getActiveDevicesBySerialNumber,
   getDeviceBySerialNumber,
   processPendingPunches,
   recordDeviceHeartbeat,
@@ -155,21 +156,35 @@ const handleCdataPost = async (req: Request, res: Response) => {
 
   if (punches.length > 0) {
     try {
-      const { insertedCount } = await recordRawPunches(device, punches, incomingStamp);
+      const registeredDevices = await getActiveDevicesBySerialNumber(sn);
+      if (registeredDevices.length === 0) {
+        res.status(403).type("text/plain").send("ERROR: No active device registration\n");
+        return;
+      }
+      // One ADMS upload is persisted for every organization sharing this physical device.
+      // The transaction must finish for all of them before acknowledging the machine.
+      const { insertedCount } = await recordRawPunches(registeredDevices, punches, incomingStamp);
       logger.info(
-        { sn, count: punches.length, inserted: insertedCount, orgId: device.organizationId },
+        {
+          sn,
+          count: punches.length,
+          inserted: insertedCount,
+          organizations: registeredDevices.length,
+        },
         "[ADMS] Raw punches recorded",
       );
 
       // Asynchronously process punches into attendance sessions without blocking machine ACK
-      setImmediate(() => {
-        void processPendingPunches(device.organizationId).catch((err) => {
-          logger.error(
-            { err, orgId: device.organizationId },
-            "[ADMS] Error processing punches in background",
-          );
+      for (const registeredDevice of registeredDevices) {
+        setImmediate(() => {
+          void processPendingPunches(registeredDevice.organizationId).catch((err) => {
+            logger.error(
+              { err, orgId: registeredDevice.organizationId },
+              "[ADMS] Error processing punches in background",
+            );
+          });
         });
-      });
+      }
 
       // Reply OK only after durable database commit
       res.type("text/plain").send(`OK: ${punches.length}\n`);

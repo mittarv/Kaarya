@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { changedSelfProfileFields, employeeSelfProfileSchema } from "./workspace.routes.js";
 import {
+  calculateProfileCompletionPercent,
   isEmployeeProfileComplete,
   isEmployeeSelfProfileComplete,
   missingEmployeeProfileFields,
@@ -64,6 +65,80 @@ describe("employeeSelfProfileSchema personal section", () => {
       employeeSelfProfileSchema.safeParse({ ...base, emergencyContactPhone: "" }).success,
     ).toBe(false);
   });
+
+  it("allows saving bank details without social security / PAN fields and still enforces mandatory bank columns", () => {
+    const okBank = employeeSelfProfileSchema.safeParse({
+      section: "bank",
+      bankAccountHolderName: "Sindhu Gone",
+      bankAccountNumber: "123654987",
+      taxIdentifier: null,
+      uan: null,
+      pfNumber: null,
+      esicNumber: null,
+    });
+    expect(okBank.success).toBe(true);
+
+    const whitespaceOrShortPan = employeeSelfProfileSchema.safeParse({
+      section: "bank",
+      bankAccountHolderName: "Sindhu Gone",
+      bankAccountNumber: "123654987",
+      taxIdentifier: " ",
+    });
+    expect(whitespaceOrShortPan.success).toBe(true);
+    if (whitespaceOrShortPan.success) {
+      expect(whitespaceOrShortPan.data.taxIdentifier).toBeNull();
+    }
+
+    const missingBankAccount = employeeSelfProfileSchema.safeParse({
+      section: "bank",
+      bankAccountHolderName: "Sindhu Gone",
+      bankAccountNumber: "",
+    });
+    expect(missingBankAccount.success).toBe(false);
+  });
+
+  it("computes dashboard/directory profile completion consistently with the 4 profile sections", () => {
+    expect(
+      calculateProfileCompletionPercent({
+        employeeNumber: "23",
+        department: { name: "SOFTWARE" },
+        designation: { name: "A1" },
+        employmentType: "Intern",
+        user: { phone: "+91 7032276031" },
+        profile: {
+          dateOfBirth: "2000-01-01",
+          emergencyContactName: "Ravi",
+          emergencyContactPhone: "+91 9876543210",
+          identityDocumentType: "aadhaar",
+          governmentId: "123456789",
+          identityIssuingCountry: "IN",
+          bankAccountHolderName: "Sindhu Gone",
+          bankAccountNumber: "123654987",
+        },
+        documentsCount: 0,
+      }),
+    ).toBe(100);
+
+    expect(
+      calculateProfileCompletionPercent({
+        employeeNumber: "23",
+        departmentId: "",
+        department: { name: "SOFTWARE" },
+        designationId: "",
+        roleName: "Intern",
+        employmentType: "employee",
+        user: { phone: "" },
+        profile: {
+          phone: "+91 7032276031",
+          dateOfBirth: "2000-01-01",
+          emergencyContactName: "Ravi",
+          emergencyContactPhone: "+91 9876543210",
+          bankAccountHolderName: "Sindhu Gone",
+          bankAccountNumber: "123654987",
+        },
+      }),
+    ).toBe(50);
+  });
 });
 
 describe("employee profile approval payload", () => {
@@ -109,7 +184,7 @@ describe("profile completion after approval", () => {
 
   it("becomes complete once the reviewed personal, bank and identity details are saved", () => {
     expect(isEmployeeSelfProfileComplete(required)).toBe(true);
-    expect(isEmployeeSelfProfileComplete({ ...required, taxIdentifier: null })).toBe(false);
+    expect(isEmployeeSelfProfileComplete({ ...required, taxIdentifier: null })).toBe(true);
     expect(isEmployeeSelfProfileComplete({ ...required, governmentId: null })).toBe(false);
     expect(
       isEmployeeSelfProfileComplete({ ...required, governmentId: null, identityDocumentCount: 1 }),

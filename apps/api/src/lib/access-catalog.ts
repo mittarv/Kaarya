@@ -365,8 +365,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "voluntary_exit",
     moduleId: "my_space",
-    name: "Resignation & Exit",
-    description: "Submit voluntary resignation and track exit status.",
+    name: "Voluntary Exit",
+    description: "Request Voluntary Exit and track exit status.",
     locked: true,
     route: "/app/exit",
     productModuleId: null,
@@ -375,7 +375,7 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "exit_management",
     moduleId: "people_structure",
-    name: "Exit and Resignation",
+    name: "Exit Management",
     description:
       "Manage voluntary exits, offboarding, clearance, and settlements from Employee Management.",
     locked: false,
@@ -390,7 +390,7 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   {
     id: "exit.create_voluntary",
     featureId: "voluntary_exit",
-    name: "Submit resignation",
+    name: "Request Voluntary Exit",
     action: "create",
     locked: true,
   },
@@ -411,7 +411,7 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   {
     id: "exit.acknowledge",
     featureId: "exit_management",
-    name: "Acknowledge resignation",
+    name: "Acknowledge Voluntary Exit",
     action: "approve",
     locked: false,
   },
@@ -420,6 +420,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     featureId: "exit_management",
     name: "Manage exit pipeline",
     action: "edit",
+    locked: false,
+  },
+  {
+    id: "exit.bypass_offboarding",
+    featureId: "exit_management",
+    name: "Offboard Immediately",
+    action: "approve",
     locked: false,
   },
   {

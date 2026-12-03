@@ -9,6 +9,53 @@ import { EMPLOYEE_LOCKED_MODULE_IDS } from "../registry.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
+export const DRAFT_PROFILE_TEXT_KEYS = [
+  "dateOfBirth",
+  "gender",
+  "nationality",
+  "maritalStatus",
+  "personalEmail",
+  "bloodGroup",
+  "preferredName",
+  "alternatePhone",
+  "emergencyContactName",
+  "emergencyContactPhone",
+  "emergencyContactRelation",
+  "emergencyContactAddress",
+  "addressLine1",
+  "addressLine2",
+  "city",
+  "state",
+  "postalCode",
+  "country",
+  "permanentAddressLine1",
+  "permanentAddressLine2",
+  "permanentCity",
+  "permanentState",
+  "permanentPostalCode",
+  "permanentCountry",
+  "identityDocumentType",
+  "identityIssuingCountry",
+  "identityExpiresOn",
+  "identityVerificationStatus",
+  "bankAccountHolderName",
+  "bankName",
+  "bankCode",
+  "bankBranch",
+  "bankAccountType",
+  "bankVerificationStatus",
+  "bankAccountNumber",
+  "governmentId",
+  "taxIdentifier",
+  "uan",
+  "pfNumber",
+  "esicNumber",
+] as const;
+
+export type DraftProfileTextKey = (typeof DRAFT_PROFILE_TEXT_KEYS)[number];
+
+const DRAFT_PROFILE_DATE_KEYS = new Set<DraftProfileTextKey>(["dateOfBirth", "identityExpiresOn"]);
+
 export type InviteDraft = {
   firstName?: string | null;
   lastName?: string | null;
@@ -23,23 +70,7 @@ export type InviteDraft = {
   reportsToMembershipId?: string | null;
   joinedOn?: string | null;
   workLocation?: string | null;
-  profile?: {
-    dateOfBirth?: string | null;
-    gender?: string | null;
-    nationality?: string | null;
-    maritalStatus?: string | null;
-    personalEmail?: string | null;
-    bloodGroup?: string | null;
-    emergencyContactName?: string | null;
-    emergencyContactPhone?: string | null;
-    emergencyContactRelation?: string | null;
-    addressLine1?: string | null;
-    addressLine2?: string | null;
-    city?: string | null;
-    state?: string | null;
-    postalCode?: string | null;
-    country?: string | null;
-  };
+  profile?: Partial<Record<DraftProfileTextKey, string | null>>;
   tools?: Record<string, boolean>;
 };
 
@@ -52,6 +83,13 @@ const text = (value: unknown) =>
 export const parseDraft = (raw: unknown): InviteDraft => {
   if (!isRecord(raw)) return {};
   const profile = isRecord(raw.profile) ? raw.profile : {};
+  const parsedProfile: Partial<Record<DraftProfileTextKey, string | null>> = {};
+  for (const key of DRAFT_PROFILE_TEXT_KEYS) {
+    const rawValue = profile[key] !== undefined ? profile[key] : raw[key];
+    if (rawValue !== undefined) {
+      parsedProfile[key] = text(rawValue);
+    }
+  }
   const tools = isRecord(raw.tools)
     ? Object.fromEntries(Object.entries(raw.tools).map(([key, allowed]) => [key, Boolean(allowed)]))
     : undefined;
@@ -70,29 +108,16 @@ export const parseDraft = (raw: unknown): InviteDraft => {
       raw.reportsToMembershipId === undefined ? undefined : text(raw.reportsToMembershipId),
     joinedOn: text(raw.joinedOn),
     workLocation: text(raw.workLocation),
-    profile: {
-      dateOfBirth: text(profile.dateOfBirth),
-      gender: text(profile.gender),
-      nationality: text(profile.nationality),
-      maritalStatus: text(profile.maritalStatus),
-      personalEmail: text(profile.personalEmail),
-      bloodGroup: text(profile.bloodGroup),
-      emergencyContactName: text(profile.emergencyContactName),
-      emergencyContactPhone: text(profile.emergencyContactPhone),
-      emergencyContactRelation: text(profile.emergencyContactRelation),
-      addressLine1: text(profile.addressLine1),
-      addressLine2: text(profile.addressLine2),
-      city: text(profile.city),
-      state: text(profile.state),
-      postalCode: text(profile.postalCode),
-      country: text(profile.country),
-    },
+    profile: parsedProfile,
     tools,
   };
 };
 
-const toDate = (value: string | null | undefined) =>
-  value ? new Date(`${value}T00:00:00.000Z`) : null;
+const toDate = (value: string | null | undefined) => {
+  if (!value) return null;
+  const parsed = new Date(value.includes("T") ? value : `${value}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
 
 export const nextEmployeeNumber = async (db: Db, organizationId: string) => {
   const rows = await db.membership.findMany({
@@ -214,48 +239,29 @@ export const provisionMembership = async (
       });
 
   const profile = draft.profile || {};
+  const profileCreate: Record<string, string | Date | null> = {};
+  const profileUpdate: Record<string, string | Date | null> = {};
+  for (const key of DRAFT_PROFILE_TEXT_KEYS) {
+    const value = profile[key];
+    if (DRAFT_PROFILE_DATE_KEYS.has(key)) {
+      profileCreate[key] = toDate(value);
+      if (value !== undefined) {
+        profileUpdate[key] = toDate(value);
+      }
+      continue;
+    }
+    profileCreate[key] = value || null;
+    if (value !== undefined) {
+      profileUpdate[key] = value;
+    }
+  }
   await db.employeeProfile.upsert({
     where: { membershipId: membership.id },
     create: {
       membershipId: membership.id,
-      dateOfBirth: toDate(profile.dateOfBirth),
-      gender: profile.gender || null,
-      nationality: profile.nationality || null,
-      maritalStatus: profile.maritalStatus || null,
-      personalEmail: profile.personalEmail || null,
-      bloodGroup: profile.bloodGroup || null,
-      emergencyContactName: profile.emergencyContactName || null,
-      emergencyContactPhone: profile.emergencyContactPhone || null,
-      emergencyContactRelation: profile.emergencyContactRelation || null,
-      addressLine1: profile.addressLine1 || null,
-      addressLine2: profile.addressLine2 || null,
-      city: profile.city || null,
-      state: profile.state || null,
-      postalCode: profile.postalCode || null,
-      country: profile.country || null,
+      ...(profileCreate as Prisma.EmployeeProfileUncheckedCreateWithoutMembershipInput),
     },
-    update: {
-      dateOfBirth: profile.dateOfBirth === undefined ? undefined : toDate(profile.dateOfBirth),
-      gender: profile.gender === undefined ? undefined : profile.gender,
-      nationality: profile.nationality === undefined ? undefined : profile.nationality,
-      maritalStatus: profile.maritalStatus === undefined ? undefined : profile.maritalStatus,
-      personalEmail: profile.personalEmail === undefined ? undefined : profile.personalEmail,
-      bloodGroup: profile.bloodGroup === undefined ? undefined : profile.bloodGroup,
-      emergencyContactName:
-        profile.emergencyContactName === undefined ? undefined : profile.emergencyContactName,
-      emergencyContactPhone:
-        profile.emergencyContactPhone === undefined ? undefined : profile.emergencyContactPhone,
-      emergencyContactRelation:
-        profile.emergencyContactRelation === undefined
-          ? undefined
-          : profile.emergencyContactRelation,
-      addressLine1: profile.addressLine1 === undefined ? undefined : profile.addressLine1,
-      addressLine2: profile.addressLine2 === undefined ? undefined : profile.addressLine2,
-      city: profile.city === undefined ? undefined : profile.city,
-      state: profile.state === undefined ? undefined : profile.state,
-      postalCode: profile.postalCode === undefined ? undefined : profile.postalCode,
-      country: profile.country === undefined ? undefined : profile.country,
-    },
+    update: profileUpdate as Prisma.EmployeeProfileUncheckedUpdateWithoutMembershipInput,
   });
 
   if (draft.tools && input.roleSlug !== "org_admin") {

@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { activeMembership, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Select from "../ui/Select";
 import {
@@ -145,6 +146,7 @@ export default function OrgLeaveTrackerPage({
   onAdjustBalance?: () => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
+  const currentMembershipId = activeMembership(readUser())?.membershipId ?? null;
   const [csvOpen, setCsvOpen] = useState(false);
   const today = useMemo(() => toIso(new Date()), []);
   const thisMonth = today.slice(0, 7);
@@ -772,7 +774,9 @@ export default function OrgLeaveTrackerPage({
                             subject={`leave for ${personName(row)}`}
                             items={[
                               { kind: "view", onSelect: () => openRow(row) },
-                              ...(canApprove && row.status === "pending"
+                              ...(canApprove &&
+                              row.status === "pending" &&
+                              row.membershipId !== currentMembershipId
                                 ? ([
                                     { kind: "approve", onSelect: () => setApproving(row) },
                                     {

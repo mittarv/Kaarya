@@ -1958,6 +1958,7 @@ model ExitCase {
   acknowledgedAt             DateTime?
   closedByMembershipId       String?
   closedAt                   DateTime?
+  bypassedStages             Json?
   fieldConfigVersion         Int       @default(1)
   createdAt                  DateTime  @default(now())
   updatedAt                  DateTime  @updatedAt
@@ -3149,7 +3150,7 @@ model RequestIndex {
 model BiometricDevice {
   id              String    @id @default(uuid(7)) @db.Char(36)
   organizationId  String
-  serialNumber    String    @unique @db.VarChar(64)
+  serialNumber    String    @db.VarChar(64)
   name            String    @db.VarChar(191)
   location        String?   @db.VarChar(191)
   timezone        String    @default("Asia/Kolkata") @db.VarChar(64)
@@ -3169,6 +3170,7 @@ model BiometricDevice {
   userMappings BiometricUserMapping[]
   commands     BiometricDeviceCommand[]
 
+  @@unique([organizationId, serialNumber], map: "hrms_ce_biometric_devices_org_serial_key")
   @@index([organizationId], map: "hrms_ce_biometric_devices_org_idx")
   @@map("hrms_ce_biometric_devices")
 }

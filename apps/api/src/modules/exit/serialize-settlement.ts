@@ -1,14 +1,22 @@
-import type { SettlementCaseRecord } from "./settlement.types.js";
+import { readExitJson } from "./exit-json.js";
+import type { SettlementAmounts, SettlementCaseRecord } from "./settlement.types.js";
 
 const personName = (user: { firstName: string; lastName: string; email: string }) =>
   [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
+
+const readSettlementAmounts = (value: unknown): SettlementAmounts | null => {
+  const amounts = readExitJson(value);
+  return amounts && typeof amounts === "object" && !Array.isArray(amounts)
+    ? (amounts as SettlementAmounts)
+    : null;
+};
 
 export const serializeSettlementCase = (settlement: SettlementCaseRecord) => ({
   id: settlement.id,
   exitCaseId: settlement.exitCaseId,
   status: settlement.status,
   notes: settlement.notes,
-  amounts: settlement.amountsJson ?? null,
+  amounts: readSettlementAmounts(settlement.amountsJson),
   completedAt: settlement.completedAt?.toISOString() ?? null,
   completedByMembershipId: settlement.completedByMembershipId,
   completedByName: settlement.completedBy?.user ? personName(settlement.completedBy.user) : null,
