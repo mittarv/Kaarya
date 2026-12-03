@@ -286,6 +286,23 @@ describe("Returning to an earlier stage", () => {
     expect(db.membership.update).not.toHaveBeenCalled();
   });
 
+  it("restores a skipped notice period when returning from clearance", async () => {
+    db.exitCase.findFirst.mockResolvedValue({
+      ...exitCase,
+      status: "clearance",
+      bypassedStages: ["notice"],
+    });
+    const updated = await returnCaseStage(
+      "org",
+      "case",
+      { from: "clearance", to: "notice", note: "" },
+      actor,
+      null,
+    );
+    expect(updated.status).toBe("notice");
+    expect(updated.bypassedStages).toEqual([]);
+  });
+
   it("rejects stale, closed, future, and inapplicable moves", async () => {
     db.exitCase.findFirst.mockResolvedValue({ ...exitCase, noticeApplicable: false });
     const invalidMoves = [
