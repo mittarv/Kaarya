@@ -10,15 +10,6 @@ import SearchableSelect from "../../ui/SearchableSelect";
 
 type OverviewRange = "7d" | "30d" | "year";
 
-type OverviewAlert = {
-  id: string;
-  severity: "warning" | "info";
-  title: string;
-  message: string;
-  href: string;
-  hrefLabel: string;
-};
-
 type EntityTrendPoint = {
   date: string;
   label: string;
@@ -41,7 +32,6 @@ type EntityActivity = {
 type PlatformOverview = {
   greetingName: string;
   smtpConfigured: boolean;
-  alerts: OverviewAlert[];
   stats: {
     totalEntities: number;
     pendingInvites: number;
@@ -61,12 +51,19 @@ const RANGE_OPTIONS: Array<{ id: OverviewRange; label: string }> = [
 ];
 
 export default function PlatformOverviewPage() {
-  const { orgs, smtp, google, instanceGoogleConfigured, setError } = usePlatform();
+  const {
+    orgs,
+    smtp,
+    google,
+    instanceGoogleConfigured,
+    loading: platformLoading,
+    setError,
+  } = usePlatform();
   const navigate = useNavigate();
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState<OverviewRange>("30d");
-  const [policyPublished, setPolicyPublished] = useState(false);
+  const [policyPublished, setPolicyPublished] = useState<boolean | null>(null);
   const [_adminCount, setAdminCount] = useState(1);
   const [chartEntity, setChartEntity] = useState("all");
   const [entitySearch, setEntitySearch] = useState("");
@@ -176,7 +173,7 @@ export default function PlatformOverviewPage() {
     {
       id: "policies",
       label: "Publish all policies",
-      done: policyPublished,
+      done: policyPublished === true,
       href: policyPublished ? "/platform/policies" : "/platform/policies?create=1",
       actionLabel: "Review",
     },
@@ -184,62 +181,11 @@ export default function PlatformOverviewPage() {
 
   const doneCount = steps.filter((step) => step.done).length;
   const progressPercent = Math.round((doneCount / steps.length) * 100);
-
-  // Needs Attention items
-  const attentionItems = useMemo(() => {
-    const list: Array<{
-      id: string;
-      title: string;
-      description: string;
-      buttonLabel: string;
-      href: string;
-    }> = [];
-
-    // 1. Holiday calendar - only if an entity actually lacks one
-    const orgMissingCalendar = orgs.find(
-      (o) => !o.holidayCalendars || o.holidayCalendars.length === 0,
-    );
-    if (orgMissingCalendar) {
-      list.push({
-        id: "calendar-missing",
-        title: "Holiday calendar missing",
-        description: `${orgMissingCalendar.name} has no calendar, so leave and attendance cannot calculate.`,
-        buttonLabel: "Assign Calendar",
-        href: "/platform/calendars",
-      });
-    }
-
-    // 2. Email server - only if SMTP is not configured
-    const isSmtpConfigured =
-      overview?.smtpConfigured ?? Boolean(smtp.host && (smtp.passwordSet || smtp.password));
-    if (!isSmtpConfigured) {
-      list.push({
-        id: "email-unconfigured",
-        title: "Email server not configured",
-        description:
-          "Set up SMTP server so invitations, sign-in codes and notifications can be sent.",
-        buttonLabel: "Configure Email",
-        href: "/platform/email",
-      });
-    }
-
-    // 3. Backfill with any other real server alerts if available
-    if (overview?.alerts) {
-      for (const a of overview.alerts) {
-        if (!list.some((existing) => existing.id === a.id)) {
-          list.push({
-            id: a.id,
-            title: a.title,
-            description: a.message,
-            buttonLabel: a.hrefLabel || "Review",
-            href: a.href,
-          });
-        }
-      }
-    }
-
-    return list;
-  }, [orgs, overview?.alerts, overview?.smtpConfigured, smtp]);
+  const showSetupProgress =
+    !platformLoading &&
+    (overview !== null || !loading) &&
+    policyPublished !== null &&
+    doneCount < steps.length;
 
   // Entity Analytics items
   const entitiesList = useMemo(() => {
@@ -257,9 +203,7 @@ export default function PlatformOverviewPage() {
       {/* Page Header */}
       <div className="figma-page-header">
         <h1>Overview</h1>
-        <p>
-          Monitor organization health, workforce growth, and setup actions that need your attention.
-        </p>
+        <p>Track employee headcount, entity readiness, and setup progress.</p>
       </div>
 
       {/* KPI Cards Row (2 Large Cards side by side) */}
@@ -308,95 +252,124 @@ export default function PlatformOverviewPage() {
         </div>
       </div>
 
-      {/* Main 2-Column Grid */}
       <div className="figma-dashboard-grid">
-        {/* Left Column: Needs Attention & Bar Chart */}
-        <div className="figma-col-left">
-          {/* Needs your attention Card */}
-          <div className="figma-card figma-attention-card">
-            <div className="figma-card-header">
-              <h2>Needs your attention</h2>
-              <p>
-                {attentionItems.length > 0
-                  ? `${attentionItems.length} action${attentionItems.length === 1 ? "" : "s"} require organization attention.`
-                  : "All systems operational. No actions require attention."}
-              </p>
+        <div className="figma-card figma-chart-card">
+          <div className="figma-card-header figma-chart-header">
+            <div className="figma-chart-titles">
+              <h2>Employee headcount</h2>
+              <p>Active employees across your organization over time</p>
             </div>
-            <div className="figma-attention-list">
-              {attentionItems.length > 0 ? (
-                attentionItems.map((item) => (
-                  <div key={item.id} className="figma-attention-item">
-                    <div className="figma-attention-content">
-                      <strong className="figma-attention-title">{item.title}</strong>
-                      <span className="figma-attention-desc">{item.description}</span>
-                    </div>
-                    <Link to={item.href} className="figma-btn-outline">
-                      {item.buttonLabel}
-                    </Link>
-                  </div>
-                ))
-              ) : (
-                <div
-                  style={{
-                    padding: "1.25rem",
-                    color: "#64748b",
-                    fontSize: "0.875rem",
-                    textAlign: "center",
-                  }}
-                >
-                  All systems operational. No actions require attention.
-                </div>
-              )}
+            <div className="figma-chart-filters">
+              <div className="figma-filter-group">
+                <label className="figma-filter-label" htmlFor="figma-range-select">
+                  Time period
+                </label>
+                <SearchableSelect
+                  variant="dropdown"
+                  id="figma-range-select"
+                  showOptionValue={false}
+                  value={range}
+                  onChange={(value) => setRange(value as OverviewRange)}
+                  options={RANGE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+                />
+              </div>
+              <div className="figma-filter-group">
+                <label className="figma-filter-label" htmlFor="figma-entity-select">
+                  Entities
+                </label>
+                <SearchableSelect
+                  variant="dropdown"
+                  id="figma-entity-select"
+                  minPanelWidth={240}
+                  showOptionValue={false}
+                  value={chartEntity}
+                  onChange={setChartEntity}
+                  options={[
+                    { value: "all", label: "All Entities" },
+                    ...orgs.map((org) => ({ value: org.id, label: org.name })),
+                  ]}
+                />
+              </div>
             </div>
           </div>
 
-          {/* Employee Headcount Vertical Bar Chart Card */}
-          <div className="figma-card figma-chart-card">
-            <div className="figma-card-header figma-chart-header">
-              <div className="figma-chart-titles">
-                <h2>Employee headcount</h2>
-                <p>Active employees across your organization over time</p>
-              </div>
-              <div className="figma-chart-filters">
-                <div className="figma-filter-group">
-                  <span className="figma-filter-label">Time period</span>
-                  <SearchableSelect
-                    variant="dropdown"
-                    id="figma-range-select"
-                    value={range}
-                    onChange={(value) => setRange(value as OverviewRange)}
-                    options={RANGE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
-                  />
-                </div>
-                <div className="figma-filter-group">
-                  <span className="figma-filter-label">Entities</span>
-                  <SearchableSelect
-                    variant="dropdown"
-                    id="figma-entity-select"
-                    value={chartEntity}
-                    onChange={setChartEntity}
-                    options={[
-                      { value: "all", label: "All Entities" },
-                      ...orgs.map((org) => ({ value: org.id, label: org.name })),
-                    ]}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="figma-card-body">
-              <FigmaHeadcountBarChart
-                series={overview?.activity.entityTrends ?? []}
-                loading={loading && !overview}
-                entityId={chartEntity}
-              />
-            </div>
+          <div className="figma-card-body">
+            <FigmaHeadcountBarChart
+              series={overview?.activity.entityTrends ?? []}
+              loading={loading && !overview}
+              entityId={chartEntity}
+            />
           </div>
         </div>
 
-        {/* Right Column: Setup Progress & Entity Analytics */}
-        <div className="figma-col-right">
-          {/* Setup Progress Card */}
+        <div className="figma-card figma-analytics-card">
+          <div className="figma-card-header figma-analytics-header">
+            <div className="figma-analytics-titles">
+              <h2>Entity analytics</h2>
+              <p>Entity readiness and workforce status</p>
+            </div>
+            <Link to="/platform/organizations" className="figma-link-viewall">
+              View all
+            </Link>
+          </div>
+
+          {/* Search Box */}
+          <div className="figma-search-wrap">
+            <IconSearch className="figma-search-icon" width={16} height={16} aria-hidden />
+            <input
+              type="search"
+              autoComplete="off"
+              aria-label="Search entities"
+              placeholder="Search entities..."
+              value={entitySearch}
+              onChange={(e) => setEntitySearch(e.target.value)}
+              className="figma-search-input"
+            />
+          </div>
+
+          {/* Entities List */}
+          <div className="figma-entity-rows">
+            {filteredEntities.map((entity) => (
+              <div
+                key={entity.id}
+                className="figma-entity-row"
+                onClick={() => navigate(`/platform/organizations?entity=${entity.id}`)}
+                role="button"
+                tabIndex={0}
+              >
+                <div className="figma-entity-info">
+                  <strong className="figma-entity-name">{entity.name}</strong>
+                  <span className="figma-entity-subtext">{entity.subtext}</span>
+                </div>
+                <span
+                  className={`figma-status-badge is-${entity.status.toLowerCase().replace(/\s+/g, "-")}`}
+                >
+                  {entity.status}
+                </span>
+              </div>
+            ))}
+            {filteredEntities.length === 0 ? (
+              <div style={{ textAlign: "center", padding: "28px 12px" }}>
+                <p className="figma-empty-search" style={{ margin: "0 0 8px" }}>
+                  {orgs.length === 0
+                    ? "No entities yet. Add your first entity"
+                    : "No matching entities found."}
+                </p>
+                {orgs.length === 0 ? (
+                  <Link
+                    to="/platform/organizations"
+                    className="figma-link-viewall"
+                    style={{ fontWeight: 600, display: "inline-block" }}
+                  >
+                    Go to Entities →
+                  </Link>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {showSetupProgress && (
           <div className="figma-card figma-progress-card">
             <div className="figma-card-header figma-progress-header">
               <div className="figma-progress-titles">
@@ -435,73 +408,7 @@ export default function PlatformOverviewPage() {
               ))}
             </div>
           </div>
-
-          {/* Entity Analytics Card */}
-          <div className="figma-card figma-analytics-card">
-            <div className="figma-card-header figma-analytics-header">
-              <div className="figma-analytics-titles">
-                <h2>Entity analytics</h2>
-                <p>Entity readiness and workforce status</p>
-              </div>
-              <Link to="/platform/organizations" className="figma-link-viewall">
-                View all
-              </Link>
-            </div>
-
-            {/* Search Box */}
-            <div className="figma-search-wrap">
-              <IconSearch className="figma-search-icon" width={16} height={16} />
-              <input
-                type="text"
-                placeholder="Search entities..."
-                value={entitySearch}
-                onChange={(e) => setEntitySearch(e.target.value)}
-                className="figma-search-input"
-              />
-            </div>
-
-            {/* Entities List */}
-            <div className="figma-entity-rows">
-              {filteredEntities.map((entity) => (
-                <div
-                  key={entity.id}
-                  className="figma-entity-row"
-                  onClick={() => navigate(`/platform/organizations?entity=${entity.id}`)}
-                  role="button"
-                  tabIndex={0}
-                >
-                  <div className="figma-entity-info">
-                    <strong className="figma-entity-name">{entity.name}</strong>
-                    <span className="figma-entity-subtext">{entity.subtext}</span>
-                  </div>
-                  <span
-                    className={`figma-status-badge is-${entity.status.toLowerCase().replace(/\s+/g, "-")}`}
-                  >
-                    {entity.status}
-                  </span>
-                </div>
-              ))}
-              {filteredEntities.length === 0 ? (
-                <div style={{ textAlign: "center", padding: "28px 12px" }}>
-                  <p className="figma-empty-search" style={{ margin: "0 0 8px" }}>
-                    {orgs.length === 0
-                      ? "No entities yet. Add your first entity"
-                      : "No matching entities found."}
-                  </p>
-                  {orgs.length === 0 ? (
-                    <Link
-                      to="/platform/organizations"
-                      className="figma-link-viewall"
-                      style={{ fontWeight: 600, display: "inline-block" }}
-                    >
-                      Go to Entities →
-                    </Link>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );

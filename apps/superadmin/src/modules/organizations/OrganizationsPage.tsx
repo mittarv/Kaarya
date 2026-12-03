@@ -661,7 +661,9 @@ export default function OrganizationsPage() {
             <div className="orgs-search-box">
               <IconSearch className="orgs-search-icon" width={16} height={16} />
               <input
-                type="text"
+                type="search"
+                autoComplete="off"
+                aria-label="Search entities"
                 placeholder="Search by title or type..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -673,9 +675,13 @@ export default function OrganizationsPage() {
             <div className="orgs-dropdown-group">
               {/* Holiday Calendars Filter */}
               <div className="orgs-filter-item">
-                <span className="orgs-filter-label">Holiday Calendars</span>
+                <label className="orgs-filter-label" htmlFor="orgs-calendar-filter">
+                  Holiday Calendars
+                </label>
                 <SearchableSelect
                   variant="dropdown"
+                  id="orgs-calendar-filter"
+                  showOptionValue={false}
                   value={calendarFilter}
                   onChange={setCalendarFilter}
                   options={[
@@ -687,9 +693,13 @@ export default function OrganizationsPage() {
 
               {/* Status Filter */}
               <div className="orgs-filter-item">
-                <span className="orgs-filter-label">Status</span>
+                <label className="orgs-filter-label" htmlFor="orgs-status-filter">
+                  Status
+                </label>
                 <SearchableSelect
                   variant="dropdown"
+                  id="orgs-status-filter"
+                  showOptionValue={false}
                   value={statusFilter}
                   onChange={setStatusFilter}
                   options={[
@@ -774,7 +784,7 @@ export default function OrganizationsPage() {
                               </div>
                               <span className="orgs-entity-name-row">
                                 <span className="orgs-entity-title" title={org.name}>
-                                  {org.name}
+                                  <span className="orgs-entity-title-text">{org.name}</span>
                                 </span>
                                 <button
                                   type="button"
