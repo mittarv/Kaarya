@@ -155,7 +155,6 @@ function ProfileText({
       type={editable && kind === "date" ? "date" : editable && kind === "email" ? "email" : "text"}
       value={editable ? value : readText(value, kind === "date" ? "date" : undefined)}
       readOnly={!editable}
-      tabIndex={editable ? undefined : -1}
       required={required && editable}
       minLength={editable ? minLength : undefined}
       aria-label={label}
