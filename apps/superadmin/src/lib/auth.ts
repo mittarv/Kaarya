@@ -173,3 +173,39 @@ export const loadMe = async () => {
     return null;
   }
 };
+
+export const SUPERADMIN_UNAUTHORIZED_MESSAGE =
+  "This Google account isn't authorized to access the Kaarya Superadmin portal. Please sign in using an authorized Superadmin account.";
+
+/** Maps Superadmin Google callback failures to concise copy for the failure card. */
+export const superadminGoogleFailureMessage = (raw?: string | null) => {
+  const message = raw?.trim() ?? "";
+  const lower = message.toLowerCase();
+  if (
+    !message ||
+    lower.includes("isn't a recognized admin") ||
+    lower.includes("not a recognized admin") ||
+    lower.includes("isn't recognized") ||
+    lower.includes("not recognized") ||
+    lower.includes("not allowed to manage") ||
+    lower.includes("not authorized") ||
+    lower.includes("isn't authorized")
+  ) {
+    return SUPERADMIN_UNAUTHORIZED_MESSAGE;
+  }
+  if (
+    lower.includes("already been used") ||
+    lower.includes("expired") ||
+    lower.includes("relay token")
+  ) {
+    return "That Google sign-in token is no longer valid. Start again from the sign-in page — links only work once and expire quickly.";
+  }
+  if (
+    lower.includes("did not return a token") ||
+    lower.includes("token is required") ||
+    lower.includes("did not return a code")
+  ) {
+    return "No sign-in token came back from Google. Go back and try Sign in with Google again.";
+  }
+  return message;
+};
