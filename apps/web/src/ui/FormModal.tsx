@@ -10,6 +10,8 @@ type Props = {
   description?: string;
   busy?: boolean;
   submitLabel?: string;
+  submitDanger?: boolean;
+  submitDisabled?: boolean;
   className?: string;
   /** Badge shown to the left of the title. */
   icon?: React.ReactNode;
@@ -35,6 +37,8 @@ export default function FormModal({
   description,
   busy = false,
   submitLabel = "Save",
+  submitDanger = false,
+  submitDisabled = false,
   className,
   icon,
   titleAside,
@@ -120,7 +124,7 @@ export default function FormModal({
         }}
         onSubmit={(event) => {
           event.preventDefault();
-          if (submitLock.current || busy) return;
+          if (submitLock.current || busy || submitDisabled) return;
           submitLock.current = true;
           void Promise.resolve(onSubmit()).finally(() => {
             submitLock.current = false;
@@ -154,14 +158,28 @@ export default function FormModal({
           {children}
         </fieldset>
         <div className="form-save-actions">
-          {hideCancel ? null : (
+          {hideCancel ? null : submitDanger ? (
+            <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>
+              Cancel
+            </button>
+          ) : (
             <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
           )}
-          <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : submitLabel}
-          </Button>
+          {submitDanger ? (
+            <button
+              type="submit"
+              className={`btn-secondary is-danger${busy ? " is-busy" : ""}`}
+              disabled={busy || submitDisabled}
+            >
+              {submitLabel}
+            </button>
+          ) : (
+            <Button type="submit" disabled={busy || submitDisabled}>
+              {busy ? "Saving…" : submitLabel}
+            </Button>
+          )}
         </div>
       </form>
     </div>

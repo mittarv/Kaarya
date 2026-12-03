@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Eye, FileText, Info, Paperclip, Send, Trash2, X } from "lucide-react";
+import { EXIT_TYPE_LABELS, REQUEST_VOLUNTARY_EXIT_LABEL } from "../lib/exit-pipeline";
 import { api } from "../lib/api";
 import { readUser, saveSession, getToken, orgSlugFromUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -245,7 +246,7 @@ export default function OrgProfilePage({
           documentError =
             uploadErr instanceof Error
               ? uploadErr.message
-              : "The resignation was submitted, but the document could not be uploaded.";
+              : "The voluntary exit request was submitted, but the document could not be uploaded.";
         }
       }
       setResignationFile(null);
@@ -260,7 +261,9 @@ export default function OrgProfilePage({
         );
       }
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Failed to submit resignation request.");
+      showError(
+        err instanceof Error ? err.message : "Could not submit the voluntary exit request.",
+      );
     } finally {
       setExitSubmitting(false);
     }
@@ -837,7 +840,7 @@ export default function OrgProfilePage({
               {activeExitCase ? (
                 <div className="profile-exit-card">
                   <div className="profile-exit-card-header">
-                    <h3 className="profile-exit-title">Notice Period request</h3>
+                    <h3 className="profile-exit-title">Employee Exit Status</h3>
                     <p className="profile-exit-subtitle">
                       Track the status of your exit request and complete pending handover
                       activities.
@@ -849,9 +852,14 @@ export default function OrgProfilePage({
                         <FileText size={22} />
                       </div>
                       <div className="profile-exit-status-content">
-                        <h4 className="profile-exit-request-title">Notice Period request</h4>
+                        <h4 className="profile-exit-request-title">
+                          {EXIT_TYPE_LABELS[activeExitCase.exitType]}
+                        </h4>
                         <p className="profile-exit-request-desc">
-                          Your exit request has been submitted and is awaiting approval.
+                          {activeExitCase.status === "draft" &&
+                          activeExitCase.exitType === "voluntary"
+                            ? "Your voluntary exit request is awaiting acknowledgment."
+                            : "This exit case is in progress."}
                         </p>
                         <div className="profile-exit-meta-grid">
                           <div className="profile-exit-meta-cell">
@@ -890,7 +898,7 @@ export default function OrgProfilePage({
               ) : (
                 <div className="profile-exit-card profile-exit-initial-card">
                   <div>
-                    <h3 className="profile-exit-title">Notice Period request</h3>
+                    <h3 className="profile-exit-title">{REQUEST_VOLUNTARY_EXIT_LABEL}</h3>
                     <p className="profile-exit-subtitle">
                       Propose the date you want to start serving your notice period, and track the
                       request here.
@@ -902,7 +910,7 @@ export default function OrgProfilePage({
                     className="profile-exit-action-btn is-notice"
                   >
                     <Send size={15} />
-                    Notice Period request
+                    {REQUEST_VOLUNTARY_EXIT_LABEL}
                   </button>
                 </div>
               )}
@@ -916,7 +924,7 @@ export default function OrgProfilePage({
                   }}
                 >
                   <div
-                    className="profile-exit-modal-card"
+                    className="profile-exit-modal-card offboarding-flow"
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="profile-exit-modal-title"
@@ -924,7 +932,7 @@ export default function OrgProfilePage({
                     <div className="profile-exit-modal-head">
                       <div className="profile-exit-modal-title-row">
                         <h2 id="profile-exit-modal-title" className="profile-exit-modal-title">
-                          Notice period request
+                          {REQUEST_VOLUNTARY_EXIT_LABEL}
                         </h2>
                         <button
                           type="button"
@@ -1096,7 +1104,7 @@ export default function OrgProfilePage({
                           className="profile-exit-btn-submit"
                           disabled={exitSubmitting}
                         >
-                          {exitSubmitting ? "Submitting..." : "Submit"}
+                          {exitSubmitting ? "Submitting..." : REQUEST_VOLUNTARY_EXIT_LABEL}
                         </button>
                       </div>
                     </form>

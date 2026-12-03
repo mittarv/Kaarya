@@ -1,6 +1,7 @@
 import { FileText, UserMinus, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { EXIT_TYPE_LABELS } from "../lib/exit-pipeline";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -110,7 +111,7 @@ export default function OrgEmployeeOffboard({
   if (isDeactivated) {
     if (!canEdit) return null;
     return (
-      <div className="profile-exit-card">
+      <div className="profile-exit-card offboarding-flow">
         <div className="profile-exit-card-header">
           <h3 className="profile-exit-title">Offboarded</h3>
           <p className="profile-exit-subtitle">
@@ -161,6 +162,7 @@ export default function OrgEmployeeOffboard({
           </div>
         </div>
         <ConfirmDialog
+          className="offboarding-flow"
           open={confirmReactivate}
           title="Reactivate employee?"
           description={
@@ -201,7 +203,7 @@ export default function OrgEmployeeOffboard({
   return (
     <>
       {activeExitCase ? (
-        <div className="profile-exit-card">
+        <div className="profile-exit-card offboarding-flow">
           <div className="profile-exit-card-header">
             <h3 className="profile-exit-title">Initiate Offboarding</h3>
             <p className="profile-exit-subtitle">
@@ -215,9 +217,7 @@ export default function OrgEmployeeOffboard({
               </div>
               <div className="profile-exit-status-content">
                 <h4 className="profile-exit-request-title">
-                  {activeExitCase.exitType === "voluntary"
-                    ? "Voluntary Exit Request"
-                    : "Offboarding Request"}
+                  {EXIT_TYPE_LABELS[activeExitCase.exitType]}
                 </h4>
                 <p className="profile-exit-request-desc">
                   {activeExitCase.exitType === "voluntary"
@@ -257,7 +257,7 @@ export default function OrgEmployeeOffboard({
           </div>
         </div>
       ) : canOffboard ? (
-        <div className="employee-offboard-bar">
+        <div className="employee-offboard-bar offboarding-flow">
           <div>
             <h3 className="profile-exit-title">Offboard employee</h3>
             <p className="profile-exit-subtitle">
@@ -274,6 +274,7 @@ export default function OrgEmployeeOffboard({
             Offboard employee
           </button>
           <ConfirmDialog
+            className="offboarding-flow"
             open={confirmOffboard}
             title="Offboard employee?"
             danger

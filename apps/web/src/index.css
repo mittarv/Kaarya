@@ -35,6 +35,8 @@
   --focus: #354796;
   --sans: "Plus Jakarta Sans", sans-serif;
   --heading: "Poppins", sans-serif;
+  --description-font-size: 0.8rem;
+  --description-line-height: 1.4;
   --page-pad-x: clamp(1rem, 5vw, 4.5rem);
   --page-pad-y: clamp(1.1rem, 4vw, 4.5rem);
   --gap: clamp(0.75rem, 2.2vw, 1.5rem);
@@ -625,8 +627,8 @@ h3 {
 .hint {
   margin: 0;
   color: var(--muted);
-  line-height: 1.6;
-  font-size: clamp(0.95rem, 1.6vw, 1.05rem);
+  line-height: var(--description-line-height);
+  font-size: var(--description-font-size);
 }
 
 .password-rules {
@@ -1990,8 +1992,8 @@ input.color-hex {
 .exit-blocker-dialog p {
   margin: 0 0 0.9rem;
   color: var(--muted);
-  font-size: 0.88rem;
-  line-height: 1.45;
+  font-size: var(--description-font-size);
+  line-height: var(--description-line-height);
 }
 
 .csv-export-dialog label,
@@ -2027,11 +2029,75 @@ input.color-hex {
   margin-top: 1rem;
 }
 
+.exit-stage-status,
+.exit-stage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.exit-stage-status {
+  gap: 0.5rem 1.25rem;
+  margin: 0;
+}
+
+.exit-stage-status > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.exit-stage-status dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.exit-stage-status dd {
+  margin: 0;
+}
+
+.exit-stage-controls {
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.exit-stage-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.exit-settlement-header {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.exit-settlement-header .section-head-copy {
+  flex: 1 1 15rem;
+}
+
+.exit-settlement-description {
+  margin: 0;
+  color: var(--muted);
+}
+
+.exit-settlement-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
 .exit-stage-dialog textarea {
   min-height: 4.5rem;
 }
 
-.exit-blocker-dialog ul {
+.exit-blocker-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2039,14 +2105,137 @@ input.color-hex {
   gap: 0.55rem;
 }
 
-.exit-blocker-dialog li {
+.exit-blocker-list li {
+  display: grid;
+  gap: 0.25rem;
   padding: 0.65rem 0.75rem;
-  border: 1px solid color-mix(in srgb, #b91c1c 28%, var(--line));
-  border-radius: 0.55rem;
-  background: color-mix(in srgb, #b91c1c 8%, var(--surface));
-  color: var(--text);
+  border: 1px solid var(--danger-line);
+  border-radius: var(--btn-radius);
+  background: var(--danger-surface);
+  color: var(--danger-text);
   font-size: 0.86rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.exit-pipeline-stepper {
+  margin: 1rem 0;
+}
+
+.exit-case-detail-header + .exit-pipeline-stepper {
+  margin-top: 4px;
+}
+
+.exit-pipeline-stage {
+  appearance: none;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+}
+
+.exit-pipeline-stage:enabled {
+  cursor: pointer;
+}
+
+.exit-pipeline-stage:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.exit-pipeline-stage:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.guide-overlay:has(.immediate-offboard-dialog) {
+  z-index: 1100;
+}
+
+.guide-modal.immediate-offboard-dialog {
+  width: min(31rem, 100%);
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+.immediate-offboard-dialog .guide-modal-head {
+  margin-bottom: 1.25rem;
+}
+
+.immediate-offboard-dialog .policy-form-fields {
+  gap: 1.15rem;
+}
+
+.immediate-offboard-summary {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--btn-radius);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+.immediate-offboard-summary dl {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 0.45rem 1rem;
+  align-items: baseline;
+  margin: 0;
+}
+
+.immediate-offboard-summary dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+.immediate-offboard-summary dt,
+.immediate-offboard-summary p {
+  color: var(--muted);
+}
+
+.immediate-offboard-summary p {
+  margin: 0.75rem 0 0;
+}
+
+.immediate-offboard-reason,
+.exit-settlement-notes {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.exit-settlement-notes {
+  margin-bottom: 1rem;
+}
+
+.immediate-offboard-reason textarea,
+.exit-settlement-notes textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+}
+
+.immediate-offboard-reason textarea:focus,
+.exit-settlement-notes textarea:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.immediate-offboard-error {
+  display: grid;
+  gap: 0.55rem;
+  color: var(--danger-text);
+}
+
+.immediate-offboard-error p {
+  margin: 0;
+}
+
+.immediate-offboard-dialog .form-save-actions .btn-secondary {
+  min-height: 2.5rem;
+}
+
+@media (max-width: 26rem) {
+  .immediate-offboard-dialog .form-save-actions .btn-secondary {
+    flex: 1 1 auto;
+    min-height: var(--touch);
+    white-space: normal;
+  }
 }
 
 .exit-settlement-complete {
@@ -5159,7 +5348,7 @@ input.auth-input-field:disabled {
 .app-hero .lede {
   max-width: 42rem;
   margin: 0.15rem 0 0;
-  font-size: 0.9rem;
+  font-size: var(--description-font-size);
 }
 
 .app-hero .lede.is-single-line {
@@ -5772,8 +5961,8 @@ input.auth-input-field:disabled {
 
 .confirm-dialog-desc {
   margin-top: 0.5rem;
-  font-size: 0.88rem;
-  line-height: 1.5;
+  font-size: var(--description-font-size);
+  line-height: var(--description-line-height);
   color: var(--muted);
 }
 
@@ -7369,8 +7558,8 @@ button.workspace-user:hover {
 
 .workspace-content .app-hero .lede {
   margin-top: 0.2rem;
-  font-size: 0.86rem;
-  line-height: 1.45;
+  font-size: var(--description-font-size);
+  line-height: var(--description-line-height);
 }
 
 .workspace-content > *,
@@ -19950,7 +20139,7 @@ button.doc-table-open:focus-visible {
 }
 
 .guide-modal.employee-doc-upload-modal .guide-modal-head .hint {
-  font-size: 0.82rem;
+  font-size: var(--description-font-size);
   color: var(--muted);
   margin: 0.2rem 0 0;
 }
@@ -32385,9 +32574,9 @@ html[data-theme="dark"] .access-config legend {
 
 .la-modal-subtitle {
   margin: 0 0 1.25rem;
-  font-size: 0.875rem;
+  font-size: var(--description-font-size);
   color: #64748b;
-  line-height: 1.45;
+  line-height: var(--description-line-height);
 }
 
 .la-modal-card {
@@ -34306,7 +34495,7 @@ html[data-theme="dark"] .access-config legend {
 }
 
 .entity-modal-subtitle {
-  font-size: 12.5px;
+  font-size: var(--description-font-size);
   color: #64748b;
   margin-top: 2px;
 }
@@ -35093,11 +35282,11 @@ html[data-theme="dark"] .access-config legend {
 }
 
 .entity-modal-subtitle {
-  font-size: 13px;
+  font-size: var(--description-font-size);
   color: #64748b;
   margin-top: 3px;
   margin-bottom: 0;
-  line-height: 1.4;
+  line-height: var(--description-line-height);
 }
 
 .entity-modal-body {
@@ -37673,7 +37862,7 @@ html[data-theme="dark"] .people-tab-pill.is-active {
 }
 
 .salary-modal-subtitle {
-  font-size: 0.8rem;
+  font-size: var(--description-font-size);
   color: var(--muted, #64748b);
   margin: 0;
 }
@@ -44804,7 +44993,7 @@ html[data-theme="dark"] .ep-modal-card {
 }
 
 .ep-modal-subtitle {
-  font-size: 0.85rem;
+  font-size: var(--description-font-size);
   color: var(--muted);
   margin: 0.25rem 0 0;
 }
@@ -45613,10 +45802,10 @@ html[data-theme="dark"] .ep-ack-count-pill.is-acknowledged {
 }
 
 .exit-config-header-copy p {
-  font-size: 0.865rem;
+  font-size: var(--description-font-size);
   color: var(--muted);
   margin: 0.25rem 0 0;
-  line-height: 1.45;
+  line-height: var(--description-line-height);
 }
 
 /* Metrics Summary Bar */
@@ -46019,10 +46208,10 @@ html[data-theme="dark"] .exit-field-key-code {
 }
 
 .exit-notice-panel-head p {
-  font-size: 0.8rem;
+  font-size: var(--description-font-size);
   color: var(--muted);
   margin: 0.2rem 0 0;
-  line-height: 1.4;
+  line-height: var(--description-line-height);
 }
 
 .notice-days-input-wrapper {
@@ -49883,9 +50072,9 @@ html[data-theme="dark"] .employee-profile-panel .identity-documents-row {
 
 .profile-exit-subtitle {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--description-font-size);
   color: var(--muted);
-  line-height: 1.45;
+  line-height: var(--description-line-height);
 }
 
 .profile-exit-action-btn {
@@ -50148,9 +50337,9 @@ html[data-theme="dark"] .profile-exit-action-btn.is-danger:hover {
 
 .profile-exit-modal-subtitle {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--description-font-size);
   color: var(--muted);
-  line-height: 1.45;
+  line-height: var(--description-line-height);
 }
 
 /* Modal Form Controls */
@@ -56523,8 +56712,8 @@ input[type="week"] {
 
 .rr-confirm-dialog .guide-modal-head .hint {
   color: var(--text);
-  font-size: 1rem;
-  line-height: 1.5;
+  font-size: var(--description-font-size);
+  line-height: var(--description-line-height);
 }
 
 .confirm-dialog.rr-confirm-dialog {
@@ -69534,17 +69723,6 @@ html[data-theme="dark"] .oc-drawer-footer {
   text-decoration: underline;
 }
 
-/* Sidebar nav badge */
-.workspace-nav-badge {
-  background: #2563eb;
-  color: var(--on-primary);
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 0.1rem 0.4rem;
-  border-radius: 9999px;
-  margin-left: auto;
-}
-
 /* Dark Theme Overrides */
 html[data-theme="dark"] .mr-stat-card,
 html[data-theme="dark"] .mr-search-wrap,
@@ -71333,9 +71511,9 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   max-width: 36rem;
   color: var(--muted);
   font-family: var(--sans);
-  font-size: 0.8rem;
+  font-size: var(--description-font-size);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: var(--description-line-height);
 }
 
 .biometric-ops-console .bio-adms-steps {
@@ -73385,6 +73563,13 @@ body:has(.workspace) .has-responsive-pagination {
   border-top: 1px solid var(--line);
 }
 
+.guide-modal.policy-form-modal.immediate-offboard-dialog .form-save-actions {
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
 /* Keep the navigation scrollable with a subtle light thumb on its blue background. */
 .workspace .workspace-nav {
   --scrollbar-thumb: color-mix(in srgb, var(--on-primary) 72%, transparent);
@@ -75315,9 +75500,9 @@ html[data-theme="dark"] .profile-page .employee-profile-panel select {
 .rr-announce .guide-modal-head .hint {
   margin: 0.4rem 0 0;
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: var(--description-font-size);
   font-weight: 400;
-  line-height: 1.45;
+  line-height: var(--description-line-height);
 }
 
 .rr-announce .guide-modal-close {
@@ -76282,4 +76467,63 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   align-items: center !important;
   justify-content: center !important;
   gap: 0.5rem !important;
+}
+
+.offboarding-flow {
+  --offboarding-heading-size: 16px;
+  --offboarding-description-size: 14px;
+  --offboarding-heading-gap: 2px;
+  --description-font-size: var(--offboarding-description-size);
+}
+
+:is(.offboarding-flow, .workspace-content .offboarding-flow) :is(h1, h2, h3, h4) {
+  font-size: var(--offboarding-heading-size);
+}
+
+.offboarding-flow :is(h1, h2, h3, h4):has(+ p) {
+  margin-block-end: 0;
+}
+
+.offboarding-flow :is(h1, h2, h3, h4) + p {
+  margin-block-start: var(--offboarding-heading-gap);
+  font-size: var(--offboarding-description-size);
+  line-height: var(--description-line-height);
+}
+
+.offboarding-flow .section-head-copy {
+  row-gap: var(--offboarding-heading-gap);
+}
+
+.offboarding-flow .section-head-copy > :is(h1, h2, h3, h4) + p {
+  margin-block-start: 0;
+}
+
+.offboarding-case-heading {
+  display: grid;
+  row-gap: var(--offboarding-heading-gap);
+}
+
+.offboarding-flow.people-page-head h1 + .lede {
+  margin-block-start: var(--offboarding-heading-gap);
+}
+
+.offboarding-flow.confirm-dialog .confirm-dialog-title-row,
+.offboarding-flow .profile-exit-modal-title-row {
+  position: relative;
+  margin-bottom: 0;
+  padding-inline-end: 2.25rem;
+}
+
+.offboarding-flow.confirm-dialog .confirm-dialog-close,
+.offboarding-flow .profile-exit-modal-close {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  margin: 0;
+}
+
+.offboarding-flow.confirm-dialog .confirm-dialog-desc,
+.offboarding-flow .profile-exit-modal-subtitle {
+  margin-block-start: var(--offboarding-heading-gap);
+  font-size: var(--offboarding-description-size);
 }

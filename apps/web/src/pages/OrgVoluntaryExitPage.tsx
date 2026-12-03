@@ -1,5 +1,11 @@
+import ExitPipeline from "../ui/ExitPipeline";
+import {
+  EXIT_TYPE_LABELS,
+  normalizeExitCase,
+  REQUEST_VOLUNTARY_EXIT_LABEL,
+} from "../lib/exit-pipeline";
 import Select from "../ui/Select";
-import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Info, Send } from "lucide-react";
+import { AlertCircle, ArrowLeft, Info, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { orgSlugFromUser, readUser } from "../lib/auth";
@@ -7,23 +13,12 @@ import { orgPath } from "../lib/paths";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import type { ExitCase, ExitCaseStatus, ExitFieldDefinition } from "../lib/types";
+import type { ExitCase, ExitFieldDefinition } from "../lib/types";
 import Button from "../ui/Button";
 import FieldLabel from "../ui/FieldLabel";
 import FilePicker from "../ui/FilePicker";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
-
-const STAGES: Array<{ key: ExitCaseStatus; label: string }> = [
-  { key: "draft", label: "Draft / Submitted" },
-  { key: "acknowledged", label: "Acknowledged" },
-  { key: "notice", label: "Notice Period" },
-  { key: "clearance", label: "Clearance" },
-  { key: "settlement", label: "Settlement" },
-  { key: "closed", label: "Closed" },
-];
-
-const stageIndex = (status: ExitCaseStatus) => STAGES.findIndex((s) => s.key === status);
 
 export default function OrgVoluntaryExitPage() {
   const { showError, showSuccess } = useAppSnackbar();
@@ -49,7 +44,7 @@ export default function OrgVoluntaryExitPage() {
       const casesRes = await api<{ success: true; data: ExitCase[] }>(
         "/api/org/exit/cases?mine=true",
       );
-      const cases = casesRes.data || [];
+      const cases = (casesRes.data || []).map(normalizeExitCase);
       const current = cases.find((c) => c.status !== "closed") || null;
       const closed = cases.filter((c) => c.status === "closed");
       setActiveCase(current);
@@ -164,11 +159,13 @@ export default function OrgVoluntaryExitPage() {
           }
         }
       }
-      showSuccess("Your resignation has been submitted for review.");
+      showSuccess("Your voluntary exit request has been submitted for review.");
       setConfirmOpen(false);
       void loadData();
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Failed to submit resignation.");
+      showError(
+        err instanceof Error ? err.message : "Could not submit the voluntary exit request.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -180,18 +177,17 @@ export default function OrgVoluntaryExitPage() {
 
   // Active Exit Case Tracking View
   if (activeCase) {
-    const currentIdx = stageIndex(activeCase.status);
     const clearance = activeCase.clearanceRun;
     const settlement = activeCase.settlementCase;
 
     return (
-      <div className="org-stack org-stack-compact">
+      <div className="org-stack org-stack-compact offboarding-flow">
         <header className="app-hero">
           <div className="badge-line">
             <span className="status-pill is-attention">Exit in Progress</span>
-            <span className="badge is-info">Voluntary Exit</span>
+            <span className="badge is-info">{EXIT_TYPE_LABELS[activeCase.exitType]}</span>
           </div>
-          <h1>Voluntary Exit Status</h1>
+          <h1>Employee Exit Status</h1>
         </header>
 
         {/* Pipeline Stepper */}
@@ -202,67 +198,7 @@ export default function OrgVoluntaryExitPage() {
               <p className="hint">Your case progresses through each stage sequentially.</p>
             </div>
           </div>
-          <div
-            className="exit-pipeline-stepper"
-            style={{ display: "flex", gap: "1rem", flexWrap: "wrap", margin: "1rem 0" }}
-          >
-            {STAGES.map((stage, idx) => {
-              const isPast = idx < currentIdx;
-              const isCurrent = idx === currentIdx;
-              return (
-                <div
-                  key={stage.key}
-                  style={{
-                    flex: "1 1 140px",
-                    padding: "0.75rem",
-                    borderRadius: "8px",
-                    border: isCurrent ? "2px solid var(--primary)" : "1px solid var(--line)",
-                    backgroundColor: isCurrent
-                      ? "color-mix(in srgb, var(--primary) 8%, var(--surface))"
-                      : isPast
-                        ? "var(--success-surface)"
-                        : "transparent",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "0.5rem",
-                      marginBottom: "0.25rem",
-                    }}
-                  >
-                    {isPast ? (
-                      <CheckCircle2 size={18} style={{ color: "var(--success)" }} />
-                    ) : isCurrent ? (
-                      <Clock size={18} style={{ color: "var(--primary)" }} />
-                    ) : (
-                      <div
-                        style={{
-                          width: 18,
-                          height: 18,
-                          borderRadius: "50%",
-                          border: "1px solid var(--line)",
-                        }}
-                      />
-                    )}
-                    <span
-                      style={{
-                        fontWeight: isCurrent ? 600 : 500,
-                        fontSize: "0.875rem",
-                        color: isCurrent ? "var(--primary)" : "inherit",
-                      }}
-                    >
-                      {stage.label}
-                    </span>
-                  </div>
-                  <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--muted)" }}>
-                    {isPast ? "Completed" : isCurrent ? "In Progress" : "Upcoming"}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
+          <ExitPipeline exitCase={activeCase} />
         </section>
 
         {/* Case Details Card */}
@@ -288,7 +224,13 @@ export default function OrgVoluntaryExitPage() {
             </div>
             <div>
               <dt>Notice Period Required</dt>
-              <dd style={{ fontWeight: 600 }}>{activeCase.noticeDays} days</dd>
+              <dd style={{ fontWeight: 600 }}>
+                {activeCase.bypassedStages?.includes("notice")
+                  ? "Skipped"
+                  : activeCase.noticeApplicable
+                    ? `${activeCase.noticeDays} days`
+                    : "Not applicable"}
+              </dd>
             </div>
             <div>
               <dt>Submitted On</dt>
@@ -346,7 +288,7 @@ export default function OrgVoluntaryExitPage() {
         )}
 
         {/* Clearance Run Status */}
-        {clearance && (
+        {activeCase.status === "clearance" && clearance && (
           <section className="card card-compact">
             <div className="section-head">
               <div className="section-head-copy">
@@ -426,7 +368,7 @@ export default function OrgVoluntaryExitPage() {
         )}
 
         {/* Settlement Summary */}
-        {settlement && (
+        {activeCase.status === "settlement" && settlement && (
           <section className="card card-compact">
             <div className="section-head">
               <div className="section-head-copy">
@@ -460,7 +402,7 @@ export default function OrgVoluntaryExitPage() {
 
   // Submission Form View
   return (
-    <div className="org-stack org-stack-compact">
+    <div className="org-stack org-stack-compact offboarding-flow">
       <header className="app-hero">
         <Link
           to={orgPath(orgSlugFromUser(readUser()) || "", "profile")}
@@ -468,7 +410,7 @@ export default function OrgVoluntaryExitPage() {
         >
           <ArrowLeft size={15} /> Back to profile
         </Link>
-        <h1>Notice period request</h1>
+        <h1>{REQUEST_VOLUNTARY_EXIT_LABEL}</h1>
       </header>
 
       {noticePreview && (
@@ -642,7 +584,7 @@ export default function OrgVoluntaryExitPage() {
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "1rem" }}>
           <Button type="submit" variant="primary" disabled={submitting}>
             {submitting ? <TypingLoader size="sm" /> : <Send size={16} />}
-            Submit Voluntary Exit
+            {REQUEST_VOLUNTARY_EXIT_LABEL}
           </Button>
         </div>
       </form>
@@ -683,14 +625,8 @@ export default function OrgVoluntaryExitPage() {
                 <AlertCircle size={24} />
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Confirm Voluntary Exit Submission</h3>
-                <p
-                  style={{
-                    margin: "0.5rem 0 1rem",
-                    fontSize: "0.875rem",
-                    color: "var(--muted)",
-                  }}
-                >
+                <h3>Confirm Voluntary Exit Submission</h3>
+                <p className="hint" style={{ marginBottom: "1rem" }}>
                   Are you sure you want to start notice on{" "}
                   <strong>{formatDmy(lastWorkingDay)}</strong>? Once submitted, the request is sent
                   to HR.
@@ -705,7 +641,7 @@ export default function OrgVoluntaryExitPage() {
                     disabled={submitting}
                     onClick={() => void confirmSubmission()}
                   >
-                    {submitting ? <TypingLoader size="sm" /> : "Confirm Submission"}
+                    {submitting ? <TypingLoader size="sm" /> : REQUEST_VOLUNTARY_EXIT_LABEL}
                   </Button>
                 </div>
               </div>
@@ -728,14 +664,15 @@ export default function OrgVoluntaryExitPage() {
                 key={c.id}
                 style={{
                   display: "flex",
-                  justifyContent: "space-between",
+                  flexDirection: "column",
+                  gap: "0.5rem",
                   padding: "0.75rem",
                   borderRadius: "6px",
                   border: "1px solid var(--line)",
                 }}
               >
                 <div>
-                  <strong>{c.exitType === "voluntary" ? "Voluntary Exit" : "Offboarding"}</strong>
+                  <strong>{EXIT_TYPE_LABELS[c.exitType]}</strong>
                   <p
                     style={{
                       margin: "0.25rem 0 0",
@@ -746,7 +683,7 @@ export default function OrgVoluntaryExitPage() {
                     Closed on: {c.closedAt ? formatDmy(c.closedAt) : "—"}
                   </p>
                 </div>
-                <span className="status-pill is-success">Closed</span>
+                <ExitPipeline exitCase={c} compact />
               </div>
             ))}
           </div>

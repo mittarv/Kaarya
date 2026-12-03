@@ -1,3 +1,4 @@
+import { readNoticePolicyRules } from "./notice-policy-rules.js";
 import { describe, expect, it } from "vitest";
 import { parseUpdateNoticePolicy } from "./notice-policy.validation.js";
 import { addDays, formatDateOnly } from "./notice-policy.service.js";
@@ -81,5 +82,25 @@ describe("Date utilities for notice period", () => {
     expect(formatDateOnly(next)).toBe("2028-02-29");
     const nextMonth = addDays(d, 2);
     expect(formatDateOnly(nextMonth)).toBe("2028-03-01");
+  });
+});
+
+describe("Stored notice period rules", () => {
+  const rule = { employeeTypeId: "permanent", noticeDays: 45 };
+  it("preserves employee-type overrides in arrays and JSON text", () => {
+    expect(readNoticePolicyRules([rule])).toEqual([rule]);
+    expect(readNoticePolicyRules(JSON.stringify([rule]))).toEqual([rule]);
+  });
+  it("ignores malformed rules so notice calculation can use the organization default", () => {
+    for (const value of [
+      null,
+      "invalid JSON",
+      "{}",
+      {},
+      { rules: [rule] },
+      [null, { noticeDays: 45 }],
+    ]) {
+      expect(readNoticePolicyRules(value)).toEqual([]);
+    }
   });
 });
