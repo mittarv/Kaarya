@@ -9165,8 +9165,44 @@ html[data-theme="dark"] .entity-profile-page .settings-fold.is-open .settings-fo
 
 .entity-profile-page .company-card-header-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .entity-profile-page .settings-fold:not(.is-open) {
+    height: auto;
+    min-height: 80px;
+  }
+
+  .entity-profile-page .settings-fold:not(.is-open) .settings-fold-head {
+    height: auto;
+    max-height: none;
+  }
+
+  .entity-profile-page .settings-fold-head {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .entity-profile-page .settings-fold-head:has(.settings-fold-head-actions) .settings-fold-trigger {
+    flex: 1 1 100%;
+    min-width: 0;
+    gap: 12px;
+  }
+
+  .entity-profile-page .settings-fold-head-actions {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .entity-profile-page .settings-fold-toggle {
+    margin-left: auto;
+  }
 }
 
 .entity-profile-page .settings-fold-trigger:focus-visible,
@@ -9589,8 +9625,10 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
 
 .entity-profile-page #entity-addresses-fold .company-address-head {
   display: flex !important;
+  flex-wrap: wrap !important;
   align-items: center !important;
   justify-content: space-between !important;
+  gap: 8px 12px !important;
   width: 100% !important;
   max-width: 100% !important;
   margin: 0 !important;
@@ -9623,7 +9661,8 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   align-items: center !important;
   justify-content: flex-end !important;
   gap: 8px !important;
-  white-space: nowrap !important;
+  white-space: normal !important;
+  max-width: 100% !important;
   cursor: pointer !important;
   user-select: none !important;
   font-family: var(--sans) !important;
@@ -9655,12 +9694,14 @@ html[data-theme="dark"] .entity-profile-page #entity-location-fold .custom-selec
   align-items: center !important;
   justify-content: flex-start !important;
   gap: 8px !important;
-  white-space: nowrap !important;
+  white-space: normal !important;
+  max-width: 100% !important;
   cursor: pointer !important;
   user-select: none !important;
   font-family: var(--sans) !important;
   font-size: 13px !important;
   font-weight: 500 !important;
+  line-height: 1.4 !important;
   color: var(--text) !important;
 }
 
@@ -10565,12 +10606,13 @@ html[data-theme="dark"] .address-pill-badge {
 
 .company-address-head {
   display: flex !important;
+  flex-wrap: wrap !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 1rem !important;
+  gap: 0.5rem 1rem !important;
   margin-bottom: 0.875rem !important;
   width: 100% !important;
-  min-width: 100% !important;
+  min-width: 0 !important;
   box-sizing: border-box !important;
 }
 
@@ -10585,14 +10627,16 @@ html[data-theme="dark"] .address-pill-badge {
 .company-registered-all-mirror {
   margin-left: auto !important;
   margin-right: 0 !important;
-  flex-shrink: 0 !important;
+  flex-shrink: 1 !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
   display: inline-flex !important;
   flex-direction: row !important;
   align-items: center !important;
   justify-content: flex-end !important;
   gap: 0.5rem !important;
-  text-align: right !important;
-  white-space: nowrap !important;
+  text-align: left !important;
+  white-space: normal !important;
 }
 
 .entity-profile-page fieldset.company-address-block,
@@ -10640,17 +10684,58 @@ html[data-theme="dark"] .address-pill-badge {
   justify-content: flex-end !important;
   gap: 0.5rem !important;
   width: auto !important;
-  max-width: max-content !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
   margin-left: auto !important;
   margin-right: 0 !important;
   cursor: pointer !important;
   user-select: none !important;
-  white-space: nowrap !important;
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
   font-size: 0.8125rem !important;
   font-weight: 500 !important;
-  color: #1e293b !important;
+  line-height: 1.4 !important;
+  color: var(--text) !important;
   text-transform: none !important;
   letter-spacing: normal !important;
+}
+
+@media (max-width: 640px) {
+  .entity-profile-page #entity-addresses-fold .company-address-head {
+    justify-content: flex-start !important;
+    gap: 8px 12px !important;
+  }
+
+  .entity-profile-page #entity-addresses-fold .company-address-head .address-pill-badge {
+    margin-right: 0 !important;
+  }
+
+  .entity-profile-page #entity-addresses-fold .company-address-head .company-same-as-header,
+  .entity-profile-page #entity-addresses-fold .company-address-head .company-same-as,
+  .entity-profile-page #entity-addresses-fold .company-address-head .address-mirrored-tag {
+    margin-left: 0 !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+  }
+
+  .entity-profile-page
+    #entity-addresses-fold
+    .company-registered-mirror-row
+    .company-registered-all-mirror,
+  .entity-profile-page #entity-addresses-fold label.company-registered-all-mirror {
+    width: 100% !important;
+    align-items: flex-start !important;
+    margin-left: 0 !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+  }
+
+  .entity-profile-page
+    #entity-addresses-fold
+    label.company-registered-all-mirror
+    input[type="checkbox"] {
+    margin-top: 2px !important;
+  }
 }
 
 .entity-profile-page label.company-same-as input[type="checkbox"],
