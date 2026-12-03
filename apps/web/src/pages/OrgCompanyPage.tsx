@@ -1048,6 +1048,7 @@ export default function OrgCompanyPage({
                         }}
                         placeholder="e.g. Mumbai"
                         readOnly={locationReadOnly}
+                        tabIndex={locationReadOnly ? -1 : undefined}
                       />
                     </label>
                     <label>
@@ -1059,6 +1060,7 @@ export default function OrgCompanyPage({
                         }}
                         placeholder="6 digits"
                         readOnly={locationReadOnly}
+                        tabIndex={locationReadOnly ? -1 : undefined}
                       />
                     </label>
                     <label>
@@ -1070,6 +1072,7 @@ export default function OrgCompanyPage({
                         }}
                         placeholder="Street address, building, suite"
                         readOnly={locationReadOnly}
+                        tabIndex={locationReadOnly ? -1 : undefined}
                       />
                     </label>
                     <label>
@@ -1081,6 +1084,7 @@ export default function OrgCompanyPage({
                         }}
                         placeholder="Optional"
                         readOnly={locationReadOnly}
+                        tabIndex={locationReadOnly ? -1 : undefined}
                       />
                     </label>
                   </div>
@@ -1338,6 +1342,7 @@ function AddressSection({
               onChange({ ...value, addressLine: event.target.value });
             }}
             readOnly={fieldsLocked}
+            tabIndex={fieldsLocked ? -1 : undefined}
             required={prefix === "registeredOffice" && !fieldsLocked}
             aria-invalid={Boolean(error("addressLine"))}
             placeholder="Building name, street, area"
@@ -1408,6 +1413,7 @@ function AddressSection({
                 }}
                 placeholder="Optional"
                 readOnly={fieldsLocked}
+                tabIndex={fieldsLocked ? -1 : undefined}
                 aria-invalid={Boolean(error("state"))}
               />
             )}
@@ -1431,6 +1437,7 @@ function AddressSection({
               }}
               placeholder="e.g. Mumbai"
               readOnly={fieldsLocked}
+              tabIndex={fieldsLocked ? -1 : undefined}
               required={prefix === "registeredOffice" && !fieldsLocked}
               aria-invalid={Boolean(error("city"))}
             />
@@ -1445,6 +1452,7 @@ function AddressSection({
               }}
               placeholder="6 digits"
               readOnly={fieldsLocked}
+              tabIndex={fieldsLocked ? -1 : undefined}
               aria-invalid={Boolean(error("postalCode"))}
             />
             {error("postalCode") ? (
