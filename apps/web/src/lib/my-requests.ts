@@ -2,7 +2,7 @@ import { api } from "./api";
 import { announceNotificationsChanged } from "./notifications";
 import type { UnifiedMyRequestItem } from "./types";
 
-/** Clears the "new updates" state of one of my requests (sidebar badge and bell). */
+/** Clears the "new updates" state of one of my requests and refreshes the notification bell. */
 export const markMyRequestSeen = async (sourceType: string, sourceId: string) => {
   const res = await api<{ success: true; data: { marked: number } }>("/api/org/my-requests/seen", {
     method: "POST",
@@ -22,7 +22,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   regularization: "Attendance Regularization",
   reimbursement: "Reimbursement",
   profile_change: "Profile Change",
-  resignation: "Resignation",
+  resignation: "Exit",
   other: "Other",
 };
 

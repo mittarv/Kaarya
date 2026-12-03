@@ -1,4 +1,4 @@
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Prisma } from "../../lib/prisma.js";
 import type { SettlementAmounts, SettlementCaseRecord } from "./settlement.types.js";
 
 const settlementInclude = {
@@ -29,6 +29,20 @@ export const assertExitCaseInOrg = async (organizationId: string, exitCaseId: st
     throw new Error("Exit case not found.");
   }
   return exitCase;
+};
+
+// Serialize settlement writes with closing or returning the case to an earlier stage.
+export const lockExitCaseStage = async (
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  exitCaseId: string,
+) => {
+  const [exitCase] = await tx.$queryRaw<Array<{ status: string }>>`
+    SELECT status FROM hrms_ce_exit_cases
+    WHERE id = ${exitCaseId} AND organizationId = ${organizationId}
+    FOR UPDATE
+  `;
+  return exitCase?.status;
 };
 
 export const getSettlementCase = async (
@@ -80,31 +94,41 @@ export const updateSettlementCase = async (
   },
   actorMembershipId: string | null,
 ): Promise<SettlementCaseRecord> => {
-  const current = await getOrInitSettlementCase(organizationId, exitCaseId);
+  return prisma.$transaction(async (tx) => {
+    if ((await lockExitCaseStage(tx, organizationId, exitCaseId)) !== "settlement") {
+      throw new Error("Settlement can only be edited while the case is in Settlement.");
+    }
+    const current = await tx.exitSettlementCase.upsert({
+      where: { exitCaseId },
+      create: { exitCaseId, status: "open" },
+      update: {},
+    });
 
-  const nextStatus = input.status ?? current.status;
-  const isCompleting = nextStatus === "completed";
+    const nextStatus = input.status ?? current.status;
+    const isCompleting = nextStatus === "completed";
 
-  const updated = await prisma.exitSettlementCase.update({
-    where: { id: current.id },
-    data: {
-      status: nextStatus,
-      ...(input.notes !== undefined ? { notes: input.notes } : {}),
-      ...(input.amounts !== undefined ? { amountsJson: input.amounts } : {}),
-      ...(input.documentId !== undefined ? { documentId: input.documentId } : {}),
-      completedAt: isCompleting ? new Date() : null,
-      completedByMembershipId: isCompleting ? actorMembershipId : null,
-    },
-    include: settlementInclude,
+    const updated = await tx.exitSettlementCase.update({
+      where: { id: current.id },
+      data: {
+        status: nextStatus,
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.amounts !== undefined ? { amountsJson: input.amounts } : {}),
+        ...(input.documentId !== undefined ? { documentId: input.documentId } : {}),
+        completedAt: isCompleting ? new Date() : null,
+        completedByMembershipId: isCompleting ? actorMembershipId : null,
+      },
+      include: settlementInclude,
+    });
+
+    return updated as unknown as SettlementCaseRecord;
   });
-
-  return updated as unknown as SettlementCaseRecord;
 };
 
 export const checkSettlementGating = async (
   exitCaseId: string,
+  db: Pick<Prisma.TransactionClient, "exitSettlementCase"> = prisma,
 ): Promise<{ canProceed: boolean; status: string }> => {
-  const settlement = await prisma.exitSettlementCase.findUnique({
+  const settlement = await db.exitSettlementCase.findUnique({
     where: { exitCaseId },
     select: { status: true },
   });

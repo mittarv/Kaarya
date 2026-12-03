@@ -3,6 +3,10 @@ export type ExitType = "voluntary" | "offboarding";
 export type ExitCaseStatus =
   "draft" | "acknowledged" | "notice" | "clearance" | "settlement" | "closed";
 
+export function normalizeExitCaseStatus<T extends string>(status: T): T | "notice" {
+  return status.toLowerCase() === "notice_period" ? "notice" : status;
+}
+
 export type ExitFieldType =
   "text" | "textarea" | "date" | "dropdown" | "file" | "checkbox" | "number" | "system_readonly";
 
@@ -64,6 +68,7 @@ export type ExitCaseRecord = {
   acknowledgedAt: Date | null;
   closedByMembershipId: string | null;
   closedAt: Date | null;
+  bypassedStages?: ExitCaseStatus[] | null;
   fieldConfigVersion: number;
   createdAt: Date;
   updatedAt: Date;

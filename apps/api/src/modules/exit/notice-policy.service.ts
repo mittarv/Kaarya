@@ -1,3 +1,4 @@
+import { readNoticePolicyRules } from "./notice-policy-rules.js";
 import { prisma } from "../../lib/prisma.js";
 import type { NoticePolicyRule, NoticePreviewResult } from "./notice-policy.types.js";
 
@@ -109,7 +110,7 @@ export const computeNoticeDaysForMembership = async (
   }
 
   const policy = await getOrSeedNoticePolicy(organizationId);
-  const rules = (policy.rulesJson as NoticePolicyRule[] | null) ?? [];
+  const rules = readNoticePolicyRules(policy.rulesJson);
   const employeeType = await resolveMembershipEmployeeType(
     organizationId,
     membership.employmentType,

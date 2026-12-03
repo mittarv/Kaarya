@@ -1518,13 +1518,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
 
   return (
     <div className="org-stack people-page">
-      <header className="people-page-head">
+      <header className={`people-page-head${moduleTab === "exit" ? " offboarding-flow" : ""}`}>
         <div>
           <h1>{employeeDirectory ? "People directory" : "Employees"}</h1>
           {isDataLoading && !employeeDirectory ? (
             <p className="lede">Loading employees…</p>
           ) : setupIncomplete || employeeDirectory ? null : moduleTab === "exit" ? (
-            <p className="lede">Manage resignations, company offboarding, and exit cases</p>
+            <p className="lede">Manage voluntary exits and company-initiated offboarding.</p>
           ) : (
             <p className="lede">Manage and view all employees across your organization.</p>
           )}

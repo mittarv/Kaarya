@@ -124,6 +124,7 @@ const hrPermissions: Permission[] = [
   "exit.create_offboarding",
   "exit.acknowledge",
   "exit.manage_pipeline",
+  "exit.bypass_offboarding",
   "exit.waive_clearance",
   "exit.configure_fields",
   "rewards.view",
