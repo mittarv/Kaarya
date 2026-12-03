@@ -6,12 +6,11 @@ import {
   completeRelayAuth,
   getToken,
   readUser,
-  startInstanceGoogleLogin,
+  superadminGoogleFailureMessage,
   type User,
 } from "../lib/auth";
 import { applyPublicBranding } from "../lib/branding";
 import AuthScreen from "../ui/AuthScreen";
-import Button from "../ui/Button";
 import TypingLoader from "../ui/TypingLoader";
 
 const exchangeGateKey = (parts: string[]) => `hrms.orgAdminAuth:${parts.join(":")}`;
@@ -44,53 +43,6 @@ const exchangeOnce = (key: string, run: () => Promise<ExchangedSession>) => {
     });
   exchangeInflight.set(key, promise);
   return promise;
-};
-
-const friendlyFailure = (raw: string) => {
-  const message = raw.trim() || "Google sign-in failed.";
-  const lower = message.toLowerCase();
-  if (
-    lower.includes("isn't a recognized admin") ||
-    lower.includes("not a recognized admin") ||
-    lower.includes("not allowed to manage")
-  ) {
-    return {
-      title: "This Google account can’t access Superadmin",
-      subtitle:
-        "You’re signed in with Google, but this account isn’t an organization administrator for this install. Ask an existing admin to invite you, or use the Google account that was set up for this platform.",
-      detail: message,
-    };
-  }
-  if (
-    lower.includes("already been used") ||
-    lower.includes("expired") ||
-    lower.includes("relay token")
-  ) {
-    return {
-      title: "Sign-in link expired",
-      subtitle:
-        "That Google sign-in token is no longer valid. Start again from the sign-in page — links only work once and expire quickly.",
-      detail: message,
-    };
-  }
-  if (
-    lower.includes("did not return a token") ||
-    lower.includes("token is required") ||
-    lower.includes("did not return a code")
-  ) {
-    return {
-      title: "Google sign-in didn’t finish",
-      subtitle:
-        "No sign-in token came back from Google. Go back and try Sign in with Google again.",
-      detail: message,
-    };
-  }
-  return {
-    title: "Google sign-in failed",
-    subtitle:
-      "We couldn’t complete organization admin sign-in with that Google account. You can try again, or contact whoever runs this install.",
-    detail: message,
-  };
 };
 
 export default function AuthCompletePage() {
@@ -153,43 +105,57 @@ export default function AuthCompletePage() {
     };
   }, [navigate, params]);
 
-  const onRetryRelay = async () => {
-    try {
-      const url = await startInstanceGoogleLogin({ fallbackRelay: true });
-      window.location.assign(url);
-    } catch {
-      navigate("/login", { replace: true });
-    }
-  };
-
   if (failedMessage) {
-    const copy = friendlyFailure(failedMessage);
+    const errorCopy = superadminGoogleFailureMessage(failedMessage);
     return (
-      <AuthScreen title={copy.title} subtitle={copy.subtitle} productLabel="Organization Admin">
-        <div className="auth-screen-fields auth-complete-failure">
-          <p className="auth-screen-hint auth-complete-detail" role="status">
-            {copy.detail}
-          </p>
-          <div
-            style={{
-              display: "flex",
-              gap: "8px",
-              justifyContent: "center",
-              flexWrap: "wrap",
-              marginTop: "12px",
-            }}
-          >
-            <Button type="button" onClick={() => void onRetryRelay()}>
-              Sign in with Shared Relay
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => navigate("/login", { replace: true })}
+      <AuthScreen
+        title={
+          <>
+            <span className="auth-hero-welcome">Manage your</span>
+            <span className="auth-hero-brand">Kaarya platform</span>
+          </>
+        }
+      >
+        <div className="google-failure-card-body" role="alert">
+          <div className="google-failure-badge" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              Back to sign in
-            </Button>
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
           </div>
+          <h2 className="google-failure-title">Google sign-in failed</h2>
+          <p className="google-failure-message">{errorCopy}</p>
+          <button
+            type="button"
+            className="google-failure-back"
+            onClick={() => navigate("/login", { replace: true })}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="19" y1="12" x2="5" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+            <span>Back to sign in</span>
+          </button>
         </div>
       </AuthScreen>
     );
