@@ -13,8 +13,22 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { PROFILE_INPUT_CLASS } from "../lib/employee-profile-sections";
 import FieldLabel from "./FieldLabel";
 import { PersonAvatar } from "./PersonAvatar";
+
+/** Non-interactive profile input used when a field is viewed read-only. */
+export function ReadOnlyProfileInput({ label, value }: { label: string; value: string }) {
+  return (
+    <input
+      className={PROFILE_INPUT_CLASS}
+      readOnly
+      tabIndex={-1}
+      value={value}
+      aria-label={label}
+    />
+  );
+}
 
 export function EmployeeProfileField({
   label,
@@ -317,6 +331,7 @@ export function ProfilePanelHead({
   canEdit,
   editing,
   saving,
+  pendingBadges,
   onStartEdit,
   onCancel,
 }: {
@@ -324,22 +339,41 @@ export function ProfilePanelHead({
   canEdit: boolean;
   editing: boolean;
   saving: boolean;
+  pendingBadges?: ReadonlyArray<{ key: string; label: string; description?: string }>;
   onStartEdit: () => void;
   onCancel: () => void;
 }) {
   const heading =
-    activeSection === "identity"
-      ? "Identity Details"
-      : activeSection === "bank"
-        ? "Bank & Statutory"
-        : activeSection === "payslips"
-          ? "Payslips"
-          : null;
-  if (!heading && !canEdit) return null;
+    activeSection === "job"
+      ? "Job Details"
+      : activeSection === "personal"
+        ? "Personal Details"
+        : activeSection === "identity"
+          ? "Identity Details"
+          : activeSection === "bank"
+            ? "Bank Details"
+            : activeSection === "custom"
+              ? "Custom fields"
+              : activeSection === "payslips"
+                ? "Payslips"
+                : null;
+  if (!heading && !canEdit && !pendingBadges?.length) return null;
   return (
     <div className="employee-profile-panel-head">
       {heading ? <h2>{heading}</h2> : <div />}
       <div className="employee-profile-panel-actions">
+        {!editing && pendingBadges?.length
+          ? pendingBadges.map((badge) => (
+              <span
+                key={badge.key}
+                className="employee-status-badge is-progress profile-pending-section-badge"
+                role="status"
+                title={badge.description}
+              >
+                {badge.label}
+              </span>
+            ))
+          : null}
         {canEdit && !editing ? (
           <button type="button" className="profile-panel-btn-edit" onClick={onStartEdit}>
             <Pencil size={15} aria-hidden />

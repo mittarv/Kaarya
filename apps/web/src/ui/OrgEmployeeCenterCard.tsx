@@ -165,30 +165,13 @@ export default function OrgEmployeeCenterCard({
   ].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
 
   return (
-    <div
-      style={{
-        marginTop: "1.5rem",
-        padding: "1.25rem",
-        background: "var(--surface, #ffffff)",
-        border: "1px solid var(--line, #e2e8f0)",
-        borderRadius: "0.75rem",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginBottom: "1rem",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <Wallet size={18} style={{ color: "var(--text-muted, #64748b)" }} />
-          <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 600 }}>
-            Cost &amp; Revenue Centers
-          </h3>
+    <div className="employee-center-card">
+      <div className="employee-center-card-head">
+        <div className="employee-center-card-title">
+          <Wallet size={18} aria-hidden />
+          <h3>Cost &amp; Revenue Centers</h3>
         </div>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
+        <div className="employee-center-card-actions">
           {canAssign && (
             <Button variant="ghost" className="btn-sm" onClick={openChangeModal} disabled={loading}>
               <Pencil size={14} aria-hidden /> Change
@@ -208,86 +191,26 @@ export default function OrgEmployeeCenterCard({
         </div>
       </div>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-          gap: "1rem",
-        }}
-      >
-        <div
-          style={{
-            padding: "0.75rem 1rem",
-            background: "var(--surface-raised, #f8fafc)",
-            borderRadius: "0.5rem",
-            border: "1px solid var(--line, #f1f5f9)",
-          }}
-        >
-          <div
-            style={{
-              fontSize: "0.75rem",
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: "0.05em",
-              color: "var(--text-muted, #64748b)",
-              marginBottom: "0.25rem",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.35rem",
-            }}
-          >
-            <Wallet size={12} /> Cost Center
+      <div className="employee-center-grid">
+        <div className="employee-center-tile">
+          <div className="employee-center-tile-label">
+            <Wallet size={12} aria-hidden /> Cost Center
           </div>
-          <div style={{ fontWeight: 500, fontSize: "0.95rem", color: "var(--text, #0f172a)" }}>
-            {costCenterLabel}
-          </div>
+          <div className="employee-center-tile-value">{costCenterLabel}</div>
           {data?.currentCostCenter?.effectiveFrom && (
-            <div
-              style={{
-                fontSize: "0.75rem",
-                color: "var(--text-muted, #64748b)",
-                marginTop: "0.25rem",
-              }}
-            >
+            <div className="employee-center-tile-meta">
               Since {data.currentCostCenter.effectiveFrom}
             </div>
           )}
         </div>
 
-        <div
-          style={{
-            padding: "0.75rem 1rem",
-            background: "var(--surface-raised, #f8fafc)",
-            borderRadius: "0.5rem",
-            border: "1px solid var(--line, #f1f5f9)",
-          }}
-        >
-          <div
-            style={{
-              fontSize: "0.75rem",
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: "0.05em",
-              color: "var(--text-muted, #64748b)",
-              marginBottom: "0.25rem",
-              display: "flex",
-              alignItems: "center",
-              gap: "0.35rem",
-            }}
-          >
-            <TrendingUp size={12} /> Revenue Center
+        <div className="employee-center-tile">
+          <div className="employee-center-tile-label">
+            <TrendingUp size={12} aria-hidden /> Revenue Center
           </div>
-          <div style={{ fontWeight: 500, fontSize: "0.95rem", color: "var(--text, #0f172a)" }}>
-            {revCenterLabel}
-          </div>
+          <div className="employee-center-tile-value">{revCenterLabel}</div>
           {data?.currentRevenueCenter?.effectiveFrom && (
-            <div
-              style={{
-                fontSize: "0.75rem",
-                color: "var(--text-muted, #64748b)",
-                marginTop: "0.25rem",
-              }}
-            >
+            <div className="employee-center-tile-meta">
               Since {data.currentRevenueCenter.effectiveFrom}
             </div>
           )}
@@ -297,6 +220,8 @@ export default function OrgEmployeeCenterCard({
       {/* Change Assignment Modal */}
       <FormModal
         open={changeModalOpen}
+        portal
+        className="center-assignment-modal"
         title="Change Center Assignment"
         description="Assign this employee to active cost and revenue centers. The new assignment will be effective from the specified date."
         submitLabel={saving ? "Saving…" : "Save Assignment"}
@@ -304,73 +229,44 @@ export default function OrgEmployeeCenterCard({
         onClose={() => setChangeModalOpen(false)}
         onSubmit={() => void handleSave()}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-          <label
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.35rem",
-              fontSize: "0.85rem",
-              fontWeight: 600,
-            }}
-          >
+        <div className="center-assignment-fields">
+          <label className="center-assignment-field">
             <span>Cost Center</span>
             <Select
               value={costCenterId}
               onChange={setCostCenterId}
               options={costOptions}
               placeholder="Select Cost Center"
+              className="profile-select"
+              menuClassName="profile-select-menu"
+              boundarySelector=".center-assignment-modal"
             />
           </label>
 
-          <label
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.35rem",
-              fontSize: "0.85rem",
-              fontWeight: 600,
-            }}
-          >
+          <label className="center-assignment-field">
             <span>Revenue Center</span>
             <Select
               value={revenueCenterId}
               onChange={setRevenueCenterId}
               options={revOptions}
               placeholder="Select Revenue Center"
+              className="profile-select"
+              menuClassName="profile-select-menu"
+              boundarySelector=".center-assignment-modal"
             />
           </label>
 
-          <label
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "0.35rem",
-              fontSize: "0.85rem",
-              fontWeight: 600,
-            }}
-          >
+          <label className="center-assignment-field">
             <span>Effective From</span>
             <input
+              className="employee-profile-input"
               type="date"
               value={effectiveFrom}
               onChange={(e) => setEffectiveFrom(e.target.value)}
               min={joiningDate ? joiningDate.slice(0, 10) : undefined}
-              style={{
-                padding: "0.5rem 0.75rem",
-                borderRadius: "0.5rem",
-                border: "1px solid var(--line, #cbd5e1)",
-                fontSize: "0.875rem",
-              }}
             />
             {joiningDate && (
-              <span
-                style={{
-                  fontSize: "0.75rem",
-                  color: "var(--text-muted, #64748b)",
-                  fontWeight: 400,
-                }}
-              >
+              <span className="center-assignment-hint">
                 Employee joined on: {joiningDate.slice(0, 10)}
               </span>
             )}
@@ -381,25 +277,26 @@ export default function OrgEmployeeCenterCard({
       {/* History Modal */}
       <FormModal
         open={historyModalOpen}
+        portal
+        className="center-history-modal"
         title="Center Assignment History"
         description="Historical log of past and current center assignments."
         submitLabel="Close"
+        hideCancel
         onClose={() => setHistoryModalOpen(false)}
         onSubmit={() => setHistoryModalOpen(false)}
       >
         {allHistory.length === 0 ? (
-          <p style={{ color: "var(--text-muted, #64748b)", textAlign: "center", padding: "1rem" }}>
-            No history recorded.
-          </p>
+          <p className="center-history-empty">No history recorded.</p>
         ) : (
           <PagedTable
             items={allHistory}
             resetKey={allHistory.length}
             itemLabel="assignments"
-            className="data-table-wrap"
+            className="data-table-wrap center-history-table-wrap"
           >
             {(pageRows) => (
-              <table className="data-table" style={{ width: "100%", fontSize: "0.85rem" }}>
+              <table className="data-table center-history-table">
                 <thead>
                   <tr>
                     <th>Type</th>
@@ -414,25 +311,21 @@ export default function OrgEmployeeCenterCard({
                     <tr key={item.id}>
                       <td>
                         <span
-                          style={{
-                            fontSize: "0.75rem",
-                            fontWeight: 600,
-                            padding: "2px 6px",
-                            borderRadius: "4px",
-                            background: item.type === "Cost Center" ? "#f1f5f9" : "#eff6ff",
-                            color: item.type === "Cost Center" ? "#475569" : "#1d4ed8",
-                          }}
+                          className={`center-history-badge ${
+                            item.type === "Cost Center" ? "is-cost" : "is-revenue"
+                          }`}
                         >
                           {item.type}
                         </span>
                       </td>
                       <td>
-                        <strong>{item.center.name}</strong> ({item.center.code})
+                        <strong>{item.center.name}</strong>{" "}
+                        <span className="center-history-code">({item.center.code})</span>
                       </td>
-                      <td>{item.effectiveFrom}</td>
-                      <td>
+                      <td className="center-history-date">{item.effectiveFrom}</td>
+                      <td className="center-history-date">
                         {item.effectiveTo ?? (
-                          <span style={{ color: "#16a34a", fontWeight: 600 }}>Present</span>
+                          <span className="center-history-present">Present</span>
                         )}
                       </td>
                       <td>{item.changedBy ?? "—"}</td>

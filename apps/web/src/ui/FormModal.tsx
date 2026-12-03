@@ -124,6 +124,7 @@ export default function FormModal({
         }}
         onSubmit={(event) => {
           event.preventDefault();
+          event.stopPropagation();
           if (submitLock.current || busy || submitDisabled) return;
           submitLock.current = true;
           void Promise.resolve(onSubmit()).finally(() => {

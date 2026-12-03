@@ -1,5 +1,13 @@
 export type EmployeeProfileCompletionRecord = {
+  pending?: boolean;
   phone?: string | null;
+  employeeNumber?: string | null;
+  departmentId?: string | null;
+  department?: { name?: string | null } | null;
+  designationId?: string | null;
+  designation?: { name?: string | null } | null;
+  roleName?: string | null;
+  employmentType?: string | null;
   profile?: {
     dateOfBirth?: string | null;
     gender?: string | null;
@@ -28,6 +36,8 @@ export type EmployeeProfileCompletionRecord = {
 const hasValue = (value: string | null | undefined) =>
   typeof value === "string" ? value.trim().length > 0 : Boolean(value);
 
+const firstFilled = (...values: Array<string | null | undefined>) => values.find(hasValue);
+
 const sectionProgress = (...values: Array<string | null | undefined>) => {
   const filled = values.filter(hasValue).length;
   const total = values.length;
@@ -40,8 +50,21 @@ const sectionProgress = (...values: Array<string | null | undefined>) => {
 };
 
 export const employeeCompletionSections = (person: EmployeeProfileCompletionRecord) => {
+  const meaningfulType =
+    person.employmentType &&
+    !["user", "employee"].includes(person.employmentType.trim().toLowerCase())
+      ? person.employmentType
+      : undefined;
+
+  const job = sectionProgress(
+    person.employeeNumber,
+    firstFilled(person.departmentId, person.department?.name),
+    firstFilled(person.designationId, person.designation?.name, person.roleName),
+    meaningfulType,
+  );
+
   const personal = sectionProgress(
-    person.phone ?? person.profile?.phone,
+    firstFilled(person.phone, person.profile?.phone),
     person.profile?.dateOfBirth,
     person.profile?.emergencyContactName,
     person.profile?.emergencyContactPhone,
@@ -49,27 +72,20 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
 
   const identity = sectionProgress(
     person.profile?.identityDocumentType,
+    person.profile?.governmentId,
     person.profile?.identityIssuingCountry,
-    person.profile?.identityVerificationStatus,
   );
 
   const bank = sectionProgress(
     person.profile?.bankAccountHolderName,
-    person.profile?.bankName,
-    person.profile?.bankAccountType,
-    person.profile?.bankVerificationStatus,
     person.profile?.bankAccountNumber,
-    person.profile?.taxIdentifier,
-  );
-  const documents = sectionProgress(
-    Array.isArray(person.documents) && person.documents.length > 0 ? "uploaded" : undefined,
   );
 
   return [
+    { label: "Job Details", ...job },
     { label: "Personal Details", ...personal },
     { label: "Identity Details", ...identity },
-    { label: "Bank and social security details", ...bank },
-    { label: "Other Documents", ...documents },
+    { label: "Bank & Statutory", ...bank },
   ] as const;
 };
 
