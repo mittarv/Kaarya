@@ -1,3 +1,5 @@
+import { readExitJsonArray } from "./exit-json.js";
+import { normalizeExitCaseStatus } from "./exit.types.js";
 import type {
   ExitCaseRecord,
   ExitFieldDefinitionRecord,
@@ -19,7 +21,9 @@ export const serializeFieldDefinition = (def: ExitFieldDefinitionRecord) => ({
   fieldType: def.fieldType,
   appliesTo: def.appliesTo,
   required: def.required,
-  options: (def.optionsJson as string[] | null) ?? [],
+  options: readExitJsonArray(def.optionsJson).filter(
+    (option): option is string => typeof option === "string",
+  ),
   visibility: def.visibility,
   isLocked: def.isLocked,
   isActive: def.isActive,
@@ -89,6 +93,8 @@ export const serializeFieldValue = (val: ExitFieldValueRecord) => {
   };
 };
 
+const bypassableStages = new Set(["acknowledged", "notice", "clearance", "settlement"]);
+
 export const serializeExitCase = (
   exitCase: ExitCaseRecord,
   options: { callerIsOps: boolean } = { callerIsOps: false },
@@ -117,7 +123,7 @@ export const serializeExitCase = (
         }
       : null,
     exitType: exitCase.exitType,
-    status: exitCase.status,
+    status: normalizeExitCaseStatus(exitCase.status),
     lastWorkingDay: exitCase.lastWorkingDay
       ? exitCase.lastWorkingDay.toISOString().slice(0, 10)
       : null,
@@ -147,6 +153,9 @@ export const serializeExitCase = (
         }
       : null,
     closedAt: exitCase.closedAt?.toISOString() ?? null,
+    bypassedStages: readExitJsonArray(exitCase.bypassedStages).filter(
+      (stage): stage is string => typeof stage === "string" && bypassableStages.has(stage),
+    ),
     fieldValues: visibleValues,
     clearanceSummary: exitCase.clearanceRun
       ? {

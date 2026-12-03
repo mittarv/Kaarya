@@ -30,7 +30,7 @@ import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
-import { executeWithdrawRequest, markMyRequestSeen } from "../lib/my-requests";
+import { CATEGORY_LABELS, executeWithdrawRequest, markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
 import type {
   EmployeeRequestDetail,
@@ -49,21 +49,6 @@ const authHeaders = () => {
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (orgId) headers["x-organization-id"] = orgId;
   return headers;
-};
-
-const CATEGORY_NAMES: Record<string, string> = {
-  all: "All Categories",
-  hr_admin: "HR Administration",
-  finance: "Finance",
-  forms: "Forms",
-  document_review: "Document Review",
-  leave: "Leave",
-  comp_off: "Comp Off",
-  regularization: "Attendance Regularization",
-  reimbursement: "Reimbursement",
-  profile_change: "Profile Change",
-  resignation: "Resignation",
-  other: "Other",
 };
 
 const FY_OPTIONS = ["2025-26", "2024-25", "2023-24", "2022-23"];
@@ -435,7 +420,7 @@ export default function OrgMyRequestsPage({
 
     const statusLabel = statusTab !== "all" ? (STATUS_EMPTY_LABELS[statusTab] ?? statusTab) : null;
     const categoryLabel =
-      categoryFilter !== "all" ? (CATEGORY_NAMES[categoryFilter] ?? categoryFilter) : null;
+      categoryFilter !== "all" ? (CATEGORY_LABELS[categoryFilter] ?? categoryFilter) : null;
     const trimmedSearch = searchQuery.trim();
     const hasDateFilter = Boolean(dateFrom || dateTo);
     const hasSecondaryFilter = Boolean(categoryLabel || trimmedSearch || hasDateFilter);
@@ -602,7 +587,7 @@ export default function OrgMyRequestsPage({
           sourceId: data.data.id,
           reference: data.data.reference,
           category: selectedType.category,
-          categoryLabel: CATEGORY_NAMES[selectedType.category] || "Other",
+          categoryLabel: CATEGORY_LABELS[selectedType.category] || "Other",
           requestTypeLabel: selectedType.name,
           commonStatus: "pending",
           nativeStatus: "pending",
@@ -807,7 +792,7 @@ export default function OrgMyRequestsPage({
               { value: "regularization", label: "Attendance Regularization" },
               { value: "reimbursement", label: "Reimbursement" },
               { value: "profile_change", label: "Profile Change" },
-              { value: "resignation", label: "Resignation" },
+              { value: "resignation", label: CATEGORY_LABELS.resignation },
               { value: "other", label: "Other" },
             ]}
           />
@@ -1079,7 +1064,9 @@ export default function OrgMyRequestsPage({
                     <div className="mr-field-grid">
                       <div className="mr-field">
                         <label>Category</label>
-                        <span>{CATEGORY_NAMES[requestDetail.requestType.category] || "Other"}</span>
+                        <span>
+                          {CATEGORY_LABELS[requestDetail.requestType.category] || "Other"}
+                        </span>
                       </div>
                       <div className="mr-field">
                         <label>Submitted On</label>
@@ -1483,7 +1470,7 @@ export default function OrgMyRequestsPage({
                       className={`mr-cat-btn${newCategory === cat ? " is-active" : ""}`}
                       onClick={() => handleCategoryChange(cat)}
                     >
-                      {CATEGORY_NAMES[cat]}
+                      {CATEGORY_LABELS[cat]}
                     </button>
                   ))}
                 </div>
@@ -1525,7 +1512,7 @@ export default function OrgMyRequestsPage({
                           sourceId: duplicateOpenError.existingId,
                           reference: duplicateOpenError.existingReference,
                           category: selectedType?.category || "other",
-                          categoryLabel: CATEGORY_NAMES[selectedType?.category || "other"],
+                          categoryLabel: CATEGORY_LABELS[selectedType?.category || "other"],
                           requestTypeLabel: selectedType?.name || "Service Request",
                           commonStatus: "pending",
                           nativeStatus: "pending",
