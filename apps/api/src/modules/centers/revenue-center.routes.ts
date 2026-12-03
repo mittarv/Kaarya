@@ -267,10 +267,15 @@ revenueCenterRouter.get(
       description: `Exported Revenue Center drill-down for ${drilldown.center.name} (${drilldown.period}).`,
       metadata: { period: drilldown.period, type: "revenue", centerId: drilldown.center.id },
     });
+    const safeCenterCode =
+      drilldown.center.id === "unassigned"
+        ? "unassigned"
+        : drilldown.center.code.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") ||
+          "center";
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="revenue_center_${drilldown.center.code}_drilldown_${drilldown.period}.csv"`,
+      `attachment; filename="revenue_center_${safeCenterCode}_drilldown_${drilldown.period}.csv"`,
     );
     res.send(`\uFEFF${csv}\r\n`);
   },

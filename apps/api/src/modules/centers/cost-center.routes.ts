@@ -267,10 +267,15 @@ costCenterRouter.get(
       description: `Exported Cost Center drill-down for ${drilldown.center.name} (${drilldown.period}).`,
       metadata: { period: drilldown.period, type: "cost", centerId: drilldown.center.id },
     });
+    const safeCenterCode =
+      drilldown.center.id === "unassigned"
+        ? "unassigned"
+        : drilldown.center.code.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") ||
+          "center";
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="cost_center_${drilldown.center.code}_drilldown_${drilldown.period}.csv"`,
+      `attachment; filename="cost_center_${safeCenterCode}_drilldown_${drilldown.period}.csv"`,
     );
     res.send(`\uFEFF${csv}\r\n`);
   },
