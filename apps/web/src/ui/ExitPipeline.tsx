@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock } from "lucide-react";
-import { EXIT_STAGES, exitStageState } from "../lib/exit-pipeline";
+import { EXIT_STAGES, exitStageState, normalizeExitStage } from "../lib/exit-pipeline";
 import type { ExitCase, ExitCaseStatus } from "../lib/types";
 
 export default function ExitPipeline({
@@ -13,6 +13,8 @@ export default function ExitPipeline({
   selectedStage?: ExitCaseStatus;
   onSelectStage?: (stage: ExitCaseStatus) => void;
 }) {
+  const activeStage = normalizeExitStage(exitCase.status);
+  const activeIndex = EXIT_STAGES.findIndex(({ key }) => key === activeStage);
   const Tile = onSelectStage ? "button" : "div";
   return (
     <div
@@ -23,13 +25,13 @@ export default function ExitPipeline({
         flexWrap: "wrap",
       }}
     >
-      {EXIT_STAGES.map(({ key, label }) => {
+      {EXIT_STAGES.map(({ key, label }, index) => {
         const state = exitStageState(exitCase, key);
         const current = state === "In Progress";
         const completed = state === "Completed";
         const iconSize = compact ? 14 : 18;
         const selected = key === selectedStage;
-        const reached = current || completed;
+        const reached = current || completed || (state === "Skipped" && index < activeIndex);
         return (
           <Tile
             key={key}
