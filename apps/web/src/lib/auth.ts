@@ -339,3 +339,23 @@ export const loadMe = async () => {
     return null;
   }
 };
+
+export const GOOGLE_UNREGISTERED_MESSAGE =
+  "This Google account isn't registered with your organization. Please sign in using your registered work email or contact your administrator for access.";
+
+/** Normalizes a Google callback failure into concise message copy for the sign-in failure card. */
+export const googleSignInFailureMessage = (raw?: string | null) => {
+  const message = raw?.trim() ?? "";
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("no account for that google email") ||
+    lower.includes("not in this entity") ||
+    lower.includes("isn't recognized") ||
+    lower.includes("not recognized") ||
+    lower.includes("isn't registered") ||
+    lower.includes("not registered")
+  ) {
+    return GOOGLE_UNREGISTERED_MESSAGE;
+  }
+  return message || GOOGLE_UNREGISTERED_MESSAGE;
+};
