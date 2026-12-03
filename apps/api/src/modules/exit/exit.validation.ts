@@ -205,6 +205,40 @@ export const parseCreateOffboardingCase = (raw: unknown) => {
   };
 };
 
+export const parseBypassOffboarding = (raw: unknown) => {
+  const reason =
+    raw && typeof raw === "object" && "reason" in raw && typeof raw.reason === "string"
+      ? raw.reason.trim()
+      : "";
+  if (!reason || reason.length > 500) {
+    return { ok: false as const, message: "Enter a bypass reason of 1 to 500 characters." };
+  }
+  return { ok: true as const, data: { reason } };
+};
+
+const exitStages = [
+  "draft",
+  "acknowledged",
+  "notice",
+  "clearance",
+  "settlement",
+  "closed",
+] as const;
+
+export const parseReturnStage = (raw: unknown) => {
+  const payload = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const from = exitStages.find((stage) => stage === payload.from);
+  const to = exitStages.find((stage) => stage === payload.to);
+  const note = typeof payload.note === "string" ? payload.note.trim() : "";
+  if (!from || !to || note.length > 500) {
+    return {
+      ok: false as const,
+      message: "Select a valid stage and limit the note to 500 characters.",
+    };
+  }
+  return { ok: true as const, data: { from, to, note } };
+};
+
 export const parseAdvanceStage = (raw: unknown) => {
   if (!raw || typeof raw !== "object") {
     return { ok: false as const, message: "Invalid payload." };

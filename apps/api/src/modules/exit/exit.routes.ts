@@ -24,6 +24,7 @@ import { parseUpdateClearanceItem, parseUpdateClearanceTemplate } from "./cleara
 import {
   acknowledgeVoluntaryCase,
   advanceCaseStage,
+  bypassExitCase,
   createFieldDefinition,
   createOffboardingCase,
   createVoluntaryCase,
@@ -31,6 +32,8 @@ import {
   getFieldDefinitions,
   listExitCases,
   reorderFieldDefinitions,
+  returnCaseStage,
+  skipNoticePeriod,
   toggleFieldDefinitionStatus,
   updateCaseValues,
   updateFieldDefinition,
@@ -38,9 +41,11 @@ import {
 import type { ExitType } from "./exit.types.js";
 import {
   parseAdvanceStage,
+  parseBypassOffboarding,
   parseCreateFieldDefinition,
   parseCreateOffboardingCase,
   parseCreateVoluntaryCase,
+  parseReturnStage,
   parseUpdateFieldDefinition,
 } from "./exit.validation.js";
 import {
@@ -764,7 +769,7 @@ exitRouter.post(
         entityId: created.id,
         module: "operations",
         feature: "exit_management",
-        description: `Submitted notice period request (starts ${parsed.data.noticeStartsOn})`,
+        description: `Submitted voluntary exit request (starts ${parsed.data.noticeStartsOn})`,
         updatedValues: {
           exitType: "voluntary",
           status: "draft",
@@ -776,13 +781,14 @@ exitRouter.post(
 
       res.status(201).json({
         success: true,
-        message: "Resignation submitted successfully.",
+        message: "Voluntary exit request submitted successfully.",
         data: serializeExitCase(created, { callerIsOps: false }),
       });
     } catch (err) {
       res.status(400).json({
         success: false,
-        message: err instanceof Error ? err.message : "Could not submit resignation.",
+        message:
+          err instanceof Error ? err.message : "Could not submit the voluntary exit request.",
       });
     }
   }),
@@ -929,7 +935,7 @@ exitRouter.post(
 
       res.json({
         success: true,
-        message: "Resignation acknowledged.",
+        message: "Exit request acknowledged.",
         data: serializeExitCase(updated, { callerIsOps: true }),
       });
     } catch (err) {
@@ -938,6 +944,168 @@ exitRouter.post(
         message: err instanceof Error ? err.message : "Could not acknowledge resignation.",
       });
     }
+  }),
+);
+
+exitRouter.post(
+  "/cases/:id/bypass",
+  requireAuth,
+  requirePermission("exit.bypass_offboarding"),
+  runAsync(async (req, res) => {
+    const bypass = parseBypassOffboarding(req.body);
+    if (!bypass.ok) {
+      res.status(400).json({ success: false, message: bypass.message });
+      return;
+    }
+
+    const organizationId = req.organizationId!;
+    const viewer = await viewerFromReq(req);
+    if (!viewer || (!req.membershipId && !req.platformEntityAccessActive)) {
+      res.status(403).json({ success: false, message: "Offboarding access is required." });
+      return;
+    }
+
+    const scope = await resolvePermissionScope(organizationId, viewer, "exit.bypass_offboarding");
+    const scopeFilter = await directoryScopeFilter(organizationId, scope, viewer);
+    const exitCaseId = String(req.params.id);
+    const target = await prisma.exitCase.findFirst({
+      where: {
+        id: exitCaseId,
+        organizationId,
+        status: { not: "closed" },
+        ...(scopeFilter ? { membership: scopeFilter } : {}),
+      },
+      select: { id: true },
+    });
+    if (!target) {
+      res.status(404).json({ success: false, message: "Open exit case not found." });
+      return;
+    }
+
+    const actor = {
+      reason: bypass.data.reason,
+      userId: req.user?.id,
+      name: actorDisplayName(req.user),
+    };
+    const actorMembershipId = req.membershipId ?? null;
+    let closed;
+    try {
+      closed = await bypassExitCase(organizationId, exitCaseId, actorMembershipId, actor);
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not offboard the employee.",
+      });
+      return;
+    }
+    await notifyExitStage(closed, { membershipId: actorMembershipId, name: actor.name });
+    res.json({
+      success: true,
+      message: "Employee offboarded and exit case closed.",
+      data: serializeExitCase(closed, { callerIsOps: true }),
+    });
+  }),
+);
+
+exitRouter.post(
+  "/cases/:id/return-stage",
+  requireAuth,
+  requirePermission("exit.manage_pipeline"),
+  runAsync(async (req, res) => {
+    const parsed = parseReturnStage(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message });
+      return;
+    }
+
+    const organizationId = req.organizationId!;
+    const viewer = await viewerFromReq(req);
+    if (!viewer) {
+      res.status(403).json({ success: false, message: "Exit pipeline access is required." });
+      return;
+    }
+    const scope = await resolvePermissionScope(organizationId, viewer, "exit.manage_pipeline");
+    const scopeFilter = await directoryScopeFilter(organizationId, scope, viewer);
+    try {
+      const updated = await returnCaseStage(
+        organizationId,
+        String(req.params.id),
+        parsed.data,
+        { userId: req.user?.id, name: actorDisplayName(req.user) },
+        scopeFilter,
+      );
+      res.json({
+        success: true,
+        message: "Exit case returned to the earlier stage.",
+        data: serializeExitCase(updated, { callerIsOps: true }),
+      });
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not return to the earlier stage.",
+      });
+    }
+  }),
+);
+
+const skipNoticePermissions = ["exit.manage_pipeline", "exit.bypass_offboarding"] as const;
+
+exitRouter.post(
+  "/cases/:id/skip-notice",
+  requireAuth,
+  requireAnyPermission(...skipNoticePermissions),
+  runAsync(async (req, res) => {
+    const note = typeof req.body?.note === "string" ? req.body.note.trim() : "";
+    if (note.length > 500) {
+      res
+        .status(400)
+        .json({ success: false, message: "Limit the notice waiver note to 500 characters." });
+      return;
+    }
+
+    const organizationId = req.organizationId!;
+    const viewer = await viewerFromReq(req);
+    if (!viewer) {
+      res.status(403).json({ success: false, message: "Exit pipeline access is required." });
+      return;
+    }
+    const scopes = await Promise.all(
+      skipNoticePermissions
+        .filter((permission) => req.permissions?.includes(permission))
+        .map(async (permission) => {
+          const scope = await resolvePermissionScope(organizationId, viewer, permission);
+          return directoryScopeFilter(organizationId, scope, viewer);
+        }),
+    );
+    const scopeFilter = scopes.some((scope) => scope === null)
+      ? null
+      : { OR: scopes.filter((scope) => scope !== null) };
+    let updated;
+    try {
+      updated = await skipNoticePeriod(
+        organizationId,
+        String(req.params.id),
+        note,
+        { userId: req.user?.id, name: actorDisplayName(req.user) },
+        scopeFilter,
+      );
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not skip the notice period.",
+      });
+      return;
+    }
+
+    await notifyExitStage(updated, {
+      membershipId: req.membershipId ?? null,
+      name: actorDisplayName(req.user),
+    });
+    res.json({
+      success: true,
+      message: "Notice period skipped. The case is now in Clearance.",
+      data: serializeExitCase(updated, { callerIsOps: true }),
+    });
   }),
 );
 
