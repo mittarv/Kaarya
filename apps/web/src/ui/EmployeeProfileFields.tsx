@@ -1,4 +1,5 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { Lock } from "lucide-react";
 import { formatDmy } from "../lib/dates";
 import { dialCodeForCountry, findCountryOption } from "../lib/country-options";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
@@ -81,6 +82,7 @@ function ProfileText({
   formKey,
   required = false,
   readOnly = false,
+  lockedIcon = false,
   kind = "text",
   maskedKey,
   minLength,
@@ -90,6 +92,7 @@ function ProfileText({
   formKey: string;
   required?: boolean;
   readOnly?: boolean;
+  lockedIcon?: boolean;
   kind?: "text" | "email" | "date";
   maskedKey?: string;
   minLength?: number;
@@ -146,21 +149,29 @@ function ProfileText({
   }
 
   const editable = editor.editing && !locked;
+  const inputElement = (
+    <input
+      className={PROFILE_INPUT_CLASS}
+      type={editable && kind === "date" ? "date" : editable && kind === "email" ? "email" : "text"}
+      value={editable ? value : readText(value, kind === "date" ? "date" : undefined)}
+      readOnly={!editable}
+      tabIndex={editable ? undefined : -1}
+      required={required && editable}
+      minLength={editable ? minLength : undefined}
+      aria-label={label}
+      onChange={(event) => editor.set(formKey, event.target.value)}
+    />
+  );
   return (
     <EmployeeProfileField label={label} required={required}>
-      <input
-        className={PROFILE_INPUT_CLASS}
-        type={
-          editable && kind === "date" ? "date" : editable && kind === "email" ? "email" : "text"
-        }
-        value={editable ? value : readText(value, kind === "date" ? "date" : undefined)}
-        readOnly={!editable}
-        tabIndex={editable ? undefined : -1}
-        required={required && editable}
-        minLength={editable ? minLength : undefined}
-        aria-label={label}
-        onChange={(event) => editor.set(formKey, event.target.value)}
-      />
+      {lockedIcon ? (
+        <span className="employee-profile-lock-wrap">
+          {inputElement}
+          <Lock size={14} className="employee-profile-lock-icon" aria-hidden />
+        </span>
+      ) : (
+        inputElement
+      )}
     </EmployeeProfileField>
   );
 }
@@ -275,6 +286,7 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
         kind="email"
         required
         readOnly={!editor.pending}
+        lockedIcon={!editor.pending}
       />
       <ProfileChoice
         editor={editor}
