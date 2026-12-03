@@ -74585,6 +74585,26 @@ body:has(.workspace) .has-responsive-pagination {
   box-shadow: none;
 }
 
+.profile-page .employee-profile-panel .employee-profile-lock-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-page .employee-profile-panel .employee-profile-lock-wrap .employee-profile-input {
+  padding-right: 2.5rem;
+}
+
+.profile-page .employee-profile-panel .employee-profile-lock-icon {
+  position: absolute;
+  right: 0.875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
 /* Figma-matching Profile Dropdown Selects across all Profile sections */
 .profile-page .employee-profile-panel .custom-select {
   width: 100%;
