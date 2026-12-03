@@ -88,7 +88,7 @@ export const CATEGORY_LABELS: Record<UnifiedRequestCategory, string> = {
   regularization: "Attendance Regularization",
   reimbursement: "Reimbursement",
   profile_change: "Profile Change",
-  resignation: "Resignation",
+  resignation: "Exit",
   other: "Other",
 };
 
@@ -1222,6 +1222,7 @@ export const collectUnifiedRequests = async (
 
   // Map resignation / exit
   for (const ec of exitCases) {
+    const exitTypeLabel = ec.exitType === "voluntary" ? "Voluntary Exit" : "Offboarding";
     let commonStatus: CommonRequestStatus = "under_review";
     if (ec.status === "draft") {
       commonStatus = "pending";
@@ -1237,13 +1238,13 @@ export const collectUnifiedRequests = async (
       reference: `EXT-${ec.id.slice(0, 8).toUpperCase()}`,
       category: "resignation",
       categoryLabel: CATEGORY_LABELS.resignation,
-      requestTypeLabel: "Resignation / Exit",
+      requestTypeLabel: exitTypeLabel,
       commonStatus,
       nativeStatus: ec.status,
       displayStatus: ec.status.charAt(0).toUpperCase() + ec.status.slice(1),
       submittedAt: ec.createdAt.toISOString(),
       updatedAt: ec.updatedAt.toISOString(),
-      details: `Exit type: ${ec.exitType}`,
+      details: `Exit type: ${exitTypeLabel}`,
       canWithdraw: false,
       hasResponseDocument: false,
       link: "profile",

@@ -53,21 +53,21 @@ export const notifyResignationSubmitted = (exitCase: ExitCaseNotice) =>
       linkPath: OPS_LINK,
       recipients: canAct,
       content: () => ({
-        title: `${employeeName} submitted a resignation`,
+        title: `${employeeName} submitted a Voluntary Exit request`,
         body,
-        ctaLabel: "Review resignation",
+        ctaLabel: "Review Voluntary Exit",
       }),
     });
     await notifySafely({
       ...base,
       linkPath: null,
       recipients: fyi,
-      content: () => ({ title: `${employeeName} submitted a resignation`, body }),
+      content: () => ({ title: `${employeeName} submitted a Voluntary Exit request`, body }),
     });
   });
 
 const EMPLOYEE_STAGE_TITLES: Partial<Record<string, string>> = {
-  acknowledged: "Your resignation was acknowledged",
+  acknowledged: "Your exit request was acknowledged",
   notice: "Your notice period has started",
   clearance: "Exit clearance has started",
   settlement: "Your final settlement is in progress",

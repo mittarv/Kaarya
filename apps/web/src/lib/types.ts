@@ -1150,6 +1150,7 @@ export type ExitCase = {
   membershipId: string;
   exitType: ExitType;
   status: ExitCaseStatus;
+  bypassedStages?: ExitCaseStatus[];
   lastWorkingDay: string | null;
   noticeStartsOn?: string | null;
   noticeApplicable: boolean;

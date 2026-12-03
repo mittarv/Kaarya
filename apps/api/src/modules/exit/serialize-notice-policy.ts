@@ -1,11 +1,12 @@
 import type { ExitNoticePolicy } from "../../generated/prisma/client.js";
-import type { NoticePolicyRule, NoticePreviewResult } from "./notice-policy.types.js";
+import type { NoticePreviewResult } from "./notice-policy.types.js";
+import { readNoticePolicyRules } from "./notice-policy-rules.js";
 
 export const serializeNoticePolicy = (policy: ExitNoticePolicy) => ({
   id: policy.id,
   organizationId: policy.organizationId,
   defaultNoticeDays: policy.defaultNoticeDays,
-  rules: (policy.rulesJson as NoticePolicyRule[] | null) ?? [],
+  rules: readNoticePolicyRules(policy.rulesJson),
   status: policy.status,
   createdAt: policy.createdAt.toISOString(),
   updatedAt: policy.updatedAt.toISOString(),
