@@ -76817,3 +76817,66 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
     flex: 1 1 8rem;
   }
 }
+
+.google-failure-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0.75rem 0.25rem;
+}
+
+.google-failure-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--danger-surface, #fef2f2);
+  color: var(--danger-text, #dc2626);
+  display: grid;
+  place-items: center;
+  margin-bottom: 1.15rem;
+}
+
+.google-failure-title {
+  margin: 0 0 0.65rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--text, #0f172a);
+}
+
+.google-failure-message {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--muted, #475569);
+  max-width: 36ch;
+}
+
+.google-failure-back {
+  margin-top: 1.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 0;
+  background: transparent;
+  padding: 0.45rem 0.75rem;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--primary, #3d4fbf);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.google-failure-back:hover {
+  background: color-mix(in srgb, var(--primary, #3d4fbf) 8%, transparent);
+}
+
+.google-failure-back:focus-visible {
+  outline: 2px solid var(--primary, #3d4fbf);
+  outline-offset: 2px;
+}
