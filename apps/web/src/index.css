@@ -37522,7 +37522,6 @@ html[data-theme="dark"] .people-tab-pill.is-active {
   border: 1px solid var(--line, #e2e8f0);
   border-radius: 0.85rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  overflow: hidden;
   padding: 1.25rem 1.5rem 1.75rem;
 }
 
@@ -64456,7 +64455,6 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   border: 1px solid #e5e7eb;
   border-radius: 16px;
   box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.0196);
-  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -75043,7 +75041,7 @@ html[data-theme] .karya-tabs > button:focus-visible {
   }
 }
 
-/* Bounded table viewport: the header stays put while rows scroll, and pagination sits outside. */
+/* Bounded table viewports, including tables in dialogs and fixed-height editors. */
 body:has(.workspace)
   :is(
     .data-table-wrap,
@@ -75073,6 +75071,49 @@ body:has(.workspace)
   max-height: min(36rem, calc(100svh - 15.5rem));
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+/* Full-page tables and their sticky headers use the workspace scroll container. */
+.workspace-content:has(table:not([role="dialog"] *)):not(:has(.audit-events.is-bounded)) {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: auto;
+}
+
+.workspace-content
+  :is(
+    .data-table-wrap,
+    .table-wrap,
+    .sensitivity-table-wrap,
+    .struct-table-wrap,
+    .audit-table-wrap,
+    .comp-off-team-table-wrap,
+    .hol-table-wrap,
+    .entity-table-wrap,
+    .job-titles-table-wrap,
+    .payrun-table-wrap,
+    .salary-table-wrap,
+    .mycomp-table-wrap,
+    .myreim-table-wrap,
+    .reim-table-wrap,
+    .reim-review-table-wrap,
+    .reim-payout-table-wrap,
+    .rr-table-wrap,
+    .employee-docs-table-wrap,
+    .exit-fields-table-wrap,
+    .settings-table-wrap,
+    .hol-table-container,
+    .rr-winner-table-wrap,
+    .entity-policy-table-wrap
+  ):not(
+    [role="dialog"] *,
+    .audit-events.is-bounded *,
+    .settings-main-card:has(.settings-card-footer) *
+  ) {
+  /* Align sticky headers with the visible top edge of the padded workspace. */
+  --table-header-top: calc(-1 * var(--workspace-content-top));
+  max-height: none;
+  overflow: visible;
+  overscroll-behavior: auto;
 }
 
 body:has(.workspace)
@@ -75136,7 +75177,7 @@ body:has(.workspace)
   thead
   th {
   position: sticky;
-  top: 0;
+  top: var(--table-header-top, 0px);
   z-index: 3;
   background-color: var(--bg);
   background-clip: padding-box;
@@ -75173,21 +75214,6 @@ body:has(.workspace) .has-responsive-pagination {
     flex-wrap: wrap;
     align-items: flex-start;
   }
-}
-
-/* Payroll tables use page scrolling and align numeric headers with their values. */
-.workspace .payrun-page .payrun-table-wrap {
-  max-height: none !important;
-  overflow-x: auto;
-  overflow-y: visible !important;
-  overscroll-behavior-y: auto !important;
-}
-
-/* Form 16 keeps its header visible while wheel scrolling continues to the page at either edge. */
-.workspace .form16-page .payrun-table-wrap {
-  max-height: min(36rem, calc(100svh - 15.5rem)) !important;
-  overflow: auto !important;
-  overscroll-behavior-y: auto !important;
 }
 
 .workspace .payrun-table--runs thead th.num {
@@ -78446,10 +78472,6 @@ html[data-theme="dark"] .profile-page .employee-profile-panel select {
   gap: 0.5rem;
 }
 
-body:has(.workspace) .data-table-wrap.att-history-table-wrap {
-  max-height: none;
-}
-
 .ep-table-toolbar {
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -78499,13 +78521,6 @@ body:has(.workspace) .data-table-wrap.att-history-table-wrap {
 .my-att-history-filters .att-filter-pill-date {
   width: 100% !important;
   min-width: 0 !important;
-}
-
-body:has(.workspace) .people-directory .data-table-wrap {
-  max-height: none;
-  overflow-x: auto;
-  overflow-y: visible;
-  overscroll-behavior-y: auto;
 }
 
 .rtc-filter-select {
@@ -78585,11 +78600,6 @@ body:has(.workspace) .people-directory .data-table-wrap {
 }
 
 /* Pending Review table: keep headers single-line, align headers with cells, and keep action buttons side-by-side. */
-body:has(.workspace) div.reim-table-wrap.reim-review-table-wrap {
-  max-width: 100% !important;
-  overflow-x: auto !important;
-}
-
 body:has(.workspace) table.reim-table.reim-review-table {
   width: 100% !important;
   min-width: 80rem !important;
