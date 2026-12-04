@@ -12,6 +12,7 @@ export type DocumentUpload = {
   expiresOn: string;
   verificationStatus: string;
   identityDocumentType: string;
+  otherDocumentType: string;
   documentNumber: string;
   issuingCountry: string;
 };
@@ -61,6 +62,7 @@ export const parseDocumentUpload = (
         | "expiresOn"
         | "verificationStatus"
         | "identityDocumentType"
+        | "otherDocumentType"
         | "documentNumber"
         | "issuingCountry"
       >
@@ -129,6 +131,7 @@ export const parseDocumentUpload = (
       expiresOn: fields.expiresOn || "",
       verificationStatus: fields.verificationStatus || "",
       identityDocumentType: fields.identityDocumentType || "",
+      otherDocumentType: fields.identityDocumentOtherType || fields.otherDocumentType || "",
       documentNumber: fields.documentNumber || "",
       issuingCountry: fields.issuingCountry || "",
     };

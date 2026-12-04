@@ -72,7 +72,6 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
 
   const identity = sectionProgress(
     person.profile?.identityDocumentType,
-    person.profile?.governmentId,
     person.profile?.identityIssuingCountry,
   );
 
