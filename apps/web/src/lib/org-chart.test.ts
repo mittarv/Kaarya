@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildLocationFilterOptions,
   buildTreeMaps,
   countReportsBelow,
   expandPathToNode,
@@ -95,6 +96,77 @@ describe("org-chart-utils", () => {
     assert.ok(pathToMatchIds.has("vp"));
     assert.ok(pathToMatchIds.has("ceo"));
     assert.equal(pathToMatchIds.has("dev"), false); // dev is in matchingNodeIds
+  });
+
+  it("labels similar Bengaluru locations separately and filters by the original assignment", () => {
+    const nodes = [
+      { ...sampleNodes[0], workLocation: "Bengaluru Office" },
+      { ...sampleNodes[1], workLocation: "Bengaluru office" },
+      { ...sampleNodes[2], workLocation: "Bengaluru office " },
+      { ...sampleNodes[3], workLocation: "Bengaluru Office" },
+      { ...sampleNodes[4], workLocation: "Bengaluru Whitefield" },
+    ];
+    const options = buildLocationFilterOptions(nodes);
+    assert.deepEqual(options, [
+      { value: "", label: "All Locations" },
+      { value: "Bengaluru Office", label: "Bengaluru Office (Location 1)" },
+      { value: "Bengaluru office", label: "Bengaluru Office (Location 2)" },
+      { value: "Bengaluru office ", label: "Bengaluru Office (Location 3)" },
+      { value: "Bengaluru Whitefield", label: "Bengaluru Whitefield" },
+    ]);
+    assert.deepEqual(buildLocationFilterOptions(nodes.toReversed()), options);
+
+    const { nodesMap } = buildTreeMaps(nodes);
+    const matches = options.slice(1).map(({ value }) => {
+      const result = filterTreeNodes(nodes, nodesMap, { location: value });
+      return Array.from(result.matchingNodeIds);
+    });
+    assert.deepEqual(matches, [["ceo", "dev"], ["vp"], ["lead"], ["orphan"]]);
+    assert.equal(
+      filterTreeNodes(nodes, nodesMap, { location: options[0].value }).hasActiveFilters,
+      false,
+    );
+    assert.deepEqual(
+      [
+        ...filterTreeNodes(nodes, nodesMap, { location: options[1].value, dept: "d2" })
+          .matchingNodeIds,
+      ],
+      ["dev"],
+    );
+  });
+
+  it("keeps location labels and the all-locations option distinct from stored names", () => {
+    const nodes = [
+      { ...sampleNodes[0], workLocation: "Bengaluru Office" },
+      { ...sampleNodes[1], workLocation: "Bengaluru\u00a0office" },
+      { ...sampleNodes[2], workLocation: "Bengaluru Office (Location 1)" },
+      { ...sampleNodes[3], workLocation: "All Locations" },
+      { ...sampleNodes[4], workLocation: "all" },
+    ];
+    const options = buildLocationFilterOptions(nodes);
+    assert.deepEqual(
+      new Map(options.map(({ label, value }) => [label, value])),
+      new Map([
+        ["All Locations", ""],
+        ["all", "all"],
+        ["All Locations (Location 1)", "All Locations"],
+        ["Bengaluru Office (Location 1)", "Bengaluru Office (Location 1)"],
+        ["Bengaluru Office (Location 2)", "Bengaluru Office"],
+        ["Bengaluru Office (Location 3)", "Bengaluru\u00a0office"],
+      ]),
+    );
+    const { nodesMap } = buildTreeMaps(nodes);
+    assert.deepEqual(
+      [...filterTreeNodes(nodes, nodesMap, { location: "all" }).matchingNodeIds],
+      ["orphan"],
+    );
+    assert.deepEqual(
+      buildLocationFilterOptions([
+        { ...sampleNodes[0], workLocation: null },
+        { ...sampleNodes[1], workLocation: "  " },
+      ]),
+      [],
+    );
   });
 
   it("splits a team into individual contributors and managers", () => {
