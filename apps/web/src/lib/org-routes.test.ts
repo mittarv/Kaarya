@@ -10,30 +10,37 @@ import {
   roleLabelForMembership,
   SELECT_ENTITY_PATH,
   writeStoredOrganizationId,
+  type UserMembership,
 } from "./org-routes";
+import { enableTabScopedSession } from "./session-store";
 
 const memory = new Map<string, string>();
+const tabMemory = new Map<string, string>();
+
+const storage = (values: Map<string, string>) => ({
+  getItem: (key: string) => values.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    values.set(key, String(value));
+  },
+  removeItem: (key: string) => {
+    values.delete(key);
+  },
+});
 
 before(() => {
-  const storage = {
-    getItem: (key: string) => memory.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      memory.set(key, String(value));
-    },
-    removeItem: (key: string) => {
-      memory.delete(key);
-    },
-    clear: () => memory.clear(),
-  };
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
-    value: storage,
+    value: storage(memory),
+  });
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: storage(tabMemory),
   });
 });
 
 afterEach(() => {
   memory.clear();
-  writeStoredOrganizationId(null);
+  tabMemory.clear();
 });
 
 const org = (id: string, slug: string, name = slug) => ({
@@ -57,7 +64,7 @@ const membership = (
   organization: org(organizationId, slug, extras?.name ?? slug),
 });
 
-const userWith = (...rows: ReturnType<typeof membership>[]): User => ({
+const userWith = (...rows: UserMembership[]): User => ({
   id: "u1",
   email: "a@example.com",
   firstName: "A",
@@ -89,6 +96,41 @@ describe("activeMembership", () => {
     );
     assert.equal(activeMembership(user), null);
     assert.equal(needsEntityPicker(user), true);
+  });
+
+  it("opens the entity selected by a platform handoff even with multiple employee memberships", () => {
+    const entered = {
+      ...membership("o3", "target-entity", "org_admin"),
+      membershipId: null,
+      accessMode: "organization_superadmin" as const,
+    };
+    const user = userWith(
+      membership("o1", "acme", "member"),
+      membership("o2", "beta", "org_admin"),
+      entered,
+    );
+    enableTabScopedSession();
+    writeStoredOrganizationId("o1");
+
+    assert.equal(activeMembership(user), entered);
+    assert.equal(needsEntityPicker(user), false);
+    assert.equal(homePathForMembership(activeMembership(user)!), "/target-entity/overview");
+  });
+
+  it("keeps the real membership active in a shared session", () => {
+    const employee = membership("o1", "acme", "member");
+    const user = userWith(
+      {
+        ...membership("o2", "beta", "org_admin"),
+        membershipId: null,
+        accessMode: "organization_superadmin",
+      },
+      employee,
+    );
+    writeStoredOrganizationId("o2");
+
+    assert.equal(activeMembership(user), employee);
+    assert.equal(orgSlugFromUser(user), "acme");
   });
 });
 

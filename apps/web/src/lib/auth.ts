@@ -86,27 +86,11 @@ export const saveSession = (token: string, user: User) => {
   window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
-/**
- * Keep a valid stored org. With one membership, pin it.
- * With multiple and an invalid/missing store, clear so the picker can run.
- *
- * Synthetic platform-enter memberships are excluded so a cross-tab
- * platform_enter token cannot pin the superadmin org for an employee session.
- */
 const reconcileStoredOrganization = (user: User) => {
-  const all = user.memberships ?? [];
-  const realMemberships = all.filter((m) => m.accessMode !== "organization_superadmin");
-  const memberships = realMemberships.length > 0 ? realMemberships : all;
-  const storedOrg = readStoredOrganizationId();
-  const stillValid = memberships.some((membership) => membership.organization.id === storedOrg);
-  if (stillValid) {
-    return;
+  const organizationId = activeMembership(user)?.organization.id ?? null;
+  if (readStoredOrganizationId() !== organizationId) {
+    writeStoredOrganizationId(organizationId);
   }
-  if (memberships.length === 1) {
-    writeStoredOrganizationId(memberships[0]!.organization.id);
-    return;
-  }
-  writeStoredOrganizationId(null);
 };
 
 export const readUser = (): User | null => {
@@ -316,6 +300,7 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
 /** Save an Organization Superadmin session for this tab only (platform "open entity"). */
 export const saveTabScopedSession = (token: string, user: User) => {
   enableTabScopedSession();
+  clearEntitySignInRequired();
   saveSession(token, user);
 };
 
