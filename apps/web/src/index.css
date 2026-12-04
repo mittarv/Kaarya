@@ -79166,3 +79166,19 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   outline: 2px solid var(--focus, var(--primary, #3d4fbf));
   outline-offset: 2px;
 }
+
+/* Edit Leave Request modal: remove textarea resize handle and use single-border focus on date & textarea fields. */
+.edit-leave-form-grid textarea {
+  resize: none;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.edit-leave-form-grid input[type="date"]:focus,
+.edit-leave-form-grid input[type="date"]:focus-visible,
+.edit-leave-form-grid textarea:focus:not([readonly]),
+.edit-leave-form-grid textarea:focus-visible:not([readonly]) {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
