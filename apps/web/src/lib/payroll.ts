@@ -265,6 +265,13 @@ export const filterPayslipsByMonthRange = <T extends { period: { year: number; m
   return { items, invalidRange: false };
 };
 
+/** Returns true once either payslip calendar bound differs from its initial default range. */
+export const hasPayslipRangeChanged = (
+  fromMonth: string,
+  toMonth: string,
+  defaultRange: { from: string; to: string },
+) => fromMonth !== defaultRange.from || toMonth !== defaultRange.to;
+
 export const formatMoney = (value: number, currency: string) => {
   const code = (currency || "INR").toUpperCase();
   try {

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Download, FileText, RefreshCw } from "lucide-react";
+import { AlertCircle, Download, FileText, RefreshCw, RotateCcw } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   downloadFromApi,
   filterPayslipsByMonthRange,
   formatMoney,
+  hasPayslipRangeChanged,
   STATUS_LABEL,
   type PayslipStatus,
 } from "../lib/payroll";
@@ -45,6 +46,10 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
   const now = new Date();
   const defaultCurrentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const defaultStartOfYear = `${now.getFullYear()}-01`;
+  const [defaultRange, setDefaultRange] = useState({
+    from: defaultStartOfYear,
+    to: defaultCurrentMonth,
+  });
   const [fromMonth, setFromMonth] = useState(defaultStartOfYear);
   const [toMonth, setToMonth] = useState(defaultCurrentMonth);
   const rangeEditedRef = useRef(false);
@@ -73,8 +78,13 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
             );
             const first = sorted[0]!;
             const last = sorted[sorted.length - 1]!;
-            setFromMonth(`${first.period.year}-${String(first.period.month).padStart(2, "0")}`);
-            setToMonth(`${last.period.year}-${String(last.period.month).padStart(2, "0")}`);
+            const nextDefault = {
+              from: `${first.period.year}-${String(first.period.month).padStart(2, "0")}`,
+              to: `${last.period.year}-${String(last.period.month).padStart(2, "0")}`,
+            };
+            setDefaultRange(nextDefault);
+            setFromMonth(nextDefault.from);
+            setToMonth(nextDefault.to);
           }
         }
       } catch (err) {
@@ -84,14 +94,18 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [membershipId],
+    [defaultCurrentMonth, defaultStartOfYear, membershipId],
   );
 
   useEffect(() => {
+    rangeEditedRef.current = false;
+    setDefaultRange({ from: defaultStartOfYear, to: defaultCurrentMonth });
+    setFromMonth(defaultStartOfYear);
+    setToMonth(defaultCurrentMonth);
     const controller = new AbortController();
     void loadPayslips(controller.signal);
     return () => controller.abort();
-  }, [loadPayslips]);
+  }, [defaultCurrentMonth, defaultStartOfYear, loadPayslips]);
 
   const downloadSingle = async (slip: EmployeePayslipRow) => {
     if (downloading) return;
@@ -135,6 +149,14 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
     () => filterPayslipsByMonthRange(payslips, fromMonth, toMonth),
     [payslips, fromMonth, toMonth],
   );
+
+  const hasChangedRange = hasPayslipRangeChanged(fromMonth, toMonth, defaultRange);
+
+  const resetFilters = () => {
+    rangeEditedRef.current = false;
+    setFromMonth(defaultRange.from);
+    setToMonth(defaultRange.to);
+  };
 
   if (loading) {
     return <LoadingMark label="Loading payslips" />;
@@ -182,6 +204,16 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
               }}
             />
           </label>
+          {hasChangedRange ? (
+            <button
+              type="button"
+              className="att-range-reset-btn"
+              onClick={resetFilters}
+              title="Reset all filters"
+            >
+              <RotateCcw size={13} aria-hidden /> Reset filters
+            </button>
+          ) : null}
         </div>
         <Button
           className="employee-payslips-download-btn"
