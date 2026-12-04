@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { changedSelfProfileFields, employeeSelfProfileSchema } from "./workspace.routes.js";
 import {
   applyPendingProfileOverlay,
+  loadProfileSectionStatuses,
   serializeMember,
   summarizeProfileChangeStatuses,
 } from "../employees/serialize-member.js";
@@ -10,6 +11,7 @@ import {
   calculateProfileCompletionPercent,
   isEmployeeProfileComplete,
   isEmployeeSelfProfileComplete,
+  missingEmployeeProfileFieldLabels,
   missingEmployeeProfileFields,
 } from "../../lib/profile-completion.js";
 
@@ -453,5 +455,77 @@ describe("profile completion after approval", () => {
       emergencyContactPhone: "+91 9876543210",
     });
     expect(parsed.success).toBe(false);
+  });
+
+  it("loads AuditLog acknowledgements for both approved and rejected decisions and computes overlaid missingFields", async () => {
+    const t1 = new Date("2026-06-01T10:00:00.000Z");
+    const db = {
+      profileChangeRequest: {
+        findMany: async () => [
+          {
+            id: "req-approved",
+            section: "identity",
+            status: "approved",
+            payload: { identityDocumentType: "passport" },
+            decisionReason: null,
+            createdAt: t1,
+            decidedAt: t1,
+          },
+          {
+            id: "req-rejected",
+            section: "personal",
+            status: "rejected",
+            payload: { city: "Pune" },
+            decisionReason: "Verify city",
+            createdAt: t1,
+            decidedAt: t1,
+          },
+        ],
+      },
+      auditLog: {
+        findMany: async ({
+          where,
+        }: {
+          where: { organizationId: string; resourceType: string; resourceId: { in: string[] } };
+        }) => {
+          expect(where.resourceId.in).toEqual(["req-approved", "req-rejected"]);
+          return [{ resourceId: "req-approved" }];
+        },
+      },
+    };
+
+    const statuses = await loadProfileSectionStatuses(db, "org-1", "mem-1");
+    expect(statuses.find((row) => row.tabSection === "identity")?.acknowledged).toBe(true);
+    expect(statuses.find((row) => row.tabSection === "personal")?.acknowledged).toBe(false);
+
+    const overlaid = applyPendingProfileOverlay(
+      {
+        user: { firstName: "Pavan", lastName: "Daravath", phone: null },
+        profile: {
+          dateOfBirth: null,
+          emergencyContactName: null,
+          emergencyContactPhone: null,
+        },
+      },
+      [
+        {
+          section: "personal",
+          payload: {
+            phone: "+91 9876543210",
+            dateOfBirth: "2000-01-01",
+            emergencyContactName: "Ravi",
+            emergencyContactPhone: "+91 9123456789",
+          },
+        },
+      ],
+    );
+    expect(
+      missingEmployeeProfileFieldLabels({
+        phone: overlaid.user.phone,
+        dateOfBirth: overlaid.profile.dateOfBirth as string,
+        emergencyContactName: overlaid.profile.emergencyContactName as string,
+        emergencyContactPhone: overlaid.profile.emergencyContactPhone as string,
+      }),
+    ).toEqual([]);
   });
 });

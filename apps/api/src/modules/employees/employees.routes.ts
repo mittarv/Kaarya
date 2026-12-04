@@ -2100,7 +2100,11 @@ employeesRouter.get(
       loadCurrentMemberCenters(req.organizationId!, membership.id),
       loadCurrentLegalEntity(req.organizationId!, membership.id),
       prisma.profileChangeRequest.findMany({
-        where: { membershipId: membership.id, status: "pending" },
+        where: {
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          status: "pending",
+        },
         select: { id: true, section: true, payload: true, createdAt: true },
         orderBy: { createdAt: "asc" },
       }),
@@ -2611,7 +2615,11 @@ employeesRouter.patch(
         loadFieldPolicies(req.organizationId!),
         loadCustomFieldValues(refreshed.id),
         prisma.profileChangeRequest.findMany({
-          where: { membershipId: refreshed.id, status: "pending" },
+          where: {
+            organizationId: req.organizationId!,
+            membershipId: refreshed.id,
+            status: "pending",
+          },
           select: { id: true, section: true, payload: true, createdAt: true },
           orderBy: { createdAt: "asc" },
         }),

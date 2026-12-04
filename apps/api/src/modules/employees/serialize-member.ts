@@ -742,13 +742,15 @@ export const loadProfileSectionStatuses = async (
     },
     orderBy: [{ createdAt: "desc" }],
   });
-  const rejectedIds = rows.filter((row) => row.status === "rejected").map((row) => row.id);
-  const ackedRows = rejectedIds.length
+  const decidedIds = rows
+    .filter((row) => row.status === "approved" || row.status === "rejected")
+    .map((row) => row.id);
+  const ackedRows = decidedIds.length
     ? await db.auditLog.findMany({
         where: {
           organizationId,
           resourceType: "profile_change_ack",
-          resourceId: { in: rejectedIds },
+          resourceId: { in: decidedIds },
         },
         select: { resourceId: true },
       })
