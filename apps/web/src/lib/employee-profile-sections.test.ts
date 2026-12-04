@@ -3,13 +3,18 @@ import { describe, it } from "node:test";
 import {
   adminEmployeeNavGroups,
   buildSectionPatch,
+  documentRowHighlightStatus,
   fieldChangeHighlightStatus,
   formatMissingRequiredDocumentsError,
+  identityUploadHighlightStatus,
   isWorkEmailEditable,
+  mergePendingDocumentBadges,
   missingRequiredDocuments,
   pendingApprovalPillsForSection,
+  profileChangeStatusClass,
   profileChangeStatusPillsForSection,
   profileNavGroups,
+  quickSlotHighlightStatus,
   runDocumentUploadQueue,
   sectionFieldLabels,
   validateProfileSection,
@@ -623,5 +628,66 @@ describe("employee profile sections", () => {
       ),
       "Emergency contact mobile: Enter the full mobile number after the dial code.",
     );
+  });
+
+  it("highlights upload rows, quick slots, identity upload picker, and pending upload badges", () => {
+    const bankDocs = [
+      { title: "Aadhaar", documentType: "bank_statutory", verificationStatus: "pending" },
+      { title: "PAN", documentType: "bank_statutory", verificationStatus: "rejected" },
+      { title: "Cancelled Cheque", documentType: "bank_statutory", verificationStatus: "verified" },
+    ];
+
+    assert.equal(documentRowHighlightStatus(bankDocs[0]!), "pending");
+    assert.equal(documentRowHighlightStatus(bankDocs[1]!), "rejected");
+    assert.equal(documentRowHighlightStatus(bankDocs[2]!), null);
+
+    assert.equal(
+      quickSlotHighlightStatus({ slotTitle: "Aadhaar", documents: bankDocs, editing: false }),
+      "pending",
+    );
+    assert.equal(
+      quickSlotHighlightStatus({ slotTitle: "PAN", documents: bankDocs, editing: false }),
+      "rejected",
+    );
+    assert.equal(
+      quickSlotHighlightStatus({
+        slotTitle: "PAN",
+        documents: bankDocs,
+        stagedFile: { name: "pan-new.pdf" },
+        editing: true,
+      }),
+      "staged",
+    );
+
+    assert.equal(profileChangeStatusClass("pending"), "is-change-pending");
+    assert.equal(profileChangeStatusClass("rejected"), "is-change-rejected");
+    assert.equal(profileChangeStatusClass("staged"), "is-change-staged");
+    assert.equal(profileChangeStatusClass(null), "");
+
+    assert.equal(
+      identityUploadHighlightStatus({
+        rows: [{ verificationStatus: "pending" }],
+        editing: true,
+      }),
+      "pending",
+    );
+    assert.equal(
+      identityUploadHighlightStatus({
+        rows: [{ verificationStatus: "rejected" }],
+        stagedFile: { name: "id.png" },
+        editing: true,
+      }),
+      "staged",
+    );
+
+    const bankBadges = mergePendingDocumentBadges(undefined, "bank", { documents: bankDocs });
+    assert.equal(bankBadges.length, 1);
+    assert.equal(bankBadges[0]?.label, "Awaiting Admin Approval");
+
+    const identityBadges = mergePendingDocumentBadges(undefined, "identity", {
+      identityDocuments: [{ verificationStatus: "pending" }],
+    });
+    assert.equal(identityBadges.length, 1);
+    assert.equal(identityBadges[0]?.label, "Awaiting Admin Approval");
   });
 });

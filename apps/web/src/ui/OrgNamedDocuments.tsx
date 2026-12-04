@@ -3,8 +3,11 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
+  documentRowHighlightStatus,
   formatMissingRequiredDocumentsError,
   missingRequiredDocuments,
+  profileChangeStatusClass,
+  quickSlotHighlightStatus,
   runDocumentUploadQueue,
   type NamedUploadQueueItem,
 } from "../lib/employee-profile-sections";
@@ -43,6 +46,7 @@ const OrgNamedDocuments = forwardRef<
     includeTypes?: string[];
     initialDocuments?: EmployeeDocument[] | null;
     onLoaded?: (documents: EmployeeDocument[]) => void;
+    onPendingChange?: (hasPending: boolean) => void;
     title?: string;
     hint?: string;
     quickDocuments?: QuickDocumentSlot[];
@@ -59,6 +63,7 @@ const OrgNamedDocuments = forwardRef<
     includeTypes,
     initialDocuments,
     onLoaded,
+    onPendingChange,
     title,
     hint,
     quickDocuments,
@@ -91,6 +96,8 @@ const OrgNamedDocuments = forwardRef<
   const rawDocumentsRef = useRef<EmployeeDocument[]>(initialDocuments ?? []);
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
+  const onPendingChangeRef = useRef(onPendingChange);
+  onPendingChangeRef.current = onPendingChange;
   const retryAbortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(
@@ -162,6 +169,14 @@ const OrgNamedDocuments = forwardRef<
       setQuickFiles({});
     }
   }, [editing]);
+
+  const hasStagedPending =
+    allowUpload &&
+    Boolean(Object.values(quickFiles).some(Boolean) || file || name.trim().length > 0);
+
+  useEffect(() => {
+    onPendingChangeRef.current?.(hasStagedPending);
+  }, [hasStagedPending]);
 
   const postDocument = async (docFile: File, docTitle: string) => {
     const form = new FormData();
@@ -297,19 +312,25 @@ const OrgNamedDocuments = forwardRef<
       {!loading && loadError ? (
         <DocumentLoadError message={loadError} onRetry={() => void load()} />
       ) : null}
-      {documents.map((row) => (
-        <div key={row.id} className="named-documents-row">
-          <span className="named-documents-row-copy">
-            <strong>{row.title}</strong>
-            <span>{row.fileName}</span>
-          </span>
-          {allowDelete ? (
-            <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
-              <Trash2 size={14} /> Remove
-            </Button>
-          ) : null}
-        </div>
-      ))}
+      {documents.map((row) => {
+        const rowStatusClass = profileChangeStatusClass(documentRowHighlightStatus(row));
+        return (
+          <div
+            key={row.id}
+            className={`named-documents-row${rowStatusClass ? ` ${rowStatusClass}` : ""}`}
+          >
+            <span className="named-documents-row-copy">
+              <strong>{row.title}</strong>
+              <span>{row.fileName}</span>
+            </span>
+            {allowDelete ? (
+              <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
+                <Trash2 size={14} /> Remove
+              </Button>
+            ) : null}
+          </div>
+        );
+      })}
       {!loading &&
       !loadError &&
       documents.length === 0 &&
@@ -319,31 +340,44 @@ const OrgNamedDocuments = forwardRef<
       {showUploadControls && quickDocuments?.length ? (
         <>
           <div className="named-documents-quick-grid">
-            {quickDocuments.map((slot) => (
-              <div key={slot.title} className="named-documents-slot">
-                <span className="named-documents-slot-label">
-                  {slot.title}
-                  {slot.required ? (
-                    <span className="req" aria-hidden="true">
-                      *
-                    </span>
-                  ) : null}
-                </span>
-                <FilePicker
-                  accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
-                  file={quickFiles[slot.title] ?? null}
-                  onChange={(picked) =>
-                    setQuickFiles((prev) => ({
-                      ...prev,
-                      [slot.title]: picked,
-                    }))
-                  }
-                  disabled={!allowUpload || uploading}
-                  label="Upload Document"
-                  hint="PDF, Word, PNG Or JPG"
-                />
-              </div>
-            ))}
+            {quickDocuments.map((slot) => {
+              const slotStatusClass = profileChangeStatusClass(
+                quickSlotHighlightStatus({
+                  slotTitle: slot.title,
+                  documents,
+                  stagedFile: quickFiles[slot.title],
+                  editing: allowUpload,
+                }),
+              );
+              return (
+                <div
+                  key={slot.title}
+                  className={`named-documents-slot${slotStatusClass ? ` ${slotStatusClass}` : ""}`}
+                >
+                  <span className="named-documents-slot-label">
+                    {slot.title}
+                    {slot.required ? (
+                      <span className="req" aria-hidden="true">
+                        *
+                      </span>
+                    ) : null}
+                  </span>
+                  <FilePicker
+                    accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
+                    file={quickFiles[slot.title] ?? null}
+                    onChange={(picked) =>
+                      setQuickFiles((prev) => ({
+                        ...prev,
+                        [slot.title]: picked,
+                      }))
+                    }
+                    disabled={!allowUpload || uploading}
+                    label="Upload Document"
+                    hint="PDF, Word, PNG Or JPG"
+                  />
+                </div>
+              );
+            })}
           </div>
           <div className="named-documents-other-head">
             <h4>Other Documents</h4>
@@ -353,7 +387,9 @@ const OrgNamedDocuments = forwardRef<
             </p>
           </div>
           <div className="named-documents-other-grid">
-            <label className="named-documents-field">
+            <label
+              className={`named-documents-field${allowUpload && name.trim() ? " is-change-staged" : ""}`}
+            >
               <span>Document Name</span>
               <input
                 value={name}
@@ -364,7 +400,9 @@ const OrgNamedDocuments = forwardRef<
                 placeholder="Enter Name"
               />
             </label>
-            <div className="named-documents-field">
+            <div
+              className={`named-documents-field${allowUpload && file ? " is-change-staged" : ""}`}
+            >
               <FilePicker
                 accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png"
                 file={file}
@@ -388,7 +426,9 @@ const OrgNamedDocuments = forwardRef<
       ) : null}
       {showUploadControls && !quickDocuments?.length ? (
         <div className="named-documents-form">
-          <label className="named-documents-field">
+          <label
+            className={`named-documents-field${allowUpload && name.trim() ? " is-change-staged" : ""}`}
+          >
             Document name
             <input
               value={name}
@@ -399,7 +439,7 @@ const OrgNamedDocuments = forwardRef<
               placeholder="Enter document name"
             />
           </label>
-          <div className="named-documents-field">
+          <div className={`named-documents-field${allowUpload && file ? " is-change-staged" : ""}`}>
             <span>File</span>
             <FilePicker
               accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"

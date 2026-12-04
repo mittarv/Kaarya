@@ -687,3 +687,135 @@ export const fieldChangeHighlightStatus = (
   if (!directMatch && !mappedMatch) return null;
   return matched.status;
 };
+
+export type DocumentHighlightStatus = "staged" | "pending" | "rejected" | null;
+
+/** Maps a field or document highlight status to its shared profile CSS class. */
+export const profileChangeStatusClass = (status: DocumentHighlightStatus): string =>
+  status === "pending"
+    ? "is-change-pending"
+    : status === "rejected"
+      ? "is-change-rejected"
+      : status === "staged"
+        ? "is-change-staged"
+        : "";
+
+const normalizeDocumentHighlight = (
+  raw: string | null | undefined,
+): "pending" | "rejected" | null => {
+  const status = raw?.trim().toLowerCase();
+  if (status === "pending") return "pending";
+  if (status === "rejected") return "rejected";
+  return null;
+};
+
+/** Returns `"pending"` or `"rejected"` when an uploaded document row requires highlight. */
+export const documentRowHighlightStatus = (row: {
+  verificationStatus?: string | null;
+  file?: { verificationStatus?: string | null } | null;
+}): "pending" | "rejected" | null =>
+  normalizeDocumentHighlight(row.verificationStatus ?? row.file?.verificationStatus);
+
+/**
+ * Computes highlight status for a named quick-upload slot (e.g. Aadhaar, PAN):
+ * staged selection in edit mode takes precedence, otherwise mirrors the newest
+ * matching uploaded document's pending/rejected verification state.
+ */
+export const quickSlotHighlightStatus = (input: {
+  slotTitle: string;
+  documents: ReadonlyArray<{
+    title?: string | null;
+    documentType?: string | null;
+    verificationStatus?: string | null;
+  }>;
+  stagedFile?: unknown;
+  editing?: boolean;
+}): DocumentHighlightStatus => {
+  if (input.editing && Boolean(input.stagedFile)) return "staged";
+  const matched = input.documents.find(
+    (doc) =>
+      (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
+      matchesRequiredTitle(doc.title, input.slotTitle),
+  );
+  return matched ? normalizeDocumentHighlight(matched.verificationStatus) : null;
+};
+
+/** Computes highlight status for the identity document upload box. */
+export const identityUploadHighlightStatus = (input: {
+  rows: ReadonlyArray<{
+    verificationStatus?: string | null;
+    file?: { verificationStatus?: string | null } | null;
+  }>;
+  stagedFile?: unknown;
+  editing?: boolean;
+}): DocumentHighlightStatus => {
+  if (input.editing && Boolean(input.stagedFile)) return "staged";
+  if (input.rows.some((row) => documentRowHighlightStatus(row) === "pending")) return "pending";
+  if (input.rows.some((row) => documentRowHighlightStatus(row) === "rejected")) return "rejected";
+  return null;
+};
+
+/**
+ * Ensures the section header shows `"Awaiting Admin Approval"` whenever an upload
+ * in Bank & Statutory or Identity Details is pending verification, even if no
+ * text fields were changed alongside the document upload.
+ */
+export const mergePendingDocumentBadges = (
+  statuses: ReadonlyArray<ProfileSectionChangeStatus> | null | undefined,
+  activeSection: string,
+  input: {
+    documents?: ReadonlyArray<{
+      documentType?: string | null;
+      verificationStatus?: string | null;
+    }> | null;
+    identityDocuments?: ReadonlyArray<{
+      verificationStatus?: string | null;
+      file?: { verificationStatus?: string | null } | null;
+    }> | null;
+    identityVerificationStatus?: string | null;
+    fallbackPendingChanges?: ReadonlyArray<{ id?: string; section?: string | null }> | null;
+  },
+): Array<ProfileChangeStatusBadge | PendingApprovalBadge> => {
+  const existing = statuses?.length
+    ? profileChangeStatusPillsForSection(statuses, activeSection)
+    : pendingApprovalPillsForSection(input.fallbackPendingChanges, activeSection);
+  const hasPendingDoc =
+    activeSection === "bank"
+      ? Boolean(
+          input.documents?.some(
+            (doc) =>
+              (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
+              normalizeDocumentHighlight(doc.verificationStatus) === "pending",
+          ),
+        )
+      : activeSection === "identity"
+        ? Boolean(
+            input.identityDocuments?.some((row) => documentRowHighlightStatus(row) === "pending") ||
+            normalizeDocumentHighlight(input.identityVerificationStatus) === "pending",
+          )
+        : false;
+
+  if (
+    !hasPendingDoc ||
+    existing.some(
+      (badge) =>
+        ("status" in badge && badge.status === "pending") ||
+        badge.label === PROFILE_CHANGE_STATUS_META.pending.label,
+    )
+  ) {
+    return existing;
+  }
+
+  return [
+    {
+      id: `doc-pending-${activeSection}`,
+      key: `${activeSection}:pending:documents`,
+      section: activeSection,
+      status: "pending",
+      tone: "progress",
+      label: PROFILE_CHANGE_STATUS_META.pending.label,
+      description: "Uploaded documents are awaiting admin approval.",
+      decisionReason: null,
+    },
+  ];
+};

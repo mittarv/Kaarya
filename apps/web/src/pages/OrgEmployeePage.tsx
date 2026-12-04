@@ -30,8 +30,7 @@ import {
   buildSectionPatch,
   fieldChangeHighlightStatus,
   isSectionEditable,
-  pendingApprovalPillsForSection,
-  profileChangeStatusPillsForSection,
+  mergePendingDocumentBadges,
   sectionFormKeys,
   toDateOnly,
   validateProfileSection,
@@ -166,6 +165,7 @@ export default function OrgEmployeePage({
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
   const [identityDocuments, setIdentityDocuments] = useState<IdentityDocument[] | null>(null);
   const [personDocuments, setPersonDocuments] = useState<EmployeeDocument[] | null>(null);
+  const [hasPendingUploadFiles, setHasPendingUploadFiles] = useState(false);
   const namedDocsRef = useRef<OrgNamedDocumentsHandle>(null);
   const [saving, setSaving] = useState(false);
   const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
@@ -291,7 +291,10 @@ export default function OrgEmployeePage({
   };
 
   const editingKeys = editingSection ? sectionFormKeys(editingSection, { pending, form }) : [];
-  const dirty = editingSection !== null && sectionIsDirty(editingKeys, form, snapshot);
+  const dirty =
+    editingSection !== null &&
+    (sectionIsDirty(editingKeys, form, snapshot) ||
+      (editingSection === "bank" && hasPendingUploadFiles));
   const editing = editingSection === activeSection;
 
   useEffect(() => {
@@ -499,9 +502,12 @@ export default function OrgEmployeePage({
   const sectionTitle = sectionMeta?.label || "Job Details";
   const sectionPendingBadges = pending
     ? []
-    : person.profileChangeStatuses?.length
-      ? profileChangeStatusPillsForSection(person.profileChangeStatuses, activeSection)
-      : pendingApprovalPillsForSection(person.pendingProfileChanges, activeSection);
+    : mergePendingDocumentBadges(person.profileChangeStatuses, activeSection, {
+        documents: personDocuments,
+        identityDocuments,
+        identityVerificationStatus: person.profile.identityVerificationStatus,
+        fallbackPendingChanges: person.pendingProfileChanges,
+      });
   const showSectionEdit = canEdit && isSectionEditable(activeSection);
   const editor: ProfileEditor = {
     editing,
@@ -760,6 +766,7 @@ export default function OrgEmployeePage({
                       includeTypes={["bank_statutory", "tax_form"]}
                       initialDocuments={personDocuments}
                       onLoaded={setPersonDocuments}
+                      onPendingChange={setHasPendingUploadFiles}
                       title="Related Documents"
                       quickDocuments={[
                         { title: "Aadhaar", required: true },

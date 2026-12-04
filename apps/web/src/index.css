@@ -76419,6 +76419,309 @@ html[data-theme="dark"]
   box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.32);
 }
 
+/* Upload section modified/pending/rejected border highlights matching profile fields */
+.employee-profile-panel .named-documents .named-documents-row.is-change-pending,
+.employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-pending
+  .file-picker-target,
+.employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-pending
+  .file-picker.is-disabled
+  .file-picker-target,
+.employee-profile-panel .named-documents .named-documents-field.is-change-pending > input,
+.employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-pending
+  .file-picker-target,
+.employee-profile-panel .identity-documents .identity-documents-row.is-change-pending,
+.employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-pending
+  .file-picker-target,
+.profile-page .employee-profile-panel .named-documents .named-documents-row.is-change-pending,
+.profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-pending
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-pending
+  .file-picker.is-disabled
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel.is-bank-layout
+  .named-documents-other-grid
+  .named-documents-field.is-change-pending
+  > input,
+.profile-page .employee-profile-panel .identity-documents .identity-documents-row.is-change-pending,
+.profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-pending
+  .file-picker-target {
+  background: var(--surface, #ffffff);
+  border-color: var(--warning, #f59e0b);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #f59e0b) 25%, transparent);
+}
+
+.employee-profile-panel .named-documents .named-documents-row.is-change-rejected,
+.employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-rejected
+  .file-picker-target,
+.employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-rejected
+  .file-picker.is-disabled
+  .file-picker-target,
+.employee-profile-panel .named-documents .named-documents-field.is-change-rejected > input,
+.employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-rejected
+  .file-picker-target,
+.employee-profile-panel .identity-documents .identity-documents-row.is-change-rejected,
+.employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-rejected
+  .file-picker-target,
+.profile-page .employee-profile-panel .named-documents .named-documents-row.is-change-rejected,
+.profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-rejected
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-rejected
+  .file-picker.is-disabled
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel.is-bank-layout
+  .named-documents-other-grid
+  .named-documents-field.is-change-rejected
+  > input,
+.profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-rejected,
+.profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-rejected
+  .file-picker-target {
+  background: var(--surface, #ffffff);
+  border-color: #dc2626;
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.22);
+}
+
+.employee-profile-panel .named-documents .named-documents-slot.is-change-staged .file-picker-target,
+.employee-profile-panel .named-documents .named-documents-field.is-change-staged > input,
+.employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-staged
+  .file-picker-target,
+.employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-staged
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel
+  form.is-editing
+  .named-documents
+  .named-documents-slot.is-change-staged
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel.is-bank-layout
+  form.is-editing
+  .named-documents-other-grid
+  .named-documents-field.is-change-staged
+  > input,
+.profile-page
+  .employee-profile-panel
+  form.is-editing
+  .named-documents
+  .named-documents-field.is-change-staged
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel
+  form.is-editing
+  .identity-documents
+  .identity-documents-upload.is-change-staged
+  .file-picker-target {
+  background: var(--surface, #ffffff);
+  border-color: var(--warning, #f59e0b);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #f59e0b) 25%, transparent);
+}
+
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-pending,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-pending
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-pending
+  .file-picker.is-disabled
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-staged
+  > input,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-pending,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-pending
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-pending,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-pending
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-pending
+  .file-picker.is-disabled
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form.is-editing
+  .named-documents
+  .named-documents-slot.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel.is-bank-layout
+  form.is-editing
+  .named-documents-other-grid
+  .named-documents-field.is-change-staged
+  > input,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form.is-editing
+  .named-documents
+  .named-documents-field.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-pending,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-pending
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form.is-editing
+  .identity-documents
+  .identity-documents-upload.is-change-staged
+  .file-picker-target {
+  background: var(--surface);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.32);
+}
+
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-rejected,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-rejected
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-rejected
+  .file-picker.is-disabled
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-rejected,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-rejected
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-rejected,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-rejected
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-rejected
+  .file-picker.is-disabled
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-rejected,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-rejected
+  .file-picker-target {
+  background: var(--surface);
+  border-color: #f87171;
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.32);
+}
+
 .profile-page .employee-profile-panel .custom-select-chevron,
 .profile-select .custom-select-chevron {
   position: absolute;
