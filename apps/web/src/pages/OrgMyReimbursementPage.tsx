@@ -896,7 +896,7 @@ export default function OrgMyReimbursementPage() {
                 </div>
               ) : (
                 <>
-                  <div className="myr-table-wrap">
+                  <div className="myr-table-wrap" data-paginated-table>
                     <table className="myr-table">
                       <thead>
                         <tr>

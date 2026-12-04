@@ -1819,7 +1819,10 @@ export default function OrgKnowledgePage({
                       </div>
                     </div>
 
-                    <div className={`ep-table-wrap${tableLoading ? " is-loading" : ""}`}>
+                    <div
+                      className={`ep-table-wrap${tableLoading ? " is-loading" : ""}`}
+                      data-paginated-table
+                    >
                       {!policies.length ? (
                         <div
                           className="ep-empty-state"
@@ -3006,7 +3009,7 @@ export default function OrgKnowledgePage({
                       />
                     </div>
 
-                    <div className="ep-compliance-table-container">
+                    <div className="ep-compliance-table-container" data-paginated-table>
                       {loadingCompliance ? (
                         <div className="ep-compliance-loading-box">
                           <Loader2

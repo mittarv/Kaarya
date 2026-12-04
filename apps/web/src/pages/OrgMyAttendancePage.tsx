@@ -1153,7 +1153,7 @@ export default function OrgMyAttendancePage({
             </div>
 
             {historyRecords.length ? (
-              <div className="att-table-container">
+              <div className="att-table-container" data-paginated-table>
                 <table className="att-custom-table att-history-table">
                   <thead>
                     <tr>

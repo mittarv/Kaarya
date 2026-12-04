@@ -13747,6 +13747,7 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
 
 .audit-retention-form {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
 }
@@ -74147,30 +74148,6 @@ body:has(.workspace) .audit-pagination-controls > .audit-page-arrow[aria-label="
   display: none !important;
 }
 
-/* Paginated tables fit the viewport width and wrap cell content instead of scrolling sideways. */
-body:has(.workspace) .has-responsive-pagination {
-  box-sizing: border-box;
-  min-width: 0 !important;
-  max-width: 100% !important;
-  overflow-x: hidden !important;
-}
-
-body:has(.workspace) .has-responsive-pagination table,
-body:has(.workspace) table.has-responsive-pagination {
-  width: 100% !important;
-  min-width: 0 !important;
-  max-width: 100% !important;
-  table-layout: fixed !important;
-}
-
-body:has(.workspace) .has-responsive-pagination :is(th, td),
-body:has(.workspace) table.has-responsive-pagination :is(th, td) {
-  min-width: 0 !important;
-  white-space: normal !important;
-  overflow-wrap: anywhere !important;
-  word-break: normal !important;
-}
-
 /* Keep category filter choices at regular weight, including the selected option. */
 .mr-category-select-menu .custom-select-option-label {
   font-weight: 400 !important;
@@ -75079,7 +75056,66 @@ body:has(.workspace)
 /* Full-page tables and their sticky headers use the workspace scroll container. */
 .workspace-content:has(table:not([role="dialog"] *)):not(:has(.audit-events.is-bounded)) {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace-content:has(table:not([role="dialog"] *, [data-paginated-table] *)):not(
+    :has(.audit-events.is-bounded)
+  ) {
   overflow-x: auto;
+}
+
+.workspace-content [data-paginated-table]:not([role="dialog"] *) > table {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  table-layout: fixed;
+}
+
+.workspace-content [data-paginated-table]:not([role="dialog"] *) > table :is(th, td) {
+  min-width: 0;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.workspace-content [data-paginated-table] .my-payslips-table .payrun-col-published {
+  width: auto;
+}
+
+@media (max-width: 60rem) {
+  .workspace-content [data-paginated-table]:not([role="dialog"] *) > table :is(th, td) {
+    padding-inline: clamp(0.2rem, 0.8vw, 0.75rem) !important;
+  }
+
+  .workspace-content [data-paginated-table] .audit-cell-datetime {
+    white-space: normal;
+  }
+
+  .workspace-content [data-paginated-table] .audit-cell-user {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .workspace-content
+    [data-paginated-table]
+    :is(.payrun-count, .payrun-status, .payrun-stage, .hol-badge, .reim-pill) {
+    display: inline-block;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    padding-inline: 0.25rem;
+    white-space: normal;
+  }
+
+  .workspace-content [data-paginated-table] .payrun-table--runs td.payrun-chevron {
+    padding-inline: 0 !important;
+  }
+
+  .workspace-content
+    [data-paginated-table]
+    :is(.reim-review-title-text, .reim-review-type-text, .reim-employee-meta, .reim-link-action) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .workspace-content
@@ -75106,7 +75142,8 @@ body:has(.workspace)
     .settings-table-wrap,
     .hol-table-container,
     .rr-winner-table-wrap,
-    .entity-policy-table-wrap
+    .entity-policy-table-wrap,
+    [data-paginated-table]
   ):not(
     [role="dialog"] *,
     .audit-events.is-bounded *,
@@ -75142,7 +75179,8 @@ body:has(.workspace)
     .exit-fields-table-wrap,
     .settings-table-wrap,
     .hol-table-container,
-    .rr-winner-table-wrap
+    .rr-winner-table-wrap,
+    [data-paginated-table]
   )
   > table {
   border-collapse: separate;
@@ -75175,7 +75213,7 @@ body:has(.workspace)
     .settings-table-wrap,
     .hol-table-container,
     .rr-winner-table-wrap,
-    .has-responsive-pagination
+    [data-paginated-table]
   )
   thead
   th {
@@ -75188,7 +75226,7 @@ body:has(.workspace)
 
 html[data-theme="dark"]
   body:has(.workspace)
-  :is(.data-table-wrap, .table-wrap, .has-responsive-pagination)
+  :is(.data-table-wrap, .table-wrap, [data-paginated-table])
   thead
   th {
   background-color: var(--surface);
@@ -75198,12 +75236,6 @@ body:has(.workspace) .employee-directory-table thead th:nth-child(1),
 body:has(.workspace) .employee-directory-table thead th:nth-child(2) {
   z-index: 5;
   background-color: var(--bg);
-}
-
-body:has(.workspace) .has-responsive-pagination {
-  overflow-x: hidden !important;
-  overflow-y: auto !important;
-  max-height: min(36rem, calc(100svh - 15.5rem));
 }
 
 .la-page-btn:focus-visible,
@@ -75222,7 +75254,6 @@ body:has(.workspace) .has-responsive-pagination {
 body:has(.workspace) .payrun-table thead th.num,
 .workspace .payrun-table--runs thead th.num {
   text-align: right !important;
-  white-space: nowrap !important;
 }
 
 /* Long edit dialogs keep Save and Cancel on screen while the fields scroll. */
@@ -79150,22 +79181,14 @@ body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.n
   outline-offset: -2px;
 }
 
-/* Pending Review table: keep headers single-line, align headers with cells, and keep action buttons side-by-side. */
-body:has(.workspace) table.reim-table.reim-review-table {
-  width: 100% !important;
-  min-width: 80rem !important;
-  max-width: none !important;
-  table-layout: fixed !important;
-}
-
+/* Pending Review table: align headers with cells and keep wide layouts compact. */
 body:has(.workspace) table.reim-table.reim-review-table thead th {
-  padding: 14px 12px !important;
-  white-space: nowrap !important;
+  padding-block: 14px !important;
   vertical-align: middle !important;
 }
 
 body:has(.workspace) table.reim-table.reim-review-table tbody td {
-  padding: 14px 12px !important;
+  padding-block: 14px !important;
   vertical-align: middle !important;
 }
 
@@ -79182,7 +79205,8 @@ body:has(.workspace)
 
 body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   display: inline-flex !important;
-  flex-wrap: nowrap !important;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center !important;
   justify-content: center !important;
   gap: 0.5rem !important;

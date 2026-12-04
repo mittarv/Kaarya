@@ -261,8 +261,8 @@ rows. Preserve semantic emphasis on individual values only when the data
 calls for it. Keep empty-state text centered and muted.
 
 `.data-table` currently has a `44rem` minimum width for tables without
-pagination. Wide tables can scroll horizontally in the same container as the
-sticky header when that is needed to keep their columns readable.
+pagination. Wide unpaginated tables can scroll horizontally in the same
+container as the sticky header to keep their columns readable.
 
 ### Table pagination
 
@@ -270,9 +270,8 @@ sticky header when that is needed to keep their columns readable.
   the page to the number of rows that fit in the viewport.
 - More than 10 matching rows are paginated. When 10 or fewer rows match, omit
   the pager and keep the table layout the same.
-- Paginated tables wrap cell content when the columns fit. Allow horizontal
-  scrolling only for a genuinely wide table, in the same container as the
-  sticky header so columns stay aligned.
+- Paginated Karya tables fit the workspace width and wrap cell content to keep
+  every column visible on narrow screens.
 - Apply filters and sorting before the visible page. Reset or clamp the current
   page when filters, sorting, or the result set change. Keep range text, totals,
   current page, and previous/next states in sync.

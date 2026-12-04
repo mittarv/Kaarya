@@ -686,7 +686,7 @@ export default function OrgMyLeavePage({
             </div>
 
             {totalRequestsCount > 0 ? (
-              <div className="att-table-container">
+              <div className="att-table-container" data-paginated-table>
                 <table className="att-custom-table">
                   <thead>
                     <tr>

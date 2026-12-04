@@ -699,7 +699,7 @@ export default function OrgAttendancePage({
               ) : null}
             </div>
             {visibleRecords.length ? (
-              <div className="data-table-wrap att-history-table-wrap">
+              <div className="data-table-wrap att-history-table-wrap" data-paginated-table>
                 <table className="data-table la-table att-history-table">
                   <thead>
                     <tr>

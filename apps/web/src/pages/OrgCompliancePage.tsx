@@ -521,7 +521,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             </div>
           ) : (
             <>
-              <div className="compl-table-wrap">
+              <div className="compl-table-wrap" data-paginated-table>
                 <table className="compl-table">
                   <thead>
                     <tr>
@@ -688,7 +688,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             </div>
           ) : (
             <>
-              <div className="compl-table-wrap">
+              <div className="compl-table-wrap" data-paginated-table>
                 <table className="compl-table">
                   <thead>
                     <tr>
@@ -851,7 +851,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </div>
               ) : (
                 <>
-                  <div className="compl-table-wrap">
+                  <div className="compl-table-wrap" data-paginated-table>
                     <table className="compl-table">
                       <thead>
                         <tr>
