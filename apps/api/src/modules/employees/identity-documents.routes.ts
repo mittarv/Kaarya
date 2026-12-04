@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { isEmployeeSelfProfileComplete } from "../../lib/profile-completion.js";
 import {
   deleteEmployeeDocumentFile,
@@ -275,7 +276,11 @@ router.post(
     const expiresOn =
       expiryRule !== "none" && expiresOnRaw ? new Date(`${expiresOnRaw}T00:00:00.000Z`) : null;
     const label = IDENTITY_LABELS[documentType] ?? "Identity document";
-    const verificationStatus = membership.userId === req.user!.id ? "pending" : "unverified";
+    const verificationStatus = (await shouldAutoApproveSelfRequest(prisma, req, membership.id))
+      ? "verified"
+      : membership.userId === req.user!.id
+        ? "pending"
+        : "unverified";
 
     let file: Awaited<ReturnType<typeof saveEmployeeDocument>> | null = null;
     try {

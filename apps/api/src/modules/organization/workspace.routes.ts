@@ -2,6 +2,11 @@ import { Router } from "express";
 import path from "node:path";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import {
+  isEligiblePlatformSuperadmin,
+  shouldAutoApproveSelfRequest,
+} from "../../lib/approval-policy.js";
+import { countActiveOrgAdmins } from "../../lib/employee-offboard.js";
 import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
 import { notifyOrgAdmins } from "../notifications/in-app.js";
 import { notifyDocumentUploaded } from "../notifications/events/documents.js";
@@ -767,6 +772,19 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       res.status(403).json({ success: false, message: "You cannot edit job details." });
       return;
     }
+    const isSuperadminSelf = isEligiblePlatformSuperadmin(req) && req.user!.id === membership.userId;
+    if (
+      !isSuperadminSelf &&
+      membership.roleSlug === "org_admin" &&
+      (await countActiveOrgAdmins(prisma, req.organizationId!)) >= 2
+    ) {
+      res.status(403).json({
+        success: false,
+        message:
+          "In an entity with multiple administrators, ask another administrator to update your job details.",
+      });
+      return;
+    }
     const before = {
       workLocation: membership.workLocation,
       employmentType: membership.employmentType,
@@ -976,8 +994,15 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     );
   };
 
+  const isSuperadminSelf = isEligiblePlatformSuperadmin(req) && req.user!.id === membership.userId;
+  const needsAdminApproval = isSuperadminSelf
+    ? false
+    : membership.roleSlug === "org_admin"
+      ? (await countActiveOrgAdmins(prisma, req.organizationId!)) >= 2
+      : true;
+
   if (
-    membership.roleSlug !== "org_admin" &&
+    needsAdminApproval &&
     ((section === "personal" && personalProfileAlreadyComplete) ||
       section === "identity" ||
       section === "bank" ||
@@ -1229,6 +1254,8 @@ workspaceRouter.post(
       return;
     }
 
+    const autoVerify = await shouldAutoApproveSelfRequest(prisma, req, req.membershipId);
+    const targetVerificationStatus = autoVerify ? "verified" : "pending";
     try {
       const row = existingRequired
         ? await supersedeEmployeeDocument({
@@ -1242,6 +1269,7 @@ workspaceRouter.post(
             mimeType: upload.mime,
             buffer: upload.buffer,
             expiresOn,
+            verificationStatus: targetVerificationStatus,
           })
         : await saveEmployeeDocument({
             organizationId: req.organizationId!,
@@ -1253,7 +1281,7 @@ workspaceRouter.post(
             mimeType: upload.mime,
             buffer: upload.buffer,
             expiresOn,
-            verificationStatus: "pending",
+            verificationStatus: targetVerificationStatus,
           });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -1276,10 +1304,12 @@ workspaceRouter.post(
           superseded: Boolean(existingRequired),
         },
       });
-      await notifyDocumentUploaded(row, {
-        membershipId: req.membershipId!,
-        name: actorDisplayName(req.user),
-      });
+      if (!autoVerify) {
+        await notifyDocumentUploaded(row, {
+          membershipId: req.membershipId!,
+          name: actorDisplayName(req.user),
+        });
+      }
       res.status(existingRequired ? 200 : 201).json({
         success: true,
         message: existingRequired ? "Document replaced." : "Document uploaded.",

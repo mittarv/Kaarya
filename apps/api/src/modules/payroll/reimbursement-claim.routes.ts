@@ -2,6 +2,10 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
+  canSelfDecideRequest,
+  isOwnRequest,
+} from "../../lib/approval-policy.js";
+import {
   directoryScopeFilter,
   ensureMemberAccessible,
   loadDirectoryViewer,
@@ -365,6 +369,18 @@ router.post("/:id/review", ...review, async (req: AuthedRequest, res) => {
   if (!(await ensureMemberAccessible(req, res, claim.membership, "reimbursement.claims.review"))) {
     return;
   }
+  if (
+    !(await canSelfDecideRequest(prisma, req, {
+      membershipId: claim.membershipId,
+      userId: claim.membership.userId,
+    }))
+  ) {
+    res.status(403).json({
+      success: false,
+      message: "You cannot review your own reimbursement claim.",
+    });
+    return;
+  }
 
   const claimed = decimalToNumber(claim.amountClaimed) ?? 0;
   const fromStatus = claim.status;
@@ -486,9 +502,19 @@ router.post("/:id/finance-approve", ...finance, async (req: AuthedRequest, res) 
     typeof req.body?.comment === "string" ? req.body.comment.trim().slice(0, 1000) : null;
   const claim = await prisma.reimbursementClaim.findFirst({
     where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: {
+      membership: { select: { id: true, userId: true } },
+    },
   });
   if (!claim) {
     res.status(404).json({ success: false, message: "Claim not found." });
+    return;
+  }
+  if (isOwnRequest(req, { membershipId: claim.membershipId, userId: claim.membership.userId })) {
+    res.status(403).json({
+      success: false,
+      message: "You cannot finance-approve your own reimbursement claim.",
+    });
     return;
   }
   if (claim.status !== "approved" && claim.status !== "partially_approved") {
@@ -556,9 +582,19 @@ router.post("/:id/disbursement", ...disbursement, async (req: AuthedRequest, res
 
   const claim = await prisma.reimbursementClaim.findFirst({
     where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    include: {
+      membership: { select: { id: true, userId: true } },
+    },
   });
   if (!claim) {
     res.status(404).json({ success: false, message: "Claim not found." });
+    return;
+  }
+  if (isOwnRequest(req, { membershipId: claim.membershipId, userId: claim.membership.userId })) {
+    res.status(403).json({
+      success: false,
+      message: "You cannot finance-approve your own reimbursement claim.",
+    });
     return;
   }
 

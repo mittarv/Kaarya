@@ -282,6 +282,53 @@ describe("leave auto-approval in createRequest", () => {
     expect(notifyLeaveSubmitted).not.toHaveBeenCalled();
   });
 
+  it("auto-approves own request via forceAutoApproveSelf even when autoApproval setting is false", async () => {
+    db.leaveSettings.findUnique.mockResolvedValue({ autoApproval: false } as never);
+    const pendingRow = {
+      id: "req-sa",
+      organizationId: "org-1",
+      membershipId: "m1",
+      leaveTypeId: "leave-casual",
+      startDate: new Date("2026-11-10"),
+      endDate: new Date("2026-11-10"),
+      dayCount: "1.00",
+      status: "pending",
+      balanceAtSubmit: "12.00",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    db.leaveRequest.create.mockResolvedValue(pendingRow as never);
+    db.leaveRequest.findFirst.mockResolvedValue(pendingRow as never);
+    db.leaveRequest.updateMany.mockResolvedValue({ count: 1 } as never);
+    db.leaveBalanceLedger.create.mockResolvedValue({ id: "ledger-1" } as never);
+    db.leaveRequest.findFirstOrThrow.mockResolvedValue({
+      ...pendingRow,
+      status: "approved",
+      decisionNote: "Auto-approved",
+    } as never);
+
+    const row = await createRequest({
+      organizationId: "org-1",
+      actorMembershipId: "m1",
+      actorUserId: "u1",
+      actorName: "SuperAdmin",
+      membershipId: "m1",
+      leaveTypeId: "leave-casual",
+      startDate: "2026-11-10",
+      endDate: "2026-11-10",
+      startHalfDay: null,
+      endHalfDay: null,
+      dayCount: "1.00",
+      reason: "Personal",
+      allowPastDates: true,
+      forceAutoApproveSelf: true,
+    });
+
+    expect(row.status).toBe("approved");
+    expect(notifyLeaveAutoApproved).toHaveBeenCalled();
+    expect(notifyLeaveSubmitted).not.toHaveBeenCalled();
+  });
+
   it("auto-approves request by default when no leaveSettings row exists (null)", async () => {
     db.leaveSettings.findUnique.mockResolvedValue(null as never);
     const pendingRow = {

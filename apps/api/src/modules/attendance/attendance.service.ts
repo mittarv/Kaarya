@@ -507,6 +507,7 @@ export const createRegularization = withRequestIndex(
     proposedStatus?: string | null;
     reason: string;
     payroll?: PayrollWriteContext;
+    autoApproveSelf?: boolean;
   }) => {
     await assertActiveMembership(prisma, args.organizationId, args.membershipId);
     const existing = args.attendanceRecordId
@@ -609,6 +610,19 @@ export const createRegularization = withRequestIndex(
       description: `Submitted attendance regularization for ${workDate}.`,
       metadata: { attendanceRecordId: record.id, workDate },
     });
+
+    if (args.autoApproveSelf) {
+      return decideRegularization({
+        organizationId: args.organizationId,
+        regularizationId: row.id,
+        approverMembershipId: args.membershipId,
+        approverUserId: args.actorUserId,
+        approverName: args.actorName ?? "Superadmin",
+        decision: "approve",
+        decisionNote: "Auto-approved",
+        payroll: args.payroll,
+      });
+    }
 
     await notifyRegularizationSubmitted(row);
 

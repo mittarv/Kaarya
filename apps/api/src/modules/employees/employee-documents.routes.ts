@@ -24,6 +24,7 @@ import {
   parseDocumentUpload,
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
+import { canSelfDecideRequest } from "../../lib/approval-policy.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
 import { syncProfileIdentity } from "./identity-documents.routes.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -304,8 +305,13 @@ router.post(
     if (!membership) {
       return;
     }
-    // Block document owner from approving or rejecting their own document
-    if (membership.userId === req.user!.id) {
+    // Block requester from approving or rejecting their own document when policy prohibits self-decision
+    if (
+      !(await canSelfDecideRequest(prisma, req, {
+        membershipId: membership.id,
+        userId: membership.userId,
+      }))
+    ) {
       res.status(403).json({
         success: false,
         message: "You cannot approve or reject your own document.",

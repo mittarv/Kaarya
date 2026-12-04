@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => {
         departmentId: null,
         reportsToMembershipId: null,
       }),
+      count: vi.fn().mockResolvedValue(1),
     },
     employeeDocument: {
       findFirst: vi.fn().mockResolvedValue({ ...mockEmployeeDocument }),
@@ -406,5 +407,81 @@ describe("POST /:documentId/replace", () => {
         verificationStatus: "pending",
       }),
     );
+  });
+});
+
+describe("POST /:documentId/decision", () => {
+  const decisionHandler = (() => {
+    const layer = (documentRouter.stack as Layer[]).find(
+      (row) => row.route?.path === "/:documentId/decision" && row.route.methods.post,
+    );
+    const stack = layer?.route?.stack ?? [];
+    return stack[stack.length - 1]!.handle;
+  })();
+
+  const callDecision = async (reqOverrides: Record<string, unknown> = {}) => {
+    const res = {
+      statusCode: 200,
+      body: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    };
+    await decisionHandler(
+      {
+        params: { documentId: "doc-1" },
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        membershipRole: "org_admin",
+        platformEntityAccessActive: false,
+        permissions: ["documents.verify"],
+        user: { id: "u-1", firstName: "Admin", lastName: "One", isPlatformSuperadmin: false },
+        body: { decision: "approved" },
+        ...reqOverrides,
+      } as never,
+      res as never,
+    );
+    return res;
+  };
+
+  it("allows sole Entity Admin to approve or reject their own pending document", async () => {
+    mockPrisma.membership.count.mockResolvedValueOnce(1);
+    mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      verificationStatus: "pending",
+    });
+
+    const res = await callDecision({ body: { decision: "approved" } });
+    expect(res.statusCode).toBe(200);
+  });
+
+  it("blocks Entity Admin from approving or rejecting their own document when 2+ active admins exist", async () => {
+    mockPrisma.membership.count.mockResolvedValueOnce(2);
+
+    const res = await callDecision({ body: { decision: "rejected", reason: "No" } });
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({
+      success: false,
+      message: "You cannot approve or reject your own document.",
+    });
+  });
+
+  it("allows eligible Platform SuperAdmin to verify another user's document", async () => {
+    mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      verificationStatus: "pending",
+    });
+
+    const res = await callDecision({
+      membershipId: "mem-sa",
+      platformEntityAccessActive: true,
+      user: { id: "u-sa", firstName: "SA", lastName: "User", isPlatformSuperadmin: true },
+    });
+    expect(res.statusCode).toBe(200);
   });
 });

@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName } from "../../lib/audit.js";
+import { canSelfDecideRequest, shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
@@ -167,6 +168,7 @@ router.post(
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       ...parsed.values,
+      autoApproveSelf: await shouldAutoApproveSelfRequest(prisma, req, req.membershipId),
     });
     res.status(201).json({ success: true, data: serializeCompOffRequest(row) });
   }),
@@ -257,6 +259,10 @@ router.post(
     }
     const existing = await loadInApprovalScope(req, res);
     if (!existing) return;
+    if (!(await canSelfDecideRequest(prisma, req, { membershipId: existing.membershipId }))) {
+      res.status(403).json({ success: false, message: COMP_OFF_MESSAGES.selfReview });
+      return;
+    }
     const row = await compOffService.approveCompOffRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
@@ -264,6 +270,7 @@ router.post(
       reviewerUserId: req.user!.id,
       reviewerName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
+      allowSelfApproval: true,
     });
     res.json({ success: true, data: serializeCompOffRequest(row) });
   }),
@@ -282,6 +289,10 @@ router.post(
     }
     const existing = await loadInApprovalScope(req, res);
     if (!existing) return;
+    if (!(await canSelfDecideRequest(prisma, req, { membershipId: existing.membershipId }))) {
+      res.status(403).json({ success: false, message: COMP_OFF_MESSAGES.selfReview });
+      return;
+    }
     const row = await compOffService.rejectCompOffRequest({
       organizationId: req.organizationId!,
       requestId: existing.id,
@@ -289,6 +300,7 @@ router.post(
       reviewerUserId: req.user!.id,
       reviewerName: actorDisplayName(req.user),
       decisionNote: decision.values.decisionNote,
+      allowSelfApproval: true,
     });
     res.json({ success: true, data: serializeCompOffRequest(row) });
   }),
