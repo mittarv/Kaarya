@@ -207,11 +207,11 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
           {hasChangedRange ? (
             <button
               type="button"
-              className="att-range-reset-btn"
+              className="mr-clear-btn"
               onClick={resetFilters}
-              title="Reset all filters"
+              title="Reset filters"
             >
-              <RotateCcw size={13} aria-hidden /> Reset filters
+              <RotateCcw size={14} aria-hidden /> Reset filters
             </button>
           ) : null}
         </div>
