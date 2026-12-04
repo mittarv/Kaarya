@@ -98,21 +98,19 @@ describe("org-chart-utils", () => {
     assert.equal(pathToMatchIds.has("dev"), false); // dev is in matchingNodeIds
   });
 
-  it("labels similar Bengaluru locations separately and filters by the original assignment", () => {
+  it("groups Bengaluru Office profile variants under one location with all matching employees", () => {
     const nodes = [
       { ...sampleNodes[0], workLocation: "Bengaluru Office" },
-      { ...sampleNodes[1], workLocation: "Bengaluru office" },
-      { ...sampleNodes[2], workLocation: "Bengaluru office " },
+      { ...sampleNodes[1], workLocation: " Bengaluru\u00a0office " },
+      { ...sampleNodes[2], workLocation: "Benguluru office" },
       { ...sampleNodes[3], workLocation: "Bengaluru Office" },
       { ...sampleNodes[4], workLocation: "Bengaluru Whitefield" },
     ];
     const options = buildLocationFilterOptions(nodes);
     assert.deepEqual(options, [
       { value: "", label: "All Locations" },
-      { value: "Bengaluru Office", label: "Bengaluru Office (Location 1)" },
-      { value: "Bengaluru office", label: "Bengaluru Office (Location 2)" },
-      { value: "Bengaluru office ", label: "Bengaluru Office (Location 3)" },
-      { value: "Bengaluru Whitefield", label: "Bengaluru Whitefield" },
+      { value: "bengaluru office", label: "Bengaluru Office" },
+      { value: "bengaluru whitefield", label: "Bengaluru Whitefield" },
     ]);
     assert.deepEqual(buildLocationFilterOptions(nodes.toReversed()), options);
 
@@ -121,7 +119,7 @@ describe("org-chart-utils", () => {
       const result = filterTreeNodes(nodes, nodesMap, { location: value });
       return Array.from(result.matchingNodeIds);
     });
-    assert.deepEqual(matches, [["ceo", "dev"], ["vp"], ["lead"], ["orphan"]]);
+    assert.deepEqual(matches, [["ceo", "vp", "lead", "dev"], ["orphan"]]);
     assert.equal(
       filterTreeNodes(nodes, nodesMap, { location: options[0].value }).hasActiveFilters,
       false,
@@ -131,15 +129,15 @@ describe("org-chart-utils", () => {
         ...filterTreeNodes(nodes, nodesMap, { location: options[1].value, dept: "d2" })
           .matchingNodeIds,
       ],
-      ["dev"],
+      ["vp", "lead", "dev"],
     );
   });
 
   it("keeps location labels and the all-locations option distinct from stored names", () => {
     const nodes = [
-      { ...sampleNodes[0], workLocation: "Bengaluru Office" },
-      { ...sampleNodes[1], workLocation: "Bengaluru\u00a0office" },
-      { ...sampleNodes[2], workLocation: "Bengaluru Office (Location 1)" },
+      { ...sampleNodes[0], workLocation: "Remote Team" },
+      { ...sampleNodes[1], workLocation: " remote   team " },
+      { ...sampleNodes[2], workLocation: "Remote Team Annex" },
       { ...sampleNodes[3], workLocation: "All Locations" },
       { ...sampleNodes[4], workLocation: "all" },
     ];
@@ -147,12 +145,11 @@ describe("org-chart-utils", () => {
     assert.deepEqual(
       new Map(options.map(({ label, value }) => [label, value])),
       new Map([
-        ["All Locations", ""],
+        ["All Locations (Clear filter)", ""],
         ["all", "all"],
-        ["All Locations (Location 1)", "All Locations"],
-        ["Bengaluru Office (Location 1)", "Bengaluru Office (Location 1)"],
-        ["Bengaluru Office (Location 2)", "Bengaluru Office"],
-        ["Bengaluru Office (Location 3)", "Bengaluru\u00a0office"],
+        ["All Locations", "all locations"],
+        ["Remote Team", "remote team"],
+        ["Remote Team Annex", "remote team annex"],
       ]),
     );
     const { nodesMap } = buildTreeMaps(nodes);
