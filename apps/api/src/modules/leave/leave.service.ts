@@ -841,7 +841,11 @@ export const createRequest = withRequestIndex(
     });
     const autoApprove = settings?.autoApproval ?? true;
 
-    if ((autoApprove || args.forceAutoApproveSelf) && !args.skipAutoApproval && !overlapsPayrollLock) {
+    if (
+      (autoApprove || args.forceAutoApproveSelf) &&
+      !args.skipAutoApproval &&
+      !overlapsPayrollLock
+    ) {
       let approved: Awaited<ReturnType<typeof approveRequest>>;
       try {
         approved = await approveRequest({

@@ -1619,13 +1619,11 @@ describe("employee-requests.service", () => {
         responseDocumentRequired: false,
         allowMultipleOpen: true,
       });
-      mocks.mockPrisma.employeeRequest.findFirst
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({
-          ...mocks.mockEmployeeRequest,
-          status: "pending",
-          requestType: { ...mocks.mockRequestType, responseDocumentRequired: false },
-        });
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        status: "pending",
+        requestType: { ...mocks.mockRequestType, responseDocumentRequired: false },
+      });
 
       const created = await createServiceRequest({
         organizationId: "org-1",

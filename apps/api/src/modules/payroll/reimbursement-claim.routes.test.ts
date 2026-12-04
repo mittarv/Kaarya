@@ -100,8 +100,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   db.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(db));
   db.reimbursementClaim.findFirst.mockResolvedValue({ ...baseClaim });
-  db.reimbursementClaim.update.mockImplementation(
-    ({ data }: { data: Record<string, unknown> }) => Promise.resolve({ ...baseClaim, ...data }),
+  db.reimbursementClaim.update.mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+    Promise.resolve({ ...baseClaim, ...data }),
   );
 });
 

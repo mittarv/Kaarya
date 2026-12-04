@@ -52,7 +52,12 @@ const mocks = vi.hoisted(() => {
   const mockPrisma = {
     membership: {
       findFirst: vi.fn().mockResolvedValue(mockMembership),
-      findUnique: vi.fn().mockResolvedValue({ ...mockMembership, roleSlug: "member", user: { phone: null }, profile: null }),
+      findUnique: vi.fn().mockResolvedValue({
+        ...mockMembership,
+        roleSlug: "member",
+        user: { phone: null },
+        profile: null,
+      }),
       update: vi.fn().mockResolvedValue(mockMembership),
     },
     employeeIdentityDocument: {

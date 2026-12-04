@@ -109,7 +109,9 @@ describe("approval-policy & countActiveOrgAdmins", () => {
 
     it("returns false when submitting on behalf of another employee", async () => {
       const db = makeDb(1);
-      expect(await shouldAutoApproveSelfRequest(db as never, superAdminReq, "mem-other")).toBe(false);
+      expect(await shouldAutoApproveSelfRequest(db as never, superAdminReq, "mem-other")).toBe(
+        false,
+      );
     });
 
     it("returns false for Platform SuperAdmin without Owner/uam gate", async () => {
@@ -160,7 +162,9 @@ describe("approval-policy & countActiveOrgAdmins", () => {
     it("allows sole active Entity Admin (count === 1) to approve/reject their own request", async () => {
       const db = makeDb(1);
       const req = makeReq({ membershipId: "mem-admin", membershipRole: "org_admin" });
-      expect(await canSelfDecideRequest(db as never, req, { membershipId: "mem-admin" })).toBe(true);
+      expect(await canSelfDecideRequest(db as never, req, { membershipId: "mem-admin" })).toBe(
+        true,
+      );
     });
 
     it("blocks Entity Admin from approving/rejecting their own request when 2+ active admins exist", async () => {
@@ -189,7 +193,10 @@ describe("approval-policy & countActiveOrgAdmins", () => {
     });
 
     it("identifies own request by userId when membershipId is absent", () => {
-      const req = makeReq({ membershipId: undefined, user: { id: "u-1" } as AuthedRequest["user"] });
+      const req = makeReq({
+        membershipId: undefined,
+        user: { id: "u-1" } as AuthedRequest["user"],
+      });
       expect(isOwnRequest(req, { userId: "u-1" })).toBe(true);
       expect(isOwnRequest(req, { userId: "u-2" })).toBe(false);
     });

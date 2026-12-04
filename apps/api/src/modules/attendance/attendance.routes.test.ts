@@ -76,11 +76,7 @@ const callDecide = async (reqOverrides: Record<string, unknown> = {}) => {
   const next = vi.fn((err?: unknown) => {
     if (err) throw err;
   });
-  handlerFor(
-    attendanceRouter,
-    "post",
-    "/regularizations/:id/decide",
-  )(
+  handlerFor(attendanceRouter, "post", "/regularizations/:id/decide")(
     {
       params: { id: "reg-1" },
       organizationId: "org-1",
@@ -220,11 +216,7 @@ describe("attendance regularization self-approval and SuperAdmin routes", () => 
     const next = vi.fn((err?: unknown) => {
       if (err) throw err;
     });
-    handlerFor(
-      attendanceRouter,
-      "get",
-      "/pending-approvals",
-    )(
+    handlerFor(attendanceRouter, "get", "/pending-approvals")(
       {
         organizationId: "org-1",
         membershipId: "mem-admin",

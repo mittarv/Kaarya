@@ -233,15 +233,16 @@ describe("Platform SuperAdmin reimbursement submission", () => {
   });
 
   it("auto-approves Admin review stage (to approved, not ready_for_payout) for eligible Platform SuperAdmin", async () => {
-    db.reimbursementClaim.update.mockImplementationOnce(({ data }: { data: Record<string, unknown> }) =>
-      Promise.resolve({
-        id: "claim-1",
-        ...data,
-        createdAt: new Date("2026-01-15T00:00:00.000Z"),
-        updatedAt: new Date("2026-01-15T00:00:00.000Z"),
-        attachments: [],
-        category: { id: "cat-1", name: "Travel", receiptRequired: false },
-      }),
+    db.reimbursementClaim.update.mockImplementationOnce(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: "claim-1",
+          ...data,
+          createdAt: new Date("2026-01-15T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+          attachments: [],
+          category: { id: "cat-1", name: "Travel", receiptRequired: false },
+        }),
     );
 
     const res = await callCreate();
@@ -258,15 +259,16 @@ describe("Platform SuperAdmin reimbursement submission", () => {
   });
 
   it("submits as submitted (not approved) for ineligible Platform SuperAdmin", async () => {
-    db.reimbursementClaim.update.mockImplementationOnce(({ data }: { data: Record<string, unknown> }) =>
-      Promise.resolve({
-        id: "claim-1",
-        ...data,
-        createdAt: new Date("2026-01-15T00:00:00.000Z"),
-        updatedAt: new Date("2026-01-15T00:00:00.000Z"),
-        attachments: [],
-        category: { id: "cat-1", name: "Travel", receiptRequired: false },
-      }),
+    db.reimbursementClaim.update.mockImplementationOnce(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: "claim-1",
+          ...data,
+          createdAt: new Date("2026-01-15T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+          attachments: [],
+          category: { id: "cat-1", name: "Travel", receiptRequired: false },
+        }),
     );
 
     const res = await callCreate({ platformEntityAccessActive: false });
@@ -282,15 +284,16 @@ describe("Platform SuperAdmin reimbursement submission", () => {
 
   it("auto-approves Admin review stage (to approved) for sole active Entity Admin", async () => {
     db.membership.count.mockResolvedValueOnce(1);
-    db.reimbursementClaim.update.mockImplementationOnce(({ data }: { data: Record<string, unknown> }) =>
-      Promise.resolve({
-        id: "claim-1",
-        ...data,
-        createdAt: new Date("2026-01-15T00:00:00.000Z"),
-        updatedAt: new Date("2026-01-15T00:00:00.000Z"),
-        attachments: [],
-        category: { id: "cat-1", name: "Travel", receiptRequired: false },
-      }),
+    db.reimbursementClaim.update.mockImplementationOnce(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: "claim-1",
+          ...data,
+          createdAt: new Date("2026-01-15T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+          attachments: [],
+          category: { id: "cat-1", name: "Travel", receiptRequired: false },
+        }),
     );
 
     const res = await callCreate({
@@ -318,15 +321,16 @@ describe("Platform SuperAdmin reimbursement submission", () => {
 
   it("submits as submitted (not approved) for multi-admin Entity Admin", async () => {
     db.membership.count.mockResolvedValueOnce(2);
-    db.reimbursementClaim.update.mockImplementationOnce(({ data }: { data: Record<string, unknown> }) =>
-      Promise.resolve({
-        id: "claim-1",
-        ...data,
-        createdAt: new Date("2026-01-15T00:00:00.000Z"),
-        updatedAt: new Date("2026-01-15T00:00:00.000Z"),
-        attachments: [],
-        category: { id: "cat-1", name: "Travel", receiptRequired: false },
-      }),
+    db.reimbursementClaim.update.mockImplementationOnce(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: "claim-1",
+          ...data,
+          createdAt: new Date("2026-01-15T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+          attachments: [],
+          category: { id: "cat-1", name: "Travel", receiptRequired: false },
+        }),
     );
 
     const res = await callCreate({
