@@ -5,6 +5,7 @@ import {
   filterPayslipsByMonthRange,
   formatDays,
   formatMoney,
+  hasPayslipRangeChanged,
   monthHasEnded,
   openPayrollMonths,
 } from "./payroll";
@@ -78,5 +79,12 @@ describe("filterPayslipsByMonthRange", () => {
     const res = filterPayslipsByMonthRange(sample, "2026-06", "2026-02");
     assert.equal(res.invalidRange, true);
     assert.deepEqual(res.items, []);
+  });
+
+  it("shows reset filter only after either calendar month diverges from default range", () => {
+    const initial = { from: "2026-01", to: "2026-12" };
+    assert.equal(hasPayslipRangeChanged("2026-01", "2026-12", initial), false);
+    assert.equal(hasPayslipRangeChanged("2026-05", "2026-12", initial), true);
+    assert.equal(hasPayslipRangeChanged("2026-01", "2026-10", initial), true);
   });
 });
