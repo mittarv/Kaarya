@@ -1579,6 +1579,85 @@ describe("employee-requests.service", () => {
       ).rejects.toThrow("You cannot reject your own request.");
     });
 
+    it("allows sole Entity Admin self-approval and self-rejection when allowSelfApproval is true", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        membershipId: "mem-reviewer",
+        status: "pending",
+        requestType: { ...mocks.mockRequestType, responseDocumentRequired: false },
+      });
+
+      const approved = await approveServiceRequest({
+        organizationId: "org-1",
+        requestId: "req-1",
+        reviewer: hrReviewer,
+        allowSelfApproval: true,
+      });
+      expect(approved.success).toBe(true);
+
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        membershipId: "mem-reviewer",
+        status: "pending",
+      });
+
+      const rejected = await rejectServiceRequest({
+        organizationId: "org-1",
+        requestId: "req-1",
+        reviewer: hrReviewer,
+        reason: "Self-rejected",
+        allowSelfApproval: true,
+      });
+      expect(rejected.success).toBe(true);
+    });
+
+    it("auto-approves service request when autoApproveSelf is true and responseDocumentRequired is false", async () => {
+      mocks.mockPrisma.employeeRequestType.findFirst.mockResolvedValueOnce({
+        ...mocks.mockRequestType,
+        needsAddressedTo: false,
+        needsRequiredBy: false,
+        responseDocumentRequired: false,
+        allowMultipleOpen: true,
+      });
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        status: "pending",
+        requestType: { ...mocks.mockRequestType, responseDocumentRequired: false },
+      });
+
+      const created = await createServiceRequest({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        userId: "u-1",
+        requestTypeId: "type-1",
+        details: "Need letter",
+        autoApproveSelf: true,
+      });
+
+      expect(created.status).toBe("approved");
+    });
+
+    it("does not bypass mandatory responseDocumentRequired even when autoApproveSelf is true", async () => {
+      mocks.mockPrisma.employeeRequestType.findFirst.mockResolvedValueOnce({
+        ...mocks.mockRequestType,
+        needsAddressedTo: false,
+        needsRequiredBy: false,
+        responseDocumentRequired: true,
+        allowMultipleOpen: true,
+      });
+
+      const created = await createServiceRequest({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        userId: "u-1",
+        requestTypeId: "type-1",
+        details: "Need signed certificate",
+        autoApproveSelf: true,
+      });
+
+      expect(created.status).toBe("pending");
+    });
+
     it("enforces mandatory rejection reason", async () => {
       mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
 

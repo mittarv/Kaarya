@@ -1,5 +1,10 @@
 import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import {
+  canSelfDecideRequest,
+  shouldAutoApproveSelfRequest,
+  shouldExcludeOwnFromQueue,
+} from "../../lib/approval-policy.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryPageBounds } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
@@ -250,6 +255,7 @@ router.post(
       proposedStatus: parsed.values.proposedStatus,
       reason: parsed.values.reason,
       payroll: payrollFromReq(req, parsed.values),
+      autoApproveSelf: await shouldAutoApproveSelfRequest(prisma, req, req.membershipId),
     });
     res.status(201).json({ success: true, data: serializeRegularization(row) });
   }),
@@ -280,11 +286,18 @@ router.get(
   requirePermission("attendance.approve"),
   runAsync(async (req, res) => {
     const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
-    const rows = await attendanceService.listPendingRegularizations({
-      organizationId: req.organizationId!,
-      membershipIds,
-    });
-    res.json({ success: true, data: rows.map(serializeRegularization) });
+    const [rows, excludeOwn] = await Promise.all([
+      attendanceService.listPendingRegularizations({
+        organizationId: req.organizationId!,
+        membershipIds,
+      }),
+      shouldExcludeOwnFromQueue(prisma, req),
+    ]);
+    const visible =
+      excludeOwn && req.membershipId
+        ? rows.filter((row) => row.membershipId !== req.membershipId)
+        : rows;
+    res.json({ success: true, data: visible.map(serializeRegularization) });
   }),
 );
 
@@ -304,6 +317,13 @@ router.post(
     });
     if (!existing) {
       res.status(404).json({ success: false, message: "Regularization request not found." });
+      return;
+    }
+    if (!(await canSelfDecideRequest(prisma, req, { membershipId: existing.membershipId }))) {
+      res.status(403).json({
+        success: false,
+        message: "You cannot approve or reject your own regularization request.",
+      });
       return;
     }
     const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");

@@ -283,6 +283,7 @@ export const supersedeEmployeeDocument = withRequestIndex(
     mimeType: string;
     buffer: Buffer;
     expiresOn?: Date | null;
+    verificationStatus?: string;
   }) => {
     const mime = assertValidDocumentUpload(input.mimeType, input.buffer);
     const ext = DOC_TYPES[mime]!;
@@ -305,7 +306,7 @@ export const supersedeEmployeeDocument = withRequestIndex(
             storageKey,
             uploadedByUserId: input.uploadedByUserId,
             expiresOn: input.expiresOn ?? null,
-            verificationStatus: "pending",
+            verificationStatus: input.verificationStatus ?? "pending",
             rejectionReason: null,
             createdAt: new Date(),
           },

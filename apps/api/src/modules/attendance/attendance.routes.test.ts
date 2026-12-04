@@ -1,0 +1,237 @@
+import type { Request, Response, Router } from "express";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { db, decideRegularization, listPendingRegularizations, membershipIdsForScope } = vi.hoisted(
+  () => ({
+    db: {
+      attendanceRegularizationRequest: { findFirst: vi.fn() },
+      membership: { count: vi.fn() },
+    },
+    decideRegularization: vi.fn(),
+    listPendingRegularizations: vi.fn(),
+    membershipIdsForScope: vi.fn(),
+  }),
+);
+
+vi.mock("../../lib/prisma.js", () => ({ prisma: db }));
+vi.mock("../../lib/audit.js", () => ({
+  actorDisplayName: () => "Test Actor",
+  writeAuditLog: vi.fn(),
+}));
+vi.mock("../../lib/employee-access.js", async () => {
+  const actual = await vi.importActual<typeof import("../../lib/employee-access.js")>(
+    "../../lib/employee-access.js",
+  );
+  return {
+    ...actual,
+    loadDirectoryViewer: vi.fn().mockResolvedValue({
+      membershipId: "mem-1",
+      userId: "user-1",
+      departmentId: null,
+      roleSlug: "org_admin",
+      designationId: null,
+    }),
+    resolvePermissionScope: vi.fn().mockResolvedValue("ORGANIZATION"),
+    directoryScopeFilter: vi.fn().mockResolvedValue(null),
+  };
+});
+vi.mock("./attendance.service.js", () => ({
+  decideRegularization,
+  listPendingRegularizations,
+}));
+
+import attendanceRouter from "./attendance.routes.js";
+
+type Layer = {
+  route?: {
+    path: string;
+    methods: Record<string, boolean>;
+    stack: Array<{ handle: (req: Request, res: Response, next?: () => void) => unknown }>;
+  };
+};
+
+const handlerFor = (router: Router, method: "get" | "post", path: string) => {
+  const layer = (router.stack as Layer[]).find(
+    (row) => row.route?.path === path && row.route.methods[method],
+  );
+  const stack = layer?.route?.stack ?? [];
+  return stack[stack.length - 1]!.handle;
+};
+
+const makeRes = () => ({
+  statusCode: 200,
+  body: null as unknown,
+  status(code: number) {
+    this.statusCode = code;
+    return this;
+  },
+  json(payload: unknown) {
+    this.body = payload;
+    return this;
+  },
+});
+
+const callDecide = async (reqOverrides: Record<string, unknown> = {}) => {
+  const res = makeRes();
+  const next = vi.fn((err?: unknown) => {
+    if (err) throw err;
+  });
+  handlerFor(attendanceRouter, "post", "/regularizations/:id/decide")(
+    {
+      params: { id: "reg-1" },
+      organizationId: "org-1",
+      membershipId: "mem-admin",
+      membershipRole: "org_admin",
+      platformEntityAccessActive: false,
+      permissions: ["attendance.approve"],
+      user: { id: "u-admin", firstName: "Admin", lastName: "One", isPlatformSuperadmin: false },
+      body: { decision: "approve" },
+      ...reqOverrides,
+    } as never,
+    res as never,
+    next,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  return res;
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  membershipIdsForScope.mockResolvedValue({ membershipIds: null });
+  db.attendanceRegularizationRequest.findFirst.mockResolvedValue({
+    id: "reg-1",
+    organizationId: "org-1",
+    membershipId: "mem-admin",
+    status: "pending",
+  });
+  decideRegularization.mockResolvedValue({
+    id: "reg-1",
+    membershipId: "mem-admin",
+    status: "approved",
+    proposedStatus: "present",
+    proposedCheckIn: null,
+    proposedCheckOut: null,
+    reason: "Forgot punch",
+    decisionNote: null,
+    approvedAt: new Date("2026-01-15T10:00:00Z"),
+    createdAt: new Date("2026-01-15T09:00:00Z"),
+    updatedAt: new Date("2026-01-15T10:00:00Z"),
+    record: { workDate: new Date("2026-01-14T00:00:00Z") },
+  });
+});
+
+describe("attendance regularization self-approval and SuperAdmin routes", () => {
+  it("allows sole Entity Admin to approve and reject their own regularization request", async () => {
+    db.membership.count.mockResolvedValue(1);
+    const approveRes = await callDecide({ body: { decision: "approve" } });
+    expect(approveRes.statusCode).toBe(200);
+
+    const rejectRes = await callDecide({ body: { decision: "reject", decisionNote: "No" } });
+    expect(rejectRes.statusCode).toBe(200);
+    expect(decideRegularization).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks Entity Admin from approving or rejecting their own request when 2+ active admins exist", async () => {
+    db.membership.count.mockResolvedValue(2);
+
+    const approveRes = await callDecide({ body: { decision: "approve" } });
+    expect(approveRes.statusCode).toBe(403);
+
+    const rejectRes = await callDecide({ body: { decision: "reject", decisionNote: "No" } });
+    expect(rejectRes.statusCode).toBe(403);
+    expect(decideRegularization).not.toHaveBeenCalled();
+  });
+
+  it("allows eligible Platform SuperAdmin to process another user's regularization request", async () => {
+    db.attendanceRegularizationRequest.findFirst.mockResolvedValueOnce({
+      id: "reg-emp",
+      organizationId: "org-1",
+      membershipId: "mem-emp",
+      status: "pending",
+    });
+
+    const res = await callDecide({
+      params: { id: "reg-emp" },
+      membershipId: "mem-sa",
+      platformEntityAccessActive: true,
+      user: { id: "u-sa", firstName: "SA", lastName: "User", isPlatformSuperadmin: true },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(decideRegularization).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives ineligible Platform SuperAdmin no elevated bypass on their own request", async () => {
+    db.attendanceRegularizationRequest.findFirst.mockResolvedValueOnce({
+      id: "reg-sa",
+      organizationId: "org-1",
+      membershipId: "mem-sa",
+      status: "pending",
+    });
+
+    const res = await callDecide({
+      params: { id: "reg-sa" },
+      membershipId: "mem-sa",
+      membershipRole: "member",
+      platformEntityAccessActive: false,
+      user: { id: "u-sa", firstName: "SA", lastName: "User", isPlatformSuperadmin: true },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(decideRegularization).not.toHaveBeenCalled();
+  });
+
+  it("excludes own pending requests from GET /pending-approvals when 2+ admins exist", async () => {
+    db.membership.count.mockResolvedValue(2);
+    listPendingRegularizations.mockResolvedValueOnce([
+      {
+        id: "reg-own",
+        membershipId: "mem-admin",
+        status: "pending",
+        proposedStatus: "present",
+        proposedCheckIn: null,
+        proposedCheckOut: null,
+        reason: "Own",
+        decisionNote: null,
+        approvedAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        record: { workDate: new Date("2026-01-14T00:00:00Z") },
+      },
+      {
+        id: "reg-other",
+        membershipId: "mem-emp",
+        status: "pending",
+        proposedStatus: "present",
+        proposedCheckIn: null,
+        proposedCheckOut: null,
+        reason: "Other",
+        decisionNote: null,
+        approvedAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        record: { workDate: new Date("2026-01-14T00:00:00Z") },
+      },
+    ]);
+
+    const res = makeRes();
+    const next = vi.fn((err?: unknown) => {
+      if (err) throw err;
+    });
+    handlerFor(attendanceRouter, "get", "/pending-approvals")(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-admin",
+        membershipRole: "org_admin",
+        platformEntityAccessActive: false,
+        permissions: ["attendance.approve"],
+        user: { id: "u-admin", isPlatformSuperadmin: false },
+      } as never,
+      res as never,
+      next,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(res.statusCode).toBe(200);
+    const data = (res.body as { data: Array<{ id: string }> }).data;
+    expect(data.map((r) => r.id)).toEqual(["reg-other"]);
+  });
+});

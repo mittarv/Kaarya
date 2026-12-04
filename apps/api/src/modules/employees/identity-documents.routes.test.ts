@@ -52,6 +52,13 @@ const mocks = vi.hoisted(() => {
   const mockPrisma = {
     membership: {
       findFirst: vi.fn().mockResolvedValue(mockMembership),
+      findUnique: vi.fn().mockResolvedValue({
+        ...mockMembership,
+        roleSlug: "member",
+        user: { phone: null },
+        profile: null,
+      }),
+      update: vi.fn().mockResolvedValue(mockMembership),
     },
     employeeIdentityDocument: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -61,6 +68,7 @@ const mocks = vi.hoisted(() => {
     },
     employeeProfile: {
       findUnique: vi.fn().mockResolvedValue(null),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       upsert: vi.fn().mockResolvedValue({}),
     },
     user: {
@@ -332,5 +340,110 @@ describe("POST /identity-documents error classification", () => {
       documentType: "OCI Card",
       documentNumber: null,
     });
+  });
+
+  it("auto-verifies identity document for eligible Platform SuperAdmin self-upload", async () => {
+    mocks.mockSaveDocument.mockClear();
+    mocks.mockPrisma.employeeIdentityDocument.create.mockClear();
+    const res = await (async () => {
+      const r = {
+        statusCode: 200,
+        body: null as unknown,
+        status(code: number) {
+          this.statusCode = code;
+          return this;
+        },
+        json(payload: unknown) {
+          this.body = payload;
+          return this;
+        },
+      };
+      await postHandler(
+        {
+          params: {},
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          permissions: ["profile.edit"],
+          platformEntityAccessActive: true,
+          user: {
+            id: "user-1",
+            firstName: "SA",
+            lastName: "User",
+            isPlatformSuperadmin: true,
+          },
+          documentUpload: {
+            identityDocumentType: "aadhaar",
+            documentType: "aadhaar",
+            otherDocumentType: "",
+            documentNumber: "123456789012",
+            issuingCountry: "IN",
+            expiresOn: "",
+            fileName: "aadhaar.png",
+            mime: "image/png",
+            buffer: Buffer.alloc(2048),
+          },
+        } as never,
+        r as never,
+      );
+      return r;
+    })();
+
+    expect(res.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ verificationStatus: "verified" }),
+    );
+    expect(mocks.mockPrisma.employeeIdentityDocument.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "verified" }),
+      }),
+    );
+  });
+
+  it("keeps verificationStatus pending for ineligible Platform SuperAdmin without Owner/uam gate", async () => {
+    mocks.mockSaveDocument.mockClear();
+    const r = {
+      statusCode: 200,
+      body: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    };
+    await postHandler(
+      {
+        params: {},
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        permissions: ["profile.edit"],
+        platformEntityAccessActive: false,
+        user: {
+          id: "user-1",
+          firstName: "SA",
+          lastName: "User",
+          isPlatformSuperadmin: true,
+        },
+        documentUpload: {
+          identityDocumentType: "aadhaar",
+          documentType: "aadhaar",
+          otherDocumentType: "",
+          documentNumber: "123456789012",
+          issuingCountry: "IN",
+          expiresOn: "",
+          fileName: "aadhaar.png",
+          mime: "image/png",
+          buffer: Buffer.alloc(2048),
+        },
+      } as never,
+      r as never,
+    );
+
+    expect(r.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ verificationStatus: "pending" }),
+    );
   });
 });
