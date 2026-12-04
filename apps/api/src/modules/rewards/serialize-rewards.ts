@@ -258,6 +258,12 @@ export const serializeBallot = (data: ServiceResult<typeof myBallot>) => ({
         onBallot: data.myVote.onBallot,
       }
     : null,
+  myVotes: data.myVotes.map((row) => ({
+    nomineeMembershipId: row.nomineeMembershipId,
+    category: row.category,
+    updatedAt: iso(row.updatedAt),
+    onBallot: row.onBallot,
+  })),
   otherCategoryVote: data.otherCategoryVote,
 });
 
@@ -269,6 +275,17 @@ export const serializeVoteResult = (data: {
   myVote: data.vote
     ? { nomineeMembershipId: data.vote.nomineeMembershipId, category: data.vote.category }
     : null,
+});
+
+export const serializeBallotSubmitResult = (data: {
+  cycle: RewardCycle;
+  votes: Array<Pick<RewardVote, "nomineeMembershipId" | "category">>;
+}) => ({
+  cycle: serializeCycle(data.cycle),
+  myVotes: data.votes.map((vote) => ({
+    nomineeMembershipId: vote.nomineeMembershipId,
+    category: vote.category,
+  })),
 });
 
 export const serializeSavedGroupCitation = (row: RewardGroupCitation) => ({
