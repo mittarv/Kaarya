@@ -173,6 +173,7 @@ export default function UamPage() {
   );
 
   const dirty = !selectedLocked && !samePanels(editPanels, savedPanels);
+  const canSavePanels = dirty && !accessFieldsLocked && editPanels.length > 0;
 
   const selectMember = (row: StaffRow) => {
     if (row.id !== selected?.id) {
@@ -224,7 +225,7 @@ export default function UamPage() {
   }, setError);
 
   const savePanels = async () => {
-    if (!selected || accessFieldsLocked || !dirty || editPanels.length === 0) return;
+    if (!selected || !canSavePanels) return;
     setError("");
     setSaving(true);
     try {
@@ -257,22 +258,13 @@ export default function UamPage() {
     }
   };
 
-  const selectedRole = selected?.isOwner
-    ? "Admin"
-    : selectedDraft?.custom
-      ? "Custom"
-      : editPanels.length === FIGMA_PANEL_ORDER.length
-        ? "Admin"
-        : editPanels.length === 0
-          ? "No Access"
-          : "Custom";
+  const selectedRole =
+    selected?.isOwner || (allSelected && !selectedDraft?.custom) ? "Admin" : "Custom";
 
   const handleRoleChange = (role: string) => {
     if (accessFieldsLocked) return;
     if (role === "Admin") {
       changePanels([...FIGMA_PANEL_ORDER]);
-    } else if (role === "No Access") {
-      changePanels([]);
     } else if (role === "Custom") {
       changePanels(editPanels, true);
     }
@@ -413,7 +405,6 @@ export default function UamPage() {
                       options={[
                         { value: "Admin", label: "Admin" },
                         { value: "Custom", label: "Custom" },
-                        { value: "No Access", label: "No Access" },
                       ]}
                       disabled={accessFieldsLocked}
                       searchable={false}
@@ -427,7 +418,11 @@ export default function UamPage() {
               <div className="uam-access-head">
                 <div className="uam-access-head-copy">
                   <h3>Section access</h3>
-                  <p>Choose the sections this admin can view and manage.</p>
+                  <p aria-live="polite">
+                    {dirty && editPanels.length === 0
+                      ? "Select at least one section to save. To revoke all permissions, use Remove access."
+                      : "Choose the sections this admin can view and manage."}
+                  </p>
                 </div>
                 <div className="uam-select-all">
                   <span>Select all</span>
@@ -497,7 +492,7 @@ export default function UamPage() {
                     <button
                       type="button"
                       className="uam-btn-save is-dirty"
-                      disabled={saving || editPanels.length === 0}
+                      disabled={!canSavePanels}
                       onClick={() => void savePanels()}
                     >
                       {saving ? "Saving…" : "Save changes"}
