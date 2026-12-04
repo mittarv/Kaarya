@@ -13,7 +13,10 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { PROFILE_INPUT_CLASS } from "../lib/employee-profile-sections";
+import {
+  PROFILE_INPUT_CLASS,
+  type ProfileChangeStatusTone,
+} from "../lib/employee-profile-sections";
 import FieldLabel from "./FieldLabel";
 import { PersonAvatar } from "./PersonAvatar";
 
@@ -33,14 +36,22 @@ export function ReadOnlyProfileInput({ label, value }: { label: string; value: s
 export function EmployeeProfileField({
   label,
   required = false,
+  changeStatus = null,
   children,
 }: {
   label: string;
   required?: boolean;
+  changeStatus?: "pending" | "rejected" | null;
   children: ReactNode;
 }) {
+  const statusClass =
+    changeStatus === "pending"
+      ? "is-change-pending"
+      : changeStatus === "rejected"
+        ? "is-change-rejected"
+        : "";
   return (
-    <label className="employee-profile-field">
+    <label className={`employee-profile-field${statusClass ? ` ${statusClass}` : ""}`}>
       <FieldLabel required={required}>{label}</FieldLabel>
       {children}
     </label>
@@ -297,7 +308,7 @@ export function EmployeeProfileHero({
               {remainingCount > 0 ? (
                 <span className="progress-left-pill">• {remainingCount} left</span>
               ) : (
-                <span className="progress-done-pill">Complete</span>
+                <span className="progress-done-pill">Completed</span>
               )}
             </div>
             <div className="progress-count-sub">
@@ -313,11 +324,6 @@ export function EmployeeProfileHero({
                 />
               ))}
             </div>
-            <p className="progress-footnote">
-              {completionPercent < 100
-                ? "Complete your profile to finish onboarding."
-                : "All profile sections complete"}
-            </p>
           </div>
         </div>
       </div>
@@ -326,6 +332,14 @@ export function EmployeeProfileHero({
 }
 
 /** Shared section panel header with Edit / Save Changes actions. */
+export type ProfileSectionBadge = {
+  id?: string;
+  key: string;
+  label: string;
+  description?: string;
+  tone?: ProfileChangeStatusTone;
+};
+
 export function ProfilePanelHead({
   activeSection,
   canEdit,
@@ -339,7 +353,7 @@ export function ProfilePanelHead({
   canEdit: boolean;
   editing: boolean;
   saving: boolean;
-  pendingBadges?: ReadonlyArray<{ key: string; label: string; description?: string }>;
+  pendingBadges?: ReadonlyArray<ProfileSectionBadge>;
   onStartEdit: () => void;
   onCancel: () => void;
 }) {
@@ -363,16 +377,24 @@ export function ProfilePanelHead({
       {heading ? <h2>{heading}</h2> : <div />}
       <div className="employee-profile-panel-actions">
         {!editing && pendingBadges?.length
-          ? pendingBadges.map((badge) => (
-              <span
-                key={badge.key}
-                className="employee-status-badge is-progress profile-pending-section-badge"
-                role="status"
-                title={badge.description}
-              >
-                {badge.label}
-              </span>
-            ))
+          ? pendingBadges.map((badge) => {
+              const toneClass =
+                badge.tone === "active"
+                  ? "is-active"
+                  : badge.tone === "rejected"
+                    ? "is-rejected"
+                    : "is-progress";
+              return (
+                <span
+                  key={badge.key}
+                  className={`employee-status-badge ${toneClass} profile-pending-section-badge`}
+                  role="status"
+                  title={badge.description}
+                >
+                  {badge.label}
+                </span>
+              );
+            })
           : null}
         {canEdit && !editing ? (
           <button type="button" className="profile-panel-btn-edit" onClick={onStartEdit}>

@@ -12,6 +12,7 @@ import Select from "./Select";
 export type IdentityDocument = {
   id: string;
   documentType: string;
+  otherDocumentType?: string | null;
   documentTypeLabel: string;
   documentNumber: string | null;
   issuingCountry: string | null;
@@ -21,6 +22,7 @@ export type IdentityDocument = {
 
 export type IdentityProfileValues = {
   documentType?: string;
+  otherDocumentType?: string;
   documentNumber?: string;
   issuingCountry?: string;
   expiresOn?: string;
@@ -48,6 +50,7 @@ export default function OrgIdentityDocuments({
   const [loading, setLoading] = useState(() => !Array.isArray(initialRows));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [documentType, setDocumentType] = useState("");
+  const [otherDocumentType, setOtherDocumentType] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [issuingCountry, setIssuingCountry] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
@@ -112,6 +115,10 @@ export default function OrgIdentityDocuments({
 
   const add = async () => {
     const docType = profileValues ? profileValues.documentType || "" : documentType;
+    const customDocType =
+      docType === "other"
+        ? (profileValues ? profileValues.otherDocumentType || "" : otherDocumentType).trim()
+        : "";
     const docNumber = profileValues ? profileValues.documentNumber || "" : documentNumber;
     const country = profileValues ? profileValues.issuingCountry || "" : issuingCountry;
     const expOn = profileValues ? profileValues.expiresOn || "" : expiresOn;
@@ -123,8 +130,8 @@ export default function OrgIdentityDocuments({
       );
       return;
     }
-    if (docNumber.trim().length < 3) {
-      showError(profileValues ? "Enter the document number above." : "Enter the document number.");
+    if (docNumber.trim() && docNumber.trim().length < 3) {
+      showError("Document number must be at least 3 characters.");
       return;
     }
     if (!country) {
@@ -141,23 +148,32 @@ export default function OrgIdentityDocuments({
       showError("Upload the identity document.");
       return;
     }
+    const resolvedDocType = docType === "other" ? customDocType || "other" : docType;
     setSaving(true);
     try {
       const form = new FormData();
       form.append("document", file);
-      form.append("identityDocumentType", docType);
-      form.append("documentType", docType);
-      form.append("documentNumber", docNumber.trim());
+      form.append("identityDocumentType", resolvedDocType);
+      form.append("documentType", resolvedDocType);
+      if (docType === "other" && customDocType) {
+        form.append("otherDocumentType", customDocType);
+      }
+      if (docNumber.trim()) {
+        form.append("documentNumber", docNumber.trim());
+      }
       form.append("issuingCountry", country);
       if (docExpiry !== "none" && expOn) form.append("expiresOn", expOn);
       form.append(
         "title",
-        IDENTITY_DOCUMENT_OPTIONS.find((option) => option.value === docType)?.label ||
-          "Identity document",
+        docType === "other" && customDocType
+          ? customDocType
+          : IDENTITY_DOCUMENT_OPTIONS.find((option) => option.value === docType)?.label ||
+              "Identity document",
       );
       await api(endpoint, { method: "POST", body: form });
       if (!profileValues) {
         setDocumentType("");
+        setOtherDocumentType("");
         setDocumentNumber("");
         setIssuingCountry("");
         setExpiresOn("");
@@ -221,13 +237,26 @@ export default function OrgIdentityDocuments({
                 Document type
                 <Select
                   value={documentType}
-                  onChange={setDocumentType}
+                  onChange={(next) => {
+                    setDocumentType(next);
+                    if (next !== "other") setOtherDocumentType("");
+                  }}
                   placeholder="Select document type"
                   options={IDENTITY_DOCUMENT_OPTIONS}
                   className="profile-select"
                   menuClassName="profile-select-menu"
                 />
               </label>
+              {documentType === "other" ? (
+                <label>
+                  Document name
+                  <input
+                    value={otherDocumentType}
+                    onChange={(event) => setOtherDocumentType(event.target.value)}
+                    maxLength={191}
+                  />
+                </label>
+              ) : null}
               <label>
                 Document number
                 <input

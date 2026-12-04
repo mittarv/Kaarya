@@ -228,6 +228,43 @@ export const openPayrollMonths = (
   return out;
 };
 
+const monthSortValue = (year: number, month: number) => year * 12 + month;
+
+const parseYearMonth = (value: string | null | undefined): number | null => {
+  const trimmed = value?.trim() ?? "";
+  const match = /^(\d{4})-(\d{1,2})$/.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    return null;
+  }
+  return monthSortValue(year, month);
+};
+
+/**
+ * Filters payslips inclusively by `YYYY-MM` bounds. Returns all rows when both
+ * bounds are blank, and an empty list with `invalidRange: true` when `from > to`.
+ */
+export const filterPayslipsByMonthRange = <T extends { period: { year: number; month: number } }>(
+  payslips: ReadonlyArray<T>,
+  fromMonth: string | null | undefined,
+  toMonth: string | null | undefined,
+): { items: T[]; invalidRange: boolean } => {
+  const fromVal = parseYearMonth(fromMonth);
+  const toVal = parseYearMonth(toMonth);
+  if (fromVal !== null && toVal !== null && fromVal > toVal) {
+    return { items: [], invalidRange: true };
+  }
+  const items = payslips.filter((row) => {
+    const value = monthSortValue(row.period.year, row.period.month);
+    if (fromVal !== null && value < fromVal) return false;
+    if (toVal !== null && value > toVal) return false;
+    return true;
+  });
+  return { items, invalidRange: false };
+};
+
 export const formatMoney = (value: number, currency: string) => {
   const code = (currency || "INR").toUpperCase();
   try {

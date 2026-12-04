@@ -22,6 +22,10 @@ import { requireAuth, requirePermission, type AuthedRequest } from "../../middle
 import { countReviewableOpenServiceRequests } from "../employees/employee-requests.service.js";
 import { moduleEnabled } from "../../middleware/module-enabled.js";
 import { parseDraft, roleLabel } from "../employees/provision.js";
+import {
+  applyPendingProfileOverlay,
+  groupPendingChangesByMembership,
+} from "../employees/serialize-member.js";
 import { REVIEWABLE_STATUSES } from "../payroll/reimbursement-policy.js";
 import {
   loadServiceRequestReviewer,
@@ -521,9 +525,30 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   for (const row of extraDepartments) departmentNameById.set(row.id, row.name);
   const designationNameById = new Map(draftDesignations.map((row) => [row.id, row.name]));
 
+  const onboardingPendingRows = onboardingMembers.length
+    ? await prisma.profileChangeRequest.findMany({
+        where: {
+          organizationId,
+          membershipId: { in: onboardingMembers.map((member) => member.id) },
+          status: "pending",
+        },
+        select: { membershipId: true, payload: true },
+        orderBy: { createdAt: "asc" },
+      })
+    : [];
+  const onboardingPendingByMember = groupPendingChangesByMembership(onboardingPendingRows);
+
   const onboardingItems = [
     ...onboardingMembers.map((membership) => {
       const documentsCount = membership._count.documents;
+      const pending = onboardingPendingByMember.get(membership.id) ?? [];
+      const overlaid = applyPendingProfileOverlay(
+        {
+          user: membership.user,
+          profile: (membership.profile as Record<string, unknown> | null) ?? null,
+        },
+        pending,
+      );
       const progress = calculateProfileCompletionPercent({
         employeeNumber: membership.employeeNumber,
         departmentId: membership.departmentId,
@@ -532,14 +557,14 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
         designation: membership.designation,
         roleName: membership.designation?.name || roleLabel(membership.roleSlug),
         employmentType: membership.employmentType,
-        user: membership.user,
-        profile: membership.profile,
+        user: overlaid.user,
+        profile: overlaid.profile,
         documentsCount,
       });
       const status = onboardingLabel({ kind: "member", documentsCount, progress });
       return {
         id: membership.id,
-        name: personName(membership.user.firstName, membership.user.lastName),
+        name: personName(overlaid.user.firstName, overlaid.user.lastName),
         role: membership.designation?.name || roleLabel(membership.roleSlug),
         department: membership.department?.name ?? null,
         date: (membership.joinedOn ?? membership.createdAt).toISOString(),

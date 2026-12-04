@@ -3,10 +3,12 @@ import { describe, it } from "node:test";
 import {
   adminEmployeeNavGroups,
   buildSectionPatch,
+  fieldChangeHighlightStatus,
   formatMissingRequiredDocumentsError,
   isWorkEmailEditable,
   missingRequiredDocuments,
   pendingApprovalPillsForSection,
+  profileChangeStatusPillsForSection,
   profileNavGroups,
   runDocumentUploadQueue,
   sectionFieldLabels,
@@ -240,8 +242,74 @@ describe("employee profile sections", () => {
         {},
         { pending: false, isAdmin: false, joiningDateRequired: false },
       ),
-      "Document number is required.",
+      null,
     );
+    assert.equal(
+      validateProfileSection(
+        "identity",
+        {
+          identityDocumentType: "other",
+          identityDocumentOtherType: "",
+          governmentId: "",
+          identityIssuingCountry: "IN",
+        },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      null,
+    );
+    assert.equal(
+      validateProfileSection(
+        "identity",
+        {
+          identityDocumentType: "other",
+          identityDocumentOtherType: "OCI Card",
+          governmentId: "",
+          identityIssuingCountry: "IN",
+        },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      null,
+    );
+
+    const blankOtherPatch = buildSectionPatch(
+      "identity",
+      {
+        identityDocumentType: "other",
+        identityDocumentOtherType: "",
+        governmentId: "",
+        identityIssuingCountry: "IN",
+      },
+      { pending: false, isAdmin: false, joiningDateRequired: false, revealed: new Set() },
+    );
+    assert.equal(blankOtherPatch.identityDocumentType, "other");
+
+    const otherPatch = buildSectionPatch(
+      "identity",
+      {
+        identityDocumentType: "other",
+        identityDocumentOtherType: "OCI Card",
+        governmentId: "",
+        identityIssuingCountry: "IN",
+      },
+      { pending: false, isAdmin: false, joiningDateRequired: false, revealed: new Set() },
+    );
+    assert.equal(otherPatch.identityDocumentType, "OCI Card");
+    assert.equal(otherPatch.identityDocumentOtherType, undefined);
+    assert.equal(otherPatch.governmentId, null);
+
+    const clearedOtherPatch = buildSectionPatch(
+      "identity",
+      {
+        identityDocumentType: "aadhaar",
+        identityDocumentOtherType: "OCI Card",
+        identityIssuingCountry: "IN",
+      },
+      { pending: false, isAdmin: false, joiningDateRequired: false, revealed: new Set() },
+    );
+    assert.equal(clearedOtherPatch.identityDocumentType, "aadhaar");
+    assert.equal(clearedOtherPatch.identityDocumentOtherType, undefined);
     assert.equal(
       validateProfileSection(
         "identity",
@@ -394,17 +462,166 @@ describe("employee profile sections", () => {
     );
     assert.deepEqual(
       pendingApprovalPillsForSection(pendingChanges, "personal").map((badge) => badge.label),
-      ["Personal update pending"],
+      ["Awaiting Admin Approval"],
     );
     assert.deepEqual(
       pendingApprovalPillsForSection(pendingChanges, "bank").map((badge) => badge.label),
-      ["Bank update pending", "Statutory update pending"],
+      ["Awaiting Admin Approval", "Awaiting Admin Approval"],
     );
     assert.deepEqual(
       pendingApprovalPillsForSection([{ id: "req-4", section: "identity" }], "identity").map(
         (badge) => badge.label,
       ),
-      ["Identity update pending"],
+      ["Awaiting Admin Approval"],
+    );
+  });
+
+  it("maps section approval badges and modified-only field highlights for pending, approved, and rejected states", () => {
+    const statuses = [
+      {
+        id: "req-job",
+        section: "job",
+        tabSection: "job" as const,
+        status: "pending" as const,
+        modifiedFields: ["workLocation", "secondaryWorkLocation"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-01T10:00:00.000Z",
+        decidedAt: null,
+      },
+      {
+        id: "req-personal",
+        section: "personal",
+        tabSection: "personal" as const,
+        status: "approved" as const,
+        modifiedFields: [],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-01T10:00:00.000Z",
+        decidedAt: "2026-06-01T11:00:00.000Z",
+      },
+      {
+        id: "req-identity",
+        section: "identity",
+        tabSection: "identity" as const,
+        status: "rejected" as const,
+        modifiedFields: ["identityDocumentType", "governmentId"],
+        acknowledged: false,
+        decisionReason: "Mismatch with upload",
+        createdAt: "2026-06-01T10:00:00.000Z",
+        decidedAt: "2026-06-01T12:00:00.000Z",
+      },
+      {
+        id: "req-bank",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "rejected" as const,
+        modifiedFields: ["bankName"],
+        acknowledged: true,
+        decisionReason: "Invalid bank name",
+        createdAt: "2026-06-01T10:00:00.000Z",
+        decidedAt: "2026-06-01T13:00:00.000Z",
+      },
+    ];
+
+    assert.deepEqual(profileChangeStatusPillsForSection(statuses, "job"), [
+      {
+        id: "req-job",
+        key: "job:pending:req-job",
+        section: "job",
+        status: "pending",
+        tone: "progress",
+        label: "Awaiting Admin Approval",
+        description: "These updated fields are awaiting admin approval.",
+        decisionReason: null,
+      },
+    ]);
+    assert.deepEqual(profileChangeStatusPillsForSection(statuses, "personal"), [
+      {
+        id: "req-personal",
+        key: "personal:approved:req-personal",
+        section: "personal",
+        status: "approved",
+        tone: "active",
+        label: "Changes Approved",
+        description: "Your submitted profile changes have been approved.",
+        decisionReason: null,
+      },
+    ]);
+    assert.deepEqual(
+      profileChangeStatusPillsForSection(
+        statuses.map((item) =>
+          item.id === "req-personal" ? { ...item, acknowledged: true } : item,
+        ),
+        "personal",
+      ),
+      [],
+    );
+    assert.equal(
+      profileChangeStatusPillsForSection(statuses, "identity")[0]?.label,
+      "Changes Rejected",
+    );
+    assert.deepEqual(profileChangeStatusPillsForSection(statuses, "bank"), []);
+
+    assert.equal(fieldChangeHighlightStatus(statuses, "job", "primaryWorkLocation"), "pending");
+    assert.equal(fieldChangeHighlightStatus(statuses, "job", "departmentId"), null);
+    assert.equal(fieldChangeHighlightStatus(statuses, "personal", "phone"), null);
+    assert.equal(
+      fieldChangeHighlightStatus(statuses, "identity", "identityDocumentOtherType", {
+        identityDocumentType: "other",
+      }),
+      "rejected",
+    );
+    assert.equal(fieldChangeHighlightStatus(statuses, "identity", "identityIssuingCountry"), null);
+    assert.equal(fieldChangeHighlightStatus(statuses, "bank", "bankName"), null);
+  });
+
+  it("enforces mandatory phone validation on employee personal edits", () => {
+    const base = {
+      firstName: "Aarav",
+      lastName: "Sharma",
+      country: "IN",
+      phone: "",
+    };
+    const ctx = { pending: false, isAdmin: true, joiningDateRequired: false };
+
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "" }, {}, ctx),
+      "Enter a mobile number.",
+    );
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "+91" }, {}, ctx),
+      "Enter the full mobile number after the dial code.",
+    );
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "+91 123" }, {}, ctx),
+      "Enter a valid mobile number (8–15 digits including country code).",
+    );
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "+91 9876543210" }, {}, ctx),
+      null,
+    );
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "9876543210" }, {}, ctx),
+      null,
+    );
+    assert.equal(
+      validateProfileSection(
+        "personal",
+        { ...base, phone: "98******10" },
+        {},
+        { ...ctx, maskedFields: ["phone"] },
+      ),
+      null,
+    );
+    assert.equal(
+      validateProfileSection(
+        "personal",
+        { ...base, phone: "+91 9876543210", emergencyContactPhone: "+91" },
+        { emergencyContactPhone: "+91 9876500000" },
+        ctx,
+      ),
+      "Emergency contact mobile: Enter the full mobile number after the dial code.",
     );
   });
 });
