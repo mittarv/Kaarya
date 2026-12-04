@@ -2,6 +2,11 @@ import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  documentRowHighlightStatus,
+  identityUploadHighlightStatus,
+  profileChangeStatusClass,
+} from "../lib/employee-profile-sections";
 import { IDENTITY_DOCUMENT_OPTIONS, identityExpiryRule } from "../lib/profile-display";
 import Button from "./Button";
 import CountrySelect from "./CountrySelect";
@@ -17,7 +22,8 @@ export type IdentityDocument = {
   documentNumber: string | null;
   issuingCountry: string | null;
   expiresOn: string | null;
-  file: { id: string; fileName: string; title: string } | null;
+  verificationStatus?: string;
+  file: { id: string; fileName: string; title: string; verificationStatus?: string } | null;
 };
 
 export type IdentityProfileValues = {
@@ -203,29 +209,39 @@ export default function OrgIdentityDocuments({
     }
   };
 
+  const uploadStatusClass = profileChangeStatusClass(
+    identityUploadHighlightStatus({ rows, stagedFile: file, editing: canEdit && editing }),
+  );
+
   return (
     <div className="identity-documents">
       {loading ? <p className="hint">Loading identity documents…</p> : null}
       {!loading && loadError ? (
         <DocumentLoadError message={loadError} onRetry={() => void load()} />
       ) : null}
-      {rows.map((row) => (
-        <div key={row.id} className="identity-documents-row">
-          <div>
-            <strong>{row.documentTypeLabel}</strong>
-            <p>Number : {row.documentNumber || "Not provided"}</p>
-            <p>Issuing country : {row.issuingCountry || "Not provided"}</p>
-            <p>Expiry : {row.expiresOn || "Not provided"}</p>
-            <p>File : {row.file?.fileName || "Not uploaded"}</p>
+      {rows.map((row) => {
+        const rowStatusClass = profileChangeStatusClass(documentRowHighlightStatus(row));
+        return (
+          <div
+            key={row.id}
+            className={`identity-documents-row${rowStatusClass ? ` ${rowStatusClass}` : ""}`}
+          >
+            <div>
+              <strong>{row.documentTypeLabel}</strong>
+              <p>Number : {row.documentNumber || "Not provided"}</p>
+              <p>Issuing country : {row.issuingCountry || "Not provided"}</p>
+              <p>Expiry : {row.expiresOn || "Not provided"}</p>
+              <p>File : {row.file?.fileName || "Not uploaded"}</p>
+            </div>
+            {canEdit && editing ? (
+              <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
+                <Trash2 size={14} aria-hidden />
+                <span>Remove</span>
+              </Button>
+            ) : null}
           </div>
-          {canEdit && editing ? (
-            <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
-              <Trash2 size={14} aria-hidden />
-              <span>Remove</span>
-            </Button>
-          ) : null}
-        </div>
-      ))}
+        );
+      })}
       {!loading && !loadError && rows.length === 0 && !editing ? (
         <p className="hint">No identity documents uploaded yet.</p>
       ) : null}
@@ -280,7 +296,9 @@ export default function OrgIdentityDocuments({
               </label>
             </>
           ) : null}
-          <div className="identity-documents-upload">
+          <div
+            className={`identity-documents-upload${uploadStatusClass ? ` ${uploadStatusClass}` : ""}`}
+          >
             <FilePicker
               accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
               file={file}

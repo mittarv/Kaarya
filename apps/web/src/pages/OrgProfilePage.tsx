@@ -14,8 +14,7 @@ import { isDialCodeOnlyPhone } from "../lib/country-options";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
   fieldChangeHighlightStatus,
-  pendingApprovalPillsForSection,
-  profileChangeStatusPillsForSection,
+  mergePendingDocumentBadges,
   profileNavGroups,
   sectionFormKeys,
   validateProfileSection,
@@ -143,6 +142,7 @@ export default function OrgProfilePage({
   const [meta, setMeta] = useState<SelfProfile | null>(null);
   const [identityDocuments, setIdentityDocuments] = useState<IdentityDocument[] | null>(null);
   const [profileDocuments, setProfileDocuments] = useState<EmployeeDocument[] | null>(null);
+  const [hasPendingUploadFiles, setHasPendingUploadFiles] = useState(false);
   const namedDocsRef = useRef<OrgNamedDocumentsHandle>(null);
   const [section, setSection] = useState<ProfileSectionId>("job");
   const [editingSection, setEditingSection] = useState<ProfileSectionId | null>(null);
@@ -505,6 +505,7 @@ export default function OrgProfilePage({
 
   const executeSave = async () => {
     if (!editingSection || editingSection === "job" || editingSection === "documents") return;
+    let uploadedDocs = false;
     if (editingSection === "bank" && namedDocsRef.current?.hasPendingFiles()) {
       setSaving(true);
       try {
@@ -513,9 +514,25 @@ export default function OrgProfilePage({
           setShowSaveConfirmModal(false);
           return;
         }
+        uploadedDocs = true;
       } finally {
         setSaving(false);
       }
+    }
+    const textDirty = sectionIsDirty(sectionFormKeys(editingSection, { form }), form, snapshot);
+    if (editingSection === "bank" && uploadedDocs && !textDirty) {
+      setSaving(true);
+      try {
+        const refreshed = await api<{ success: true; data: SelfProfile }>("/api/org/me/profile");
+        applyProfile(refreshed.data);
+        setShowSaveConfirmModal(false);
+        showSuccess("Documents uploaded for admin approval.");
+      } catch (err) {
+        showError(err instanceof Error ? err.message : "Failed to save profile.");
+      } finally {
+        setSaving(false);
+      }
+      return;
     }
     const fieldValue = (formKey: string, maskedKey: string) => {
       if (fieldIsMasked(masked, maskedKey) && !revealedFields.has(maskedKey)) {
@@ -630,7 +647,10 @@ export default function OrgProfilePage({
   };
 
   const editingKeys = editingSection ? sectionFormKeys(editingSection, { form }) : [];
-  const dirty = Boolean(editingSection) && sectionIsDirty(editingKeys, form, snapshot);
+  const dirty =
+    Boolean(editingSection) &&
+    (sectionIsDirty(editingKeys, form, snapshot) ||
+      (editingSection === "bank" && hasPendingUploadFiles));
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -779,13 +799,18 @@ export default function OrgProfilePage({
   const sectionTitle =
     groups.flatMap((group) => group.items).find((item) => item.id === activeSection)?.label ||
     "Job Details";
-  const sectionPendingBadges = meta.profileChangeStatuses?.length
-    ? profileChangeStatusPillsForSection(meta.profileChangeStatuses, activeSection)
-    : pendingApprovalPillsForSection(
+  const sectionPendingBadges = mergePendingDocumentBadges(
+    meta.profileChangeStatuses,
+    activeSection,
+    {
+      documents: profileDocuments,
+      identityDocuments,
+      identityVerificationStatus: meta.profile.identityVerificationStatus,
+      fallbackPendingChanges:
         meta.pendingProfileChanges ??
-          (meta.pendingProfileChange ? [meta.pendingProfileChange] : []),
-        activeSection,
-      );
+        (meta.pendingProfileChange ? [meta.pendingProfileChange] : []),
+    },
+  );
   const completionSections = employeeCompletionSections(meta);
   const completedSectionCount = completionSections.filter((row) => row.complete).length;
   const remainingCount = Math.max(completionSections.length - completedSectionCount, 0);
@@ -924,6 +949,7 @@ export default function OrgProfilePage({
                     includeTypes={["bank_statutory", "tax_form"]}
                     initialDocuments={profileDocuments}
                     onLoaded={setProfileDocuments}
+                    onPendingChange={setHasPendingUploadFiles}
                     title="Related Documents"
                     quickDocuments={[
                       { title: "Aadhaar", required: true },
